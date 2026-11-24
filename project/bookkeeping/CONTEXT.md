@@ -176,8 +176,9 @@ _Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the a
 Index Tab
 
 **Remembered month**:
-`user.month`: the month a bare `/month/` opens. Only Dienos writes it, when a month is
-opened on it; Planas reads it and never writes it.
+`user.month`: the month a bare `/month/` opens. Dienos writes it, when a month is
+opened on it, and login sets it to today's month when it is empty; Planas reads it and
+never writes it.
 _Avoid_: selected month (the year is selected in the header, the month is not),
 current month, `?month=`
 
@@ -216,8 +217,8 @@ _Avoid_: day total (that is *Viso*), daily spending
 
 **Day left**:
 *Diena*: the Day plan less the day's free spending, the `day` column of
-`DaySpending._calculate_spending_columns`. A day with no free spending shows the whole Day plan;
-an expense dated after today already counts on its day.
+`DaySpending._calculate_spending_columns`. A day with no free spending shows the whole
+Day plan; an expense dated after today already counts on its day.
 _Avoid_: day balance, day residual, Viso, Remaining (Debts' *Liko*)
 
 **Running left**:
@@ -248,17 +249,22 @@ days (`DaySpending.avg_per_day`); its plan is the Day plan. The
 delta is turned so above zero is the good side (income and balance fact − plan;
 expenses, savings and per day plan − fact), so Savings over their plan read as a loss;
 above zero green, below `$harm`, and a delta whose drawn figure reads 0 carries no
-sign. Whole euros, *Per dieną* with cents. A month with no plan shows plan 0 and the
-delta as computed.
+sign. Whole euros, *Per dieną* with cents. *Pajamos*, *Taupymas* and *Per dieną* read
+the month's own Plans, and a row with none shows plan 0 and the delta as computed.
+*Išlaidos* and *Balansas* start from the year's median Income plan (Plans'
+`INCOMES_AVG`, over all twelve months, a month without Income plans counting 0):
+*Išlaidos*' plan is that median less the month's Saving plans, *Balansas*' is Plans'
+*Residual*.
 _Avoid_: plan table, info table, KPI, Card alone (the Index's)
 
 **Plan chart**:
 Planas' chart in a Panel across the width, titled *Planas ir faktas* with the month's
-name beside it in muted ink: a bullet per expense type and one for *Taupymas*, the fact
-a bar and the plan a mark, each label *fact / plan*, all in `$display`. A bar is in one
-of three states, compared in whole cents, each named in its legend: **within plan**
-(*plano ribose*, fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan),
-**over 110 %** (*virš 110 %*, above that, and any spending on a bullet with no plan).
+name beside it in muted ink: a bullet per expense type, and one for *Taupymas* only in
+a month with Savings (a Saving plan alone draws none), the fact a bar and the plan a
+mark, each label *fact / plan*, all in `$display`. A bar is in one of three states,
+compared in whole cents, each named in its legend: **within plan** (*plano ribose*,
+fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
+(*virš 110 %*, above that, and any spending on a bullet with no plan).
 _Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, retired)
 
 ### Detailed
