@@ -179,17 +179,19 @@ def test_view_month_plan_table_rows_carry_their_sign(main_user, client_logged):
 
 
 @pytest.mark.parametrize(
-    "month, expect",
-    [(1, 1), (13, 5), (0, 5)],
-    ids=["a_month", "past_december", "before_january"],
+    "path, expect",
+    [
+        pytest.param("/month/days/1/", 1, id="a_month"),
+        pytest.param("/month/days/13/", 5, id="past_december"),
+        pytest.param("/month/days/0/", 5, id="before_january"),
+        pytest.param(MONTH_TABS["plan"].url, 5, id="planas_saves_none"),
+    ],
 )
-def test_dienos_saves_the_month_it_opens(month, expect, main_user, client_logged):
+def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_logged):
     main_user.month = 5
     main_user.save()
 
-    content = client_logged.get(
-        reverse("bookkeeping:month_days", args=[month])
-    ).content.decode()
+    content = client_logged.get(path).content.decode()
 
     main_user.refresh_from_db()
     assert (main_user.month, _shown_month(content)) == (expect, MONTHS[expect - 1])
@@ -202,16 +204,6 @@ def test_a_month_opened_on_dienos_is_the_one_each_tab_opens_after(client_logged,
     content = client_logged.get(tab.url).content.decode()
 
     assert _shown_month(content) == "Sausis"
-
-
-def test_planas_leaves_the_remembered_month(main_user, client_logged):
-    main_user.month = 3
-    main_user.save()
-
-    content = client_logged.get(MONTH_TABS["plan"].url).content.decode()
-
-    main_user.refresh_from_db()
-    assert (main_user.month, _shown_month(content)) == (3, "Kovas")
 
 
 def _queries(client, url, count, day_of=lambda n: n):
@@ -248,9 +240,13 @@ def test_an_opened_day_costs_the_same_queries_for_2_expenses_as_for_6(client_log
     assert _queries(client_logged, url, 6, day_of=lambda n: 1) == two
 
 
-@pytest.mark.parametrize("dt", ["xx", "1970-13-01", "1970-12-32"])
-def test_view_expand_day_expenses_wrong_dates(dt, client_logged):
-    response = client_logged.get(f"/month/{dt}/")
+@pytest.mark.parametrize(
+    "path",
+    ["/month/xx/", "/month/1970-13-01/", "/month/1970-12-32/", "/month/targets"],
+    ids=["not_a_date", "date_in_month_13", "date_on_day_32", "a_chart_by_its_name"],
+)
+def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
+    response = client_logged.get(path)
 
     assert response.status_code == 404
 
@@ -297,26 +293,3 @@ def test_expanded_day_expenses_markup_unchanged(client_logged):
 
 def _without_whitespace(html):
     return re.sub(r"\s+", " ", re.sub(r"\s*([<>])\s*", r"\1", html))
-
-
-@pytest.mark.parametrize(
-    "chart_type, script",
-    [
-        pytest.param("targets", "chart_month_targets.js", id="targets"),
-        pytest.param("expenses", "chart_month_expenses.js", id="expenses"),
-        pytest.param("xxx", "chart_month_expenses.js", id="unknown_is_expenses"),
-    ],
-)
-def test_view_month_chart_loads_its_script(client_logged, chart_type, script):
-    url = reverse("bookkeeping:month_chart", kwargs={"chart_type": chart_type})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert re.search(rf'<script\b[^>]*\bsrc="/static/js/{script}"></script>', content)
-
-
-def test_view_month_chart_sends_anonymous_to_login(client):
-    url = reverse("bookkeeping:month_chart", kwargs={"chart_type": "xxx"})
-    response = client.get(url)
-
-    assert response.status_code == 302
-    assert response.url == f"{reverse('users:login')}?next={url}"

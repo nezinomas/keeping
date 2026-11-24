@@ -63,8 +63,7 @@ class DienosPresenter:
 
 
 class PlanasPresenter(DienosPresenter):
-    def __init__(self, year, month, dto: PlanasDTO, today: date):
-        super().__init__(year, month, dto, today)
+    dto: PlanasDTO
 
     @cached_property
     def totals(self) -> dict:
