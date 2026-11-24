@@ -47,7 +47,7 @@ NAV_RULES = (
     ("bookkeeping", _exact("/bookkeeping/funds/")),
     ("bookkeeping", _exact("/bookkeeping/balance/")),
     ("bookkeeping", _exact("/bookkeeping/charts/")),
-    ("month", _exact("/month/")),
+    ("month", _within("/month/")),
     ("detailed", _within("/detailed/")),
     ("expenses", _within("/expenses/", excluding=LEDGER_ELSEWHERE)),
     ("incomes", _exact("/incomes/")),

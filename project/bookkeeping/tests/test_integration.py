@@ -32,7 +32,7 @@ from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
 from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ...savings.tests.factories import SavingFactory, SavingTypeFactory
-from ..tabs import INDEX_TABS
+from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
 from .signals.helpers import buy, worth
 
@@ -160,6 +160,34 @@ def test_index_chart_scripts_hold_no_colour_literal():
     }
 
     assert literals == dict.fromkeys(scripts, [])
+
+
+def drawn_charts(browser, roots):
+    return browser.execute_script(
+        f"return document.querySelectorAll('{roots}').length;"
+    )
+
+
+def reload_charts(test, roots):
+    """Roots marked on load, then each read after one reload."""
+    drawn_on_load = test.browser.execute_script(
+        f"const drawn = document.querySelectorAll('{roots}');"
+        " drawn.forEach(root => root.dataset.drawnOnLoad = '');"
+        " window.draws = 0;"
+        + CATCH_ERRORS
+        # one counter, however many reloads a test reads
+        + " window.countsDraws ||="
+        " !!Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++);"
+        " htmx.trigger(document.body, 'reload');"
+        " return drawn.length;"
+    )
+    test.wait_until_idle()
+
+    return {"drawn_on_load": drawn_on_load} | test.browser.execute_script(
+        f"return {{roots: [...document.querySelectorAll('{roots}')]"
+        ".map(root => 'drawnOnLoad' in root.dataset ? 'stale' : 'redrawn'),"
+        " draws: window.draws, errors: window.errors};"
+    )
 
 
 # each mark under `q` read as the computed `keys` of its style
@@ -292,14 +320,14 @@ class BookkeepingIndex(TestCase, Browser):
     def test_the_charts_tab_draws_its_three_charts_by_click(self):
         self.click_tab("charts")
 
-        assert self._drawn_charts() == 3
+        assert drawn_charts(self.browser, CHART_ROOTS) == 3
 
     # the overview has no chart: a reload there must find none to redraw
     @parameterized.expand([("overview", 0), ("charts", 3)])
     def test_a_reload_redraws_each_chart_once_and_throws_nothing(self, tab, drawn):
         self.open(INDEX_TABS[tab].url)
 
-        assert self._reload() == {
+        assert reload_charts(self, CHART_ROOTS) == {
             "drawn_on_load": drawn,
             "roots": ["redrawn"] * drawn,
             "draws": drawn,
@@ -470,7 +498,7 @@ class BookkeepingIndex(TestCase, Browser):
             expense_type=ExpenseTypeFactory(title="Laisvalaikis ir pramogos"),
             price=9000000,
         )
-        self._reload()
+        reload_charts(self, CHART_ROOTS)
 
         assert (on_load, self.widest_expense_figure_inside()) == (True, True)
 
@@ -825,7 +853,13 @@ class BookkeepingIndex(TestCase, Browser):
                 [False, False, True, True],
             ),
             # a column per type: ten make the table wider than the phone
-            ("month", _ten_expense_types, "/month/", "#month-content", [True]),
+            (
+                "month",
+                _ten_expense_types,
+                "/month/",
+                "#tab_content > .table-responsive",
+                [True],
+            ),
         ]
     )
     def test_a_wide_table_scrolls_in_its_box_on_a_phone(
@@ -1308,28 +1342,37 @@ class BookkeepingIndex(TestCase, Browser):
         ).click()
         self.wait_until_idle()
 
-    def _drawn_charts(self):
-        return self.browser.execute_script(
-            f"return document.querySelectorAll('{CHART_ROOTS}').length;"
-        )
 
-    def _reload(self):
-        """Roots marked on load, then each read after one reload."""
-        drawn_on_load = self.browser.execute_script(
-            f"const drawn = document.querySelectorAll('{CHART_ROOTS}');"
-            " drawn.forEach(root => root.dataset.drawnOnLoad = '');"
-            " window.draws = 0;"
-            + CATCH_ERRORS
-            + " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++);"
-            " htmx.trigger(document.body, 'reload');"
-            " return drawn.length;"
-        )
-        self.wait_until_idle()
+MONTH_CHART_ROOTS = "#chart-targets-container .highcharts-root"
 
-        return {"drawn_on_load": drawn_on_load} | self.browser.execute_script(
-            f"return {{roots: [...document.querySelectorAll('{CHART_ROOTS}')]"
-            ".map(root => 'drawnOnLoad' in root.dataset ? 'stale' : 'redrawn'),"
-            " draws: window.draws, errors: window.errors};"
+
+@pytest.mark.webtest
+class BookkeepingMonth(TestCase, Browser):
+    def test_planas_draws_its_chart_by_click(self):
+        self.open(MONTH_TABS["days"].url)
+        self.click_tab("plan")
+
+        assert drawn_charts(self.browser, MONTH_CHART_ROOTS) == 1
+
+    # opened by its URL and reloaded twice: a chart drawn by a script inside the tab
+    # would draw again on every swap; Dienos has none to draw
+    @parameterized.expand([("days", 0), ("plan", 1)])
+    def test_a_reload_redraws_each_chart_once_and_throws_nothing(self, tab, drawn):
+        self.open(MONTH_TABS[tab].url)
+
+        reloads = [reload_charts(self, MONTH_CHART_ROOTS) for _ in range(2)]
+
+        assert (
+            reloads
+            == [
+                {
+                    "drawn_on_load": drawn,
+                    "roots": ["redrawn"] * drawn,
+                    "draws": drawn,
+                    "errors": [],
+                }
+            ]
+            * 2
         )
 
 

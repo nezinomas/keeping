@@ -1,20 +1,16 @@
-loadChart("chart-targets-data", "chart-targets-container");
+function drawMonthTargets() {
+    const chartData = JSON.parse(document.getElementById("chart-targets-data").textContent);
 
-function loadChart(idData, idContainer) {
-    const chartData = JSON.parse(document.getElementById(idData).textContent);
-
-    // convert targets
-    for(i = 0; i < chartData.target.length; i++) {
+    for (let i = 0; i < chartData.target.length; i++) {
         chartData.target[i] /= 100;
     }
 
-    // convert data
-    for (key in chartData.fact) {
+    for (const key in chartData.fact) {
         chartData.fact[key]["y"] /= 100;
         chartData.fact[key]["target"] /= 100;
     }
 
-    Highcharts.chart(idContainer, {
+    Highcharts.chart("chart-targets-container", {
         chart: {
             type: "bar",
             height: 485,
@@ -90,7 +86,6 @@ function loadChart(idData, idContainer) {
         }
     ]
     }, function (chartObj) {
-        /* align datalabels for expenses that exceeds targets */
         chartObj.series[1].data.forEach((point, i) => {
             let max = chartObj.series[0].data[point.x].y;
             let {y} = point;
@@ -113,4 +108,4 @@ function loadChart(idData, idContainer) {
             point.graphic.attr({ fill: color });
         });
     });
-};
+}

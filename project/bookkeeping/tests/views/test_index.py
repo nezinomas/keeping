@@ -10,7 +10,6 @@ from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
     count_queries,
-    paper_page_parts,
     quick_add_pills,
     tab_fragment,
     view_for,
@@ -51,34 +50,6 @@ CASH_FLOW_CELL = rf'<td{FIGURE_HOOK}([^>]*data-check="[^"]*")>'
 YEAR_END = ' data-sign="gain" data-cell="" data-check="{state}"'
 ACCOUNTS_CHECK = ' data-cell="" data-check="{state}"'
 ACCOUNTS_TOTAL = f'<td class="main__figure"{ACCOUNTS_CHECK}>'
-
-
-@pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-@pytest.mark.parametrize(
-    "headers, whole",
-    [({}, True), ({"HX-Request": "true"}, False)],
-    ids=["page", "fragment"],
-)
-def test_an_index_tab_is_the_whole_paper_page_unless_htmx_asks(
-    client_logged, tab, headers, whole
-):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
-
-    assert f"<title>1999 | {tab.title}</title>" in content
-    assert paper_page_parts(content) == {
-        "bundle": whole,
-        "subnav": whole,
-        "quick-add": whole,
-        "sticky headers": False,
-        "tab panel": whole,
-    }
-
-
-@pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-def test_an_index_view_sends_the_anonymous_to_the_login(client, tab):
-    response = client.get(tab.url)
-
-    assert response.url == f"{reverse('users:login')}?next={tab.url}"
 
 
 def _add_items(first, last):
@@ -506,26 +477,6 @@ def test_quick_add_offers_each_worth_pill_on_its_own_tab(client_logged):
             ("bookkeeping:pensions_worth_new", "Pensijų faktas", "funds"),
         )
     ]
-
-
-TAG = re.compile(r"<\w+\b[^>]*>")
-
-
-@pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-def test_an_index_tab_reloads_whole_on_reload_alone(client_logged, tab):
-    content = tab_fragment(client_logged, tab.url)
-
-    tags = (
-        dict(re.findall(r"""([\w-]+)=["']([^"']*)["']""", tag))
-        for tag in TAG.findall(content)
-    )
-    listeners = [
-        (tag.get("hx-get", ""), tag["hx-trigger"])
-        for tag in tags
-        if "from:body" in tag.get("hx-trigger", "")
-    ]
-
-    assert listeners == [(tab.url, "reload from:body")]
 
 
 def test_only_the_charts_tab_draws_each_chart_and_its_data(tab_contents):

@@ -9,12 +9,12 @@ from ....users.models import User
 from ...lib.day_spending import DaySpending
 from ...lib.make_dataframe import MakeDataFrame
 from .builders import ChartBuilder, InfoBuilder, MonthTableBuilder
-from .dtos import InfoState, MonthDataDTO
+from .dtos import DienosDTO, InfoState, PlanasDTO
 from .providers import MonthDataProvider
 
 
-class MonthContextPresenter:
-    def __init__(self, year, month, dto: MonthDataDTO, today: date):
+class DienosPresenter:
+    def __init__(self, year, month, dto: DienosDTO, today: date):
         self.year = year
         self.month = month
         self.dto = dto
@@ -54,6 +54,19 @@ class MonthContextPresenter:
         )
 
     @cached_property
+    def tables(self) -> dict:
+        return {
+            "main_table": self.month_table.table,
+            "spending_table": self.spending.spending,
+            "total_row": self.month_table.total_row,
+        }
+
+
+class PlanasPresenter(DienosPresenter):
+    def __init__(self, year, month, dto: PlanasDTO, today: date):
+        super().__init__(year, month, dto, today)
+
+    @cached_property
     def totals(self) -> dict:
         _exp = self.month_table.total_row.get(TOTAL, 0)
         _sav = self.month_table.total_row.get(SAVINGS, 0)
@@ -68,14 +81,6 @@ class MonthContextPresenter:
     @cached_property
     def account_fees(self) -> int:
         return sum(row["sum"] for row in self.dto.account_fees)
-
-    @cached_property
-    def tables(self) -> dict:
-        return {
-            "main_table": self.month_table.table,
-            "spending_table": self.spending.spending,
-            "total_row": self.month_table.total_row,
-        }
 
     @cached_property
     def info_context(self) -> dict:
@@ -112,24 +117,32 @@ class MonthContextPresenter:
         return ChartBuilder(targets=self.dto.targets, totals=self.month_table.total_row)
 
 
-def load_service(user: User, today: date) -> dict:
-    year = user.selected_year()
-    month = user.month
-
-    dto = MonthDataProvider(user).get_data()
-
-    presenter = MonthContextPresenter(year, month, dto, today)
+def load_days(user: User, today: date) -> dict:
+    provider = MonthDataProvider(user)
+    dto = provider.dienos_data()
+    presenter = DienosPresenter(provider.year, provider.month, dto, today)
 
     return {
         "month_table": {
-            "day": current_day(year, month, today, return_past_day=False),
+            "day": current_day(
+                provider.year, provider.month, today, return_past_day=False
+            ),
             "expenses": it.zip_longest(
                 presenter.tables["main_table"], presenter.tables["spending_table"]
             ),
             "expense_types": dto.expense_types,
             "total_row": presenter.tables["total_row"],
         },
+    }
+
+
+def load_plan(user: User, today: date) -> dict:
+    provider = MonthDataProvider(user)
+    presenter = PlanasPresenter(
+        provider.year, provider.month, provider.planas_data(), today
+    )
+
+    return {
         "info": presenter.info_context,
-        "chart_expenses": presenter.charts.build_expenses(),
         "chart_targets": presenter.charts.build_targets(),
     }

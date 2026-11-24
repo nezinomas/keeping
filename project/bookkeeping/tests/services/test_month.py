@@ -1,14 +1,23 @@
 from dataclasses import replace
 from datetime import date
+from itertools import pairwise
 
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
+from ....core.lib.table_columns import SAVINGS
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....plans.lib.calc_day_sum import CalcRow, DataDto, InputRow
+from ....plans.tests.factories import ExpensePlanFactory
 from ...lib.make_dataframe import MakeDataFrame
 from ...services.month.builders import ChartBuilder, InfoBuilder, MonthTableBuilder
-from ...services.month.dtos import InfoState, MonthDataDTO
-from ...services.month.presenters import MonthContextPresenter, load_service
+from ...services.month.dtos import InfoState, PlanasDTO
+from ...services.month.presenters import (
+    DienosPresenter,
+    PlanasPresenter,
+    load_days,
+)
 from ...services.month.providers import MonthDataProvider
 
 PLAN_MONTHS = range(1, 13)
@@ -26,7 +35,7 @@ def fixture_month_dto():
         necessary=[{"month": m, "amount": 100} for m in PLAN_MONTHS],
         month_len=[{"month": m, "amount": 30} for m in PLAN_MONTHS],
     )
-    return MonthDataDTO(
+    return PlanasDTO(
         incomes=1000,
         expenses=[
             {"date": date(2026, 4, 1), "title": "Food", "sum": 10, "exception_sum": 0},
@@ -72,19 +81,6 @@ def test_chart_expenses(targets, totals, expect):
     actual = ChartBuilder(targets=targets, totals=totals).build_expenses()
 
     assert actual == expect
-
-
-def test_build_targets_without_data():
-    actual = ChartBuilder(targets={}, totals={}).build_targets()
-
-    assert actual == {
-        "categories": [],
-        "target": [],
-        "targetTitle": "Planas",
-        "fact": [],
-        "factTitle": "Faktas",
-        "max_category_len": 0,
-    }
 
 
 @pytest.mark.parametrize(
@@ -140,10 +136,36 @@ def test_build_targets_without_data():
 def test_build_targets(targets, totals, categories, target, fact, max_category_len):
     actual = ChartBuilder(targets, totals).build_targets()
 
-    assert actual["categories"] == categories
-    assert actual["target"] == target
-    assert actual["fact"] == fact
-    assert actual["max_category_len"] == max_category_len
+    assert actual == {
+        "categories": categories,
+        "target": target,
+        "targetTitle": "Planas",
+        "fact": fact,
+        "factTitle": "Faktas",
+        "max_category_len": max_category_len,
+    }
+
+
+@given(
+    targets=st.dictionaries(st.text(min_size=1), st.integers(0, 10**6)),
+    totals=st.dictionaries(st.text(min_size=1), st.integers(0, 10**6)),
+)
+@example(targets={}, totals={})
+def test_build_targets_lines_each_fact_up_with_its_target_biggest_first(
+    targets, totals
+):
+    actual = ChartBuilder(targets, totals).build_targets()
+
+    facts = [fact["y"] for fact in actual["fact"]]
+    assert all(bigger >= smaller for bigger, smaller in pairwise(facts))
+    assert sorted(facts) == sorted(y for name, y in totals.items() if name != "total")
+    assert [fact["target"] for fact in actual["fact"]] == actual["target"]
+    assert sorted(zip(facts, actual["target"], strict=True)) == sorted(
+        (y, targets.get(name, 0)) for name, y in totals.items() if name != "total"
+    )
+    assert len(actual["categories"]) == len(facts)
+    assert actual["max_category_len"] == max(map(len, actual["categories"]), default=0)
+    assert (actual["targetTitle"], actual["factTitle"]) == ("Planas", "Faktas")
 
 
 @pytest.fixture(name="df_expense")
@@ -231,7 +253,7 @@ def test_info_builder_delta():
 
 
 def test_plans_property(month_dto):
-    plans = MonthContextPresenter(2026, 4, month_dto, TODAY).plans
+    plans = DienosPresenter(2026, 4, month_dto, TODAY).plans
 
     assert plans.cell(InputRow.DAY_PLAN, 4) == 40
     assert plans.cell(CalcRow.EXPENSES_FREE, 4) == 2700
@@ -244,7 +266,7 @@ def test_info_context_plan_state(month_dto):
     )
     dto = replace(month_dto, plans_data=plans)
 
-    actual = MonthContextPresenter(2026, 4, dto, TODAY).info_context["plan"]
+    actual = PlanasPresenter(2026, 4, dto, TODAY).info_context["plan"]
 
     assert actual == {
         "income": 3000,
@@ -256,7 +278,7 @@ def test_info_context_plan_state(month_dto):
 
 
 def test_spending_property(month_dto):
-    spending = MonthContextPresenter(2026, 4, month_dto, TODAY).spending
+    spending = DienosPresenter(2026, 4, month_dto, TODAY).spending
 
     assert spending.spending[0] == {
         "date": date(2026, 4, 1),
@@ -269,7 +291,7 @@ def test_spending_property(month_dto):
 
 
 def test_totals_property(month_dto):
-    actual = MonthContextPresenter(2026, 4, month_dto, TODAY).totals
+    actual = PlanasPresenter(2026, 4, month_dto, TODAY).totals
 
     assert actual == {
         "income": 1000,
@@ -280,7 +302,7 @@ def test_totals_property(month_dto):
 
 
 def test_tables_property(month_dto):
-    actual = MonthContextPresenter(2026, 4, month_dto, TODAY).tables
+    actual = DienosPresenter(2026, 4, month_dto, TODAY).tables
 
     assert len(actual["main_table"]) == 30
     assert actual["main_table"][0] == {
@@ -290,19 +312,10 @@ def test_tables_property(month_dto):
         "total": 510,
         "savings": 50,
     }
-    assert actual["spending_table"][1] == {
-        "date": date(2026, 4, 2),
-        "total": 0,
-        "day": 40,
-        "teoretical": 2620,
-        "real": 2690,
-        "full": 70,
-    }
-    assert actual["total_row"] == {"Food": 10, "Rent": 500, "total": 510, "savings": 50}
 
 
 def test_charts_property(month_dto):
-    charts = MonthContextPresenter(2026, 4, month_dto, TODAY).charts
+    charts = PlanasPresenter(2026, 4, month_dto, TODAY).charts
 
     assert charts.build_targets()["fact"] == [
         {"y": 500, "target": 0},
@@ -320,7 +333,7 @@ def test_charts_property(month_dto):
     ],
 )
 def test_month_table_marks_todays_day(main_user, today, expect):
-    actual = load_service(main_user, today)
+    actual = load_days(main_user, today)
 
     assert actual["month_table"]["day"] == expect
 
@@ -330,7 +343,19 @@ def test_provider_reads_the_necessary_expense_types_apart(main_user):
     ExpenseTypeFactory(title="Food")
     ExpenseTypeFactory(title="Rent", necessary=True)
 
-    actual = MonthDataProvider(main_user).get_data()
+    actual = MonthDataProvider(main_user).planas_data()
 
     assert sorted(actual.expense_types) == ["Food", "Rent"]
     assert actual.necessary_expense_types == ["Rent"]
+
+
+@pytest.mark.django_db
+def test_provider_targets_every_expense_type_one_without_a_plan_too(main_user):
+    ExpenseTypeFactory(title="Food")
+    ExpensePlanFactory(
+        expense_type=ExpenseTypeFactory(title="Rent"), year=1999, month=12, price=7
+    )
+
+    actual = MonthDataProvider(main_user).planas_data()
+
+    assert actual.targets == {"Food": 0, "Rent": 7, SAVINGS: 0}

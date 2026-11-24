@@ -42,11 +42,6 @@ def _tab_view(view_class):
     return read
 
 
-def _month_service(user):
-    with patch(f"{services.month.presenters.__name__}.MonthDataProvider"):
-        return services.month.load_service(user, TODAY)
-
-
 @pytest.mark.parametrize(
     "read",
     [
@@ -63,7 +58,6 @@ def _month_service(user):
         pytest.param(lambda rf, u: _index_service(u), id="index_service"),
         pytest.param(lambda rf, u: IndexDataProvider(u), id="index_provider"),
         pytest.param(lambda rf, u: ExpenseServiceData(u), id="expenses_data"),
-        pytest.param(lambda rf, u: _month_service(u), id="month_service"),
         pytest.param(lambda rf, u: MonthDataProvider(u), id="month_provider"),
     ],
 )

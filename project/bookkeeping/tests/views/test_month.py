@@ -3,11 +3,16 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+import time_machine
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from ....core.tests.utils import clean_content
+from ....core.tests.utils import (
+    clean_content,
+    quick_add_pills,
+    tab_fragment,
+)
 from ....expenses.models import Expense
 from ....expenses.tests.factories import (
     ExpenseFactory,
@@ -15,40 +20,129 @@ from ....expenses.tests.factories import (
     ExpenseTypeFactory,
 )
 from ....plans.tests.factories import DayPlanFactory
+from ...tabs import MONTH_TABS
 
 pytestmark = pytest.mark.django_db
 
 EXPANDED_DAY_SNAPSHOT = Path(__file__).parent / "snapshots" / "expanded_day.html"
 
+PAGE_NAME = re.compile(
+    r'<h1 class="visually-hidden"( hx-swap-oob="outerHTML:h1\.visually-hidden")?>'
+    r"([^<]*)</h1>"
+)
+MONTHS_LINE_ITEM = re.compile(
+    r'<button type="button" class="filter-line__item"( aria-current="true")?'
+    r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content">([^<]*)</button>'
+)
+MONTHS = (
+    "Sausis Vasaris Kovas Balandis Gegužė Birželis"
+    " Liepa Rugpjūtis Rugsėjis Spalis Lapkritis Gruodis"
+).split()
 
-def test_view_month_import_button_after_expenses_button(client_logged):
-    url = reverse("bookkeeping:month")
-    response = client_logged.get(url)
-    text = response.content.decode()
 
-    expenses_url = reverse("expenses:new")
-    import_url = reverse("expenses:import")
-    buttons = re.search(r'<div id="month-add-buttons"[^>]*>(.*?)</div>', text, re.S)[1]
-    expenses = re.search(rf'<button type="button"[^>]*hx-get="{expenses_url}"', buttons)
-    receipt = re.search(
-        rf'<a href="{import_url}" class="button-outline-success import-receipt">'
-        "Importuoti čekį</a>",
-        buttons,
+def _shown_month(content):
+    return PAGE_NAME.search(content)[2]
+
+
+@pytest.mark.parametrize(
+    "url, shown",
+    [
+        pytest.param("/month/", "Gegužė", id="days"),
+        pytest.param("/month/plan/", "Gegužė", id="plan"),
+        pytest.param("/month/days/3/", "Kovas", id="a_month_picked"),
+    ],
+)
+def test_a_month_tabs_fragment_names_the_shown_month_in_the_pages_heading(
+    main_user, client_logged, url, shown
+):
+    main_user.month = 5
+    main_user.save()
+
+    content = tab_fragment(client_logged, url)
+
+    assert PAGE_NAME.findall(content) == [
+        (' hx-swap-oob="outerHTML:h1.visually-hidden"', shown)
+    ]
+
+
+def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown(
+    client_logged,
+):
+    content = client_logged.get(reverse("bookkeeping:month_days", args=[3])).content
+    subnav = re.findall(
+        r'<button\s+id="tab-(\w+)"[^>]*\shx-get="([^"]*)"', content.decode()
     )
 
-    assert expenses
-    assert receipt
-    assert expenses.start() < receipt.start()
+    assert subnav == [("days", "/month/"), ("plan", "/month/plan/")]
 
 
-def _january_page(client):
-    return client.get(reverse("bookkeeping:month"), {"month": 1}).content.decode()
+def test_dienos_draws_the_months_line_of_the_viewed_year(main_user, client_logged):
+    main_user.month = 3
+    main_user.save()
+
+    content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+
+    assert MONTHS_LINE_ITEM.findall(content) == [
+        (' aria-current="true"' if month == 3 else "", f"/month/days/{month}/", name)
+        for month, name in enumerate(MONTHS, start=1)
+    ]
+
+
+def test_planas_draws_no_months_line(client_logged):
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+
+    assert "filter-line" not in content
+
+
+def test_the_month_page_offers_six_quick_add_pills_in_order(client_logged):
+    content = client_logged.get(reverse("bookkeeping:month")).content.decode()
+
+    assert quick_add_pills(content) == [
+        ("button", "", f'hx-get="{reverse("expenses:new")}"', "Išlaidos"),
+        ("a", "", f'href="{reverse("expenses:import")}"', "Importuoti čekį"),
+        ("button", "", f'hx-get="{reverse("incomes:new")}"', "Pajamos"),
+        ("button", "", f'hx-get="{reverse("savings:new")}"', "Taupymas"),
+        ("button", "", f'hx-get="{reverse("transactions:new")}"', "Pervedimai"),
+        (
+            "button",
+            "",
+            f'hx-get="{reverse("drinks:new", args=["index"])}"',
+            "Gertynės",
+        ),
+    ]
+    assert 'id="month-add-buttons"' not in content
+
+
+@time_machine.travel(date(1999, 12, 7), tick=False)
+def test_dienos_draws_the_day_table_with_todays_day_marked(client_logged):
+    content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+
+    assert re.findall(r'<table class="([^"]*)"', content) == [
+        "main striped hover day-table"
+    ]
+    assert re.findall(r'id="row-(\d+)"\s+class="[^"]*\bcurrent-day\b', content) == ["7"]
+
+
+@time_machine.travel(date(1999, 12, 4), tick=False)
+def test_planas_averages_the_days_spent_up_to_today(client_logged):
+    ExpenseFactory(date=date(1999, 12, 1), price=10000)
+
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+
+    assert (
+        re.search(r"Per dieną</td>\s*<td>[^<]*</td>\s*<td>([^<]*)</td>", content)[1]
+        == "25,00"
+    )
+
+
+def _january_days(client):
+    return tab_fragment(client, reverse("bookkeeping:month_days", args=[1]))
 
 
 def test_view_month_day_over_budget_is_marked_as_a_loss(client_logged):
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
-    text = _january_page(client_logged)
+    text = _january_days(client_logged)
 
     assert re.search(r'<td data-sign="loss" class="day-warning[ "]', text)
     assert not re.search(r'<td\b[^>]*class="[^"]*\btable-danger\b', text)
@@ -58,7 +152,7 @@ def test_view_month_day_cells_within_budget_carry_no_sign(client_logged):
     DayPlanFactory(year=1999, month=1, price=1000000)
     ExpenseFactory(date=date(1999, 1, 1), price=1)
 
-    text = _january_page(client_logged)
+    text = _january_days(client_logged)
     cells = re.findall(r'<td([^>]*)class="day-(?:warning|negative)[ "]', text)
 
     assert cells
@@ -68,15 +162,17 @@ def test_view_month_day_cells_within_budget_carry_no_sign(client_logged):
 def test_view_month_negative_cumulative_balance_is_marked_as_a_loss(client_logged):
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
-    text = _january_page(client_logged)
+    text = _january_days(client_logged)
 
     assert re.search(r'<td data-sign="loss" class="day-negative[ "]', text)
 
 
-def test_view_month_plan_table_rows_carry_their_sign(client_logged):
+def test_view_month_plan_table_rows_carry_their_sign(main_user, client_logged):
+    main_user.month = 1
+    main_user.save()
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
-    text = _january_page(client_logged)
+    text = tab_fragment(client_logged, MONTH_TABS["plan"].url)
     signs = re.findall(r'<tr data-sign="(\w*)">', text)
 
     assert signs[:3] == ["gain", "loss", "gain"]
@@ -84,81 +180,72 @@ def test_view_month_plan_table_rows_carry_their_sign(client_logged):
 
 @pytest.mark.parametrize(
     "month, expect",
-    [
-        (1, 1),
-        ("x", 12),
-    ],
+    [(1, 1), (13, 5), (0, 5)],
+    ids=["a_month", "past_december", "before_january"],
 )
-def test_view_month_saves_the_month_it_shows(month, expect, main_user, client_logged):
-    url = reverse("bookkeeping:month")
-    client_logged.get(url, {"month": month})
+def test_dienos_saves_the_month_it_opens(month, expect, main_user, client_logged):
+    main_user.month = 5
+    main_user.save()
+
+    content = client_logged.get(
+        reverse("bookkeeping:month_days", args=[month])
+    ).content.decode()
 
     main_user.refresh_from_db()
-    assert main_user.month == expect
+    assert (main_user.month, _shown_month(content)) == (expect, MONTHS[expect - 1])
 
 
-def test_view_month_requested_by_htmx_returns_the_content_alone(client_logged):
-    url = reverse("bookkeeping:month")
-    content = client_logged.get(url, headers={"HX-Request": "true"}).content.decode()
+@pytest.mark.parametrize("tab", MONTH_TABS, ids=lambda tab: tab.name)
+def test_a_month_opened_on_dienos_is_the_one_each_tab_opens_after(client_logged, tab):
+    client_logged.get(reverse("bookkeeping:month_days", args=[1]))
 
-    assert '<main class="month-grid"' in content
-    assert '<nav id="main-nav">' not in content
-    assert not re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)
-    assert 'id="month-page"' not in content
+    content = client_logged.get(tab.url).content.decode()
 
-
-@pytest.mark.parametrize(
-    "headers",
-    [{}, {"HX-Request": "true", "HX-History-Restore-Request": "true"}],
-    ids=["plain", "history-restore"],
-)
-def test_view_month_renders_the_whole_page(client_logged, headers):
-    url = reverse("bookkeeping:month")
-    content = client_logged.get(url, headers=headers).content.decode()
-
-    assert '<nav id="main-nav">' in content
-    assert '<div id="month-page">' in content
+    assert _shown_month(content) == "Sausis"
 
 
-@pytest.mark.parametrize(
-    "swap",
-    [
-        'hx-get="/month/?month=1" hx-target="#month-page"',
-        'hx-get="/month/" hx-target="#month-page" hx-trigger="reload from:body"',
-    ],
-    ids=["month-button", "reload"],
-)
-def test_view_month_swaps_aim_at_its_content(client_logged, swap):
-    url = reverse("bookkeeping:month")
-    content = client_logged.get(url, headers={"HX-Request": "true"}).content.decode()
+def test_planas_leaves_the_remembered_month(main_user, client_logged):
+    main_user.month = 3
+    main_user.save()
 
-    assert swap in content
-    assert not re.search(r'<(?:button|div)\b[^>]*hx-target="body"', content)
+    content = client_logged.get(MONTH_TABS["plan"].url).content.decode()
+
+    main_user.refresh_from_db()
+    assert (main_user.month, _shown_month(content)) == (3, "Kovas")
 
 
-def _month_queries(client, count):
+def _queries(client, url, count, day_of=lambda n: n):
     while Expense.objects.count() < count:
-        day = Expense.objects.count() + 1
-        food = ExpenseTypeFactory(title=f"Type {day}")
+        n = Expense.objects.count() + 1
+        food = ExpenseTypeFactory(title=f"Type {n}")
         ExpenseFactory(
-            date=date(1999, 1, day),
+            date=date(1999, 1, day_of(n)),
             expense_type=food,
-            expense_name=ExpenseNameFactory(title=f"Name {day}", parent=food),
+            expense_name=ExpenseNameFactory(title=f"Name {n}", parent=food),
+            attachment=f"1/1/1999.01_{n}.jpg",
         )
     with CaptureQueriesContext(connection) as ctx:
-        client.get(reverse("bookkeeping:month"), {"month": 1})
+        client.get(url)
     return len(ctx)
 
 
+@pytest.mark.parametrize("tab", MONTH_TABS, ids=lambda tab: tab.name)
 def test_view_month_query_count_does_not_grow_with_the_expenses(
-    main_user, client_logged
+    main_user, client_logged, tab
 ):
-    # the month the page shows, so no request saves the user
+    # the month each tab shows, so no request saves the user
     main_user.month = 1
     main_user.save()
-    two = _month_queries(client_logged, 2)
+    two = _queries(client_logged, tab.url, 2)
 
-    assert _month_queries(client_logged, 6) == two
+    assert _queries(client_logged, tab.url, 6) == two
+
+
+def test_an_opened_day_costs_the_same_queries_for_2_expenses_as_for_6(client_logged):
+    url = reverse("bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)})
+    two = _queries(client_logged, url, 2, day_of=lambda n: 1)
+
+    assert _queries(client_logged, url, 6, day_of=lambda n: 1) == two
 
 
 @pytest.mark.parametrize("dt", ["xx", "1970-13-01", "1970-12-32"])
@@ -168,14 +255,14 @@ def test_view_expand_day_expenses_wrong_dates(dt, client_logged):
     assert response.status_code == 404
 
 
-def test_an_empty_expanded_day_keeps_its_reloading_notice(client_logged):
+def test_an_empty_opened_day_draws_its_notice_and_no_listener(client_logged):
     url = reverse("bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)})
     actual = clean_content(client_logged.get(url).content.decode("utf-8"))
 
-    assert (
-        f'<div class="alert alert-warning" hx-trigger="reload from:body" hx-get="{url}"'
-        ' hx-target="#data" hx-indicator="#indicator">1999-01-01 dieną įrašų nėra</div>'
-    ) in actual
+    assert '<div class="alert alert-warning">1999-01-01 dieną įrašų nėra</div>' in (
+        actual
+    )
+    assert "hx-trigger" not in actual
 
 
 def test_expanded_day_expenses_markup_unchanged(client_logged):
