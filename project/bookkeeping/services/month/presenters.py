@@ -1,15 +1,13 @@
-import itertools as it
 from datetime import date
 from functools import cached_property
 
-from ....core.lib.date import current_day
 from ....core.lib.table_columns import SAVINGS, TOTAL
 from ....plans.lib.calc_day_sum import CalcRow, InputRow, PlanCalculateDaySum
 from ....users.models import User
 from ...lib.day_spending import DaySpending
 from ...lib.make_dataframe import MakeDataFrame
 from .builders import ChartBuilder, InfoBuilder, MonthTableBuilder
-from .dtos import DienosDTO, InfoState, PlanasDTO
+from .dtos import DayRow, DienosDTO, InfoState, PlanasDTO
 from .providers import MonthDataProvider
 
 
@@ -54,12 +52,13 @@ class DienosPresenter:
         )
 
     @cached_property
-    def tables(self) -> dict:
-        return {
-            "main_table": self.month_table.table,
-            "spending_table": self.spending.spending,
-            "total_row": self.month_table.total_row,
-        }
+    def day_rows(self) -> list[DayRow]:
+        return [
+            DayRow.build(table, spending, self.today)
+            for table, spending in zip(
+                self.month_table.table, self.spending.spending, strict=True
+            )
+        ]
 
 
 class PlanasPresenter(DienosPresenter):
@@ -123,14 +122,9 @@ def load_days(user: User, today: date) -> dict:
 
     return {
         "month_table": {
-            "day": current_day(
-                provider.year, provider.month, today, return_past_day=False
-            ),
-            "expenses": it.zip_longest(
-                presenter.tables["main_table"], presenter.tables["spending_table"]
-            ),
+            "expenses": presenter.day_rows,
             "expense_types": dto.expense_types,
-            "total_row": presenter.tables["total_row"],
+            "total_row": presenter.month_table.total_row,
         },
     }
 
