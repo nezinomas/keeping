@@ -50,40 +50,6 @@ def fixture_month_dto():
 
 
 @pytest.mark.parametrize(
-    "targets, totals, expect",
-    [
-        pytest.param(
-            {"xyz": 6, "Taupymas": 9},
-            {"xyz": 10, "Taupymas": 1},
-            [{"name": "XYZ", "y": 10}, {"name": "TAUPYMAS", "y": 1}],
-            id="upper_case_names",
-        ),
-        pytest.param(
-            {},
-            {"T1": 2, "T2": 5, "T3": 1},
-            [
-                {"name": "T2", "y": 5},
-                {"name": "T1", "y": 2},
-                {"name": "T3", "y": 1},
-            ],
-            id="sorted_three",
-        ),
-        pytest.param(
-            {},
-            {"savings": 5, "ab": 1},
-            [{"name": "TAUPYMAS", "y": 5}, {"name": "AB", "y": 1}],
-            id="translated_savings_name",
-        ),
-        pytest.param({}, {}, [], id="no_data"),
-    ],
-)
-def test_chart_expenses(targets, totals, expect):
-    actual = ChartBuilder(targets=targets, totals=totals).build_expenses()
-
-    assert actual == expect
-
-
-@pytest.mark.parametrize(
     "targets, totals, categories, target, fact, max_category_len",
     [
         pytest.param(

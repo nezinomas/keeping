@@ -203,10 +203,6 @@ def _month_days_url(month: int) -> str:
     return reverse("bookkeeping:month_days", args=[month])
 
 
-class MonthChart(TemplateViewMixin):
-    template_name = "bookkeeping/includes/month_chart.html"
-
-
 class DetailedTabMixin(CoreTabViewMixin):
     tabs = DETAILED_TABS
     default_tab = DETAILED_TABS["incomes"]

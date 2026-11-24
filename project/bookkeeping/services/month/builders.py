@@ -41,14 +41,14 @@ class MonthTableBuilder:
 
 
 class ChartBuilder:
-    """Formats financial data specifically for frontend charts."""
+    """The Plan chart's data."""
 
     def __init__(self, targets: dict, totals: dict):
         self.totals = {k: v for k, v in totals.items() if k != TOTAL}
         self.targets = targets
 
     def build_targets(self) -> dict:
-        data = self._sort_chart_data(self.totals)
+        data = self._sort_chart_data()
         categories = [self._upper_title(entry["name"]) for entry in data]
         targets = [self.targets.get(entry["name"], 0) for entry in data]
 
@@ -68,15 +68,9 @@ class ChartBuilder:
     def _upper_title(name: str) -> str:
         return (_("Savings") if name == SAVINGS else name).upper()
 
-    def build_expenses(self) -> list[dict]:
-        return [
-            {"name": self._upper_title(entry["name"]), "y": entry["y"]}
-            for entry in self._sort_chart_data(self.totals)
-        ]
-
-    def _sort_chart_data(self, data: dict) -> list[dict]:
+    def _sort_chart_data(self) -> list[dict]:
         return sorted(
-            [{"name": key, "y": val} for key, val in data.items()],
+            [{"name": key, "y": val} for key, val in self.totals.items()],
             key=itemgetter("y"),
             reverse=True,
         )

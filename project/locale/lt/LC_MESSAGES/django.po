@@ -431,10 +431,6 @@ msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:49
-msgid "Show other chart"
-msgstr "Rodyti kitą grafiką"
-
 #: .\project\bookkeeping\services\savings.py:51
 msgid "Percentage of income saved"
 msgstr "Pajamų dalis pervedama taupymui"
