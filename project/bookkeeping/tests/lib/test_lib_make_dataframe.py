@@ -160,6 +160,17 @@ def test_facade_without_columns_is_dates_alone(facade, rows):
     ],
 )
 def test_facade_exceptions(data, columns, first_month):
-    actual = MakeDataFrame.for_year(year=1999, data=data, columns=columns).exceptions
+    actual = MakeDataFrame.for_year(year=1999, data=data, columns=columns).exceptions()
     assert actual.columns == ["date", "sum"]
     assert actual["sum"].to_list() == [first_month] + [0] * 11
+
+
+def test_facade_exceptions_leave_out_the_types_named():
+    data = [
+        {"date": date(1999, 1, 1), "title": "T1", "sum": 4, "exception_sum": 3},
+        {"date": date(1999, 1, 1), "title": "T2", "sum": 2, "exception_sum": 2},
+    ]
+
+    actual = MakeDataFrame.for_year(1999, data, columns=["T1", "T2"]).exceptions(["T1"])
+
+    assert actual["sum"].to_list() == [2] + [0] * 11

@@ -114,9 +114,10 @@ class MakeDataFrame:
     def data(self) -> pl.DataFrame:
         return self._builder.build(self._data, value_column="sum")
 
-    @cached_property
-    def exceptions(self) -> pl.DataFrame:
-        df = self._builder.build(self._data, value_column="exception_sum")
+    def exceptions(self, leave_out: Sequence[str] = ()) -> pl.DataFrame:
+        df = self._builder.build(self._data, value_column="exception_sum").select(
+            pl.exclude(leave_out)
+        )
 
         if len(df.columns) <= 1:
             return df.with_columns(sum=pl.lit(0).cast(pl.Int32))

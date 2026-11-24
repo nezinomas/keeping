@@ -27,7 +27,9 @@ class DaySpending(BalanceBase):
         self._per_day = per_day
         self._free = free
         self._necessary = necessary
-        self._spending = self._calculate_spending(expense.data, expense.exceptions)
+        self._spending = self._calculate_spending(
+            expense.data, expense.exceptions(necessary)
+        )
 
     @property
     def spending(self) -> list:
