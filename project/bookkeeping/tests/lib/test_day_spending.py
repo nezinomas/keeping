@@ -27,7 +27,9 @@ def fixture_df():
     ]
     exc = pl.DataFrame(exc)
 
-    return SimpleNamespace(data=exp, exceptions=exc, date_range=MonthDays(1999, 1))
+    return SimpleNamespace(
+        data=exp, exceptions=lambda leave_out: exc, date_range=MonthDays(1999, 1)
+    )
 
 
 @pytest.fixture(name="necessary")
@@ -40,7 +42,7 @@ def fixture_sparse_month():
     days = [date(1999, 1, 1), date(1999, 1, 2), date(1999, 1, 3), date(1999, 1, 31)]
     return SimpleNamespace(
         data=pl.DataFrame({"date": days, "O": [11, 21, 31, 41]}),
-        exceptions=pl.DataFrame({"date": days, "sum": [0, 0, 0, 0]}),
+        exceptions=lambda leave_out: pl.DataFrame({"date": days, "sum": [0, 0, 0, 0]}),
         date_range=MonthDays(1999, 1),
     )
 
@@ -133,6 +135,12 @@ def test_average_month_over_the_days_reached(sparse_month, today, expect):
             ["N"],
             ["N"],
             id="only_necessary_spent",
+        ),
+        pytest.param(
+            [{"date": date(1999, 1, 1), "title": "N", "sum": 999, "exception_sum": 50}],
+            ["N"],
+            ["N"],
+            id="a_necessary_exception",
         ),
     ],
 )

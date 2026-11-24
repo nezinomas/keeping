@@ -211,8 +211,9 @@ Plans' word (`plans/CONTEXT.md`), `InputRow.DAY_PLAN`; *Diena* and *Likutis* rea
 
 **Day's free spending**:
 A day's expenses in every expense type not necessary (`ExpenseType.necessary`), less
-that day's Exceptions (`DaySpending._calculate_spending`); the expense form refuses an
-Exception in a necessary type.
+that day's Exceptions in those types (`DaySpending._calculate_spending`); the expense
+form refuses an Exception in a necessary type, so one is left from a type made
+necessary later.
 _Avoid_: day total (that is *Viso*), daily spending
 
 **Day left**:
