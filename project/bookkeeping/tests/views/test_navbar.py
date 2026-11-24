@@ -25,6 +25,8 @@ def _nav(client, path: str) -> str:
     [
         ("/", "bookkeeping:index"),
         ("/month/", "bookkeeping:month"),
+        ("/month/days/3/", "bookkeeping:month"),
+        ("/month/plan/", "bookkeeping:month"),
         ("/detailed/", "bookkeeping:detailed"),
         ("/expenses/", "expenses:index"),
         ("/incomes/", "incomes:index"),
