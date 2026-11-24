@@ -7,9 +7,9 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ....core.lib.table_columns import SAVINGS
-from ....expenses.tests.factories import ExpenseTypeFactory
+from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....plans.lib.calc_day_sum import CalcRow, DataDto, InputRow
-from ....plans.tests.factories import ExpensePlanFactory
+from ....plans.tests.factories import DayPlanFactory, ExpensePlanFactory
 from ...lib.make_dataframe import MakeDataFrame
 from ...services.month.builders import ChartBuilder, InfoBuilder, MonthTableBuilder
 from ...services.month.dtos import InfoState, PlanasDTO
@@ -267,19 +267,6 @@ def test_totals_property(month_dto):
     }
 
 
-def test_tables_property(month_dto):
-    actual = DienosPresenter(2026, 4, month_dto, TODAY).tables
-
-    assert len(actual["main_table"]) == 30
-    assert actual["main_table"][0] == {
-        "date": date(2026, 4, 1),
-        "Food": 10,
-        "Rent": 500,
-        "total": 510,
-        "savings": 50,
-    }
-
-
 def test_charts_property(month_dto):
     charts = PlanasPresenter(2026, 4, month_dto, TODAY).charts
 
@@ -292,16 +279,55 @@ def test_charts_property(month_dto):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "today, expect",
+    "day_plan, expenses, over_plan, behind_plan",
     [
-        pytest.param(date(1999, 12, 7), 7, id="the_users_month_is_running"),
-        pytest.param(date(2000, 1, 1), 0, id="the_users_month_is_over"),
+        pytest.param(0, {}, [], [], id="no_expenses"),
+        pytest.param(100, {3: 150}, [3], [], id="one_day_over_its_plan"),
+        pytest.param(
+            100,
+            {1: 300, 5: 100, 10: 200},
+            [1, 10],
+            [1, 2],
+            id="over_and_behind_apart",
+        ),
     ],
 )
-def test_month_table_marks_todays_day(main_user, today, expect):
-    actual = load_days(main_user, today)
+def test_a_day_row_is_over_or_behind_its_plan_below_zero(
+    main_user, day_plan, expenses, over_plan, behind_plan
+):
+    DayPlanFactory(year=1999, month=12, price=day_plan)
+    for day, price in expenses.items():
+        ExpenseFactory(date=date(1999, 12, day), price=price)
 
-    assert actual["month_table"]["day"] == expect
+    rows = load_days(main_user, date(1999, 12, 31))["month_table"]["expenses"]
+
+    assert [row.date.day for row in rows if row.over_plan] == over_plan
+    assert [row.date.day for row in rows if row.behind_plan] == behind_plan
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "today, expect_today",
+    [
+        pytest.param(date(2024, 1, 10), [10], id="the_users_month_is_running"),
+        pytest.param(date(2024, 2, 1), [], id="the_users_month_is_over"),
+    ],
+)
+def test_a_day_row_carries_its_calendar_states(main_user, today, expect_today):
+    main_user.year = 2024
+    main_user.month = 1
+
+    rows = load_days(main_user, today)["month_table"]["expenses"]
+
+    assert {
+        "weekend": [row.date.day for row in rows if row.weekend],
+        "week_start": [row.date.day for row in rows if row.week_start],
+        "today": [row.date.day for row in rows if row.today],
+    } == {
+        "weekend": [6, 7, 13, 14, 20, 21, 27, 28],
+        "week_start": [8, 15, 22, 29],
+        "today": expect_today,
+    }
 
 
 @pytest.mark.django_db

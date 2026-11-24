@@ -25,6 +25,9 @@ from ...tabs import MONTH_TABS
 pytestmark = pytest.mark.django_db
 
 EXPANDED_DAY_SNAPSHOT = Path(__file__).parent / "snapshots" / "expanded_day.html"
+OPENED_DAY_URL = reverse(
+    "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)}
+)
 
 PAGE_NAME = re.compile(
     r'<h1 class="visually-hidden"( hx-swap-oob="outerHTML:h1\.visually-hidden")?>'
@@ -114,13 +117,23 @@ def test_the_month_page_offers_six_quick_add_pills_in_order(client_logged):
 
 
 @time_machine.travel(date(1999, 12, 7), tick=False)
-def test_dienos_draws_the_day_table_with_todays_day_marked(client_logged):
+def test_dienos_draws_the_day_table_with_today_and_weekends_marked(client_logged):
     content = tab_fragment(client_logged, reverse("bookkeeping:month"))
 
     assert re.findall(r'<table class="([^"]*)"', content) == [
         "main striped hover day-table"
     ]
     assert re.findall(r'id="row-(\d+)"\s+class="[^"]*\bcurrent-day\b', content) == ["7"]
+    assert re.findall(r'id="row-(\d+)"\s+class="[^"]*\bweekend-col\b', content) == [
+        "4",
+        "5",
+        "11",
+        "12",
+        "18",
+        "19",
+        "25",
+        "26",
+    ]
 
 
 @time_machine.travel(date(1999, 12, 4), tick=False)
@@ -139,32 +152,86 @@ def _january_days(client):
     return tab_fragment(client, reverse("bookkeeping:month_days", args=[1]))
 
 
-def test_view_month_day_over_budget_is_marked_as_a_loss(client_logged):
+def _signs(text, column):
+    rows = re.findall(r'id="row-(\d+)"(.*?)</tr>', text, re.S)
+    cells = [
+        (day, re.search(rf'<td[^>]*class="{column}"[^>]*>', row)[0])
+        for day, row in rows
+    ]
+    return [
+        (day, sign[1])
+        for day, cell in cells
+        if (sign := re.search(r'data-sign="([^"]*)"', cell))
+    ]
+
+
+def _first_figures(text, column):
+    rows = dict(re.findall(r'id="row-(\d+)"(.*?)</tr>', text, re.S))
+    return [
+        re.search(rf'class="{column}"[^>]*>([^<]*)</td>', rows[day])[1]
+        for day in ("1", "2")
+    ]
+
+
+@pytest.mark.parametrize(
+    "day_plan, price, over_plan, behind_plan, day_left, running_left",
+    [
+        pytest.param(
+            0,
+            100,
+            [("1", "loss")],
+            [(str(day), "loss") for day in range(1, 32)],
+            ["-1,00", "0,00"],
+            ["-1,00", "-1,00"],
+            id="over_plan_on_its_day_behind_plan_from_it_on",
+        ),
+        pytest.param(
+            1000000,
+            1,
+            [],
+            [],
+            ["9.999,99", "10.000,00"],
+            ["9.999,99", "19.999,99"],
+            id="within_plan",
+        ),
+    ],
+)
+def test_view_month_day_table_draws_day_and_running_left_with_their_signs(
+    client_logged, day_plan, price, over_plan, behind_plan, day_left, running_left
+):
+    DayPlanFactory(year=1999, month=1, price=day_plan)
+    ExpenseFactory(date=date(1999, 1, 1), price=price)
+
+    text = _january_days(client_logged)
+
+    assert (
+        _signs(text, "day-warning"),
+        _signs(text, "day-negative"),
+        _first_figures(text, "day-warning"),
+        _first_figures(text, "day-negative"),
+    ) == (over_plan, behind_plan, day_left, running_left)
+
+
+def test_view_month_day_row_draws_each_cells_attributes(client_logged):
+    DayPlanFactory(year=1999, month=1, price=0)
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
-    text = _january_days(client_logged)
+    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
 
-    assert re.search(r'<td data-sign="loss" class="day-warning[ "]', text)
-    assert not re.search(r'<td\b[^>]*class="[^"]*\btable-danger\b', text)
-
-
-def test_view_month_day_cells_within_budget_carry_no_sign(client_logged):
-    DayPlanFactory(year=1999, month=1, price=1000000)
-    ExpenseFactory(date=date(1999, 1, 1), price=1)
-
-    text = _january_days(client_logged)
-    cells = re.findall(r'<td([^>]*)class="day-(?:warning|negative)[ "]', text)
-
-    assert cells
-    assert all("data-sign" not in attrs for attrs in cells)
-
-
-def test_view_month_negative_cumulative_balance_is_marked_as_a_loss(client_logged):
-    ExpenseFactory(date=date(1999, 1, 1), price=100)
-
-    text = _january_days(client_logged)
-
-    assert re.search(r'<td data-sign="loss" class="day-negative[ "]', text)
+    assert [
+        " ".join(attrs.split()) for attrs in re.findall(r"<td(.*?)>", row, re.S)
+    ] == [
+        "class=\"panel-heading text-left\" :class=\"open_row_1 ? 'active' : ''\""
+        f' @click="open_row_1 = !open_row_1" hx-get="{OPENED_DAY_URL}" hx-target="#row-1"'
+        ' hx-swap="afterend" hx-trigger="click once"',
+        'data-cell=""',
+        'class="total-col" data-cell=""',
+        'data-cell="empty"',
+        'class="text-left empty-col"',
+        'data-sign="loss" class="day-warning" data-cell=""',
+        'data-sign="loss" class="day-negative" data-cell=""',
+    ]
+    assert re.findall(r'<span class="([^"]*)">01</span>', row) == ["button-expand"]
 
 
 def test_view_month_plan_table_rows_carry_their_sign(main_user, client_logged):
@@ -206,7 +273,7 @@ def test_a_month_opened_on_dienos_is_the_one_each_tab_opens_after(client_logged,
     assert _shown_month(content) == "Sausis"
 
 
-def _queries(client, url, count, day_of=lambda n: n):
+def _queries(client, url, count, day_of):
     while Expense.objects.count() < count:
         n = Expense.objects.count() + 1
         food = ExpenseTypeFactory(title=f"Type {n}")
@@ -221,23 +288,22 @@ def _queries(client, url, count, day_of=lambda n: n):
     return len(ctx)
 
 
-@pytest.mark.parametrize("tab", MONTH_TABS, ids=lambda tab: tab.name)
+@pytest.mark.parametrize(
+    "url, day_of",
+    [
+        *(pytest.param(tab.url, lambda n: n, id=tab.name) for tab in MONTH_TABS),
+        pytest.param(OPENED_DAY_URL, lambda n: 1, id="an_opened_day"),
+    ],
+)
 def test_view_month_query_count_does_not_grow_with_the_expenses(
-    main_user, client_logged, tab
+    main_user, client_logged, url, day_of
 ):
-    # the month each tab shows, so no request saves the user
+    # the tabs draw the user's month: January, where _queries puts the expenses
     main_user.month = 1
     main_user.save()
-    two = _queries(client_logged, tab.url, 2)
+    two = _queries(client_logged, url, 2, day_of=day_of)
 
-    assert _queries(client_logged, tab.url, 6) == two
-
-
-def test_an_opened_day_costs_the_same_queries_for_2_expenses_as_for_6(client_logged):
-    url = reverse("bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)})
-    two = _queries(client_logged, url, 2, day_of=lambda n: 1)
-
-    assert _queries(client_logged, url, 6, day_of=lambda n: 1) == two
+    assert _queries(client_logged, url, 6, day_of=day_of) == two
 
 
 @pytest.mark.parametrize(
@@ -252,8 +318,7 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
 
 
 def test_an_empty_opened_day_draws_its_notice_and_no_listener(client_logged):
-    url = reverse("bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)})
-    actual = clean_content(client_logged.get(url).content.decode("utf-8"))
+    actual = clean_content(client_logged.get(OPENED_DAY_URL).content.decode("utf-8"))
 
     assert '<div class="alert alert-warning">1999-01-01 dieną įrašų nėra</div>' in (
         actual
@@ -284,8 +349,7 @@ def test_expanded_day_expenses_markup_unchanged(client_logged):
         attachment="1/2/1999.01_beer.pdf",
     )
 
-    url = reverse("bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)})
-    actual = client_logged.get(url).content.decode("utf-8")
+    actual = client_logged.get(OPENED_DAY_URL).content.decode("utf-8")
     expected = EXPANDED_DAY_SNAPSHOT.read_text(encoding="utf-8")
 
     assert _without_whitespace(actual) == _without_whitespace(expected)
