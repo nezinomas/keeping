@@ -165,7 +165,7 @@ def test_facade_without_columns_is_dates_alone(facade, rows):
                 {"date": date(1999, 1, 1), "title": "T2", "sum": 2, "exception_sum": 2},
             ],
             ["T1", "T2"],
-            ["T1"],
+            ("T1",),
             2,
             id="one_type_left_out",
         ),
