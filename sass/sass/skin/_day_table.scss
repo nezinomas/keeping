@@ -86,6 +86,19 @@
         font-weight: 600;
     }
 
+    // separate borders do not merge: a week's or today's rule stands alone, as
+    // `_table.scss` drops the hairline above a divider
+    tr:not([data-today]):has(+ tr:is([data-day="week-start"], [data-today])) > td {
+        border-bottom-width: 0;
+    }
+
+    // where two rules meet, one draws: today's ink over a Monday's hair; on the 1st
+    // the head's rule stands for today's
+    tr[data-today] + tr[data-day="week-start"] > td,
+    > tbody > tr[data-today]:first-child > td {
+        border-top-width: 0;
+    }
+
     .day-table__total {
         font-weight: 600;
     }
