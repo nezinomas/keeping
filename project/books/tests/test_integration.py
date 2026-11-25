@@ -2,9 +2,10 @@ from datetime import date
 
 import pytest
 from django.urls import reverse
+from parameterized import parameterized
 from selenium.webdriver.common.by import By
 
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
 from .factories import BookFactory, BookTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -12,9 +13,10 @@ pytestmark = pytest.mark.django_db
 
 @pytest.mark.webtest
 class Books(Browser):
-    def test_overview_chart_draws_on_load_and_after_a_tab_swap(self):
-        self.assert_overview_chart_redraws(
-            reverse("books:index"), "chart-finished-container"
+    @parameterized.expand(CHART_ARRIVALS)
+    def test_the_overview_chart_draws(self, _, tabs):
+        assert self.overview_chart_drawn(
+            reverse("books:index"), "chart-finished-container", tabs
         )
 
     def test_goal_figure_is_printed_only_on_a_wide_chart(self):
