@@ -75,7 +75,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\detailed\presenters.py:46
 #: .\project\bookkeeping\services\month\builders.py:79
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:59
-#: .\project\bookkeeping\templates\bookkeeping\includes\month_table.html:14
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:31
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:32 .\project\plans\templates\plans\index.html:37
@@ -127,6 +127,7 @@ msgstr "Pajamos"
 #: .\project\plans\templates\plans\index.html:23
 #: .\project\templates\base.html:56 .\project\templates\base.html:132
 #: .\project\templates\base.html:135
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:10
 msgid "Expenses"
 msgstr "Išlaidos"
 
@@ -214,8 +215,7 @@ msgstr "Fondai"
 #: .\project\bookkeeping\services\summary_savings.py:28
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:30
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:10 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:64
-#: .\project\bookkeeping\templates\bookkeeping\includes\month_table.html:13
-#: .\project\bookkeeping\templates\bookkeeping\includes\month_table.html:17
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:18
 #: .\project\bookkeeping\templates\bookkeeping\includes\summary_expenses_table.html:14
 #: .\project\bookkeeping\templates\bookkeeping\includes\summary_expenses_table.html:30
 #: .\project\bookkeeping\templates\cotton\detailed_table.html:19
@@ -347,7 +347,8 @@ msgstr "Mokesčiai"
 msgid "Date"
 msgstr "Data"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\month_table.html:16
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:16
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:20
 msgid "Day"
 msgstr "Diena"
 
@@ -2025,6 +2026,7 @@ msgstr "mėnesio dienų skaičius"
 
 #: .\project\plans\lib\calc_day_sum.py:131
 #: .\project\plans\services\calculations.py:103
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:21
 msgid "Residual"
 msgstr "Likutis"
 
@@ -2596,6 +2598,7 @@ msgstr "= Pajamos − Būtinos išlaidos ir taupymas"
 msgid "= Free money ÷ days in month"
 msgstr "= Laisvi pinigai ÷ dienų mėnesyje"
 
+#: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:13
 msgid "Day plan"
 msgstr "Dienos planas"
 

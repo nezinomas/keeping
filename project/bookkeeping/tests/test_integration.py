@@ -31,6 +31,7 @@ from ...expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
 from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
+from ...plans.tests.factories import DayPlanFactory
 from ...savings.tests.factories import SavingFactory, SavingTypeFactory
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
@@ -43,8 +44,14 @@ CHART_ROOTS = (
     " #chart-expenses-container .highcharts-root,"
     " #chart-incomes-expenses-container .highcharts-root"
 )
+MONTH_CHART_ROOTS = "#chart-targets-container .highcharts-root"
 # the dev DB's longest fund name
 LONGEST_FUND = "VALL - Vanguard FTSE GLB AL-CAP ETF"
+# the dev DB's expense types, Laisvalaikis the longest
+DEV_DB_EXPENSE_TYPES = (
+    "Apranga Buitinės Būstas Darbas Gėrimai Kelionės Kita Laisvalaikis Maistas"
+    " Mokesčiai Paskolos Sveikata Transportas Vaikas"
+).split()
 YEAR_STRIP = ".overview-grid__column:first-child .panel:first-child"
 EXPENSE_PARTS = "#chart-expenses-container .highcharts-data-label text"
 HAIR, HAIR_SOFT = "rgb(207, 214, 218)", "rgb(225, 230, 232)"
@@ -56,6 +63,7 @@ DATA_FADED = "color(srgb 0.0862745 0.411765 0.607843 / 0.35)"
 HARM_FADED = "color(srgb 0.490196 0.152941 0.2 / 0.35)"
 CLEAR = "rgba(0, 0, 0, 0)"
 STRIPE = "rgba(22, 34, 43, 0.035)"
+BAND = "rgb(249, 249, 249)"
 PAPER = "rgb(255, 255, 255)"
 BODY_FACE = (
     '"Segoe UI Variable Text", "Segoe UI", -apple-system, "Helvetica Neue", Arial,'
@@ -165,6 +173,18 @@ def test_index_chart_scripts_hold_no_colour_literal():
 def drawn_charts(browser, roots):
     return browser.execute_script(
         f"return document.querySelectorAll('{roots}').length;"
+    )
+
+
+def force_hover(browser, selector: str):
+    """DevTools holds `:hover` on the element, as a pointer resting on it."""
+    cdp = browser.execute_cdp_cmd
+    root = cdp("DOM.getDocument", {})["root"]["nodeId"]
+    node = cdp("DOM.querySelector", {"nodeId": root, "selector": selector})
+    cdp("CSS.enable", {})
+    cdp(
+        "CSS.forcePseudoState",
+        {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
     )
 
 
@@ -288,11 +308,6 @@ def _a_debt_wider_than_a_phone():
     LendFactory(price=2_000_000_000)
 
 
-def _ten_expense_types():
-    for i in range(10):
-        ExpenseTypeFactory(title=f"Expense Type {i}")
-
-
 def _a_fund_and_a_pension():
     SavingFactory()
     PensionFactory()
@@ -315,24 +330,6 @@ class BookkeepingIndex(TestCase, Browser):
         assert not self.browser.execute_script(
             "return arguments[0].matches(':focus-within')", menu
         )
-
-    # a tab opened by its URL is the reload test's charts row
-    def test_the_charts_tab_draws_its_three_charts_by_click(self):
-        self.click_tab("charts")
-
-        assert drawn_charts(self.browser, CHART_ROOTS) == 3
-
-    # the overview has no chart: a reload there must find none to redraw
-    @parameterized.expand([("overview", 0), ("charts", 3)])
-    def test_a_reload_redraws_each_chart_once_and_throws_nothing(self, tab, drawn):
-        self.open(INDEX_TABS[tab].url)
-
-        assert reload_charts(self, CHART_ROOTS) == {
-            "drawn_on_load": drawn,
-            "roots": ["redrawn"] * drawn,
-            "draws": drawn,
-            "errors": [],
-        }
 
     def test_charts_draw_flat_named_one_hue_bars_and_two_marked_lines_on_their_averages(
         self,
@@ -852,14 +849,6 @@ class BookkeepingIndex(TestCase, Browser):
                 ".overview-grid .table-responsive",
                 [False, False, True, True],
             ),
-            # a column per type: ten make the table wider than the phone
-            (
-                "month",
-                _ten_expense_types,
-                "/month/",
-                "#tab_content > .table-responsive",
-                [True],
-            ),
         ]
     )
     def test_a_wide_table_scrolls_in_its_box_on_a_phone(
@@ -1124,11 +1113,11 @@ class BookkeepingIndex(TestCase, Browser):
             "  mouse, keys];"
         )
         # the minimized webtest Chrome fires no hover: DevTools forces one
-        self.force_hover("#refresh-accounts")
+        force_hover(self.browser, "#refresh-accounts")
         hovered_icon = self.browser.execute_script(
             icon + " return getComputedStyle(icon).color;"
         )
-        self.force_hover(".tip:has(> #refresh-accounts)")
+        force_hover(self.browser, ".tip:has(> #refresh-accounts)")
         # the tip's display transitions: read once it has settled
         hovered_tip = self.browser.execute_async_script(
             icon + " const done = arguments[0];"
@@ -1281,17 +1270,6 @@ class BookkeepingIndex(TestCase, Browser):
             selector,
         )
 
-    def force_hover(self, selector: str):
-        """DevTools holds `:hover` on the element, as a pointer resting on it."""
-        cdp = self.browser.execute_cdp_cmd
-        root = cdp("DOM.getDocument", {})["root"]["nodeId"]
-        node = cdp("DOM.querySelector", {"nodeId": root, "selector": selector})
-        cdp("CSS.enable", {})
-        cdp(
-            "CSS.forcePseudoState",
-            {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
-        )
-
     def widest_expense_figure_inside(self) -> bool:
         return self.browser.execute_script(
             "const box = document.querySelector('#chart-expenses-container svg')"
@@ -1343,24 +1321,38 @@ class BookkeepingIndex(TestCase, Browser):
         self.wait_until_idle()
 
 
-MONTH_CHART_ROOTS = "#chart-targets-container .highcharts-root"
-
-
 @pytest.mark.webtest
-class BookkeepingMonth(TestCase, Browser):
-    def test_planas_draws_its_chart_by_click(self):
-        self.open(MONTH_TABS["days"].url)
-        self.click_tab("plan")
+class BookkeepingChartTabs(TestCase, Browser):
+    # the index's and Month's chart tabs, each page opened on its first tab; a tab
+    # opened by its URL is the reload test's row
+    @parameterized.expand(
+        [
+            ("index", INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
+            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 1),
+        ]
+    )
+    def test_a_charts_tab_draws_its_charts_by_click(self, _, url, tab, roots, drawn):
+        self.open(url)
+        self.click_tab(tab)
 
-        assert drawn_charts(self.browser, MONTH_CHART_ROOTS) == 1
+        assert drawn_charts(self.browser, roots) == drawn
 
     # opened by its URL and reloaded twice: a chart drawn by a script inside the tab
-    # would draw again on every swap; Dienos has none to draw
-    @parameterized.expand([("days", 0), ("plan", 1)])
-    def test_a_reload_redraws_each_chart_once_and_throws_nothing(self, tab, drawn):
-        self.open(MONTH_TABS[tab].url)
+    # would draw again on every swap; a tab with no chart must find none to redraw
+    @parameterized.expand(
+        [
+            ("index_overview", INDEX_TABS["overview"].url, CHART_ROOTS, 0),
+            ("index_charts", INDEX_TABS["charts"].url, CHART_ROOTS, 3),
+            ("month_days", MONTH_TABS["days"].url, MONTH_CHART_ROOTS, 0),
+            ("month_plan", MONTH_TABS["plan"].url, MONTH_CHART_ROOTS, 1),
+        ]
+    )
+    def test_a_reload_redraws_each_chart_once_and_throws_nothing(
+        self, _, url, roots, drawn
+    ):
+        self.open(url)
 
-        reloads = [reload_charts(self, MONTH_CHART_ROOTS) for _ in range(2)]
+        reloads = [reload_charts(self, roots) for _ in range(2)]
 
         assert (
             reloads
@@ -1373,6 +1365,164 @@ class BookkeepingMonth(TestCase, Browser):
                 }
             ]
             * 2
+        )
+
+
+@pytest.mark.webtest
+class BookkeepingMonth(TestCase, Browser):
+    # the dev DB's fourteen types; the day column read after the box scrolls its end
+    @parameterized.expand([(1500, False), (360, True)])
+    def test_the_day_table_fits_a_desktop_and_pins_its_day_on_a_phone(
+        self, width, scrolls
+    ):
+        for title in DEV_DB_EXPENSE_TYPES:
+            ExpenseTypeFactory(title=title)
+        self.open_at(MONTH_TABS["days"].url, width)
+
+        fit = self.browser.execute_script(
+            "const box = document.querySelector('#tab_content > .table-responsive');"
+            " const scrolls = box.scrollWidth > box.clientWidth;"
+            " box.scrollLeft = box.scrollWidth;"
+            " const day = document.querySelector('#row-1 > td:first-child');"
+            " return {scrolls, scrolled: box.scrollLeft > 0,"
+            "  pinned: Math.abs(day.getBoundingClientRect().left"
+            "   - box.getBoundingClientRect().left) < 1};"
+        ) | {"page_overflow": page_overflow(self.browser)}
+
+        assert fit == {
+            "scrolls": scrolls,
+            "scrolled": scrolls,
+            "pinned": True,
+            "page_overflow": 0,
+        }
+
+    def test_a_day_opens_closes_and_opens_again_after_two_month_swaps(self):
+        ExpenseFactory(date=date(1999, 1, 1))
+        self.open(MONTH_TABS["days"].url)
+        self.browser.execute_script(CATCH_ERRORS)
+        for month in ("Vasaris", "Sausis"):
+            self.browser.find_element(
+                By.XPATH, f"//button[@class='filter-line__item'][.='{month}']"
+            ).click()
+            self.wait_until_idle()
+
+        shown = []
+        for _ in range(3):
+            self.browser.find_element(By.CSS_SELECTOR, "#row-1 > td").click()
+            self.wait_until_idle()
+            self.wait_two_frames()
+            shown.append(
+                self.browser.execute_script(
+                    "return document.querySelector('#row-1 + .day-table__opened')"
+                    "  .checkVisibility();"
+                )
+            )
+
+        assert (shown, self.browser.execute_script("return errors;")) == (
+            [True, False, True],
+            [],
+        )
+
+    # January 1999: the 1st a Friday, opened; the 2nd a Saturday; the 4th a Monday;
+    # today the 7th. The opened list is 64rem wide, or its box's width on a phone
+    @parameterized.expand(
+        [(1500, "41.6px", "1024px", False), (360, "0px", "297px", True)]
+    )
+    @time_machine.travel("1999-01-07")
+    def test_each_part_of_the_day_table_and_its_opened_list_draws_its_look(
+        self, width, list_inset, list_width, list_fills_box
+    ):
+        DayPlanFactory(year=1999, month=1, price=100)
+        ExpenseFactory(date=date(1999, 1, 1), price=250)
+        self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
+        self.browser.find_element(By.CSS_SELECTOR, "#row-1 > td").click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+        self.browser.execute_async_script(
+            "const done = arguments[0];"
+            " Promise.all(document.querySelector('#row-1 .day-table__open')"
+            "  .getAnimations().map(a => a.finished)).then(() => done());"
+        )
+
+        looks = self.browser.execute_script(
+            "const q = s => document.querySelector(s);"
+            " const css = (s, ...keys) => { const c = getComputedStyle(q(s));"
+            "  return keys.map(k => c[k]); };"
+            " return {"
+            "  box: css('#tab_content > .table-responsive', 'containerType'),"
+            "  table: css('.day-table', 'borderCollapse'),"
+            "  band: css('.day-table__band > th:nth-child(2)', 'textAlign',"
+            "   'borderBottomStyle', 'borderBottomColor'),"
+            "  band_blank: css('.day-table__band > th:first-child',"
+            "   'borderBottomStyle'),"
+            "  head: css('thead tr:last-child > th:nth-child(2)', 'whiteSpace'),"
+            "  pinned_head: css('thead tr:last-child > th:first-child', 'position',"
+            "   'zIndex'),"
+            "  day: css('#row-4 > td:first-child', 'backgroundColor', 'whiteSpace',"
+            "   'cursor', 'fontFamily'),"
+            "  weekday: css('#row-4 .day-table__weekday', 'display', 'width',"
+            "   'marginLeft', 'fontSize', 'color'),"
+            "  weekend_weekday: css('#row-2 .day-table__weekday', 'color',"
+            "   'fontWeight'),"
+            "  chevron: css('#row-4 .day-table__open', 'display', 'marginLeft',"
+            "   'fontSize', 'color', 'transitionDuration'),"
+            "  opened_row: css('#row-1 > td:nth-child(2)', 'borderBottomColor',"
+            "   'fontWeight'),"
+            "  opened_chevron: css('#row-1 .day-table__open', 'transform', 'color'),"
+            "  week_start: css('#row-4 > td:nth-child(2)', 'borderTopStyle',"
+            "   'borderTopColor'),"
+            "  today: css('#row-7 > td:nth-child(2)', 'borderTopColor',"
+            "   'borderBottomColor', 'fontWeight', 'backgroundColor'),"
+            "  total: css('#row-4 > .day-table__total', 'fontWeight'),"
+            "  opened: css('.day-table__opened > td', 'padding',"
+            "   'borderBottomStyle', 'borderBottomColor', 'backgroundColor'),"
+            "  list: css('.day-table__list', 'position', 'left', 'boxSizing',"
+            "   'width', 'paddingLeft', 'overflowX'),"
+            "  list_fills_box: q('.day-table__list').offsetWidth"
+            "   === q('#tab_content > .table-responsive').clientWidth,"
+            "  list_head: css('.day-table__list thead th', 'left', 'whiteSpace'),"
+            " };"
+        )
+        # a day row hovered with its pinned cell, an opened day keeping its paper (Q43);
+        # one at a time, as DevTools forgets a held :hover when the next is set
+        looks["hover"] = [
+            self._hovered(row, cell)
+            for row, cell in (
+                ("#row-4", "td:first-child"),
+                ("#row-4", "td:nth-child(2)"),
+                (".day-table__opened", "td"),
+            )
+        ]
+
+        assert looks == {
+            "box": ["inline-size"],
+            "table": ["separate"],
+            "band": ["center", "solid", HAIR],
+            "band_blank": ["none"],
+            "head": ["nowrap"],
+            "pinned_head": ["sticky", "1"],
+            "day": [PAPER, "nowrap", "pointer", BODY_FACE],
+            "weekday": ["inline-block", "18px", "6px", "12px", INK_MUTED],
+            "weekend_weekday": [INK, "600"],
+            "chevron": ["inline-block", "2px", "10px", INK_MUTED, "0.2s"],
+            "opened_row": [CLEAR, "600"],
+            "opened_chevron": ["matrix(0, 1, -1, 0, 0, 0)", INK],
+            "week_start": ["solid", HAIR],
+            "today": [INK, INK, "600", CLEAR],
+            "total": ["600"],
+            "opened": ["12px 0px 24px", "solid", HAIR, PAPER],
+            "list": ["sticky", "0px", "border-box", list_width, list_inset, "auto"],
+            "list_head": ["auto", "normal"],
+            "list_fills_box": list_fills_box,
+            "hover": [HAIR_SOFT, HAIR_SOFT, PAPER],
+        }
+
+    def _hovered(self, row: str, cell: str) -> str:
+        force_hover(self.browser, row)
+        return self.browser.execute_script(
+            "return getComputedStyle(document.querySelector(arguments[0]))"
+            "  .backgroundColor;",
+            f"{row} > {cell}",
         )
 
 
