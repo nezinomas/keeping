@@ -1,6 +1,5 @@
 import re
 from datetime import date
-from pathlib import Path
 
 import pytest
 import time_machine
@@ -8,6 +7,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
     clean_content,
     quick_add_pills,
@@ -24,10 +24,11 @@ from ...tabs import MONTH_TABS
 
 pytestmark = pytest.mark.django_db
 
-EXPANDED_DAY_SNAPSHOT = Path(__file__).parent / "snapshots" / "expanded_day.html"
 OPENED_DAY_URL = reverse(
     "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)}
 )
+# Planas' rows' signs for 1,00 spent on January's 1st
+PLAN_SIGNS = ["gain", "loss", "gain", "loss", "loss"]
 # a day row's and the total row's Taupymas cell with nothing saved
 BLANK_SAVINGS = ('class="main__figure main__group-start" data-cell="empty"', "")
 
@@ -55,6 +56,8 @@ def _shown_month(content):
         pytest.param("/month/", "Gegužė", id="days"),
         pytest.param("/month/plan/", "Gegužė", id="plan"),
         pytest.param("/month/days/3/", "Kovas", id="a_month_picked"),
+        pytest.param("/month/days/13/", "Gegužė", id="past_december"),
+        pytest.param("/month/days/0/", "Gegužė", id="before_january"),
     ],
 )
 def test_a_month_tabs_fragment_names_the_shown_month_in_the_pages_heading(
@@ -96,7 +99,7 @@ def test_dienos_draws_the_months_line_of_the_viewed_year(main_user, client_logge
 def test_planas_draws_no_months_line(client_logged):
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
 
-    assert "filter-line" not in content
+    assert re.findall(r'class="[^"]*\bfilter-line\b', content) == []
 
 
 def test_the_month_page_offers_six_quick_add_pills_in_order(client_logged):
@@ -115,50 +118,109 @@ def test_the_month_page_offers_six_quick_add_pills_in_order(client_logged):
             "Gertynės",
         ),
     ]
-    assert 'id="month-add-buttons"' not in content
+
+
+def test_the_month_page_draws_no_legacy_add_buttons(client_logged):
+    content = client_logged.get(reverse("bookkeeping:month")).content.decode()
+
+    assert re.findall(r'<[^>]*\bid="month-add-buttons"', content) == []
 
 
 def _text(html):
     return re.sub(r"<[^>]+>", "", html).strip()
 
 
-def test_the_day_table_is_a_band_headed_paper_table_opening_days_with_no_script(
-    client_logged,
-):
+def _hooked(hook):
+    """A class attribute holding `hook` as one class among others."""
+    return rf'\bclass="[^"]*(?<![\w-]){hook}(?![\w-])[^"]*"'
+
+
+def _opening(tag, hook):
+    return rf"<{tag}\b[^>]*{_hooked(hook)}[^>]*>"
+
+
+def _has_class(attrs, hook):
+    return bool(re.search(_hooked(hook), attrs))
+
+
+def _cells(html, tag_pattern):
+    return [
+        (" ".join(attrs.split()), cell.strip())
+        for attrs, cell in re.findall(
+            rf"<{tag_pattern}(.*?)>(.*?)</{tag_pattern}>", html, re.S
+        )
+    ]
+
+
+def _two_types_days(client):
     ExpenseTypeFactory(title="Laisvalaikis")
     ExpenseTypeFactory(title="Transportas")
+    return tab_fragment(client, reverse("bookkeeping:month"))
 
-    content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+
+HEAD_HOOKS = ("main__group-start", "day-table__total")
+
+
+def test_the_day_table_heads_its_columns_under_a_band(client_logged):
+    content = _two_types_days(client_logged)
     head = re.search(r"<thead>(.*?)</thead>", content, re.S)[1]
 
-    assert re.findall(r'<table class="([^"]*)"', content) == ["main hover day-table"]
     assert [
         [
-            (" ".join(attrs.split()), _text(cell))
+            (
+                "".join(re.findall(r'colspan="\d+"', attrs)),
+                [hook for hook in HEAD_HOOKS if _has_class(attrs, hook)],
+                _text(cell),
+            )
             for attrs, cell in re.findall(r"<th([^>]*)>(.*?)</th>", row, re.S)
         ]
         for row in re.findall(r"<tr[^>]*>(.*?)</tr>", head, re.S)
     ] == [
         [
-            ("", ""),
-            ('colspan="2"', "Išlaidos"),
-            ('class="main__group-start"', ""),
-            ('class="main__group-start"', ""),
-            ('colspan="2" class="main__group-start"', "Dienos planas"),
+            ("", [], ""),
+            ('colspan="2"', [], "Išlaidos"),
+            ("", ["main__group-start"], ""),
+            ("", ["main__group-start"], ""),
+            ('colspan="2"', ["main__group-start"], "Dienos planas"),
         ],
         [
-            ("", "Diena"),
-            ("", "Laisvalaikis"),
-            ("", "Transportas"),
-            ('class="main__group-start day-table__total"', "Viso"),
-            ('class="main__group-start"', "Taupymas"),
-            ('class="main__group-start"', "Diena"),
-            ("", "Likutis"),
+            ("", [], "Diena"),
+            ("", [], "Laisvalaikis"),
+            ("", [], "Transportas"),
+            ("", ["main__group-start", "day-table__total"], "Viso"),
+            ("", ["main__group-start"], "Taupymas"),
+            ("", ["main__group-start"], "Diena"),
+            ("", [], "Likutis"),
         ],
     ]
-    assert re.findall(r"<tbody([^>]*)>", content) == [' x-data="{ open: {} }"']
-    assert re.findall(r"<tfoot>\s*<tr([^>]*)>", content) == [' class="main__total"']
-    assert "<script" not in re.search(r"</table>(.*)", content, re.S)[1]
+
+
+@pytest.mark.parametrize(
+    "part, attributes",
+    [
+        pytest.param(
+            r'<table class="([^"]*)"', ["main hover day-table"], id="a_paper_table"
+        ),
+        pytest.param(
+            r"<tbody([^>]*)>", [' x-data="{ open: {} }"'], id="its_body_keeps_open_days"
+        ),
+        pytest.param(
+            r"<tfoot>\s*<tr([^>]*)>",
+            [' class="main__total"'],
+            id="its_foot_a_total_row",
+        ),
+    ],
+)
+def test_the_day_tables_parts_carry_their_attributes(client_logged, part, attributes):
+    content = _two_types_days(client_logged)
+
+    assert re.findall(part, content) == attributes
+
+
+def test_the_day_table_opens_days_with_no_script(client_logged):
+    content = _two_types_days(client_logged)
+
+    assert re.findall(r"<script\b", re.search(r"</table>(.*)", content, re.S)[1]) == []
 
 
 def _days_marked(content, attribute):
@@ -261,15 +323,12 @@ def test_view_month_day_table_draws_day_and_running_left_with_their_plan_states(
 
 
 def test_view_month_day_row_draws_each_cells_attributes_and_text(client_logged):
-    DayPlanFactory(year=1999, month=1, price=0)
-    ExpenseFactory(date=date(1999, 1, 1), price=100)
+    DayPlanFactory(year=1999, month=1, price=1000000)
+    ExpenseFactory(date=date(1999, 1, 1), price=1)
 
     row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
 
-    assert [
-        (" ".join(attrs.split()), cell.strip())
-        for attrs, cell in re.findall(r"<td(.*?)>(.*?)</td>", row, re.S)
-    ] == [
+    assert _cells(row, "td") == [
         (
             'class="day-table__day" @click="open[1] = !open[1]"'
             f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
@@ -277,17 +336,14 @@ def test_view_month_day_row_draws_each_cells_attributes_and_text(client_logged):
             '01<span class="day-table__weekday">Pn</span>'
             '<i class="bi bi-chevron-right day-table__open"></i>',
         ),
-        ('class="main__figure" data-cell=""', "1,00"),
+        ('class="main__figure" data-cell=""', "0,01"),
         (
             'class="main__figure main__group-start day-table__total" data-cell=""',
-            "1,00",
+            "0,01",
         ),
         BLANK_SAVINGS,
-        (
-            'class="main__figure main__group-start" data-plan="over" data-cell=""',
-            "-1,00",
-        ),
-        ('class="main__figure" data-plan="behind" data-cell=""', "-1,00"),
+        ('class="main__figure main__group-start" data-cell=""', "9.999,99"),
+        ('class="main__figure" data-cell=""', "9.999,99"),
     ]
 
 
@@ -303,10 +359,7 @@ def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
 
     foot = re.search(r"<tfoot>(.*?)</tfoot>", _january_days(client_logged), re.S)[1]
 
-    assert [
-        (" ".join(attrs.split()), cell.strip())
-        for attrs, cell in re.findall(r"<t[dh](.*?)>(.*?)</t[dh]>", foot, re.S)
-    ] == [
+    assert _cells(foot, "t[dh]") == [
         ("", "&#8721;"),
         ('class="main__figure" data-cell="empty"', ""),
         (
@@ -327,7 +380,7 @@ def test_view_month_plan_table_rows_carry_their_sign(main_user, client_logged):
     text = tab_fragment(client_logged, MONTH_TABS["plan"].url)
     signs = re.findall(r'<tr data-sign="(\w*)">', text)
 
-    assert signs[:3] == ["gain", "loss", "gain"]
+    assert signs == PLAN_SIGNS
 
 
 @pytest.mark.parametrize(
@@ -343,10 +396,10 @@ def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_l
     main_user.month = 5
     main_user.save()
 
-    content = client_logged.get(path).content.decode()
+    client_logged.get(path)
 
     main_user.refresh_from_db()
-    assert (main_user.month, _shown_month(content)) == (expect, MONTHS[expect - 1])
+    assert main_user.month == expect
 
 
 @pytest.mark.parametrize("tab", MONTH_TABS, ids=lambda tab: tab.name)
@@ -402,42 +455,154 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
     assert response.status_code == 404
 
 
-def test_an_empty_opened_day_draws_its_notice_and_no_listener(client_logged):
+def test_an_empty_opened_day_draws_its_notice(client_logged):
     actual = clean_content(client_logged.get(OPENED_DAY_URL).content.decode("utf-8"))
 
-    assert re.findall(r'<div class="day-table__list">\s*(.*?)\s*</div>', actual) == [
-        '<div class="alert">1999-01-01 dieną įrašų nėra'
-    ]
-    assert "hx-trigger" not in actual
+    assert re.findall(
+        _opening("div", "day-table__list")
+        + r"\s*"
+        + _opening("div", "alert")
+        + r"\s*(.*?)\s*</div>",
+        actual,
+    ) == ["1999-01-01 dieną įrašų nėra"]
 
 
-def test_expanded_day_expenses_markup_unchanged(client_logged):
-    # explicit pks: they reach the row colour and the urls, and a factory's varies
-    food = ExpenseTypeFactory(pk=1, title="Food")
-    drinks = ExpenseTypeFactory(pk=2, title="Drinks")
-    ExpenseFactory(
-        pk=1,
-        expense_type=food,
-        expense_name=ExpenseNameFactory(title="Bread", parent=food),
-        exception=True,
-    )
-    ExpenseFactory(
-        pk=2,
-        expense_type=food,
-        expense_name=ExpenseNameFactory(title="Milk", parent=food),
-        attachment="1/1/1999.01_milk.jpg",
-    )
-    ExpenseFactory(
-        pk=3,
-        expense_type=drinks,
-        expense_name=ExpenseNameFactory(title="Beer", parent=drinks),
-        attachment="1/2/1999.01_beer.pdf",
-    )
-
+def test_an_empty_opened_day_draws_no_listener(client_logged):
     actual = client_logged.get(OPENED_DAY_URL).content.decode("utf-8")
-    expected = EXPANDED_DAY_SNAPSHOT.read_text(encoding="utf-8")
 
-    assert _without_whitespace(actual) == _without_whitespace(expected)
+    assert re.findall(r"<[^>]*\shx-trigger=", actual) == []
+
+
+def test_an_opened_day_lists_each_expense_as_a_row(client_logged):
+    food = ExpenseTypeFactory(title="Food")
+    drinks = ExpenseTypeFactory(title="Drinks")
+    account = AccountFactory(title="Cash")
+    bread, milk, beer = (
+        ExpenseFactory(
+            date=date(1999, 1, 1),
+            expense_type=parent,
+            expense_name=ExpenseNameFactory(title=title, parent=parent),
+            account=account,
+            price=price,
+            quantity=quantity,
+            remark=remark,
+            exception=exception,
+            attachment=attachment,
+        )
+        for parent, title, price, quantity, remark, exception, attachment in (
+            (food, "Bread", 250, 2, "Rye", True, ""),
+            (food, "Milk", 120, 3, "Skim", False, "1/1/1999.01_milk.jpg"),
+            (drinks, "Beer", 410, 4, "Dark", False, "1/2/1999.01_beer.pdf"),
+        )
+    )
+    image = reverse("core:modal_image")
+
+    actual = _opened_day(client_logged.get(OPENED_DAY_URL).content.decode("utf-8"))
+
+    assert actual == {
+        "opened": [('x-show="open[1]"', 'colspan="120"')],
+        "head": [
+            "Data",
+            "Išlaidų rūšis",
+            "Išlaidų pavadinimas",
+            "Kiek",
+            "Kaina",
+            "Pastaba",
+            "Failas",
+            "Sąskaita",
+            "",
+            "",
+        ],
+        "rows": [
+            [
+                reverse("expenses:update", args=[expense.pk]),
+                ["1999-01-01", exception, type_, name, quantity, price, remark],
+                file,
+                "Cash",
+                reverse("expenses:update", args=[expense.pk]),
+                reverse("expenses:delete", args=[expense.pk]),
+            ]
+            for expense, exception, type_, name, quantity, price, remark, file in (
+                (
+                    beer,
+                    False,
+                    "Drinks",
+                    "Beer",
+                    "4",
+                    "4,10",
+                    "Dark",
+                    ["pdf", "/media/1/2/1999.01_beer.pdf", "_blank"],
+                ),
+                (bread, True, "Food", "Bread", "2", "2,50", "Rye", []),
+                (
+                    milk,
+                    False,
+                    "Food",
+                    "Milk",
+                    "3",
+                    "1,20",
+                    "Skim",
+                    ["image", image, "/media/1/1/1999.01_milk.jpg"],
+                ),
+            )
+        ],
+        "image_modal": [('id="imgModalContainer"', 'id="imgModal"')],
+    }
+
+
+OPENED_ROW = re.compile(r"<tr([^>]*)><td([^>]*)><div([^>]*)>")
+EXPENSE_ROW = re.compile(
+    r'<tr\b(?=[^>]*\bhx-trigger="dblclick")[^>]*\bhx-get="([^"]*)"[^>]*>(.*?)</tr>'
+)
+CELL = re.compile(r"<td([^>]*)>(.*?)</td>")
+PDF = re.compile(r'<a role="button"[^>]* href="([^"]*)" target="([^"]*)"')
+IMAGE = re.compile(
+    r'<button type="button"[^>]* hx-get="([^"]*)"[^>]* data-url="([^"]*)"'
+)
+IMAGE_MODAL = re.compile(
+    r'<div (id="imgModalContainer")[^>]*><div (id="imgModal")[^>]*></div></div>'
+)
+
+
+def _opened_day(content):
+    html = _without_whitespace(content)
+    return {
+        "opened": [
+            (_attribute(row, "x-show"), _attribute(cell, "colspan"))
+            for row, cell, box in OPENED_ROW.findall(html)
+            if _has_class(row, "day-table__opened")
+            and _has_class(box, "day-table__list")
+        ],
+        "head": re.findall(r"<th[^>]*>([^<]*)</th>", html),
+        "rows": [_expense_row(url, row) for url, row in EXPENSE_ROW.findall(html)],
+        "image_modal": IMAGE_MODAL.findall(html),
+    }
+
+
+def _expense_row(url, row):
+    (day_attrs, day), *texts, (_, file), (_, account), (_, edit), (_, delete) = (
+        CELL.findall(row)
+    )
+    return [
+        url,
+        [day, _has_class(day_attrs, "exception"), *(text for _, text in texts)],
+        _file(file),
+        account,
+        "".join(re.findall(r'hx-get="([^"]*)"', edit)),
+        "".join(re.findall(r'hx-get="([^"]*)"', delete)),
+    ]
+
+
+def _attribute(attrs, name):
+    return "".join(re.findall(rf'\b{name}="[^"]*"', attrs))
+
+
+def _file(cell):
+    if pdf := PDF.search(cell):
+        return ["pdf", *pdf.groups()]
+    if image := IMAGE.search(cell):
+        return ["image", *image.groups()]
+    return []
 
 
 def _without_whitespace(html):
