@@ -193,7 +193,7 @@ Month filter (Expenses', which has *Visi įrašai*)
 Dienos' table, class `day-table`: a row per day of the month, a column per expense
 type, then *Viso* (the day's expenses of every type), *Taupymas* (the day's Savings),
 *Diena* (Day left) and *Likutis* (Running left), with the skin's total row. Over the
-header a band row, in `$display`: *Išlaidos* over the types and *Viso*, nothing over
+header a band row, in `$display`: *Išlaidos* over the types, nothing over *Viso* and
 *Taupymas*, *Dienos planas* over *Diena* and *Likutis*. Each row's day cell is the day
 number and Django's weekday (*01 K*), in `$body`; an empty cell is blank. A row carries
 its states from Python: weekend (Saturday, Sunday), week start (a Monday that is not
