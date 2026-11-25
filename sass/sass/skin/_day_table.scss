@@ -90,6 +90,17 @@
         font-weight: 600;
     }
 
+    // the cell washed, as the Cash-flow check is; `tr >` ties the weekend grey's
+    // specificity, so coming after it, the wash wins on a weekend
+    tr > td[data-plan="over"] {
+        background-color: var(--skin-attention-wash);
+    }
+
+    [data-plan="behind"] {
+        color: $harm;
+        font-weight: 600;
+    }
+
     .day-table__opened > td {
         padding: 0.75rem 0 1.5rem;
         border-bottom: 1px solid $hair;
