@@ -1553,6 +1553,47 @@ class BookkeepingMonth(TestCase, Browser):
             "hover": [HAIR_SOFT, HAIR_SOFT, PAPER],
         }
 
+    # separate borders do not merge: of two rules between rows, one draws, and an
+    # ordinary row or a later Monday keeps its own; the 4th is a Monday, the 3rd a Sunday
+    @parameterized.expand(
+        [
+            ("week_start", "1999-01-07", "#row-3", "#row-4", [False, True]),
+            ("today", "1999-01-07", "#row-6", "#row-7", [False, True]),
+            (
+                "today_before_a_week_start",
+                "1999-01-03",
+                "#row-3",
+                "#row-4",
+                [True, False],
+            ),
+            ("ordinary", "1999-01-07", "#row-4", "#row-5", [True, False]),
+            ("a_later_week_start", "1999-01-03", "#row-10", "#row-11", [False, True]),
+            (
+                "today_on_the_first",
+                "1999-01-01",
+                "thead tr:last-child",
+                "#row-1",
+                [True, False],
+            ),
+        ]
+    )
+    def test_where_two_day_table_rules_meet_one_draws(
+        self, _, today, upper, lower, drawn
+    ):
+        with time_machine.travel(today):
+            self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
+
+            rules = self.browser.execute_script(
+                "const width = (s, side) => parseFloat(getComputedStyle("
+                "  document.querySelector(s + ' > :nth-child(2)'))[side]);"
+                " return [width(arguments[0], 'borderBottomWidth') > 0,"
+                "  width(arguments[1], 'borderTopWidth') > 0];",
+                upper,
+                lower,
+            )
+
+        assert rules == drawn
+
     def _hovered(self, row: str, cell: str) -> str:
         force_hover(self.browser, row)
         return self.browser.execute_script(
