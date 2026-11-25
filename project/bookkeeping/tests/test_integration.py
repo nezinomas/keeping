@@ -1029,21 +1029,31 @@ class BookkeepingIndex(TestCase, Browser):
 
         assert fit == {"width": 360, "page_overflow": 0, "scrolls": scrolls}
 
-    def test_the_no_incomes_head_mutes_its_cut_and_its_hint_under_a_help_cursor(self):
+    # the cut and the "?" beside the label, both muted, the "?" under a help cursor
+    # (Q166, Q177)
+    @parameterized.expand(
+        [
+            (
+                "cut",
+                "th > .main__figure--muted",
+                "color",
+                lambda test: test.skin("ink-muted"),
+            ),
+            ("hint", NO_INCOMES_TIP, "color", lambda test: test.skin("ink-muted")),
+            ("hint_cursor", NO_INCOMES_TIP, "cursor", lambda test: "help"),
+        ]
+    )
+    def test_each_part_of_the_no_incomes_head_wears_its_look(
+        self, _, part, prop, expected
+    ):
         journal = JournalFactory()
         journal.unnecessary_expenses = json.dumps([ExpenseTypeFactory().pk])
         journal.save()
         self.open_at(INDEX_TABS["overview"].url, 1500)
 
-        looks = self.browser.execute_script(
-            LOOK + " return [...look('th > .main__figure--muted', 'color'),"
-            " ...look(arguments[0], 'color', 'cursor')];",
-            NO_INCOMES_TIP,
-        )
-
-        # the cut and the "?" beside the label, both muted (Q166, Q177)
-        muted = self.skin("ink-muted")
-        assert looks == [[muted], [muted, "help"]]
+        assert self.browser.execute_script(
+            LOOK + " return look(arguments[0], arguments[1]);", part, prop
+        ) == [[expected(self)]]
 
     @parameterized.expand([(1500,), (360,)])
     def test_a_shut_header_tip_widens_no_box(self, width):
@@ -1269,27 +1279,37 @@ class BookkeepingIndex(TestCase, Browser):
 
         assert fades == [["opacity", True, "0", "1"]] * 3
 
-    def test_space_on_the_refresh_icon_posts_once_and_reloads_the_tab(self):
-        self._press_space_on_the_refresh_icon()
-
-        assert self.browser.execute_script(
-            "return [sent, !!document.querySelector('#accounts[data-stale]'), errors];"
-        ) == [
-            [
-                ["POST", reverse("bookkeeping:regenerate_balances"), True],
-                ["GET", INDEX_TABS["overview"].url, False],
-            ],
-            False,
-            [],
+    # one POST, then the tab's GET, which drops the stale mark; no error, and the
+    # focus back on the icon
+    @parameterized.expand(
+        [
+            (
+                "posts_once_then_reloads",
+                "sent",
+                lambda test: [
+                    ["POST", reverse("bookkeeping:regenerate_balances"), True],
+                    ["GET", INDEX_TABS["overview"].url, False],
+                ],
+            ),
+            (
+                "redraws_the_tab",
+                "!!document.querySelector('#accounts[data-stale]')",
+                lambda test: False,
+            ),
+            ("throws_nothing", "errors", lambda test: []),
+            (
+                "gives_the_focus_back",
+                "document.activeElement.id",
+                lambda test: "refresh-accounts",
+            ),
         ]
-
-    def test_space_on_the_refresh_icon_gives_the_focus_back(self):
+    )
+    def test_space_on_the_refresh_icon_refreshes_the_tab_in_place(
+        self, _, read, expected
+    ):
         self._press_space_on_the_refresh_icon()
 
-        assert (
-            self.browser.execute_script("return document.activeElement.id;")
-            == "refresh-accounts"
-        )
+        assert self.browser.execute_script(f"return {read};") == expected(self)
 
     # muted, as the edit column's, ink under the pointer; the minimized webtest
     # Chrome fires no hover, so DevTools forces one
@@ -1972,14 +1992,16 @@ class BookkeepingMonth(TestCase, Browser):
                 "weight('#row-4 > .day-table__total') > weight(PLAIN)",
                 True,
             ),
+            ("opened_room_above", 1500, "parseFloat(css(OPENED).paddingTop) > 0", True),
             (
-                "opened_room",
+                "opened_more_room_below",
                 1500,
-                "[parseFloat(css(OPENED).paddingTop) > 0,"
-                " parseFloat(css(OPENED).paddingBottom) > parseFloat(css(OPENED).paddingTop),"
-                " css(OPENED).paddingLeft, css(OPENED).paddingRight]",
-                [True, True, "0px", "0px"],
+                "parseFloat(css(OPENED).paddingBottom)"
+                " > parseFloat(css(OPENED).paddingTop)",
+                True,
             ),
+            ("opened_flush_left", 1500, "css(OPENED).paddingLeft", "0px"),
+            ("opened_flush_right", 1500, "css(OPENED).paddingRight", "0px"),
             ("opened_ruled", 1500, "css(OPENED).borderBottomStyle", "solid"),
             (
                 "list_pinned",
@@ -2003,12 +2025,8 @@ class BookkeepingMonth(TestCase, Browser):
             ),
             ("list_inset", 1500, "parseFloat(css(LIST).paddingLeft) > 0", True),
             ("list_flush_on_a_phone", 360, "css(LIST).paddingLeft", "0px"),
-            (
-                "list_head_unpinned",
-                1500,
-                "[css(LIST + ' thead th').left, css(LIST + ' thead th').whiteSpace]",
-                ["auto", "normal"],
-            ),
+            ("list_head_unpinned", 1500, "css(LIST + ' thead th').left", "auto"),
+            ("list_head_wraps", 1500, "css(LIST + ' thead th').whiteSpace", "normal"),
         ]
     )
     def test_each_part_of_the_day_table_and_its_opened_list_draws_its_look(
