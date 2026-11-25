@@ -1,0 +1,116 @@
+@use "../abstracts/mixins" as *;
+@use "../abstracts/variables" as *;
+@use "tokens";
+@use "table";
+
+// the opened day's list takes the width of the box the table scrolls in
+.paper-skin .table-responsive:has(> .day-table) {
+    container-type: inline-size;
+}
+
+.paper-skin .main.day-table {
+    // the day column is pinned: on a collapsed table its fill would hide the borders
+    border-collapse: separate;
+    border-spacing: 0;
+
+    > thead > tr > th {
+        white-space: nowrap;
+    }
+
+    // a blank cell over a lone column stays bare, as a Month table's does
+    .day-table__band th:not(:empty) {
+        @include table.band-label;
+    }
+
+    > thead > tr > th:first-child,
+    .day-table__day,
+    > tfoot > tr > td:first-child {
+        @include table.pinned-cell;
+    }
+
+    // opaque: the figures scroll under it
+    .day-table__day,
+    > tfoot > tr > td:first-child {
+        background-color: $paper;
+    }
+
+    .day-table__day {
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .day-table__weekday {
+        display: inline-block;
+        width: 1.5em;
+        margin-left: 0.5em;
+        font-size: 0.75rem;
+        color: $ink-muted;
+    }
+
+    .day-table__open {
+        display: inline-block;
+        margin-left: 0.2em;
+        font-size: 0.625rem;
+        color: $ink-muted;
+        transition: transform 0.2s;
+    }
+
+    .day-table__row--open {
+        > td {
+            border-bottom-color: transparent;
+            font-weight: 600;
+        }
+
+        .day-table__open {
+            transform: rotate(90deg);
+            color: $ink;
+        }
+    }
+
+    tr[data-day="week-start"] > td {
+        border-top: 1px solid $hair;
+    }
+
+    tr[data-day="weekend"] > td {
+        background-color: $band;
+    }
+
+    tr[data-day="weekend"] .day-table__weekday {
+        color: $ink;
+        font-weight: 600;
+    }
+
+    tr[data-today] > td {
+        border-top: 1px solid $ink;
+        border-bottom: 1px solid $ink;
+        font-weight: 600;
+    }
+
+    .day-table__total {
+        font-weight: 600;
+    }
+
+    .day-table__opened > td {
+        padding: 0.75rem 0 1.5rem;
+        border-bottom: 1px solid $hair;
+        background-color: $paper;
+    }
+
+    // an opened day is read, not pressed: it keeps its paper under the pointer
+    .day-table__opened:hover > td {
+        background-color: $paper;
+    }
+
+    // pinned to the box's left edge and no wider than it, so the list scrolls alone
+    .day-table__list {
+        position: sticky;
+        left: 0;
+        width: min(64rem, 100cqw);
+        padding-left: 2.6rem;
+        overflow-x: auto;
+
+        @include phone {
+            padding-left: 0;
+        }
+    }
+}

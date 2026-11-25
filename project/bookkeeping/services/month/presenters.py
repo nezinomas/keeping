@@ -121,7 +121,7 @@ def load_days(user: User, today: date) -> dict:
     presenter = DienosPresenter(provider.year, provider.month, dto, today)
 
     return {
-        "month_table": {
+        "day_table": {
             "expenses": presenter.day_rows,
             "expense_types": dto.expense_types,
             "total_row": presenter.month_table.total_row,

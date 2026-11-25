@@ -299,7 +299,7 @@ def test_a_day_row_is_over_or_behind_its_plan_below_zero(
     for day, price in expenses.items():
         ExpenseFactory(date=date(1999, 12, day), price=price)
 
-    rows = load_days(main_user, date(1999, 12, 31))["month_table"]["expenses"]
+    rows = load_days(main_user, date(1999, 12, 31))["day_table"]["expenses"]
 
     assert [row.date.day for row in rows if row.over_plan] == over_plan
     assert [row.date.day for row in rows if row.behind_plan] == behind_plan
@@ -317,7 +317,7 @@ def test_a_day_row_carries_its_calendar_states(main_user, today, expect_today):
     main_user.year = 2024
     main_user.month = 1
 
-    rows = load_days(main_user, today)["month_table"]["expenses"]
+    rows = load_days(main_user, today)["day_table"]["expenses"]
 
     assert {
         "weekend": [row.date.day for row in rows if row.weekend],

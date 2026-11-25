@@ -10,6 +10,21 @@
     border-left: 1px solid $colour;
 }
 
+// a band over a table's head: a Month table's quarters, the Day table's groups
+@mixin band-label {
+    @include tokens.caps(0.6875rem);
+
+    text-align: center;
+    border-bottom: 1px solid $hair;
+}
+
+// the first column held at the box's left edge while the rest scrolls under it
+@mixin pinned-cell {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
 .paper-skin {
     .main {
         width: 100%;

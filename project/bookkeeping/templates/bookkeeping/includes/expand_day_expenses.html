@@ -1,10 +1,7 @@
-<tr hidden><td colspan="120"></td></tr>
-<tr class="expand-expenses" x-show="open_row_{{day}}">
+<tr class="day-table__opened" x-show="open[{{ day }}]">
     <td colspan="120">
-    {% if object_list %}
+    <div class="day-table__list">
     {% include 'expenses/expense_list.html' %}
-    {% else %}
-    <div class="alert alert-warning">{{ notice }}</div>
-    {% endif %}
+    </div>
     </td>
 </tr>

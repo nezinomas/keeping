@@ -37,7 +37,7 @@ def _month_savings(user):
     user.month = 1
     return [
         load_plan(user, TODAY)["info"]["fact"]["saving"],
-        load_days(user, TODAY)["month_table"]["total_row"]["savings"],
+        load_days(user, TODAY)["day_table"]["total_row"]["savings"],
     ]
 
 
