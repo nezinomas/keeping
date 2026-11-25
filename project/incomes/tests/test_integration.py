@@ -1,10 +1,11 @@
 import pytest
 import time_machine
 from django.urls import reverse
+from parameterized import parameterized
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
 from .factories import IncomeFactory
 
 pytestmark = pytest.mark.django_db
@@ -14,9 +15,10 @@ COLUMNS = ("date", "type", "account", "remark", "amount")
 
 @pytest.mark.webtest
 class Incomes(Browser):
-    def test_overview_chart_draws_on_load_and_after_a_tab_swap(self):
-        self.assert_overview_chart_redraws(
-            reverse("incomes:index"), "chart-months-container"
+    @parameterized.expand(CHART_ARRIVALS)
+    def test_the_overview_chart_draws(self, _, tabs):
+        assert self.overview_chart_drawn(
+            reverse("incomes:index"), "chart-months-container", tabs
         )
 
     @time_machine.travel("1999-1-1")

@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 import time_machine
 from django.urls import reverse
+from parameterized import parameterized
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -10,7 +11,7 @@ from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
 from ...journals.models import Journal
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
@@ -32,8 +33,11 @@ COLUMNS = (
 
 @pytest.mark.webtest
 class Expenses(Browser):
-    def test_overview_chart_draws_on_load_and_after_a_tab_swap(self):
-        self.assert_overview_chart_redraws(self._index_path(), "chart-months-container")
+    @parameterized.expand(CHART_ARRIVALS)
+    def test_the_overview_chart_draws(self, _, tabs):
+        assert self.overview_chart_drawn(
+            self._index_path(), "chart-months-container", tabs
+        )
 
     def _index_path(self):
         return reverse("expenses:index")

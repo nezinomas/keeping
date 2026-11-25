@@ -6,13 +6,21 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import WebDriverWait
 
-from ...core.tests.test_integration_browser import HARM, INK_MUTED, Browser
+from ...core.tests.test_integration_browser import Browser
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
 
 OVERVIEW_CHART = "#chart-overview-container"
 HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
+# a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
+# since the drink before
+DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
+# a `read_chart` script's start: the tooltip opened on the first day, its text `t`
+TOOLTIP_HEAD = (
+    "c.tooltip.refresh(c.series.map(s => s.points[0]));"
+    "const t = c.tooltip.container.querySelector('.highcharts-tooltip span');"
+)
 
 
 def _rule_labels(browser, scope, read):
@@ -40,8 +48,10 @@ class DrinksQuickAdd(Browser):
         more.click()
         self.wait_until_idle()
 
-        assert self.browser.find_elements(By.ID, "mainModal")
-        assert self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .modal-form")
+        assert self.browser.execute_script(
+            "return [document.querySelectorAll('#mainModal').length,"
+            " document.querySelectorAll('#mainModal .modal-form').length];"
+        ) == [1, 1]
 
 
 @pytest.mark.webtest
@@ -58,12 +68,25 @@ class DrinksChartAxisTitle(Browser):
             "const r = t.getBoundingClientRect();"
             "const c = document.querySelector(arguments[1])"
             "  .getBoundingClientRect();"
-            "return [s.fontSize, s.letterSpacing, s.textTransform,"
+            "return [s.letterSpacing, s.textTransform,"
             "  r.top >= c.top && r.right <= c.right];",
             title,
             chart,
         )
-        assert face == ["12px", "normal", "none", True]
+        assert face == ["normal", "none", True]
+
+    # the axis title as large as the tooltip's text
+    def test_axis_title_is_set_at_the_tooltip_s_size(self):
+        DrinkFactory()
+        self.open("/drinks/")
+
+        title, tooltip = self.read_chart(
+            "chart-overview-container",
+            TOOLTIP_HEAD + "return [getComputedStyle(c.yAxis[0].axisTitle.element)"
+            "  .fontSize, getComputedStyle(t).fontSize];",
+        )
+
+        assert title == tooltip
 
 
 @pytest.mark.webtest
@@ -109,8 +132,8 @@ class DrinksChartRuleLabel(Browser):
         )
 
         assert labels == [
-            ["Mažos rizikos riba", INK_MUTED],
-            ["Aukštos rizikos riba", HARM],
+            ["Mažos rizikos riba", self.skin("ink-muted")],
+            ["Aukštos rizikos riba", self.skin("harm")],
         ]
 
 
@@ -139,7 +162,9 @@ class DrinksHistoryDataLabels(Browser):
 
 @pytest.mark.webtest
 class DrinksTrendLimitRule(Browser):
-    @parameterized.expand([(lambda: None, []), (DrinkTargetFactory, ["Riba: 100"])])
+    @parameterized.expand(
+        [(lambda: None, []), (lambda: DrinkTargetFactory(quantity=150), ["Riba: 150"])]
+    )
     def test_limit_rule_is_drawn_only_with_a_drink_target(self, target, expected):
         DrinkFactory()
         target()
@@ -154,19 +179,17 @@ class DrinksTrendLimitRule(Browser):
 
 @pytest.mark.webtest
 class DrinksChartTooltip(Browser):
-    def test_profile_tooltip_heads_with_the_day_at_the_tooltip_size(self):
+    def test_profile_tooltip_heads_with_the_day(self):
         DrinkFactory()
         self.open("/drinks/")
         self.click_tab("habits")
 
         head = self.read_chart(
             "chart-weekday-container",
-            "c.tooltip.refresh(c.series.map(s => s.points[0]));"
-            "const t = c.tooltip.container.querySelector('.highcharts-tooltip span');"
-            "return [t.innerHTML.split('<br>')[0], getComputedStyle(t).fontSize];",
+            TOOLTIP_HEAD + "return t.innerHTML.split('<br>')[0];",
         )
 
-        assert head == ["Pirmadienis", "12px"]
+        assert head == "Pirmadienis"
 
 
 @pytest.mark.webtest
@@ -181,7 +204,7 @@ class DrinksChartBarFigures(Browser):
             f"{OVERVIEW_CHART} .highcharts-data-labels.highcharts-column-series text",
         )
 
-        assert fill == INK_MUTED
+        assert fill == self.skin("ink-muted")
 
 
 @pytest.mark.webtest
@@ -200,7 +223,7 @@ class DrinksCalendarTooltip(Browser):
         ]
     )
     def test_tooltip_reads_its_day_only_while_the_day_holds_it(self, _, show, hide):
-        DrinkFactory()
+        DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
         self.open("/drinks/")
         day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]:not(.l0)")
 
@@ -232,9 +255,7 @@ class DrinksCalendarTooltip(Browser):
             day,
         )
 
-        lines, before, (shown, text), after, errors = seen
-        assert len(lines) == 3
-        assert (before, shown, text, after, errors) == (False, True, lines, False, [])
+        assert seen == [DAY_LABEL, False, [True, DAY_LABEL], False, []]
 
     def test_tooltip_shows_a_label_as_text_not_markup(self):
         DrinkFactory()
@@ -365,7 +386,8 @@ class DrinksOverviewOnAPhone(Browser):
 @pytest.mark.webtest
 class DrinksDataOnAPhone(Browser):
     def test_quantity_keeps_its_unit_on_its_line(self):
-        DrinkFactory()
+        # 1 Std Av of beer is 0,4 of a 0,5 l bottle
+        DrinkFactory(stdav=1, option="beer")
         self.open_at("/drinks/", 360)
         self.click_tab("data")
 
