@@ -1423,6 +1423,42 @@ class BookkeepingMonth(TestCase, Browser):
             [],
         )
 
+    def test_the_day_table_colours_only_an_over_plan_day_and_a_behind_plan_month(
+        self,
+    ):
+        # a plan of 1,00 a day and 2,50 spent on Saturday the 2nd: its Diena over plan
+        # on a weekend row; no figure reads 0,00
+        DayPlanFactory(year=1999, month=1, price=100)
+        ExpenseFactory(date=date(1999, 1, 2), price=250)
+        self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
+
+        looks = self.browser.execute_script(
+            "const rows = [...document.querySelectorAll('.day-table tbody tr[id]')];"
+            " const day = tr => tr.id.slice(4);"
+            " const figures = rows.flatMap(tr => [...tr.querySelectorAll("
+            "  'td.main__figure')].filter(td => td.textContent.trim())"
+            "  .map(td => [day(tr), td, getComputedStyle(td)]));"
+            " return {"
+            "  over: rows.flatMap(tr => [...tr.querySelectorAll('[data-plan=\"over\"]')]"
+            "   .map(td => [day(tr), getComputedStyle(td).backgroundColor]))"
+            "   .filter(([, colour]) => colour !== arguments[0]),"
+            "  behind: figures.filter(([, , s]) => s.color !== arguments[1])"
+            "   .map(([d, , s]) => [d, s.color, s.fontWeight]),"
+            "  fills: [...new Set(rows.flatMap(tr => [...tr.children].slice(1)"
+            "   .filter(td => td.dataset.plan !== 'over')"
+            "   .map(td => (tr.dataset.day || '') + ' '"
+            "    + getComputedStyle(td).backgroundColor)))].sort(),"
+            " };",
+            CLEAR,
+            INK,
+        )
+
+        assert looks == {
+            "over": [["2", WASH]],
+            "behind": [["2", HARM, "600"]],
+            "fills": [f" {CLEAR}", f"week-start {CLEAR}", f"weekend {BAND}"],
+        }
+
     # January 1999: the 1st a Friday, opened; the 2nd a Saturday; the 4th a Monday;
     # today the 7th. The opened list is 64rem wide, or its box's width on a phone
     @parameterized.expand(
