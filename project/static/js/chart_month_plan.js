@@ -15,8 +15,8 @@ var PLAN_AXIS_PX = 60;
 var PLAN_LABEL_ROOM_PX = 60;
 var PLAN_LABEL_GAP_PX = 6;
 
-// A fact within plan sits inside its bar's end, as the legacy chart drew it, any other
-// past its bar or its plan mark, whichever reaches further; each on its bar's middle
+// A fact within plan sits inside its bar's end when the bar fits it, as the legacy chart
+// drew it, any other past its bar or plan mark, whichever is further; each on its middle
 function placeFactLabels() {
     const axis = this.yAxis[0];
     const rows = this.xAxis[0];
@@ -28,7 +28,7 @@ function placeFactLabels() {
         // the text's own box, as the label's holds padding under the figures
         const text = label.text.element.getBBox();
         let x = axis.toPixels(Math.max(point.y, point.target), true) + PLAN_LABEL_GAP_PX;
-        if (point.y <= point.target && end - start >= width + 2 * PLAN_LABEL_GAP_PX) {
+        if (point.options.planState === "within" && end - start >= width + 2 * PLAN_LABEL_GAP_PX) {
             x = end - PLAN_LABEL_GAP_PX - width;
         }
         label.attr({ x: x, y: rows.toPixels(point.x, true) - text.y - text.height / 2 });
@@ -50,6 +50,8 @@ function drawPlanChart() {
     const facts = chartData.fact.map((point) => ({
         y: point.y / 100,
         target: point.target / 100,
+        // Highcharts keeps a point's own `state` for its hover
+        planState: point.state,
         ...PLAN_STATE_COLOURS[point.state],
     }));
 
