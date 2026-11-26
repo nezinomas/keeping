@@ -1,3 +1,4 @@
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -6,15 +7,17 @@ from ...templatetags.cell_format import cell_state, cellformat, sign
 
 @st.composite
 def values_and_signs(draw):
-    """Below zero is a loss, zero and up a gain, as a number or its text; anything
-    that is no number has no sign."""
+    """Below zero is a loss, above it a gain, as a number or its text; a zero, and
+    anything that is no number, has no sign."""
     if draw(st.booleans()):
         return draw(st.none() | st.text(alphabet="abcxyz ?!")), ""
 
     below = st.integers(max_value=-1) | st.floats(max_value=-1e-9, min_value=-1e12)
-    from_zero = st.integers(min_value=0) | st.floats(min_value=0, max_value=1e12)
+    above = st.integers(min_value=1) | st.floats(min_value=1e-9, max_value=1e12)
     number, state = draw(
-        st.tuples(below, st.just("loss")) | st.tuples(from_zero, st.just("gain"))
+        st.tuples(below, st.just("loss"))
+        | st.tuples(st.sampled_from([0, 0.0]), st.just(""))
+        | st.tuples(above, st.just("gain"))
     )
 
     return draw(st.sampled_from([number, str(number)])), state
@@ -24,7 +27,8 @@ def values_and_signs(draw):
 @example((-12, "loss"))
 @example((-12.2, "loss"))
 @example(("-12.2", "loss"))
-@example((0, "gain"))
+@example((0, ""))
+@example(("0.00", ""))
 @example((12, "gain"))
 @example((12.2, "gain"))
 @example(("12.2", "gain"))
@@ -34,6 +38,12 @@ def test_sign(case):
     value, state = case
 
     assert sign(value) == state
+
+
+@pytest.mark.parametrize("value", [0, "0.00"])
+def test_sign_draws_a_zero_as_it_is_told(value):
+    # Delta's "ok": the one zero drawn as a gain
+    assert sign(value, "gain") == "gain"
 
 
 def lt_money(cents: int) -> str:

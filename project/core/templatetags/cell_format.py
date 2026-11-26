@@ -30,11 +30,14 @@ def cell_state(value):
 
 
 @register.filter
-def sign(value):
+def sign(value, zero: str = ""):
     try:
         value = float(value)
     except (TypeError, ValueError):
         return ""
+
+    if value == 0:
+        return zero
 
     state = GAIN
     if value < 0:

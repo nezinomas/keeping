@@ -28,7 +28,8 @@ OPENED_DAY_URL = reverse(
     "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)}
 )
 # Planas' rows' signs for 1,00 spent on January's 1st
-PLAN_SIGNS = ["gain", "loss", "gain", "loss", "loss"]
+# a zero delta (no income, nothing saved) draws no sign
+PLAN_SIGNS = ["", "loss", "", "loss", "loss"]
 # a day row's and the total row's Taupymas cell with nothing saved
 BLANK_SAVINGS = ('class="main__figure main__group-start" data-cell="empty"', "")
 
