@@ -115,11 +115,13 @@ def test_build_plan_chart(targets, totals, categories, target, fact):
     }
 
 
-# compared in whole cents: within at fact = plan, up to 110 % at 10 x fact = 11 x plan
+# compared in whole cents: within at fact = plan, a cent over it up to 110 %, up to 110 %
+# at 10 x fact = 11 x plan
 @pytest.mark.parametrize(
     "fact, plan, state",
     [
         pytest.param(35000, 35000, "within", id="fact_equals_plan"),
+        pytest.param(10001, 10000, "near", id="a_cent_over_plan"),
         pytest.param(11000, 10000, "near", id="exactly_110_percent"),
         pytest.param(11001, 10000, "over", id="a_cent_past_110_percent"),
         pytest.param(1, 0, "over", id="no_plan_some_spending"),
