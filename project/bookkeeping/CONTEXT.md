@@ -263,8 +263,8 @@ Planas' chart in a Panel across the width, titled *Planas ir faktas* with the mo
 name beside it in muted ink: a bullet per expense type, and one for *Taupymas* only in
 a month with Savings (a Saving plan alone draws none), the fact a bar and the plan a
 mark, all in `$display`: the fact's figure inside its bar's end when within plan and
-the bar fits it, else past its bar or mark, and the plan's figure above its mark (none
-for a plan of 0). A bar is in one of three states,
+the bar fits it, else past its bar or mark, whichever reaches further, and the plan's
+figure above its mark (none for a plan of 0). A bar is in one of three states,
 compared in whole cents, each named in its legend: **within plan** (*plano ribose*,
 fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
 (*virš 110 %*, above that, and any spending on a bullet with no plan).
