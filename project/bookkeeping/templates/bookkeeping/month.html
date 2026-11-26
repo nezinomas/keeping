@@ -6,7 +6,8 @@
 
 {% block head_scripts %}
     {% include 'highcharts.html' with bullet="True" %}
-    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_month_targets.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_paper.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_month_plan.js' %}"></script>
 {% endblock head_scripts %}
 
 
@@ -27,6 +28,6 @@
 
 {% block tab_listeners %}
 <script nonce="{{ csp_nonce }}">
-    onTabContent('chart-targets-data', drawMonthTargets);
+    onTabContent('chart-plan-data', drawPlanChart);
 </script>
 {% endblock tab_listeners %}

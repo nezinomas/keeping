@@ -55,24 +55,28 @@ def fixture_month_dto():
 
 
 @pytest.mark.parametrize(
-    "targets, totals, categories, target, fact, max_category_len",
+    "targets, totals, categories, target, fact",
     [
         pytest.param(
             {"xxx": 6, "Taupymas": 9},
             {"xxx": 6, "Taupymas": 99},
-            ["TAUPYMAS", "XXX"],
+            ["Taupymas", "xxx"],
             [9, 6],
-            [{"y": 99, "target": 9}, {"y": 6, "target": 6}],
-            8,
-            id="upper_case_names",
+            [
+                {"y": 99, "target": 9, "state": "over"},
+                {"y": 6, "target": 6, "state": "within"},
+            ],
+            id="names_as_written",
         ),
         pytest.param(
             {"T1": 3, "T2": 4},
             {"T1": 2, "T2": 5},
             ["T2", "T1"],
             [4, 3],
-            [{"y": 5, "target": 4}, {"y": 2, "target": 3}],
-            2,
+            [
+                {"y": 5, "target": 4, "state": "over"},
+                {"y": 2, "target": 3, "state": "within"},
+            ],
             id="sorted_by_total",
         ),
         pytest.param(
@@ -80,32 +84,27 @@ def fixture_month_dto():
             {"T1": 2, "T2": 5},
             ["T2", "T1"],
             [0, 0],
-            [{"y": 5, "target": 0}, {"y": 2, "target": 0}],
-            2,
+            [
+                {"y": 5, "target": 0, "state": "over"},
+                {"y": 2, "target": 0, "state": "over"},
+            ],
             id="no_targets",
         ),
         pytest.param(
             {},
-            {"savings": 5, "ab": 1},
-            ["TAUPYMAS", "AB"],
+            {"savings": 5, "Maistas": 1},
+            ["Taupymas", "Maistas"],
             [0, 0],
-            [{"y": 5, "target": 0}, {"y": 1, "target": 0}],
-            8,
+            [
+                {"y": 5, "target": 0, "state": "over"},
+                {"y": 1, "target": 0, "state": "over"},
+            ],
             id="translated_savings_name",
-        ),
-        pytest.param(
-            {},
-            {"gießen": 3},
-            ["GIESSEN"],
-            [0],
-            [{"y": 3, "target": 0}],
-            7,
-            id="length_of_the_drawn_title",
         ),
     ],
 )
-def test_build_targets(targets, totals, categories, target, fact, max_category_len):
-    actual = ChartBuilder(targets, totals).build_targets()
+def test_build_plan_chart(targets, totals, categories, target, fact):
+    actual = ChartBuilder(targets, totals).build_plan_chart()
 
     assert actual == {
         "categories": categories,
@@ -113,8 +112,24 @@ def test_build_targets(targets, totals, categories, target, fact, max_category_l
         "targetTitle": "Planas",
         "fact": fact,
         "factTitle": "Faktas",
-        "max_category_len": max_category_len,
     }
+
+
+# compared in whole cents: within at fact = plan, up to 110 % at 10 x fact = 11 x plan
+@pytest.mark.parametrize(
+    "fact, plan, state",
+    [
+        pytest.param(35000, 35000, "within", id="fact_equals_plan"),
+        pytest.param(11000, 10000, "near", id="exactly_110_percent"),
+        pytest.param(11001, 10000, "over", id="a_cent_past_110_percent"),
+        pytest.param(1, 0, "over", id="no_plan_some_spending"),
+        pytest.param(0, 0, "within", id="no_plan_no_spending"),
+    ],
+)
+def test_build_plan_chart_gives_each_fact_its_plan_state(fact, plan, state):
+    actual = ChartBuilder({"Maistas": plan}, {"Maistas": fact}).build_plan_chart()
+
+    assert actual["fact"] == [{"y": fact, "target": plan, "state": state}]
 
 
 TYPE_TOTALS = st.dictionaries(
@@ -128,10 +143,10 @@ TYPE_TOTALS = st.dictionaries(
     total=st.integers(0, 10**6),
 )
 @example(targets={}, totals={}, total=0)
-def test_build_targets_lines_each_fact_up_with_its_target_biggest_first(
+def test_build_plan_chart_lines_each_fact_up_with_its_target_biggest_first(
     targets, totals, total
 ):
-    actual = ChartBuilder(targets, {**totals, TOTAL: total}).build_targets()
+    actual = ChartBuilder(targets, {**totals, TOTAL: total}).build_plan_chart()
 
     facts = [fact["y"] for fact in actual["fact"]]
     assert all(bigger >= smaller for bigger, smaller in pairwise(facts))
@@ -140,18 +155,6 @@ def test_build_targets_lines_each_fact_up_with_its_target_biggest_first(
         (y, targets.get(name, 0)) for name, y in totals.items()
     )
     assert len(actual["categories"]) == len(facts)
-
-
-@given(totals=TYPE_TOTALS)
-@example(totals={})
-def test_build_targets_max_category_len_is_the_longest_name_length(totals):
-    actual = ChartBuilder({}, totals).build_targets()
-
-    longest = actual["max_category_len"]
-    lengths = [len(category) for category in actual["categories"]]
-    # no category is longer, and one is as long: 0 when there are none
-    assert all(length <= longest for length in lengths)
-    assert longest in (lengths or [0])
 
 
 @pytest.fixture(name="df_expense")
@@ -341,10 +344,10 @@ def test_totals_property(month_dto):
 def test_charts_property(month_dto):
     charts = PlanasPresenter(2026, 4, month_dto, TODAY).charts
 
-    assert charts.build_targets()["fact"] == [
-        {"y": 500, "target": 0},
-        {"y": 50, "target": 0},
-        {"y": 10, "target": 100},
+    assert charts.build_plan_chart()["fact"] == [
+        {"y": 500, "target": 0, "state": "over"},
+        {"y": 50, "target": 0, "state": "over"},
+        {"y": 10, "target": 100, "state": "within"},
     ]
 
 

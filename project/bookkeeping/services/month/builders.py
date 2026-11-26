@@ -45,26 +45,28 @@ class ChartBuilder:
         self.totals = {k: v for k, v in totals.items() if k != TOTAL}
         self.targets = targets
 
-    def build_targets(self) -> dict:
+    def build_plan_chart(self) -> dict:
         data = self._sort_chart_data()
-        categories = [self._upper_title(entry["name"]) for entry in data]
         targets = [self.targets.get(entry["name"], 0) for entry in data]
 
         return {
-            "categories": categories,
+            "categories": [self._title(entry["name"]) for entry in data],
             "target": targets,
             "targetTitle": _("Plan"),
             "fact": [
-                {"y": entry["y"], "target": target}
+                {
+                    "y": entry["y"],
+                    "target": target,
+                    "state": plan_chart_state(entry["y"], target),
+                }
                 for entry, target in zip(data, targets, strict=True)
             ],
             "factTitle": _("Fact"),
-            "max_category_len": max(map(len, categories), default=0),
         }
 
     @staticmethod
-    def _upper_title(name: str) -> str:
-        return (_("Savings") if name == SAVINGS else name).upper()
+    def _title(name: str) -> str:
+        return _("Savings") if name == SAVINGS else name
 
     def _sort_chart_data(self) -> list[dict]:
         return sorted(
@@ -72,6 +74,15 @@ class ChartBuilder:
             key=itemgetter("y"),
             reverse=True,
         )
+
+
+def plan_chart_state(fact: int, plan: int) -> str:
+    # whole cents, so a bar a cent over its plan is up to 110 %, never rounded within
+    if fact <= plan:
+        return "within"
+    if 10 * fact <= 11 * plan:
+        return "near"
+    return "over"
 
 
 def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:

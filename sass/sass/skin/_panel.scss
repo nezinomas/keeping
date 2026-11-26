@@ -59,3 +59,10 @@
         width: 18rem;
     }
 }
+
+// what the title is of (Planas' month), beside it and quieter than it
+.paper-skin .panel__aside {
+    margin-left: 0.5em;
+    font-weight: 400;
+    color: $ink-muted;
+}
