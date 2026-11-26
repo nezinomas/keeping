@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from .money_cells import GAIN, LOSS
+
 EMPTY = "empty"
 NEUTRAL = "neutral"
 LOW = "low"
@@ -7,6 +9,8 @@ MEDIUM = "medium"
 HIGH = "high"
 IMPROVING = "improving"
 WORSENING = "worsening"
+# the signs a delta Card can wear; "" is a zero, drawn in ink
+SIGNS = (GAIN, LOSS, "")
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,8 @@ class StatCard:
     explanation: tuple[str, ...] = ()
 
     state = NEUTRAL
+    delta = ""
+    sign = ""
 
 
 @dataclass(frozen=True)
@@ -43,6 +49,8 @@ class EmptyStatCard:
     explanation = ()
 
     state = EMPTY
+    delta = ""
+    sign = ""
 
 
 @dataclass(frozen=True)
@@ -59,6 +67,9 @@ class ComparisonStatCard:
     show_icon = True
     improving: bool = False
     explanation: tuple[str, ...] = ()
+
+    delta = ""
+    sign = ""
 
     @property
     def state(self) -> str:
@@ -82,6 +93,33 @@ class LevelStatCard:
     explanation: tuple[str, ...] = ()
 
     state: str = NEUTRAL
+    delta = ""
+    sign = ""
 
 
-Card = StatCard | EmptyStatCard | ComparisonStatCard | LevelStatCard
+@dataclass(frozen=True)
+class DeltaStatCard:
+    """A figure read against a plan: the plan in its note, and under it the signed
+    distance from it, its `sign` one of `SIGNS`."""
+
+    title: str
+    value: str
+    note: str
+    delta: str
+    sign: str
+
+    edit_url = ""
+    edit_label = ""
+    unit = ""
+    show_icon = False
+    improving = False
+    explanation = ()
+
+    state = NEUTRAL
+
+    def __post_init__(self):
+        if self.sign not in SIGNS:
+            raise ValueError(f"sign '{self.sign}' is none of {SIGNS}")
+
+
+Card = StatCard | EmptyStatCard | ComparisonStatCard | LevelStatCard | DeltaStatCard

@@ -161,21 +161,35 @@ def closed_fold(content, label):
 
 # an empty Card's figure is its bare dash; stop at the next label, never pair Cards
 IN_CARD = r"(?:(?!trend-card__label).)*?"
-CARD = re.compile(
-    rf'<div class="trend-card__label">([^<]*)</div>{IN_CARD}'
-    r'(?:<span class="trend-card__figure"[^>]*>|trend-card__value--empty">)'
+
+
+def hook(name):
+    """A class attribute holding `name` as one of its classes, in any order."""
+    return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
+
+
+CARD_TO_NOTE = (
+    rf"<div {hook('trend-card__label')}>([^<]*)</div>{IN_CARD}"
+    rf"(?:<span {hook('trend-card__figure')}[^>]*>"
+    rf"|<div {hook('trend-card__value--empty')}>)"
     rf"([^<]*){IN_CARD}"
-    r'<div class="trend-card__note">([^<]*)</div>',
-    re.S,
+    rf"<div {hook('trend-card__note')}>([^<]*)"
 )
-TOOLTIP = re.compile(r'<span class="trend-card__explanation" role="tooltip"><p>([^<]*)')
+CARD = re.compile(CARD_TO_NOTE + r"(?:<br><span[^>]*>[^<]*</span>)?</div>", re.S)
+# a zero delta draws no sign at all, so `data-sign=""` matches nothing
+DELTA_CARD = re.compile(
+    CARD_TO_NOTE + r'<br><span(?: data-sign="([^"]+)")?>([^<]*)</span></div>', re.S
+)
+TOOLTIP = re.compile(
+    rf'<span {hook("trend-card__explanation")} role="tooltip"><p>([^<]*)'
+)
 EDIT_BUTTON = re.compile(
-    r'<button type="button" class="trend-card__edit" hx-get="([^"]*)"'
-    r'[^>]*hx-target="#mainModal"[^>]*><i class="bi bi-pencil"'
+    rf'<button type="button" {hook("trend-card__edit")} hx-get="([^"]*)"'
+    rf'[^>]*hx-target="#mainModal"[^>]*><i {hook("bi-pencil")}'
 )
 CARD_VALUE = re.compile(
-    r'<div class="trend-card__label">([^<]*)</div>\s*'
-    r'(<div class="trend-card__value[^>]*>.*?</div>)',
+    rf"<div {hook('trend-card__label')}>([^<]*)</div>\s*"
+    rf"(<div {hook('trend-card__value')}>.*?</div>)",
     re.S,
 )
 
@@ -183,6 +197,11 @@ CARD_VALUE = re.compile(
 def stat_cards(content):
     """(label, figure, note) of each Card."""
     return CARD.findall(content)
+
+
+def delta_stat_cards(content):
+    """(label, figure, note, sign, delta) of each Card with a delta."""
+    return DELTA_CARD.findall(content)
 
 
 def stat_card_edit_urls(content):
