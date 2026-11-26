@@ -48,9 +48,21 @@ function paperFigure(decimals) {
     };
 }
 
+// A bar's or a column's fill and edge: the data tint edged in the ramp's first step,
+// and the harm pair for a mark over its threshold.
+var PAPER_MARK_COLOURS = {
+    data: { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" },
+    harm: { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" },
+};
+
+// A figure in whole euros, as a chart's own reading prints it.
+function paperWhole(value) {
+    return Highcharts.numberFormat(value, 0);
+}
+
 // Whole euros, as a tooltip prints a sum.
 function paperEuros(value) {
-    return Highcharts.numberFormat(value, 0) + "€";
+    return paperWhole(value) + "€";
 }
 
 // A money figure: from 100 either way in thousands ("0,1k", "-2,5k"), below it whole.
@@ -58,7 +70,7 @@ function paperMoney(value) {
     if (Math.abs(value) >= 100) {
         return Highcharts.numberFormat(value / 1000, 1) + "k";
     }
-    return Highcharts.numberFormat(value, 0);
+    return paperWhole(value);
 }
 
 // A money axis, its ticks far enough apart that two never print alike in thousands,

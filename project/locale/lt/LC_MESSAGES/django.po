@@ -179,11 +179,30 @@ msgstr "Balansas"
 msgid "Average expenses"
 msgstr "Vidutinės išlaidos"
 
-#: .\project\bookkeeping\services\month\builders.py:71
+#: .\project\bookkeeping\services\month\builders.py:55
+#: .\project\bookkeeping\services\month\builders.py:101
 msgid "Plan"
 msgstr "Planas"
 
-#: .\project\bookkeeping\services\month\builders.py:73
+#: .\project\bookkeeping\templates\bookkeeping\tab_plan.html:4
+msgid "Plan and fact"
+msgstr "Planas ir faktas"
+
+#: .\project\bookkeeping\templates\bookkeeping\tab_plan.html:9
+msgid "within plan"
+msgstr "plano ribose"
+
+#: .\project\bookkeeping\templates\bookkeeping\tab_plan.html:10
+#, python-format
+msgid "up to 110 %%"
+msgstr "iki 110 %%"
+
+#: .\project\bookkeeping\templates\bookkeeping\tab_plan.html:11
+#, python-format
+msgid "over 110 %%"
+msgstr "virš 110 %%"
+
+#: .\project\bookkeeping\services\month\builders.py:64
 msgid "Fact"
 msgstr "Faktas"
 

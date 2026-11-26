@@ -138,5 +138,5 @@ def load_plan(user: User, today: date) -> dict:
 
     return {
         "cards": plan_cards(presenter.figures),
-        "chart_targets": presenter.charts.build_targets(),
+        "plan_chart": presenter.charts.build_plan_chart(),
     }

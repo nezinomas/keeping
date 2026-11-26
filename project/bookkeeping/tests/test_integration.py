@@ -30,7 +30,7 @@ from ...expenses.tests.factories import (
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
 from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
-from ...plans.tests.factories import DayPlanFactory
+from ...plans.tests.factories import DayPlanFactory, ExpensePlanFactory
 from ...savings.tests.factories import SavingFactory, SavingTypeFactory
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
@@ -43,7 +43,21 @@ CHART_ROOTS = (
     " #chart-expenses-container .highcharts-root,"
     " #chart-incomes-expenses-container .highcharts-root"
 )
-MONTH_CHART_ROOTS = "#chart-targets-container .highcharts-root"
+MONTH_CHART_ROOTS = "#chart-plan-container .highcharts-root"
+# a type at its plan, one at exactly 110 % of it and one a cent past that
+PLAN_STATES = (("Within", 1000, 1000), ("Near", 1000, 1100), ("Over", 1000, 1101))
+# (type, plan, spent): a fact over its plan, at it, short of it, with no plan, too short
+# for its bar to hold, one its bar holds by less than the plot's left margin, and none
+PLAN_PLACES = (
+    ("Over", 30000, 40000),
+    ("Even", 30000, 30000),
+    ("Short", 30000, 10000),
+    ("Unplanned", 0, 3500),
+    ("Tiny", 30000, 100),
+    ("Snug", 30000, 2500),
+    ("Unspent", 30000, 0),
+)
+ALL_PLAN_ROWS = dict.fromkeys((title for title, _, _ in PLAN_PLACES), True)
 # the dev DB's longest fund name
 LONGEST_FUND = "VALL - Vanguard FTSE GLB AL-CAP ETF"
 # the dev DB's expense types, Laisvalaikis the longest
@@ -152,10 +166,15 @@ NAMED_COLOURS = """
 """.split()
 
 
-def test_index_chart_scripts_hold_no_colour_literal():
+def test_chart_scripts_hold_no_colour_literal():
     # a chart reads the skin's tokens: a literal or a legacy token is the bug; the one
     # named colour allowed is an alpha step's `color-mix(..., N%, transparent)` (Q78)
-    scripts = ("chart_index_months.js", "chart_index_expenses.js", "chart_paper.js")
+    scripts = (
+        "chart_index_months.js",
+        "chart_index_expenses.js",
+        "chart_month_plan.js",
+        "chart_paper.js",
+    )
     literal = re.compile(
         r"#\w+|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(|--chart-[\w-]+"
         rf"|\b(?:{'|'.join(NAMED_COLOURS)})\b"
@@ -217,6 +236,23 @@ LOOK = (
     "const look = (q, ...keys) => [...document.querySelectorAll(q)]"
     "  .map(mark => keys.map(key => getComputedStyle(mark)[key]));"
 )
+
+
+def bars_painted(prop: str) -> str:
+    """A `_read_plan` script: each Plan chart bar's computed `prop`, by its type."""
+    return (
+        "return Object.fromEntries(chart.series[0].points.map(point =>"
+        f" [point.category, getComputedStyle(point.graphic.element).{prop}]));"
+    )
+
+
+def swatches_painted(prop: str) -> str:
+    """A `_read_plan` script: each legend swatch's computed `prop`, by its state."""
+    return (
+        "return Object.fromEntries([...document.querySelectorAll("
+        "'.chart-legend__swatch')].map(swatch =>"
+        f" [swatch.dataset.state, getComputedStyle(swatch).{prop}]));"
+    )
 
 
 def tooltip_at(x: int) -> str:
@@ -1818,6 +1854,270 @@ class BookkeepingMonth(TestCase, Browser):
             [True, False, True],
             [],
         )
+
+    # PLAN_STATES' bars, fill and edge, the legend's swatch of the same state, and the
+    # two figures' inks, the fact over its plan (Q81-Q84)
+    @parameterized.expand(
+        [
+            (
+                "bars_fill",
+                bars_painted("fill"),
+                {"Within": "data-tint", "Near": "harm-pale", "Over": "harm-soft"},
+            ),
+            (
+                "bars_edge",
+                bars_painted("stroke"),
+                {"Within": "year-0", "Near": "harm-soft", "Over": "harm"},
+            ),
+            (
+                "swatches_fill",
+                swatches_painted("backgroundColor"),
+                {"within": "data-tint", "near": "harm-pale", "over": "harm-soft"},
+            ),
+            (
+                "swatches_edge",
+                swatches_painted("borderTopColor"),
+                {"within": "year-0", "near": "harm-soft", "over": "harm"},
+            ),
+            (
+                "figures_ink",
+                "const ink = series => getComputedStyle(series.points[0].dataLabel"
+                ".element.querySelector('text')).fill;"
+                " return {fact: ink(chart.series[0]), plan: ink(chart.series[1])};",
+                {"fact": "ink", "plan": "ink-muted"},
+            ),
+        ]
+    )
+    def test_the_plan_chart_paints_its_states_and_figures_in_their_tokens(
+        self, _, read, tokens
+    ):
+        self._open_plan(PLAN_STATES)
+
+        painted = self._read_plan(read)
+
+        assert painted == {key: self.skin(token) for key, token in tokens.items()}
+
+    # up to 110 % is a step short of over: paler than its fill, darker than the paper
+    # (Q82)
+    def test_the_plan_chart_draws_up_to_110_percent_paler_than_over(self):
+        self._open_plan(PLAN_STATES)
+
+        fills = self._read_plan(bars_painted("fill"))
+
+        def lightness(colour: str) -> int:
+            return sum(int(channel) for channel in re.findall(r"\d+", colour)[:3])
+
+        assert (
+            lightness(fills["Over"])
+            < lightness(fills["Near"])
+            < lightness(self.skin("paper"))
+        )
+
+    # on a phone a plan near 0 keeps its figure whole inside the plot, where its mark
+    # sits, never cut by the plot's left edge
+    def test_the_plan_chart_keeps_a_plan_figure_near_0_inside_its_plot(self):
+        self._open_plan((("Big", 100000, 100000), ("Small", 2000, 2000)), 360)
+
+        inside = self._read_plan(
+            "const plot = chart.container.getBoundingClientRect().left"
+            " + chart.plotLeft;"
+            " return Object.fromEntries(chart.series[1].points.map(point =>"
+            " [point.category,"
+            "  point.dataLabel.element.getBoundingClientRect().left >= plot]));"
+        )
+
+        assert inside == {"Big": True, "Small": True}
+
+    # the plan's figure is a label, not a point: under the pointer it opens no tooltip
+    def test_the_plan_chart_opens_no_tooltip_on_a_plan_figure(self):
+        self._open_plan(PLAN_STATES)
+        figure = self._read_plan("return chart.series[1].points[0].dataLabel.element;")
+
+        ActionChains(self.browser).move_to_element(figure).perform()
+
+        assert (
+            self._read_plan(
+                "return chart.tooltip.isHidden === false ? 'open' : 'shut';"
+            )
+            == "shut"
+        )
+
+    # the legend in the theme's legend type, each swatch a square edged by its state;
+    # the month beside the title quieter than it, half its own size away
+    @parameterized.expand(
+        [
+            (
+                "legend_face",
+                "return s(legend).fontFamily;",
+                lambda t: t.skin("display", "fontFamily"),
+            ),
+            ("legend_ink", "return s(legend).color;", lambda t: t.skin("ink-muted")),
+            (
+                "legend_size",
+                "return s(legend).fontSize === chart.options.legend.itemStyle.fontSize;",
+                lambda _: True,
+            ),
+            (
+                "swatches_square",
+                "return swatches.map(swatch => { const box ="
+                " swatch.getBoundingClientRect();"
+                " return box.width > 2 && box.width === box.height; });",
+                lambda _: [True] * 3,
+            ),
+            (
+                "swatches_edged",
+                "return swatches.map(swatch => s(swatch).borderTopStyle);",
+                lambda _: ["solid"] * 3,
+            ),
+            # the legend is the HTML one, which names the states
+            (
+                "no_chart_legend",
+                "return Boolean(chart.legend.display);",
+                lambda _: False,
+            ),
+            ("month_ink", "return s(aside).color;", lambda t: t.skin("ink-muted")),
+            (
+                "month_weight",
+                "return parseInt(s(aside).fontWeight)"
+                " < parseInt(s(aside.parentElement).fontWeight);",
+                lambda _: True,
+            ),
+            (
+                "month_gap",
+                "return parseFloat(s(aside).marginLeft)"
+                " === parseFloat(s(aside).fontSize) / 2;",
+                lambda _: True,
+            ),
+        ]
+    )
+    def test_each_part_of_the_plan_panel_wears_its_look(self, _, read, expected):
+        self._open_plan(PLAN_STATES)
+
+        assert self._read_plan(
+            "const s = getComputedStyle;"
+            " const legend = document.querySelector('.chart-legend');"
+            " const swatches = [...legend.querySelectorAll('.chart-legend__swatch')];"
+            " const aside = document.querySelector('.panel__aside');" + read
+        ) == expected(self)
+
+    # each fact inside its bar's end, past its bar, or past a mark its bar is short of,
+    # on its middle, a gap off; each plan above its mark, none for 0 (Q77-Q86)
+    @parameterized.expand(
+        [
+            (
+                "figures",
+                "return chart.series.map(series => Object.fromEntries(series.points"
+                ".filter(point => point.dataLabel)"
+                ".map(point => [point.category, point.dataLabel.textStr])));",
+                [
+                    {
+                        "Over": "400",
+                        "Even": "300",
+                        "Short": "100",
+                        "Unplanned": "35",
+                        "Tiny": "1",
+                        "Snug": "25",
+                        "Unspent": "0",
+                    },
+                    {
+                        "Over": "300",
+                        "Even": "300",
+                        "Short": "300",
+                        "Tiny": "300",
+                        "Snug": "300",
+                        "Unspent": "300",
+                    },
+                ],
+            ),
+            (
+                "places",
+                "const box = shape => shape.element.getBoundingClientRect();"
+                " return Object.fromEntries(chart.series[0].points.map(point => {"
+                " const fact = box(point.dataLabel), bar = box(point.graphic),"
+                " mark = box(point.targetGraphic);"
+                " const plan = (chart.series[1]?.points ?? []).find(p => p.x === point.x);"
+                " let place = 'touching';"
+                " if (fact.left >= bar.left && fact.right < Math.min(bar.right, mark.left))"
+                "  place = 'inside its bar';"
+                " else if (fact.left > Math.max(bar.right, mark.right))"
+                "  place = bar.right >= mark.right ? 'past its bar' : 'past its mark';"
+                " return [point.category,"
+                "  [place, plan ? box(plan.dataLabel).bottom <= mark.top : 'no plan']]; }));",
+                {
+                    "Over": ["past its bar", True],
+                    "Even": ["inside its bar", True],
+                    "Short": ["inside its bar", True],
+                    "Unplanned": ["past its bar", "no plan"],
+                    "Tiny": ["past its mark", True],
+                    "Snug": ["inside its bar", True],
+                    "Unspent": ["past its mark", True],
+                },
+            ),
+            (
+                "middles",
+                "const middle = element => {"
+                " const box = element.getBoundingClientRect();"
+                " return (box.top + box.bottom) / 2; };"
+                " return Object.fromEntries(chart.series[0].points.map(point =>"
+                " [point.category, Math.abs(middle(point.dataLabel.element"
+                ".querySelector('text')) - middle(point.graphic.element)) <= 2]));",
+                ALL_PLAN_ROWS,
+            ),
+            # the label's box, its padding in, the script's gap from its bar's end or
+            # its reach
+            (
+                "gaps",
+                "const axis = chart.yAxis[0];"
+                " return Object.fromEntries(chart.series[0].points.map(point => {"
+                " const label = point.dataLabel, end = axis.toPixels(point.y, true);"
+                " let gap = label.x"
+                "  - axis.toPixels(Math.max(point.y, point.target), true);"
+                " if (label.x < end) gap = end - label.x - label.getBBox().width;"
+                " return [point.category, Math.abs(gap - PLAN_LABEL_GAP_PX) <= 1]; }));",
+                ALL_PLAN_ROWS,
+            ),
+            (
+                "tooltip",
+                tooltip_at(0) + " return tip;",
+                ["Over", "Faktas: 400€", "Planas: 300€"],
+            ),
+            (
+                "plan_marks",
+                "return chart.series[1].points.some(point => point.graphic);",
+                False,
+            ),
+        ]
+    )
+    def test_the_plan_chart_draws_its_fact_and_its_plan_apart(self, _, read, drawn):
+        self._open_plan(PLAN_PLACES)
+
+        assert self._read_plan(read) == drawn
+
+    def _open_plan(self, rows: tuple[tuple[str, int, int], ...], width: int = 1280):
+        """Each (type, plan, spent) in January 1999, Planas opened on it at `width`."""
+        for title, plan, spent in rows:
+            expense_type = ExpenseTypeFactory(title=title)
+            ExpensePlanFactory(expense_type=expense_type, price=plan)
+            ExpenseFactory(
+                date=date(1999, 1, 1),
+                expense_type=expense_type,
+                expense_name=ExpenseNameFactory(parent=expense_type),
+                price=spent,
+            )
+        # Dienos remembers January, the month Planas then reads
+        self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
+        self.click_tab("plan")
+        # a bar grows into place: its box is read once the series have drawn
+        WebDriverWait(self.browser, timeout=5).until(
+            lambda _: self.read_chart(
+                "chart-plan-container",
+                "return c.series.every(series => series.finishedAnimating);",
+            )
+        )
+
+    def _read_plan(self, read: str):
+        """`read` runs on `chart`, the Plan chart."""
+        return self.read_chart("chart-plan-container", "const chart = c;" + read)
 
     def test_the_day_table_colours_only_its_plan_states(
         self,

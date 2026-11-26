@@ -120,6 +120,8 @@ $second-ink: #8e57a5;
 // pair collapses into one colour in greyscale
 $harm: #7d2733;
 $harm-soft: #c47f86;
+// a step short of $harm-soft, mixed opaque on $paper: the Plan chart's up to 110 %
+$harm-pale: color.mix($harm-soft, $paper, 40%);
 // an alert's ground and a chart's over-limit band: $harm's hue kept clean, since an
 // alpha of the deep maroon on white greys out; $harm text on it is 8.66:1
 $harm-tint: #fdf2f3;

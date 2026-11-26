@@ -40,9 +40,9 @@ function drawIndexMonthBalance(chartData, months) {
             return null;
         }
         // a month that spent more than it earned is harm
-        let colours = { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" };
+        let colours = PAPER_MARK_COLOURS.data;
         if (y < 0) {
-            colours = { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" };
+            colours = PAPER_MARK_COLOURS.harm;
         }
         return { y: y, ...indexMarkColours(chartData, x, colours) };
     });

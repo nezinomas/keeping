@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date
 
@@ -22,7 +23,11 @@ from ....expenses.tests.factories import (
     ExpenseTypeFactory,
 )
 from ....incomes.tests.factories import IncomeFactory
-from ....plans.tests.factories import DayPlanFactory, IncomePlanFactory
+from ....plans.tests.factories import (
+    DayPlanFactory,
+    ExpensePlanFactory,
+    IncomePlanFactory,
+)
 from ....savings.tests.factories import SavingTypeFactory
 from ...tabs import MONTH_TABS
 from ..signals.helpers import buy
@@ -419,7 +424,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
     # the Cards sit in their grid, above the chart
-    above_chart = content.partition('id="chart-targets-data"')[0]
+    above_chart = content.partition('id="chart-plan-data"')[0]
     grid = _inside_div(above_chart, "stat-cards")
 
     assert delta_stat_cards(grid) == [
@@ -430,6 +435,74 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
         ("Per dieną", "31,42", "planas 48,00", "gain", "+16,58"),
         ("Balansas", "839", "planas -588", "gain", "+1.427"),
     ]
+
+
+# the chart's data under its own id: each type, biggest first, its fact beside its
+# plan and the state they make
+def test_planas_hands_its_chart_each_types_fact_plan_and_state(
+    main_user, client_logged
+):
+    main_user.month = 1
+    main_user.save()
+    for title, plan, spent in (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)):
+        expense_type = ExpenseTypeFactory(title=title)
+        ExpensePlanFactory(expense_type=expense_type, price=plan)
+        ExpenseFactory(
+            date=date(1999, 1, 2),
+            price=spent,
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(parent=expense_type),
+        )
+
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+    data = re.search(
+        r'<script id="chart-plan-data" type="application/json">(.*?)</script>',
+        content,
+    )
+
+    assert json.loads(data.group(1)) == {
+        "categories": ["Maistas", "Kuras"],
+        "target": [2000, 1000],
+        "targetTitle": "Planas",
+        "fact": [
+            {"y": 1234, "target": 2000, "state": "within"},
+            {"y": 1100, "target": 1000, "state": "near"},
+        ],
+        "factTitle": "Faktas",
+    }
+
+
+PLAN_CHART_TITLE = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)"
+    rf"<span {hook('panel__aside')}>([^<]*)</span></h2>"
+)
+PLAN_CHART_LEGEND = re.compile(
+    rf'<i {hook("chart-legend__swatch")} data-state="(\w+)"></i>([^<]*)<'
+)
+
+
+@pytest.mark.parametrize(
+    "markup, drawn",
+    [
+        pytest.param(
+            PLAN_CHART_TITLE, [("Planas ir faktas", "Kovas")], id="title_and_month"
+        ),
+        pytest.param(
+            PLAN_CHART_LEGEND,
+            [("within", "plano ribose"), ("near", "iki 110 %"), ("over", "virš 110 %")],
+            id="legend_of_the_three_states",
+        ),
+    ],
+)
+def test_planas_draws_its_plan_chart_title_month_and_legend(
+    main_user, client_logged, markup, drawn
+):
+    main_user.month = 3
+    main_user.save()
+
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+
+    assert markup.findall(content) == drawn
 
 
 @pytest.mark.parametrize(
