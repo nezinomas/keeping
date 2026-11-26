@@ -384,6 +384,19 @@ def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
     ]
 
 
+def _inside_div(content, hook_name):
+    """What the first `<div>` carrying `hook_name` holds, up to its own `</div>`."""
+    opening = re.search(rf"<div\b[^>]*{hook(hook_name)}[^>]*>", content)
+    assert opening, f"no <div> hooked {hook_name}"
+
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b", content[opening.end() :]):
+        depth += -1 if tag[1] else 1
+        if not depth:
+            return content[opening.end() : opening.end() + tag.start()]
+    raise AssertionError(f"the <div> hooked {hook_name} never closes")
+
+
 @time_machine.travel(date(1999, 1, 11), tick=False)
 def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     main_user, client_logged
@@ -407,7 +420,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
     # the Cards sit in their grid, above the chart
     above_chart = content.partition('id="chart-targets-data"')[0]
-    grid = "".join(re.split(rf"<div {hook('stat-cards')}>", above_chart)[1:])
+    grid = _inside_div(above_chart, "stat-cards")
 
     assert delta_stat_cards(grid) == [
         ("Pajamos", "1.235", "planas 1.000", "gain", "+235"),
