@@ -13,6 +13,7 @@ from ...core.tests.utils import (
     count_queries,
     edit_row_opening,
     form_posts_to,
+    hook,
     nav_tabs,
     setup_view,
     stat_card_edit_urls,
@@ -646,7 +647,8 @@ def test_tab_index_renders_the_direction_arrow_in_its_own_element(client_logged)
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     value = stat_card_values(content)[_("Drinking days")]
-    assert '<span class="trend-card__arrow">' in value
+    arrow = rf"<span {hook('trend-card__arrow')}>([^<]*)</span>"
+    assert re.findall(arrow, value) == ["&darr;"]
 
 
 def test_tab_index_renders_the_state_modifier_for_a_compared_card(client_logged):
@@ -656,10 +658,10 @@ def test_tab_index_renders_the_state_modifier_for_a_compared_card(client_logged)
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     values = stat_card_values(content)
-    assert values[_("Drinking days")].startswith(
-        '<div class="trend-card__value trend-card__value--improving">'
-    )
-    assert [label for label, v in values.items() if 'value--"' in v] == []
+    improving = rf"<div {hook('trend-card__value--improving')}>"
+    no_state = rf"<div {hook('trend-card__value--')}>"
+    assert len(re.findall(improving, values[_("Drinking days")])) == 1
+    assert [label for label, v in values.items() if re.findall(no_state, v)] == []
 
 
 def test_tab_index_renders_the_unit_apart_from_the_figure(client_logged):
@@ -669,7 +671,9 @@ def test_tab_index_renders_the_unit_apart_from_the_figure(client_logged):
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     value = stat_card_values(content)[_("Pure alcohol")]
-    assert '<span class="trend-card__unit">L</span>' in value
+    assert re.findall(rf"<span {hook('trend-card__unit')}>([^<]*)</span>", value) == [
+        "L"
+    ]
 
 
 def test_tab_index_omits_the_unit_element_when_there_is_no_unit(client_logged):
@@ -679,7 +683,8 @@ def test_tab_index_omits_the_unit_element_when_there_is_no_unit(client_logged):
 
     values = stat_card_values(content)
     assert values
-    assert [label for label, v in values.items() if 'unit"></span>' in v] == []
+    empty_unit = rf"<span {hook('trend-card__unit')}></span>"
+    assert [label for label, v in values.items() if re.findall(empty_unit, v)] == []
 
 
 def test_tab_index_calendar_days_are_reachable_by_keyboard(client_logged):

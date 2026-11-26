@@ -293,3 +293,25 @@ class SkinTokens(Browser):
         self.open_at(self.CHARTS, 1500)
 
         assert self.faded(name) != self.skin(name)
+
+
+@pytest.mark.webtest
+class StatCardDelta(Browser):
+    # no page draws a delta Card before Planas does: the delta is faked into the
+    # first Card of a paper page, as the template draws it
+    FAKE_DELTA = """
+        const note = document.querySelector('.paper-skin .trend-card__note');
+        const delta = document.createElement('span');
+        if (arguments[0]) delta.dataset.sign = arguments[0];
+        delta.textContent = '+198';
+        note.append(document.createElement('br'), delta);
+    """
+
+    @parameterized.expand(
+        [("gain", "gain", "gain"), ("loss", "loss", "harm"), ("zero", "", "ink-muted")]
+    )
+    def test_a_delta_wears_its_signs_colour(self, _, sign, token):
+        self.open_at("/", 1500)
+        self.browser.execute_script(self.FAKE_DELTA, sign)
+
+        assert self.style_of(".trend-card__note > span", "color") == self.skin(token)

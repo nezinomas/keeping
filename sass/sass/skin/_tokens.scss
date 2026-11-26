@@ -92,6 +92,17 @@ $stripe: rgba($ink, 0.035);
     background-image: linear-gradient($stripe, $stripe);
 }
 
+// a signed money figure is coloured text, never a filled cell
+@mixin signed {
+    [data-sign="gain"] {
+        color: $gain;
+    }
+
+    [data-sign="loss"] {
+        color: $harm;
+    }
+}
+
 @mixin opaque-hover {
     background-color: $hair-soft;
     background-image: none;

@@ -5,6 +5,9 @@ from django.template.defaultfilters import floatformat
 from .convert_price import int_cents_to_float
 
 NOTHING = "–"
+# a signed money figure's `data-sign`, which the skin colours
+GAIN = "gain"
+LOSS = "loss"
 
 
 def euros(cents: float, places: str) -> str:
