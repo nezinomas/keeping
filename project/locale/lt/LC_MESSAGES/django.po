@@ -76,7 +76,6 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\month\builders.py:79
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:59
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:31
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:32 .\project\plans\templates\plans\index.html:37
 #: .\project\savings\views.py:46 .\project\savings\views.py:54
@@ -105,7 +104,6 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\index\presenters.py:160
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:17
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:35 .\project\incomes\views.py:43
 #: .\project\plans\lib\calc_day_sum.py:123
@@ -120,7 +118,6 @@ msgstr "Pajamos"
 #: .\project\bookkeeping\services\detailed\presenters.py:53
 #: .\project\bookkeeping\services\index\presenters.py:163
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:24
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:77
 #: .\project\expenses\views\expenses.py:86
@@ -174,7 +171,6 @@ msgstr "%(year)s pabaigoje"
 
 #: .\project\bookkeeping\services\index\presenters.py:40 .\project\bookkeeping\services\index\presenters.py:169
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:10
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:45
 #: .\project\bookkeeping\templates\cotton\year_balance.html:15
 msgid "Balance"
 msgstr "Balansas"
@@ -184,12 +180,10 @@ msgid "Average expenses"
 msgstr "Vidutinės išlaidos"
 
 #: .\project\bookkeeping\services\month\builders.py:71
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:10
 msgid "Plan"
 msgstr "Planas"
 
 #: .\project\bookkeeping\services\month\builders.py:73
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:11
 msgid "Fact"
 msgstr "Faktas"
 
@@ -260,7 +254,6 @@ msgid "Have"
 msgstr "Turiu"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:12
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:12
 msgid "Delta"
 msgstr "Delta"
 
@@ -368,7 +361,6 @@ msgstr "Fondai/Akcijos"
 msgid "Pension funds"
 msgstr "Pensijų fondai"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\spending_info.html:38
 #: .\project\drinks\services\trends_tab.py:91
 #: .\project\drinks\templates\drinks\includes\tbl_std_av.html:13
 #: .\project\drinks\tests\services\test_trends.py:64

@@ -1,4 +1,4 @@
+<div class="stat-cards"><c-stat-cards :cards="cards" /></div>
+
 {{ chart_targets|json_script:"chart-targets-data" }}
 <div id="chart-targets-container"></div>
-
-{% include 'bookkeeping/includes/spending_info.html' with ctx=info %}

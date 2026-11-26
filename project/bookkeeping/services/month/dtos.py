@@ -22,11 +22,11 @@ class PlanasDTO(DienosDTO):
 
 
 @dataclass(frozen=True)
-class InfoState:
+class CardFigures:
     income: int
     saving: int
     expense: int
-    per_day: int
+    per_day: float
     balance: int
 
 

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -8,7 +8,8 @@ from ....savings.models import SavingType
 from ....savings.tests.factories import SavingTypeFactory
 from ...lib.no_incomes import load_service as no_incomes_load_service
 from ...services.forecast.presenters import load_service as forecast_load_service
-from ...services.month.presenters import load_days, load_plan
+from ...services.month.presenters import PlanasPresenter, load_days, load_plan
+from ...services.month.providers import MonthDataProvider
 from ..helper import quiet_build
 from ..signals.helpers import buy
 
@@ -28,15 +29,23 @@ NO_INCOMES_TODAY = date(1999, 6, 1)
 JAN_1, FEB_1, MAY_10 = date(1999, 1, 1), date(1999, 2, 1), date(1999, 5, 10)
 
 
+def _planas_fact(user):
+    provider = MonthDataProvider(user)
+    presenter = PlanasPresenter(
+        provider.year, provider.month, provider.planas_data(), TODAY
+    )
+    return presenter.fact_state
+
+
 def _month_balance(user):
     user.month = 1
-    return [load_plan(user, TODAY)["info"]["fact"]["balance"]]
+    return [_planas_fact(user).balance]
 
 
 def _month_savings(user):
     user.month = 1
     return [
-        load_plan(user, TODAY)["info"]["fact"]["saving"],
+        _planas_fact(user).saving,
         load_days(user, TODAY)["day_table"]["total_row"]["savings"],
     ]
 
@@ -81,7 +90,7 @@ def test_a_fee_counts_only_when_the_account_is_charged(
     main_user, read, fee_source, day, price, figures
 ):
     with quiet_build(main_user):
-        IncomeFactory(price=1000)
+        IncomeFactory(date=JAN_1, price=1000)
         _purchase(fee_source, day=day, price=price)
 
     assert read(main_user) == figures
@@ -121,11 +130,11 @@ def test_query_count_does_not_grow(
 
     with quiet_build(main_user):
         for i in range(2):
-            _purchase(ACCOUNT, title=f"T{i}", day=day)
+            _purchase(ACCOUNT, title=f"T{i}", day=day + timedelta(days=i))
     two = count_queries(lambda: load(main_user))
 
     with quiet_build(main_user):
         for i in range(2, 6):
-            _purchase(ACCOUNT, title=f"T{i}", day=day)
+            _purchase(ACCOUNT, title=f"T{i}", day=day + timedelta(days=i))
 
     assert count_queries(lambda: load(main_user)) == two

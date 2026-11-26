@@ -10,6 +10,8 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
     clean_content,
+    delta_stat_cards,
+    hook,
     quick_add_pills,
     tab_fragment,
 )
@@ -19,26 +21,26 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ....plans.tests.factories import DayPlanFactory
+from ....incomes.tests.factories import IncomeFactory
+from ....plans.tests.factories import DayPlanFactory, IncomePlanFactory
+from ....savings.tests.factories import SavingTypeFactory
 from ...tabs import MONTH_TABS
+from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
 
 OPENED_DAY_URL = reverse(
     "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)}
 )
-# Planas' rows' signs for 1,00 spent on January's 1st
-# a zero delta (no income, nothing saved) draws no sign
-PLAN_SIGNS = ["", "loss", "", "loss", "loss"]
 # a day row's and the total row's Taupymas cell with nothing saved
 BLANK_SAVINGS = ('class="main__figure main__group-start" data-cell="empty"', "")
 
 PAGE_NAME = re.compile(
-    r'<h1 class="visually-hidden"( hx-swap-oob="outerHTML:h1\.visually-hidden")?>'
-    r"([^<]*)</h1>"
+    rf"<h1 {hook('visually-hidden')}"
+    r'( hx-swap-oob="outerHTML:h1\.visually-hidden")?>([^<]*)</h1>'
 )
 MONTHS_LINE_ITEM = re.compile(
-    r'<button type="button" class="filter-line__item"( aria-current="true")?'
+    rf'<button type="button" {hook("filter-line__item")}( aria-current="true")?'
     r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content">([^<]*)</button>'
 )
 MONTHS = (
@@ -233,7 +235,12 @@ def _days_marked(content, attribute):
 
 
 @time_machine.travel(date(1999, 12, 7), tick=False)
-def test_dienos_draws_the_day_table_with_its_weeks_weekends_and_today(client_logged):
+def test_dienos_draws_the_day_table_with_its_weeks_weekends_and_today(
+    main_user, client_logged
+):
+    main_user.month = 12
+    main_user.save()
+
     content = tab_fragment(client_logged, reverse("bookkeeping:month"))
 
     assert {
@@ -247,15 +254,19 @@ def test_dienos_draws_the_day_table_with_its_weeks_weekends_and_today(client_log
 
 
 @time_machine.travel(date(1999, 12, 4), tick=False)
-def test_planas_averages_the_days_spent_up_to_today(client_logged):
+def test_planas_averages_the_days_spent_up_to_today(main_user, client_logged):
+    main_user.month = 12
+    main_user.save()
     ExpenseFactory(date=date(1999, 12, 1), price=10000)
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+    per_day = [
+        figure
+        for label, figure, *_ in delta_stat_cards(content)
+        if label == "Per dieną"
+    ]
 
-    assert (
-        re.search(r"Per dieną</td>\s*<td>[^<]*</td>\s*<td>([^<]*)</td>", content)[1]
-        == "25,00"
-    )
+    assert per_day == ["25,00"]
 
 
 def _january_days(client):
@@ -373,15 +384,39 @@ def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
     ]
 
 
-def test_view_month_plan_table_rows_carry_their_sign(main_user, client_logged):
+@time_machine.travel(date(1999, 1, 11), tick=False)
+def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
+    main_user, client_logged
+):
+    main_user.year = 1999
     main_user.month = 1
     main_user.save()
-    ExpenseFactory(date=date(1999, 1, 1), price=100)
+    IncomeFactory(date=date(1999, 1, 3), price=123456)
+    # the expenses' plan starts from the year's median Income plan, not January's
+    for month, price in zip(range(1, 13), [100000] + [90000] * 11, strict=True):
+        IncomePlanFactory(year=1999, month=month, price=price)
+    ExpenseFactory(
+        date=date(1999, 1, 2),
+        price=34567,
+        expense_type=ExpenseTypeFactory(necessary=False),
+        exception=False,
+    )
+    buy(SavingTypeFactory(), 5000, when=date(1999, 1, 4))
+    DayPlanFactory(year=1999, month=1, price=4800)
 
-    text = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-    signs = re.findall(r'<tr data-sign="(\w*)">', text)
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+    # the Cards sit in their grid, above the chart
+    above_chart = content.partition('id="chart-targets-data"')[0]
+    grid = "".join(re.split(rf"<div {hook('stat-cards')}>", above_chart)[1:])
 
-    assert signs == PLAN_SIGNS
+    assert delta_stat_cards(grid) == [
+        ("Pajamos", "1.235", "planas 1.000", "gain", "+235"),
+        ("Išlaidos", "346", "planas 900", "gain", "+554"),
+        # no plan: planas 0, and saved over it reads as a loss
+        ("Taupymas", "50", "planas 0", "loss", "-50"),
+        ("Per dieną", "31,42", "planas 48,00", "gain", "+16,58"),
+        ("Balansas", "839", "planas -588", "gain", "+1.427"),
+    ]
 
 
 @pytest.mark.parametrize(

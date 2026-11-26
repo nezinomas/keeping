@@ -6,8 +6,8 @@ from ....plans.lib.calc_day_sum import CalcRow, InputRow, PlanCalculateDaySum
 from ....users.models import User
 from ...lib.day_spending import DaySpending
 from ...lib.make_dataframe import MakeDataFrame
-from .builders import ChartBuilder, InfoBuilder, MonthTableBuilder
-from .dtos import DayRow, DienosDTO, InfoState, PlanasDTO
+from .builders import ChartBuilder, MonthTableBuilder, plan_cards, plan_fact_delta
+from .dtos import CardFigures, DayRow, DienosDTO, PlanasDTO
 from .providers import MonthDataProvider
 
 
@@ -66,13 +66,10 @@ class PlanasPresenter(DienosPresenter):
 
     @cached_property
     def totals(self) -> dict:
-        _exp = self.month_table.total_row.get(TOTAL, 0)
-        _sav = self.month_table.total_row.get(SAVINGS, 0)
-
         return {
             "income": self.dto.incomes,
-            "expense": _exp,
-            "saving": _sav,
+            "expense": self.month_table.total_row.get(TOTAL, 0),
+            "saving": self.month_table.total_row.get(SAVINGS, 0),
             "avg_per_day": self.spending.avg_per_day,
         }
 
@@ -81,8 +78,8 @@ class PlanasPresenter(DienosPresenter):
         return sum(row["sum"] for row in self.dto.account_fees)
 
     @cached_property
-    def info_context(self) -> dict:
-        fact_state = InfoState(
+    def fact_state(self) -> CardFigures:
+        return CardFigures(
             income=self.totals["income"],
             expense=self.totals["expense"],
             saving=self.totals["saving"],
@@ -95,8 +92,10 @@ class PlanasPresenter(DienosPresenter):
             ),
         )
 
+    @cached_property
+    def plan_state(self) -> CardFigures:
         savings = self._planned(InputRow.SAVINGS)
-        plan_state = InfoState(
+        return CardFigures(
             income=self._planned(InputRow.INCOMES),
             expense=(
                 self._planned(CalcRow.EXPENSES_NECESSARY)
@@ -108,7 +107,9 @@ class PlanasPresenter(DienosPresenter):
             balance=self._planned(CalcRow.REMAINS),
         )
 
-        return InfoBuilder.build(fact=fact_state, plan=plan_state)
+    @cached_property
+    def figures(self) -> dict:
+        return plan_fact_delta(fact=self.fact_state, plan=self.plan_state)
 
     @cached_property
     def charts(self) -> ChartBuilder:
@@ -136,6 +137,6 @@ def load_plan(user: User, today: date) -> dict:
     )
 
     return {
-        "info": presenter.info_context,
+        "cards": plan_cards(presenter.figures),
         "chart_targets": presenter.charts.build_targets(),
     }

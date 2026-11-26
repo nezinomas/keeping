@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date
 from itertools import pairwise
 
@@ -6,13 +6,18 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ....core.lib.table_columns import SAVINGS
+from ....core.lib.table_columns import SAVINGS, TOTAL
 from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....plans.lib.calc_day_sum import CalcRow, DataDto, InputRow
 from ....plans.tests.factories import DayPlanFactory, ExpensePlanFactory
 from ...lib.make_dataframe import MakeDataFrame
-from ...services.month.builders import ChartBuilder, InfoBuilder, MonthTableBuilder
-from ...services.month.dtos import InfoState, PlanasDTO
+from ...services.month.builders import (
+    ChartBuilder,
+    MonthTableBuilder,
+    plan_cards,
+    plan_fact_delta,
+)
+from ...services.month.dtos import CardFigures, PlanasDTO
 from ...services.month.presenters import (
     DienosPresenter,
     PlanasPresenter,
@@ -112,26 +117,41 @@ def test_build_targets(targets, totals, categories, target, fact, max_category_l
     }
 
 
+TYPE_TOTALS = st.dictionaries(
+    st.text(min_size=1).filter(lambda name: name != TOTAL), st.integers(0, 10**6)
+)
+
+
 @given(
     targets=st.dictionaries(st.text(min_size=1), st.integers(0, 10**6)),
-    totals=st.dictionaries(st.text(min_size=1), st.integers(0, 10**6)),
+    totals=TYPE_TOTALS,
+    total=st.integers(0, 10**6),
 )
-@example(targets={}, totals={})
+@example(targets={}, totals={}, total=0)
 def test_build_targets_lines_each_fact_up_with_its_target_biggest_first(
-    targets, totals
+    targets, totals, total
 ):
-    actual = ChartBuilder(targets, totals).build_targets()
+    actual = ChartBuilder(targets, {**totals, TOTAL: total}).build_targets()
 
     facts = [fact["y"] for fact in actual["fact"]]
     assert all(bigger >= smaller for bigger, smaller in pairwise(facts))
-    assert sorted(facts) == sorted(y for name, y in totals.items() if name != "total")
     assert [fact["target"] for fact in actual["fact"]] == actual["target"]
     assert sorted(zip(facts, actual["target"], strict=True)) == sorted(
-        (y, targets.get(name, 0)) for name, y in totals.items() if name != "total"
+        (y, targets.get(name, 0)) for name, y in totals.items()
     )
     assert len(actual["categories"]) == len(facts)
-    assert actual["max_category_len"] == max(map(len, actual["categories"]), default=0)
-    assert (actual["targetTitle"], actual["factTitle"]) == ("Planas", "Faktas")
+
+
+@given(totals=TYPE_TOTALS)
+@example(totals={})
+def test_build_targets_max_category_len_is_the_longest_name_length(totals):
+    actual = ChartBuilder({}, totals).build_targets()
+
+    longest = actual["max_category_len"]
+    lengths = [len(category) for category in actual["categories"]]
+    # no category is longer, and one is as long: 0 when there are none
+    assert all(length <= longest for length in lengths)
+    assert longest in (lengths or [0])
 
 
 @pytest.fixture(name="df_expense")
@@ -158,28 +178,12 @@ def fixture_df_saving():
 def test_main_table(df_expense, df_saving):
     actual = MonthTableBuilder(df_expense, df_saving).table
 
-    assert len(actual) == 31
-    assert actual[0] == {
-        "date": date(1999, 3, 1),
-        "A": 0,
-        "B": 0,
-        "total": 0,
-        "savings": 0,
-    }
-    assert actual[1] == {
-        "date": date(1999, 3, 2),
-        "A": 4,
-        "B": 0,
-        "total": 4,
-        "savings": 0,
-    }
-    assert actual[2] == {
-        "date": date(1999, 3, 3),
-        "A": 0,
-        "B": 0,
-        "total": 0,
-        "savings": 2,
-    }
+    empty = {"A": 0, "B": 0, "total": 0, "savings": 0}
+    filled = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
+    assert actual == [
+        {"date": date(1999, 3, day), **empty, **filled.get(day, {})}
+        for day in range(1, 32)
+    ]
 
 
 def test_main_table_total_row(df_expense, df_saving):
@@ -189,33 +193,81 @@ def test_main_table_total_row(df_expense, df_saving):
     assert actual == {"A": 4, "B": 0, "total": 4, "savings": 2}
 
 
-def test_info_builder_delta():
-    fact = InfoState(income=9, saving=8, expense=7, per_day=6, balance=5)
-    plan = InfoState(income=1, saving=2, expense=3, per_day=4, balance=4)
+def test_plan_fact_delta():
+    fact = CardFigures(income=9, saving=8, expense=7, per_day=6, balance=5)
+    plan = CardFigures(income=1, saving=2, expense=3, per_day=4, balance=4)
 
-    actual = InfoBuilder.build(fact, plan)
+    actual = plan_fact_delta(fact, plan)
 
-    assert actual["fact"] == {
-        "income": 9,
-        "saving": 8,
-        "expense": 7,
-        "per_day": 6,
-        "balance": 5,
+    assert actual == {
+        "fact": {"income": 9, "saving": 8, "expense": 7, "per_day": 6, "balance": 5},
+        "plan": {"income": 1, "saving": 2, "expense": 3, "per_day": 4, "balance": 4},
+        "delta": {
+            "income": 8,
+            "saving": -6,
+            "expense": -4,
+            "per_day": -2,
+            "balance": 1,
+        },
     }
-    assert actual["plan"] == {
-        "income": 1,
-        "saving": 2,
-        "expense": 3,
-        "per_day": 4,
-        "balance": 4,
+
+
+def _figures_with_delta(cents):
+    """Each row's fact and plan 0, and the same delta on all five."""
+    rows = ("income", "expense", "saving", "per_day", "balance")
+    return {
+        "fact": dict.fromkeys(rows, 0),
+        "plan": dict.fromkeys(rows, 0),
+        "delta": dict.fromkeys(rows, cents),
     }
-    assert actual["delta"] == {
-        "income": 8,
-        "saving": -6,
-        "expense": -4,
-        "per_day": -2,
-        "balance": 1,
-    }
+
+
+@pytest.mark.parametrize(
+    "cents, drawn",
+    [
+        pytest.param(
+            19800,
+            [("+198", "gain")] * 3 + [("+198,00", "gain"), ("+198", "gain")],
+            id="gain",
+        ),
+        pytest.param(
+            -211250,
+            [("-2.113", "loss")] * 3 + [("-2.112,50", "loss"), ("-2.113", "loss")],
+            id="loss",
+        ),
+        pytest.param(0, [("0", "")] * 3 + [("0,00", ""), ("0", "")], id="zero"),
+        # whole euros read 0,40 as 0, and 0 wears no sign; Per dieną keeps its cents
+        pytest.param(
+            40, [("0", "")] * 3 + [("+0,40", "gain"), ("0", "")], id="under_a_euro"
+        ),
+        pytest.param(
+            -60,
+            [("-1", "loss")] * 3 + [("-0,60", "loss"), ("-1", "loss")],
+            id="over_half_a_euro",
+        ),
+    ],
+)
+def test_a_plan_cards_delta_wears_the_sign_of_the_figure_it_draws(cents, drawn):
+    cards = plan_cards(_figures_with_delta(cents))
+
+    assert [(card.delta, card.sign) for card in cards] == drawn
+
+
+# Per dieną's fact is an average, so its delta can hold a fraction of a cent
+@given(cents=st.floats(min_value=-1e8, max_value=1e8))
+@example(cents=0.6)
+@example(cents=-40)
+@example(cents=-0.4)
+def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
+    cards = plan_cards(_figures_with_delta(cents))
+    read = {"+": "gain", "-": "loss"}
+
+    assert [card.sign for card in cards] == [
+        read.get(card.delta[0], "") for card in cards
+    ]
+    assert [card.delta in ("0", "0,00") for card in cards] == [
+        not card.sign for card in cards
+    ]
 
 
 def test_plans_property(month_dto):
@@ -225,14 +277,14 @@ def test_plans_property(month_dto):
     assert plans.cell(CalcRow.EXPENSES_FREE, 4) == 2700
 
 
-def test_info_context_plan_state(month_dto):
+def test_plan_state(month_dto):
     plans = replace(
         month_dto.plans_data,
         savings=[{"month": m, "amount": 70} for m in PLAN_MONTHS],
     )
     dto = replace(month_dto, plans_data=plans)
 
-    actual = PlanasPresenter(2026, 4, dto, TODAY).info_context["plan"]
+    actual = asdict(PlanasPresenter(2026, 4, dto, TODAY).plan_state)
 
     assert actual == {
         "income": 3000,
@@ -243,17 +295,36 @@ def test_info_context_plan_state(month_dto):
     }
 
 
+# April's days 2 to 30, with nothing spent after the 1st
+TEORETICAL = [
+    2620, 2580, 2540, 2500, 2460, 2420, 2380, 2340, 2300, 2260,
+    2220, 2180, 2140, 2100, 2060, 2020, 1980, 1940, 1900, 1860,
+    1820, 1780, 1740, 1700, 1660, 1620, 1580, 1540, 1500,
+]  # fmt: skip
+FULL = [
+    70, 110, 150, 190, 230, 270, 310, 350, 390, 430,
+    470, 510, 550, 590, 630, 670, 710, 750, 790, 830,
+    870, 910, 950, 990, 1030, 1070, 1110, 1150, 1190,
+]  # fmt: skip
+
+
 def test_spending_property(month_dto):
     spending = DienosPresenter(2026, 4, month_dto, TODAY).spending
 
-    assert spending.spending[0] == {
-        "date": date(2026, 4, 1),
-        "total": 10,
-        "day": 30,
-        "teoretical": 2660,
-        "real": 2690,
-        "full": 30,
-    }
+    # April's day plan is 40; the 1st spends 10 of it, no other day spends
+    first = {"total": 10, "day": 30, "teoretical": 2660, "real": 2690, "full": 30}
+    later = [
+        {
+            "date": date(2026, 4, day),
+            "total": 0,
+            "day": 40,
+            "teoretical": teoretical,
+            "real": 2690,
+            "full": full,
+        }
+        for day, teoretical, full in zip(range(2, 31), TEORETICAL, FULL, strict=True)
+    ]
+    assert spending.spending == [{"date": date(2026, 4, 1), **first}, *later]
 
 
 def test_totals_property(month_dto):

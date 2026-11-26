@@ -5,13 +5,13 @@ from operator import itemgetter
 import polars as pl
 from django.utils.translation import gettext as _
 
+from ....core.lib.money_cells import euros, signed_euros
+from ....core.lib.stat_card import DeltaStatCard
 from ....core.lib.table_columns import DATE, SAVINGS, TOTAL
-from .dtos import InfoState
+from .dtos import CardFigures
 
 
 class MonthTableBuilder:
-    """Merges the month's expenses and savings into one DataFrame."""
-
     def __init__(self, expense_df: pl.DataFrame, saving_df: pl.DataFrame):
         self.df = self._build_table(expense_df, saving_df)
 
@@ -41,8 +41,6 @@ class MonthTableBuilder:
 
 
 class ChartBuilder:
-    """The Plan chart's data."""
-
     def __init__(self, targets: dict, totals: dict):
         self.totals = {k: v for k, v in totals.items() if k != TOTAL}
         self.targets = targets
@@ -76,15 +74,37 @@ class ChartBuilder:
         )
 
 
-class InfoBuilder:
-    @staticmethod
-    def build(fact: InfoState, plan: InfoState) -> dict:
-        delta = InfoState(
-            income=fact.income - plan.income,
-            saving=plan.saving - fact.saving,
-            expense=plan.expense - fact.expense,
-            per_day=plan.per_day - fact.per_day,
-            balance=fact.balance - plan.balance,
-        )
+def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
+    delta = CardFigures(
+        income=fact.income - plan.income,
+        saving=plan.saving - fact.saving,
+        expense=plan.expense - fact.expense,
+        per_day=plan.per_day - fact.per_day,
+        balance=fact.balance - plan.balance,
+    )
 
-        return {"plan": asdict(plan), "fact": asdict(fact), "delta": asdict(delta)}
+    return {"plan": asdict(plan), "fact": asdict(fact), "delta": asdict(delta)}
+
+
+def plan_cards(figures: dict) -> list[DeltaStatCard]:
+    plan = _("Plan").lower()
+    rows = (
+        (_("Incomes"), "income", "0g"),
+        (_("Expenses"), "expense", "0g"),
+        (_("Savings"), "saving", "0g"),
+        (_("Per day"), "per_day", "2g"),
+        (_("Balance"), "balance", "0g"),
+    )
+    cards = []
+    for title, row, places in rows:
+        delta, sign = signed_euros(figures["delta"][row], places)
+        cards.append(
+            DeltaStatCard(
+                title,
+                value=euros(figures["fact"][row], places),
+                note=f"{plan} {euros(figures['plan'][row], places)}",
+                delta=delta,
+                sign=sign,
+            )
+        )
+    return cards
