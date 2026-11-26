@@ -86,15 +86,16 @@ class Browser(StaticLiveServerTestCase):
 
         chrome_options = ChromeOptions()
         chrome_options.add_argument("--disable-search-engine-choice-screen")
+        # headless, so a run opens no window; a minimized one drew no animation frame
+        chrome_options.add_argument("--headless=new")
+        chrome_options.add_argument("--window-size=1280,900")
         cls.browser = webdriver.Chrome(
             options=chrome_options,
             service=ChromeService(ChromeDriverManager().install()),
         )
         # a cleanup, not tearDownClass: it runs even when the lines below raise
         cls.addClassCleanup(cls.browser.quit)
-        # minimized, so a run never takes the desktop; the emulation keeps the page
-        # focused, or :focus-within stops matching when another window has focus
-        cls.browser.minimize_window()
+        # the emulation keeps the page focused, which :focus-within needs
         cls.browser.execute_cdp_cmd(
             "Emulation.setFocusEmulationEnabled", {"enabled": True}
         )
