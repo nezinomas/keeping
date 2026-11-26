@@ -46,10 +46,11 @@ CHART_ROOTS = (
 MONTH_CHART_ROOTS = "#chart-plan-container .highcharts-root"
 # a type at its plan, one at exactly 110 % of it and one a cent past that
 PLAN_STATES = (("Within", 1000, 1000), ("Near", 1000, 1100), ("Over", 1000, 1101))
-# (type, plan, spent): a fact over its plan, at it, short of it, with no plan, too short
-# for its bar to hold, one its bar holds by less than the plot's left margin, and none
+# (type, plan, spent): a fact over 110 %, up to it, at its plan, short of it, with no plan,
+# too short for its bar to hold, held by less than the plot's left margin, and none
 PLAN_PLACES = (
     ("Over", 30000, 40000),
+    ("Near", 30000, 31000),
     ("Even", 30000, 30000),
     ("Short", 30000, 10000),
     ("Unplanned", 0, 3500),
@@ -2012,6 +2013,7 @@ class BookkeepingMonth(TestCase, Browser):
                 [
                     {
                         "Over": "400",
+                        "Near": "310",
                         "Even": "300",
                         "Short": "100",
                         "Unplanned": "35",
@@ -2021,6 +2023,7 @@ class BookkeepingMonth(TestCase, Browser):
                     },
                     {
                         "Over": "300",
+                        "Near": "300",
                         "Even": "300",
                         "Short": "300",
                         "Tiny": "300",
@@ -2045,6 +2048,7 @@ class BookkeepingMonth(TestCase, Browser):
                 "  [place, plan ? box(plan.dataLabel).bottom <= mark.top : 'no plan']]; }));",
                 {
                     "Over": ["past its bar", True],
+                    "Near": ["past its bar", True],
                     "Even": ["inside its bar", True],
                     "Short": ["inside its bar", True],
                     "Unplanned": ["past its bar", "no plan"],

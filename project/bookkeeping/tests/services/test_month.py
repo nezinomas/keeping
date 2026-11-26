@@ -115,8 +115,7 @@ def test_build_plan_chart(targets, totals, categories, target, fact):
     }
 
 
-# compared in whole cents: within at fact = plan, a cent over it up to 110 %, up to 110 %
-# at 10 x fact = 11 x plan
+# compared in whole cents, so a cent past plan or past 110 % moves a state
 @pytest.mark.parametrize(
     "fact, plan, state",
     [
