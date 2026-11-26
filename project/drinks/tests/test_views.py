@@ -658,9 +658,9 @@ def test_tab_index_renders_the_state_modifier_for_a_compared_card(client_logged)
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     values = stat_card_values(content)
-    improving = rf"<div {hook('trend-card__value--improving')}>"
     no_state = rf"<div {hook('trend-card__value--')}>"
-    assert len(re.findall(improving, values[_("Drinking days")])) == 1
+    improving = rf"<div {hook('trend-card__value--improving')}>"
+    assert re.match(improving, values[_("Drinking days")]) is not None
     assert [label for label, v in values.items() if re.findall(no_state, v)] == []
 
 
@@ -682,7 +682,14 @@ def test_tab_index_omits_the_unit_element_when_there_is_no_unit(client_logged):
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     values = stat_card_values(content)
-    assert values
+    assert list(values) == [
+        "Blaivios dienos",
+        "Vartojimo dienos",
+        "Std vnt.",
+        "Vidutiniškai per dieną",
+        "Grynas alkoholis",
+        "Dienos riba",
+    ]
     empty_unit = rf"<span {hook('trend-card__unit')}></span>"
     assert [label for label, v in values.items() if re.findall(empty_unit, v)] == []
 
