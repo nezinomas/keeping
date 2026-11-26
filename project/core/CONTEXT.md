@@ -14,7 +14,8 @@ _Avoid_: card, box, widget, section
 
 **Panel title**:
 The display-face title, written as in a sentence, that opens a Panel, an HTML `<h2 class="panel__title">`. A chart
-inside the Panel sets no title of its own.
+inside the Panel sets no title of its own. What the title is of (Planas' month) sits
+beside it, quieter, as `.panel__aside` in the `title_control` slot.
 _Avoid_: header, heading, chart title
 
 **Table Panel**:
