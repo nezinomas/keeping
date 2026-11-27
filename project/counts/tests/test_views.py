@@ -938,7 +938,7 @@ def test_a_counter_form_redirects_htmx_to_its_index(client_logged, act, slug):
 
     response = client_logged.post(url, data, headers={"HX-Request": "true"})
 
-    assert response.headers["HX-Redirect"] == reverse(
+    assert response.headers.get("HX-Redirect", "") == reverse(
         "counts:index", kwargs={"slug": slug}
     )
 
