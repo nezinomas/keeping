@@ -2542,6 +2542,28 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         )
         assert faded is fade
 
+    def test_the_summary_expense_column_is_half_the_title_width(self):
+        ExpenseFactory()
+        self.open_at(reverse("bookkeeping:summary_expenses"), 1500)
+        self.browser.execute_script(
+            "document.querySelector('#id_types option').selected = true;"
+        )
+        self.browser.find_element(By.NAME, "search").click()
+        self.wait_until_idle()
+
+        widths = self.browser.execute_script(
+            "const table = document.querySelector('table.main');"
+            "const title = getComputedStyle(table).getPropertyValue("
+            "  '--title-col-width');"
+            "const probe = document.body.appendChild(document.createElement('div'));"
+            "probe.style.width = `calc(${title} / 2)`;"
+            "return [table.querySelector('thead th').getBoundingClientRect().width,"
+            " probe.getBoundingClientRect().width];"
+        )
+
+        column, half_title = widths
+        assert abs(column - half_title) <= 2
+
     def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
         # the summary draws a .sticky-table and loads no sticky-table-headers.js
         self.open(reverse("bookkeeping:summary_savings_and_incomes"))
