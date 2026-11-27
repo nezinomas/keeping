@@ -5,7 +5,7 @@ import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import tab_fragment
+from ....core.tests.utils import element, hook, hooks_of, tab_fragment
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import PensionFactory
@@ -19,7 +19,7 @@ OVERVIEW = "bookkeeping:tab_overview"
 
 
 def test_accounts_table_draws_each_column_under_a_left_title(client_logged):
-    account = AccountFactory()
+    account = AccountFactory(title="Kasa")
     IncomeFactory(account=account, date=date(1998, 1, 1), price=100000)
     IncomeFactory(account=account, price=50000)
     ExpenseFactory(account=account, price=20000)
@@ -41,7 +41,7 @@ def test_accounts_table_draws_each_column_under_a_left_title(client_logged):
                 "Delta",
             ],
             [
-                "Account1",
+                "Kasa",
                 "1.000,00",
                 "500,00",
                 "200,00",
@@ -94,10 +94,13 @@ def test_every_table_refreshes_every_balance(client_logged):
     # Its own id per table: the tab's reload gives the focus back to that id
     icons = [
         re.findall(
-            r'<th(?: class="([^"]*)")?[^>]*>\s*<span class="tip right"'
-            r' data-tip="([^"]*)">\s*<(\w+) type="(\w+)" id="([^"]*)"'
-            r' class="refresh-icon" hx-(\w+)="([^"]*)"[^>]*\baria-label="\2">'
-            r'\s*<i class="bi bi-arrow-repeat me-1">',
+            r'<th(?: class="([^"]*)")?[^>]*>\s*'
+            + element("span", "tip", "right")
+            + r'[^>]* data-tip="([^"]*)">\s*<(\w+) type="(\w+)" id="([^"]*)"'
+            + rf' {hook("refresh-icon")} hx-(\w+)="([^"]*)"[^>]*\baria-label="\2">'
+            + r"\s*"
+            + element("i", "bi-arrow-repeat")
+            + r"[^>]*>",
             table_titled(content, title),
         )
         for content, title in (
@@ -108,12 +111,14 @@ def test_every_table_refreshes_every_balance(client_logged):
     ]
 
     tip = "Bus atnaujinti visų metų balansai."
-    named = ("funds-table__name", tip)
-    assert icons == [
-        [(*head, "button", "button", f"refresh-{kind}", "post", url)]
-        for head, kind in (
-            (("", tip), "accounts"),
-            (named, "savings"),
-            (named, "pensions"),
+    assert [
+        [(hooks_of(head, "funds-table__name"), *rest) for head, *rest in found]
+        for found in icons
+    ] == [
+        [(hooks, tip, "button", "button", f"refresh-{kind}", "post", url)]
+        for hooks, kind in (
+            ((), "accounts"),
+            (("funds-table__name",), "savings"),
+            (("funds-table__name",), "pensions"),
         )
     ]

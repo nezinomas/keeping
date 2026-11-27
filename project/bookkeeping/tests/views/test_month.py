@@ -1,4 +1,3 @@
-import json
 import re
 from datetime import date
 
@@ -12,7 +11,9 @@ from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
     clean_content,
     delta_stat_cards,
+    element,
     hook,
+    hooks_of,
     tab_fragment,
 )
 from ....expenses.models import Expense
@@ -29,6 +30,7 @@ from ....plans.tests.factories import (
 )
 from ....savings.tests.factories import SavingTypeFactory
 from ...tabs import MONTH_TABS
+from ..helper import inside_div, script_json
 from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
@@ -36,8 +38,18 @@ pytestmark = pytest.mark.django_db
 OPENED_DAY_URL = reverse(
     "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 1)}
 )
+# the classes of a day table's cell the skin reads
+DAY_CELL_HOOKS = (
+    "day-table__day",
+    "day-table__total",
+    "main__figure",
+    "main__group-start",
+)
+FIGURE = ("main__figure",)
+GROUP_FIGURE = ("main__figure", "main__group-start")
+TOTAL_FIGURE = ("day-table__total", "main__figure", "main__group-start")
 # a day row's and the total row's Taupymas cell with nothing saved
-BLANK_SAVINGS = ('class="main__figure main__group-start" data-cell="empty"', "")
+BLANK_SAVINGS = (GROUP_FIGURE, 'data-cell="empty"', "")
 
 PAGE_NAME = re.compile(
     rf"<h1 {hook('visually-hidden')}"
@@ -119,25 +131,27 @@ def _text(html):
     return re.sub(r"<[^>]+>", "", html).strip()
 
 
-def _hooked(hook):
-    """A class attribute holding `hook` as one class among others."""
-    return rf'\bclass="[^"]*(?<![\w-]){hook}(?![\w-])[^"]*"'
+def _opening(tag, hook_name):
+    return element(tag, hook_name) + r"[^>]*>"
 
 
-def _opening(tag, hook):
-    return rf"<{tag}\b[^>]*{_hooked(hook)}[^>]*>"
-
-
-def _has_class(attrs, hook):
-    return bool(re.search(_hooked(hook), attrs))
+def _has_class(attrs, hook_name):
+    return bool(re.search(hook(hook_name), attrs))
 
 
 def _cells(html, tag_pattern):
+    """(the DAY_CELL_HOOKS its class holds, its other attributes, its text) of
+    each cell."""
     return [
-        (" ".join(attrs.split()), cell.strip())
+        (
+            hooks_of(classes, *DAY_CELL_HOOKS),
+            " ".join(re.sub(r'class="[^"]*"', "", attrs).split()),
+            cell.strip(),
+        )
         for attrs, cell in re.findall(
             rf"<{tag_pattern}(.*?)>(.*?)</{tag_pattern}>", html, re.S
         )
+        for classes in [(re.findall(r'class="([^"]*)"', attrs) or [""])[0]]
     ]
 
 
@@ -185,25 +199,34 @@ def test_the_day_table_heads_its_columns_under_a_band(client_logged):
 
 
 @pytest.mark.parametrize(
-    "part, attributes",
+    "part, read, attributes",
     [
         pytest.param(
-            r'<table class="([^"]*)"', ["main hover day-table"], id="a_paper_table"
+            r'<table class="([^"]*)"',
+            lambda classes: hooks_of(classes, "main", "hover", "day-table"),
+            [("day-table", "hover", "main")],
+            id="a_paper_table",
         ),
         pytest.param(
-            r"<tbody([^>]*)>", [' x-data="{ open: {} }"'], id="its_body_keeps_open_days"
+            r"<tbody([^>]*)>",
+            str,
+            [' x-data="{ open: {} }"'],
+            id="its_body_keeps_open_days",
         ),
         pytest.param(
-            r"<tfoot>\s*<tr([^>]*)>",
-            [' class="main__total"'],
+            r'<tfoot>\s*<tr class="([^"]*)">',
+            lambda classes: hooks_of(classes, "main__total"),
+            [("main__total",)],
             id="its_foot_a_total_row",
         ),
     ],
 )
-def test_the_day_tables_parts_carry_their_attributes(client_logged, part, attributes):
+def test_the_day_tables_parts_carry_their_attributes(
+    client_logged, part, read, attributes
+):
     content = _two_types_days(client_logged)
 
-    assert re.findall(part, content) == attributes
+    assert [read(found) for found in re.findall(part, content)] == attributes
 
 
 def test_the_day_table_opens_days_with_no_script(client_logged):
@@ -326,23 +349,26 @@ def test_view_month_day_row_draws_each_cells_attributes_and_text(client_logged):
 
     row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
 
-    assert _cells(row, "td") == [
-        (
-            'class="day-table__day" @click="open[1] = !open[1]"'
-            f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
-            ' hx-trigger="click once"',
-            '01<span class="day-table__weekday">Pn</span>'
-            '<i class="bi bi-chevron-right day-table__open"></i>',
-        ),
-        ('class="main__figure" data-cell=""', "0,01"),
-        (
-            'class="main__figure main__group-start day-table__total" data-cell=""',
-            "0,01",
-        ),
-        BLANK_SAVINGS,
-        ('class="main__figure main__group-start" data-cell=""', "9.999,99"),
-        ('class="main__figure" data-cell=""', "9.999,99"),
-    ]
+    (day_hooks, day_attrs, day_text), *figures = _cells(row, "td")
+    day = (
+        rf"01<span {hook('day-table__weekday')}>Pn</span>"
+        + element("i", "bi-chevron-right", "day-table__open")
+        + r"[^>]*></i>"
+    )
+    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text)), figures) == (
+        ("day-table__day",),
+        '@click="open[1] = !open[1]"'
+        f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
+        ' hx-trigger="click once"',
+        True,
+        [
+            (FIGURE, 'data-cell=""', "0,01"),
+            (TOTAL_FIGURE, 'data-cell=""', "0,01"),
+            BLANK_SAVINGS,
+            (GROUP_FIGURE, 'data-cell=""', "9.999,99"),
+            (FIGURE, 'data-cell=""', "9.999,99"),
+        ],
+    )
 
 
 @pytest.mark.parametrize(
@@ -358,29 +384,13 @@ def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
     foot = re.search(r"<tfoot>(.*?)</tfoot>", _january_days(client_logged), re.S)[1]
 
     assert _cells(foot, "t[dh]") == [
-        ("", "&#8721;"),
-        ('class="main__figure" data-cell="empty"', ""),
-        (
-            'class="main__figure main__group-start day-table__total" data-cell="empty"',
-            "",
-        ),
+        ((), "", "&#8721;"),
+        (FIGURE, 'data-cell="empty"', ""),
+        (TOTAL_FIGURE, 'data-cell="empty"', ""),
         BLANK_SAVINGS,
-        ('class="main__group-start"', ""),
-        ("", ""),
+        (("main__group-start",), "", ""),
+        ((), "", ""),
     ]
-
-
-def _inside_div(content, hook_name):
-    """What the first `<div>` carrying `hook_name` holds, up to its own `</div>`."""
-    opening = re.search(rf"<div\b[^>]*{hook(hook_name)}[^>]*>", content)
-    assert opening, f"no <div> hooked {hook_name}"
-
-    depth = 1
-    for tag in re.finditer(r"<(/?)div\b", content[opening.end() :]):
-        depth += -1 if tag[1] else 1
-        if not depth:
-            return content[opening.end() : opening.end() + tag.start()]
-    raise AssertionError(f"the <div> hooked {hook_name} never closes")
 
 
 @time_machine.travel(date(1999, 1, 11), tick=False)
@@ -406,7 +416,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
     # the Cards sit in their grid, above the chart
     above_chart = content.partition('id="chart-plan-data"')[0]
-    grid = _inside_div(above_chart, "stat-cards")
+    grid = inside_div(above_chart, "stat-cards")
 
     assert delta_stat_cards(grid) == [
         ("Pajamos", "1.235", "planas 1.000", "gain", "+235"),
@@ -436,12 +446,7 @@ def test_planas_hands_its_chart_each_types_fact_plan_and_state(
         )
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-    data = re.search(
-        r'<script id="chart-plan-data" type="application/json">(.*?)</script>',
-        content,
-    )
-
-    assert json.loads(data.group(1)) == {
+    assert script_json(content, "chart-plan-data") == {
         "categories": ["Maistas", "Kuras"],
         "target": [2000, 1000],
         "targetTitle": "Planas",
