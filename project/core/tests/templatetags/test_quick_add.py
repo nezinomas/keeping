@@ -54,7 +54,7 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
 def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
     source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
 
-    with pytest.raises(ValueError, match="a required template value is empty"):
+    with pytest.raises(ValueError, match="the template value url is empty"):
         render_cotton(source, **PAGE)
 
 

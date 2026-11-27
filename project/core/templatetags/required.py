@@ -4,9 +4,10 @@ register = template.Library()
 
 
 @register.filter
-def required(value):
-    # a cotton var needs a default, so an attribute a caller left out arrives empty
+def required(value, name):
+    # keeping's <c-vars> give every name a default, so a value a caller left out
+    # arrives as ""
     if not value:
-        raise ValueError("a required template value is empty")
+        raise ValueError(f"the template value {name} is empty")
 
     return value
