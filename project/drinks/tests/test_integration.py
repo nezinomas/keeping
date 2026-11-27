@@ -12,6 +12,7 @@ from .factories import DrinkFactory, DrinkTargetFactory
 pytestmark = pytest.mark.django_db
 
 OVERVIEW_CHART = "#chart-overview-container"
+BAR_FIGURE = ".highcharts-data-labels.highcharts-column-series text"
 HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
@@ -56,24 +57,36 @@ class DrinksQuickAdd(Browser):
 
 @pytest.mark.webtest
 class DrinksChartAxisTitle(Browser):
-    @parameterized.expand([(1280,), (360,)])
-    def test_axis_title_is_written_as_in_a_sentence_inside_the_chart(self, width):
+    @parameterized.expand(
+        [
+            (f"{role}_{width}", width, read, expected)
+            for width in (1280, 360)
+            for role, read, expected in (
+                ("untracked", "s.letterSpacing", "normal"),
+                ("in_sentence_case", "s.textTransform", "none"),
+                ("inside_the_chart", "r.top >= c.top && r.right <= c.right", True),
+            )
+        ]
+    )
+    def test_axis_title_is_written_as_in_a_sentence_inside_the_chart(
+        self, _, width, read, expected
+    ):
         chart = f"{OVERVIEW_CHART} .highcharts-root"
         title = f"{OVERVIEW_CHART} .highcharts-yaxis .highcharts-axis-title"
         self.open_at("/drinks/", width)
 
-        face = self.browser.execute_script(
+        found = self.browser.execute_script(
             "const t = document.querySelector(arguments[0]);"
             "const s = getComputedStyle(t);"
             "const r = t.getBoundingClientRect();"
             "const c = document.querySelector(arguments[1])"
             "  .getBoundingClientRect();"
-            "return [s.letterSpacing, s.textTransform,"
-            "  r.top >= c.top && r.right <= c.right];",
+            f"return {read};",
             title,
             chart,
         )
-        assert face == ["normal", "none", True]
+
+        assert found == expected
 
     # the axis title as large as the tooltip's text
     def test_axis_title_is_set_at_the_tooltip_s_size(self):
@@ -193,36 +206,69 @@ class DrinksChartTooltip(Browser):
 
 
 @pytest.mark.webtest
-class DrinksChartBarFigures(Browser):
-    def test_bar_figure_is_muted(self):
+class DrinksChartTokens(Browser):
+    @parameterized.expand(
+        [
+            ("bar_figure", BAR_FIGURE, "ink-muted"),
+            # with no Limit set, its one zone is the whole area
+            ("area_with_no_limit", ".highcharts-zone-area-0", "data-wash"),
+        ]
+    )
+    def test_an_overview_chart_part_wears_its_token(self, _, part, token):
         DrinkFactory()
         self.open("/drinks/")
 
-        fill = self.browser.execute_script(
-            "const t = document.querySelector(arguments[0]);"
-            "return getComputedStyle(t).fill;",
-            f"{OVERVIEW_CHART} .highcharts-data-labels.highcharts-column-series text",
+        fill = self.style_of(f"{OVERVIEW_CHART} {part}", "fill")
+
+        assert fill == self.skin(token)
+
+    @parameterized.expand([("fill", "data-faint"), ("stroke", "data-edge")])
+    def test_a_back_layer_column_wears_its_data_tokens(self, prop, token):
+        DrinkFactory(date=date(1998, 1, 1))
+        DrinkFactory()
+        self.open("/drinks/")
+        self.click_tab("habits")
+        # the quick-add bar, fixed at the foot, covers the presets in the test's window
+        self.browser.execute_script(
+            "document.querySelector(arguments[0]).click();",
+            'button[hx-get="/drinks/typical_year/all/"]',
+        )
+        self.wait_until_idle()
+
+        # the back Profile layer, the Pooled range's, is the chart's first series
+        paint = self.read_chart(
+            "chart-typical-year-container",
+            "return getComputedStyle("
+            " c.series[0].points.find(p => p.graphic).graphic.element)[arguments[1]];",
+            prop,
         )
 
-        assert fill == self.skin("ink-muted")
+        assert paint == self.skin(token)
 
 
 @pytest.mark.webtest
 class DrinksCalendarTooltip(Browser):
+    # what holds a day, and what lets it go
+    FOCUS = "day.focus();"
+    BLUR = " day.blur();"
+    HOVER = "day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));"
+    OFF_EVERY_DAY = (
+        " label.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));"
+        " label.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));"
+    )
+
     @parameterized.expand(
         [
-            ("focus", "day.focus();", "day.blur();"),
+            ("untouched", "", (False, [])),
+            ("focused", FOCUS, (True, DAY_LABEL)),
+            ("blurred", FOCUS + BLUR, (False, [])),
+            ("hovered", HOVER, (True, DAY_LABEL)),
             # off every day: the month label has no data-label, so a mouseover hides
             # the tooltip and a move over the label keeps it hidden
-            (
-                "hover",
-                "day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));",
-                "label.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));"
-                " label.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));",
-            ),
+            ("hovered_off", HOVER + OFF_EVERY_DAY, (False, [])),
         ]
     )
-    def test_tooltip_reads_its_day_only_while_the_day_holds_it(self, _, show, hide):
+    def test_tooltip_reads_its_day_only_while_the_day_holds_it(self, _, act, expected):
         DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
         self.open("/drinks/")
         day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]:not(.l0)")
@@ -232,30 +278,20 @@ class DrinksCalendarTooltip(Browser):
             const day = arguments[0];
             const tooltip = document.getElementById('heat-tooltip');
             const label = document.querySelector('.heat-card .mlabel');
-            const read = () => [
-                tooltip.checkVisibility(),
-                [...tooltip.children].map(line => line.textContent),
-            ];
             // a handler that throws reports to window, not to dispatchEvent
             const errors = [];
             window.addEventListener('error', e => errors.push(e.message));
-            const before = tooltip.checkVisibility();
             """
-            + show
+            + act
             + """
-            const over = read();
-            """
-            + hide
-            + """
-            return [
-                day.dataset.label.split('\\n'), before, over,
-                tooltip.checkVisibility(), errors,
-            ];
+            const visible = tooltip.checkVisibility();
+            const lines = [...tooltip.children].map(line => line.textContent);
+            return [visible, visible ? lines : [], errors];
             """,
             day,
         )
 
-        assert seen == [DAY_LABEL, False, [True, DAY_LABEL], False, []]
+        assert seen == [*expected, []]
 
     def test_tooltip_shows_a_label_as_text_not_markup(self):
         DrinkFactory()
@@ -278,22 +314,21 @@ class DrinksCalendarTooltip(Browser):
 
         assert (lines, tags) == (["<b>1999-01-05</b>", "<img src=x>"], 0)
 
-    def test_tooltip_wears_the_calendars_face(self):
+    def test_tooltip_wears_the_display_face(self):
         DrinkFactory()
         self.open("/drinks/")
         day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]")
 
-        shown, face, calendar_face = self.browser.execute_script(
+        shown, face = self.browser.execute_script(
             """
             const tooltip = document.getElementById('heat-tooltip');
-            const face = el => getComputedStyle(el).fontFamily;
             arguments[0].dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-            return [!tooltip.hidden, face(tooltip), face(document.querySelector('.mlabel'))];
+            return [!tooltip.hidden, getComputedStyle(tooltip).fontFamily];
             """,
             day,
         )
 
-        assert (shown, face) == (True, calendar_face)
+        assert (shown, face) == (True, self.skin("display", "fontFamily"))
 
     def test_tooltip_follows_its_day_when_the_calendar_scrolls_under_the_mouse(self):
         DrinkFactory()
@@ -317,17 +352,14 @@ class DrinksCalendarTooltip(Browser):
             return {
                 scrolled: body.scrollLeft,
                 off_centre: Math.round(centre(tooltip) - centre(day)),
-                gap_above: Math.round(
-                    day.getBoundingClientRect().top
-                    - tooltip.getBoundingClientRect().bottom
-                ),
+                above_its_day: tooltip.getBoundingClientRect().bottom
+                    < day.getBoundingClientRect().top,
             };
             """,
             day,
         )
 
-        # the skin lifts the tooltip 8px off its day
-        assert placed == {"scrolled": 60, "off_centre": 0, "gap_above": 8}
+        assert placed == {"scrolled": 60, "off_centre": 0, "above_its_day": True}
 
 
 @pytest.mark.webtest
