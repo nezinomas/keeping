@@ -1,2 +1,2 @@
 {% load required %}<c-vars url="" tab="" phone="" />
-<a{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" href="{{ url|required }}">{{ slot }}</a>
+<a{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" href="{{ url|required:"url" }}">{{ slot }}</a>
