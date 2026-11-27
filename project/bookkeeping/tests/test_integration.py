@@ -1,3 +1,4 @@
+import io
 import json
 import re
 from datetime import date
@@ -8,6 +9,7 @@ from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 from parameterized import parameterized
+from PIL import Image
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -86,6 +88,7 @@ DAY_TABLE_PARTS = """
     const weight = q => parseFloat(css(q).fontWeight);
     const BOX = '#tab_content > .table-responsive';
     const BAND = '.day-table__band > th:nth-child(2)';
+    const LONE_BAND = '.day-table__band > th:nth-child(3)';
     const HEAD = 'thead tr:last-child > th';
     const DAY = '#row-4 > td:first-child';
     const WEEKDAY = '#row-4 .day-table__weekday';
@@ -94,6 +97,7 @@ DAY_TABLE_PARTS = """
     const TODAY = '#row-7 > td:nth-child(2)';
     const PLAIN = '#row-5 > td:nth-child(2)';
     const OPENED = '.day-table__opened > td';
+    const MARK = '#row-1 .day-table__highlight';
     const LIST = '.day-table__list';
     const [box, list] = [BOX, LIST].map(q => document.querySelector(q));
 """
@@ -414,6 +418,11 @@ def _a_day_of_the_dev_db_expense_types():
 
 def _as_loaded(test):
     pass
+
+
+def _pixels(shot, xs, ys) -> set[tuple[int, ...]]:
+    """The colours of `shot` at every x of `xs` on every y of `ys`."""
+    return {shot.getpixel((x, y)) for x in xs for y in ys}
 
 
 def _press_the_first_day(test):
@@ -2217,13 +2226,12 @@ class BookkeepingMonth(TestCase, Browser):
             " const plain = parseFloat(figures.find(([, , s]) =>"
             "  s.color === arguments[1])[2].fontWeight);"
             " return {"
-            "  over: rows.flatMap(tr => [...tr.querySelectorAll('[data-plan=\"over\"]')]"
-            "   .map(td => [day(tr), getComputedStyle(td).backgroundColor]))"
-            "   .filter(([, colour]) => colour !== arguments[0]),"
+            "  over: rows.flatMap(tr => [...tr.querySelectorAll("
+            "   '[data-plan=\"over\"] > .day-table__highlight')]"
+            "   .map(mark => [day(tr), getComputedStyle(mark).backgroundColor])),"
             "  behind: figures.filter(([, , s]) => s.color !== arguments[1])"
             "   .map(([d, , s]) => [d, s.color, parseFloat(s.fontWeight) > plain]),"
             "  fills: [...new Set(rows.flatMap(tr => [...tr.children].slice(1)"
-            "   .filter(td => td.dataset.plan !== 'over')"
             "   .map(td => (tr.dataset.day || '') + ' '"
             "    + getComputedStyle(td).backgroundColor)))].sort(),"
             " };",
@@ -2231,7 +2239,8 @@ class BookkeepingMonth(TestCase, Browser):
             self.skin("ink"),
         )
 
-        # a behind plan figure bolder than an ink one
+        # the over plan figure washed, its weekend cell grey; a behind plan figure
+        # bolder than an ink one
         assert looks == {
             "over": [["2", self.skin("attention-wash")]],
             "behind": [["2", self.skin("harm"), True]],
@@ -2279,15 +2288,29 @@ class BookkeepingMonth(TestCase, Browser):
     # at a time, as DevTools forgets a held :hover when the next is set
     @parameterized.expand(
         [
-            ("pinned_cell", "#row-4", "td:first-child", "hair-soft"),
-            ("cell", "#row-4", "td:nth-child(2)", "hair-soft"),
-            ("opened_day", ".day-table__opened", "td", "paper"),
+            ("pinned_cell", "#row-4", "td:first-child", "backgroundColor", "hair-soft"),
+            ("cell", "#row-4", "td:nth-child(2)", "backgroundColor", "hair-soft"),
+            (
+                "weekend_cell",
+                "#row-2",
+                "td:nth-child(2)",
+                "backgroundColor",
+                "hair-soft",
+            ),
+            (
+                "ground_cut_by_taupymas_gutter",
+                "#row-4",
+                "td.main__group-start",
+                "borderLeftColor",
+                "paper",
+            ),
+            ("opened_day", ".day-table__opened", "td", "backgroundColor", "paper"),
         ]
     )
-    def test_a_hovered_day_table_row_wears_its_ground(self, _, row, cell, token):
+    def test_a_hovered_day_table_row_wears_its_ground(self, _, row, cell, prop, token):
         self._open_the_first_day(1500)
 
-        assert self._hovered(row, cell) == self.skin(token)
+        assert self._hovered(row, cell, prop) == self.skin(token)
 
     # a weekday small beside its day, the chevron smaller after it; the
     # opened list narrower than its box on a desktop, as wide as it on a phone
@@ -2366,6 +2389,63 @@ class BookkeepingMonth(TestCase, Browser):
             ),
             ("today_bold", 1500, "weight(TODAY) > weight(PLAIN)", True),
             ("today_bare", 1500, "css(TODAY).backgroundColor", CLEAR),
+            (
+                "highlighter_haloed_in_its_wash",
+                1500,
+                "css(MARK).boxShadow.startsWith(css(MARK).backgroundColor)"
+                " && parseFloat(css(MARK).boxShadow.split(' ').pop()) > 0",
+                True,
+            ),
+            (
+                "total_joins_its_types",
+                1500,
+                "[...document.querySelectorAll("
+                "'.day-table > * > tr > .day-table__total')]"
+                ".map(c => Math.round(c.getBoundingClientRect().left + c.clientLeft"
+                " - c.previousElementSibling.getBoundingClientRect().right))",
+                # the head, January's 31 days and the total row
+                [0] * (1 + 31 + 1),
+            ),
+            (
+                "taupymas_band_as_islaidos",
+                1500,
+                "['textTransform', 'letterSpacing', 'fontSize', 'fontFamily',"
+                " 'color', 'fontWeight', 'borderBottomStyle']"
+                ".filter(p => css(LONE_BAND)[p] !== css(BAND)[p])",
+                [],
+            ),
+            (
+                "opened_day_crosses_no_gutter",
+                1500,
+                "css(OPENED).borderLeftStyle",
+                "none",
+            ),
+            (
+                "day_column_unruled",
+                1500,
+                "[...new Set([...document.querySelectorAll('.day-table > * > tr')]"
+                ".filter(tr => tr.children.length > 1).flatMap(tr => ["
+                "getComputedStyle(tr.children[0]).borderRightStyle,"
+                " getComputedStyle(tr.children[1]).borderLeftStyle]))]",
+                ["none"],
+            ),
+            (
+                "today_figures_in_their_columns",
+                1500,
+                "[...document.querySelectorAll('#row-7 > .main__group-start')]"
+                ".map((c, i) => { const above = document.querySelectorAll("
+                "'#row-6 > .main__group-start')[i];"
+                " const start = e => e.getBoundingClientRect().left + e.clientLeft"
+                " + parseFloat(getComputedStyle(e).paddingLeft);"
+                " return Math.round(start(c) - start(above)); })",
+                [0, 0],
+            ),
+            (
+                "total_head_as_its_neighbours",
+                1500,
+                "weight(HEAD + '.day-table__total') === weight(HEAD + ':nth-child(2)')",
+                True,
+            ),
             (
                 "total_bold",
                 1500,
@@ -2460,6 +2540,69 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert rules == drawn
 
+    # each block's first cell stands a gutter of paper from the cell before it: a gap
+    # wider than the padding the cell before keeps from its own edge
+    @parameterized.expand(
+        [
+            ("band", ".day-table__band"),
+            ("head", "thead tr:last-child"),
+            ("weekday", "#row-5"),
+            ("weekend", "#row-2"),
+            ("total", "tfoot tr"),
+        ]
+    )
+    def test_a_day_table_row_parts_its_blocks_by_a_paper_gutter(self, _, row):
+        self._open_the_first_day(1500)
+
+        gutters = self.browser.execute_script(
+            "return [...document.querySelector('.day-table ' + arguments[0])"
+            "  .querySelectorAll(':scope > .main__group-start')].map(c => {"
+            " const before = c.previousElementSibling, s = getComputedStyle(c);"
+            " const gap = c.getBoundingClientRect().left + c.clientLeft"
+            "  - before.getBoundingClientRect().right;"
+            " return [gap > parseFloat(getComputedStyle(before).paddingRight),"
+            "  s.borderLeftColor]; });",
+            row,
+        )
+
+        assert gutters == [[True, self.skin("paper")]] * 2
+
+    def test_a_day_tables_gutters_keep_their_width_on_a_phone(self):
+        self._open_the_first_day(1500)
+        wide = self._gutter_gaps()
+        self.browser.execute_cdp_cmd(
+            "Emulation.setDeviceMetricsOverride",
+            {"width": 360, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+        )
+
+        assert self._gutter_gaps() == wide
+
+    # the gutter cuts every other rule; today's two run across it, read as painted:
+    # the top and bottom pixel rows of each gutter, as wide as the 6th's, all ink
+    def test_todays_ink_rules_run_across_the_gutters(self):
+        gutters, shot = self._todays_gutters(7)
+
+        assert [
+            _pixels(shot, range(left, right), (top, bottom))
+            for left, right, top, bottom in gutters
+        ] == [{self._rgb("ink")}] * 2
+
+    # on a weekend today's paper stops at its gutters, read as painted: the middle
+    # pixel row of each gutter, then the cell just past it, the weekend's grey
+    def test_on_a_weekend_todays_paper_stops_at_its_gutters(self):
+        gutters, shot = self._todays_gutters(2)
+
+        assert [
+            (
+                _pixels(shot, range(left, right), [middle]),
+                _pixels(shot, range(right, right + 4), [middle]),
+            )
+            for left, right, middle in (
+                (left, right, (top + bottom) // 2)
+                for left, right, top, bottom in gutters
+            )
+        ] == [({self._rgb("paper")}, {self._rgb("band")})] * 2
+
     @time_machine.travel("1999-01-07")
     def _open_the_first_day(self, width: int):
         """January's day table at `width`, a plan of 1,00 a day and 2,50 spent on the
@@ -2474,13 +2617,44 @@ class BookkeepingMonth(TestCase, Browser):
             "  .getAnimations().map(a => a.finished)).then(() => done());"
         )
 
-    def _hovered(self, row: str, cell: str) -> str:
+    def _hovered(self, row: str, cell: str, prop: str) -> str:
         force_hover(self.browser, row)
         return self.browser.execute_script(
             "return getComputedStyle(document.querySelector(arguments[0]))"
-            "  .backgroundColor;",
+            "  [arguments[1]];",
             f"{row} > {cell}",
+            prop,
         )
+
+    def _todays_gutters(self, day: int):
+        """Each of today's gutters, today the `day`th of January 1999 at 1500, as its
+        (left, right, top, bottom) pixels, as wide as the row above's; and the shot."""
+        with time_machine.travel(date(1999, 1, day)):
+            self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
+        gutters = self.browser.execute_script(
+            "const [today, above] = [arguments[0], arguments[0] - 1].map(d => [..."
+            "  document.querySelectorAll('.day-table #row-' + d"
+            "  + ' > .main__group-start')]);"
+            " today[0].parentElement.scrollIntoView({block: 'center'});"
+            " return today.map((c, i) => { const r = c.getBoundingClientRect();"
+            " const a = above[i].getBoundingClientRect().left + above[i].clientLeft;"
+            " return [Math.round(r.left), Math.round(a),"
+            "  Math.round(r.top), Math.round(r.bottom) - 1]; });",
+            day,
+        )
+        shot = Image.open(io.BytesIO(self.browser.get_screenshot_as_png()))
+        return gutters, shot.convert("RGB")
+
+    def _gutter_gaps(self) -> list[int]:
+        """The px between the 5th's block starts and the cells before them."""
+        return self.browser.execute_script(
+            "return [...document.querySelectorAll('#row-5 > .main__group-start')]"
+            "  .map(c => Math.round(c.getBoundingClientRect().left + c.clientLeft"
+            "  - c.previousElementSibling.getBoundingClientRect().right));"
+        )
+
+    def _rgb(self, token: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in re.findall(r"\d+", self.skin(token)))
 
 
 @pytest.mark.webtest
