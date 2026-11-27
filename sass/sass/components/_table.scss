@@ -89,14 +89,6 @@
         color: $table-dash-color;
     }
 
-    [data-sign="gain"] {
-        background-color: $positive-bg;
-    }
-
-    [data-sign="loss"] {
-        background-color: $negative-bg;
-    }
-
     .short-title-col {
         width: calc(var(--title-col-width) / 2);
     }
@@ -112,14 +104,6 @@
     &.striped {
         tr:nth-child(even)>td {
             background-color: rgba(0, 0, 0, 0.03);
-
-            &[data-sign="gain"] {
-                background-color: color.adjust($positive-bg, $lightness: -2%, $space: hsl);
-            }
-
-            &[data-sign="loss"] {
-                background-color: color.adjust($negative-bg, $lightness: -2%, $space: hsl);
-            }
         }
     }
 
@@ -130,45 +114,4 @@
             border-top: 1px solid color.adjust($table-hover-bg, $lightness: -20%, $space: hsl);
         }
     }
-}
-
-
-.sortable-header-row {
-    th {
-        > span, > a {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-
-            &::before {
-                font-family: 'Glyphicons Halflings';
-                content: "\e113";
-                font-size: 8px;
-                transition: color 0.2s ease-in-out;
-            }
-        }
-
-        > a {
-            &::before {
-                color: #c6cbd0;
-            }
-
-            &:hover {
-                &::before {
-                    color: #6c757d;
-                }
-            }
-        }
-
-        > span {
-            &::before {
-                color: $primary;
-            }
-        }
-    }
-}
-
-
-.table-group-divider {
-    border-top: 3px solid $table-group-divider-color;
 }
