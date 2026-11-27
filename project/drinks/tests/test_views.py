@@ -10,6 +10,7 @@ from django.urls import reverse
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     count_queries,
+    divider,
     edit_row_opening,
     element,
     field_errors,
@@ -236,7 +237,7 @@ def test_index_switcher_sits_in_the_quick_add_bar(client_logged):
     assert (
         bool(re.search(rf"<div {hook('quick-add__bar')}>", content)),
         content.count('id="drink-type-control"'),
-        bool(re.search(hook("dropdown"), nav)),
+        "dropdown" in nav,
     ) == (True, 1, False)
 
 
@@ -573,7 +574,7 @@ def test_data_list_divides_each_month(dates, classes):
     html = render_to_string("drinks/tab_data.html", {"object_list": rows})
 
     assert [
-        " ".join(hooks_of(found, "table-group-divider"))
+        divider(found)
         for found in re.findall(r'<tr hx-get="[^"]*"[^>]*class="([^"]*)"', html)
     ] == classes
 
@@ -1125,7 +1126,7 @@ def test_tab_history_has_unified_compare_panel(client_logged):
         compare_form(content),
     )
     assert 'id="compare-form-and-chart"' not in content
-    assert not re.search(r'id="chart-compare-two', content)
+    assert "chart-compare-two" not in content
 
 
 @pytest.mark.parametrize(
