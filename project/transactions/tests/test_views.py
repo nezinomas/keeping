@@ -17,11 +17,11 @@ from ...core.tests.utils import (
     clean_content,
     closed_fold,
     count_queries,
+    divider,
     element,
     field_errors,
     head_cells,
     hook,
-    hooks_of,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
@@ -137,7 +137,6 @@ def _fund_moves(second_user):
 # a closed owner's mark, read beside its name as ` [mark]`
 CLOSED = " [Uždaryta]"
 MARK = re.compile(rf" <span {hook('main__mark')}>([^<]*)</span>")
-DIVIDER = "table-group-divider"
 MOVE_ROW = (
     r'<tr [^>]*class="([^"]*)">'
     rf"\s*<td {hook('main__date')}>([^<]*)</td>"
@@ -158,7 +157,7 @@ def move_rows(row, content):
     """Each row's cells, its first the month divider it carries or \"\"."""
     return [
         (
-            " ".join(hooks_of(classes, DIVIDER)),
+            divider(classes),
             day,
             MARK.sub(r" [\1]", from_name),
             MARK.sub(r" [\1]", to_name),

@@ -59,6 +59,7 @@ def test_pensions_save(client_logged):
                     "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
                 ),
                 ("price", "Įveskite skaičių."),
+                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
                 ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
             ],
             models.Pension,
