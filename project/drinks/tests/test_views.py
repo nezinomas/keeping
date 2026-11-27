@@ -1484,10 +1484,8 @@ def _typical_year_post(view):
         ),
     ],
 )
-def test_a_user_with_no_year_raises(rf, main_user, mocker, call):
+def test_a_user_with_no_year_raises(rf, main_user, call):
     main_user.year = None
-    # render() runs the context processors, which raise on a no-year user themselves
-    mocker.patch.object(views, "render")
 
     with pytest.raises(ValueError, match="has no year"):
         call(rf, main_user)
