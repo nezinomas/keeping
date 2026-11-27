@@ -1,12 +1,10 @@
 import json
-import re
 from datetime import date
 
 import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import hook
 from ...services.model_services import DebtModelService, DebtReturnModelService
 from ..helpers import (
     DEBT_FACTORIES,
@@ -67,8 +65,8 @@ def test_a_closed_debt_is_labelled_beside_its_name_and_by_nothing_else(
     assert (
         sorted(NAME_AND_LABEL.findall(content)),
         ">Uždaryta</th>" in content,
-        bool(re.search(hook("bi-check-circle-fill"), content)),
-        bool(re.search(r'\sdata-tip="', content)),
+        "bi-check-circle-fill" in content,
+        "data-tip" in content,
     ) == ([("Open name", ""), ("Shut name", "Grąžinta")], False, False, False)
 
 
