@@ -5,7 +5,7 @@ import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import ROW_BUTTON, hook, hooks_of
+from ....core.tests.utils import ROW_BUTTON, divider, hook
 from ... import models
 from ..helpers import (
     BORROW,
@@ -58,7 +58,6 @@ RETURN_ROW = re.compile(
     r'class="([^"]*)">(.*?)</tr>',
     re.DOTALL,
 )
-DIVIDER = "table-group-divider"
 
 
 @pytest.mark.parametrize(
@@ -92,8 +91,7 @@ def test_a_return_tab_divides_its_debts(client_logged, debts, divided):
     rows = RETURN_ROW.findall(content)
 
     assert [
-        (" ".join(hooks_of(divider, DIVIDER)), "".join(names(cells)))
-        for *_, divider, cells in rows
+        (divider(classes), "".join(names(cells))) for *_, classes, cells in rows
     ] == divided
 
 
