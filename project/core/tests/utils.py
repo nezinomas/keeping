@@ -26,8 +26,36 @@ def row_start(url=r'[^"]*'):
 ROW = re.compile(row_start(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
 # (class, text) of each header cell
 HEAD_CELL = re.compile(r'<th(?: class="([^"]*)")?>([^<]*)</th>')
+# the classes of a header cell the skin reads: its column's role
+HEAD_HOOKS = ("main__name", "main__fold", "main__figure", "edit-col", "delete-col")
+
+
+def head_cells(content):
+    """(hooks, text) of each header cell, its hooks those of HEAD_HOOKS it carries."""
+    return [
+        (hooks_of(classes, *HEAD_HOOKS), text)
+        for classes, text in HEAD_CELL.findall(content)
+    ]
+
+
+def hook(name):
+    """A class attribute holding `name` as one of its classes, in any order."""
+    return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
+
+
+def element(tag, *hooks):
+    """The start of a `<tag` carrying each of `hooks` as one of its classes, in any
+    order: the caller writes what follows, its other attributes and the `>`."""
+    return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
+
+
+def hooks_of(classes, *meant):
+    """The classes of a captured `class="…"` value a test means, sorted."""
+    return tuple(sorted(set(classes.split()) & set(meant)))
+
+
 ROW_BUTTON = re.compile(
-    r'<td class="(edit-col|delete-col)">\s*<a role="button" hx-get="([^"]*)"'
+    rf'<td {hook("(edit-col|delete-col)")}>\s*<a role="button" hx-get="([^"]*)"'
 )
 
 
@@ -60,6 +88,35 @@ def paper_page_parts(content):
     return dict(zip(PAPER_PARTS, holds, strict=True))
 
 
+def page_headings(content):
+    """(hidden or not, text) of each `<h1>`: a page heads itself once."""
+    return [
+        (hooks_of(classes, "visually-hidden"), text)
+        for classes, text in re.findall(
+            r'<h1\b(?:[^>]*\sclass="([^"]*)")?[^>]*>(.*?)</h1>', content, re.S
+        )
+    ]
+
+
+def field_errors(content):
+    """(field name, message) of each field a form marks invalid, in form order."""
+    return re.findall(
+        r'<(?:input|select|textarea)\b[^>]*\sname="([\w-]+)"[^>]*aria-invalid="true"'
+        r"[^>]*>(?:(?!<(?:input|select|textarea)\b).)*?"
+        rf"<div {hook('invalid-feedback')}>([^<]*)</div>",
+        content,
+        re.S,
+    )
+
+
+def field_value(content, name):
+    """The value the rendered `<input>` named `name` holds, "" when it holds none."""
+    field = re.search(rf'<input\b[^>]*\sname="{name}"[^>]*>', content)
+    assert field, f"no <input> named {name}"
+    found = re.search(r'\svalue="([^"]*)"', field[0])
+    return found[1] if found else ""
+
+
 def form_posts_to(content, form_id, url):
     form = rf'<form method="POST" id="{form_id}"[^>]* hx-post="{re.escape(url)}"'
     return bool(re.search(form, content))
@@ -89,24 +146,31 @@ def quick_add_pills(content):
 
 
 FOLD_PART = re.compile(
-    r'<table class="main striped hover sticky-table"(?P<attrs>[^>]*)>'
+    element("table", "main", "striped", "hover", "sticky-table")
+    + r' class="[^"]*"(?P<attrs>[^>]*)>'
     r"(?P<body>.*?)</table>"
-    r'|<div class="alert">\s*(?P<notice>[^<]*?)\s*</div>'
-    r'|<div class="closed-fold" x-data="\{ shown: false \}">(?P<head>.*?)(?=<table)'
-    r'|(?P<filter_line><nav class="filter-line"[^>]*>.*?</nav>)'
+    rf"|<div {hook('alert')}>\s*(?P<notice>[^<]*?)\s*</div>"
+    rf'|<div {hook("closed-fold")} x-data="\{{ shown: false \}}">(?P<head>.*?)'
+    r"(?=<table)"
+    rf"|(?P<filter_line><nav {hook('filter-line')}[^>]*>.*?</nav>)"
     r'|(?P<switch><button\b[^>]*role="switch".*?</button>)',
     re.DOTALL,
 )
 FOLDED = ' x-show="shown" x-cloak'
+# (struck, title, closed label) of an owner's name cell: a closed one is struck
+OWNER_NAME = re.compile(
+    row_start() + rf">\s*<td {hook('main__name')}>(<s>)?([^<]*)(?:</s>)?"
+    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</td>"
+)
 FOLD_SWITCH = "the fold's switch"
 OTHER_FILTER_LINE = "another filter line"
 OTHER_SWITCH = "another switch"
 # a Switch's <button> attributes and its label
 SWITCH = re.compile(
     r"<button\b([^>]*)>\s*"
-    r'<span class="switch__track" aria-hidden="true">'
-    r'<span class="switch__knob"></span></span>\s*'
-    r'<span class="switch__label">([^<]*)</span>\s*</button>'
+    rf'<span {hook("switch__track")} aria-hidden="true">'
+    rf"<span {hook('switch__knob')}></span></span>\s*"
+    rf"<span {hook('switch__label')}>([^<]*)</span>\s*</button>"
 )
 ATTRIBUTE = re.compile(r'([:@\w-]+)="([^"]*)"')
 
@@ -116,7 +180,7 @@ def switch_attributes(model):
     return {
         "type": "button",
         "role": "switch",
-        "class": "switch",
+        "class": ("switch",),
         ":aria-checked": f"{model} ? 'true' : 'false'",
         "@click": f"{model} = ! {model}",
     }
@@ -125,9 +189,14 @@ def switch_attributes(model):
 def switches(content):
     """(attributes, label) of each Switch in `content`."""
     return [
-        (dict(ATTRIBUTE.findall(attrs)), label)
+        (_hooked_class(dict(ATTRIBUTE.findall(attrs)), "switch"), label)
         for attrs, label in SWITCH.findall(content)
     ]
+
+
+def _hooked_class(attributes, *meant):
+    """`attributes`, its class read as the hooks of `meant` it carries."""
+    return {**attributes, "class": hooks_of(attributes.get("class", ""), *meant)}
 
 
 def _is_fold_switch(head, label):
@@ -157,12 +226,11 @@ def closed_fold(content, label):
             parts.append(
                 (
                     part["attrs"],
-                    HEAD_CELL.findall(part["body"]),
-                    re.findall(
-                        row_start() + r">\s*"
-                        r'<td class="text-left main__name">(.*?)</td>',
-                        part["body"],
-                    ),
+                    head_cells(part["body"]),
+                    [
+                        (title, bool(struck), label)
+                        for struck, title, label in OWNER_NAME.findall(part["body"])
+                    ],
                 )
             )
     return parts
@@ -170,12 +238,6 @@ def closed_fold(content, label):
 
 # an empty Card's figure is its bare dash; stop at the next label, never pair Cards
 IN_CARD = r"(?:(?!trend-card__label).)*?"
-
-
-def hook(name):
-    """A class attribute holding `name` as one of its classes, in any order."""
-    return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
-
 
 CARD_TO_NOTE = (
     rf"<div {hook('trend-card__label')}>([^<]*)</div>{IN_CARD}"
