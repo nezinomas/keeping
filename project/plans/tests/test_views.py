@@ -1124,31 +1124,24 @@ def test_expenses_tab_reads_no_income_saving_or_day_plans(client_logged, table):
     assert table not in sql
 
 
-PLAN_DATA = (views.TabViewMixin, "plan_data")
-
-
 @pytest.mark.parametrize(
-    "call, patched",
+    "call",
     [
         pytest.param(
             lambda rf, u: view_for(rf, u, views.TabIncomes).get_context_data(),
-            [PLAN_DATA],
             id="tab_incomes",
         ),
         pytest.param(
-            lambda rf, u: view_for(rf, u, views.TabDay).plan_data(), [], id="plan_data"
+            lambda rf, u: view_for(rf, u, views.TabDay).plan_data(), id="plan_data"
         ),
         pytest.param(
             lambda rf, u: forms.DayPlanForm(user=u, today=date(1999, 1, 1)),
-            [],
             id="plan_form",
         ),
     ],
 )
-def test_a_user_with_no_year_raises(rf, main_user, mocker, call, patched):
+def test_a_user_with_no_year_raises(rf, main_user, call):
     main_user.year = None
-    for owner, attr in patched:
-        mocker.patch.object(owner, attr)
 
     with pytest.raises(ValueError, match="has no year"):
         call(rf, main_user)
