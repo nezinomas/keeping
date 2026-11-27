@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
-from ...core.tests.utils import element, hook, hooks_of, stat_cards, tab_fragment
+from ...core.tests.utils import element, hook, split_class, stat_cards, tab_fragment
 from ...savings.models import SavingType
 from ...savings.tests.factories import SavingTypeFactory
 from ...transactions.tests.factories import SavingChangeFactory
@@ -85,7 +85,6 @@ CELL_HOOKS = (
     "main__group-start",
     "main__total",
 )
-CELL_CLASS = re.compile(r'\s+class="([^"]*)"')
 
 
 def cell(*hooks, rest=""):
@@ -95,9 +94,7 @@ def cell(*hooks, rest=""):
 
 def cell_attrs(attrs):
     """A cell's attributes, its class read as the CELL_HOOKS it carries."""
-    found = CELL_CLASS.search(attrs)
-    hooks = hooks_of(found[1], *CELL_HOOKS) if found else ()
-    return hooks, CELL_CLASS.sub("", attrs)
+    return split_class(attrs, *CELL_HOOKS)
 
 
 def row_tags(content, title):

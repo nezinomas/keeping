@@ -8,7 +8,7 @@ from django.db.models.signals import post_save
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from ....core.tests.utils import element, hook, hooks_of
+from ....core.tests.utils import element, hook, split_class
 from ....expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -254,10 +254,9 @@ def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):
         "Pajamos", "Saus.", "Vas.", "Kov.", "Bal.", "Geg.", "Birž.",
         "Liep.", "Rugp.", "Rugs.", "Spal.", "Lapkr.", "Gruod.", "Viso",
     ]  # fmt: skip
-    cells = re.findall(r'<th(?: class="([^"]*)")?([^>]*)>(.*?)</th>', band)
+    cells = re.findall(r"<th([^>]*)>(.*?)</th>", band)
     assert [
-        ((hooks_of(classes, "month-table__quarter"), rest), text)
-        for classes, rest, text in cells
+        (split_class(attrs, "month-table__quarter"), text) for attrs, text in cells
     ] == [
         (((), ""), ""),
         (quarter, "I ketv."),

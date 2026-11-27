@@ -14,6 +14,7 @@ from ....core.tests.utils import (
     element,
     hook,
     hooks_of,
+    split_class,
     tab_fragment,
 )
 from ....expenses.models import Expense
@@ -45,11 +46,11 @@ DAY_CELL_HOOKS = (
     "main__figure",
     "main__group-start",
 )
-FIGURE = ("main__figure",)
-GROUP_FIGURE = ("main__figure", "main__group-start")
-TOTAL_FIGURE = ("day-table__total", "main__figure", "main__group-start")
+FIGURE_HOOKS = ("main__figure",)
+GROUP_FIGURE_HOOKS = ("main__figure", "main__group-start")
+TOTAL_FIGURE_HOOKS = ("day-table__total", "main__figure", "main__group-start")
 # a day row's and the total row's Taupymas cell with nothing saved
-BLANK_SAVINGS = (GROUP_FIGURE, 'data-cell="empty"', "")
+BLANK_SAVINGS = (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "")
 
 PAGE_NAME = re.compile(
     rf"<h1 {hook('visually-hidden')}"
@@ -142,16 +143,11 @@ def _has_class(attrs, hook_name):
 def _cells(html, tag_pattern):
     """(the DAY_CELL_HOOKS its class holds, its other attributes, its text) of
     each cell."""
+    cells = re.findall(rf"<{tag_pattern}(.*?)>(.*?)</{tag_pattern}>", html, re.S)
     return [
-        (
-            hooks_of(classes, *DAY_CELL_HOOKS),
-            " ".join(re.sub(r'class="[^"]*"', "", attrs).split()),
-            cell.strip(),
-        )
-        for attrs, cell in re.findall(
-            rf"<{tag_pattern}(.*?)>(.*?)</{tag_pattern}>", html, re.S
-        )
-        for classes in [(re.findall(r'class="([^"]*)"', attrs) or [""])[0]]
+        (hooks, " ".join(rest.split()), cell.strip())
+        for attrs, cell in cells
+        for hooks, rest in [split_class(attrs, *DAY_CELL_HOOKS)]
     ]
 
 
@@ -362,11 +358,11 @@ def test_view_month_day_row_draws_each_cells_attributes_and_text(client_logged):
         ' hx-trigger="click once"',
         True,
         [
-            (FIGURE, 'data-cell=""', "0,01"),
-            (TOTAL_FIGURE, 'data-cell=""', "0,01"),
+            (FIGURE_HOOKS, 'data-cell=""', "0,01"),
+            (TOTAL_FIGURE_HOOKS, 'data-cell=""', "0,01"),
             BLANK_SAVINGS,
-            (GROUP_FIGURE, 'data-cell=""', "9.999,99"),
-            (FIGURE, 'data-cell=""', "9.999,99"),
+            (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
+            (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
         ],
     )
 
@@ -385,8 +381,8 @@ def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
 
     assert _cells(foot, "t[dh]") == [
         ((), "", "&#8721;"),
-        (FIGURE, 'data-cell="empty"', ""),
-        (TOTAL_FIGURE, 'data-cell="empty"', ""),
+        (FIGURE_HOOKS, 'data-cell="empty"', ""),
+        (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', ""),
         BLANK_SAVINGS,
         (("main__group-start",), "", ""),
         ((), "", ""),
