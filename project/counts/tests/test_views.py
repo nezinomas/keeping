@@ -943,6 +943,18 @@ def test_a_counter_form_redirects_htmx_to_its_index(client_logged, act, slug):
     )
 
 
+def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
+    url, data = _type_delete()
+
+    reads = count_queries(
+        lambda: client_logged.post(url, data, headers={"HX-Request": "true"}),
+        starting_with="SELECT",
+        containing='FROM "counts_counttype"',
+    )
+
+    assert reads == 1
+
+
 def test_count_type_delete_names_the_records_it_takes_and_the_title_to_type(
     client_logged,
 ):
