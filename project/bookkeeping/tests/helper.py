@@ -9,6 +9,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from ...accounts.models import AccountBalance
+from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
 from ...core.tests.utils import stat_cards, tab_fragment
 from ...savings.models import SavingType
 from ...savings.tests.factories import SavingTypeFactory
@@ -23,6 +25,15 @@ KINDS = [
 ]
 
 WORTH_VIEWS = (views.AccountsWorthNew, views.SavingsWorthNew, views.PensionsWorthNew)
+
+
+def seed_account_balances(rows):
+    """(account title, year, {field: value}) rows, as the only balances."""
+    accounts = [AccountFactory(title=title) for title, *_ in rows]
+    # each account's save re-syncs the journal; the seeded rows replace what it wrote
+    AccountBalance.objects.all().delete()
+    for account, (_, year, values) in zip(accounts, rows):
+        AccountBalanceFactory(account=account, year=year, **values)
 
 
 def worth_form(form_class, user, *, today, now, **kwargs):
