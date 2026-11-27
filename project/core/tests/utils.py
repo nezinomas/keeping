@@ -9,25 +9,19 @@ PICKER_SCRIPT = r'<script[^>]*src="[^"]*/js/([a-z]+-picker\.js)"'
 STICKY_HEADERS = r'<script nonce="[^"]*" src="/static/js/sticky-table-headers.js">'
 
 
-def edit_row_opening(url):
-    """The start tag of a list row whose double-click opens `url` in the modal."""
+def edit_row_opening(url=r'[^"]*'):
+    """The start tag of a list row whose double-click opens `url` in the modal.
+    Its fixed text holds no regex character: given a url it is a literal, called
+    bare a pattern of any url, and given `ANY_URL` a pattern capturing it."""
     return f'<tr hx-get="{url}" hx-trigger="dblclick" hx-target="#mainModal"'
 
 
 ANY_URL = r'([^"]*)'
-
-
-def row_start(url=r'[^"]*'):
-    """`edit_row_opening` as a pattern, `url` a regex (its fixed text holds none):
-    pass `ANY_URL` to capture the url."""
-    return edit_row_opening(url)
-
-
-ROW = re.compile(row_start(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
+ROW = re.compile(edit_row_opening(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
 # (class, text) of each header cell
 HEAD_CELL = re.compile(r'<th(?: class="([^"]*)")?>([^<]*)</th>')
 # the classes of a header cell the skin reads: its column's role
-HEAD_HOOKS = ("main__name", "main__fold", "main__figure", "edit-col", "delete-col")
+HEAD_HOOKS = ("main__name", "main__fold", "edit-col", "delete-col")
 
 
 def head_cells(content):
@@ -67,7 +61,8 @@ def divider(classes):
 
 
 ROW_BUTTON = re.compile(
-    rf'<td {hook("(edit-col|delete-col)")}>\s*<a role="button" hx-get="([^"]*)"'
+    rf"<td {hook('(edit-col|delete-col)')}>\s*"
+    r'<a role="button" hx-get="([^"]*)" hx-target="#mainModal"'
 )
 
 
@@ -179,7 +174,7 @@ FOLD_PART = re.compile(
 FOLDED = ' x-show="shown" x-cloak'
 # (struck, title, closed label) of an owner's name cell: a closed one is struck
 OWNER_NAME = re.compile(
-    row_start() + rf">\s*<td {hook('main__name')}>(<s>)?([^<]*)(?:</s>)?"
+    edit_row_opening() + rf">\s*<td {hook('main__name')}>(<s>)?([^<]*)(?:</s>)?"
     rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</td>"
 )
 FOLD_SWITCH = "the fold's switch"
@@ -259,8 +254,9 @@ def closed_fold(content, label):
 # an empty Card's figure is its bare dash; stop at the next label, never pair Cards
 IN_CARD = r"(?:(?!trend-card__label).)*?"
 
+CARD_LABEL = rf"<div {hook('trend-card__label')}>([^<]*)</div>"
 CARD_TO_NOTE = (
-    rf"<div {hook('trend-card__label')}>([^<]*)</div>{IN_CARD}"
+    rf"{CARD_LABEL}{IN_CARD}"
     rf"(?:<span {hook('trend-card__figure')}[^>]*>"
     rf"|<div {hook('trend-card__value--empty')}>)"
     rf"([^<]*){IN_CARD}"
@@ -279,8 +275,7 @@ EDIT_BUTTON = re.compile(
     rf'[^>]*hx-target="#mainModal"[^>]*><i {hook("bi-pencil")}'
 )
 CARD_VALUE = re.compile(
-    rf"<div {hook('trend-card__label')}>([^<]*)</div>\s*"
-    rf"(<div {hook('trend-card__value')}>.*?</div>)",
+    rf"{CARD_LABEL}\s*(<div {hook('trend-card__value')}>.*?</div>)",
     re.S,
 )
 

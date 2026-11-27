@@ -12,7 +12,6 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from ...core.tests.utils import (
-    ANY_URL,
     count_queries,
     element,
     field_errors,
@@ -21,7 +20,7 @@ from ...core.tests.utils import (
     hooks_of,
     nav_tabs,
     quick_add_pills,
-    row_start,
+    row_forms,
     split_class,
     stat_card_values,
     view_for,
@@ -446,26 +445,18 @@ def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_log
         ),
     ],
 )
-def test_a_plan_row_opens_its_update_form_and_links_its_edit_and_delete(
-    client_logged, kind, titles, url
-):
+def test_a_plan_row_opens_its_own_forms(client_logged, kind, titles, url):
     owners = [kind.owner(title=title) for title in titles] or [kind.owner()]
-    plans = [kind.factory(**owner) for owner in owners]
+    plans = [kind.factory(year=1999, **owner) for owner in owners]
 
     content = client_logged.get(reverse(kind.tab)).content.decode("utf-8")
 
-    rows = re.findall(
-        rf"{row_start(ANY_URL)}>"
-        rf'.*?<td {hook("edit-col")}>\s*<a role="button" hx-get="([^"]*)"'
-        rf'.*?<td {hook("delete-col")}>\s*<a role="button" hx-get="([^"]*)"',
-        content,
-        re.DOTALL,
-    )
     expected = []
     for plan in plans:
         update = url.format(action="update", plan=plan)
-        expected.append((update, update, url.format(action="delete", plan=plan)))
-    assert rows == expected
+        delete = url.format(action="delete", plan=plan)
+        expected.append((update, [("edit-col", update), ("delete-col", delete)]))
+    assert row_forms(content) == expected
 
 
 ALL_KINDS = [
