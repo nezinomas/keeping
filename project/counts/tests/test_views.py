@@ -478,7 +478,7 @@ def test_index_counter_menu_replaces_the_rename_and_delete_buttons(
 
     bar = _quick_add_bar(client_logged)
 
-    assert not re.search(hook(legacy), bar)
+    assert legacy not in bar
 
 
 def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_logged):
@@ -607,7 +607,7 @@ def test_index_draws_the_overview_cards(client_logged):
 
     assert (
         [label for label, *_ in stat_cards(content)],
-        bool(re.search(hook("info-row"), content)),
+        "info-row" in content,
     ) == (["Šiais metais", "Iš viso", "Tarpas"], False)
 
 
@@ -828,7 +828,7 @@ def test_each_empty_counts_page_draws_the_paper_notice_not_the_legacy_alert(
     actual = client_logged.get(reverse(url_name, kwargs=kwargs)).content.decode()
 
     assert len(re.findall(rf"<div {hook('alert')}>", actual)) == 1
-    assert not re.search(hook("alert-warning"), actual)
+    assert "alert-warning" not in actual
 
 
 def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
