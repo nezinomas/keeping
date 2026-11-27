@@ -14,13 +14,13 @@ from ...core.tests.utils import (
     clean_content,
     closed_fold,
     count_queries,
+    divider,
     element,
     field_errors,
     field_value,
     form_posts_to,
     head_cells,
     hook,
-    hooks_of,
     paper_page_parts,
     quick_add_pills,
     row_forms,
@@ -116,15 +116,11 @@ DATED_TABS = {
     "savings": ("/savings/", SavingFactory, SAVING_ROW),
     "pensions": (TAB_PENSIONS, PensionFactory, PENSION_ROW),
 }
-DIVIDER = "table-group-divider"
 
 
 def dated_rows(row, content):
     """Each row's cells, its first the month divider it carries or ""."""
-    return [
-        (" ".join(hooks_of(classes, DIVIDER)), *cells)
-        for classes, *cells in row.findall(content)
-    ]
+    return [(divider(classes), *cells) for classes, *cells in row.findall(content)]
 
 
 def _saving(on, name, price, **owner):
@@ -168,7 +164,7 @@ def _pension(on, name, price, **owner):
                 ("", "1999-03-09", "Fund A", "Account A", "remark A", "1,00", "0,10"),
                 ("", "1999-03-02", "Fund B", "Account B", "remark B", "2,00", "0,20"),
                 (
-                    DIVIDER,
+                    "table-group-divider",
                     "1999-01-05",
                     "Fund C",
                     "Account C",
@@ -194,7 +190,14 @@ def _pension(on, name, price, **owner):
             [
                 ("", "1999-03-09", "Fund A", "remark A", "1,00", "0,10"),
                 ("", "1999-03-02", "Fund B", "remark B", "2,00", "0,20"),
-                (DIVIDER, "1999-01-05", "Fund C", "remark C", "3,00", "0,30"),
+                (
+                    "table-group-divider",
+                    "1999-01-05",
+                    "Fund C",
+                    "remark C",
+                    "3,00",
+                    "0,30",
+                ),
             ],
             id="pensions",
         ),
@@ -274,7 +277,9 @@ def test_saving_save(client_logged):
                     "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
                 ),
                 ("price", "Įveskite skaičių."),
+                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
                 ("fee", "Įveskite skaičių."),
+                ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
             ],
             models.Saving,
             id="saving",

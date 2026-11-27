@@ -54,6 +54,18 @@ def hooks_of(classes, *meant):
     return tuple(sorted(set(classes.split()) & set(meant)))
 
 
+def split_class(attrs, *meant):
+    """(the hooks of `meant` an element's class holds, its other attributes)."""
+    found = re.search(r'\sclass="([^"]*)"', attrs)
+    classes = found[1] if found else ""
+    return hooks_of(classes, *meant), re.sub(r'\s+class="[^"]*"', "", attrs)
+
+
+def divider(classes):
+    """The month divider a row's class carries, "" on a row that starts no month."""
+    return " ".join(hooks_of(classes, "table-group-divider"))
+
+
 ROW_BUTTON = re.compile(
     rf'<td {hook("(edit-col|delete-col)")}>\s*<a role="button" hx-get="([^"]*)"'
 )
@@ -98,15 +110,23 @@ def page_headings(content):
     ]
 
 
+# an invalid field and what follows it, up to the next field, row or form's end
+INVALID_FIELD = re.compile(
+    r'<(?:input|select|textarea)\b[^>]*\sname="([\w-]+)"[^>]*aria-invalid="true"'
+    r"[^>]*>((?:(?!<(?:input|select|textarea)\b|<tr\b|</form>).)*)",
+    re.S,
+)
+FIELD_ERROR = re.compile(rf"<div {hook('invalid-feedback')}>([^<]*)</div>")
+
+
 def field_errors(content):
-    """(field name, message) of each field a form marks invalid, in form order."""
-    return re.findall(
-        r'<(?:input|select|textarea)\b[^>]*\sname="([\w-]+)"[^>]*aria-invalid="true"'
-        r"[^>]*>(?:(?!<(?:input|select|textarea)\b).)*?"
-        rf"<div {hook('invalid-feedback')}>([^<]*)</div>",
-        content,
-        re.S,
-    )
+    """(field name, message) of each error of each field a form marks invalid, in
+    form order."""
+    return [
+        (name, message)
+        for name, after in INVALID_FIELD.findall(content)
+        for message in FIELD_ERROR.findall(after)
+    ]
 
 
 def field_value(content, name):
