@@ -396,6 +396,32 @@ def _the_longest_names():
     PensionFactory(pension_type=PensionTypeFactory(title="Artea Ambicingas Index 16+"))
 
 
+def _the_dev_db_expense_types():
+    for title in DEV_DB_EXPENSE_TYPES:
+        ExpenseTypeFactory(title=title)
+
+
+def _a_day_of_the_dev_db_expense_types():
+    _the_dev_db_expense_types()
+    # the user's month, which a bare Dienos opens
+    expense_type = ExpenseTypeFactory(title=DEV_DB_EXPENSE_TYPES[0])
+    ExpenseFactory(
+        date=date(1999, 12, 1),
+        expense_type=expense_type,
+        expense_name=ExpenseNameFactory(parent=expense_type),
+    )
+
+
+def _as_loaded(test):
+    pass
+
+
+def _press_the_first_day(test):
+    test.browser.find_element(By.CSS_SELECTOR, "#row-1 > td").click()
+    test.wait_until_idle()
+    test.wait_two_frames()
+
+
 def _a_debt_wider_than_a_phone():
     # its figures run wider than a phone's column
     LendFactory(price=2_000_000_000)
@@ -1026,10 +1052,25 @@ class BookkeepingIndex(TestCase, Browser):
             " form: !!document.querySelector('#mainModal .modal-form')};"
         ) == {"tab_swaps": 1, "modal_hidden": True, "form": False}
 
-    @parameterized.expand([(tab.name,) for tab in INDEX_TABS])
-    def test_every_index_tab_fits_a_phone(self, tab):
-        _the_longest_names()
-        self.open_at(INDEX_TABS[tab].url, 360)
+    @parameterized.expand(
+        [
+            *(
+                (tab.name, _the_longest_names, tab.url, _as_loaded)
+                for tab in INDEX_TABS
+            ),
+            (
+                "days_a_day_opened",
+                _a_day_of_the_dev_db_expense_types,
+                MONTH_TABS["days"].url,
+                _press_the_first_day,
+            ),
+            ("plan", _the_dev_db_expense_types, MONTH_TABS["plan"].url, _as_loaded),
+        ]
+    )
+    def test_every_tab_fits_a_phone(self, _, build, url, then):
+        build()
+        self.open_at(url, 360)
+        then(self)
 
         assert page_overflow(self.browser) == 0
 
@@ -1805,11 +1846,10 @@ class BookkeepingChartTabs(TestCase, Browser):
 class BookkeepingMonth(TestCase, Browser):
     # the dev DB's fourteen types; the day column read after the box scrolls its end
     @parameterized.expand([(1500, False), (360, True)])
-    def test_the_day_table_fits_a_desktop_and_pins_its_day_on_a_phone(
+    def test_the_day_table_scrolls_in_its_box_only_on_a_phone_with_its_day_pinned(
         self, width, scrolls
     ):
-        for title in DEV_DB_EXPENSE_TYPES:
-            ExpenseTypeFactory(title=title)
+        _the_dev_db_expense_types()
         self.open_at(MONTH_TABS["days"].url, width)
 
         fit = self.browser.execute_script(
@@ -1829,6 +1869,44 @@ class BookkeepingMonth(TestCase, Browser):
             "page_overflow": 0,
         }
 
+    # a phone keeps the two pills a day's spending needs, a desktop all six in a row
+    @parameterized.expand(
+        [
+            (tab.name, width, labels)
+            for tab in MONTH_TABS
+            for width, labels in (
+                (360, ["Išlaidos", "Importuoti čekį"]),
+                (
+                    1500,
+                    [
+                        "Išlaidos",
+                        "Importuoti čekį",
+                        "Pajamos",
+                        "Taupymas",
+                        "Pervedimai",
+                        "Gertynės",
+                    ],
+                ),
+            )
+        ]
+    )
+    def test_the_quick_add_bar_shows_the_pills_its_width_has_room_for(
+        self, tab, width, labels
+    ):
+        self.open_at(MONTH_TABS[tab].url, width)
+
+        bar = self.browser.execute_script(
+            "const bar = document.querySelector('.quick-add__bar');"
+            " const shown = [...bar.querySelectorAll('.quick-add__pill')]"
+            "  .filter(pill => pill.checkVisibility());"
+            " return {labels: shown.map(pill => pill.textContent.trim()),"
+            "  rows: new Set(shown.map(pill =>"
+            "   Math.round(pill.getBoundingClientRect().top))).size,"
+            "  overflow: bar.scrollWidth - bar.clientWidth};"
+        )
+
+        assert bar == {"labels": labels, "rows": 1, "overflow": 0}
+
     def test_a_day_opens_closes_and_opens_again_after_two_month_swaps(self):
         ExpenseFactory(date=date(1999, 1, 1))
         self.open(MONTH_TABS["days"].url)
@@ -1841,9 +1919,7 @@ class BookkeepingMonth(TestCase, Browser):
 
         shown = []
         for _ in range(3):
-            self.browser.find_element(By.CSS_SELECTOR, "#row-1 > td").click()
-            self.wait_until_idle()
-            self.wait_two_frames()
+            _press_the_first_day(self)
             shown.append(
                 self.browser.execute_script(
                     "return document.querySelector('#row-1 + .day-table__opened')"
@@ -2391,9 +2467,7 @@ class BookkeepingMonth(TestCase, Browser):
         DayPlanFactory(year=1999, month=1, price=100)
         ExpenseFactory(date=date(1999, 1, 1), price=250)
         self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
-        self.browser.find_element(By.CSS_SELECTOR, "#row-1 > td").click()
-        self.wait_until_idle()
-        self.wait_two_frames()
+        _press_the_first_day(self)
         self.browser.execute_async_script(
             "const done = arguments[0];"
             " Promise.all(document.querySelector('#row-1 .day-table__open')"

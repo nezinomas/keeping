@@ -52,8 +52,8 @@ def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
         '<link rel="stylesheet" href="/static/css/paper.min.css">' in content,
-        '<nav class="subnav">' in content,
-        bool(re.search(r'<div\b[^>]*class="quick-add\b', content)),
+        bool(re.search(rf"<nav {hook('subnav')}>", content)),
+        bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),
         'id="tab_content"' in content,
     )
@@ -70,11 +70,20 @@ def nav_tabs(content):
     return re.findall(r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"', content)
 
 
+def pills_a_phone_hides(content):
+    """(tag, label) of each quick-add pill marked for a phone to hide."""
+    return re.findall(
+        rf"<(a|button)[^>]* data-phone=\"hidden\" {hook('quick-add__pill')}[^>]*>"
+        r"([^<]*)</\1>",
+        content,
+    )
+
+
 def quick_add_pills(content):
     """(tag, the tab it waits for or "", its url attribute, label) of each pill."""
     return re.findall(
         r"<(a|button)(?:[^>]*x-show=\"tab === '(\w+)'\" x-cloak)?[^>]*"
-        r' class="quick-add__pill" ((?:href|hx-get)="[^"]*")[^>]*>([^<]*)</\1>',
+        rf" {hook('quick-add__pill')} ((?:href|hx-get)=\"[^\"]*\")[^>]*>([^<]*)</\1>",
         content,
     )
 
