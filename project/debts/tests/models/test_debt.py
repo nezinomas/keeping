@@ -192,13 +192,15 @@ def test_debt_year(main_user, debt_type, debts, expect):
 def test_debt_post_save_new_or_resaved(
     main_user, debt_type, price, resaved, incomes, expenses, balance
 ):
-    obj = DEBT_FACTORIES[debt_type](price=price)
+    obj = DEBT_FACTORIES[debt_type](price=price, account=AccountFactory(title="Kasa"))
     if resaved:
         Debt.objects.get(pk=obj.pk).save()
 
     actual = AccountBalanceModelService(main_user).year(1999).get()
 
-    assert_balance(actual, incomes=incomes, expenses=expenses, balance=balance)
+    assert_balance(
+        actual, title="Kasa", incomes=incomes, expenses=expenses, balance=balance
+    )
 
 
 @pytest.mark.parametrize(
@@ -219,17 +221,17 @@ def test_debt_post_save_new_or_resaved(
     ],
 )
 def test_debt_post_save_update(debt_type, before, after):
-    obj = DEBT_FACTORIES[debt_type](price=1)
+    obj = DEBT_FACTORIES[debt_type](price=1, account=AccountFactory(title="Kasa"))
 
     actual = AccountBalance.objects.get(account_id=obj.account_id, year=1999)
-    assert_balance(actual, **before)
+    assert_balance(actual, title="Kasa", **before)
 
     obj_update = Debt.objects.get(pk=obj.pk)
     obj_update.price = 2
     obj_update.save()
 
     actual = AccountBalance.objects.get(account_id=obj.account_id, year=1999)
-    assert_balance(actual, **after)
+    assert_balance(actual, title="Kasa", **after)
 
 
 @pytest.mark.parametrize(
@@ -240,10 +242,10 @@ def test_debt_post_save_update(debt_type, before, after):
     ],
 )
 def test_debt_post_save_first_record(main_user, debt_type, incomes, expenses, balance):
-    a = AccountFactory()
+    a = AccountFactory(title="Kasa")
     j = JournalFactory()
 
-    IncomeFactory(date=dt(1998, 1, 1), price=5)
+    IncomeFactory(date=dt(1998, 1, 1), price=5, account=a)
 
     AccountBalance.objects.all().delete()
 
@@ -254,7 +256,9 @@ def test_debt_post_save_first_record(main_user, debt_type, incomes, expenses, ba
     actual = AccountBalanceModelService(main_user).year(1999).get()
 
     assert actual.past == 5.0
-    assert_balance(actual, incomes=incomes, expenses=expenses, balance=balance)
+    assert_balance(
+        actual, title="Kasa", incomes=incomes, expenses=expenses, balance=balance
+    )
 
 
 @pytest.mark.parametrize(
@@ -265,19 +269,21 @@ def test_debt_post_save_first_record(main_user, debt_type, incomes, expenses, ba
     ],
 )
 def test_debt_post_save_change_account(debt_type, incomes, expenses, balance):
-    account_old = AccountFactory()
+    account_old = AccountFactory(title="Kasa")
     account_new = AccountFactory(title="XXX")
 
     obj = DEBT_FACTORIES[debt_type](price=5, account=account_old)
 
     actual = AccountBalance.objects.get(account_id=account_old.pk, year=1999)
-    assert_balance(actual, incomes=incomes, expenses=expenses, balance=balance)
+    assert_balance(
+        actual, title="Kasa", incomes=incomes, expenses=expenses, balance=balance
+    )
 
     obj_new = Debt.objects.get(pk=obj.pk)
     obj_new.account = account_new
     obj_new.save()
 
-    with pytest.raises(AccountBalance.DoesNotExist):
+    with pytest.raises(AccountBalance.DoesNotExist, match="does not exist"):
         AccountBalance.objects.get(account_id=account_old.pk, year=1999)
 
     actual = AccountBalance.objects.get(account_id=account_new.pk, year=1999)
@@ -321,12 +327,13 @@ def test_debt_post_save_change_account(debt_type, incomes, expenses, balance):
     ],
 )
 def test_debt_post_delete(debt_type, kept_prices, before, after):
+    account = AccountFactory(title="Kasa")
     for price in kept_prices:
-        DEBT_FACTORIES[debt_type](price=price)
-    obj = DEBT_FACTORIES[debt_type](price=10)
+        DEBT_FACTORIES[debt_type](price=price, account=account)
+    obj = DEBT_FACTORIES[debt_type](price=10, account=account)
 
     actual = AccountBalance.objects.get(account_id=obj.account_id, year=1999)
-    assert_balance(actual, **before)
+    assert_balance(actual, title="Kasa", **before)
 
     Debt.objects.get(pk=obj.pk).delete()
 
