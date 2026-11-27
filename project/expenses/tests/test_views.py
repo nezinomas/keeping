@@ -12,6 +12,7 @@ from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     clean_content,
     count_queries,
+    divider,
     edit_row_opening,
     element,
     field_errors,
@@ -599,7 +600,7 @@ def test_an_empty_list_draws_the_paper_notice(
         bool(
             re.search(rf"<div {hook('alert')}>{expected}</div>", clean_content(actual))
         ),
-        bool(re.search(hook("alert-warning"), actual)),
+        "alert-warning" in actual,
     ) == (True, False)
 
 
@@ -1209,10 +1210,7 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
         rf"\s*<td {hook('main__date')}>([\d-]+)</td>",
         content,
     )
-    assert [
-        (" ".join(hooks_of(classes, "table-group-divider")), day)
-        for classes, day in found
-    ] == rows
+    assert [(divider(classes), day) for classes, day in found] == rows
 
 
 def test_search_found(client_logged):
