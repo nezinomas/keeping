@@ -10,11 +10,11 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
     count_queries,
+    divider,
     edit_row_opening,
     element,
     field_errors,
     hook,
-    hooks_of,
     quick_add_pills,
     row_forms,
     row_start,
@@ -461,10 +461,7 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
     found = re.findall(
         row_start() + rf' class="([^"]*)">\s*{DATE_CELL}([\d-]+)</td>', content
     )
-    assert [
-        (" ".join(hooks_of(classes, "table-group-divider")), day)
-        for classes, day in found
-    ] == rows
+    assert [(divider(classes), day) for classes, day in found] == rows
 
 
 @pytest.mark.parametrize(
