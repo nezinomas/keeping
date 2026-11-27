@@ -22,6 +22,7 @@ from ...core.tests.utils import (
     nav_tabs,
     quick_add_pills,
     row_start,
+    split_class,
     stat_card_values,
     view_for,
 )
@@ -1012,9 +1013,7 @@ BAND_HOOKS = ("month-table__quarter", "edit-col", "delete-col")
 
 def _band_cell(attrs, text):
     """(hooks, the attributes beside the class, text) of a band's head cell."""
-    classes = re.search(r' class="([^"]*)"', attrs)
-    rest = re.sub(r' class="[^"]*"', "", attrs)
-    return hooks_of(classes[1] if classes else "", *BAND_HOOKS), rest, text
+    return (*split_class(attrs, *BAND_HOOKS), text)
 
 
 @pytest.mark.parametrize(
