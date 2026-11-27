@@ -3,8 +3,6 @@
 @use "sheet";
 @use "tokens";
 
-// not positioned here: main.scss draws the same wrapper from `components/_quick_add`
-
 body:has(.paper-skin) {
     // at least a screen tall, so a short page's dock still sits at the screen's foot
     display: flex;
