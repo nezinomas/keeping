@@ -87,10 +87,17 @@ $ink-faint: #8b979f;
 $hair: #cfd6da;
 $hair-soft: #e1e6e8;
 // the one grey fill: a table's header band
-$band: $table-header-bg;
+$band: #f9f9f9;
+// a striped table's even row, as a plain fill or an opaque-stripe's image
+$stripe: rgba($ink, 0.035);
 
 // the one data hue
 $data: #16699b;
+// its alphas: an area's wash, a bar's tint, a back Profile layer's fill and edge
+$data-wash: rgba($data, 0.12);
+$data-tint: rgba($data, 0.22);
+$data-faint: rgba($data, 0.09);
+$data-edge: rgba($data, 0.35);
 
 // the second measure, for the one chart that carries two: the Habits profile
 // reads a Drinking-day rate and an Intensity off the same categories
@@ -114,6 +121,8 @@ $gain: #1f6b4a;
 // what waits for the user or a day over its plan (a Review row with no name, the
 // index's Cash-flow check, Month's Over plan Diena): a highlighter stroke, not harm
 $attention: #e8c21a;
+// its wash, a fill under what waits
+$attention-wash: rgba($attention, 0.3);
 
 // years and levels are ordered, so they take steps of one hue. Six is as many as
 // keeps neighbours apart, and the palest is 3.12:1 on paper so it stays findable
