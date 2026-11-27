@@ -2,36 +2,73 @@ from io import BytesIO
 
 import pdfplumber
 import pytest
+from pdfplumber.utils.exceptions import PdfminerException
 
-from ...receipts import converters, reader
+from ...receipts import converters
 from ...receipts.errors import UnreadableReceiptTextError, UnrecognisedReceiptError
-from ...receipts.layout import Columns, TableLayout
+from ...receipts.layouts import BARBORA, MAXIMA
 from ...receipts.reader import PARSERS, ReceiptReader
-from ...receipts.table_parser import TableReceiptParser
-from ...receipts.text_parser import TextReceiptParser
-from .pdfs import (
-    EMPTY_TEXT_LAYOUT,
-    FIXTURES,
-    empty_text_receipt_pdf,
-    table_pdf,
-)
+from .pdfs import FIXTURES, maxima_pdf, table_pdf
 
 
-def test_reader_raises_when_no_parser_recognises_the_pdf(tmp_path):
-    path = table_pdf(
+def _an_unknown_shops_receipt(tmp_path):
+    return table_pdf(
         tmp_path / "unknown.pdf",
         text_above="UNKNOWN SHOP",
         header=("Item", "Qty", "Sum"),
         rows=[("Apple", "2 vnt.", "€1,20")],
     )
 
-    with pytest.raises(UnrecognisedReceiptError):
-        ReceiptReader.read(path)
+
+def _not_a_pdf(tmp_path):
+    return BytesIO(b"hello, not a pdf")
 
 
-def test_reader_raises_unreadable_when_the_file_is_not_a_pdf():
-    with pytest.raises(UnreadableReceiptTextError):
-        ReceiptReader.read(BytesIO(b"hello, not a pdf"))
+def _a_text_receipt_with_no_lines(tmp_path):
+    return maxima_pdf(tmp_path / "empty.pdf", [], total=0, shop_money=30)
+
+
+def _a_table_receipt_with_no_rows(tmp_path):
+    return table_pdf(
+        tmp_path / "empty.pdf",
+        text_above='UAB "Barbora"',
+        header=("Prekės pavadinimas", "Surinktas kiekis", "Suma su nuolaida"),
+        rows=[("Bendra suma", "", "€0,00")],
+    )
+
+
+@pytest.mark.parametrize(
+    "make_file, error, cause",
+    [
+        pytest.param(
+            _an_unknown_shops_receipt,
+            UnrecognisedReceiptError,
+            type(None),
+            id="no_parser_recognises_it",
+        ),
+        pytest.param(
+            _not_a_pdf, UnreadableReceiptTextError, PdfminerException, id="not_a_pdf"
+        ),
+        pytest.param(
+            _a_text_receipt_with_no_lines,
+            UnreadableReceiptTextError,
+            type(None),
+            id="text_no_lines",
+        ),
+        pytest.param(
+            _a_table_receipt_with_no_rows,
+            UnreadableReceiptTextError,
+            type(None),
+            id="table_no_rows",
+        ),
+    ],
+)
+def test_reader_raises(tmp_path, make_file, error, cause):
+    with pytest.raises(error) as raised:
+        ReceiptReader.read(make_file(tmp_path))
+
+    # a parser's own raise names the line it stopped at; these carry no line
+    assert (type(raised.value.__cause__), raised.value.args) == (cause, ())
 
 
 def _text(path):
@@ -42,49 +79,16 @@ def _text(path):
 
 
 @pytest.mark.parametrize(
-    "fixture",
+    "fixture, layout",
     [
-        FIXTURES / "barbora.pdf",
-        FIXTURES / "maxima.pdf",
-        FIXTURES / "maxima_markdown.pdf",
+        (FIXTURES / "barbora.pdf", BARBORA),
+        (FIXTURES / "maxima.pdf", MAXIMA),
+        (FIXTURES / "maxima_markdown.pdf", MAXIMA),
     ],
 )
-def test_each_fixture_is_recognised_by_exactly_one_parser(fixture):
+def test_each_fixture_is_recognised_by_exactly_one_parser(fixture, layout):
     text = _text(fixture)
 
-    matches = [parser for parser in PARSERS if parser.recognises(text)]
+    matches = [parser.layout for parser in PARSERS if parser.recognises(text)]
 
-    assert len(matches) == 1
-
-
-NO_LINES_TABLE_LAYOUT = TableLayout(
-    marker="ACME SHOP",
-    columns=Columns(title="Item", amount="Qty", price="Sum"),
-    total_label="Grand total",
-    promotion_label="Promo applied",
-)
-
-
-def test_reader_raises_unreadable_when_a_text_receipt_has_no_lines(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(reader, "PARSERS", (TextReceiptParser(EMPTY_TEXT_LAYOUT),))
-    path = empty_text_receipt_pdf(tmp_path / "empty.pdf")
-
-    with pytest.raises(UnreadableReceiptTextError):
-        ReceiptReader.read(path)
-
-
-def test_reader_raises_unreadable_when_no_table_row_was_collected(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setattr(reader, "PARSERS", (TableReceiptParser(NO_LINES_TABLE_LAYOUT),))
-    path = table_pdf(
-        tmp_path / "empty.pdf",
-        text_above="ACME SHOP",
-        header=("Item", "Qty", "Sum"),
-        rows=[("Apple", "0", "€0,00"), ("Grand total", "", "€0,00")],
-    )
-
-    with pytest.raises(UnreadableReceiptTextError):
-        ReceiptReader.read(path)
+    assert matches == [layout]
