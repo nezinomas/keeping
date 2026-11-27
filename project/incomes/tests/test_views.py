@@ -17,7 +17,6 @@ from ...core.tests.utils import (
     hook,
     quick_add_pills,
     row_forms,
-    row_start,
     stat_card_tooltips,
     stat_cards,
     view_for,
@@ -416,18 +415,32 @@ def test_search_page_links_keep_the_search(client_logged):
     assert len(re.findall(page_link, content)) == 2
 
 
-def test_an_income_row_opens_its_own_forms(client_logged):
-    income = IncomeFactory()
-
-    actual = client_logged.get(reverse("incomes:list")).content.decode("utf-8")
-
-    update = f"/incomes/update/{income.pk}/"
-    assert row_forms(actual) == [
+@pytest.mark.parametrize(
+    "url, factory, buttons",
+    [
         (
-            update,
-            [("edit-col", update), ("delete-col", f"/incomes/delete/{income.pk}/")],
-        )
-    ]
+            "incomes:list",
+            IncomeFactory,
+            {
+                "edit-col": "/incomes/update/{pk}/",
+                "delete-col": "/incomes/delete/{pk}/",
+            },
+        ),
+        (
+            "incomes:tab_types",
+            IncomeTypeFactory,
+            {"edit-col": "/incomes/type/update/{pk}/"},
+        ),
+    ],
+    ids=["income", "income_type"],
+)
+def test_a_row_opens_its_own_forms(client_logged, url, factory, buttons):
+    drawn = factory()
+
+    actual = client_logged.get(reverse(url)).content.decode("utf-8")
+
+    forms = [(column, link.format(pk=drawn.pk)) for column, link in buttons.items()]
+    assert row_forms(actual) == [(buttons["edit-col"].format(pk=drawn.pk), forms)]
 
 
 @pytest.mark.parametrize(
@@ -459,7 +472,7 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
     content = client_logged.get(reverse(url), query).content.decode("utf-8")
 
     found = re.findall(
-        row_start() + rf' class="([^"]*)">\s*{DATE_CELL}([\d-]+)</td>', content
+        edit_row_opening() + rf' class="([^"]*)">\s*{DATE_CELL}([\d-]+)</td>', content
     )
     assert [(divider(classes), day) for classes, day in found] == rows
 
@@ -603,16 +616,6 @@ def test_types_tab_of_a_past_year_shows_its_own_last_income(main_user, client_lo
     assert "<td>2000-02-02</td>" not in content
 
 
-def test_types_tab_edits_each_type_from_its_row(client_logged):
-    alga = IncomeTypeFactory(title="Alga")
-    link = reverse("incomes:type_update", kwargs={"pk": alga.pk})
-
-    content = client_logged.get(reverse("incomes:tab_types")).content.decode()
-
-    assert edit_row_opening(link) in content
-    assert re.search(rf'hx-get="{link}" hx-target="#mainModal" {hook("edit")}', content)
-
-
 @time_machine.travel("1999-09-15")
 @pytest.mark.parametrize(
     "query, titles",
@@ -632,25 +635,19 @@ def test_types_tab_sorts_by_the_asked_column(client_logged, query, titles):
     assert re.findall(r"<tr[^>]*>\s*<td>([^<]*)</td>", content) == titles
 
 
-def _types_tab_of_two_kinds(client):
-    IncomeTypeFactory(title="Alga", type="salary")
-    IncomeTypeFactory(title="Kita", type="other")
-
-    return client.get(reverse("incomes:tab_types")).content.decode()
-
-
-def _type_rows(content):
-    """(the row's attributes after its htmx ones, the type's title) of each row."""
-    return re.findall(
-        row_start() + r"([^>]*)>\s*<td>(\w+)</td>",
-        content,
-    )
-
-
 def test_types_tab_draws_no_group_dividers(client_logged):
-    content = _types_tab_of_two_kinds(client_logged)
+    IncomeTypeFactory(title="Alga")
+    IncomeTypeFactory(title="Kita")
 
-    assert _type_rows(content) == [("", "Alga"), ("", "Kita")]
+    content = client_logged.get(reverse("incomes:tab_types")).content.decode()
+
+    rows = re.findall(
+        edit_row_opening() + r'(?: class="([^"]*)")?>\s*<td>(\w+)</td>', content
+    )
+    assert [(divider(classes), title) for classes, title in rows] == [
+        ("", "Alga"),
+        ("", "Kita"),
+    ]
 
 
 @time_machine.travel("1999-09-15")
