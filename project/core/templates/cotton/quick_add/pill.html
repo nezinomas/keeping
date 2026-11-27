@@ -1,2 +1,2 @@
-<c-vars url="" tab="" phone="" />
-<button type="button"{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill"{% if url %} hx-get="{{ url }}"{% endif %} hx-target="#mainModal">{{ slot }}</button>
+{% load required %}<c-vars url="" tab="" phone="" />
+<button type="button"{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" hx-get="{{ url|required }}" hx-target="#mainModal">{{ slot }}</button>
