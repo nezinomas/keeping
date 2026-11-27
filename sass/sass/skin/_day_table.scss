@@ -1,7 +1,9 @@
 @use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
-@use "tokens";
 @use "table";
+
+// the paper between two blocks
+$gutter: 1.25rem;
 
 // the opened day's list takes the width of the box the table scrolls in
 .paper-skin .table-responsive:has(> .day-table) {
@@ -17,9 +19,21 @@
         white-space: nowrap;
     }
 
-    // a blank cell over a lone column stays bare, as a Month table's does
-    .day-table__band th:not(:empty) {
+    // its absolute word would sit past the scrolling box and widen a phone's page
+    > thead > tr > th:has(> .visually-hidden) {
+        position: relative;
+    }
+
+    // the blank cell over the day column stays bare, as a Month table's does
+    > :where(thead) > .day-table__band > th:not(:empty) {
         @include table.band-label;
+    }
+
+    // a gutter of paper before each block, cutting the rules and fills it crosses;
+    // the day table's alone: elsewhere a group starts with a rule
+    > thead > tr > th.main__group-start,
+    > :is(tbody, tfoot) > tr > td.main__group-start {
+        border-left: $gutter solid $paper;
     }
 
     > thead > tr > th:first-child,
@@ -67,46 +81,60 @@
         }
     }
 
-    tr[data-day="week-start"] > td {
+    // `>` keeps a row rule off the opened day's nested rows; `:where()` adds nothing
+    // to its weight, as a plain `tbody` would beat the hover grey on a weekend
+    > :where(tbody) > tr[data-day="week-start"] > td {
         border-top: 1px solid $hair;
     }
 
-    tr[data-day="weekend"] > td {
+    > :where(tbody) > tr[data-day="weekend"] > td {
         background-color: $band;
     }
 
-    tr[data-day="weekend"] .day-table__weekday {
+    > :where(tbody) > tr[data-day="weekend"] .day-table__weekday {
         color: $ink;
         font-weight: 600;
     }
 
-    tr[data-today] > td {
+    > :where(tbody) > tr[data-today] > td {
         border-top: 1px solid $ink;
         border-bottom: 1px solid $ink;
         font-weight: 600;
     }
 
+    // today's rules run across the gutter: a border's corner would fade them into
+    // the gutter's paper, so here the gutter is padding painted paper
+    > :where(tbody) > tr[data-today] > td.main__group-start {
+        border-left-width: 0;
+        padding-left: $cell-inset + $gutter;
+        background-image: linear-gradient($paper, $paper);
+        background-size: $gutter 100%;
+        background-repeat: no-repeat;
+    }
+
     // separate borders do not merge: a week's or today's rule stands alone, as
     // `_table.scss` drops the hairline above a divider
-    tr:not([data-today]):has(+ tr:is([data-day="week-start"], [data-today])) > td {
+    > :where(tbody)
+        > tr:not([data-today]):has(+ tr:is([data-day="week-start"], [data-today]))
+        > td {
         border-bottom-width: 0;
     }
 
     // where two rules meet, one draws: today's ink over a Monday's hair; on the 1st
     // the head's rule stands for today's
-    tr[data-today] + tr[data-day="week-start"] > td,
-    > tbody > tr[data-today]:first-child > td {
+    > :where(tbody) > tr[data-today] + tr[data-day="week-start"] > td,
+    > :where(tbody) > tr[data-today]:first-child > td {
         border-top-width: 0;
     }
 
-    .day-table__total {
+    > :where(tbody) > tr > .day-table__total {
         font-weight: 600;
     }
 
-    // the cell washed, as the Cash-flow check is; `tr >` ties the weekend grey's
-    // specificity, so coming after it, the wash wins on a weekend
-    tr > td[data-plan="over"] {
+    // the figure washed, not its cell: a highlighter's stroke, its halo of the wash
+    [data-plan="over"] > .day-table__highlight {
         background-color: var(--skin-attention-wash);
+        box-shadow: 0 0 0 0.2em var(--skin-attention-wash);
     }
 
     [data-plan="behind"] {
