@@ -3,7 +3,13 @@ import re
 import pytest
 from django.urls import reverse
 
-from ....core.tests.utils import paper_page_parts, tab_fragment
+from ....core.tests.utils import (
+    hook,
+    paper_page_parts,
+    pills_a_phone_hides,
+    quick_add_pills,
+    tab_fragment,
+)
 from ...tabs import INDEX_TABS, MONTH_TABS
 
 pytestmark = pytest.mark.django_db
@@ -41,7 +47,10 @@ def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
     }
     assert ('<nav id="main-nav">' in content) is whole
     assert bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)) is whole
-    assert re.findall(r'id="month-page"|hx-target="body"|month-grid', content) == []
+    assert (
+        re.findall(rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content)
+        == []
+    )
 
 
 @pytest.mark.parametrize("tab", [*INDEX_TABS, *MONTH_TABS], ids=lambda tab: tab.name)
@@ -73,3 +82,59 @@ def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, tab, url):
     ]
 
     assert listeners == [(url, "reload from:body")]
+
+
+def pill(name, label, tab="", args=()):
+    return ("button", tab, f'hx-get="{reverse(name, args=args)}"', label)
+
+
+def link(name, label):
+    return ("a", "", f'href="{reverse(name)}"', label)
+
+
+@pytest.mark.parametrize(
+    "url, pills, hidden",
+    [
+        pytest.param(
+            INDEX_TABS["overview"].url,
+            [
+                pill(
+                    "bookkeeping:accounts_worth_new",
+                    "Sąskaitų faktas",
+                    "overview",
+                ),
+                pill("bookkeeping:savings_worth_new", "Fondų faktas", "funds"),
+                pill("bookkeeping:pensions_worth_new", "Pensijų faktas", "funds"),
+            ],
+            [],
+            id="index",
+        ),
+        pytest.param(
+            MONTH_TABS["days"].url,
+            [
+                pill("expenses:new", "Išlaidos"),
+                link("expenses:import", "Importuoti čekį"),
+                pill("incomes:new", "Pajamos"),
+                pill("savings:new", "Taupymas"),
+                pill("transactions:new", "Pervedimai"),
+                pill("drinks:new", "Gertynės", args=["index"]),
+            ],
+            [
+                ("button", "Pajamos"),
+                ("button", "Taupymas"),
+                ("button", "Pervedimai"),
+                ("button", "Gertynės"),
+            ],
+            id="month",
+        ),
+    ],
+)
+def test_a_page_offers_its_quick_add_pills_in_order_with_their_marks(
+    client_logged, url, pills, hidden
+):
+    content = client_logged.get(url).content.decode()
+
+    assert (quick_add_pills(content), pills_a_phone_hides(content)) == (
+        pills,
+        hidden,
+    )

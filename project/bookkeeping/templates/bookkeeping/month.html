@@ -18,10 +18,10 @@
 <c-quick-add>
     <c-quick-add.pill url="{% url 'expenses:new' %}">{% translate 'Expenses' %}</c-quick-add.pill>
     <c-quick-add.link url="{% url 'expenses:import' %}">{% translate 'Import receipt' %}</c-quick-add.link>
-    <c-quick-add.pill url="{% url 'incomes:new' %}">{% translate 'Incomes' %}</c-quick-add.pill>
-    <c-quick-add.pill url="{% url 'savings:new' %}">{% translate 'Savings' %}</c-quick-add.pill>
-    <c-quick-add.pill url="{% url 'transactions:new' %}">{% translate 'Transactions' %}</c-quick-add.pill>
-    <c-quick-add.pill url="{% url 'drinks:new' 'index' %}">{% translate 'Drinks' context 'drinks button' %}</c-quick-add.pill>
+    <c-quick-add.pill phone="hidden" url="{% url 'incomes:new' %}">{% translate 'Incomes' %}</c-quick-add.pill>
+    <c-quick-add.pill phone="hidden" url="{% url 'savings:new' %}">{% translate 'Savings' %}</c-quick-add.pill>
+    <c-quick-add.pill phone="hidden" url="{% url 'transactions:new' %}">{% translate 'Transactions' %}</c-quick-add.pill>
+    <c-quick-add.pill phone="hidden" url="{% url 'drinks:new' 'index' %}">{% translate 'Drinks' context 'drinks button' %}</c-quick-add.pill>
 </c-quick-add>
 {% endblock quick_add %}
 

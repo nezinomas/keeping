@@ -13,7 +13,6 @@ from ....core.tests.utils import (
     clean_content,
     delta_stat_cards,
     hook,
-    quick_add_pills,
     tab_fragment,
 )
 from ....expenses.models import Expense
@@ -108,24 +107,6 @@ def test_planas_draws_no_months_line(client_logged):
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
 
     assert re.findall(r'class="[^"]*\bfilter-line\b', content) == []
-
-
-def test_the_month_page_offers_six_quick_add_pills_in_order(client_logged):
-    content = client_logged.get(reverse("bookkeeping:month")).content.decode()
-
-    assert quick_add_pills(content) == [
-        ("button", "", f'hx-get="{reverse("expenses:new")}"', "Išlaidos"),
-        ("a", "", f'href="{reverse("expenses:import")}"', "Importuoti čekį"),
-        ("button", "", f'hx-get="{reverse("incomes:new")}"', "Pajamos"),
-        ("button", "", f'hx-get="{reverse("savings:new")}"', "Taupymas"),
-        ("button", "", f'hx-get="{reverse("transactions:new")}"', "Pervedimai"),
-        (
-            "button",
-            "",
-            f'hx-get="{reverse("drinks:new", args=["index"])}"',
-            "Gertynės",
-        ),
-    ]
 
 
 def test_the_month_page_draws_no_legacy_add_buttons(client_logged):
