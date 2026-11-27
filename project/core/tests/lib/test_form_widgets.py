@@ -1,4 +1,4 @@
-from django.utils.translation import gettext_lazy as _
+import pytest
 
 from ...lib.form_widgets import (
     DatePickerWidget,
@@ -6,83 +6,64 @@ from ...lib.form_widgets import (
     YearPickerWidget,
 )
 
-
-def test_date_picker_widget_default_attrs():
-    widget = DatePickerWidget()
-    assert widget.attrs["class"] == "date-picker"
-    assert widget.attrs["placeholder"] == str(_("Select a date"))
-    assert widget.format == "%Y-%m-%d"
-
-
-def test_date_picker_widget_with_custom_attrs():
-    custom = {"data-test": "123", "class": "custom-class"}
-    widget = DatePickerWidget(attrs=custom)
-    expected = {
-        "class": "custom-class",  # ← overrides default
-        "placeholder": str(_("Select a date")),
-        "data-test": "123",
-    }
-    assert widget.attrs == expected
+DATE = {"class": "date-picker", "placeholder": "Pasirinkti datą"}
+YEAR = {"class": "year-picker", "placeholder": "Pasirinkti metus"}
+KEYUP = (
+    "$el.value = $el.value.replace(',', '.')"
+    r".replace(/[^0-9.]/g, '').replace(/^(\d*\.?\d*).*/, '$1')"
+)
+DECIMAL = {
+    "inputmode": "decimal",
+    "autocomplete": "off",
+    "spellcheck": "false",
+    "@keyup": KEYUP,
+}
 
 
-def test_date_picker_widget_merge_preserves_default():
-    widget = DatePickerWidget(attrs={"id": "date-input"})
-    assert widget.attrs["class"] == "date-picker"
-    assert "id" in widget.attrs
+@pytest.mark.parametrize(
+    "attrs, expect",
+    [
+        pytest.param(None, DATE, id="default"),
+        pytest.param({}, DATE, id="empty"),
+        pytest.param({"id": "date-input"}, {**DATE, "id": "date-input"}, id="added"),
+        pytest.param(
+            {"data-test": "123", "class": "custom-class"},
+            {**DATE, "class": "custom-class", "data-test": "123"},
+            id="overridden",
+        ),
+    ],
+)
+def test_date_picker_widget_attrs(attrs, expect):
+    widget = DatePickerWidget(attrs=attrs)
+
+    assert (widget.attrs, widget.format) == (expect, "%Y-%m-%d")
 
 
-def test_year_picker_widget_default_attrs():
-    widget = YearPickerWidget()
-    assert widget.attrs["class"] == "year-picker"
-    assert widget.attrs["placeholder"] == str(_("Select a year"))
+@pytest.mark.parametrize(
+    "attrs, expect",
+    [
+        pytest.param(None, YEAR, id="default"),
+        pytest.param(
+            {"data-year": "2025", "class": "my-year"},
+            {**YEAR, "class": "my-year", "data-year": "2025"},
+            id="overridden",
+        ),
+    ],
+)
+def test_year_picker_widget_attrs(attrs, expect):
+    assert YearPickerWidget(attrs=attrs).attrs == expect
 
 
-def test_year_picker_widget_with_custom_attrs():
-    custom = {"data-year": "2025", "class": "my-year"}
-    widget = YearPickerWidget(attrs=custom)
-    expected = {
-        "class": "my-year",
-        "placeholder": str(_("Select a year")),
-        "data-year": "2025",
-    }
-    assert widget.attrs == expected
-
-
-def test_year_picker_widget_no_override_without_attrs():
-    widget = YearPickerWidget()
-    assert "class" in widget.attrs
-    assert "placeholder" in widget.attrs
-
-
-def test_date_picker_empty_attrs():
-    widget = DatePickerWidget(attrs={})
-    assert widget.attrs["class"] == "date-picker"
-
-
-def test_year_picker_none_attrs():
-    widget = YearPickerWidget(attrs=None)
-    assert widget.attrs["class"] == "year-picker"
-    assert widget.attrs["placeholder"] == str(_("Select a year"))
-
-
-def test_date_picker_uses_gettext_lazy(mocker):
-    mocker.patch("project.core.lib.form_widgets._", return_value="Translated Date")
-
-    widget = DatePickerWidget()
-    assert widget.attrs["placeholder"] == "Translated Date"
-
-
-def test_decimal_comma_widget_default_attrs():
-    widget = DecimalCommaWidget()
-
-    assert widget.attrs["inputmode"] == "decimal"
-    assert widget.attrs["autocomplete"] == "off"
-    assert widget.attrs["spellcheck"] == "false"
-
-
-def test_decimal_comma_widget_with_custom_attrs():
-    widget = DecimalCommaWidget(attrs={"autocomplete": "on", "class": "x"})
-
-    assert widget.attrs["autocomplete"] == "on"
-    assert widget.attrs["class"] == "x"
-    assert widget.attrs["inputmode"] == "decimal"
+@pytest.mark.parametrize(
+    "attrs, expect",
+    [
+        pytest.param(None, DECIMAL, id="default"),
+        pytest.param(
+            {"autocomplete": "on", "class": "x"},
+            {**DECIMAL, "autocomplete": "on", "class": "x"},
+            id="overridden",
+        ),
+    ],
+)
+def test_decimal_comma_widget_attrs(attrs, expect):
+    assert DecimalCommaWidget(attrs=attrs).attrs == expect
