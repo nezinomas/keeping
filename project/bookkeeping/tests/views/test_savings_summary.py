@@ -1,6 +1,9 @@
+import re
+
 import pytest
 from django.urls import reverse
 
+from ....core.tests.utils import element
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ..factories import PensionWorthFactory, SavingWorthFactory
@@ -28,18 +31,30 @@ def test_view_summary_savings_renders_its_charts(client_logged):
     url = reverse("bookkeeping:summary_savings")
     content = client_logged.get(url).content.decode("utf-8")
 
-    for pointer, title in CHART_TITLES.items():
-        assert f'<div id="{pointer}"></div>' in content
-        chart = script_json(content, f"{pointer}_data")
-        assert chart["title"] == title
-        assert chart["categories"]
+    charts = {
+        pointer: (
+            f'<div id="{pointer}"></div>' in content,
+            script_json(content, f"{pointer}_data")["title"],
+            script_json(content, f"{pointer}_data")["categories"],
+        )
+        for pointer in CHART_TITLES
+    }
+    assert charts == {
+        pointer: (True, title, [1999, 2000]) for pointer, title in CHART_TITLES.items()
+    }
 
 
 def test_view_summary_savings_no_records(client_logged):
     url = reverse("bookkeeping:summary_savings")
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert '<div class="alert alert-warning">' in content
-    for pointer in CHART_TITLES:
-        assert f'<div id="{pointer}"></div>' not in content
-        assert f'<script id="{pointer}_data"' not in content
+    drawn = [
+        pointer
+        for pointer in CHART_TITLES
+        if f'<div id="{pointer}"></div>' in content
+        or f'<script id="{pointer}_data"' in content
+    ]
+    assert (
+        bool(re.search(element("div", "alert", "alert-warning"), content)),
+        drawn,
+    ) == (True, [])

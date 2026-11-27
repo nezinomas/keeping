@@ -6,7 +6,7 @@ import pytest
 import pytz
 from django.urls import reverse
 
-from ....core.tests.utils import tab_fragment
+from ....core.tests.utils import hook, tab_fragment
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import (
     PensionFactory,
@@ -15,13 +15,13 @@ from ....pensions.tests.factories import (
 from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ....transactions.tests.factories import SavingChangeFactory
-from ..factories import PensionWorthFactory, SavingWorthFactory
+from ..factories import PensionWorthFactory
 from ..helper import (
-    FIGURE,
     FUNDS_TAB,
-    GROUP_FIGURE,
     KINDS,
     PANEL_TITLE,
+    cell,
+    cell_attrs,
     cell_texts,
     closed_every_other,
     fund_with_a_sell,
@@ -53,14 +53,14 @@ def _fondai(client):
     [
         pytest.param("Fondai", ["FFF"], id="funds"),
         # the funds of kind Pensijos first, then the II pillar's Pension funds
-        pytest.param("Pensijos", ["PPP", "PensionType"], id="pensions"),
+        pytest.param("Pensijos", ["PPP", "Pensija A"], id="pensions"),
     ],
 )
 def test_each_table_lists_its_own_funds(client_logged, main_user, title, rows):
     with quiet_build(main_user):
         SavingFactory(saving_type=SavingTypeFactory(title="FFF", type="funds"))
         SavingFactory(saving_type=SavingTypeFactory(title="PPP", type="pensions"))
-        PensionFactory()
+        PensionFactory(pension_type=PensionTypeFactory(title="Pensija A"))
 
     assert row_titles(funds_table(client_logged, title)) == rows
 
@@ -144,7 +144,7 @@ def test_saved_share_card_reads_the_savings_share_and_sum_or_draws_empty(
             )
 
     content = _fondai(client_logged)
-    alerts = re.findall(r'class="alert ([^"]*)"', content)
+    alerts = re.findall(hook("alert"), content)
 
     assert (tab_cards(content)[:1], alerts) == (
         [("Pajamų dalis pervedama taupymui", *card)],
@@ -249,30 +249,32 @@ def test_profit_cards_read_each_table_s_total_and_a_table_without_one_draws_its_
     assert (tab_cards(content)[1:], drawn) == (cards, tables)
 
 
+def _a_checked_fund():
+    fund = SavingTypeFactory(title="Fondas A")
+    buy(fund, 500)
+    worth(fund, 5, month=1, day=3)
+    worth(fund, 2, month=1, day=1, year=1111)
+
+
+def _a_checked_pension():
+    fund = PensionTypeFactory(title="Pensija A")
+    PensionFactory(pension_type=fund)
+    PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 3, tzinfo=pytz.utc))
+    PensionWorthFactory(pension_type=fund, date=datetime(1111, 1, 1, tzinfo=pytz.utc))
+
+
 @pytest.mark.parametrize(
-    "title, factory, worth_factory, row",
+    "title, seed, row",
     [
-        pytest.param(
-            "Fondai", SavingFactory, SavingWorthFactory, "Savings", id="funds"
-        ),
-        pytest.param(
-            "Pensijos",
-            PensionFactory,
-            PensionWorthFactory,
-            "PensionType",
-            id="pensions",
-        ),
+        pytest.param("Fondai", _a_checked_fund, "Fondas A", id="funds"),
+        pytest.param("Pensijos", _a_checked_pension, "Pensija A", id="pensions"),
     ],
 )
-def test_table_dates_the_latest_check(
-    client_logged, main_user, title, factory, worth_factory, row
-):
+def test_table_dates_the_latest_check(client_logged, main_user, title, seed, row):
     with quiet_build(main_user):
-        factory()
-        worth_factory()
-        worth_factory(date=datetime(1111, 1, 1, tzinfo=pytz.utc), price=2)
+        seed()
 
-    assert row_cells(funds_table(client_logged, title), row)[8] == "1999-01-01"
+    assert row_cells(funds_table(client_logged, title), row)[8] == "1999-01-03"
 
 
 @pytest.mark.parametrize(
@@ -306,8 +308,10 @@ def test_closed_fund_with_a_sell_shows_its_signed_profit_but_no_worth(
 
     cells = row_tags(funds_table(client_logged, title), "Closed")
 
-    assert [text for _attrs, text in cells[8:10]] == ["-", "-"]
-    assert signed_cells(cells[10:12]) == profit
+    assert ([text for _attrs, text in cells[8:10]], signed_cells(cells[10:12])) == (
+        ["-", "-"],
+        profit,
+    )
 
 
 @pytest.mark.parametrize("title, kind", KINDS)
@@ -324,7 +328,8 @@ def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
     cells = row_tags(funds_table(client_logged, title), "Open")
 
     assert [
-        (text, 'data-cell="empty"' in attrs) for attrs, text in [cells[4], *cells[8:]]
+        (text, 'data-cell="empty"' in rest)
+        for (_, rest), text in [cells[4], *cells[8:]]
     ] == [("1.000,00", False), *[("-", True)] * 4]
 
 
@@ -334,38 +339,43 @@ def _shape(table):
     body = re.search(r"<tbody>(.*?)</tbody>", table, re.S).group(1)
     foot = re.search(r"<tfoot>(.*?)</tfoot>", table, re.S).group(1)
     return {
-        "head": [re.findall(r"<th([^>]*)>", row) for row in head.split("<tr>")[1:]],
-        "row": re.findall(r"<td([^>]*)>", body),
-        "foot": re.findall(r"<tr([^>]*)>", foot) + re.findall(r"<td([^>]*)>", foot),
+        "head": [
+            [cell_attrs(attrs) for attrs in re.findall(r"<th([^>]*)>", row)]
+            for row in head.split("<tr>")[1:]
+        ],
+        "row": [cell_attrs(attrs) for attrs in re.findall(r"<td([^>]*)>", body)],
+        "foot": [
+            cell_attrs(attrs)
+            for attrs in re.findall(r"<tr([^>]*)>", foot)
+            + re.findall(r"<td([^>]*)>", foot)
+        ],
     }
 
 
-CENTRED = ' class="text-center"'
-CENTRED_START = ' class="text-center main__group-start"'
-START = ' class="main__group-start"'
-NAME = ' class="funds-table__name"'
+START = "main__group-start"
+NAME = cell("funds-table__name")
 # the three header rows: 13 columns under their groups
 HEAD = [
     [
-        f'{NAME} rowspan="2"',
-        f' rowspan="2" colspan="2"{CENTRED_START}',
-        f' colspan="2"{CENTRED_START}',
-        f' colspan="4"{CENTRED_START}',
-        f' rowspan="2" colspan="2"{CENTRED_START}',
-        f' colspan="2" rowspan="2"{CENTRED_START}',
+        cell("funds-table__name", rest=' rowspan="2"'),
+        cell(START, rest=' rowspan="2" colspan="2"'),
+        cell(START, rest=' colspan="2"'),
+        cell(START, rest=' colspan="4"'),
+        cell(START, rest=' rowspan="2" colspan="2"'),
+        cell(START, rest=' colspan="2" rowspan="2"'),
     ],
-    [f' colspan="2"{CENTRED_START}'] * 2 + [f' colspan="2"{CENTRED}'],
-    [NAME, START, "", START, "", START, "", "", "", START, "", START, ""],
+    [cell(START, rest=' colspan="2"')] * 2 + [cell(rest=' colspan="2"')],
+    [NAME, *[cell(START), cell()] * 3, cell(), cell(), *[cell(START), cell()] * 2],
 ]
 
-EMPTY = f'{FIGURE} data-cell="empty"'
-SHOWN = f'{FIGURE} data-cell=""'
-GAIN = f'{FIGURE} data-sign="gain" data-cell=""'
-EMPTY_START = f'{GROUP_FIGURE} data-cell="empty"'
-SHOWN_START = f'{GROUP_FIGURE} data-cell=""'
-GAIN_START = f'{GROUP_FIGURE} data-sign="gain" data-cell=""'
-LOSS_START = f'{GROUP_FIGURE} data-sign="loss" data-cell=""'
-DATE_START = ' class="main__date main__group-start"'
+EMPTY = cell("main__figure", rest=' data-cell="empty"')
+SHOWN = cell("main__figure", rest=' data-cell=""')
+GAIN = cell("main__figure", rest=' data-sign="gain" data-cell=""')
+EMPTY_START = cell("main__figure", START, rest=' data-cell="empty"')
+SHOWN_START = cell("main__figure", START, rest=' data-cell=""')
+GAIN_START = cell("main__figure", START, rest=' data-sign="gain" data-cell=""')
+LOSS_START = cell("main__figure", START, rest=' data-sign="loss" data-cell=""')
+DATE_START = cell("main__date", START)
 
 
 def _bought_sold_and_worth():
@@ -395,10 +405,12 @@ PENSION_PAID = ["-", "-", "6,60", "-", "6,60", "-", "-", "-"]
         ),
         pytest.param(
             "Pensijos",
-            lambda: PensionFactory(price=660, fee=0),
+            lambda: PensionFactory(
+                price=660, fee=0, pension_type=PensionTypeFactory(title="Pensija A")
+            ),
             "Pensijų fondas",
             [
-                ["PensionType", *PENSION_PAID, "-", "-", "-", "-"],
+                ["Pensija A", *PENSION_PAID, "-", "-", "-", "-"],
                 ["Viso", *PENSION_PAID, "-", "-", "0%"],
             ],
             id="pensions",
@@ -476,10 +488,10 @@ def test_funds_tables_cells_carry_their_spans_and_states(client_logged, main_use
             "head": HEAD,
             "row": [NAME, *paid, DATE_START, SHOWN, GAIN_START, GAIN],
             "foot": [
-                ' class="main__total"',
+                cell("main__total"),
                 NAME,
                 *paid,
-                f' colspan="2"{SHOWN_START}',
+                cell("main__figure", START, rest=' colspan="2" data-cell=""'),
                 GAIN_START,
                 GAIN,
             ],
@@ -489,16 +501,16 @@ def test_funds_tables_cells_carry_their_spans_and_states(client_logged, main_use
             "row": [
                 NAME,
                 *paid,
-                f'{DATE_START} data-cell="empty"',
+                cell("main__date", START, rest=' data-cell="empty"'),
                 EMPTY,
                 EMPTY_START,
                 EMPTY,
             ],
             "foot": [
-                ' class="main__total"',
+                cell("main__total"),
                 NAME,
                 *paid,
-                f' colspan="2"{EMPTY_START}',
+                cell("main__figure", START, rest=' colspan="2" data-cell="empty"'),
                 EMPTY_START,
                 EMPTY,
             ],

@@ -8,9 +8,9 @@ from django_htmx.middleware import HtmxDetails
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
-    ATTRIBUTE,
     count_queries,
     hook,
+    hooks_of,
     tab_fragment,
     view_for,
 )
@@ -36,9 +36,10 @@ from ..factories import AccountWorthFactory
 from ..helper import (
     BOXED_TABLE,
     FIGURE,
-    FIGURE_HOOK,
     GROUP_FIGURE,
     PANEL_TITLE,
+    cell,
+    cell_attrs,
     cell_texts,
     quiet_build,
     script_json,
@@ -50,17 +51,9 @@ from ..helper import (
 pytestmark = pytest.mark.django_db
 
 # a Cash-flow check cell's attributes after its figure hook
-CASH_FLOW_CELL = rf'<td{FIGURE_HOOK}([^>]*data-check="[^"]*")>'
+CASH_FLOW_CELL = rf'<td{FIGURE}([^>]*data-check="[^"]*")>'
 YEAR_END = ' data-sign="gain" data-cell="" data-check="{state}"'
 ACCOUNTS_CHECK = ' data-cell="" data-check="{state}"'
-
-
-def _attrs(text):
-    """A tag's attributes, its classes as a set: their order is no behaviour."""
-    return {
-        name: set(value.split()) if name == "class" else value
-        for name, value in ATTRIBUTE.findall(text)
-    }
 
 
 def _add_items(first, last):
@@ -174,7 +167,7 @@ FIGURES = {
         rf"<td>Sausis</td>(?:\s*<td[^>]*>[^<]*</td>){{2}}\s*"
         rf'<td{FIGURE} data-sign="gain" data-cell="">5,00</td>'
     ),
-    "year_end": rf'<td{FIGURE_HOOK} data-sign="\w+" data-cell="" data-check="">',
+    "year_end": rf'<td{FIGURE} data-sign="\w+" data-cell="" data-check="">',
     # January's expense in its type's column; the month balance's January reads 6,00
     "expenses_by_type": rf'<td>Sausis</td>\s*<td{FIGURE} data-cell="">1,00</td>',
 }
@@ -301,7 +294,7 @@ LEGACY_CLASSES = (
             ["Fondai", "Pensijos"],
             2,
             2,
-            [{"class": {"main__date", "main__group-start"}, "data-cell": "empty"}] * 2,
+            [cell("main__date", "main__group-start", rest=' data-cell="empty"')] * 2,
             id="funds",
         ),
         # each table's average and total rows; the End of year label is no figure:
@@ -322,23 +315,26 @@ def test_index_tables_wear_only_the_skins_classes(
     content = tab_contents[tab]
 
     drawn = re.findall(PANEL_TITLE, content)
-    boxed = [set(classes.split()) for classes in re.findall(BOXED_TABLE, content)]
+    boxed = [
+        hooks_of(classes, "main", "striped", "hover")
+        for classes in re.findall(BOXED_TABLE, content)
+    ]
     total_rows = re.findall(rf"<tr {hook('(main__total)')}>", content)
     rows = ROWS.findall(content)
     # a cell past the name that holds no word, or any that reads as a figure (the
     # Year strip's first cell is a figure); a word is a label
     non_figures = [
-        _attrs(cell)
+        cell_attrs(cell)
         for row in rows
         for at, (cell, text) in enumerate(re.findall(r"<td([^>]*)>([^<]*)", row))
-        if "main__figure" not in cell
+        if "main__figure" not in cell_attrs(cell)[0]
         and (at and not re.search(r"[^\W\d_]", text) or re.fullmatch(r"[-\d.,]+", text))
     ]
     legacy = re.findall(rf'class="[^"]*\b({"|".join(LEGACY_CLASSES)})\b', content)
 
     assert (drawn, boxed, total_rows, non_figures, legacy) == (
         titles,
-        [{"main", "striped", "hover"}] * tables,
+        [("hover", "main", "striped")] * tables,
         ["main__total"] * totals,
         non_figure_cells,
         [],
@@ -443,7 +439,7 @@ def test_index_tables_unsigned_money_cells_carry_their_cell_state(
         (attrs, text)
         for table in tables(tab_contents[tab])
         for attrs, text in re.findall(
-            rf"<td{FIGURE_HOOK}([^>]*)>([-\d.,]+)</td>",
+            rf"<td{FIGURE}([^>]*)>([-\d.,]+)</td>",
             table,
         )
         if "data-sign" not in attrs
@@ -683,7 +679,7 @@ def _signed_year():
             [_signed_year],
             # the total row's, not the month's balance of the same figure
             r"(?s)<td>Viso</td>.*?<td([^>]*)>-20,00</td>",
-            [f'{FIGURE} data-sign="loss" data-cell=""'],
+            [(cell("main__figure", rest=' data-sign="loss" data-cell=""'),)],
             id="year-total",
         ),
         # only the forecast's highlighted balance is signed, not the start or the end
@@ -692,7 +688,13 @@ def _signed_year():
             [_signed_year],
             r"(?s)Prognozė</h2>.*?<td([^>]*)>[^<]*</td>\s*<td([^>]*)>[^<]*</td>\s*"
             r"<td([^>]*)>",
-            [(FIGURE, FIGURE, f'{FIGURE} data-sign="loss"')],
+            [
+                (
+                    cell("main__figure"),
+                    cell("main__figure"),
+                    cell("main__figure", rest=' data-sign="loss"'),
+                )
+            ],
             id="forecast",
         ),
     ],
@@ -706,7 +708,9 @@ def test_view_a_signed_figure_carries_its_sign_unless_zero(
 
     content = tab_fragment(client_logged, INDEX_TABS[tab].url)
 
-    assert re.findall(cells, content) == attrs
+    assert [
+        tuple(map(cell_attrs, found.groups())) for found in re.finditer(cells, content)
+    ] == attrs
 
 
 # Investuota reads the invested price, its fee apart, wherever the fee is paid from;
@@ -808,5 +812,6 @@ def test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure(client_lo
 
     # like Vidurkis beside it: a row name's face, not a figure's; it starts a group
     assert [
-        _attrs(cell) for cell in re.findall(r"<td\b([^>]*)>\s*Metų pabaigoje", table)
-    ] == [{"class": {"main__group-start"}}]
+        cell_attrs(cell)
+        for cell in re.findall(r"<td\b([^>]*)>\s*Metų pabaigoje", table)
+    ] == [cell("main__group-start")]

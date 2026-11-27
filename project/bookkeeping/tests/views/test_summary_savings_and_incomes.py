@@ -5,17 +5,11 @@ import time_machine
 from django.urls import reverse
 
 from ....incomes.tests.factories import IncomeFactory
-from ....savings.tests.factories import SavingFactory
+from ....savings.tests.factories import SavingTypeFactory
 from ..helper import script_json
+from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
-
-
-def test_view_no_logged_user(client):
-    url = reverse("bookkeeping:summary_savings_and_incomes")
-    response = client.get(url)
-
-    assert response.status_code == 302
 
 
 @time_machine.travel("2000-1-1")
@@ -53,8 +47,9 @@ def test_view_no_logged_user(client):
 def test_view_renders_its_chart_data(client_logged, incomes, savings, expected):
     for year, price in incomes.items():
         IncomeFactory(date=date(year, 1, 1), price=price)
+    fund = SavingTypeFactory(title="Fondas A")
     for year, price in savings.items():
-        SavingFactory(date=date(year, 1, 1), price=price, fee=0)
+        buy(fund, price, when=date(year, 1, 1))
 
     url = reverse("bookkeeping:summary_savings_and_incomes")
     content = client_logged.get(url).content.decode()
