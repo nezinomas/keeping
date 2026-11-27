@@ -10,14 +10,13 @@ PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
 
 
 @pytest.mark.parametrize(
-    "marks, shown, url_value",
+    "marks, shown",
     [
-        (' :url="url"', "", '="/url/"'),
-        (' :url="url" tab="types"', "x-show=\"tab === 'types'\" x-cloak ", '="/url/"'),
-        (' :url="url" phone="hidden"', 'data-phone="hidden" ', '="/url/"'),
-        ("", "", ""),
+        ("", ""),
+        (' tab="types"', "x-show=\"tab === 'types'\" x-cloak "),
+        (' phone="hidden"', 'data-phone="hidden" '),
     ],
-    ids=["unmarked", "tab", "hidden-on-a-phone", "no-url"],
+    ids=["unmarked", "tab", "hidden-on-a-phone"],
 )
 @pytest.mark.parametrize(
     "component, label, element",
@@ -25,29 +24,38 @@ PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
         pytest.param(
             "pill",
             "Naujas",
-            '<button type="button" {shown}class="quick-add__pill"{link}'
+            '<button type="button" {shown}class="quick-add__pill" hx-get="/url/"'
             ' hx-target="#mainModal">Naujas</button>',
             id="pill",
         ),
         pytest.param(
             "link",
             "Eiti",
-            '<a {shown}class="quick-add__pill"{link}>Eiti</a>',
+            '<a {shown}class="quick-add__pill" href="/url/">Eiti</a>',
             id="link",
         ),
     ],
 )
 def test_a_quick_add_pill_or_link_draws_its_one_element(
-    component, label, element, marks, shown, url_value
+    component, label, element, marks, shown
 ):
-    attr = {"pill": "hx-get", "link": "href"}[component]
-    source = f"<c-quick-add.{component}{marks}>{label}</c-quick-add.{component}>"
+    source = (
+        f'<c-quick-add.{component} :url="url"{marks}>{label}</c-quick-add.{component}>'
+    )
 
     content = render_cotton(source, **PAGE)
 
     assert re.findall(r"<(?:button|a)\b.*?</(?:button|a)>", content, re.S) == [
-        element.format(shown=shown, link=f" {attr}{url_value}" if url_value else "")
+        element.format(shown=shown)
     ]
+
+
+@pytest.mark.parametrize("component", ["pill", "link"])
+def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
+    source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
+
+    with pytest.raises(ValueError, match="a required template value is empty"):
+        render_cotton(source, **PAGE)
 
 
 def test_the_attrs_land_on_the_bar_root():
