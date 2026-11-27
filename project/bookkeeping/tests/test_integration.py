@@ -2540,12 +2540,13 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert rules == drawn
 
-    # each block's first cell stands a gutter of paper from the cell before it: a gap
-    # wider than the padding the cell before keeps from its own edge
+    # each block's first cell stands a gutter from the cell before, wider than that
+    # cell's padding, and painted paper over its whole height: it cuts the row's rules
     @parameterized.expand(
         [
             ("band", ".day-table__band"),
             ("head", "thead tr:last-child"),
+            ("week_start", "#row-4"),
             ("weekday", "#row-5"),
             ("weekend", "#row-2"),
             ("total", "tfoot tr"),
@@ -2555,17 +2556,23 @@ class BookkeepingMonth(TestCase, Browser):
         self._open_the_first_day(1500)
 
         gutters = self.browser.execute_script(
-            "return [...document.querySelector('.day-table ' + arguments[0])"
-            "  .querySelectorAll(':scope > .main__group-start')].map(c => {"
-            " const before = c.previousElementSibling, s = getComputedStyle(c);"
-            " const gap = c.getBoundingClientRect().left + c.clientLeft"
-            "  - before.getBoundingClientRect().right;"
+            "const row = document.querySelector('.day-table ' + arguments[0]);"
+            " row.scrollIntoView({block: 'center'});"
+            " return [...row.querySelectorAll(':scope > .main__group-start')]"
+            "  .map(c => { const r = c.getBoundingClientRect();"
+            " const before = c.previousElementSibling;"
+            " const gap = r.left + c.clientLeft - before.getBoundingClientRect().right;"
             " return [gap > parseFloat(getComputedStyle(before).paddingRight),"
-            "  s.borderLeftColor]; });",
+            "  Math.round(r.left), Math.round(r.left + c.clientLeft),"
+            "  Math.round(r.top), Math.round(r.bottom)]; });",
             row,
         )
+        shot = self._shot()
 
-        assert gutters == [[True, self.skin("paper")]] * 2
+        assert [
+            (wide, _pixels(shot, range(left, right), range(top, bottom)))
+            for wide, left, right, top, bottom in gutters
+        ] == [(True, {self._rgb("paper")})] * 2
 
     def test_a_day_tables_gutters_keep_their_width_on_a_phone(self):
         self._open_the_first_day(1500)
@@ -2577,14 +2584,17 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert self._gutter_gaps() == wide
 
-    # the gutter cuts every other rule; today's two run across it, read as painted:
-    # the top and bottom pixel rows of each gutter, as wide as the 6th's, all ink
-    def test_todays_ink_rules_run_across_the_gutters(self):
-        gutters, shot = self._todays_gutters(7)
+    # the gutter cuts every other rule; today's two run across it, painted ink; the
+    # 3rd a Sunday before a Monday, the 1st's top rule the head's
+    @parameterized.expand(
+        [("weekday", 7), ("before_a_week_start", 3), ("on_the_first", 1)]
+    )
+    def test_todays_ink_rules_run_across_the_gutters(self, _, day):
+        gutters, shot = self._todays_gutters(day)
 
         assert [
-            _pixels(shot, range(left, right), (top, bottom))
-            for left, right, top, bottom in gutters
+            _pixels(shot, range(before, right), (top, bottom))
+            for before, _left, right, top, bottom in gutters
         ] == [{self._rgb("ink")}] * 2
 
     # on a weekend today's paper stops at its gutters, read as painted: the middle
@@ -2599,7 +2609,7 @@ class BookkeepingMonth(TestCase, Browser):
             )
             for left, right, middle in (
                 (left, right, (top + bottom) // 2)
-                for left, right, top, bottom in gutters
+                for _, left, right, top, bottom in gutters
             )
         ] == [({self._rgb("paper")}, {self._rgb("band")})] * 2
 
@@ -2627,23 +2637,28 @@ class BookkeepingMonth(TestCase, Browser):
         )
 
     def _todays_gutters(self, day: int):
-        """Each of today's gutters, today the `day`th of January 1999 at 1500, as its
-        (left, right, top, bottom) pixels, as wide as the row above's; and the shot."""
+        """Each of today's gutters, today the `day`th of January 1999 at 1500, as the
+        left of the cell before it and its (left, right, top, bottom) pixels: as wide
+        as the row below's, its top the pixel row of the rule above it; and the shot."""
         with time_machine.travel(date(1999, 1, day)):
             self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
         gutters = self.browser.execute_script(
-            "const [today, above] = [arguments[0], arguments[0] - 1].map(d => [..."
+            "const [today, below] = [arguments[0], arguments[0] + 1].map(d => [..."
             "  document.querySelectorAll('.day-table #row-' + d"
             "  + ' > .main__group-start')]);"
             " today[0].parentElement.scrollIntoView({block: 'center'});"
             " return today.map((c, i) => { const r = c.getBoundingClientRect();"
-            " const a = above[i].getBoundingClientRect().left + above[i].clientLeft;"
-            " return [Math.round(r.left), Math.round(a),"
-            "  Math.round(r.top), Math.round(r.bottom) - 1]; });",
+            " const b = below[i].getBoundingClientRect().left + below[i].clientLeft;"
+            " return [Math.round(c.previousElementSibling.getBoundingClientRect().left),"
+            "  Math.round(r.left), Math.round(b),"
+            "  Math.round(r.top) - (c.clientTop ? 0 : 1), Math.round(r.bottom) - 1]; });",
             day,
         )
+        return gutters, self._shot()
+
+    def _shot(self) -> Image.Image:
         shot = Image.open(io.BytesIO(self.browser.get_screenshot_as_png()))
-        return gutters, shot.convert("RGB")
+        return shot.convert("RGB")
 
     def _gutter_gaps(self) -> list[int]:
         """The px between the 5th's block starts and the cells before them."""
