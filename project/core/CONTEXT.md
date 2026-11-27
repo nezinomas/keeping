@@ -65,7 +65,8 @@ _Avoid_: tooltip, popover, hover text
 **Quick-add**:
 The bar at the foot of an app's paper page, outside the swapped tab: the day of year and
 the pills that open the app's add forms (`<c-quick-add.pill>`, or `<c-quick-add.link>`
-for a page of its own). A pill shown on one tab only takes `tab="<name>"`.
+for a page of its own). A pill shown on one tab only takes `tab="<name>"`; a pill a
+phone has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
 
 **Overview**:
