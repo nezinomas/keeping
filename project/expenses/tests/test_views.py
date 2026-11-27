@@ -1,7 +1,6 @@
 import json
 import re
 from datetime import date
-from unittest.mock import patch
 
 import pytest
 import time_machine
@@ -1225,9 +1224,7 @@ def _import_save(rf, user):
     request = rf.post("/")
     request.user = user
 
-    # the receipt form's account read raises first
-    with patch.object(expenses_import, "ReviewReceiptForm"):
-        return expenses_import.ImportSave().post(request)
+    return expenses_import.ImportSave().post(request)
 
 
 class _Names(ExpenseNameChoicesMixin):
