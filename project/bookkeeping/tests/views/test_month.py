@@ -48,7 +48,7 @@ DAY_CELL_HOOKS = (
 )
 FIGURE_HOOKS = ("main__figure",)
 GROUP_FIGURE_HOOKS = ("main__figure", "main__group-start")
-TOTAL_FIGURE_HOOKS = ("day-table__total", "main__figure", "main__group-start")
+TOTAL_FIGURE_HOOKS = ("day-table__total", "main__figure")
 # a day row's and the total row's Taupymas cell with nothing saved
 BLANK_SAVINGS = (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "")
 
@@ -140,6 +140,11 @@ def _has_class(attrs, hook_name):
     return bool(re.search(hook(hook_name), attrs))
 
 
+def _bracketed(html, hook_name):
+    """`html` with each `<span>` carrying `hook_name` read as its text in brackets."""
+    return re.sub(element("span", hook_name) + r"[^>]*>([^<]*)</span>", r"[\1]", html)
+
+
 def _cells(html, tag_pattern):
     """(the DAY_CELL_HOOKS its class holds, its other attributes, its text) of
     each cell."""
@@ -164,12 +169,13 @@ def test_the_day_table_heads_its_columns_under_a_band(client_logged):
     content = _two_types_days(client_logged)
     head = re.search(r"<thead>(.*?)</thead>", content, re.S)[1]
 
+    # a bracketed word is drawn for a screen reader only
     assert [
         [
             (
                 "".join(re.findall(r'colspan="\d+"', attrs)),
                 [hook for hook in HEAD_HOOKS if _has_class(attrs, hook)],
-                _text(cell),
+                _text(_bracketed(cell, "visually-hidden")),
             )
             for attrs, cell in re.findall(r"<th([^>]*)>(.*?)</th>", row, re.S)
         ]
@@ -177,17 +183,16 @@ def test_the_day_table_heads_its_columns_under_a_band(client_logged):
     ] == [
         [
             ("", [], ""),
-            ('colspan="2"', [], "Išlaidos"),
-            ("", ["main__group-start"], ""),
-            ("", ["main__group-start"], ""),
+            ('colspan="3"', [], "Išlaidos"),
+            ("", ["main__group-start"], "Taupymas"),
             ('colspan="2"', ["main__group-start"], "Dienos planas"),
         ],
         [
             ("", [], "Diena"),
             ("", [], "Laisvalaikis"),
             ("", [], "Transportas"),
-            ("", ["main__group-start", "day-table__total"], "Viso"),
-            ("", ["main__group-start"], "Taupymas"),
+            ("", ["day-table__total"], "Viso"),
+            ("", ["main__group-start"], "[Taupymas]"),
             ("", ["main__group-start"], "Diena"),
             ("", [], "Likutis"),
         ],
@@ -339,31 +344,59 @@ def test_view_month_day_table_draws_day_and_running_left_with_their_plan_states(
     ) == (over_plan, behind_plan, [], day_left, running_left)
 
 
-def test_view_month_day_row_draws_each_cells_attributes_and_text(client_logged):
-    DayPlanFactory(year=1999, month=1, price=1000000)
-    ExpenseFactory(date=date(1999, 1, 1), price=1)
+@pytest.mark.parametrize(
+    "day_plan, price, figures",
+    [
+        pytest.param(
+            1000000,
+            1,
+            [
+                (FIGURE_HOOKS, 'data-cell=""', "0,01"),
+                (TOTAL_FIGURE_HOOKS, 'data-cell=""', "0,01"),
+                BLANK_SAVINGS,
+                (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
+                (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
+            ],
+            id="within_plan",
+        ),
+        # a bracketed figure sits in the highlighter
+        pytest.param(
+            0,
+            100,
+            [
+                (FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                BLANK_SAVINGS,
+                (GROUP_FIGURE_HOOKS, 'data-plan="over" data-cell=""', "[-1,00]"),
+                (FIGURE_HOOKS, 'data-plan="behind" data-cell=""', "-1,00"),
+            ],
+            id="over_plan",
+        ),
+    ],
+)
+def test_view_month_day_row_draws_each_cells_attributes_and_text(
+    client_logged, day_plan, price, figures
+):
+    DayPlanFactory(year=1999, month=1, price=day_plan)
+    ExpenseFactory(date=date(1999, 1, 1), price=price)
 
     row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
 
-    (day_hooks, day_attrs, day_text), *figures = _cells(row, "td")
+    (day_hooks, day_attrs, day_text), *drawn = _cells(
+        _bracketed(row, "day-table__highlight"), "td"
+    )
     day = (
         rf"01<span {hook('day-table__weekday')}>Pn</span>"
         + element("i", "bi-chevron-right", "day-table__open")
         + r"[^>]*></i>"
     )
-    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text)), figures) == (
+    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text)), drawn) == (
         ("day-table__day",),
         '@click="open[1] = !open[1]"'
         f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
         ' hx-trigger="click once"',
         True,
-        [
-            (FIGURE_HOOKS, 'data-cell=""', "0,01"),
-            (TOTAL_FIGURE_HOOKS, 'data-cell=""', "0,01"),
-            BLANK_SAVINGS,
-            (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
-            (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
-        ],
+        figures,
     )
 
 
@@ -371,7 +404,9 @@ def test_view_month_day_row_draws_each_cells_attributes_and_text(client_logged):
     "seed",
     [
         pytest.param(ExpenseTypeFactory, id="empty_month"),
-        pytest.param(lambda: ExpenseFactory(price=0), id="nothing_spent"),
+        pytest.param(
+            lambda: ExpenseFactory(date=date(1999, 1, 1), price=0), id="nothing_spent"
+        ),
     ],
 )
 def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
@@ -380,7 +415,7 @@ def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
     foot = re.search(r"<tfoot>(.*?)</tfoot>", _january_days(client_logged), re.S)[1]
 
     assert _cells(foot, "t[dh]") == [
-        ((), "", "&#8721;"),
+        ((), "", "Viso"),
         (FIGURE_HOOKS, 'data-cell="empty"', ""),
         (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', ""),
         BLANK_SAVINGS,
