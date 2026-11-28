@@ -969,17 +969,17 @@ def _type_new():
 
 def _type_update():
     count_type = CountTypeFactory(title="Kava")
-    # a counter with a record: the rename keeps it under the same counter
     CountFactory(count_type=count_type)
     return reverse("counts:type_update", kwargs={"pk": count_type.pk}), {"title": "YYY"}
 
 
+# (each counter's title, the counter each record sits under)
 @pytest.mark.parametrize(
     "act, saved",
     [
-        pytest.param(_type_new, ["XXX"], id="new"),
-        # renamed in place: no second counter beside it
-        pytest.param(_type_update, ["YYY"], id="update"),
+        pytest.param(_type_new, (["XXX"], []), id="new"),
+        # renamed in place: no second counter beside it, its record still under it
+        pytest.param(_type_update, (["YYY"], ["YYY"]), id="update"),
     ],
 )
 def test_a_counter_form_saves_its_title(client_logged, act, saved):
@@ -987,7 +987,10 @@ def test_a_counter_form_saves_its_title(client_logged, act, saved):
 
     client_logged.post(url, data, follow=True)
 
-    assert list(CountType.objects.values_list("title", flat=True)) == saved
+    assert (
+        list(CountType.objects.values_list("title", flat=True)),
+        list(Count.objects.values_list("count_type__title", flat=True)),
+    ) == saved
 
 
 def _type_delete():
