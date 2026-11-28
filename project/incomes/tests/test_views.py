@@ -636,8 +636,8 @@ def test_types_tab_sorts_by_the_asked_column(client_logged, query, titles):
 
 
 def test_types_tab_draws_no_group_dividers(client_logged):
-    IncomeTypeFactory(title="Alga")
-    IncomeTypeFactory(title="Kita")
+    IncomeTypeFactory(title="Alga", type="salary")
+    IncomeTypeFactory(title="Kita", type="other")
 
     content = client_logged.get(reverse("incomes:tab_types")).content.decode()
 
