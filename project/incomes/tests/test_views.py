@@ -50,9 +50,7 @@ def _update_data(income, on="1999-12-31"):
 
 def _alga_from_kasa(**fields):
     return IncomeFactory(
-        income_type=IncomeTypeFactory(
-            title="Alga", type=models.IncomeType.Types.SALARY
-        ),
+        income_type=IncomeTypeFactory(title="Alga", type=models.IncomeType.Types.OTHER),
         account=AccountFactory(title="Kasa"),
         **fields,
     )
@@ -115,7 +113,7 @@ def _selected(content):
             lambda i: reverse("incomes:type_update", kwargs={"pk": i.income_type.pk}),
             "",
             {"title": "Alga"},
-            lambda i: {"type": [("salary", "Atlyginimas")]},
+            lambda i: {"type": [("other", "Kita")]},
             [],
         ),
     ],
