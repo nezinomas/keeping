@@ -182,7 +182,11 @@ NO_TYPE = ("", "", "- Pasirinkti -")
 
 
 def _delete_question(content):
-    return re.findall(r"Ar tikrai norite ištrinti: <strong>([^<]*)</strong>\?", content)
+    return re.findall(
+        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
+        r"<strong>([^<]*)</strong>\?",
+        content,
+    )
 
 
 def _count_new_form():
