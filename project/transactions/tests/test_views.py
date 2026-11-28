@@ -692,9 +692,12 @@ def test_delete_load_form(client_logged, kind):
     assert (
         form_posts_to(actual, "delete-form", url),
         re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
-        "Ar tikrai norite ištrinti: <strong>1999-01-03 From -&gt; To: 2,00</strong>?"
-        in actual,
-    ) == (True, ["Trint pervedimą"], True)
+        re.findall(
+            rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
+            r"<strong>([^<]*)</strong>\?",
+            actual,
+        ),
+    ) == (True, ["Trint pervedimą"], ["1999-01-03 From -&gt; To: 2,00"])
 
 
 @by_kind
