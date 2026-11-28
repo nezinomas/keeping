@@ -12,6 +12,7 @@ from ...core.tests.utils import (
     PAPER_PARTS,
     chart_data,
     count_queries,
+    delete_question,
     divider,
     edit_row_opening,
     element,
@@ -398,11 +399,7 @@ def test_view_incomes_delete_load_form(client_logged):
 
     assert (
         form_posts_to(actual, "delete-form", url),
-        re.findall(
-            rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
-            r"<strong>([^<]*)</strong>\?",
-            actual,
-        ),
+        delete_question(actual),
     ) == (True, ["1999-01-03: Alga"])
 
 

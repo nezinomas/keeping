@@ -15,6 +15,7 @@ from django.utils.html import escape
 from ...core.tests.utils import (
     PAPER_PARTS,
     count_queries,
+    delete_question,
     element,
     field_errors,
     form_posts_to,
@@ -829,11 +830,9 @@ def test_plan_delete_load_form(client_logged, kind, owned_by, extra, shown):
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    assert form_posts_to(actual, "delete-form", url)
-    assert re.search(
-        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
-        rf"<strong>{shown}</strong>\?",
-        actual,
+    assert (form_posts_to(actual, "delete-form", url), delete_question(actual)) == (
+        True,
+        [shown],
     )
 
 

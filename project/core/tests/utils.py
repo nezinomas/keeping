@@ -160,6 +160,15 @@ def field_value(content, name):
     return found[1] if found else ""
 
 
+def delete_question(content):
+    """What each delete form's question in its modal body names."""
+    return re.findall(
+        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
+        r"<strong>([^<]*)</strong>\?",
+        content,
+    )
+
+
 def form_posts_to(content, form_id, url):
     form = rf'<form method="POST" id="{form_id}"[^>]* hx-post="{re.escape(url)}"'
     return bool(re.search(form, content))
