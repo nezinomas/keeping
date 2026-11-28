@@ -1,3 +1,4 @@
+import json
 import re
 
 from django.db import connection
@@ -75,6 +76,33 @@ def clean_content(rendered):
     return str(rendered).replace("\n", "").replace("\t", "").replace("  ", "")
 
 
+# (value, " selected" or "", label) of each option
+OPTIONS = re.compile(r'<option value="([^"]*)"( selected)?>([^<]*)</option>')
+
+
+def parts_in_order(content, parts):
+    """The names of `parts` whose pattern `content` holds, in the order it holds
+    them."""
+    found = sorted(
+        (match.start(), name)
+        for name, pattern in parts.items()
+        if (match := re.search(pattern, content))
+    )
+    return [name for _, name in found]
+
+
+def chart_data(content: str, chart: str) -> dict:
+    """The JSON a chart's `chart-<chart>-data` script carries."""
+    match = re.search(
+        rf'<script id="chart-{chart}-data" type="application/json">(.*?)</script>',
+        content,
+        re.S,
+    )
+
+    assert match, f"no data script rendered for the {chart} chart"
+    return json.loads(match.group(1))
+
+
 def tab_fragment(client, url):
     """A tab's fragment, as htmx asks for it."""
     return client.get(url, headers={"HX-Request": "true"}).content.decode()
@@ -90,7 +118,7 @@ def paper_page_parts(content):
         bool(re.search(rf"<nav {hook('subnav')}>", content)),
         bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),
-        'id="tab_content"' in content,
+        bool(re.search(r'<main id="tab_content"', content)),
     )
     return dict(zip(PAPER_PARTS, holds, strict=True))
 
@@ -138,8 +166,12 @@ def form_posts_to(content, form_id, url):
 
 
 def nav_tabs(content):
-    """(name, url) of each tab the subnav offers."""
-    return re.findall(r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"', content)
+    """(name, url, label) of each tab the subnav offers."""
+    return re.findall(
+        r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"[^>]*>'
+        r"\s*([^<]*?)\s*</button>",
+        content,
+    )
 
 
 def pills_a_phone_hides(content):
@@ -187,7 +219,7 @@ SWITCH = re.compile(
     rf"<span {hook('switch__knob')}></span></span>\s*"
     rf"<span {hook('switch__label')}>([^<]*)</span>\s*</button>"
 )
-ATTRIBUTE = re.compile(r'([:@\w-]+)="([^"]*)"')
+ATTRIBUTE = re.compile(r'([:@\w.-]+)="([^"]*)"')
 
 
 def switch_attributes(model):

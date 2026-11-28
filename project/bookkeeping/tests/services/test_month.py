@@ -15,6 +15,7 @@ from ...services.month.builders import (
     ChartBuilder,
     MonthTableBuilder,
     plan_cards,
+    plan_chart_state,
     plan_fact_delta,
 )
 from ...services.month.dtos import CardFigures, PlanasDTO
@@ -90,6 +91,15 @@ def fixture_month_dto():
             ],
             id="no_targets",
         ),
+        # a type planned but not spent draws no bar
+        pytest.param(
+            {"T1": 3, "T2": 4},
+            {"T1": 2},
+            ["T1"],
+            [3],
+            [{"y": 2, "target": 3, "state": "within"}],
+            id="planned_unspent",
+        ),
         pytest.param(
             {},
             {"savings": 5, "Maistas": 1},
@@ -115,47 +125,71 @@ def test_build_plan_chart(targets, totals, categories, target, fact):
     }
 
 
-# compared in whole cents, so a cent past plan or past 110 % moves a state
-@pytest.mark.parametrize(
-    "fact, plan, state",
-    [
-        pytest.param(35000, 35000, "within", id="fact_equals_plan"),
-        pytest.param(10001, 10000, "near", id="a_cent_over_plan"),
-        pytest.param(11000, 10000, "near", id="exactly_110_percent"),
-        pytest.param(11001, 10000, "over", id="a_cent_past_110_percent"),
-        pytest.param(1, 0, "over", id="no_plan_some_spending"),
-        pytest.param(0, 0, "within", id="no_plan_no_spending"),
-    ],
-)
-def test_build_plan_chart_gives_each_fact_its_plan_state(fact, plan, state):
-    actual = ChartBuilder({"Maistas": plan}, {"Maistas": fact}).build_plan_chart()
-
-    assert actual["fact"] == [{"y": fact, "target": plan, "state": state}]
+CALM_FIRST = ("within", "near", "over")
+# (fact, plan) at each edge, compared in whole cents: a cent past plan or past 110 %
+# moves a state
+EDGES = {
+    (35000, 35000): "within",
+    (10001, 10000): "near",
+    (11000, 10000): "near",
+    (11001, 10000): "over",
+    (1, 0): "over",
+    (0, 0): "within",
+}
 
 
-TYPE_TOTALS = st.dictionaries(
-    st.text(min_size=1).filter(lambda name: name != TOTAL), st.integers(0, 10**6)
-)
+def test_a_plan_state_moves_a_cent_past_each_edge():
+    assert {edge: plan_chart_state(*edge) for edge in EDGES} == EDGES
 
 
 @given(
-    targets=st.dictionaries(st.text(min_size=1), st.integers(0, 10**6)),
-    totals=TYPE_TOTALS,
-    total=st.integers(0, 10**6),
+    fact=st.integers(0, 10**7), plan=st.integers(0, 10**6), more=st.integers(0, 10**6)
 )
-@example(targets={}, totals={}, total=0)
-def test_build_plan_chart_lines_each_fact_up_with_its_target_biggest_first(
-    targets, totals, total
-):
-    actual = ChartBuilder(targets, {**totals, TOTAL: total}).build_plan_chart()
+@example(fact=35000, plan=35000, more=1)
+@example(fact=11000, plan=10000, more=1)
+@example(fact=0, plan=0, more=1)
+def test_a_plan_state_never_calms_as_its_fact_grows(fact, plan, more):
+    calm = CALM_FIRST.index
+
+    assert calm(plan_chart_state(fact, plan)) <= calm(
+        plan_chart_state(fact + more, plan)
+    )
+
+
+# every type planned, so a target is the plan's own; a type with none is a row of
+# test_build_plan_chart; "savings" is drawn under its translated name
+TYPE_NAMES = st.text(min_size=1).filter(lambda name: name not in (TOTAL, SAVINGS))
+TYPE_PLANS = st.dictionaries(
+    TYPE_NAMES, st.tuples(st.integers(0, 10**6), st.integers(0, 10**6))
+)
+
+
+@given(plans=TYPE_PLANS, total=st.integers(0, 10**6))
+@example(plans={}, total=0)
+def test_build_plan_chart_draws_the_biggest_fact_first(plans, total):
+    totals = {name: fact for name, (fact, _) in plans.items()}
+    actual = ChartBuilder({}, {**totals, TOTAL: total}).build_plan_chart()
 
     facts = [fact["y"] for fact in actual["fact"]]
     assert all(bigger >= smaller for bigger, smaller in pairwise(facts))
-    assert [fact["target"] for fact in actual["fact"]] == actual["target"]
-    assert sorted(zip(facts, actual["target"], strict=True)) == sorted(
-        (y, targets.get(name, 0)) for name, y in totals.items()
-    )
-    assert len(actual["categories"]) == len(facts)
+
+
+@given(plans=TYPE_PLANS, total=st.integers(0, 10**6))
+@example(plans={}, total=0)
+def test_build_plan_chart_lines_each_type_up_with_its_fact_and_target(plans, total):
+    targets = {name: target for name, (_, target) in plans.items()}
+    totals = {name: fact for name, (fact, _) in plans.items()}
+    actual = ChartBuilder(targets, {**totals, TOTAL: total}).build_plan_chart()
+
+    assert sorted(
+        zip(
+            actual["categories"],
+            [fact["y"] for fact in actual["fact"]],
+            [fact["target"] for fact in actual["fact"]],
+            actual["target"],
+            strict=True,
+        )
+    ) == sorted((name, fact, target, target) for name, (fact, target) in plans.items())
 
 
 @pytest.fixture(name="df_expense")
@@ -376,8 +410,10 @@ def test_a_day_row_is_over_or_behind_its_plan_below_zero(
 
     rows = load_days(main_user, date(1999, 12, 31))["day_table"]["expenses"]
 
-    assert [row.date.day for row in rows if row.over_plan] == over_plan
-    assert [row.date.day for row in rows if row.behind_plan] == behind_plan
+    assert (
+        [row.date.day for row in rows if row.over_plan],
+        [row.date.day for row in rows if row.behind_plan],
+    ) == (over_plan, behind_plan)
 
 
 @pytest.mark.django_db

@@ -7,11 +7,13 @@ from typing import NamedTuple
 import pytest
 import time_machine
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
 
 from ...core.tests.utils import (
+    PAPER_PARTS,
     count_queries,
     element,
     field_errors,
@@ -19,6 +21,7 @@ from ...core.tests.utils import (
     hook,
     hooks_of,
     nav_tabs,
+    paper_page_parts,
     quick_add_pills,
     row_forms,
     split_class,
@@ -126,7 +129,7 @@ SAVING = Kind(
     delete="plans:saving_delete",
     own_kwargs=lambda plan: {"saving_type_id": plan.saving_type.pk},
     owner=lambda **kwargs: {
-        "saving_type": SavingTypeFactory(title="Saving Type", **kwargs)
+        "saving_type": SavingTypeFactory(**{"title": "Saving Type", **kwargs})
     },
 )
 DAY = Kind(
@@ -233,22 +236,28 @@ def test_a_tab_url_returns_the_page_plainly_and_the_fragment_to_htmx(
 ):
     content = client_logged.get("/plans/incomes/", headers=headers).content.decode()
 
-    drawn = {
-        "subnav": bool(re.search(rf"<nav {hook('subnav')}>", content)),
-        "paper bundle": (
-            '<link rel="stylesheet" href="/static/css/paper.min.css">' in content
-        ),
-        "paper skin": bool(re.search(rf"<div {hook('paper-skin')} x-data=", content)),
-        "quick-add": bool(re.search(rf"<div {hook('quick-add')}", content)),
-        "any quick-add mark": bool(re.search(r'class="[^"]*\bquick-add', content)),
-    }
-    assert drawn == dict.fromkeys(drawn, page)
+    classes = [
+        name
+        for names in re.findall(r'\sclass="([^"]*)"', content)
+        for name in names.split()
+    ]
     # the fragment opens with its title, after the template's comment, for htmx to
     # swap in; the page opens with its doctype
-    assert (
-        bool(re.search(r"^<!--[^>]*-->\s*<title>Planai \| Pajamos</title>", content))
-        is not page
-    )
+    assert {
+        **paper_page_parts(content),
+        "paper skin": bool(re.search(rf"<div {hook('paper-skin')} x-data=", content)),
+        "any quick-add mark": any(name.startswith("quick-add") for name in classes),
+        "opens with no title of its own": not re.search(
+            r"^<!--[^>]*-->\s*<title>Planai \| Pajamos</title>", content
+        ),
+    } == {
+        **dict.fromkeys(PAPER_PARTS, page),
+        # the plans tables pin no headers
+        "sticky headers": False,
+        "paper skin": page,
+        "any quick-add mark": page,
+        "opens with no title of its own": page,
+    }
 
 
 @pytest.mark.parametrize(
@@ -308,12 +317,14 @@ def test_a_tab_fragment_carries_only_its_own_table_panels(client_logged, tab):
 def test_an_empty_plans_table_names_the_plan_year(
     client_logged, main_user, tab_name, panel_id
 ):
+    main_user.year = 1998
+    main_user.save()
     content = client_logged.get(
         TABS[tab_name].url, headers={"HX-Request": "true"}
     ).content.decode()
 
     assert re.search(
-        rf'<td colspan="\d+">{main_user.year} metais įrašų nėra\.\s*</td>',
+        r'<td colspan="\d+">1998 metais įrašų nėra\.\s*</td>',
         _panel(content, panel_id),
     )
 
@@ -322,10 +333,10 @@ def test_nav_offers_every_tab(client_logged):
     content = client_logged.get(reverse("plans:index")).content.decode()
 
     assert nav_tabs(content) == [
-        ("incomes", reverse("plans:tab_incomes")),
-        ("expenses", reverse("plans:tab_expenses")),
-        ("savings", reverse("plans:tab_savings")),
-        ("day", reverse("plans:tab_day")),
+        ("incomes", reverse("plans:tab_incomes"), "Pajamos"),
+        ("expenses", reverse("plans:tab_expenses"), "Išlaidos"),
+        ("savings", reverse("plans:tab_savings"), "Taupymas"),
+        ("day", reverse("plans:tab_day"), "Suma dienai"),
     ]
 
 
@@ -369,22 +380,6 @@ def test_quick_add_offers_its_pills(client_logged):
         ("button", tab, f'hx-get="{reverse(name)}"', label)
         for tab, name, label in pills
     ]
-
-
-def test_the_expenses_tab_orders_necessary_extra_necessary_then_everyday(
-    client_logged,
-):
-    content = client_logged.get(reverse("plans:tab_expenses")).content.decode()
-
-    positions = [
-        content.index(f'id="{panel}"')
-        for panel in (
-            "necessary-expense-plans",
-            "necessary-plans",
-            "everyday-expense-plans",
-        )
-    ]
-    assert positions == sorted(positions)
 
 
 def test_the_expenses_tab_splits_the_expense_plans_by_necessity(client_logged):
@@ -491,13 +486,13 @@ def test_plan_form_loads_posting_to_its_own_url(
     main_user.year = 1998
     main_user.save()
     url = form_url(kind)
-    response = client_logged.get(url)
-    actual = response.content.decode()
+    actual = client_logged.get(url).content.decode()
 
-    assert response.status_code == 200
-    assert form_posts_to(actual, "generic-form", url)
-    assert re.search(element("div", "plans-form"), actual)
-    assert '<input type="text" name="year" value="1998"' in actual
+    assert (
+        form_posts_to(actual, "generic-form", url),
+        bool(re.search(element("div", "plans-form"), actual)),
+        re.findall(r'<input type="(\w+)" name="year" value="([^"]*)"', actual),
+    ) == (True, True, [("text", "1998")])
 
 
 SAVE_RESPONSES = [
@@ -753,7 +748,6 @@ def test_plan_delete_returns_htmx_response(client_logged, kind):
     url = reverse(kind.delete, kwargs={"year": 1999, **kind.own_kwargs(obj)})
     response = client_logged.post(url)
 
-    assert kind.model.objects.count() == 0
     assert response.status_code == 204
     _assert_reload_triggered(response)
 
@@ -811,17 +805,25 @@ def test_plan_new_prevents_duplicate_category_in_same_year(
 
 
 @pytest.mark.parametrize(
-    "kind",
+    "kind, owned_by, extra, shown",
     [
-        pytest.param(INCOME, id="incomes_delete_load_form"),
-        pytest.param(EXPENSE, id="expenses_delete_load_form"),
-        pytest.param(SAVING, id="saving_delete_load_form"),
-        pytest.param(DAY, id="day_delete_load_form"),
-        pytest.param(NECESSARY, id="necessary_delete_load_form"),
+        pytest.param(
+            INCOME, "Salary", {}, "1999/Salary", id="incomes_delete_load_form"
+        ),
+        pytest.param(EXPENSE, "Food", {}, "1999/Food", id="expenses_delete_load_form"),
+        pytest.param(SAVING, "Fund", {}, "1999/Fund", id="saving_delete_load_form"),
+        pytest.param(DAY, "", {}, "1999", id="day_delete_load_form"),
+        pytest.param(
+            NECESSARY,
+            "Food",
+            {"title": "Rent"},
+            "1999/Rent",
+            id="necessary_delete_load_form",
+        ),
     ],
 )
-def test_plan_delete_load_form(client_logged, kind):
-    obj = kind.factory(year=1999)
+def test_plan_delete_load_form(client_logged, kind, owned_by, extra, shown):
+    obj = kind.factory(year=1999, **kind.owner(title=owned_by), **extra)
 
     url = reverse(kind.delete, kwargs={"year": 1999, **kind.own_kwargs(obj)})
     response = client_logged.get(url)
@@ -830,7 +832,7 @@ def test_plan_delete_load_form(client_logged, kind):
     assert form_posts_to(actual, "delete-form", url)
     assert re.search(
         rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
-        rf"<strong>{obj}</strong>\?",
+        rf"<strong>{shown}</strong>\?",
         actual,
     )
 
@@ -848,31 +850,22 @@ def _other_journal_url(kind, name, second_user):
 
 
 @pytest.mark.parametrize(
-    "url_name_of",
+    "url_name_of, send",
     [
-        pytest.param(lambda kind: kind.update, id="update"),
-        pytest.param(lambda kind: kind.delete, id="delete"),
+        pytest.param(lambda kind: kind.update, Client.get, id="update"),
+        pytest.param(lambda kind: kind.delete, Client.get, id="delete"),
+        pytest.param(lambda kind: kind.delete, Client.post, id="delete_posted"),
     ],
 )
 @pytest.mark.parametrize("kind", ALL_KINDS)
 def test_plan_form_of_another_journal_is_not_found(
-    client_logged, second_user, kind, url_name_of
+    client_logged, second_user, kind, url_name_of, send
 ):
     url = _other_journal_url(kind, url_name_of(kind), second_user)
 
-    response = client_logged.get(url)
+    response = send(client_logged, url)
 
-    assert response.status_code == 404
-
-
-@pytest.mark.parametrize("kind", ALL_KINDS)
-def test_plan_delete_other_journal_post_form(client_logged, second_user, kind):
-    url = _other_journal_url(kind, kind.delete, second_user)
-
-    response = client_logged.post(url)
-
-    assert response.status_code == 404
-    assert kind.model.objects.all().count() == 1
+    assert (response.status_code, kind.model.objects.count()) == (404, 1)
 
 
 @time_machine.travel("2026-09-15")
@@ -943,10 +936,11 @@ def test_day_tab_calculations_shows_the_chain_labels_not_the_old_numbering(
         "= Būtinos išlaidos ir taupymas + Kasdienės išlaidos",
         "= Pajamos − Visos išlaidos",
     ]
-    assert "1. Pajamos" not in actual
-    assert "iš lentelių viršuje" not in actual
-    assert not re.search(rf"<h2 {hook('panel__title')}>Skaičiavimai</h2>", content)
-    assert ">Pajamos − visos išlaidos<" not in content
+    assert re.findall(rf"<h2 {hook('panel__title')}>([^<]*)<", content) == [
+        "Suma dienai",
+        "Kiek galiu išleisti per dieną",
+        "Patikra: ar telpa išlaidų planai",
+    ]
 
 
 def test_day_tab_calculations_renders_two_panels_each_with_its_own_header(

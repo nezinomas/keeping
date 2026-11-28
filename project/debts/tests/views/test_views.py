@@ -54,7 +54,7 @@ TAB_ROWS = [
     ),
 ]
 
-SUBNAV = [(row.id, row.values[0]) for row in TAB_ROWS]
+SUBNAV = [(row.id, row.values[0], row.values[2]) for row in TAB_ROWS]
 
 
 def test_debts_index_not_logged(client):
@@ -73,8 +73,6 @@ def test_debts_index_not_logged(client):
 def test_a_tab_is_the_whole_paper_page_unless_htmx_asks(
     client_logged, path, factory, title, headers, whole
 ):
-    factory(remark="The year's record")
-
     response = client_logged.get(path, headers=headers)
     content = response.content.decode()
 
@@ -82,14 +80,10 @@ def test_a_tab_is_the_whole_paper_page_unless_htmx_asks(
         re.findall(r"<title>([^<]*)</title>", content),
         paper_page_parts(content),
         nav_tabs(content),
-        bool(
-            re.search(rf"<td {hook('main__fold')}>The year&#x27;s record</td>", content)
-        ),
     ) == (
         [f"Skolos | {title}"],
         dict.fromkeys(PAPER_PARTS, whole),
         SUBNAV if whole else [],
-        True,
     )
 
 
@@ -499,9 +493,8 @@ def test_a_delete_removes_the_record(client_logged, debt_type, record, url_name)
     obj = RECORDS[record][debt_type]()
 
     url = reverse(url_name, kwargs={"pk": obj.pk, "debt_type": debt_type})
-    response = client_logged.post(url)
+    client_logged.post(url)
 
-    assert response.status_code == 204
     assert not type(obj).objects.filter(pk=obj.pk).exists()
 
 

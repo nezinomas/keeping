@@ -6,13 +6,19 @@ import pytest
 from django.urls import reverse
 
 from ...core.tests.utils import (
+    PAPER_PARTS,
     count_queries,
     element,
+    field_errors,
+    field_value,
     form_posts_to,
     hook,
     hooks_of,
     nav_tabs,
+    paper_page_parts,
+    parts_in_order,
     quick_add_pills,
+    row_forms,
     stat_card_edit_urls,
     stat_cards,
     view_for,
@@ -28,10 +34,11 @@ pytestmark = pytest.mark.django_db
 def test_a_plain_visit_returns_the_whole_paper_page(client_logged):
     content = client_logged.get(reverse("books:tab_index")).content.decode("utf-8")
 
-    assert re.search(rf"<nav {hook('subnav')}>", content)
-    assert re.search(r'<link[^>]*href="[^"]*css/paper\.min\.css[^"]*"', content)
-    assert not re.search(r"<link[^>]*css/main\.min\.css", content)
-    assert re.search(rf"<div {hook('paper-skin')}", content)
+    assert {
+        **paper_page_parts(content),
+        "legacy bundle": bool(re.search(r"<link[^>]*css/main\.min\.css", content)),
+        "skin": bool(re.search(rf"<div {hook('paper-skin')}", content)),
+    } == {**dict.fromkeys(PAPER_PARTS, True), "legacy bundle": False, "skin": True}
 
 
 @pytest.mark.parametrize(
@@ -64,8 +71,8 @@ def test_nav_offers_every_tab(client_logged):
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
 
     assert nav_tabs(content) == [
-        ("index", reverse("books:tab_index")),
-        ("data", reverse("books:tab_data", kwargs={"scope": "year"})),
+        ("index", reverse("books:tab_index"), "Apžvalga"),
+        ("data", reverse("books:tab_data", kwargs={"scope": "year"}), "Duomenys"),
     ]
 
 
@@ -151,7 +158,8 @@ OLD_BOOK = ("Jonas", "Old Book", "Senoji", "1974-01-01", "1974-01-31")
 PAGE_PARTS = {
     "cards": element("div", "stat-cards"),
     "chart": 'id="chart-finished-container"',
-    "search": 'id="search-form"',
+    "search": r'<form\s[^>]*\bid="search-form"',
+    "search input": r'<input type="search" name="search"\s+id="id_search"',
     "table": 'id="data"',
 }
 
@@ -161,12 +169,7 @@ def test_overview_draws_its_cards_then_its_chart_alone(client_logged):
 
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
 
-    found = sorted(
-        (match.start(), part)
-        for part, pattern in PAGE_PARTS.items()
-        if (match := re.search(pattern, content))
-    )
-    assert [part for _, part in found] == ["cards", "chart"]
+    assert parts_in_order(content, PAGE_PARTS) == ["cards", "chart"]
 
 
 def test_overview_carries_the_chart_data(client_logged):
@@ -246,9 +249,7 @@ def test_data_tab_reads_search_then_table(client_logged):
     url = reverse("books:tab_data", kwargs={"scope": "year"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert re.search(r'<input type="search" name="search"\s+id="id_search"', content)
-    assert content.index('id="search-form"') < content.index('id="data"')
-    assert 'id="chart-finished-container"' not in content
+    assert parts_in_order(content, PAGE_PARTS) == ["search", "search input", "table"]
 
 
 def test_navbar_all_records_opens_the_data_tab_on_every_year(client_logged):
@@ -386,15 +387,10 @@ def test_a_book_row_opens_its_own_forms(client_logged):
     url = reverse("books:list", kwargs={"scope": "year"})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    rows = re.findall(
-        r'<tr hx-get="([^"]*)" hx-trigger="dblclick" hx-target="#mainModal"'
-        rf'.*?<td {hook("edit-col")}>\s*<a role="button" hx-get="([^"]*)"'
-        rf'.*?<td {hook("delete-col")}>\s*<a role="button" hx-get="([^"]*)"',
-        actual,
-        re.DOTALL,
-    )
     update = f"/books/update/{book.pk}/"
-    assert rows == [(update, update, f"/books/delete/{book.pk}/")]
+    assert row_forms(actual) == [
+        (update, [("edit-col", update), ("delete-col", f"/books/delete/{book.pk}/")])
+    ]
 
 
 @pytest.mark.parametrize(
@@ -512,7 +508,7 @@ def test_save_book(client_logged):
     [
         (
             _new_book_url,
-            {"started": "", "author": "A", "title": "T"},
+            {"started": "", "author": "AAA", "title": "TT"},
             "started",
             "Šis laukas yra privalomas.",
         ),
@@ -530,7 +526,7 @@ def test_save_book(client_logged):
         ),
         (
             _new_goal_url,
-            {"year": -2, "quantity": "x"},
+            {"year": -2, "quantity": 5},
             "year",
             "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.",
         ),
@@ -543,11 +539,15 @@ def test_an_invalid_post_returns_the_form_with_its_error(
     response = client_logged.post(make_url(), data)
 
     actual = response.content.decode("utf-8")
-    assert re.search(
-        rf'name="{field}" value="{data[field]}"[^>]*is-invalid[^>]*>', actual
-    )
-    assert re.search(
-        rf"<div {hook('invalid-feedback')}>{re.escape(message)}</div>", actual
+    marked = [
+        re.search(r'\sname="([\w-]+)"', tag)[1]
+        for tag in re.findall(r"<input\b[^>]*>", actual)
+        if re.search(hook("is-invalid"), tag)
+    ]
+    assert (field_errors(actual), field_value(actual, field), marked) == (
+        [(field, message)],
+        str(data[field]),
+        [field],
     )
 
 

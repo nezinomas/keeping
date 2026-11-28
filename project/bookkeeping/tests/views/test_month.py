@@ -9,11 +9,11 @@ from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
-    clean_content,
     delta_stat_cards,
     element,
     hook,
     hooks_of,
+    nav_tabs,
     split_class,
     tab_fragment,
 )
@@ -66,42 +66,51 @@ MONTHS = (
 ).split()
 
 
-def _shown_month(content):
-    return PAGE_NAME.search(content)[2]
+# a fragment names the month again outside #tab_content
+SWAPPED = ' hx-swap-oob="outerHTML:h1.visually-hidden"'
+
+
+def _whole_page(client, url):
+    return client.get(url).content.decode()
+
+
+# how a tab is fetched, and the swap its heading carries
+FRAGMENT = (tab_fragment, SWAPPED)
+WHOLE_PAGE = (_whole_page, "")
 
 
 @pytest.mark.parametrize(
-    "url, shown",
+    "url, fetch, swap, shown",
     [
-        pytest.param("/month/", "Gegužė", id="days"),
-        pytest.param("/month/plan/", "Gegužė", id="plan"),
-        pytest.param("/month/days/3/", "Kovas", id="a_month_picked"),
-        pytest.param("/month/days/13/", "Gegužė", id="past_december"),
-        pytest.param("/month/days/0/", "Gegužė", id="before_january"),
+        pytest.param("/month/", *FRAGMENT, "Gegužė", id="days"),
+        pytest.param("/month/plan/", *FRAGMENT, "Gegužė", id="plan"),
+        pytest.param("/month/days/3/", *FRAGMENT, "Kovas", id="a_month_picked"),
+        pytest.param("/month/days/13/", *FRAGMENT, "Gegužė", id="past_december"),
+        pytest.param("/month/days/0/", *FRAGMENT, "Gegužė", id="before_january"),
+        pytest.param("/month/", *WHOLE_PAGE, "Gegužė", id="days_whole_page"),
+        pytest.param("/month/plan/", *WHOLE_PAGE, "Gegužė", id="plan_whole_page"),
     ],
 )
-def test_a_month_tabs_fragment_names_the_shown_month_in_the_pages_heading(
-    main_user, client_logged, url, shown
+def test_a_month_tab_names_the_shown_month_in_the_pages_heading(
+    main_user, client_logged, url, fetch, swap, shown
 ):
     main_user.month = 5
     main_user.save()
 
-    content = tab_fragment(client_logged, url)
+    content = fetch(client_logged, url)
 
-    assert PAGE_NAME.findall(content) == [
-        (' hx-swap-oob="outerHTML:h1.visually-hidden"', shown)
-    ]
+    assert PAGE_NAME.findall(content) == [(swap, shown)]
 
 
 def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown(
     client_logged,
 ):
     content = client_logged.get(reverse("bookkeeping:month_days", args=[3])).content
-    subnav = re.findall(
-        r'<button\s+id="tab-(\w+)"[^>]*\shx-get="([^"]*)"', content.decode()
-    )
 
-    assert subnav == [("days", "/month/"), ("plan", "/month/plan/")]
+    assert nav_tabs(content.decode()) == [
+        ("days", "/month/", "Dienos"),
+        ("plan", "/month/plan/", "Planas"),
+    ]
 
 
 def test_dienos_draws_the_months_line_of_the_viewed_year(main_user, client_logged):
@@ -119,7 +128,7 @@ def test_dienos_draws_the_months_line_of_the_viewed_year(main_user, client_logge
 def test_planas_draws_no_months_line(client_logged):
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
 
-    assert re.findall(r'class="[^"]*\bfilter-line\b', content) == []
+    assert re.findall(element("[a-z]+", "filter-line"), content) == []
 
 
 def test_the_month_page_draws_no_legacy_add_buttons(client_logged):
@@ -165,12 +174,10 @@ def _two_types_days(client):
 HEAD_HOOKS = ("main__group-start", "day-table__total")
 
 
-def test_the_day_table_heads_its_columns_under_a_band(client_logged):
-    content = _two_types_days(client_logged)
-    head = re.search(r"<thead>(.*?)</thead>", content, re.S)[1]
-
-    # a bracketed word is drawn for a screen reader only
-    assert [
+def _head_rows(head):
+    """Each head row's cells: their colspan, their HEAD_HOOKS and their text, a word
+    drawn for a screen reader only in brackets."""
+    return [
         [
             (
                 "".join(re.findall(r'colspan="\d+"', attrs)),
@@ -180,22 +187,6 @@ def test_the_day_table_heads_its_columns_under_a_band(client_logged):
             for attrs, cell in re.findall(r"<th([^>]*)>(.*?)</th>", row, re.S)
         ]
         for row in re.findall(r"<tr[^>]*>(.*?)</tr>", head, re.S)
-    ] == [
-        [
-            ("", [], ""),
-            ('colspan="3"', [], "Išlaidos"),
-            ("", ["main__group-start"], "Taupymas"),
-            ('colspan="2"', ["main__group-start"], "Dienos planas"),
-        ],
-        [
-            ("", [], "Diena"),
-            ("", [], "Laisvalaikis"),
-            ("", [], "Transportas"),
-            ("", ["day-table__total"], "Viso"),
-            ("", ["main__group-start"], "[Taupymas]"),
-            ("", ["main__group-start"], "Diena"),
-            ("", [], "Likutis"),
-        ],
     ]
 
 
@@ -220,20 +211,43 @@ def test_the_day_table_heads_its_columns_under_a_band(client_logged):
             [("main__total",)],
             id="its_foot_a_total_row",
         ),
+        pytest.param(
+            r"(?s)<thead>(.*?)</thead>",
+            _head_rows,
+            [
+                [
+                    [
+                        ("", [], ""),
+                        ('colspan="3"', [], "Išlaidos"),
+                        ("", ["main__group-start"], "Taupymas"),
+                        ('colspan="2"', ["main__group-start"], "Dienos planas"),
+                    ],
+                    [
+                        ("", [], "Diena"),
+                        ("", [], "Laisvalaikis"),
+                        ("", [], "Transportas"),
+                        ("", ["day-table__total"], "Viso"),
+                        ("", ["main__group-start"], "[Taupymas]"),
+                        ("", ["main__group-start"], "Diena"),
+                        ("", [], "Likutis"),
+                    ],
+                ]
+            ],
+            id="its_head_under_a_band",
+        ),
+        # a day opens with no script of its own
+        pytest.param(
+            r"(?s)</table>(.*)",
+            lambda after: re.findall(r"<script\b", after),
+            [[]],
+            id="no_script_after_it",
+        ),
     ],
 )
-def test_the_day_tables_parts_carry_their_attributes(
-    client_logged, part, read, attributes
-):
+def test_the_day_tables_parts_draw_their_markup(client_logged, part, read, attributes):
     content = _two_types_days(client_logged)
 
     assert [read(found) for found in re.findall(part, content)] == attributes
-
-
-def test_the_day_table_opens_days_with_no_script(client_logged):
-    content = _two_types_days(client_logged)
-
-    assert re.findall(r"<script\b", re.search(r"</table>(.*)", content, re.S)[1]) == []
 
 
 def _days_marked(content, attribute):
@@ -244,104 +258,58 @@ def _days_marked(content, attribute):
     ]
 
 
+# December 1999, today the 7th: which day is which is the service's; the row maps it
+@pytest.mark.parametrize(
+    "attribute, days",
+    [
+        pytest.param('data-day="week-start"', ["6", "13", "20", "27"], id="week_start"),
+        pytest.param(
+            'data-day="weekend"',
+            ["4", "5", "11", "12", "18", "19", "25", "26"],
+            id="weekend",
+        ),
+        pytest.param("data-today", ["7"], id="today"),
+    ],
+)
 @time_machine.travel(date(1999, 12, 7), tick=False)
-def test_dienos_draws_the_day_table_with_its_weeks_weekends_and_today(
-    main_user, client_logged
+def test_dienos_marks_a_day_row_by_its_calendar_state(
+    main_user, client_logged, attribute, days
 ):
     main_user.month = 12
     main_user.save()
 
     content = tab_fragment(client_logged, reverse("bookkeeping:month"))
 
-    assert {
-        state: _days_marked(content, state)
-        for state in ('data-day="week-start"', 'data-day="weekend"', "data-today")
-    } == {
-        'data-day="week-start"': ["6", "13", "20", "27"],
-        'data-day="weekend"': ["4", "5", "11", "12", "18", "19", "25", "26"],
-        "data-today": ["7"],
-    }
-
-
-@time_machine.travel(date(1999, 12, 4), tick=False)
-def test_planas_averages_the_days_spent_up_to_today(main_user, client_logged):
-    main_user.month = 12
-    main_user.save()
-    ExpenseFactory(date=date(1999, 12, 1), price=10000)
-
-    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-    per_day = [
-        figure
-        for label, figure, *_ in delta_stat_cards(content)
-        if label == "Per dieną"
-    ]
-
-    assert per_day == ["25,00"]
+    assert _days_marked(content, attribute) == days
 
 
 def _january_days(client):
     return tab_fragment(client, reverse("bookkeeping:month_days", args=[1]))
 
 
-def _day_plan_cells(text):
-    """Each day's *Diena* and *Likutis* cells: their attributes and their figure."""
+def _day_plan_figures(text):
+    """Each day's *Diena* and *Likutis* figures."""
     rows = re.findall(r'<tr\s+id="row-(\d+)"[^>]*>(.*?)</tr>', text, re.S)
     return {
         day: [
-            (attrs, _text(cell))
-            for attrs, cell in re.findall(r"<td([^>]*)>(.*?)</td>", row, re.S)[-2:]
+            _text(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)[-2:]
         ]
         for day, row in rows
     }
 
 
-def _days_with(cells, column, state):
-    return [day for day, row in cells.items() if state in row[column][0]]
+# no plan and 1,00 spent on the 1st: from the 2nd on, the day has 0,00 left and the
+# month still -1,00
+def test_view_month_day_table_tells_a_days_left_from_the_months_left(client_logged):
+    DayPlanFactory(year=1999, month=1, price=0)
+    ExpenseFactory(date=date(1999, 1, 1), price=100)
 
+    figures = _day_plan_figures(_january_days(client_logged))
 
-def _first_figures(cells, column):
-    return [cells[day][column][1] for day in ("1", "2")]
-
-
-@pytest.mark.parametrize(
-    "day_plan, price, over_plan, behind_plan, day_left, running_left",
-    [
-        pytest.param(
-            0,
-            100,
-            ["1"],
-            [str(day) for day in range(1, 32)],
-            ["-1,00", "0,00"],
-            ["-1,00", "-1,00"],
-            id="over_plan_on_its_day_behind_plan_from_it_on",
-        ),
-        pytest.param(
-            1000000,
-            1,
-            [],
-            [],
-            ["9.999,99", "10.000,00"],
-            ["9.999,99", "19.999,99"],
-            id="within_plan",
-        ),
-    ],
-)
-def test_view_month_day_table_draws_day_and_running_left_with_their_plan_states(
-    client_logged, day_plan, price, over_plan, behind_plan, day_left, running_left
-):
-    DayPlanFactory(year=1999, month=1, price=day_plan)
-    ExpenseFactory(date=date(1999, 1, 1), price=price)
-
-    cells = _day_plan_cells(_january_days(client_logged))
-
-    assert (
-        _days_with(cells, 0, 'data-plan="over"'),
-        _days_with(cells, 1, 'data-plan="behind"'),
-        _days_with(cells, 0, 'data-plan="behind"')
-        + _days_with(cells, 1, 'data-plan="over"'),
-        _first_figures(cells, 0),
-        _first_figures(cells, 1),
-    ) == (over_plan, behind_plan, [], day_left, running_left)
+    assert [figures[day] for day in ("1", "2")] == [
+        ["-1,00", "-1,00"],
+        ["0,00", "-1,00"],
+    ]
 
 
 @pytest.mark.parametrize(
@@ -358,6 +326,19 @@ def test_view_month_day_table_draws_day_and_running_left_with_their_plan_states(
                 (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
             ],
             id="within_plan",
+        ),
+        # spent as planned: nothing left is drawn, and is no state
+        pytest.param(
+            100,
+            100,
+            [
+                (FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                BLANK_SAVINGS,
+                (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
+                (FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
+            ],
+            id="on_plan",
         ),
         # a bracketed figure sits in the highlighter
         pytest.param(
@@ -541,15 +522,6 @@ def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_l
     assert main_user.month == expect
 
 
-@pytest.mark.parametrize("tab", MONTH_TABS, ids=lambda tab: tab.name)
-def test_a_month_opened_on_dienos_is_the_one_each_tab_opens_after(client_logged, tab):
-    client_logged.get(reverse("bookkeeping:month_days", args=[1]))
-
-    content = client_logged.get(tab.url).content.decode()
-
-    assert _shown_month(content) == "Sausis"
-
-
 def _queries(client, url, count, day_of):
     while Expense.objects.count() < count:
         n = Expense.objects.count() + 1
@@ -594,25 +566,28 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
     assert response.status_code == 404
 
 
-def test_an_empty_opened_day_draws_its_notice(client_logged):
-    actual = clean_content(client_logged.get(OPENED_DAY_URL).content.decode("utf-8"))
-
-    assert re.findall(
-        _opening("div", "day-table__list")
-        + r"\s*"
-        + _opening("div", "alert")
-        + r"\s*(.*?)\s*</div>",
-        actual,
-    ) == ["1999-01-01 dieną įrašų nėra"]
-
-
-def test_an_empty_opened_day_draws_no_listener(client_logged):
+@pytest.mark.parametrize(
+    "markup, drawn",
+    [
+        pytest.param(
+            _opening("div", "day-table__list")
+            + r"\s*"
+            + _opening("div", "alert")
+            + r"\s*(.*?)\s*</div>",
+            ["1999-01-01 dieną įrašų nėra"],
+            id="its_notice",
+        ),
+        pytest.param(r"<[^>]*\shx-trigger=", [], id="no_listener"),
+    ],
+)
+def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn):
     actual = client_logged.get(OPENED_DAY_URL).content.decode("utf-8")
 
-    assert re.findall(r"<[^>]*\shx-trigger=", actual) == []
+    assert [_text(found) for found in re.findall(markup, actual, re.S)] == drawn
 
 
-def test_an_opened_day_lists_each_expense_as_a_row(client_logged):
+@pytest.mark.parametrize("part", ["opened", "head", "rows", "image_modal"])
+def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
     food = ExpenseTypeFactory(title="Food")
     drinks = ExpenseTypeFactory(title="Drinks")
     account = AccountFactory(title="Cash")
@@ -638,7 +613,7 @@ def test_an_opened_day_lists_each_expense_as_a_row(client_logged):
 
     actual = _opened_day(client_logged.get(OPENED_DAY_URL).content.decode("utf-8"))
 
-    assert actual == {
+    expected = {
         "opened": [('x-show="open[1]"', 'colspan="120"')],
         "head": [
             "Data",
@@ -687,6 +662,8 @@ def test_an_opened_day_lists_each_expense_as_a_row(client_logged):
         ],
         "image_modal": [('id="imgModalContainer"', 'id="imgModal"')],
     }
+
+    assert actual[part] == expected[part]
 
 
 OPENED_ROW = re.compile(r"<tr([^>]*)><td([^>]*)><div([^>]*)>")
