@@ -81,9 +81,15 @@ NO_INCOMES_TIP = "th > .tip[data-tip^='Nebūtinos išlaidos']"
 LONG_TYPE = "Type 6, the long one of eight"
 # a header's icon, a body cell's name, a header's "?" after its label and sum
 TIPS = ("#accounts th .tip", "#accounts td .tip", NO_INCOMES_TIP)
+# a cell's px from the right of the cell before it to its own content box
+GUTTER_GAP = (
+    " const gutter = c => c.getBoundingClientRect().left + c.clientLeft"
+    "  - c.previousElementSibling.getBoundingClientRect().right;"
+)
 # the opened January's day table: `css(q)` the style of q's first match, its parts by
-# name, PLAIN the 5th's first figure
-DAY_TABLE_PARTS = """
+# name, PLAIN the 5th's first figure, and `gutter(c)`
+DAY_TABLE_PARTS = (
+    """
     const css = q => getComputedStyle(document.querySelector(q));
     const weight = q => parseFloat(css(q).fontWeight);
     const BOX = '#tab_content > .table-responsive';
@@ -91,6 +97,9 @@ DAY_TABLE_PARTS = """
     const LONE_BAND = '.day-table__band > th:nth-child(3)';
     const HEAD = 'thead tr:last-child > th';
     const DAY = '#row-4 > td:first-child';
+    const CELL = '#row-4 > td:nth-child(2)';
+    const WEEKEND_CELL = '#row-2 > td:nth-child(2)';
+    const TAUPYMAS = '#row-4 > td.main__group-start';
     const WEEKDAY = '#row-4 .day-table__weekday';
     const CHEVRON = '#row-4 .day-table__open';
     const OPENED_DAY = '#row-1 > td:nth-child(2)';
@@ -101,6 +110,8 @@ DAY_TABLE_PARTS = """
     const LIST = '.day-table__list';
     const [box, list] = [BOX, LIST].map(q => document.querySelector(q));
 """
+    + GUTTER_GAP
+)
 # each row's left-ruled cells by position from 1, a colour as the token arguments[1]
 # names for it; no width: a scaled display snaps 1px to a device pixel
 LEFT_RULES = (
@@ -111,6 +122,12 @@ LEFT_RULES = (
     " return s.borderLeftStyle === 'solid'"
     "  ? [[i + 1, tokens[s.borderLeftColor] ?? s.borderLeftColor]] : [];"
     " }));"
+)
+# the Plan chart's shapes' boxes, and `byPoint(f)` each fact's category to f(its point)
+PLAN_POINTS = (
+    "const box = shape => shape.element.getBoundingClientRect();"
+    " const byPoint = f => Object.fromEntries(chart.series[0].points"
+    ".map(point => [point.category, f(point)]));"
 )
 # the page's uncaught errors, gathered into window.errors from here on
 CATCH_ERRORS = (
@@ -420,6 +437,21 @@ def _as_loaded(test):
     pass
 
 
+def _is(value):
+    """A row's expected `value`, as a function of the test."""
+    return lambda _: value
+
+
+def _token(name: str, prop: str = "color"):
+    """A row's expected token `name`, in Chrome's computed form for `prop`."""
+    return lambda test: test.skin(name, prop)
+
+
+def _solid_edge(name: str):
+    """A row's expected solid edge in token `name`."""
+    return lambda test: ["solid", test.skin(name)]
+
+
 def _pixels(shot, xs, ys) -> set[tuple[int, ...]]:
     """The colours of `shot` at every x of `xs` on every y of `ys`."""
     return {shot.getpixel((x, y)) for x in xs for y in ys}
@@ -467,15 +499,15 @@ class BookkeepingIndex(TestCase, Browser):
         [
             ("one_hue", TWO_TYPES, "bars", lambda test: [test._bar()] * 2),
             ("one_hue_with_no_expenses", [], "bars", lambda test: [test._bar()]),
-            ("edged", TWO_TYPES, "edged", lambda test: [True, True]),
-            ("across", TWO_TYPES, "horizontal", lambda test: True),
+            ("edged", TWO_TYPES, "edged", _is([True, True])),
+            ("across", TWO_TYPES, "horizontal", _is(True)),
             (
                 "named_biggest_first",
                 TWO_TYPES,
                 "types",
-                lambda test: ["Transportas kuras", "Transportas remontas"],
+                _is(["Transportas kuras", "Transportas remontas"]),
             ),
-            ("named_with_no_expenses", [], "types", lambda test: NO_EXPENSES_TYPES),
+            ("named_with_no_expenses", [], "types", _is(NO_EXPENSES_TYPES)),
         ]
     )
     def test_the_expenses_chart_draws_its_bars(self, _, spent, role, expected):
@@ -549,9 +581,9 @@ class BookkeepingIndex(TestCase, Browser):
                     ],
                 ),
                 ("zero", lambda test: [[test.skin("ink")]]),
-                ("zero_at", lambda test: [0]),
-                ("series", lambda test: 1),
-                ("legend", lambda test: 0),
+                ("zero_at", _is([0])),
+                ("series", _is(1)),
+                ("legend", _is(0)),
             )
         ]
     )
@@ -835,7 +867,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "overview",
                 "#accounts",
                 99900,
-                lambda test: test.skin("attention-wash"),
+                _token("attention-wash"),
                 '"! "',
             ),
             (
@@ -843,7 +875,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "balance",
                 "#table-balance",
                 99900,
-                lambda test: test.skin("attention-wash"),
+                _token("attention-wash"),
                 '"! "',
             ),
             (
@@ -851,7 +883,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "overview",
                 "#accounts",
                 100000,
-                lambda test: CLEAR,
+                _is(CLEAR),
                 "none",
             ),
             (
@@ -859,7 +891,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "balance",
                 "#table-balance",
                 100000,
-                lambda test: CLEAR,
+                _is(CLEAR),
                 "none",
             ),
         ]
@@ -1089,6 +1121,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "funds",
                 _the_longest_names,
                 INDEX_TABS["funds"].url,
+                360,
                 ".panel .table-responsive",
                 [True, True],
             ),
@@ -1097,16 +1130,34 @@ class BookkeepingIndex(TestCase, Browser):
                 "overview",
                 _a_debt_wider_than_a_phone,
                 INDEX_TABS["overview"].url,
+                360,
                 ".overview-grid .table-responsive",
                 [False, False, True, True],
             ),
+            # Month's day table with the dev DB's fourteen types, only on a phone
+            (
+                "month_days",
+                _the_dev_db_expense_types,
+                MONTH_TABS["days"].url,
+                360,
+                "#tab_content > .table-responsive",
+                [True],
+            ),
+            (
+                "month_days_on_a_desktop",
+                _the_dev_db_expense_types,
+                MONTH_TABS["days"].url,
+                1500,
+                "#tab_content > .table-responsive",
+                [False],
+            ),
         ]
     )
-    def test_a_wide_table_scrolls_in_its_box_on_a_phone(
-        self, _, build, url, boxes, scrolls
+    def test_a_tables_box_scrolls_only_while_the_table_is_wider(
+        self, _, build, url, width, boxes, scrolls
     ):
         build()
-        self.open_at(url, 360)
+        self.open_at(url, width)
 
         fit = self.browser.execute_script(
             "return {width: innerWidth, scrolls: [...document.querySelectorAll("
@@ -1114,7 +1165,7 @@ class BookkeepingIndex(TestCase, Browser):
             boxes,
         ) | {"page_overflow": page_overflow(self.browser)}
 
-        assert fit == {"width": 360, "page_overflow": 0, "scrolls": scrolls}
+        assert fit == {"width": width, "page_overflow": 0, "scrolls": scrolls}
 
     # the cut and the "?" beside the label, both muted, the "?" under a help cursor
     # (Q166, Q177)
@@ -1124,10 +1175,10 @@ class BookkeepingIndex(TestCase, Browser):
                 "cut",
                 "th > .main__figure--muted",
                 "color",
-                lambda test: test.skin("ink-muted"),
+                _token("ink-muted"),
             ),
-            ("hint", NO_INCOMES_TIP, "color", lambda test: test.skin("ink-muted")),
-            ("hint_cursor", NO_INCOMES_TIP, "cursor", lambda test: "help"),
+            ("hint", NO_INCOMES_TIP, "color", _token("ink-muted")),
+            ("hint_cursor", NO_INCOMES_TIP, "cursor", _is("help")),
         ]
     )
     def test_each_part_of_the_no_incomes_head_wears_its_look(
@@ -1381,13 +1432,13 @@ class BookkeepingIndex(TestCase, Browser):
             (
                 "redraws_the_tab",
                 "!!document.querySelector('#accounts[data-stale]')",
-                lambda test: False,
+                _is(False),
             ),
-            ("throws_nothing", "errors", lambda test: []),
+            ("throws_nothing", "errors", _is([])),
             (
                 "gives_the_focus_back",
                 "document.activeElement.id",
-                lambda test: "refresh-accounts",
+                _is("refresh-accounts"),
             ),
         ]
     )
@@ -1853,30 +1904,22 @@ class BookkeepingChartTabs(TestCase, Browser):
 
 @pytest.mark.webtest
 class BookkeepingMonth(TestCase, Browser):
-    # the dev DB's fourteen types; the day column read after the box scrolls its end
-    @parameterized.expand([(1500, False), (360, True)])
-    def test_the_day_table_scrolls_in_its_box_only_on_a_phone_with_its_day_pinned(
-        self, width, scrolls
-    ):
+    # the dev DB's fourteen types on a phone; the day column read after the box
+    # scrolls its end
+    def test_the_day_tables_day_stays_pinned_as_its_box_scrolls(self):
         _the_dev_db_expense_types()
-        self.open_at(MONTH_TABS["days"].url, width)
+        self.open_at(MONTH_TABS["days"].url, 360)
 
         fit = self.browser.execute_script(
             "const box = document.querySelector('#tab_content > .table-responsive');"
-            " const scrolls = box.scrollWidth > box.clientWidth;"
             " box.scrollLeft = box.scrollWidth;"
             " const day = document.querySelector('#row-1 > td:first-child');"
-            " return {scrolls, scrolled: box.scrollLeft > 0,"
+            " return {scrolled: box.scrollLeft > 0,"
             "  pinned: Math.abs(day.getBoundingClientRect().left"
             "   - box.getBoundingClientRect().left) < 1};"
-        ) | {"page_overflow": page_overflow(self.browser)}
+        )
 
-        assert fit == {
-            "scrolls": scrolls,
-            "scrolled": scrolls,
-            "pinned": True,
-            "page_overflow": 0,
-        }
+        assert fit == {"scrolled": True, "pinned": True}
 
     # a phone keeps the two pills a day's spending needs, a desktop all six in a row
     @parameterized.expand(
@@ -1922,7 +1965,9 @@ class BookkeepingMonth(TestCase, Browser):
         self.browser.execute_script(CATCH_ERRORS)
         for month in ("Vasaris", "Sausis"):
             self.browser.find_element(
-                By.XPATH, f"//button[@class='filter-line__item'][.='{month}']"
+                By.XPATH,
+                "//button[contains(concat(' ', @class, ' '), ' filter-line__item ')]"
+                f"[.='{month}']",
             ).click()
             self.wait_until_idle()
 
@@ -1945,43 +1990,40 @@ class BookkeepingMonth(TestCase, Browser):
     # two figures' inks, the fact over its plan (Q81-Q84)
     @parameterized.expand(
         [
-            (
-                "bars_fill",
-                bars_painted("fill"),
-                {"Within": "data-tint", "Near": "harm-pale", "Over": "harm-soft"},
-            ),
-            (
-                "bars_edge",
-                bars_painted("stroke"),
-                {"Within": "year-0", "Near": "harm-soft", "Over": "harm"},
-            ),
-            (
-                "swatches_fill",
-                swatches_painted("backgroundColor"),
-                {"within": "data-tint", "near": "harm-pale", "over": "harm-soft"},
-            ),
-            (
-                "swatches_edge",
-                swatches_painted("borderTopColor"),
-                {"within": "year-0", "near": "harm-soft", "over": "harm"},
-            ),
-            (
-                "figures_ink",
-                "const ink = series => getComputedStyle(series.points[0].dataLabel"
-                ".element.querySelector('text')).fill;"
-                " return {fact: ink(chart.series[0]), plan: ink(chart.series[1])};",
-                {"fact": "ink", "plan": "ink-muted"},
-            ),
+            (f"{part}_{key.lower()}", read, key, token)
+            for part, read, tokens in (
+                (
+                    "bar_fill",
+                    bars_painted("fill"),
+                    {"Within": "data-tint", "Near": "harm-pale", "Over": "harm-soft"},
+                ),
+                (
+                    "bar_edge",
+                    bars_painted("stroke"),
+                    {"Within": "year-0", "Near": "harm-soft", "Over": "harm"},
+                ),
+                (
+                    "swatch_fill",
+                    swatches_painted("backgroundColor"),
+                    {"within": "data-tint", "near": "harm-pale", "over": "harm-soft"},
+                ),
+                (
+                    "figure_ink",
+                    "const ink = series => getComputedStyle(series.points[0]"
+                    ".dataLabel.element.querySelector('text')).fill;"
+                    " return {fact: ink(chart.series[0]), plan: ink(chart.series[1])};",
+                    {"fact": "ink", "plan": "ink-muted"},
+                ),
+            )
+            for key, token in tokens.items()
         ]
     )
     def test_the_plan_chart_paints_its_states_and_figures_in_their_tokens(
-        self, _, read, tokens
+        self, _, read, key, token
     ):
         self._open_plan(PLAN_STATES)
 
-        painted = self._read_plan(read)
-
-        assert painted == {key: self.skin(token) for key, token in tokens.items()}
+        assert self._read_plan(read)[key] == self.skin(token)
 
     # up to 110 % is a step short of over: paler than its fill, darker than the paper
     # (Q82)
@@ -2035,44 +2077,53 @@ class BookkeepingMonth(TestCase, Browser):
             (
                 "legend_face",
                 "return s(legend).fontFamily;",
-                lambda t: t.skin("display", "fontFamily"),
+                _token("display", "fontFamily"),
             ),
-            ("legend_ink", "return s(legend).color;", lambda t: t.skin("ink-muted")),
+            ("legend_ink", "return s(legend).color;", _token("ink-muted")),
             (
                 "legend_size",
                 "return s(legend).fontSize === chart.options.legend.itemStyle.fontSize;",
-                lambda _: True,
+                _is(True),
             ),
             (
                 "swatches_square",
                 "return swatches.map(swatch => { const box ="
                 " swatch.getBoundingClientRect();"
                 " return box.width > 2 && box.width === box.height; });",
-                lambda _: [True] * 3,
+                _is([True] * 3),
             ),
-            (
-                "swatches_edged",
-                "return swatches.map(swatch => s(swatch).borderTopStyle);",
-                lambda _: ["solid"] * 3,
+            *(
+                (
+                    f"swatch_edged_{state}",
+                    "const edge = s(legend.querySelector("
+                    f"'.chart-legend__swatch[data-state=\"{state}\"]'));"
+                    " return [edge.borderTopStyle, edge.borderTopColor];",
+                    _solid_edge(token),
+                )
+                for state, token in (
+                    ("within", "year-0"),
+                    ("near", "harm-soft"),
+                    ("over", "harm"),
+                )
             ),
             # the legend is the HTML one, which names the states
             (
                 "no_chart_legend",
                 "return Boolean(chart.legend.display);",
-                lambda _: False,
+                _is(False),
             ),
-            ("month_ink", "return s(aside).color;", lambda t: t.skin("ink-muted")),
+            ("month_ink", "return s(aside).color;", _token("ink-muted")),
             (
                 "month_weight",
                 "return parseInt(s(aside).fontWeight)"
                 " < parseInt(s(aside.parentElement).fontWeight);",
-                lambda _: True,
+                _is(True),
             ),
             (
                 "month_gap",
                 "return parseFloat(s(aside).marginLeft)"
                 " === parseFloat(s(aside).fontSize) / 2;",
-                lambda _: True,
+                _is(True),
             ),
         ]
     )
@@ -2119,28 +2170,33 @@ class BookkeepingMonth(TestCase, Browser):
             ),
             (
                 "places",
-                "const box = shape => shape.element.getBoundingClientRect();"
-                " return Object.fromEntries(chart.series[0].points.map(point => {"
+                PLAN_POINTS + " return byPoint(point => {"
                 " const fact = box(point.dataLabel), bar = box(point.graphic),"
                 " mark = box(point.targetGraphic);"
-                " const plan = (chart.series[1]?.points ?? []).find(p => p.x === point.x);"
-                " let place = 'touching';"
                 " if (fact.left >= bar.left && fact.right < Math.min(bar.right, mark.left))"
-                "  place = 'inside its bar';"
-                " else if (fact.left > Math.max(bar.right, mark.right))"
-                "  place = bar.right >= mark.right ? 'past its bar' : 'past its mark';"
-                " return [point.category,"
-                "  [place, plan ? box(plan.dataLabel).bottom <= mark.top : 'no plan']]; }));",
+                "  return 'inside its bar';"
+                " if (fact.left > Math.max(bar.right, mark.right))"
+                "  return bar.right >= mark.right ? 'past its bar' : 'past its mark';"
+                " return 'touching'; });",
                 {
-                    "Over": ["past its bar", True],
-                    "Near": ["past its bar", True],
-                    "Even": ["inside its bar", True],
-                    "Short": ["inside its bar", True],
-                    "Unplanned": ["past its bar", "no plan"],
-                    "Tiny": ["past its mark", True],
-                    "Snug": ["inside its bar", True],
-                    "Unspent": ["past its mark", True],
+                    "Over": "past its bar",
+                    "Near": "past its bar",
+                    "Even": "inside its bar",
+                    "Short": "inside its bar",
+                    "Unplanned": "past its bar",
+                    "Tiny": "past its mark",
+                    "Snug": "inside its bar",
+                    "Unspent": "past its mark",
                 },
+            ),
+            (
+                "plans_above_their_marks",
+                PLAN_POINTS + " return byPoint(point => {"
+                " const plan = (chart.series[1]?.points ?? []).find(p => p.x === point.x);"
+                " return plan"
+                "  ? box(plan.dataLabel).bottom <= box(point.targetGraphic).top"
+                "  : 'no plan'; });",
+                {**ALL_PLAN_ROWS, "Unplanned": "no plan"},
             ),
             (
                 "middles",
@@ -2152,8 +2208,8 @@ class BookkeepingMonth(TestCase, Browser):
                 ".querySelector('text')) - middle(point.graphic.element)) <= 2]));",
                 ALL_PLAN_ROWS,
             ),
-            # the label's box, its padding in, the script's gap from its bar's end or
-            # its reach
+            # the label's box, its padding in, 6px (the script's PLAN_LABEL_GAP_PX)
+            # from its bar's end or its reach
             (
                 "gaps",
                 "const axis = chart.yAxis[0];"
@@ -2162,7 +2218,7 @@ class BookkeepingMonth(TestCase, Browser):
                 " let gap = label.x"
                 "  - axis.toPixels(Math.max(point.y, point.target), true);"
                 " if (label.x < end) gap = end - label.x - label.getBBox().width;"
-                " return [point.category, Math.abs(gap - PLAN_LABEL_GAP_PX) <= 1]; }));",
+                " return [point.category, Math.abs(gap - 6) <= 1]; }));",
                 ALL_PLAN_ROWS,
             ),
             (
@@ -2208,11 +2264,37 @@ class BookkeepingMonth(TestCase, Browser):
         """`read` runs on `chart`, the Plan chart."""
         return self.read_chart("chart-plan-container", "const chart = c;" + read)
 
-    def test_the_day_table_colours_only_its_plan_states(
-        self,
-    ):
-        # a plan of 1,00 a day and 2,50 spent on Saturday the 2nd: its Diena over plan
-        # on a weekend row; no figure reads 0,00
+    # 1,00 planned a day, 2,50 spent on Saturday the 2nd: its Diena over plan, washed,
+    # on a grey weekend row, no figure 0,00; behind plan bolder than an ink figure
+    @parameterized.expand(
+        [
+            (
+                "over",
+                "rows.flatMap(tr => [...tr.querySelectorAll("
+                "'[data-plan=\"over\"] > .day-table__highlight')]"
+                ".map(mark => [day(tr), getComputedStyle(mark).backgroundColor]))",
+                lambda t: [["2", t.skin("attention-wash")]],
+            ),
+            (
+                "behind",
+                "figures.filter(([, , s]) => s.color !== arguments[1])"
+                ".map(([d, , s]) => [d, s.color, parseFloat(s.fontWeight) > plain])",
+                lambda t: [["2", t.skin("harm"), True]],
+            ),
+            (
+                "fills",
+                "[...new Set(rows.flatMap(tr => [...tr.children].slice(1)"
+                ".map(td => (tr.dataset.day || '') + ' '"
+                " + getComputedStyle(td).backgroundColor)))].sort()",
+                lambda t: [
+                    f" {CLEAR}",
+                    f"week-start {CLEAR}",
+                    f"weekend {t.skin('band')}",
+                ],
+            ),
+        ]
+    )
+    def test_the_day_table_colours_only_its_plan_states(self, _, read, expected):
         DayPlanFactory(year=1999, month=1, price=100)
         ExpenseFactory(date=date(1999, 1, 2), price=250)
         self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
@@ -2225,31 +2307,62 @@ class BookkeepingMonth(TestCase, Browser):
             "  .map(td => [day(tr), td, getComputedStyle(td)]));"
             " const plain = parseFloat(figures.find(([, , s]) =>"
             "  s.color === arguments[1])[2].fontWeight);"
-            " return {"
-            "  over: rows.flatMap(tr => [...tr.querySelectorAll("
-            "   '[data-plan=\"over\"] > .day-table__highlight')]"
-            "   .map(mark => [day(tr), getComputedStyle(mark).backgroundColor])),"
-            "  behind: figures.filter(([, , s]) => s.color !== arguments[1])"
-            "   .map(([d, , s]) => [d, s.color, parseFloat(s.fontWeight) > plain]),"
-            "  fills: [...new Set(rows.flatMap(tr => [...tr.children].slice(1)"
-            "   .map(td => (tr.dataset.day || '') + ' '"
-            "    + getComputedStyle(td).backgroundColor)))].sort(),"
-            " };",
+            f" return {read};",
             CLEAR,
             self.skin("ink"),
         )
 
-        # the over plan figure washed, its weekend cell grey; a behind plan figure
-        # bolder than an ink one
-        assert looks == {
-            "over": [["2", self.skin("attention-wash")]],
-            "behind": [["2", self.skin("harm"), True]],
-            "fills": [
-                f" {CLEAR}",
-                f"week-start {CLEAR}",
-                f"weekend {self.skin('band')}",
-            ],
-        }
+        assert looks == expected(self)
+
+    # a day row greys with its pinned cell, an opened day keeps its paper (Q43); one
+    # at a time, as DevTools forgets a held :hover when the next is set
+    @parameterized.expand(
+        [
+            (
+                "pinned_cell",
+                "#row-4",
+                "css(DAY).backgroundColor",
+                _token("hair-soft", "backgroundColor"),
+            ),
+            (
+                "cell",
+                "#row-4",
+                "css(CELL).backgroundColor",
+                _token("hair-soft", "backgroundColor"),
+            ),
+            (
+                "weekend_cell",
+                "#row-2",
+                "css(WEEKEND_CELL).backgroundColor",
+                _token("hair-soft", "backgroundColor"),
+            ),
+            (
+                "ground_cut_by_taupymas_gutter",
+                "#row-4",
+                "css(TAUPYMAS).borderLeftColor",
+                _token("paper", "borderLeftColor"),
+            ),
+            (
+                "taupymas_gutter_ruled",
+                "#row-4",
+                "css(TAUPYMAS).borderLeftStyle",
+                _is("solid"),
+            ),
+            (
+                "opened_day",
+                ".day-table__opened",
+                "css(OPENED).backgroundColor",
+                _token("paper", "backgroundColor"),
+            ),
+        ]
+    )
+    def test_a_hovered_day_table_row_wears_its_ground(self, _, row, read, expected):
+        self._open_the_first_day(1500)
+        force_hover(self.browser, row)
+
+        assert self.browser.execute_script(
+            DAY_TABLE_PARTS + f" return {read};"
+        ) == expected(self)
 
     # January 1999: the 1st a Friday, opened; the 2nd a Saturday; the 4th a Monday;
     # the 5th an ordinary day; today the 7th
@@ -2257,168 +2370,227 @@ class BookkeepingMonth(TestCase, Browser):
         [
             (
                 "band_rule",
-                ".day-table__band > th:nth-child(2)",
-                "borderBottomColor",
-                "hair",
+                1500,
+                "css(BAND).borderBottomColor",
+                _token("hair", "borderBottomColor"),
             ),
-            ("day_ground", "#row-4 > td:first-child", "backgroundColor", "paper"),
-            ("day_face", "#row-4 > td:first-child", "fontFamily", "body"),
-            ("weekday", "#row-4 .day-table__weekday", "color", "ink-muted"),
-            ("weekend_weekday", "#row-2 .day-table__weekday", "color", "ink"),
-            ("chevron", "#row-4 .day-table__open", "color", "ink-muted"),
-            ("opened_chevron", "#row-1 .day-table__open", "color", "ink"),
-            ("week_start_rule", "#row-4 > td:nth-child(2)", "borderTopColor", "hair"),
-            ("today_rule_over", "#row-7 > td:nth-child(2)", "borderTopColor", "ink"),
+            (
+                "day_ground",
+                1500,
+                "css(DAY).backgroundColor",
+                _token("paper", "backgroundColor"),
+            ),
+            ("day_face", 1500, "css(DAY).fontFamily", _token("body", "fontFamily")),
+            ("weekday", 1500, "css(WEEKDAY).color", _token("ink-muted")),
+            (
+                "weekend_weekday",
+                1500,
+                "css('#row-2 .day-table__weekday').color",
+                _token("ink"),
+            ),
+            ("chevron", 1500, "css(CHEVRON).color", _token("ink-muted")),
+            (
+                "opened_chevron",
+                1500,
+                "css('#row-1 .day-table__open').color",
+                _token("ink"),
+            ),
+            (
+                "week_start_rule",
+                1500,
+                "css(CELL).borderTopColor",
+                _token("hair", "borderTopColor"),
+            ),
+            (
+                "today_rule_over",
+                1500,
+                "css(TODAY).borderTopColor",
+                _token("ink", "borderTopColor"),
+            ),
             (
                 "today_rule_under",
-                "#row-7 > td:nth-child(2)",
-                "borderBottomColor",
-                "ink",
-            ),
-            ("opened_rule", ".day-table__opened > td", "borderBottomColor", "hair"),
-            ("opened_ground", ".day-table__opened > td", "backgroundColor", "paper"),
-        ]
-    )
-    def test_each_part_of_the_day_table_wears_its_token(self, _, part, prop, token):
-        self._open_the_first_day(1500)
-
-        assert self.style_of(part, prop) == self.skin(token, prop)
-
-    # a day row greys with its pinned cell, an opened day keeps its paper (Q43); one
-    # at a time, as DevTools forgets a held :hover when the next is set
-    @parameterized.expand(
-        [
-            ("pinned_cell", "#row-4", "td:first-child", "backgroundColor", "hair-soft"),
-            ("cell", "#row-4", "td:nth-child(2)", "backgroundColor", "hair-soft"),
-            (
-                "weekend_cell",
-                "#row-2",
-                "td:nth-child(2)",
-                "backgroundColor",
-                "hair-soft",
+                1500,
+                "css(TODAY).borderBottomColor",
+                _token("ink", "borderBottomColor"),
             ),
             (
-                "ground_cut_by_taupymas_gutter",
-                "#row-4",
-                "td.main__group-start",
-                "borderLeftColor",
-                "paper",
+                "opened_rule",
+                1500,
+                "css(OPENED).borderBottomColor",
+                _token("hair", "borderBottomColor"),
             ),
-            ("opened_day", ".day-table__opened", "td", "backgroundColor", "paper"),
-        ]
-    )
-    def test_a_hovered_day_table_row_wears_its_ground(self, _, row, cell, prop, token):
-        self._open_the_first_day(1500)
-
-        assert self._hovered(row, cell, prop) == self.skin(token)
-
-    # a weekday small beside its day, the chevron smaller after it; the
-    # opened list narrower than its box on a desktop, as wide as it on a phone
-    @parameterized.expand(
-        [
-            ("box", 1500, "css(BOX).containerType", "inline-size"),
-            ("table", 1500, "css('.day-table').borderCollapse", "separate"),
-            ("band_centred", 1500, "css(BAND).textAlign", "center"),
-            ("band_ruled", 1500, "css(BAND).borderBottomStyle", "solid"),
+            (
+                "opened_ground",
+                1500,
+                "css(OPENED).backgroundColor",
+                _token("paper", "backgroundColor"),
+            ),
+            ("today_ruled_over", 1500, "css(TODAY).borderTopStyle", _is("solid")),
+            ("today_ruled_under", 1500, "css(TODAY).borderBottomStyle", _is("solid")),
+            ("box", 1500, "css(BOX).containerType", _is("inline-size")),
+            ("table", 1500, "css('.day-table').borderCollapse", _is("separate")),
+            ("band_centred", 1500, "css(BAND).textAlign", _is("center")),
+            ("band_ruled", 1500, "css(BAND).borderBottomStyle", _is("solid")),
             (
                 "band_blank_bare",
                 1500,
                 "css('.day-table__band > th:first-child').borderBottomStyle",
-                "none",
+                _is("none"),
             ),
-            ("head_one_line", 1500, "css(HEAD + ':nth-child(2)').whiteSpace", "nowrap"),
-            ("head_pinned", 1500, "css(HEAD + ':first-child').position", "sticky"),
-            ("head_over_the_rows", 1500, "css(HEAD + ':first-child').zIndex", "1"),
-            ("day_one_line", 1500, "css(DAY).whiteSpace", "nowrap"),
-            ("day_pressed", 1500, "css(DAY).cursor", "pointer"),
-            ("weekday_box", 1500, "css(WEEKDAY).display", "inline-block"),
+            (
+                "head_one_line",
+                1500,
+                "css(HEAD + ':nth-child(2)').whiteSpace",
+                _is("nowrap"),
+            ),
+            ("head_pinned", 1500, "css(HEAD + ':first-child').position", _is("sticky")),
+            (
+                "head_over_the_rows",
+                1500,
+                "[[HEAD + ':first-child', HEAD + '.main__group-start'],"
+                " [DAY, '#row-4 > .main__group-start']]"
+                ".map(([pin, under]) => (parseInt(css(pin).zIndex) || 0)"
+                " > (parseInt(css(under).zIndex) || 0))",
+                _is([True, True]),
+            ),
+            ("day_one_line", 1500, "css(DAY).whiteSpace", _is("nowrap")),
+            ("day_pressed", 1500, "css(DAY).cursor", _is("pointer")),
+            ("weekday_box", 1500, "css(WEEKDAY).display", _is("inline-block")),
             (
                 "weekday_holds_its_name",
                 1500,
                 "[...document.querySelectorAll('.day-table__weekday')]"
                 ".map(e => e.scrollWidth <= e.clientWidth)",
-                [True] * 31,
+                _is([True] * 31),
             ),
-            ("weekday_apart", 1500, "parseFloat(css(WEEKDAY).marginLeft) > 0", True),
+            (
+                "weekday_apart",
+                1500,
+                "parseFloat(css(WEEKDAY).marginLeft) > 0",
+                _is(True),
+            ),
             (
                 "weekday_smaller",
                 1500,
                 "parseFloat(css(WEEKDAY).fontSize) < parseFloat(css(DAY).fontSize)",
-                True,
+                _is(True),
             ),
             (
                 "weekend_weekday_bold",
                 1500,
                 "weight('#row-2 .day-table__weekday') > weight(WEEKDAY)",
-                True,
+                _is(True),
             ),
-            ("chevron_box", 1500, "css(CHEVRON).display", "inline-block"),
-            ("chevron_apart", 1500, "parseFloat(css(CHEVRON).marginLeft) > 0", True),
+            ("chevron_box", 1500, "css(CHEVRON).display", _is("inline-block")),
+            (
+                "chevron_apart",
+                1500,
+                "parseFloat(css(CHEVRON).marginLeft) > 0",
+                _is(True),
+            ),
             (
                 "chevron_smaller",
                 1500,
                 "parseFloat(css(CHEVRON).fontSize) < parseFloat(css(WEEKDAY).fontSize)",
-                True,
+                _is(True),
             ),
             (
                 "chevron_turns",
                 1500,
                 "[css(CHEVRON).transitionProperty,"
                 " parseFloat(css(CHEVRON).transitionDuration) > 0]",
-                ["transform", True],
+                _is(["transform", True]),
             ),
             (
                 "chevron_turned",
                 1500,
                 "!['none', css(CHEVRON).transform]"
                 ".includes(css('#row-1 .day-table__open').transform)",
-                True,
+                _is(True),
             ),
-            ("opened_row_unruled", 1500, "css(OPENED_DAY).borderBottomColor", CLEAR),
             (
-                "opened_row_bold",
+                "opened_row_unruled",
                 1500,
-                "weight(OPENED_DAY) > weight(PLAIN)",
-                True,
+                "css(OPENED_DAY).borderBottomColor",
+                _is(CLEAR),
             ),
+            (
+                "opened_row_rule_kept_solid",
+                1500,
+                "css(OPENED_DAY).borderBottomStyle",
+                _is("solid"),
+            ),
+            ("opened_row_bold", 1500, "weight(OPENED_DAY) > weight(PLAIN)", _is(True)),
             (
                 "week_start_ruled",
                 1500,
-                "css('#row-4 > td:nth-child(2)').borderTopStyle",
-                "solid",
+                "css(CELL).borderTopStyle",
+                _is("solid"),
             ),
-            ("today_bold", 1500, "weight(TODAY) > weight(PLAIN)", True),
-            ("today_bare", 1500, "css(TODAY).backgroundColor", CLEAR),
+            ("today_bold", 1500, "weight(TODAY) > weight(PLAIN)", _is(True)),
+            ("today_bare", 1500, "css(TODAY).backgroundColor", _is(CLEAR)),
             (
                 "highlighter_haloed_in_its_wash",
                 1500,
                 "css(MARK).boxShadow.startsWith(css(MARK).backgroundColor)"
                 " && parseFloat(css(MARK).boxShadow.split(' ').pop()) > 0",
-                True,
+                _is(True),
             ),
             (
                 "total_joins_its_types",
                 1500,
                 "[...document.querySelectorAll("
                 "'.day-table > * > tr > .day-table__total')]"
-                ".map(c => Math.round(c.getBoundingClientRect().left + c.clientLeft"
-                " - c.previousElementSibling.getBoundingClientRect().right))",
-                # the head, January's 31 days and the total row
-                [0] * (1 + 31 + 1),
+                ".map(c => Math.round(gutter(c)))",
+                _is([0] * (1 + 31 + 1)),
             ),
             (
-                "taupymas_band_as_islaidos",
+                "taupymas_band_as_islaidos_textTransform",
                 1500,
-                "['textTransform', 'letterSpacing', 'fontSize', 'fontFamily',"
-                " 'color', 'fontWeight', 'borderBottomStyle']"
-                ".filter(p => css(LONE_BAND)[p] !== css(BAND)[p])",
-                [],
+                "css(LONE_BAND).textTransform === css(BAND).textTransform",
+                _is(True),
+            ),
+            (
+                "taupymas_band_as_islaidos_letterSpacing",
+                1500,
+                "css(LONE_BAND).letterSpacing === css(BAND).letterSpacing",
+                _is(True),
+            ),
+            (
+                "taupymas_band_as_islaidos_fontSize",
+                1500,
+                "css(LONE_BAND).fontSize === css(BAND).fontSize",
+                _is(True),
+            ),
+            (
+                "taupymas_band_as_islaidos_fontFamily",
+                1500,
+                "css(LONE_BAND).fontFamily === css(BAND).fontFamily",
+                _is(True),
+            ),
+            (
+                "taupymas_band_as_islaidos_color",
+                1500,
+                "css(LONE_BAND).color === css(BAND).color",
+                _is(True),
+            ),
+            (
+                "taupymas_band_as_islaidos_fontWeight",
+                1500,
+                "css(LONE_BAND).fontWeight === css(BAND).fontWeight",
+                _is(True),
+            ),
+            (
+                "taupymas_band_as_islaidos_borderBottomStyle",
+                1500,
+                "css(LONE_BAND).borderBottomStyle === css(BAND).borderBottomStyle",
+                _is(True),
             ),
             (
                 "opened_day_crosses_no_gutter",
                 1500,
                 "css(OPENED).borderLeftStyle",
-                "none",
+                _is("none"),
             ),
             (
                 "day_column_unruled",
@@ -2427,7 +2599,7 @@ class BookkeepingMonth(TestCase, Browser):
                 ".filter(tr => tr.children.length > 1).flatMap(tr => ["
                 "getComputedStyle(tr.children[0]).borderRightStyle,"
                 " getComputedStyle(tr.children[1]).borderLeftStyle]))]",
-                ["none"],
+                _is(["none"]),
             ),
             (
                 "today_figures_in_their_columns",
@@ -2438,88 +2610,103 @@ class BookkeepingMonth(TestCase, Browser):
                 " const start = e => e.getBoundingClientRect().left + e.clientLeft"
                 " + parseFloat(getComputedStyle(e).paddingLeft);"
                 " return Math.round(start(c) - start(above)); })",
-                [0, 0],
+                _is([0, 0]),
             ),
             (
                 "total_head_as_its_neighbours",
                 1500,
                 "weight(HEAD + '.day-table__total') === weight(HEAD + ':nth-child(2)')",
-                True,
+                _is(True),
             ),
             (
                 "total_bold",
                 1500,
                 "weight('#row-4 > .day-table__total') > weight(PLAIN)",
-                True,
+                _is(True),
             ),
-            ("opened_room_above", 1500, "parseFloat(css(OPENED).paddingTop) > 0", True),
+            (
+                "opened_room_above",
+                1500,
+                "parseFloat(css(OPENED).paddingTop) > 0",
+                _is(True),
+            ),
             (
                 "opened_more_room_below",
                 1500,
                 "parseFloat(css(OPENED).paddingBottom)"
                 " > parseFloat(css(OPENED).paddingTop)",
-                True,
+                _is(True),
             ),
-            ("opened_flush_left", 1500, "css(OPENED).paddingLeft", "0px"),
-            ("opened_flush_right", 1500, "css(OPENED).paddingRight", "0px"),
-            ("opened_ruled", 1500, "css(OPENED).borderBottomStyle", "solid"),
+            ("opened_flush_left", 1500, "css(OPENED).paddingLeft", _is("0px")),
+            ("opened_flush_right", 1500, "css(OPENED).paddingRight", _is("0px")),
+            ("opened_ruled", 1500, "css(OPENED).borderBottomStyle", _is("solid")),
             (
                 "list_pinned",
                 1500,
                 "[css(LIST).position, css(LIST).left]",
-                ["sticky", "0px"],
+                _is(["sticky", "0px"]),
             ),
-            ("list_box", 1500, "css(LIST).boxSizing", "border-box"),
-            ("list_scrolls_alone", 1500, "css(LIST).overflowX", "auto"),
+            ("list_box", 1500, "css(LIST).boxSizing", _is("border-box")),
+            ("list_scrolls_alone", 1500, "css(LIST).overflowX", _is("auto")),
             (
                 "list_narrower_than_its_box",
                 1500,
                 "list.offsetWidth < box.clientWidth",
-                True,
+                _is(True),
             ),
             (
                 "list_fills_a_phone_s_box",
                 360,
                 "list.offsetWidth === box.clientWidth",
-                True,
+                _is(True),
             ),
-            ("list_inset", 1500, "parseFloat(css(LIST).paddingLeft) > 0", True),
-            ("list_flush_on_a_phone", 360, "css(LIST).paddingLeft", "0px"),
-            ("list_head_unpinned", 1500, "css(LIST + ' thead th').left", "auto"),
-            ("list_head_wraps", 1500, "css(LIST + ' thead th').whiteSpace", "normal"),
+            ("list_inset", 1500, "parseFloat(css(LIST).paddingLeft) > 0", _is(True)),
+            ("list_flush_on_a_phone", 360, "css(LIST).paddingLeft", _is("0px")),
+            ("list_head_unpinned", 1500, "css(LIST + ' thead th').left", _is("auto")),
+            (
+                "list_head_wraps",
+                1500,
+                "css(LIST + ' thead th').whiteSpace",
+                _is("normal"),
+            ),
         ]
     )
-    def test_each_part_of_the_day_table_and_its_opened_list_draws_its_look(
+    def test_each_part_of_the_opened_day_table_draws_its_look(
         self, _, width, read, expected
     ):
         self._open_the_first_day(width)
 
-        assert (
-            self.browser.execute_script(DAY_TABLE_PARTS + f" return {read};")
-            == expected
-        )
+        assert self.browser.execute_script(
+            DAY_TABLE_PARTS + f" return {read};"
+        ) == expected(self)
 
-    # separate borders do not merge: of two rules between rows, one draws, and an
-    # ordinary row or a later Monday keeps its own; the 4th is a Monday, the 3rd a Sunday
+    # of two rules between rows one draws, read as painted: the skin hides the other by
+    # its width; the 4th a Monday, the 3rd a Sunday
     @parameterized.expand(
         [
-            ("week_start", "1999-01-07", "#row-3", "#row-4", [False, True]),
-            ("today", "1999-01-07", "#row-6", "#row-7", [False, True]),
+            ("week_start", "1999-01-07", "#row-3", "#row-4", ["band", "hair"]),
+            ("today", "1999-01-07", "#row-6", "#row-7", ["paper", "ink"]),
             (
                 "today_before_a_week_start",
                 "1999-01-03",
                 "#row-3",
                 "#row-4",
-                [True, False],
+                ["ink", "paper"],
             ),
-            ("ordinary", "1999-01-07", "#row-4", "#row-5", [True, False]),
-            ("a_later_week_start", "1999-01-03", "#row-10", "#row-11", [False, True]),
+            ("ordinary", "1999-01-07", "#row-4", "#row-5", ["hair-soft", "paper"]),
+            (
+                "a_later_week_start",
+                "1999-01-03",
+                "#row-10",
+                "#row-11",
+                ["band", "hair"],
+            ),
             (
                 "today_on_the_first",
                 "1999-01-01",
                 "thead tr:last-child",
                 "#row-1",
-                [True, False],
+                ["ink", "paper"],
             ),
         ]
     )
@@ -2529,16 +2716,30 @@ class BookkeepingMonth(TestCase, Browser):
         with time_machine.travel(today):
             self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
 
-            rules = self.browser.execute_script(
-                "const width = (s, side) => parseFloat(getComputedStyle("
-                "  document.querySelector(s + ' > :nth-child(2)'))[side]);"
-                " return [width(arguments[0], 'borderBottomWidth') > 0,"
-                "  width(arguments[1], 'borderTopWidth') > 0];",
+            x, above, below = self.browser.execute_script(
+                "document.querySelector(arguments[1]).scrollIntoView({block: 'center'});"
+                " const cell = s => document.querySelector(s + ' > :nth-child(2)')"
+                "  .getBoundingClientRect();"
+                " const [up, low] = [cell(arguments[0]), cell(arguments[1])];"
+                " return [Math.round((low.left + low.right) / 2),"
+                "  Math.round(up.bottom) - 1, Math.round(low.top)];",
                 upper,
                 lower,
             )
+            shot = self._shot()
+        # the five tokens paint five colours, so a pixel names one
+        painted = {
+            self._rgb(token): token
+            for token in ("paper", "band", "hair", "hair-soft", "ink")
+        }
 
-        assert rules == drawn
+        assert (
+            len(painted),
+            [
+                painted.get(shot.getpixel((x, y)), shot.getpixel((x, y)))
+                for y in (above, below)
+            ],
+        ) == (5, drawn)
 
     # each block's first cell stands a gutter from the cell before, wider than that
     # cell's padding, and painted paper over its whole height: it cuts the row's rules
@@ -2556,13 +2757,13 @@ class BookkeepingMonth(TestCase, Browser):
         self._open_the_first_day(1500)
 
         gutters = self.browser.execute_script(
-            "const row = document.querySelector('.day-table ' + arguments[0]);"
+            GUTTER_GAP
+            + " const row = document.querySelector('.day-table ' + arguments[0]);"
             " row.scrollIntoView({block: 'center'});"
             " return [...row.querySelectorAll(':scope > .main__group-start')]"
             "  .map(c => { const r = c.getBoundingClientRect();"
             " const before = c.previousElementSibling;"
-            " const gap = r.left + c.clientLeft - before.getBoundingClientRect().right;"
-            " return [gap > parseFloat(getComputedStyle(before).paddingRight),"
+            " return [gutter(c) > parseFloat(getComputedStyle(before).paddingRight),"
             "  Math.round(r.left), Math.round(r.left + c.clientLeft),"
             "  Math.round(r.top), Math.round(r.bottom)]; });",
             row,
@@ -2582,7 +2783,7 @@ class BookkeepingMonth(TestCase, Browser):
             {"width": 360, "height": 900, "deviceScaleFactor": 1, "mobile": False},
         )
 
-        assert self._gutter_gaps() == wide
+        assert (len(wide), self._gutter_gaps()) == (2, wide)
 
     # the gutter cuts every other rule; today's two run across it, painted ink; the
     # 3rd a Sunday before a Monday, the 1st's top rule the head's
@@ -2627,15 +2828,6 @@ class BookkeepingMonth(TestCase, Browser):
             "  .getAnimations().map(a => a.finished)).then(() => done());"
         )
 
-    def _hovered(self, row: str, cell: str, prop: str) -> str:
-        force_hover(self.browser, row)
-        return self.browser.execute_script(
-            "return getComputedStyle(document.querySelector(arguments[0]))"
-            "  [arguments[1]];",
-            f"{row} > {cell}",
-            prop,
-        )
-
     def _todays_gutters(self, day: int):
         """Each of today's gutters, today the `day`th of January 1999 at 1500, as the
         left of the cell before it and its (left, right, top, bottom) pixels: as wide
@@ -2663,9 +2855,9 @@ class BookkeepingMonth(TestCase, Browser):
     def _gutter_gaps(self) -> list[int]:
         """The px between the 5th's block starts and the cells before them."""
         return self.browser.execute_script(
-            "return [...document.querySelectorAll('#row-5 > .main__group-start')]"
-            "  .map(c => Math.round(c.getBoundingClientRect().left + c.clientLeft"
-            "  - c.previousElementSibling.getBoundingClientRect().right));"
+            GUTTER_GAP
+            + " return [...document.querySelectorAll('#row-5 > .main__group-start')]"
+            "  .map(c => Math.round(gutter(c)));"
         )
 
     def _rgb(self, token: str) -> tuple[int, ...]:
