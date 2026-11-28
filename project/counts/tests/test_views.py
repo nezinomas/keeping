@@ -14,6 +14,7 @@ from ...core.tests.utils import (
     OPTIONS,
     chart_data,
     count_queries,
+    delete_question,
     element,
     field_errors,
     field_value,
@@ -181,14 +182,6 @@ def test_a_count_draws_its_row_with_its_own_forms(client_logged, act):
 NO_TYPE = ("", "", "- Pasirinkti -")
 
 
-def _delete_question(content):
-    return re.findall(
-        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
-        r"<strong>([^<]*)</strong>\?",
-        content,
-    )
-
-
 def _count_new_form():
     xxx = CountTypeFactory(title="XXX")
     zzz = CountTypeFactory(title="ZZZ")
@@ -222,7 +215,7 @@ def _count_update_form():
 def _count_delete_form():
     count = _count(date=date(1999, 2, 3), quantity=2)
     url = reverse("counts:delete", kwargs={"pk": count.pk})
-    return url, _delete_question, ["1999-02-03: 2.0"]
+    return url, delete_question, ["1999-02-03: 2.0"]
 
 
 def _type_new_form():
@@ -238,7 +231,7 @@ def _type_update_form():
 def _type_delete_form():
     count_type = CountTypeFactory(title="Kava")
     url = reverse("counts:type_delete", kwargs={"pk": count_type.pk})
-    return url, _delete_question, ["Kava"]
+    return url, delete_question, ["Kava"]
 
 
 @pytest.mark.parametrize(
@@ -977,16 +970,15 @@ def _type_update():
     return reverse("counts:type_update", kwargs={"pk": count_type.pk}), {"title": "YYY"}
 
 
-# (each counter's title, the counter each record sits under)
 @pytest.mark.parametrize(
-    "act, saved",
+    "act, titles, records_under",
     [
-        pytest.param(_type_new, (["XXX"], []), id="new"),
+        pytest.param(_type_new, ["XXX"], [], id="new"),
         # renamed in place: no second counter beside it, its record still under it
-        pytest.param(_type_update, (["YYY"], ["YYY"]), id="update"),
+        pytest.param(_type_update, ["YYY"], ["YYY"], id="update"),
     ],
 )
-def test_a_counter_form_saves_its_title(client_logged, act, saved):
+def test_a_counter_form_saves_its_title(client_logged, act, titles, records_under):
     url, data = act()
 
     client_logged.post(url, data, follow=True)
@@ -994,7 +986,7 @@ def test_a_counter_form_saves_its_title(client_logged, act, saved):
     assert (
         list(CountType.objects.values_list("title", flat=True)),
         list(Count.objects.values_list("count_type__title", flat=True)),
-    ) == saved
+    ) == (titles, records_under)
 
 
 def _type_delete():
