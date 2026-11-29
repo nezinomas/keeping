@@ -383,6 +383,29 @@ class Expenses(Browser):
                 By.ID, "imgModalContainer"
             ).is_displayed()
 
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_image_modal_covers_the_window_with_its_dialog_centred(self):
+        ExpenseFactory(attachment="receipt.jpg")
+        self.open(self._index_path())
+        self.click_tab("data")
+        self.browser.find_element(
+            By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
+        ).click()
+        self.wait_until_idle()
+
+        box = self.browser.execute_script(
+            "const rect = id => document.getElementById(id).getBoundingClientRect();"
+            "const shade = rect('imgModalContainer'), dialog = rect('imgModal');"
+            "return {"
+            "  covers: [shade.left, shade.top, shade.width - window.innerWidth,"
+            "    shade.height - window.innerHeight].every(gap => Math.abs(gap) <= 2),"
+            "  centred: Math.abs(dialog.left - (window.innerWidth - dialog.right)) <= 2,"
+            "  narrower: dialog.width < window.innerWidth,"
+            "};"
+        )
+
+        assert box == {"covers": True, "centred": True, "narrower": True}
+
     def _type_price(self, line, value):
         price = self.browser.find_element(By.NAME, f"form-{line}-price")
         price.send_keys(Keys.CONTROL, "a")
