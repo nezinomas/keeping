@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from ..utils import hook, render_cotton
+from ..utils import hook, render_cotton, split_class
 
 # a page's context may hold a `url`, a `tab` or a `phone`, which a pill without one
 # never reads
@@ -15,29 +15,28 @@ PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
         ("", ""),
         (' tab="types"', "x-show=\"tab === 'types'\" x-cloak "),
         (' phone="hidden"', 'data-phone="hidden" '),
+        (
+            ' tab="types" phone="hidden"',
+            'x-show="tab === \'types\'" x-cloak data-phone="hidden" ',
+        ),
     ],
-    ids=["unmarked", "tab", "hidden-on-a-phone"],
+    ids=["unmarked", "tab", "hidden-on-a-phone", "on-a-tab-and-hidden-on-a-phone"],
 )
 @pytest.mark.parametrize(
-    "component, label, element",
+    "component, tag, label, attrs",
     [
         pytest.param(
             "pill",
+            "button",
             "Naujas",
-            '<button type="button" {shown}class="quick-add__pill" hx-get="/url/"'
-            ' hx-target="#mainModal">Naujas</button>',
+            'type="button" {shown}hx-get="/url/" hx-target="#mainModal"',
             id="pill",
         ),
-        pytest.param(
-            "link",
-            "Eiti",
-            '<a {shown}class="quick-add__pill" href="/url/">Eiti</a>',
-            id="link",
-        ),
+        pytest.param("link", "a", "Eiti", '{shown}href="/url/"', id="link"),
     ],
 )
 def test_a_quick_add_pill_or_link_draws_its_one_element(
-    component, label, element, marks, shown
+    component, tag, label, attrs, marks, shown
 ):
     source = (
         f'<c-quick-add.{component} :url="url"{marks}>{label}</c-quick-add.{component}>'
@@ -45,9 +44,12 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
 
     content = render_cotton(source, **PAGE)
 
-    assert re.findall(r"<(?:button|a)\b.*?</(?:button|a)>", content, re.S) == [
-        element.format(shown=shown)
-    ]
+    assert [
+        (found_tag, *split_class(found_attrs, "quick-add__pill"), text)
+        for found_tag, found_attrs, text in re.findall(
+            r"<(button|a)\b([^>]*)>(.*?)</\1>", content, re.S
+        )
+    ] == [(tag, ("quick-add__pill",), f" {attrs.format(shown=shown)}", label)]
 
 
 @pytest.mark.parametrize("component", ["pill", "link"])
