@@ -14,12 +14,20 @@ from ...tabs import INDEX_TABS, MONTH_TABS
 
 pytestmark = pytest.mark.django_db
 
+YEAR, MONTH = 2002, 7
+
 # the page each tab heads: the viewed year on the Index, the shown month on Month
 TABS = [
-    *(pytest.param(tab, "1999", id=tab.name) for tab in INDEX_TABS),
-    *(pytest.param(tab, "Gruodis", id=tab.name) for tab in MONTH_TABS),
+    *(pytest.param(tab, str(YEAR), id=tab.name) for tab in INDEX_TABS),
+    *(pytest.param(tab, "Liepa", id=tab.name) for tab in MONTH_TABS),
 ]
 TAG = re.compile(r"<\w+\b[^>]*>")
+
+
+@pytest.fixture(autouse=True)
+def _viewed(main_user):
+    main_user.year, main_user.month = YEAR, MONTH
+    main_user.save()
 
 
 @pytest.mark.parametrize("tab, page", TABS)
@@ -64,7 +72,7 @@ def test_a_tab_sends_the_anonymous_to_the_login(client, tab):
     "tab, url",
     [
         *(pytest.param(tab, tab.url, id=tab.name) for tab in INDEX_TABS),
-        pytest.param(MONTH_TABS["days"], "/month/days/12/", id="days"),
+        pytest.param(MONTH_TABS["days"], f"/month/days/{MONTH}/", id="days"),
         pytest.param(MONTH_TABS["plan"], "/month/plan/", id="plan"),
     ],
 )
