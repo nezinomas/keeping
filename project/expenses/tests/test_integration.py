@@ -341,6 +341,10 @@ class Expenses(Browser):
         self._submit_new()
 
     def _insert_form_state(self):
+        def weight(field):
+            element = self.browser.find_element(By.ID, f"id_{field}")
+            return int(element.value_of_css_property("font-weight"))
+
         return {
             **{
                 field: self.browser.find_element(By.ID, f"id_{field}").get_attribute(
@@ -349,49 +353,55 @@ class Expenses(Browser):
                 for field in ("price", "quantity", "remark")
             },
             "exception": self.browser.find_element(By.ID, "id_exception").is_selected(),
-            "price weight": self.browser.find_element(
-                By.ID, "id_price"
-            ).value_of_css_property("font-weight"),
-            **{
-                marker: len(
-                    self.browser.find_elements(By.CSS_SELECTOR, f"#mainModal {marker}")
+            # the price reads bolder than the fields beside it
+            "price bolder than quantity": weight("price") > weight("quantity"),
+            "invalid": [
+                element.get_attribute("id")
+                for element in self.browser.find_elements(
+                    By.CSS_SELECTOR, "#mainModal .is-invalid"
                 )
-                for marker in (".invalid-feedback", ".is-invalid")
-            },
+            ],
+            "feedback": [
+                element.text
+                for element in self.browser.find_elements(
+                    By.CSS_SELECTOR, "#mainModal .invalid-feedback"
+                )
+            ],
         }
 
-    # an empty insert marks its errors; a filled one clears them and the form
     @parameterized.expand(
         [
             (
-                "an_empty_insert",
+                "an_empty_insert_names_its_error",
                 [],
                 {
                     "price": "0.00",
                     "quantity": "1",
                     "remark": "",
                     "exception": False,
-                    "price weight": "700",
-                    ".invalid-feedback": 1,
-                    ".is-invalid": 1,
+                    "price bolder than quantity": True,
+                    "invalid": ["id_price"],
+                    "feedback": [
+                        "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."
+                    ],
                 },
             ),
             (
-                "a_filled_insert_after_it",
+                "a_filled_insert_clears_the_form_and_the_error",
                 [_fill_and_insert],
                 {
                     "price": "0.0",
                     "quantity": "1",
                     "remark": "",
                     "exception": False,
-                    "price weight": "700",
-                    ".invalid-feedback": 0,
-                    ".is-invalid": 0,
+                    "price bolder than quantity": True,
+                    "invalid": [],
+                    "feedback": [],
                 },
             ),
         ]
     )
-    def test_insert_clears_the_form_and_its_errors(self, _, acts, expected):
+    def test_an_insert_leaves_the_form_as_its_input_asks(self, _, acts, expected):
         self._fill_selects()
         self._submit_new()
         for act in acts:
