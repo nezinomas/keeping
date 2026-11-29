@@ -1,7 +1,6 @@
 @use "../abstracts/variables" as *;
 
-// Duomenys' list. Keyed under `.paper-skin` so Bookkeeping's legacy day, which
-// renders the same template, never meets it.
+// Duomenys' list, which Month's opened day draws too.
 
 .paper-skin .expenses-table {
     // a shadow, not a border, so the date keeps its column's alignment

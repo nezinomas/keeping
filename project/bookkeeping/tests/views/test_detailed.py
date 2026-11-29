@@ -8,6 +8,7 @@ from django.db.models.signals import post_save
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from ....core.tests.utils import element, hook, split_class
 from ....expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -20,6 +21,9 @@ from ...tabs import DETAILED_TABS
 pytestmark = pytest.mark.django_db
 
 HTMX = {"hx-request": "true"}
+PANEL = element("section", "panel", "panel--table")
+PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
+FIGURE_CELL = rf"<td {hook('main__figure')}"
 
 
 def _expense(name, price, expense_type, month=1):
@@ -54,11 +58,17 @@ def _positions(content, *titles):
     return [content.index(title) for title in titles]
 
 
-def test_view_detailed_sends_a_visitor_to_the_login(client):
-    response = client.get("/detailed/")
+@pytest.mark.parametrize(
+    "url_name",
+    ["bookkeeping:detailed", "bookkeeping:summary_savings_and_incomes"],
+    ids=["detailed", "summary_savings_and_incomes"],
+)
+def test_a_bookkeeping_page_sends_a_visitor_to_the_login(client, url_name):
+    url = reverse(url_name)
 
-    assert response.status_code == 302
-    assert response.url == "/login/?next=/detailed/"
+    response = client.get(url)
+
+    assert (response.status_code, response.url) == (302, f"/login/?next={url}")
 
 
 @pytest.mark.parametrize(
@@ -71,8 +81,8 @@ def test_view_detailed_tab_url_draws_its_page_plainly_and_its_fragment_to_htmx(
     content = client_logged.get("/detailed/savings/", headers=headers).content.decode()
 
     drawn = {
-        "subnav": '<nav class="subnav">' in content,
-        "any subnav mark": 'class="subnav"' in content,
+        "subnav": bool(re.search(rf"<nav {hook('subnav')}>", content)),
+        "any subnav mark": bool(re.search(hook("subnav"), content)),
         "html": "<html" in content,
         "open tab": "x-data=\"{ tab: 'savings' }\"" in content,
         "tab button": bool(
@@ -132,7 +142,7 @@ def test_view_detailed_page_wears_the_paper_bundle(client_logged):
 
     assert '<link rel="stylesheet" href="/static/css/paper.min.css">' in content
     assert '<link rel="stylesheet" href="/static/css/main.min.css">' not in content
-    assert 'class="paper-skin"' in content
+    assert re.search(hook("paper-skin"), content)
     assert not re.search(r'class="(?:[^"]* )?quick-add[" ]', content)
 
 
@@ -143,7 +153,7 @@ def test_view_detailed_page_wears_the_paper_bundle(client_logged):
             "bookkeeping:detailed",
             "incomes",
             "Pajamos",
-            ["Income Type"],
+            ["Alga"],
             [],
             id="opens",
         ),
@@ -151,16 +161,16 @@ def test_view_detailed_page_wears_the_paper_bundle(client_logged):
             "bookkeeping:detailed_savings",
             "savings",
             "Taupymas",
-            ["Savings"],
+            ["Fondas A"],
             [],
             id="savings",
         ),
         pytest.param(
             "bookkeeping:detailed_expenses",
             "expenses",
-            "Expense Type",
+            "Maistas",
             ["Alpha"],
-            ["Expense Type"],
+            ["Maistas"],
             id="expenses",
         ),
     ],
@@ -169,32 +179,43 @@ def test_view_detailed_page_wears_the_paper_bundle(client_logged):
 def test_view_detailed_tab_is_open_and_holds_only_its_own_table(
     client_logged, url_name, tab, title, rows, panels
 ):
-    IncomeFactory()
-    SavingFactory()
-    _expense("Alpha", 1, ExpenseTypeFactory())
+    IncomeFactory(income_type=IncomeTypeFactory(title="Alga"))
+    SavingFactory(saving_type=SavingTypeFactory(title="Fondas A"))
+    _expense("Alpha", 1, ExpenseTypeFactory(title="Maistas"))
 
     content = client_logged.get(reverse(url_name)).content.decode()
 
-    assert re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content) == [tab]
-    assert re.findall(TITLE_COLUMN.format(title="([^<]*)"), content) == [title]
-    assert re.findall(ROW_TITLE.format(title="([^<]*)"), content) == [*rows, "Viso"]
-    assert re.findall(r'<h2 class="panel__title">([^<]*)</h2>', content) == panels
-    assert content.count("<table") == 1
+    assert (
+        re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
+        re.findall(TITLE_COLUMN.format(title="([^<]*)"), content),
+        re.findall(ROW_TITLE.format(title="([^<]*)"), content),
+        PANEL_TITLE.findall(content),
+        content.count("<table"),
+    ) == ([tab], [title], [*rows, "Viso"], panels, 1)
 
 
 @factory.django.mute_signals(post_save)
-def test_view_detailed_table_has_a_title_column_and_a_total_column_and_row(
-    client_logged,
-):
+def test_view_detailed_table_frames_its_rows_by_title_and_total(client_logged):
     IncomeFactory()
 
     content = client_logged.get("/detailed/incomes/").content.decode()
 
-    assert re.search(r'<div class="month-table">\s*<table class="main ', content)
-    assert re.findall(TITLE_COLUMN.format(title="([^<]*)"), content) == ["Pajamos"]
-    assert re.search(r'<th class="month-table__total">\s*<span>Viso</span>', content)
-    assert re.search(r'<tfoot>\s*<tr class="main__total">\s*<td>Viso</td>', content)
-    assert content.count('<td class="main__figure month-table__total">') == 2
+    total_cells = element("td", "main__figure", "month-table__total")
+    assert (
+        bool(
+            re.search(
+                rf"<div {hook('month-table')}>\s*" + element("table", "main"), content
+            )
+        ),
+        re.findall(TITLE_COLUMN.format(title="([^<]*)"), content),
+        re.findall(
+            rf"<th {hook('month-table__total')}>\s*<span>([^<]*)</span>", content
+        ),
+        re.findall(
+            rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td>([^<]*)</td>", content
+        ),
+        len(re.findall(total_cells, content)),
+    ) == (True, ["Pajamos"], ["Viso"], ["Viso"], 2)
 
 
 @factory.django.mute_signals(post_save)
@@ -205,9 +226,7 @@ def test_view_detailed_total_row_sums_its_rows(client_logged):
     content = client_logged.get("/detailed/incomes/").content.decode()
 
     total_row = re.search(r"<tfoot>(.*?)</tfoot>", content, re.S).group(1)
-    figures = re.findall(
-        r'<td class="main__figure[^"]*"[^>]*>\s*(\S+)\s*</td>', total_row
-    )
+    figures = re.findall(rf"{FIGURE_CELL}[^>]*>\s*(\S+)\s*</td>", total_row)
     assert (figures[0], figures[-1]) == ("3,35", "3,35")
 
 
@@ -218,7 +237,7 @@ def test_view_detailed_one_income_leaves_its_other_months_empty(client_logged):
     content = client_logged.get("/detailed/incomes/").content.decode()
 
     # eleven empty months in its row and in the total row
-    assert content.count('<td class="main__figure" data-cell="empty">') == 22
+    assert len(re.findall(rf'{FIGURE_CELL} data-cell="empty">', content)) == 22
 
 
 def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):
@@ -230,18 +249,21 @@ def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):
 
     head = content.split("<thead")[1].split("</thead>")[0]
     band, months = re.findall(r"<tr[^>]*>(.*?)</tr>", head, re.S)
-    quarter = ' class="month-table__quarter" colspan="3"'
+    quarter = (("month-table__quarter",), ' colspan="3"')
     assert re.findall(r"<(?:a [^>]*|span)>(.*?)</", months) == [
         "Pajamos", "Saus.", "Vas.", "Kov.", "Bal.", "Geg.", "Birž.",
         "Liep.", "Rugp.", "Rugs.", "Spal.", "Lapkr.", "Gruod.", "Viso",
     ]  # fmt: skip
-    assert re.findall(r"<th([^>]*)>(.*?)</th>", band) == [
-        ("", ""),
+    cells = re.findall(r"<th([^>]*)>(.*?)</th>", band)
+    assert [
+        (split_class(attrs, "month-table__quarter"), text) for attrs, text in cells
+    ] == [
+        (((), ""), ""),
         (quarter, "I ketv."),
         (quarter, "II ketv."),
         (quarter, "III ketv."),
         (quarter, "IV ketv."),
-        ("", ""),
+        (((), ""), ""),
     ]
 
 
@@ -252,14 +274,20 @@ def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):
         pytest.param("bookkeeping:detailed_expenses", id="expenses"),
     ],
 )
-def test_view_detailed_tab_without_rows_shows_the_alert(client_logged, url_name):
+def test_view_detailed_tab_without_rows_shows_the_alert(
+    client_logged, main_user, url_name
+):
+    main_user.year = 1999
+    main_user.save()
     ExpenseTypeFactory()
 
     content = client_logged.get(reverse(url_name)).content.decode("utf-8")
 
-    assert re.search(r'<div class="alert">\s*1999 metais įrašų nėra\.', content)
-    assert "<table" not in content
-    assert '<section class="panel' not in content
+    assert (
+        bool(re.search(rf"<div {hook('alert')}>\s*1999 metais įrašų nėra\.", content)),
+        "<table" in content,
+        bool(re.search(element("section", "panel"), content)),
+    ) == (True, False, False)
 
 
 SORT_KEYS = ["title", *map(str, range(1, 13)), "total_col"]
@@ -305,11 +333,14 @@ def test_view_detailed_expenses_one_panel_per_type(client_logged):
         reverse("bookkeeping:detailed_expenses")
     ).content.decode()
 
-    assert content.count('class="panel panel--table"') == 2
-    assert '<section class="panel panel--table" id="detailed-beta">' in content
-    assert '<section class="panel panel--table" id="detailed-zeta">' in content
-    assert '<h2 class="panel__title">Beta</h2>' in content
-    assert '<h2 class="panel__title">Zeta</h2>' in content
+    panels = re.findall(
+        PANEL + r'[^>]* id="([^"]*)">\s*' + rf"<h2 {hook('panel__title')}>([^<]*)</h2>",
+        content,
+    )
+    assert (len(re.findall(PANEL, content)), panels) == (
+        2,
+        [("detailed-beta", "Beta"), ("detailed-zeta", "Zeta")],
+    )
 
 
 @factory.django.mute_signals(post_save)
@@ -334,9 +365,18 @@ def test_view_detailed_sort_target_sits_inside_the_panel(client_logged):
     panel, wrapper = _positions(
         content,
         'id="detailed-expense-type">',
-        '<div class="month-table" id="detailed-expense-type-table">',
+        'id="detailed-expense-type-table">',
     )
-    assert panel < wrapper < content.index("<table")
+    assert (
+        panel < wrapper < content.index("<table"),
+        bool(
+            re.search(
+                element("div", "month-table")
+                + r'[^>]* id="detailed-expense-type-table">',
+                content,
+            )
+        ),
+    ) == (True, True)
 
 
 @pytest.mark.parametrize(
@@ -383,15 +423,16 @@ def test_view_detailed_type_fragment_is_the_bare_table(client_logged):
 
     fragment = client_logged.get(url, headers=HTMX).content.decode()
 
-    assert 'id="detailed-' not in fragment
-    assert re.match(r'\s*<table class="main striped hover">\s*<thead ', fragment)
-    assert '<td class="main__figure month-table__total">' in fragment
-    assert re.search(
-        r'<a role="button" hx-get="[^"]*" hx-target="#detailed-expense-type-table">',
-        fragment,
-    )
-    assert '<div class="month-table"' not in fragment
-    assert 'class="panel' not in fragment
+    shell = element("table", "main", "striped", "hover") + r"[^>]*>\s*<thead "
+    sort = r'<a role="button" hx-get="[^"]*" hx-target="#detailed-expense-type-table">'
+    assert (
+        'id="detailed-' in fragment,
+        bool(re.match(r"\s*" + shell, fragment)),
+        bool(re.search(element("td", "main__figure", "month-table__total"), fragment)),
+        bool(re.search(sort, fragment)),
+        bool(re.search(element("div", "month-table"), fragment)),
+        bool(re.search(hook(r"panel[\w-]*"), fragment)),
+    ) == (False, True, True, True, False, False)
 
 
 def test_view_detailed_type_without_rows_renders_nothing(client_logged):
@@ -414,7 +455,7 @@ def test_view_detailed_expenses_render_no_cards(client_logged):
 
     content = _expenses_page(client_logged)
 
-    assert 'class="stat-cards"' not in content
+    assert not re.search(hook("stat-cards"), content)
 
 
 @pytest.mark.parametrize(
@@ -434,10 +475,7 @@ def test_view_detailed_expenses_panels_run_by_total_then_title(
 
     content = _expenses_page(client_logged)
 
-    assert (
-        re.findall(r'<section class="panel panel--table" id="detailed-(\w+)">', content)
-        == order
-    )
+    assert re.findall(PANEL + r'[^>]* id="detailed-(\w+)">', content) == order
 
 
 def _two_types(a, b):
@@ -474,6 +512,8 @@ def test_view_detailed_panels_carry_a_share_only_on_expenses(
 
     content = client_logged.get(reverse(url_name)).content.decode()
 
-    assert re.findall(r'<p class="panel__subtitle">([^<]*)</p>', content) == shares
-    # the bare mark too: no subtitle on any other element
-    assert content.count("panel__subtitle") == len(shares)
+    # no subtitle on any other element either
+    assert (
+        re.findall(rf"<p {hook('panel__subtitle')}>([^<]*)</p>", content),
+        len(re.findall(hook("panel__subtitle"), content)),
+    ) == (shares, len(shares))

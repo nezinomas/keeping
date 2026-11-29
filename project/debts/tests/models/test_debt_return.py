@@ -210,17 +210,18 @@ def _price_set_to_one(obj):
     ],
 )
 def test_debt_return_post_save_or_delete(debt_type, change, kept_prices, before, after):
-    obj = RETURN_FACTORIES[debt_type]()
+    account = AccountFactory(title="Kasa")
+    obj = RETURN_FACTORIES[debt_type](account=account, debt__account=account)
     for price in kept_prices:
-        RETURN_FACTORIES[debt_type](debt=obj.debt, price=price)
+        RETURN_FACTORIES[debt_type](debt=obj.debt, price=price, account=account)
 
     actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert_balance(actual, **before)
+    assert_balance(actual, title="Kasa", **before)
 
     change(DebtReturn.objects.get(pk=obj.pk))
 
     actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert_balance(actual, **after)
+    assert_balance(actual, title="Kasa", **after)
 
 
 @pytest.mark.parametrize(

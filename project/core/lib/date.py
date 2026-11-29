@@ -7,16 +7,11 @@ from ...users.models import User
 from .year_boundary import YearBoundary
 
 
-def current_day(
-    year: int, month: int, today: date, return_past_day: bool = True
-) -> int:
+def current_day(year: int, month: int, today: date) -> int:
     if today.year == year and today.month == month:
         return today.day
 
-    if return_past_day:
-        return calendar.monthrange(year, month)[1]
-
-    return 0
+    return calendar.monthrange(year, month)[1]
 
 
 def year_month_list(year: int) -> list[date]:

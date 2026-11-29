@@ -1,240 +1,226 @@
+import re
+
 import pytest
 
 from ...lib.stat_card import (
     ComparisonStatCard,
+    DeltaStatCard,
     EmptyStatCard,
     LevelStatCard,
     StatCard,
 )
 
-# -------------------------------------------------------------------------------------
-#                                                                            empty
-# -------------------------------------------------------------------------------------
+
+def _delta(**kw):
+    return DeltaStatCard("Išlaidos", "2.227", "planas 2.425", "+198", "gain", **kw)
 
 
-def test_empty_card():
-    card = EmptyStatCard("Days dry", "No data")
-
-    assert card.state == "empty"
-    assert card.value == ""
-    assert card.note == "No data"
-    assert card.show_icon is False
+def _empty(**kw):
+    return EmptyStatCard("Days dry", "No data", **kw)
 
 
-def test_empty_card_carries_the_pencil_that_would_fill_it():
-    """The absent figure is the one most worth offering to set."""
-    card = EmptyStatCard(
-        "Daily limit", "No limit set", edit_url="/new/", edit_label="Set"
-    )
-
-    assert card.edit_url == "/new/"
-    assert card.edit_label == "Set"
-
-
-@pytest.mark.parametrize("field", ["value", "unit", "state", "show_icon", "improving"])
-def test_empty_card_cannot_be_given_something_to_show(field):
-    with pytest.raises(TypeError):
-        EmptyStatCard("Days dry", "No data", **{field: "1"})
-
-
-# -------------------------------------------------------------------------------------
-#                                                                       comparison
-# -------------------------------------------------------------------------------------
+NO_DELTA = [
+    pytest.param(_empty(), id="empty"),
+    pytest.param(
+        ComparisonStatCard("Heavy days", improving=True, value="1"), id="comparison"
+    ),
+    pytest.param(LevelStatCard("This week", state="high", value="3.0"), id="level"),
+    pytest.param(StatCard("Pure alcohol", value="2.5"), id="plain"),
+]
+EVERY_CARD = [*NO_DELTA, pytest.param(_delta(), id="delta")]
 
 
 @pytest.mark.parametrize(
-    "improving, expect_state",
+    "card, state",
     [
-        (True, "improving"),
-        (False, "worsening"),
+        (_empty(), "empty"),
+        # a direction is the state of a reading against a baseline
+        (ComparisonStatCard("Heavy days", improving=True, value="1"), "improving"),
+        (ComparisonStatCard("Heavy days", improving=False, value="1"), "worsening"),
+        (StatCard("Pure alcohol", value="2.5"), "neutral"),
+        # its colour sits on its delta, never on its figure
+        (_delta(), "neutral"),
     ],
+    ids=["empty", "improving", "worsening", "plain", "delta"],
 )
-def test_comparison_resolves_direction(improving, expect_state):
-    card = ComparisonStatCard(
-        "Heavy days", improving=improving, value="1", note="1 / 2"
-    )
-
-    assert card.state == expect_state
-
-
-def test_comparison_always_shows_an_icon():
-    """A direction is the one thing worth pointing an arrow at."""
-    card = ComparisonStatCard("Heavy days", improving=True, value="1", note="1 / 2")
-
-    assert card.show_icon is True
-
-
-def test_comparison_carries_the_explanation():
-    card = ComparisonStatCard(
-        "Heavy days", improving=True, value="1", note="1 / 2", explanation=("why",)
-    )
-
-    assert card.explanation == ("why",)
-
-
-def test_comparison_cannot_be_given_a_state_of_its_own():
-    """Its direction is the state, so a second one could contradict it."""
-    with pytest.raises(TypeError):
-        ComparisonStatCard("Heavy days", improving=True, value="1", state="high")
-
-
-# -------------------------------------------------------------------------------------
-#                                                                            level
-# -------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("state", ["low", "medium", "high", "neutral"])
-def test_level_keeps_the_state_it_is_given(state):
-    card = LevelStatCard("This week", state=state, value="3.0", note="")
-
+def test_a_card_states_what_it_is(card, state):
     assert card.state == state
 
 
-def test_level_shows_no_icon_unless_it_is_asked_for_one():
-    """A threshold on its own has no direction to point at."""
-    card = LevelStatCard("This week", state="high", value="30.0", note="")
-
-    assert card.show_icon is False
-
-
-def test_level_carries_the_explanation():
-    card = LevelStatCard(
-        "This week", state="high", value="30.0", note="", explanation=("why",)
-    )
-
-    assert card.explanation == ("why",)
-
-
-# -------------------------------------------------------------------------------------
-#                                                                         defaults
-# -------------------------------------------------------------------------------------
-
-
-def test_defaults_render_a_plain_card():
-    card = StatCard("Pure alcohol", value="2.5", unit="L", note="this year")
-
-    assert card.state == "neutral"
-    assert card.show_icon is False
-    assert card.explanation == ()
-
-
-def test_a_plain_card_cannot_be_given_a_state():
-    """A reading with a threshold behind it is a LevelStatCard, and one with
-    nothing to show is an EmptyStatCard."""
-    with pytest.raises(TypeError):
-        StatCard("Pure alcohol", value="2.5", state="high")
-
-
-def test_an_explanation_carries_each_sentence_apart():
-    card = StatCard("Drinking days", explanation=("a share", "a definition."))
-
-    assert card.explanation == ("a share", "a definition.")
-
-
-# -------------------------------------------------------------------------------------
-#                                                                             unit
-# -------------------------------------------------------------------------------------
-
-
-def test_unit_is_carried_apart_from_the_figure():
-    card = StatCard("Pure alcohol", value="2.5", unit="L")
-
-    assert card.value == "2.5"
-    assert card.unit == "L"
-
-
-def test_a_figure_with_no_unit_carries_an_empty_one():
-    card = StatCard("Days dry", value="12")
-
-    assert card.unit == ""
+@pytest.mark.parametrize("state", ["low", "medium", "high", "neutral"])
+def test_a_level_keeps_the_state_it_is_given(state):
+    assert LevelStatCard("This week", state=state, value="3.0").state == state
 
 
 @pytest.mark.parametrize(
-    "factory",
+    "card, show_icon",
     [
-        lambda: EmptyStatCard("Days dry", "No data"),
-        lambda: ComparisonStatCard("Heavy days", improving=True, value="1", note=""),
-        lambda: LevelStatCard("This week", state="high", value="3.0", note=""),
-        lambda: StatCard("Pure alcohol", value="2.5"),
+        (_empty(), False),
+        # a direction is the one thing worth pointing an arrow at
+        (ComparisonStatCard("Heavy days", improving=True, value="1"), True),
+        # a threshold on its own has no direction to point at
+        (LevelStatCard("This week", state="high", value="30.0"), False),
+        (StatCard("Pure alcohol", value="2.5"), False),
+        (_delta(), False),
     ],
+    ids=["empty", "comparison", "level", "plain", "delta"],
 )
-def test_every_card_carries_a_unit(factory):
-    assert factory().unit == ""
-
-
-def test_comparison_carries_the_unit_it_is_given():
-    card = ComparisonStatCard(
-        "Trend (2 weeks)", improving=True, value="20.0", unit="%", note=""
-    )
-
-    assert card.unit == "%"
-
-
-def test_level_carries_the_unit_it_is_given():
-    card = LevelStatCard("Avg per day", state="low", value="300", unit="ml", note="")
-
-    assert card.unit == "ml"
-
-
-# -------------------------------------------------------------------------------------
-#                                                                            arrow
-# -------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("improving", [True, False])
-def test_comparison_carries_the_direction_the_arrow_points(improving):
-    card = ComparisonStatCard("Heavy days", improving=improving, value="1", note="")
-
-    assert card.improving is improving
+def test_only_a_card_with_a_direction_shows_an_arrow(card, show_icon):
+    assert card.show_icon is show_icon
 
 
 def test_a_level_can_point_at_a_direction_it_is_not_coloured_by():
     """A threshold owns the colour; a baseline owns the arrow, and one card can
     read against both."""
     card = LevelStatCard(
-        "Avg per day",
-        state="high",
-        value="3.0",
-        note="",
-        improving=True,
-        show_icon=True,
+        "Avg per day", state="high", value="3.0", improving=True, show_icon=True
     )
 
-    assert card.state == "high"
-    assert card.show_icon is True
-    assert card.improving is True
-
-
-def test_a_plain_card_points_at_nothing():
-    assert StatCard("Pure alcohol", value="2.5").improving is False
-
-
-# -------------------------------------------------------------------------------------
-#                                                                     one contract
-# -------------------------------------------------------------------------------------
+    assert (card.state, card.show_icon, card.improving) == ("high", True, True)
 
 
 @pytest.mark.parametrize(
-    "card",
+    "card, improving",
     [
-        StatCard("Pure alcohol", value="2.5"),
-        EmptyStatCard("Days dry", "No data"),
-        ComparisonStatCard("Heavy days", improving=True, value="1", note=""),
-        LevelStatCard("This week", state="high", value="3.0", note=""),
+        (ComparisonStatCard("Heavy days", improving=True), True),
+        (ComparisonStatCard("Heavy days", improving=False), False),
+        (StatCard("Pure alcohol", value="2.5"), False),
+    ],
+    ids=["improving", "worsening", "plain"],
+)
+def test_a_card_carries_whether_it_is_improving(card, improving):
+    assert card.improving is improving
+
+
+@pytest.mark.parametrize(
+    "field, expected",
+    [
+        ("note", "No limit set"),
+        ("value", ""),
+        # the absent figure is the one most worth offering to set
+        ("edit_url", "/new/"),
+        ("edit_label", "Set"),
     ],
 )
+def test_an_empty_card_carries_its_note_no_figure_and_the_pencil_to_fill_it(
+    field, expected
+):
+    card = EmptyStatCard("Limit", "No limit set", edit_url="/new/", edit_label="Set")
+
+    assert getattr(card, field) == expected
+
+
+@pytest.mark.parametrize(
+    "card, explanation",
+    [
+        (ComparisonStatCard("Heavy days", explanation=("why",)), ("why",)),
+        (LevelStatCard("This week", explanation=("why",)), ("why",)),
+        # each sentence apart
+        (
+            StatCard("Drinking days", explanation=("a share", "a definition.")),
+            ("a share", "a definition."),
+        ),
+        (StatCard("Pure alcohol", value="2.5"), ()),
+    ],
+    ids=["comparison", "level", "plain", "none"],
+)
+def test_a_card_carries_its_explanation(card, explanation):
+    assert card.explanation == explanation
+
+
+@pytest.mark.parametrize(
+    "card, figure",
+    [
+        (StatCard("Pure alcohol", value="2.5", unit="L"), ("2.5", "L")),
+        (ComparisonStatCard("Trend", value="20.0", unit="%"), ("20.0", "%")),
+        (LevelStatCard("Avg per day", value="300", unit="ml"), ("300", "ml")),
+    ],
+    ids=["plain", "comparison", "level"],
+)
+def test_a_card_carries_its_unit_apart_from_its_figure(card, figure):
+    assert (card.value, card.unit) == figure
+
+
+@pytest.mark.parametrize("card", EVERY_CARD)
+def test_a_card_given_no_unit_carries_an_empty_one(card):
+    assert card.unit == ""
+
+
+@pytest.mark.parametrize(
+    "field, expected",
+    [
+        ("value", "2.227"),
+        ("note", "planas 2.425"),
+        ("delta", "+198"),
+        ("sign", "gain"),
+    ],
+)
+def test_a_delta_card_carries_its_figure_its_plan_and_its_signed_delta(field, expected):
+    assert getattr(_delta(), field) == expected
+
+
+@pytest.mark.parametrize("card", NO_DELTA)
+def test_a_card_with_no_delta_carries_an_empty_one_and_no_sign(card):
+    assert (card.delta, card.sign) == ("", "")
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        _empty,
+        # its direction is the state, so a second one could contradict it
+        lambda **kw: ComparisonStatCard("Heavy days", improving=True, **kw),
+        # a threshold behind it is a LevelStatCard, nothing to show an EmptyStatCard
+        lambda **kw: StatCard("Pure alcohol", value="2.5", **kw),
+        _delta,
+    ],
+    ids=["empty", "comparison", "plain", "delta"],
+)
+def test_a_card_cannot_be_given_a_state(build):
+    with pytest.raises(TypeError, match="unexpected keyword argument 'state'"):
+        build(state="high")
+
+
+@pytest.mark.parametrize("field", ["value", "unit", "show_icon", "improving"])
+def test_an_empty_card_cannot_be_given_something_to_show(field):
+    with pytest.raises(TypeError, match=f"unexpected keyword argument '{field}'"):
+        _empty(**{field: "1"})
+
+
+@pytest.mark.parametrize(
+    "field", ["show_icon", "improving", "explanation", "edit_url", "unit"]
+)
+def test_a_delta_card_cannot_be_given_an_arrow_a_pencil_a_why_or_a_unit(field):
+    with pytest.raises(TypeError, match=f"unexpected keyword argument '{field}'"):
+        _delta(**{field: "1"})
+
+
+@pytest.mark.parametrize("sign", ["Gain", "harm", "+"])
+def test_a_delta_card_refuses_a_sign_it_cannot_colour(sign):
+    with pytest.raises(ValueError, match=f"sign '{re.escape(sign)}'"):
+        DeltaStatCard("Išlaidos", "2.227", "planas 2.425", "+198", sign)
+
+
+@pytest.mark.parametrize("card", EVERY_CARD)
 def test_every_card_answers_what_the_template_reads(card):
     """The template asks one set of questions and never asks which class it got."""
-    for name in (
-        "title",
-        "value",
-        "unit",
-        "note",
-        "state",
-        "show_icon",
-        "improving",
-        "explanation",
-        "edit_url",
-        "edit_label",
-    ):
-        assert hasattr(card, name), name
+    unanswered = [
+        name
+        for name in (
+            "title",
+            "value",
+            "unit",
+            "note",
+            "state",
+            "show_icon",
+            "improving",
+            "explanation",
+            "edit_url",
+            "edit_label",
+            "delta",
+            "sign",
+        )
+        if not hasattr(card, name)
+    ]
+
+    assert unanswered == []

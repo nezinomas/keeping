@@ -3,11 +3,7 @@
 @use "sass:color";
 
 .main {
-
-    // .main scoped variables
-    @each $name, $width in $column-widths {
-        --#{$name}-col-width: #{$width};
-    }
+    --title-col-width: #{$title-col-width};
 
     --default-table-border-color: #{$table-border-color};
 
@@ -76,15 +72,6 @@
         &:has(.tip) {
             overflow: visible;
         }
-
-        /* Left border is 1px. To hide the current cell’s right border, target the next sibling. */
-        &.no-right-border {
-
-            +td,
-            +th {
-                border-left: 0;
-            }
-        }
     }
 
     & td:first-child,
@@ -92,53 +79,18 @@
         border-left: 0;
     }
 
-    // hack hover issue then table has no footer
+    // a cell draws only its left and top borders, so a body's last row draws its own
+    // bottom
     & tr:last-child>td {
         border-bottom: 1px solid var(--default-table-border-color);
     }
 
-    // Custom backgrounds
     [data-cell="empty"] {
         color: $table-dash-color;
     }
 
-    [data-sign="gain"] {
-        background-color: $positive-bg;
-    }
-
-    [data-sign="loss"] {
-        background-color: $negative-bg;
-    }
-
-    // Border styles
-    @each $side in (left, right) {
-        @each $weight, $size in (thick: 3px, thin: 2px) {
-            .#{$side}-#{$weight}-border {
-                border-#{$side}: #{$size} solid $black;
-            }
-        }
-    }
-
-    // Columns widths
-    @each $name, $width in $column-widths {
-        .#{$name}-col {
-            width: var(--#{$name}-col-width);
-        }
-    }
-
     .short-title-col {
         width: calc(var(--title-col-width) / 2);
-    }
-
-    .double-price-col {
-        width: calc(var(--price-col-width) * 2);
-    }
-
-    .edit-col {
-        min-width: 35px;
-        width: 35px;
-        text-align: center;
-        border-right: 0;
     }
 
     .delete-col {
@@ -149,103 +101,17 @@
         color: $negative;
     }
 
-    .cell-padding {
-        padding-right: .35rem;
-        padding-left: .35rem;
-    }
-
-    .remark {
-        white-space: pre-wrap;
-    }
-
-    // Striped styles
     &.striped {
         tr:nth-child(even)>td {
             background-color: rgba(0, 0, 0, 0.03);
-
-            &[data-sign="gain"] {
-                background-color: color.adjust($positive-bg, $lightness: -2%, $space: hsl);
-            }
-
-            &[data-sign="loss"] {
-                background-color: color.adjust($negative-bg, $lightness: -2%, $space: hsl);
-
-                &.day-negative {
-                    background-color: $negative-bg;
-                }
-
-                &.day-warning {
-                    background-color: $warning-bg;
-                }
-            }
         }
     }
 
-    // Hover styles
     &.hover {
-        tr:not(.expand-expenses):hover>td {
+        tr:hover>td {
             background-color: $table-hover-bg !important;
             border-bottom: 1px solid color.adjust($table-hover-bg, $lightness: -20%, $space: hsl);
             border-top: 1px solid color.adjust($table-hover-bg, $lightness: -20%, $space: hsl);
         }
     }
-}
-
-
-.sortable-header-row {
-    th {
-        > span, > a {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-
-            &::before {
-                font-family: 'Glyphicons Halflings';
-                content: "\e113";
-                font-size: 8px;
-                transition: color 0.2s ease-in-out;
-            }
-        }
-
-        > a {
-            &::before {
-                color: #c6cbd0;
-            }
-
-            &:hover {
-                &::before {
-                    color: #6c757d;
-                }
-            }
-        }
-
-        > span {
-            &::before {
-                color: $primary;
-            }
-        }
-    }
-}
-
-
-// Button expand
-.panel-heading {
-    .button-expand:before {
-        font-family: 'Glyphicons Halflings';
-        content: "\e114";
-        float: right;
-        vertical-align: middle;
-        transition: all 0.5s;
-        color: $arrow;
-        margin-right: .25rem;
-    }
-
-    &.active .button-expand:before {
-        transform: rotate(180deg);
-    }
-}
-
-
-.table-group-divider {
-    border-top: 3px solid $table-group-divider-color;
 }

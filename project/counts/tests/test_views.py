@@ -5,22 +5,70 @@ from datetime import date, datetime
 import pytest
 import time_machine
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ...core.lib.translation import month_names
-from ...core.tests.utils import count_queries, edit_row_opening
-from ...users.views import Login
+from ...core.tests.utils import (
+    OPTIONS,
+    chart_data,
+    count_queries,
+    delete_question,
+    element,
+    field_errors,
+    field_value,
+    form_posts_to,
+    hook,
+    hooks_of,
+    nav_tabs,
+    page_headings,
+    paper_page_parts,
+    row_forms,
+    stat_cards,
+)
 from ..models import Count, CountType
 from ..tabs import TABS
 from .factories import CountFactory, CountTypeFactory
 
 pytestmark = pytest.mark.django_db
 
+# a count row's date and quantity cells
+COUNT_ROW = re.compile(
+    rf"<td {hook('main__date')}>([^<]*)</td>\s*<td {hook('main__figure')}>([^<]*)</td>"
+)
+SAVED = {"date": "1999-01-01", "quantity": 68}
+HEAT_LEVELS = ("l0", "l1", "l2", "l3", "l4")
+# the counter the tests seed their counts under, and its url slug
+TITLE, SLUG = "Kava", "kava"
+# (type, name, value) of each input a form draws
+INPUT = re.compile(r'<input type="([^"]*)" name="([^"]*)"(?: value="([^"]*)")?')
+ALERT = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
+PAGE_TITLE = re.compile(r"<title>([^<]*)</title>")
+PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
+CHART = re.compile(r'<div id="chart-([a-z-]+)-container">')
+TAB_NAMES = ["index", "periodicity", "history", "data"]
+MODAL_ACT = re.compile(
+    r'<button type="button" hx-get="([^"]*)" hx-target="#mainModal">([^<]*)</button>'
+)
 
-def _form_posts_to(content: str, form_id: str, url: str) -> bool:
-    pattern = rf'<form method="POST" id="{form_id}"[^>]*hx-post="{re.escape(url)}"'
-    return bool(re.search(pattern, content))
+
+def _count(**kwargs):
+    return CountFactory(count_type__title=TITLE, **kwargs)
+
+
+def _inputs(content, *names):
+    """(type, value) of each named input `content` draws, by name."""
+    return {
+        name: (kind, value)
+        for kind, name, value in INPUT.findall(content)
+        if name in names
+    }
+
+
+def _marked(content, tag, *hooks):
+    """Each `<tag>` carrying all of `hooks` as classes: [] when none is drawn."""
+    return re.findall(element(tag, *hooks), content)
 
 
 @pytest.mark.parametrize(
@@ -34,7 +82,7 @@ def _form_posts_to(content: str, form_id: str, url: str) -> bool:
 )
 @time_machine.travel(datetime(2000, 1, 1))
 def test_view_new_reloads_the_tab_it_was_opened_from(client_logged, tab, expected):
-    x = CountTypeFactory()
+    x = CountTypeFactory(title=TITLE)
 
     data = {"date": "1999-01-01", "quantity": 1, "count_type": x.pk}
     url = reverse("counts:new", kwargs={"slug": x.slug, "tab": tab})
@@ -54,7 +102,7 @@ def test_view_new_reloads_the_tab_it_was_opened_from(client_logged, tab, expecte
 )
 @time_machine.travel(datetime(2000, 1, 1))
 def test_view_update_and_delete_reload_the_data_tab(client_logged, url_name, data):
-    x = CountFactory()
+    x = _count()
 
     url = reverse(url_name, kwargs={"pk": x.pk})
     response = client_logged.post(
@@ -75,7 +123,7 @@ def test_view_update_and_delete_reload_the_data_tab(client_logged, url_name, dat
 )
 @time_machine.travel(datetime(2000, 1, 1))
 def test_view_new_form_initial(client_logged, tab_sent, tab_actual):
-    x = CountTypeFactory()
+    x = CountTypeFactory(title=TITLE)
 
     url = reverse("counts:new", kwargs={"slug": x.slug, "tab": tab_sent})
     response = client_logged.get(url)
@@ -83,149 +131,226 @@ def test_view_new_form_initial(client_logged, tab_sent, tab_actual):
 
     url = reverse("counts:new", kwargs={"slug": x.slug, "tab": tab_actual})
 
-    assert _form_posts_to(actual, "generic-form", url)
-    assert '<input type="text" name="date" value="1999-01-01"' in actual
-    assert '<select name="count_type"' in actual
-    assert '<input type="number" name="quantity" value="1"' in actual
+    assert (
+        form_posts_to(actual, "generic-form", url),
+        _inputs(actual, "date", "quantity"),
+        re.findall(r'<select name="([^"]*)"', actual),
+    ) == (
+        True,
+        {"date": ("text", "1999-01-01"), "quantity": ("number", "1")},
+        ["count_type"],
+    )
 
 
-def test_view_new(client_logged):
-    obj = CountTypeFactory()
+def _post_new(client, count_type):
+    url = reverse("counts:new", kwargs={"slug": count_type.slug, "tab": "data"})
+    return client.post(url, {**SAVED, "count_type": count_type.pk}, follow=True)
 
-    data = {
-        "date": "1999-01-01",
-        "quantity": 68,
-        "count_type": obj.pk,
-    }
-    url = reverse("counts:new", kwargs={"slug": "count-type", "tab": "data"})
-    response = client_logged.post(url, data, follow=True)
-    actual = response.content.decode("utf-8")
+
+def _post_update(client, count_type):
+    count = CountFactory(count_type=count_type, date=date(1999, 5, 5), quantity=5)
+    url = reverse("counts:update", kwargs={"pk": count.pk})
+    return client.post(url, {**SAVED, "count_type": count_type.pk}, follow=True)
+
+
+def _list_the_data(client, count_type):
+    CountFactory(count_type=count_type, date=date(1999, 1, 1), quantity=68)
+    return client.get(reverse("counts:tab_data", kwargs={"slug": count_type.slug}))
+
+
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(_post_new, id="new"),
+        pytest.param(_post_update, id="update"),
+        pytest.param(_list_the_data, id="data"),
+    ],
+)
+def test_a_count_draws_its_row_with_its_own_forms(client_logged, act):
+    count_type = CountTypeFactory(title="Xxx")
+
+    actual = act(client_logged, count_type).content.decode("utf-8")
+
     pk = Count.objects.get().pk
-
-    assert '<td class="text-left main__figure">68,0</td>' in actual
-    assert f'<a role="button" hx-get="/counts/update/{pk}/"' in actual
-    assert f'<a role="button" hx-get="/counts/delete/{pk}/"' in actual
-
-
-def test_view_new_load_form(client_logged):
-    o1 = CountTypeFactory(title="XXX")
-    o2 = CountTypeFactory(title="ZZZ")
-
-    url = reverse("counts:new", kwargs={"slug": "zzz", "tab": "data"})
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert _form_posts_to(actual, "generic-form", url)
-    assert f'<option value="{o1.pk}">{o1.title}</option>' in actual
-    assert f'<option value="{o2.pk}" selected>{o2.title}</option>' in actual
+    update = f"/counts/update/{pk}/"
+    assert (COUNT_ROW.findall(actual), row_forms(actual)) == (
+        [("1999-01-01", "68,0")],
+        [(update, [("edit-col", update), ("delete-col", f"/counts/delete/{pk}/")])],
+    )
 
 
-def test_view_new_invalid_data(client_logged):
-    data = {"date": -2, "quantity": "x"}
+NO_TYPE = ("", "", "- Pasirinkti -")
 
-    url = reverse("counts:new", kwargs={"slug": "count-type", "tab": "data"})
 
+def _count_new_form():
+    xxx = CountTypeFactory(title="XXX")
+    zzz = CountTypeFactory(title="ZZZ")
+    url = reverse("counts:new", kwargs={"slug": zzz.slug, "tab": "data"})
+    return (
+        url,
+        OPTIONS.findall,
+        [
+            NO_TYPE,
+            (str(xxx.pk), "", "XXX"),
+            (str(zzz.pk), " selected", "ZZZ"),
+        ],
+    )
+
+
+def _count_update_form():
+    zzz = CountTypeFactory(title="ZZZ")
+    aaa = CountTypeFactory(title="AAA")
+    count = CountFactory(count_type=zzz)
+    return (
+        reverse("counts:update", kwargs={"pk": count.pk}),
+        OPTIONS.findall,
+        [
+            NO_TYPE,
+            (str(aaa.pk), "", "AAA"),
+            (str(zzz.pk), " selected", "ZZZ"),
+        ],
+    )
+
+
+def _count_delete_form():
+    count = _count(date=date(1999, 2, 3), quantity=2)
+    url = reverse("counts:delete", kwargs={"pk": count.pk})
+    return url, delete_question, ["1999-02-03: 2.0"]
+
+
+def _type_new_form():
+    return reverse("counts:type_new"), lambda c: field_value(c, "title"), ""
+
+
+def _type_update_form():
+    count_type = CountTypeFactory(title="Kava")
+    url = reverse("counts:type_update", kwargs={"pk": count_type.pk})
+    return url, lambda c: field_value(c, "title"), "Kava"
+
+
+def _type_delete_form():
+    count_type = CountTypeFactory(title="Kava")
+    url = reverse("counts:type_delete", kwargs={"pk": count_type.pk})
+    return url, delete_question, ["Kava"]
+
+
+@pytest.mark.parametrize(
+    "load, form_id",
+    [
+        pytest.param(_count_new_form, "generic-form", id="count_new"),
+        pytest.param(_count_update_form, "generic-form", id="count_update"),
+        pytest.param(_count_delete_form, "delete-form", id="count_delete"),
+        pytest.param(_type_new_form, "generic-form", id="type_new"),
+        pytest.param(_type_update_form, "generic-form", id="type_update"),
+        pytest.param(_type_delete_form, "delete-form", id="type_delete"),
+    ],
+)
+def test_a_form_loads_posting_to_its_own_url_holding_its_record(
+    client_logged, load, form_id
+):
+    url, read, expected = load()
+
+    actual = client_logged.get(url).content.decode("utf-8")
+
+    assert (form_posts_to(actual, form_id, url), read(actual)) == (True, expected)
+
+
+@pytest.mark.parametrize(
+    "url, data, errors, model",
+    [
+        pytest.param(
+            "/counts/c/kava/new/data/",
+            {"date": -2, "quantity": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("count_type", "Šis laukas yra privalomas."),
+                ("quantity", "Įveskite skaičių."),
+            ],
+            Count,
+            id="count",
+        ),
+        pytest.param(
+            "/counts/type/new/",
+            {"title": "X"},
+            [
+                (
+                    "title",
+                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
+                    "(dabartinis ilgis 1).",
+                )
+            ],
+            CountType,
+            id="type",
+        ),
+    ],
+)
+def test_an_invalid_post_names_each_error_and_saves_nothing(
+    client_logged, url, data, errors, model
+):
     actual = client_logged.post(url, data).content.decode("utf-8")
 
-    assert '<div class="invalid-feedback">' in actual
-    assert not Count.objects.exists()
-
-
-def test_view_update_load_form(client_logged):
-    count_type_1 = CountTypeFactory(title="ZZZ")
-    count_type_2 = CountTypeFactory(title="AAA")
-
-    count = CountFactory(count_type=count_type_1)
-
-    url = reverse("counts:update", kwargs={"pk": count.pk})
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert _form_posts_to(actual, "generic-form", url)
-    assert (
-        f'<option value="{count_type_1.pk}" selected>{count_type_1.title}</option>'
-        in actual
-    )
-    assert f'<option value="{count_type_2.pk}">{count_type_2.title}</option>' in actual
-
-
-def test_view_update(client_logged):
-    t = CountTypeFactory()
-    p = CountFactory()
-
-    data = {
-        "date": "1999-01-01",
-        "quantity": 68,
-        "count_type": t.pk,
-    }
-    url = reverse("counts:update", kwargs={"pk": p.pk})
-    response = client_logged.post(url, data, follow=True)
-    actual = response.content.decode("utf-8")
-
-    assert '<td class="text-left main__figure">68,0</td>' in actual
-    assert f'<a role="button" hx-get="/counts/update/{p.pk}/"' in actual
-    assert f'<a role="button" hx-get="/counts/delete/{p.pk}/"' in actual
-
-
-def test_view_update_not_load_other_user(client_logged, second_user):
-    CountFactory()
-    obj = CountFactory(date=date(1998, 12, 12), quantity=666, user=second_user)
-
-    url = reverse("counts:update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    form = response.content.decode()
-
-    assert str(obj.quantity) not in form
-    assert str(obj.date) not in form
-
-
-def test_view_delete_load_form(client_logged):
-    p = CountFactory()
-
-    url = reverse("counts:delete", kwargs={"pk": p.pk})
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert _form_posts_to(actual, "delete-form", url)
-    assert "Ar tikrai norite ištrinti: <strong>1999-01-01: 1.0</strong>?" in actual
+    assert (field_errors(actual), model.objects.exists()) == (errors, False)
 
 
 def test_view_delete(client_logged):
-    p = CountFactory()
-    assert Count.objects.all().count() == 1
+    p = _count()
 
     url = reverse("counts:delete", kwargs={"pk": p.pk})
     response = client_logged.post(url)
 
-    assert response.status_code == 204
-    assert Count.objects.all().count() == 0
-
-
-def test_view_delete_other_user_get_form(client_logged, second_user):
-    obj = CountFactory(user=second_user)
-
-    url = reverse("counts:delete", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-
-    assert response.status_code == 404
-
-
-def test_view_delete_other_user_post_form(client_logged, second_user):
-    obj = CountFactory(user=second_user)
-
-    url = reverse("counts:delete", kwargs={"pk": obj.pk})
-    client_logged.post(url)
-
-    assert Count.objects.all().count() == 1
+    assert (response.status_code, Count.objects.exists()) == (204, False)
 
 
 @pytest.mark.parametrize(
-    "titles, landing",
+    "url_name, factory, model, send",
     [
-        pytest.param(["XXX", "AAA"], "<title>AAA | Apžvalga</title>", id="first"),
         pytest.param(
-            [], '<div class="alert">Jūs neturite skaitiklių.</div>', id="empty"
+            "counts:update", CountFactory, Count, Client.get, id="count_update"
         ),
+        pytest.param(
+            "counts:delete", CountFactory, Count, Client.get, id="count_delete"
+        ),
+        pytest.param(
+            "counts:delete", CountFactory, Count, Client.post, id="count_delete_posted"
+        ),
+        pytest.param(
+            "counts:type_update",
+            CountTypeFactory,
+            CountType,
+            Client.get,
+            id="type_update",
+        ),
+        pytest.param(
+            "counts:type_delete",
+            CountTypeFactory,
+            CountType,
+            Client.get,
+            id="type_delete",
+        ),
+        pytest.param(
+            "counts:type_delete",
+            CountTypeFactory,
+            CountType,
+            Client.post,
+            id="type_delete_posted",
+        ),
+    ],
+)
+def test_a_form_of_another_users_record_is_not_found(
+    client_logged, second_user, url_name, factory, model, send
+):
+    obj = factory(user=second_user)
+
+    response = send(client_logged, reverse(url_name, kwargs={"pk": obj.pk}))
+
+    assert (response.status_code, model.objects.count()) == (404, 1)
+
+
+@pytest.mark.parametrize(
+    "titles, read, landing",
+    [
+        pytest.param(["XXX", "AAA"], PAGE_TITLE, ["AAA | Apžvalga"], id="first"),
+        pytest.param([], ALERT, ["Jūs neturite skaitiklių."], id="empty"),
     ],
 )
 @pytest.mark.parametrize(
@@ -236,7 +361,7 @@ def test_view_delete_other_user_post_form(client_logged, second_user):
     ],
 )
 def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
-    client_logged, url_name, kwargs, titles, landing
+    client_logged, url_name, kwargs, titles, read, landing
 ):
     for title in titles:
         CountTypeFactory(title=title)
@@ -244,7 +369,7 @@ def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
     url = reverse(url_name, kwargs=kwargs)
     content = client_logged.get(url, follow=True).content.decode("utf-8")
 
-    assert landing in content
+    assert read.findall(content) == landing
 
 
 @pytest.mark.no_main_user
@@ -257,9 +382,14 @@ def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
     ],
 )
 def test_user_not_logged(client, url_name, kwargs):
-    response = client.get(reverse(url_name, kwargs=kwargs), follow=True)
+    url = reverse(url_name, kwargs=kwargs)
 
-    assert response.resolver_match.func.view_class is Login
+    response = client.get(url)
+
+    assert (response.status_code, response.get("Location", "")) == (
+        302,
+        f"/login/?next={url}",
+    )
 
 
 @pytest.mark.parametrize("title", ["Data", "None", "Type", "History"])
@@ -280,8 +410,7 @@ def test_index_heads_the_page_with_the_counter_where_only_a_reader_hears_it(
     url = reverse("counts:index", kwargs={"slug": obj.slug})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert content.count("<h1") == 1
-    assert '<h1 class="visually-hidden">Rūkymas</h1>' in content
+    assert page_headings(content) == [(("visually-hidden",), "Rūkymas")]
 
 
 @pytest.mark.parametrize(
@@ -320,48 +449,56 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
 
     content = client_logged.get(url, headers=headers).content.decode()
 
-    listener = (
-        f'hx-get="{url}" hx-target="#tab_content" '
-        f'hx-trigger="{tab.reload_trigger} from:body"'
+    listeners = re.findall(
+        r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*) from:body">',
+        content,
     )
-    assert listener in content
-    assert content.count(" from:body") == 1
+    assert (listeners, content.count(" from:body")) == (
+        [(url, "#tab_content", tab.reload_trigger)],
+        1,
+    )
 
 
 def test_index_add_record_pill_opens_the_form_for_whichever_tab_is_open(client_logged):
-    CountTypeFactory()
+    count_type = CountTypeFactory(title="Kava")
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": count_type.slug})
     content = client_logged.get(url).content.decode()
 
-    late_bound = reverse("counts:new", kwargs={"slug": "count-type", "tab": "TAB"})
+    late_bound = reverse("counts:new", kwargs={"slug": count_type.slug, "tab": "TAB"})
 
-    assert re.search(
-        rf'class="quick-add__pill"\s+data-url="{late_bound}"[^>]*>Pridėti įrašą</button>',
+    assert re.findall(
+        rf'{element("button", "quick-add__pill")}[^>]*\sdata-url="([^"]*)"'
+        r"[^>]*>([^<]*)</button>",
         content,
-    )
+    ) == [(late_bound, "Pridėti įrašą")]
 
 
-def _quick_add_bar(client_logged, slug="count-type"):
+def _quick_add_bar(client_logged, slug=SLUG):
     url = reverse("counts:index", kwargs={"slug": slug})
     content = client_logged.get(url).content.decode()
 
-    return content[content.index('class="quick-add__bar"') :]
+    return content[re.search(element("div", "quick-add__bar"), content).start() :]
 
 
-def test_index_counter_menu_names_the_open_counter_and_lists_the_others(client_logged):
+def _menu_button(bar):
+    return re.findall(rf"<button {hook('dropdown__btn')}>([^<]*)</button>", bar)
+
+
+def test_index_counter_menu_reads_the_open_counter_over_every_counter(client_logged):
     CountTypeFactory(title="Xxx")
     CountTypeFactory(title="Yyy")
 
     bar = _quick_add_bar(client_logged, "xxx")
 
-    links = re.findall(r'<a(?: class="active")? href="([^"]+)">([^<]+)</a>', bar)
-
-    assert '<button class="dropdown__btn">Xxx</button>' in bar
-    assert links == [
-        (reverse("counts:index", kwargs={"slug": "xxx"}), "Xxx"),
-        (reverse("counts:index", kwargs={"slug": "yyy"}), "Yyy"),
-    ]
+    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)">([^<]+)</a>', bar)
+    assert (_menu_button(bar), links) == (
+        ["Xxx"],
+        [
+            (reverse("counts:index", kwargs={"slug": "xxx"}), "Xxx"),
+            (reverse("counts:index", kwargs={"slug": "yyy"}), "Yyy"),
+        ],
+    )
 
 
 def test_index_counter_menu_marks_the_open_counter(client_logged):
@@ -369,40 +506,35 @@ def test_index_counter_menu_marks_the_open_counter(client_logged):
     CountTypeFactory(title="Yyy")
 
     bar = _quick_add_bar(client_logged, "xxx")
-    open_url = reverse("counts:index", kwargs={"slug": "xxx"})
-    other_url = reverse("counts:index", kwargs={"slug": "yyy"})
 
-    assert f'class="active" href="{open_url}"' in bar
-    assert f'class="active" href="{other_url}"' not in bar
+    marked = re.findall(rf'{element("a", "active")}[^>]*\bhref="([^"]+)"', bar)
+    assert marked == [reverse("counts:index", kwargs={"slug": "xxx"})]
 
 
-@pytest.mark.parametrize(
-    "url_name, takes_pk",
-    [
-        pytest.param("counts:type_update", True, id="rename"),
-        pytest.param("counts:type_delete", True, id="delete"),
-        pytest.param("counts:type_new", False, id="add"),
-    ],
-)
 def test_index_counter_menu_puts_the_three_counter_acts_under_a_divider(
-    client_logged, url_name, takes_pk
+    client_logged,
 ):
-    obj = CountTypeFactory()
-    url = reverse(url_name, kwargs={"pk": obj.pk} if takes_pk else {})
+    obj = CountTypeFactory(title=TITLE)
 
     bar = _quick_add_bar(client_logged)
-    act = rf'<button type="button" hx-get="{url}" hx-target="#mainModal">'
+    menu = re.search(rf"{hook('dropdown-divider')}></span>(.*?)</div>", bar, re.S)[1]
 
-    assert re.search(rf"dropdown-divider.*{act}", bar, re.S)
+    assert MODAL_ACT.findall(menu) == [
+        (reverse("counts:type_update", kwargs={"pk": obj.pk}), "Pervadinti skaitiklį"),
+        (reverse("counts:type_delete", kwargs={"pk": obj.pk}), "Ištrinti skaitiklį"),
+        (reverse("counts:type_new"), "Pridėti skaitiklį"),
+    ]
 
 
-def test_index_counter_menu_replaces_the_rename_and_delete_buttons(client_logged):
-    CountTypeFactory()
+@pytest.mark.parametrize("legacy", ["button-danger", "counter-name"])
+def test_index_counter_menu_replaces_the_rename_and_delete_buttons(
+    client_logged, legacy
+):
+    CountTypeFactory(title=TITLE)
 
     bar = _quick_add_bar(client_logged)
 
-    assert "button-danger" not in bar
-    assert "counter-name" not in bar
+    assert _marked(bar, "[a-z][a-z0-9]*", legacy) == []
 
 
 def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_logged):
@@ -419,13 +551,15 @@ def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_l
 
 
 def test_index_loads_the_paper_chart_theme(client_logged):
-    CountTypeFactory()
+    CountTypeFactory(title=TITLE)
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
 
     content = client_logged.get(url).content.decode()
 
-    assert re.search(r'<script nonce="[^"]*" src="[^"]*js/chart_paper\.js">', content)
+    assert re.findall(
+        r'<script nonce="[^"]*" src="[^"]*js/(chart_paper\.js)">', content
+    ) == ["chart_paper.js"]
 
 
 def test_index_tabs_link_their_urls_in_order(client_logged):
@@ -433,11 +567,7 @@ def test_index_tabs_link_their_urls_in_order(client_logged):
 
     url = reverse("counts:index", kwargs={"slug": "xxx"})
     content = client_logged.get(url).content.decode()
-    tabs = re.findall(
-        r'id="tab-(\w+)"[^>]*hx-get="([^"]+)"[^>]*>\s*([^<]+?)\s*</button>', content
-    )
-
-    assert tabs == [
+    assert nav_tabs(content) == [
         ("index", "/counts/c/xxx/index/", "Apžvalga"),
         ("periodicity", "/counts/c/xxx/periodicity/", "Periodiškumas"),
         ("history", "/counts/c/xxx/history/", "Istorija"),
@@ -446,24 +576,37 @@ def test_index_tabs_link_their_urls_in_order(client_logged):
 
 
 @pytest.mark.parametrize(
-    "url_name, open_tab",
+    "url_name, selected",
     [
-        pytest.param("counts:tab_index", "index", id="index"),
-        pytest.param("counts:tab_periodicity", "periodicity", id="periodicity"),
-        pytest.param("counts:tab_history", "history", id="history"),
-        pytest.param("counts:tab_data", "data", id="data"),
+        pytest.param(
+            "counts:tab_index", ["true", "false", "false", "false"], id="index"
+        ),
+        pytest.param(
+            "counts:tab_periodicity",
+            ["false", "true", "false", "false"],
+            id="periodicity",
+        ),
+        pytest.param(
+            "counts:tab_history", ["false", "false", "true", "false"], id="history"
+        ),
+        pytest.param("counts:tab_data", ["false", "false", "false", "true"], id="data"),
     ],
 )
-def test_nav_marks_the_open_tab(client_logged, url_name, open_tab):
+def test_nav_marks_the_open_tab(client_logged, url_name, selected):
     CountTypeFactory(title="Xxx")
 
     url = reverse(url_name, kwargs={"slug": "xxx"})
     content = client_logged.get(url).content.decode()
 
-    assert content.count('role="tab"') == len(TABS)
-    assert content.count('aria-selected="true"') == 1
-    assert f'id="tab-{open_tab}"' in content
-    assert re.search(rf'id="tab-{open_tab}"[^>]+aria-selected="true"', content)
+    marks = re.findall(
+        r'<button\s+id="tab-([a-z]+)"[^>]*\srole="tab"[^>]*\saria-selected="([a-z]+)"',
+        content,
+    )
+    assert (
+        marks,
+        content.count('role="tab"'),
+        content.count('aria-selected="true"'),
+    ) == (list(zip(TAB_NAMES, selected, strict=True)), 4, 1)
 
 
 def test_nav_tabs_push_their_url(client_logged):
@@ -472,19 +615,26 @@ def test_nav_tabs_push_their_url(client_logged):
     url = reverse("counts:index", kwargs={"slug": "xxx"})
     content = client_logged.get(url).content.decode()
 
-    assert content.count('hx-push-url="true"') == len(TABS)
+    pushed = re.findall(
+        r'<button\s+id="tab-([a-z]+)"[^>]*\srole="tab"[^>]*\shx-push-url="true"',
+        content,
+    )
+    assert (pushed, content.count('hx-push-url="true"')) == (TAB_NAMES, 4)
 
 
-def test_the_page_has_no_header_and_names_the_counter_in_the_quick_add_bar(
-    client_logged,
-):
+def test_the_page_names_the_counter_in_the_quick_add_bar_alone(client_logged):
     CountTypeFactory(title="Xxx")
 
     url = reverse("counts:index", kwargs={"slug": "xxx"})
     content = client_logged.get(url).content.decode()
 
-    assert "counts-title" not in content
-    assert content.count('<button class="dropdown__btn">Xxx</button>') == 1
+    assert (
+        _marked(content, "[a-z][a-z0-9]*", "counts-title"),
+        _menu_button(content).count("Xxx"),
+    ) == (
+        [],
+        1,
+    )
 
 
 @pytest.mark.parametrize(
@@ -502,31 +652,35 @@ def test_a_tab_url_returns_the_whole_page_or_the_fragment_alone(
     url = reverse("counts:tab_history", kwargs={"slug": "xxx"})
     content = client_logged.get(url, headers=headers).content.decode()
 
-    assert ('class="quick-add"' in content) is whole
-    assert ('class="subnav"' in content) is whole
+    assert paper_page_parts(content) == {
+        "bundle": whole,
+        "subnav": whole,
+        "quick-add": whole,
+        "sticky headers": whole,
+        "tab panel": whole,
+    }
 
 
 def test_tab_index_leaves_the_pooled_charts_to_periodicity(client_logged):
-    CountFactory()
+    _count()
 
-    url = reverse("counts:tab_index", kwargs={"slug": "count-type"})
+    url = reverse("counts:tab_index", kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode()
 
-    assert '<div id="chart-weekdays-container">' not in content
-    assert '<div id="chart-months-container">' not in content
-    assert '<div id="chart-histogram-container">' not in content
+    assert CHART.findall(content) == []
 
 
 @time_machine.travel(datetime(1999, 7, 18))
 def test_index_draws_the_overview_cards(client_logged):
-    CountFactory(date=date(1999, 7, 8), quantity=3)
+    _count(date=date(1999, 7, 8), quantity=3)
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert content.count('class="trend-card"') == 3
-    assert "ŠIAIS METAIS" in content.upper()
-    assert "info-row" not in content
+    assert (
+        [label for label, *_ in stat_cards(content)],
+        _marked(content, "[a-z][a-z0-9]*", "info-row"),
+    ) == (["Šiais metais", "Iš viso", "Tarpas"], [])
 
 
 @time_machine.travel(datetime(1999, 7, 18))
@@ -535,51 +689,71 @@ def test_index_cards_read_the_selected_year_not_the_running_one(
 ):
     main_user.year = 1998
     main_user.save()
-    CountFactory(date=date(1998, 5, 1), quantity=2)
-    CountFactory(date=date(1999, 7, 8), quantity=3)
+    _count(date=date(1998, 5, 1), quantity=2)
+    _count(date=date(1999, 7, 8), quantity=3)
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
-    year = client_logged.get(url).context["cards"][0]
+    url = reverse("counts:index", kwargs={"slug": SLUG})
+    content = client_logged.get(url).content.decode("utf-8")
 
-    assert year.value == "2"
+    assert [card[:2] for card in stat_cards(content)] == [
+        ("Šiais metais", "2"),
+        ("Iš viso", "5"),
+        ("Tarpas", "&mdash;"),
+    ]
 
 
 @time_machine.travel(datetime(1999, 1, 1))
 def test_index_draws_the_calendar(client_logged):
-    CountFactory()
+    _count()
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode()
 
-    assert '<div class="heat-card" id="heat-card">' in content
+    assert re.findall(
+        rf'{element("div", "heat-card")}[^>]* id="([^"]*)">', content
+    ) == ["heat-card"]
+
+
+def _calendar(client_logged):
+    url = reverse("counts:index", kwargs={"slug": SLUG})
+    content = client_logged.get(url).content.decode("utf-8")
+    return content[content.index('id="heat-card"') :]
+
+
+def _calendar_day(calendar, day):
+    """(the level classes, the aria-label) of the calendar's `day`."""
+    found = re.search(
+        rf'<i class="([^"]*)"[^>]*aria-label="({day}[^"]*)"', calendar
+    ).groups()
+    return hooks_of(found[0], *HEAT_LEVELS), found[1]
 
 
 @time_machine.travel(datetime(1999, 1, 1))
 def test_index_calendar_gap_from_previous_year(client_logged):
-    CountFactory(date=date(1998, 1, 1))
-    CountFactory(date=date(1999, 1, 2))
+    _count(date=date(1998, 1, 1), quantity=1)
+    _count(date=date(1999, 1, 2), quantity=1)
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
-    response = client_logged.get(url)
-    january = response.context["calendar"].months[0]
+    day = _calendar_day(_calendar(client_logged), "1999-01-02")
 
-    assert january.days[1].gap == 366
+    assert day[1] == "1999-01-02, Kiekis: 1.0, Tarpas: 366d."
 
 
 @time_machine.travel(datetime(1999, 1, 10))
 def test_index_calendar_draws_presence_at_one_level(client_logged):
-    CountFactory(date=date(1999, 1, 2), quantity=99)
+    _count(date=date(1999, 1, 2), quantity=99)
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
-    response = client_logged.get(url)
-    january = response.context["calendar"].months[0]
+    calendar = _calendar(client_logged)
 
-    assert january.days[1].level == 1
-    assert response.context["calendar"].legend.bounds == ("0", "≥1")
+    bounds = re.search(
+        rf"<span {hook('heat-legend__bounds')}><span>([^<]*)</span>"
+        r"<span>([^<]*)</span></span>",
+        calendar,
+    ).groups()
+    assert (_calendar_day(calendar, "1999-01-02")[0], bounds) == (("l1",), ("0", "≥1"))
 
 
 def _gap_strip(content: str) -> str:
-    return re.search(r'<div class="gap-strip".*?</div>', content, re.S).group()
+    return re.search(rf"{element('div', 'gap-strip')}.*?</div>", content, re.S).group()
 
 
 @pytest.mark.parametrize(
@@ -592,26 +766,27 @@ def _gap_strip(content: str) -> str:
 def test_index_gap_strip_draws_one_tick_a_day(client_logged, main_user, year, days):
     main_user.year = year
     main_user.save()
-    CountFactory(date=date(year, 1, 2))
-    CountFactory(date=date(year, 3, 4))
+    _count(date=date(year, 1, 2))
+    _count(date=date(year, 3, 4))
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     with time_machine.travel(datetime(year, 7, 1)):
         strip = _gap_strip(client_logged.get(url).content.decode("utf-8"))
 
-    assert strip.count("<i") == days
-    assert strip.count('class="hit"') == 2
+    assert (strip.count("<i"), len(_marked(strip, "i", "hit"))) == (days, 2)
 
 
 def _gap_strip_ruler(content: str) -> str:
-    return re.search(r'<div class="gap-strip__ruler".*?</div>', content, re.S).group()
+    return re.search(
+        rf"{element('div', 'gap-strip__ruler')}.*?</div>", content, re.S
+    ).group()
 
 
 @time_machine.travel(datetime(1999, 7, 1))
 def test_index_gap_strip_ruler_names_months_as_the_calendar_does(client_logged):
-    CountFactory(date=date(1999, 1, 2))
+    _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     ruler = _gap_strip_ruler(client_logged.get(url).content.decode("utf-8"))
 
     assert re.findall(r">([^<>]+)</span>", ruler) == list(month_names().values())
@@ -619,65 +794,48 @@ def test_index_gap_strip_ruler_names_months_as_the_calendar_does(client_logged):
 
 @time_machine.travel(datetime(1999, 7, 1))
 def test_index_gap_strip_wraps_every_month(client_logged):
-    CountFactory(date=date(1999, 1, 2))
+    _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     strip = _gap_strip(client_logged.get(url).content.decode("utf-8"))
 
-    assert strip.count("gap-strip__month") == 12
+    assert len(re.findall(element("span", "gap-strip__month"), strip)) == 12
 
 
 @time_machine.travel(datetime(1999, 7, 1))
 def test_index_gap_strip_is_drawn_above_the_calendar_panel_not_in_it(client_logged):
-    CountFactory(date=date(1999, 1, 2))
+    _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode("utf-8")
     calendar = content.index('id="heat-card"')
 
-    assert content.index('<div class="gap-strip"') < calendar
-    assert "gap-strip" not in content[calendar:]
+    strips = [found.start() for found in re.finditer(hook("gap-strip"), content)]
+    assert (
+        [start < calendar for start in strips],
+        _marked(content[calendar:], "[a-z][a-z0-9]*", "gap-strip"),
+    ) == ([True], [])
 
 
-@pytest.mark.parametrize(
-    "title",
-    [
-        pytest.param("Tarpai", id="gap_strip"),
-        pytest.param("Kalendorius", id="calendar"),
-    ],
-)
 @time_machine.travel(datetime(1999, 7, 1))
-def test_index_panels_are_titled(client_logged, title):
-    CountFactory(date=date(1999, 1, 2))
+def test_index_panels_are_titled(client_logged):
+    _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
+    url = reverse("counts:index", kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert f'<h2 class="panel__title">{title}</h2>' in content
+    assert PANEL_TITLE.findall(content) == ["Tarpai", "Kalendorius"]
 
 
 @time_machine.travel(datetime(1999, 1, 10))
 def test_index_calendar_empty_day_says_no_records(client_logged):
-    CountFactory(date=date(1999, 1, 2))
+    _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": "count-type"})
-    response = client_logged.get(url)
-    january = response.context["calendar"].months[0]
+    calendar = _calendar(client_logged)
 
-    assert january.days[0].label == "1999-01-01\nĮrašų nėra"
-
-
-def test_data(client_logged):
-    p = CountFactory(quantity=66)
-    url = reverse("counts:tab_data", kwargs={"slug": "count-type"})
-    response = client_logged.get(url)
-
-    actual = response.content.decode("utf-8")
-
-    assert '<td class="text-left main__date">1999-01-01</td>' in actual
-    assert '<td class="text-left main__figure">66,0</td>' in actual
-    assert f'<a role="button" hx-get="/counts/update/{p.pk}/"' in actual
-    assert f'<a role="button" hx-get="/counts/delete/{p.pk}/"' in actual
+    assert re.search(
+        r'aria-label="1999-01-01, [^"]*"\s+data-label="([^"]*)"', calendar
+    )[1] == ("1999-01-01\nĮrašų nėra")
 
 
 @pytest.mark.parametrize(
@@ -689,9 +847,9 @@ def test_data(client_logged):
 )
 @pytest.mark.parametrize("records", [2, 6])
 def test_data_reads_the_counts_once(client_logged, day, records):
-    CountFactory.create_batch(records, date=day)
+    CountFactory.create_batch(records, date=day, count_type__title=TITLE)
 
-    url = reverse("counts:tab_data", kwargs={"slug": "count-type"})
+    url = reverse("counts:tab_data", kwargs={"slug": SLUG})
     with CaptureQueriesContext(connection) as queries:
         client_logged.get(url)
 
@@ -712,33 +870,35 @@ def test_data_reads_the_counts_once(client_logged, day, records):
 def test_an_empty_year_names_the_year(client_logged, main_user, url_name, records):
     main_user.year = 2000
     main_user.save()
-    CountTypeFactory()
+    CountTypeFactory(title=TITLE)
     for day in records:
-        CountFactory(date=day)
+        _count(date=day)
 
-    url = reverse(url_name, kwargs={"slug": "count-type"})
+    url = reverse(url_name, kwargs={"slug": SLUG})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.search(r'<div class="alert">\s*2000 metais įrašų nėra\.\s*</div>', actual)
+    assert ALERT.findall(actual) == ["2000 metais įrašų nėra."]
 
 
 @pytest.mark.parametrize(
     "url_name, kwargs",
     [
-        pytest.param("counts:tab_data", {"slug": "count-type"}, id="data"),
-        pytest.param("counts:tab_history", {"slug": "count-type"}, id="history"),
+        pytest.param("counts:tab_data", {"slug": SLUG}, id="data"),
+        pytest.param("counts:tab_history", {"slug": SLUG}, id="history"),
         pytest.param("counts:empty", {}, id="empty"),
     ],
 )
 def test_each_empty_counts_page_draws_the_paper_notice_not_the_legacy_alert(
     client_logged, url_name, kwargs
 ):
-    CountTypeFactory()
+    CountTypeFactory(title=TITLE)
 
     actual = client_logged.get(reverse(url_name, kwargs=kwargs)).content.decode()
 
-    assert '<div class="alert">' in actual
-    assert "alert-warning" not in actual
+    assert (
+        len(ALERT.findall(actual)),
+        _marked(actual, "[a-z][a-z0-9]*", "alert-warning"),
+    ) == (1, [])
 
 
 def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
@@ -746,293 +906,235 @@ def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
 ):
     main_user.year = 2000
     main_user.save()
-    CountTypeFactory()
+    CountTypeFactory(title=TITLE)
 
-    url = reverse("counts:tab_history", kwargs={"slug": "count-type"})
+    url = reverse("counts:tab_history", kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert content.count('class="trend-card"') == 3
-    assert "Įrašų nėra" in content
-    assert "Trūksta duomenų." not in content
+    assert stat_cards(content) == [
+        ("Iš viso", "&mdash;", "Įrašų nėra"),
+        ("Metų", "&mdash;", "Įrašų nėra"),
+        ("Vidutiniai metai", "&mdash;", "Įrašų nėra"),
+    ]
 
 
 def test_history_chart_years(client_logged):
-    obj = CountTypeFactory()
-    CountFactory(date=date(1998, 5, 1), quantity=2)
-    CountFactory(date=date(1999, 1, 1), quantity=1)
-    CountFactory(date=date(1999, 3, 1), quantity=3)
+    obj = CountTypeFactory(title=TITLE)
+    _count(date=date(1998, 5, 1), quantity=2)
+    _count(date=date(1999, 1, 1), quantity=1)
+    _count(date=date(1999, 3, 1), quantity=3)
 
     url = reverse("counts:tab_history", kwargs={"slug": obj.slug})
-    response = client_logged.get(url)
-
-    content = response.content.decode("utf-8")
-
-    assert '<div id="chart-years-container">' in content
-    assert (
-        '<script id="chart-years-data" type="application/json">'
-        '{"data": [2.0, 4.0], "categories": [1998, 1999]}</script>'
-    ) in content
-
-
-def test_history_panel_is_titled_and_captions_the_span(client_logged):
-    CountFactory(date=date(1997, 1, 1))
-    CountFactory(date=date(1999, 1, 1))
-
-    url = reverse("counts:tab_history", kwargs={"slug": "count-type"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert '<h2 class="panel__title">Metai</h2>' in content
-    assert '<p class="panel__subtitle">1997–1999</p>' in content
+    assert (CHART.findall(content), chart_data(content, "years")) == (
+        ["years"],
+        {"data": [2.0, 4.0], "categories": [1998, 1999]},
+    )
 
 
-def test_count_type_new_load_form(client_logged):
-    url = reverse("counts:type_new")
-    response = client_logged.get(url)
+def test_history_panel_is_titled_by_the_years_it_spans(client_logged):
+    _count(date=date(1997, 1, 1))
+    _count(date=date(1999, 1, 1))
 
-    content = response.content.decode("utf-8")
-    assert _form_posts_to(content, "generic-form", url)
+    url = reverse("counts:tab_history", kwargs={"slug": SLUG})
+    content = client_logged.get(url).content.decode("utf-8")
 
-
-def test_count_type_update_load_form(client_logged):
-    obj = CountTypeFactory()
-
-    url = reverse("counts:type_update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    content = response.content.decode("utf-8")
-
-    assert response.status_code == 200
-    assert obj.title in content
-    assert _form_posts_to(content, "generic-form", url)
+    assert re.findall(
+        rf"<h2 {hook('panel__title')}>([^<]*)</h2>\s*"
+        rf"<p {hook('panel__subtitle')}>([^<]*)</p>",
+        content,
+    ) == [("Metai", "1997–1999")]
 
 
 def test_count_type_new_form_fields(client_logged):
     url = reverse("counts:type_new")
-    response = client_logged.get(url)
-    actual = response.content.decode()
+    actual = client_logged.get(url).content.decode()
 
-    assert actual.count("<input") == 3
-    assert actual.count("<button") == 4
-    assert 'type="hidden" name="csrfmiddlewaretoken"' in actual
-    assert '<input type="text" name="title"' in actual
-
-
-def test_count_type_new_valid_data(client_logged):
-    data = {"title": "XXX"}
-    url = reverse("counts:type_new")
-    client_logged.post(url, data, follow=True)
-
-    actual = CountType.objects.first()
-    assert actual.title == "XXX"
-
-
-def test_count_type_htmx_redirect_header(client_logged):
-    data = {"title": "XXX"}
-    url = reverse("counts:type_new")
-    response = client_logged.post(url, data, **{"HTTP_HX-Request": "true"})
-
-    assert response.headers["HX-Redirect"] == reverse(
-        "counts:index", kwargs={"slug": "xxx"}
+    assert (
+        re.findall(r'<input type="([^"]*)" name="([^"]*)"', actual),
+        re.findall(r'<button type="([^"]*)"(?: id="([^"]*)")?', actual),
+    ) == (
+        [("hidden", "csrfmiddlewaretoken"), ("hidden", "user"), ("text", "title")],
+        [("button", ""), ("submit", "_new"), ("submit", "_close"), ("button", "")],
     )
 
 
-def test_count_type_new_invalid_data(client_logged):
-    data = {"title": "X"}
-    url = reverse("counts:type_new")
-    actual = client_logged.post(url, data).content.decode("utf-8")
-
-    assert '<div class="invalid-feedback">' in actual
-    assert not CountType.objects.exists()
+def _type_new():
+    return reverse("counts:type_new"), {"title": "XXX"}
 
 
-def test_count_type_update(client_logged):
-    obj = CountFactory()
+def _type_update():
+    count_type = CountTypeFactory(title="Kava")
+    CountFactory(count_type=count_type)
+    return reverse("counts:type_update", kwargs={"pk": count_type.pk}), {"title": "YYY"}
 
-    data = {"title": "YYY"}
-    url = reverse("counts:type_update", kwargs={"pk": obj.pk})
+
+@pytest.mark.parametrize(
+    "act, titles, records_under",
+    [
+        pytest.param(_type_new, ["XXX"], [], id="new"),
+        # renamed in place: no second counter beside it, its record still under it
+        pytest.param(_type_update, ["YYY"], ["YYY"], id="update"),
+    ],
+)
+def test_a_counter_form_saves_its_title(client_logged, act, titles, records_under):
+    url, data = act()
+
     client_logged.post(url, data, follow=True)
 
-    assert CountType.objects.count() == 1
-    assert CountType.objects.first().title == "YYY"
+    assert (
+        list(CountType.objects.values_list("title", flat=True)),
+        list(Count.objects.values_list("count_type__title", flat=True)),
+    ) == (titles, records_under)
 
 
-def test_count_type_update_htmx_redirect_header(client_logged):
-    obj = CountFactory()
+def _type_delete():
+    count_type = CountTypeFactory(title="Kava")
+    return reverse("counts:type_delete", kwargs={"pk": count_type.pk}), {
+        "confirm": "Kava"
+    }
 
-    data = {"title": "YYY"}
-    url = reverse("counts:type_update", kwargs={"pk": obj.pk})
-    response = client_logged.post(url, data, **{"HTTP_HX-Request": "true"})
 
-    assert response.headers["HX-Redirect"] == reverse(
-        "counts:index", kwargs={"slug": "yyy"}
+# a deleted counter's slug: its index then lands on the first counter left
+@pytest.mark.parametrize(
+    "act, slug",
+    [
+        pytest.param(_type_new, "xxx", id="new"),
+        pytest.param(_type_update, "yyy", id="update"),
+        pytest.param(_type_delete, "kava", id="delete"),
+    ],
+)
+def test_a_counter_form_redirects_htmx_to_its_index(client_logged, act, slug):
+    url, data = act()
+
+    response = client_logged.post(url, data, headers={"HX-Request": "true"})
+
+    assert response.headers.get("HX-Redirect", "") == reverse(
+        "counts:index", kwargs={"slug": slug}
     )
 
 
-def test_count_type_update_not_load_other_user(client_logged, second_user):
-    obj = CountTypeFactory(title="xxx", user=second_user)
+def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
+    url, data = _type_delete()
 
-    url = reverse("counts:type_update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
+    reads = count_queries(
+        lambda: client_logged.post(url, data, headers={"HX-Request": "true"}),
+        starting_with="SELECT",
+        containing='FROM "counts_counttype"',
+    )
 
-    assert response.status_code == 404
-
-
-def test_count_type_delete_load_form(client_logged):
-    obj = CountTypeFactory()
-
-    url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert _form_posts_to(actual, "delete-form", url)
-    assert "Ar tikrai norite ištrinti: <strong>Count Type</strong>?" in actual
+    assert reads == 1
 
 
-def test_count_type_delete_names_the_records_it_takes_and_the_title_to_type(
-    client_logged,
+@pytest.mark.parametrize(
+    "days, paragraphs",
+    [
+        pytest.param(
+            [date(1974, 1, 1), date(1999, 1, 1)],
+            [
+                "Ar tikrai norite ištrinti: <strong>Kava</strong>?",
+                "Ištrynus Kava bus ištrinta ir 2 įrašų, sukurtų nuo 1974.",
+            ],
+            id="its_records",
+        ),
+        # no records: the question alone stands above the typed title
+        pytest.param(
+            [], ["Ar tikrai norite ištrinti: <strong>Kava</strong>?"], id="none"
+        ),
+    ],
+)
+def test_a_counter_delete_names_the_records_it_takes_above_the_title_to_type(
+    client_logged, days, paragraphs
 ):
-    obj = CountTypeFactory()
-    CountFactory(date=date(1974, 1, 1))
-    CountFactory(date=date(1999, 1, 1))
+    obj = CountTypeFactory(title="Kava")
+    for day in days:
+        CountFactory(count_type=obj, date=day)
 
     url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.search(
-        r"</p>\s*<p>Ištrynus Count Type bus ištrinta ir 2 įrašų, sukurtų nuo 1974\.</p>"
-        r"\s*<label",
-        actual,
+    above_the_title = re.search(r"<form\b.*?<label", actual, re.S)[0]
+    assert (
+        re.findall(r"<p>\s*((?:(?!<p>).)*?)\s*</p>", above_the_title, re.S)
+        == paragraphs
     )
-
-
-def test_count_type_delete_of_an_empty_counter_warns_about_nothing(client_logged):
-    obj = CountTypeFactory()
-
-    url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
-    actual = client_logged.get(url).content.decode("utf-8")
-
-    assert re.search(r"<strong>Count Type</strong>\?\s*</p>\s*<label", actual)
 
 
 def test_count_type_delete_form_asks_for_the_typed_title(client_logged):
-    obj = CountTypeFactory()
+    obj = CountTypeFactory(title="Kava")
 
     url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert 'name="confirm"' in actual
     assert (
-        '<label for="delete-confirm">Įrašykite skaitiklio pavadinimą</label>' in actual
-    )
-    assert ":disabled=\"typed !== 'Count Type'\"" in actual
+        re.findall(r'<input\b[^>]*\sname="(confirm)"', actual),
+        re.findall(r'<label for="delete-confirm">([^<]*)</label>', actual),
+        re.findall(r'<button type="submit"[^>]*\s:disabled="([^"]*)"', actual),
+    ) == (["confirm"], ["Įrašykite skaitiklio pavadinimą"], ["typed !== 'Kava'"])
 
 
-def test_count_type_delete_without_the_title_deletes_nothing(client_logged):
-    _type = CountTypeFactory()
+@pytest.mark.parametrize(
+    "data",
+    [pytest.param({}, id="no_title"), pytest.param({"confirm": "Not It"}, id="wrong")],
+)
+def test_a_counter_delete_without_its_title_deletes_nothing(client_logged, data):
+    _type = CountTypeFactory(title=TITLE)
     CountFactory(count_type=_type)
 
     url = reverse("counts:type_delete", kwargs={"pk": _type.pk})
-    client_logged.post(url)
+    client_logged.post(url, data)
 
-    assert CountType.objects.count() == 1
-    assert Count.objects.count() == 1
-
-
-def test_count_type_delete_with_the_wrong_title_deletes_nothing(client_logged):
-    _type = CountTypeFactory()
-
-    url = reverse("counts:type_delete", kwargs={"pk": _type.pk})
-    client_logged.post(url, {"confirm": "Not It"})
-
-    assert CountType.objects.count() == 1
+    assert (CountType.objects.count(), Count.objects.count()) == (1, 1)
 
 
 def test_count_type_delete(client_logged):
-    _type = CountTypeFactory()
+    _type = CountTypeFactory(title=TITLE)
     CountFactory(count_type=_type)
 
     url = reverse("counts:type_delete", kwargs={"pk": _type.pk})
 
     client_logged.post(url, {"confirm": _type.title})
 
-    assert CountType.objects.count() == 0
-    assert Count.objects.count() == 0
+    assert (CountType.objects.exists(), Count.objects.exists()) == (False, False)
 
 
 def test_a_record_delete_asks_for_no_typed_title(client_logged):
-    obj = CountFactory()
+    obj = _count()
 
     url = reverse("counts:delete", kwargs={"pk": obj.pk})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert 'name="confirm"' not in actual
-    assert "x-data" not in actual
+    assert (
+        re.findall(r'<input\b[^>]*\sname="(confirm)"', actual),
+        re.findall(r'<[a-z][a-z0-9]*\b[^>]*\s(x-data)="', actual),
+    ) == ([], [])
 
 
-def test_count_type_delete_htmx_redirect_header(client_logged):
-    _type = CountTypeFactory()
-
-    url = reverse("counts:type_delete", kwargs={"pk": _type.pk})
-    response = client_logged.post(
-        url, {"confirm": _type.title}, **{"HTTP_HX-Request": "true"}
-    )
-
-    assert response.headers["HX-Redirect"] == reverse(
-        "counts:index", kwargs={"slug": "count-type"}
-    )
-
-
-def test_count_type_delete_other_user_get_form(client_logged, second_user):
-    obj = CountTypeFactory(user=second_user)
-
-    url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-
-    assert response.status_code == 404
-
-
-def test_count_type_delete_other_user_post_form(client_logged, second_user):
-    obj = CountTypeFactory(user=second_user)
-
-    url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
-    client_logged.post(url)
-
-    assert CountType.objects.all().count() == 1
-
-
-def test_empty_200(client_logged):
+def test_empty_says_the_user_has_no_counters(client_logged):
     url = reverse("counts:empty")
-    response = client_logged.get(url)
+    actual = client_logged.get(url).content.decode("utf-8")
 
-    assert response.status_code == 200
-
-    actual = response.content.decode("utf-8")
-    assert "Jūs neturite skaitiklių." in actual
+    assert ALERT.findall(actual) == ["Jūs neturite skaitiklių."]
 
 
 def test_count_type_delete_confirm_field_is_marked_as_dangerous(client_logged):
-    obj = CountTypeFactory()
+    obj = CountTypeFactory(title=TITLE)
 
     url = reverse("counts:type_delete", kwargs={"pk": obj.pk})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert 'class="form-control input-danger"' in actual
-
-
-def test_a_count_row_opens_its_update_form(client_logged):
-    obj = CountFactory()
-
-    content = client_logged.get(
-        reverse("counts:tab_data", kwargs={"slug": obj.count_type.slug})
-    ).content.decode("utf-8")
-
-    update = reverse("counts:update", kwargs={"pk": obj.pk})
-    assert edit_row_opening(update) in content
+    assert re.findall(
+        rf'{element("input", "input-danger")}[^>]*\bname="([^"]*)"', actual
+    ) == ["confirm"]
 
 
 def test_data_draws_its_table_shell(client_logged):
-    CountFactory()
-    url = reverse("counts:tab_data", kwargs={"slug": "count-type"})
+    _count()
+    url = reverse("counts:tab_data", kwargs={"slug": SLUG})
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert '<table class="main striped hover sticky-table">' in actual
+    assert (
+        len(_marked(actual, "table", "main", "striped", "hover", "sticky-table")) == 1
+    )

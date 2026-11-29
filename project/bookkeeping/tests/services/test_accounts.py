@@ -1,51 +1,31 @@
-from types import SimpleNamespace
-
 import pytest
 
 from ...services.accounts import load_service
+from ..helper import seed_account_balances
 
-SERVICE = "project.bookkeeping.services.accounts.get_data"
+pytestmark = pytest.mark.django_db
+
+FIELDS = ("past", "incomes", "expenses", "balance", "have", "delta")
 
 
-@pytest.fixture(name="data")
-def fixture_data():
-    return [
-        SimpleNamespace(
-            x=111, past=1, incomes=2, expenses=3, balance=4, have=5, delta=6
+@pytest.mark.parametrize(
+    "seeded, expect",
+    [
+        pytest.param(
+            [("A", 1999, 1, 2, 3, 4, 5, 6), ("B", 1999, 10, 20, 30, 40, 50, 60)],
+            dict(zip(FIELDS, (11, 22, 33, 44, 55, 66))),
+            id="the_years_rows_summed",
         ),
-        SimpleNamespace(
-            x=222, past=1, incomes=2, expenses=3, balance=4, have=5, delta=6
+        pytest.param(
+            [("A", 1998, 1, 2, 3, 4, 5, 6)],
+            dict.fromkeys(FIELDS, 0),
+            id="another_years_row_adds_nothing",
         ),
-    ]
+    ],
+)
+def test_total_row(main_user, seeded, expect):
+    seed_account_balances([(t, y, dict(zip(FIELDS, v))) for t, y, *v in seeded])
 
+    actual = load_service(main_user, 1999)["total_row"]
 
-def test_total_row(mocker, data, main_user):
-    mocker.patch(SERVICE, return_value=data)
-
-    actual = load_service(main_user, 1)["total_row"]
-
-    assert actual["past"] == 2
-    assert actual["incomes"] == 4
-    assert actual["expenses"] == 6
-    assert actual["balance"] == 8
-    assert actual["have"] == 10
-    assert actual["delta"] == 12
-
-
-def test_total_row_no_data(mocker, main_user):
-    mocker.patch(SERVICE, return_value=[])
-    actual = load_service(main_user, 1)["total_row"]
-
-    assert actual["past"] == 0
-    assert actual["incomes"] == 0
-    assert actual["expenses"] == 0
-    assert actual["balance"] == 0
-    assert actual["have"] == 0
-    assert actual["delta"] == 0
-
-
-def test_total_row_raises_on_a_row_without_a_column(mocker, main_user):
-    mocker.patch(SERVICE, return_value=[SimpleNamespace(past=1, incomes=2)])
-
-    with pytest.raises(KeyError, match="expenses"):
-        load_service(main_user, 1)
+    assert actual == expect

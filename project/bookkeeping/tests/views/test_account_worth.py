@@ -4,7 +4,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ....accounts.tests.factories import AccountBalanceFactory
+from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
+from ....core.tests.utils import element
 from ..factories import AccountWorthFactory
 from ..helper import tab_table
 
@@ -16,17 +17,24 @@ def _accounts(client):
 
 
 def _two_checks():
-    AccountWorthFactory(date=datetime(1111, 1, 1, tzinfo=ZoneInfo("UTC")), price=2)
-    AccountWorthFactory(date=datetime(1999, 2, 2, tzinfo=ZoneInfo("UTC")), price=555)
+    kasa = AccountFactory(title="Kasa")
+    AccountWorthFactory(
+        account=kasa, date=datetime(1111, 1, 1, tzinfo=ZoneInfo("UTC")), price=2
+    )
+    AccountWorthFactory(
+        account=kasa, date=datetime(1999, 2, 2, tzinfo=ZoneInfo("UTC")), price=555
+    )
+
+
+def _no_check():
+    AccountBalanceFactory(account=AccountFactory(title="Kasa"), have=20)
 
 
 @pytest.mark.parametrize(
     "seed, tip, have",
     [
         pytest.param(_two_checks, "1999 m. vasario 2 d., 00:00", "5,55", id="checked"),
-        pytest.param(
-            AccountBalanceFactory, "Nėra įrašo apie sąskaitos lėšas", "0,20", id="none"
-        ),
+        pytest.param(_no_check, "Nėra įrašo apie sąskaitos lėšas", "0,20", id="none"),
     ],
 )
 def test_accounts_row_tips_its_latest_check_and_reads_its_worth(
@@ -38,8 +46,9 @@ def test_accounts_row_tips_its_latest_check_and_reads_its_worth(
 
     # the name's tip, then Turiu: the row's sixth cell
     assert re.findall(
-        r'<span class="tip right w100" tabindex="0" data-tip="([^"]*)"'
-        r' aria-description="\1">Account1</span>\s*</td>'
+        element("span", "tip", "right")
+        + r'[^>]* tabindex="0" data-tip="([^"]*)"'
+        + r' aria-description="\1">Kasa</span>\s*</td>'
         r"(?:\s*<td[^>]*>[^<]*</td>){4}\s*<td[^>]*>([^<]*)</td>",
         actual,
     ) == [(tip, have)]

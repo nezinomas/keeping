@@ -10,6 +10,21 @@
     border-left: 1px solid $colour;
 }
 
+// a band over a table's head: a Month table's quarters, the Day table's groups
+@mixin band-label {
+    @include tokens.caps(0.6875rem);
+
+    text-align: center;
+    border-bottom: 1px solid $hair;
+}
+
+// the first column held at the box's left edge while the rest scrolls under it
+@mixin pinned-cell {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+}
+
 .paper-skin {
     .main {
         width: 100%;
@@ -33,37 +48,38 @@
             color: $ink-muted;
         }
 
-        // zero specificity, so the markup's .text-left / .text-center still win
-        :where(th, td) {
+        // a cell rule keys on this table's own rows, as the Day table holds the opened
+        // day's; `:where()` keeps it at two classes, under every column's own rule
+        > :where(thead, tbody, tfoot) > :where(tr) > :where(th, td) {
             padding: 0.35rem $cell-inset;
             text-align: right;
             vertical-align: middle;
         }
 
-        :where(th, td):first-child {
+        > :where(thead, tbody, tfoot) > :where(tr) > :where(th, td):first-child {
             text-align: left;
         }
 
-        thead th {
+        > :where(thead) > tr > th {
             @include tokens.header;
 
             color: $ink;
             background: $band;
         }
 
-        thead tr:last-child th {
+        > thead > tr:last-child > th {
             border-bottom: 1px solid $ink;
         }
 
-        tbody td {
+        > :where(tbody) > tr > td {
             border-bottom: 1px solid $hair-soft;
         }
 
-        thead th.main__group-start {
+        > :where(thead) > tr > th.main__group-start {
             @include group-rule($hair);
         }
 
-        :is(tbody, tfoot) td.main__group-start {
+        > :where(tbody, tfoot) > tr > td.main__group-start {
             @include group-rule($hair-soft);
         }
 
@@ -104,7 +120,7 @@
             color: $ink-muted;
         }
 
-        tbody tr.main__group td {
+        > tbody > tr.main__group > td {
             padding-top: 1.5 * $gap;
             padding-bottom: 0.5rem;
             font-weight: 600;
@@ -142,11 +158,11 @@
 
         // 2px, not 1px: border-collapse breaks a tie by width, and 1px would lose to
         // the border-bottom the previous row's cells already carry
-        tbody tr.table-group-divider > td {
+        > tbody > tr.table-group-divider > td {
             border-top: 2px solid $hair;
         }
 
-        :is(tbody, tfoot) tr.main__total td {
+        > :is(tbody, tfoot) > tr.main__total > td {
             border-bottom: 0;
             font-weight: 600;
 
@@ -158,8 +174,8 @@
 
         // drawn from the row above: border-collapse gives a 1px tie to the upper
         // cell, so a total row's own border-top would lose
-        tr:not(.main__total):has(+ tr.main__total) > td,
-        tbody:has(+ tfoot > tr.main__total:first-child) > tr:last-child > td {
+        > :where(tbody, tfoot) > tr:not(.main__total):has(+ tr.main__total) > td,
+        > tbody:has(+ tfoot > tr.main__total:first-child) > tr:last-child > td {
             border-bottom-color: $ink;
         }
 
@@ -192,14 +208,7 @@
             color: $harm;
         }
 
-        // a signed money figure is coloured text, never a filled cell
-        [data-sign="gain"] {
-            color: $gain;
-        }
-
-        [data-sign="loss"] {
-            color: $harm;
-        }
+        @include tokens.signed;
 
         // the Cash-flow check's two figures disagree: a highlighter stroke, not harm
         [data-check="mismatch"] {
@@ -217,16 +226,16 @@
 
         // the stripe is fainter than the hover, so the cursor still reads on an
         // even row
-        &.striped tbody tr:nth-child(even) > td {
-            background-color: tokens.$stripe;
+        &.striped > tbody > tr:nth-child(even) > td {
+            background-color: $stripe;
         }
 
-        &.hover tbody tr:hover > td {
+        &.hover > tbody > tr:hover > td {
             background-color: $hair-soft;
         }
     }
 
-    .sortable-header-row th {
+    .sortable-header-row > :where(tr) > th {
         > span,
         > a {
             display: inline-flex;
@@ -264,23 +273,23 @@
         border-collapse: separate;
         border-spacing: 0;
 
-        thead th {
+        > :where(thead) > tr > th {
             padding-top: 0.6rem;
         }
 
         // opaque: the rows scroll under the pinned header
-        &.striped tbody tr:nth-child(even) > td {
+        &.striped > tbody > tr:nth-child(even) > td {
             @include tokens.opaque-stripe;
         }
 
-        &.hover tbody tr:hover > td {
+        &.hover > tbody > tr:hover > td {
             @include tokens.opaque-hover;
         }
 
         // separate borders do not merge: drop the hairline above a divider, in its
         // own tbody or the one before
-        tbody tr:has(+ tr.table-group-divider) > td,
-        tbody:has(+ tbody > tr.table-group-divider:first-child) > tr:last-child > td {
+        > tbody > tr:has(+ tr.table-group-divider) > td,
+        > tbody:has(+ tbody > tr.table-group-divider:first-child) > tr:last-child > td {
             border-bottom-width: 0;
         }
     }

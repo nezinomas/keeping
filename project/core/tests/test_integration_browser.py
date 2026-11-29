@@ -1,4 +1,10 @@
+from datetime import date
+
+import pytest
+import time_machine
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.urls import reverse
+from parameterized import parameterized
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options as ChromeOptions
 from selenium.webdriver.chrome.service import Service as ChromeService
@@ -6,13 +12,13 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from webdriver_manager.chrome import ChromeDriverManager
 
+from ...bookkeeping.tabs import INDEX_TABS
+from ...expenses.tests.factories import ExpenseFactory
+from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...users.tests.factories import UserFactory
 
-INK = "rgb(22, 34, 43)"  # --skin-ink
-INK_MUTED = "rgb(90, 106, 117)"  # --skin-ink-muted
-INK_FAINT = "rgb(139, 151, 159)"  # --skin-ink-faint
-GAIN = "rgb(31, 107, 74)"  # --skin-gain
-HARM = "rgb(125, 39, 51)"  # --skin-harm
+# an overview chart's rows: on load, and back on its tab after another
+CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
 # a tip's bubble is a ::before, with no rect: a point in a drawn one answers with
 # its .tip, every fourth pixel to find it and each pixel of its rim for its edges
 FIND_TIP = "const tip = document.querySelector(arguments[0]);"
@@ -80,15 +86,16 @@ class Browser(StaticLiveServerTestCase):
 
         chrome_options = ChromeOptions()
         chrome_options.add_argument("--disable-search-engine-choice-screen")
+        # headless, so a run opens no window; a minimized one drew no animation frame
+        chrome_options.add_argument("--headless=new")
+        chrome_options.add_argument("--window-size=1280,900")
         cls.browser = webdriver.Chrome(
             options=chrome_options,
             service=ChromeService(ChromeDriverManager().install()),
         )
         # a cleanup, not tearDownClass: it runs even when the lines below raise
         cls.addClassCleanup(cls.browser.quit)
-        # minimized, so a run never takes the desktop; the emulation keeps the page
-        # focused, or :focus-within stops matching when another window has focus
-        cls.browser.minimize_window()
+        # the emulation keeps the page focused, which :focus-within needs
         cls.browser.execute_cdp_cmd(
             "Emulation.setFocusEmulationEnabled", {"enabled": True}
         )
@@ -145,9 +152,51 @@ class Browser(StaticLiveServerTestCase):
         self.browser.get(f"{self.live_server_url}{path}")
         self.wait_until_idle()
 
+    def reload_the_tab(self):
+        """What a save's `reload` event does to the open tab."""
+        self.browser.execute_script("htmx.trigger(document.body, 'reload');")
+        self.wait_until_idle()
+        self.wait_two_frames()
+
     def click_tab(self, name: str):
         self.browser.find_element(By.ID, f"tab-{name}").click()
         self.wait_until_idle()
+
+    def skin(self, name: str, prop: str = "color") -> str:
+        # `getPropertyValue("--skin-ink")` is the declared `#16222b`, which no computed
+        # colour equals: a probe wearing the token gives Chrome's computed form
+        return self._probe(name, prop, "'var(--skin-' + name + ')'")
+
+    def faded(self, name: str) -> str:
+        # the page's own `paperFaded`, from chart_paper.js: a page that loads it
+        return self._probe(name, "color", "paperFaded('var(--skin-' + name + ')')")
+
+    def _probe(self, name: str, prop: str, paint: str) -> str:
+        read = self.browser.execute_script(
+            "const [name, prop] = arguments;"
+            " const root = getComputedStyle(document.documentElement);"
+            " if (!root.getPropertyValue('--skin-' + name).trim()) return null;"
+            " const probe = document.body.appendChild(document.createElement('span'));"
+            f" probe.style[prop] = {paint};"
+            " const read = getComputedStyle(probe)[prop];"
+            " probe.remove();"
+            " return read;",
+            name,
+            prop,
+        )
+        # a typo must not compare equal to Chrome's fallback for an unset property
+        if read is None:
+            raise KeyError(f"--skin-{name} is not set on :root")
+        return read
+
+    def style_of(self, selector: str, prop: str) -> str:
+        """The computed `prop` of the first element `selector` finds."""
+        return self.browser.execute_script(
+            "return getComputedStyle(document.querySelector(arguments[0]))"
+            "[arguments[1]];",
+            selector,
+            prop,
+        )
 
     def read_chart(self, container: str, body: str, *args):
         # `body` reads `c`, the chart in `container`; its own arguments start at [1]
@@ -158,14 +207,12 @@ class Browser(StaticLiveServerTestCase):
             *args,
         )
 
-    def assert_overview_chart_redraws(self, path: str, container: str):
+    def overview_chart_drawn(self, path: str, container: str, tabs: tuple) -> bool:
+        """Whether `container` holds a chart once `path` loads and `tabs` are clicked."""
         self.open(path)
-        assert self._chart_drawn_in(container), "no chart on load"
-
-        for tab in ("data", "index"):
+        for tab in tabs:
             self.click_tab(tab)
-
-        assert self._chart_drawn_in(container), "no chart after a tab swap"
+        return self._chart_drawn_in(container)
 
     def listed_rows(self, columns: tuple[str, ...]) -> list[dict[str, str]]:
         return [
@@ -179,3 +226,93 @@ class Browser(StaticLiveServerTestCase):
                 By.CSS_SELECTOR, f"#{container} svg.highcharts-root"
             )
         )
+
+
+@pytest.mark.webtest
+class SkinTokens(Browser):
+    CHARTS = INDEX_TABS["charts"].url
+    DETAILED = reverse("bookkeeping:detailed")
+    EXPENSES_BAR = "#chart-expenses-container .highcharts-point"
+
+    @parameterized.expand(
+        [
+            ("ink", "color", "color", "/", ".paper-skin .panel__title"),
+            ("body", "fontFamily", "fontFamily", "/", ".paper-skin"),
+            ("display", "fontFamily", "fontFamily", "/", ".paper-skin .panel__title"),
+            ("data-tint", "color", "fill", CHARTS, EXPENSES_BAR),
+            (
+                "band",
+                "color",
+                "backgroundColor",
+                DETAILED,
+                ".month-table thead tr:last-child th",
+            ),
+            (
+                "stripe",
+                "color",
+                "backgroundColor",
+                DETAILED,
+                ".month-table tbody tr:nth-child(2) td:nth-child(2)",
+            ),
+        ]
+    )
+    def test_skin_reads_what_an_element_wearing_the_token_reads(
+        self, name, skin_prop, worn_prop, path, selector
+    ):
+        # two incomes: the band and stripe rows read a Detailed table's even row
+        IncomeFactory()
+        IncomeFactory(income_type=IncomeTypeFactory(title="Kitos"))
+        self.open_at(path, 1280)
+
+        assert self.skin(name, skin_prop) == self.style_of(selector, worn_prop)
+
+    def test_skin_of_a_token_not_on_root_raises(self):
+        with pytest.raises(KeyError, match="skin-no-such-token"):
+            self.skin("no-such-token")
+
+    @parameterized.expand(
+        [
+            ("data", "chart-incomes-expenses-container"),
+            ("data-tint", "chart-balance-container"),
+        ]
+    )
+    @time_machine.travel("1999-03-15")
+    def test_faded_reads_what_the_page_paints_a_current_month_mark(self, name, chart):
+        IncomeFactory(date=date(1999, 3, 1), price=50000)
+        ExpenseFactory(date=date(1999, 12, 1), price=10000)
+        self.open_at(self.CHARTS, 1500)
+
+        current_month = self.read_chart(
+            chart,
+            "return getComputedStyle(c.series[0].points[2].graphic.element).fill;",
+        )
+
+        assert self.faded(name) == current_month
+
+    @parameterized.expand([("data",), ("data-tint",)])
+    def test_faded_differs_from_its_token(self, name):
+        self.open_at(self.CHARTS, 1500)
+
+        assert self.faded(name) != self.skin(name)
+
+
+@pytest.mark.webtest
+class StatCardDelta(Browser):
+    # no page draws a delta Card before Planas does: the delta is faked into the
+    # first Card of a paper page, as the template draws it
+    FAKE_DELTA = """
+        const note = document.querySelector('.paper-skin .trend-card__note');
+        const delta = document.createElement('span');
+        if (arguments[0]) delta.dataset.sign = arguments[0];
+        delta.textContent = '+198';
+        note.append(document.createElement('br'), delta);
+    """
+
+    @parameterized.expand(
+        [("gain", "gain", "gain"), ("loss", "loss", "harm"), ("zero", "", "ink-muted")]
+    )
+    def test_a_delta_wears_its_signs_colour(self, _, sign, token):
+        self.open_at("/", 1500)
+        self.browser.execute_script(self.FAKE_DELTA, sign)
+
+        assert self.style_of(".trend-card__note > span", "color") == self.skin(token)

@@ -14,7 +14,8 @@ _Avoid_: card, box, widget, section
 
 **Panel title**:
 The display-face title, written as in a sentence, that opens a Panel, an HTML `<h2 class="panel__title">`. A chart
-inside the Panel sets no title of its own.
+inside the Panel sets no title of its own. What the title is of (Planas' month) sits
+beside it, quieter, as `.panel__aside` in the `title_control` slot.
 _Avoid_: header, heading, chart title
 
 **Table Panel**:
@@ -64,7 +65,8 @@ _Avoid_: tooltip, popover, hover text
 **Quick-add**:
 The bar at the foot of an app's paper page, outside the swapped tab: the day of year and
 the pills that open the app's add forms (`<c-quick-add.pill>`, or `<c-quick-add.link>`
-for a page of its own). A pill shown on one tab only takes `tab="<name>"`.
+for a page of its own). A pill shown on one tab only takes `tab="<name>"`; a pill a
+phone has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
 
 **Overview**:

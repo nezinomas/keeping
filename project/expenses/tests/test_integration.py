@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 import time_machine
 from django.urls import reverse
+from parameterized import parameterized
 from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -10,7 +11,7 @@ from selenium.webdriver.support import expected_conditions as ec
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
 from ...journals.models import Journal
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
@@ -32,8 +33,11 @@ COLUMNS = (
 
 @pytest.mark.webtest
 class Expenses(Browser):
-    def test_overview_chart_draws_on_load_and_after_a_tab_swap(self):
-        self.assert_overview_chart_redraws(self._index_path(), "chart-months-container")
+    @parameterized.expand(CHART_ARRIVALS)
+    def test_the_overview_chart_draws(self, _, tabs):
+        assert self.overview_chart_drawn(
+            self._index_path(), "chart-months-container", tabs
+        )
 
     def _index_path(self):
         return reverse("expenses:index")
@@ -156,19 +160,20 @@ class Expenses(Browser):
             "price": "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01.",
         }
 
+    @parameterized.expand([("lt", "sausis"), ("en", "January")])
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_the_date_picker_names_its_month_in_the_journals_language(self):
-        for lang, month in [("lt", "sausis"), ("en", "January")]:
-            with self.subTest(lang=lang):
-                Journal.objects.update(lang=lang)
-                self._open_add_expense(self._index_path())
+    def test_the_date_picker_names_its_month_in_the_journals_language(
+        self, lang, month
+    ):
+        Journal.objects.update(lang=lang)
+        self._open_add_expense(self._index_path())
 
-                self.browser.find_element(By.ID, "id_date").click()
+        self.browser.find_element(By.ID, "id_date").click()
 
-                picker = self.browser.find_element(
-                    By.CSS_SELECTOR, ".litepicker .month-item-name"
-                )
-                assert picker.text == month
+        picker = self.browser.find_element(
+            By.CSS_SELECTOR, ".litepicker .month-item-name"
+        )
+        assert picker.text == month
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
@@ -304,80 +309,176 @@ class Expenses(Browser):
     def _press_escape(self):
         ActionChains(self.browser).send_keys(Keys.ESCAPE).perform()
 
+    @parameterized.expand(
+        [
+            ("backdrop", _click_the_backdrop),
+            ("button", _press_the_close_button),
+            ("escape", _press_escape),
+            ("save", _press_close_submit),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_modal_closes_by_backdrop_button_escape_and_save(self):
+    def test_the_modal_closes_by_each_way_out(self, _, close):
         ExpenseFactory()
-        closers = {
-            "backdrop": self._click_the_backdrop,
-            "button": self._press_the_close_button,
-            "escape": self._press_escape,
-            "save": self._press_close_submit,
-        }
+        self._open_update_form()
+        assert self._modal_display() == "block"
 
-        for name, close in closers.items():
-            with self.subTest(name):
-                self._open_update_form()
-                assert self._modal_display() == "block"
+        close(self)
+        self.wait_until_idle()
 
-                close()
-                self.wait_until_idle()
+        assert self._modal_display() == "none"
+        assert not self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .modal-form")
 
-                assert self._modal_display() == "none"
-                assert not self.browser.find_elements(
-                    By.CSS_SELECTOR, "#mainModal .modal-form"
-                )
-
-    def test_insert_clears_the_form_and_its_errors(self):
-        self._fill_selects()
+    def _submit_new(self):
         self.browser.find_element(By.ID, "_new").click()
         self.wait_until_idle()
-        assert self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .is-invalid")
 
+    def _fill_and_insert(self):
         self.browser.find_element(By.ID, "id_total_sum").send_keys("123.45")
         self.browser.find_element(By.ID, "add_price").click()
         self.browser.find_element(By.ID, "id_remark").send_keys("AAAA")
         self.browser.find_element(By.ID, "id_exception").click()
-        self.browser.find_element(By.ID, "_new").click()
+        self._submit_new()
+
+    def _insert_form_state(self):
+        def weight(field):
+            element = self.browser.find_element(By.ID, f"id_{field}")
+            return int(element.value_of_css_property("font-weight"))
+
+        return {
+            **{
+                field: self.browser.find_element(By.ID, f"id_{field}").get_attribute(
+                    "value"
+                )
+                for field in ("price", "quantity", "remark")
+            },
+            "exception": self.browser.find_element(By.ID, "id_exception").is_selected(),
+            # the price reads bolder than the fields beside it
+            "price bolder than quantity": weight("price") > weight("quantity"),
+            "invalid": [
+                element.get_attribute("id")
+                for element in self.browser.find_elements(
+                    By.CSS_SELECTOR, "#mainModal .is-invalid"
+                )
+            ],
+            "feedback": [
+                element.text
+                for element in self.browser.find_elements(
+                    By.CSS_SELECTOR, "#mainModal .invalid-feedback"
+                )
+            ],
+        }
+
+    @parameterized.expand(
+        [
+            (
+                "an_empty_insert_names_its_error",
+                [],
+                {
+                    "price": "0.00",
+                    "quantity": "1",
+                    "remark": "",
+                    "exception": False,
+                    "price bolder than quantity": True,
+                    "invalid": ["id_price"],
+                    "feedback": [
+                        "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."
+                    ],
+                },
+            ),
+            (
+                "a_filled_insert_clears_the_form_and_the_error",
+                [_fill_and_insert],
+                {
+                    "price": "0.0",
+                    "quantity": "1",
+                    "remark": "",
+                    "exception": False,
+                    "price bolder than quantity": True,
+                    "invalid": [],
+                    "feedback": [],
+                },
+            ),
+        ]
+    )
+    def test_an_insert_leaves_the_form_as_its_input_asks(self, _, acts, expected):
+        self._fill_selects()
+        self._submit_new()
+        for act in acts:
+            act(self)
+
+        assert self._insert_form_state() == expected
+
+    def _press_image(self):
+        self.browser.find_element(
+            By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
+        ).click()
         self.wait_until_idle()
 
-        values = {
-            field: self.browser.find_element(By.ID, f"id_{field}").get_attribute(
-                "value"
-            )
-            for field in ("price", "quantity", "remark")
-        }
-        assert values == {"price": "0.0", "quantity": "1", "remark": ""}
-        assert not self.browser.find_element(By.ID, "id_exception").is_selected()
-        price = self.browser.find_element(By.ID, "id_price")
-        assert price.value_of_css_property("font-weight") == "700"
-        for marker in (".invalid-feedback", ".is-invalid"):
-            assert not self.browser.find_elements(
-                By.CSS_SELECTOR, f"#mainModal {marker}"
-            )
+    def _close_image(self):
+        self.browser.find_element(By.CSS_SELECTOR, "#imgModal .modal-close").click()
+        self.wait_until_idle()
 
+    def _image_modal_state(self):
+        images = self.browser.find_elements(By.CSS_SELECTOR, "#imgModal img")
+        return {
+            "image": [
+                image.get_attribute("src").rsplit("/", 1)[-1] for image in images
+            ],
+            "shown": self.browser.find_element(
+                By.ID, "imgModalContainer"
+            ).is_displayed(),
+        }
+
+    # the second open is the second swap into the same modal
+    @parameterized.expand(
+        [
+            ("opens", [_press_image], {"image": ["receipt.jpg"], "shown": True}),
+            (
+                "closes",
+                [_press_image, _close_image],
+                {"image": ["receipt.jpg"], "shown": False},
+            ),
+            (
+                "opens_again",
+                [_press_image, _close_image, _press_image],
+                {"image": ["receipt.jpg"], "shown": True},
+            ),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_receipt_image_opens_in_the_image_modal(self):
+    def test_a_receipt_image_opens_in_the_image_modal(self, _, acts, expected):
         ExpenseFactory(attachment="receipt.jpg")
         # from Apžvalga, so imgModal's container arrives with the Duomenys swap
         self.open(self._index_path())
         self.click_tab("data")
+        for act in acts:
+            act(self)
 
-        # the second open is the second swap into the same modal
-        for _ in range(2):
-            self.browser.find_element(
-                By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
-            ).click()
-            self.wait_until_idle()
+        assert self._image_modal_state() == expected
 
-            image = self.browser.find_element(By.CSS_SELECTOR, "#imgModal img")
-            assert image.get_attribute("src").endswith("/receipt.jpg")
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_image_modal_covers_the_window_with_its_dialog_centred(self):
+        ExpenseFactory(attachment="receipt.jpg")
+        self.open(self._index_path())
+        self.click_tab("data")
+        self.browser.find_element(
+            By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
+        ).click()
+        self.wait_until_idle()
 
-            self.browser.find_element(By.CSS_SELECTOR, "#imgModal .modal-close").click()
-            self.wait_until_idle()
+        box = self.browser.execute_script(
+            "const rect = id => document.getElementById(id).getBoundingClientRect();"
+            "const shade = rect('imgModalContainer'), dialog = rect('imgModal');"
+            "return {"
+            "  covers: [shade.left, shade.top, shade.width - window.innerWidth,"
+            "    shade.height - window.innerHeight].every(gap => Math.abs(gap) <= 2),"
+            "  centred: Math.abs(dialog.left - (window.innerWidth - dialog.right)) <= 2,"
+            "  narrower: dialog.width < window.innerWidth,"
+            "};"
+        )
 
-            assert not self.browser.find_element(
-                By.ID, "imgModalContainer"
-            ).is_displayed()
+        assert box == {"covers": True, "centred": True, "narrower": True}
 
     def _type_price(self, line, value):
         price = self.browser.find_element(By.NAME, f"form-{line}-price")

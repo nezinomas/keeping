@@ -27,17 +27,16 @@ class DaySpending(BalanceBase):
         self._per_day = per_day
         self._free = free
         self._necessary = necessary
-        self._spending = self._calculate_spending(expense.data, expense.exceptions)
+        self._spending = self._calculate_spending(
+            expense.data, expense.exceptions(necessary)
+        )
 
     @property
     def spending(self) -> list:
-        return [] if self._spending.is_empty() else self._spending.to_dicts()
+        return self._spending.to_dicts()
 
     @property
     def avg_per_day(self) -> float:
-        if self._spending.is_empty():
-            return 0
-
         day = current_day(self._year, self._month, self._today)
         df = (
             self._spending.select(["date", "total"])
@@ -51,15 +50,12 @@ class DaySpending(BalanceBase):
     def _calculate_spending(
         self, df: pl.DataFrame, exceptions: pl.DataFrame
     ) -> pl.DataFrame:
-        if df.is_empty():
-            return df
-
+        df = df.select(pl.exclude(self._necessary))
         if df.shape[1] <= 1:
             df = df.with_columns(total=pl.lit(0))
 
         return (
-            df.pipe(self._remove_necessary_if_any)
-            .lazy()
+            df.lazy()
             .with_columns(total=pl.sum_horizontal(pl.exclude("date")))
             .select(["date", "total"])
             .with_columns(pl.Series(name="exceptions", values=exceptions["sum"]))
@@ -68,9 +64,6 @@ class DaySpending(BalanceBase):
             .pipe(self._calculate_spending_columns)
             .collect()
         )
-
-    def _remove_necessary_if_any(self, df: pl.DataFrame) -> pl.DataFrame:
-        return df.select(pl.exclude(self._necessary)) if self._necessary else df
 
     def _calculate_spending_columns(self, df: pl.LazyFrame) -> pl.LazyFrame:
         return df.with_columns(

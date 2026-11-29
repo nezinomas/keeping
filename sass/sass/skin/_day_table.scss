@@ -1,0 +1,200 @@
+@use "../abstracts/mixins" as *;
+@use "../abstracts/variables" as *;
+@use "table";
+
+// the paper between two blocks
+$gutter: 1.25rem;
+
+// the opened day's list takes the width of the box the table scrolls in
+.paper-skin .table-responsive:has(> .day-table) {
+    container-type: inline-size;
+}
+
+.paper-skin .main.day-table {
+    // the day column is pinned: on a collapsed table its fill would hide the borders
+    border-collapse: separate;
+    border-spacing: 0;
+
+    > thead > tr > th {
+        white-space: nowrap;
+    }
+
+    // the blank cell over the day column stays bare, as a Month table's does
+    > :where(thead) > .day-table__band > th:not(:empty) {
+        @include table.band-label;
+    }
+
+    // a gutter of paper before each block, cutting the rules and fills it crosses;
+    // the day table's alone: elsewhere a group starts with a rule
+    > thead > tr > th.main__group-start,
+    > :is(tbody, tfoot) > tr > td.main__group-start {
+        // lays out its paper, and keeps *Taupymas*' hidden word inside the scroll box
+        position: relative;
+        border-left: $gutter solid $paper;
+
+        // the border's mitred corners fade a row's rule into the gutter: paper over
+        &::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            bottom: -1px;
+            left: -$gutter;
+            width: $gutter;
+            background-color: $paper;
+        }
+    }
+
+    > thead > tr > th:first-child,
+    .day-table__day,
+    > tfoot > tr > td:first-child {
+        @include table.pinned-cell;
+    }
+
+    // opaque: the figures scroll under it
+    .day-table__day,
+    > tfoot > tr > td:first-child {
+        background-color: $paper;
+    }
+
+    .day-table__day {
+        white-space: nowrap;
+        cursor: pointer;
+    }
+
+    .day-table__weekday {
+        display: inline-block;
+        width: 1.5em;
+        margin-left: 0.5em;
+        font-size: 0.75rem;
+        color: $ink-muted;
+    }
+
+    .day-table__open {
+        display: inline-block;
+        margin-left: 0.2em;
+        font-size: 0.625rem;
+        color: $ink-muted;
+        transition: transform 0.2s;
+    }
+
+    .day-table__row--open {
+        > td {
+            border-bottom-color: transparent;
+            font-weight: 600;
+        }
+
+        .day-table__open {
+            transform: rotate(90deg);
+            color: $ink;
+        }
+    }
+
+    // `>` keeps a row rule off the opened day's nested rows; `:where()` adds nothing
+    // to its weight, as a plain `tbody` would beat the hover grey on a weekend
+    > :where(tbody) > tr[data-day="week-start"] > td {
+        border-top: 1px solid $hair;
+    }
+
+    > :where(tbody) > tr[data-day="weekend"] > td {
+        background-color: $band;
+    }
+
+    > :where(tbody) > tr[data-day="weekend"] .day-table__weekday {
+        color: $ink;
+        font-weight: 600;
+    }
+
+    > :where(tbody) > tr[data-today] > td {
+        border-top: 1px solid $ink;
+        border-bottom: 1px solid $ink;
+        font-weight: 600;
+    }
+
+    // today's rules, on the 1st the head's for its top, run across the gutter: here
+    // the gutter is padding painted paper, with no border's corner to fade them
+    > :where(tbody) > tr[data-today] > td.main__group-start,
+    &:has(> tbody > tr[data-today]:first-child)
+        > thead
+        > tr:last-child
+        > th.main__group-start {
+        border-left-width: 0;
+        padding-left: $cell-inset + $gutter;
+        background-image: linear-gradient($paper, $paper);
+        background-size: $gutter 100%;
+        background-repeat: no-repeat;
+
+        &::before {
+            content: none;
+        }
+    }
+
+    // a week's own rule above is cut too, but not today's ink over a Monday
+    > :where(tbody) > tr[data-day="week-start"] > td.main__group-start::before {
+        top: -1px;
+    }
+
+    > :where(tbody)
+        > tr[data-today] + tr[data-day="week-start"]
+        > td.main__group-start::before {
+        top: 0;
+    }
+
+    // no rule under the total row, and paper past the table would scroll its box
+    > tfoot > tr.main__total > td.main__group-start::before {
+        bottom: 0;
+    }
+
+    // separate borders do not merge: a week's or today's rule stands alone, as
+    // `_table.scss` drops the hairline above a divider
+    > :where(tbody)
+        > tr:not([data-today]):has(+ tr:is([data-day="week-start"], [data-today]))
+        > td {
+        border-bottom-width: 0;
+    }
+
+    // where two rules meet, one draws: today's ink over a Monday's hair; on the 1st
+    // the head's rule stands for today's
+    > :where(tbody) > tr[data-today] + tr[data-day="week-start"] > td,
+    > :where(tbody) > tr[data-today]:first-child > td {
+        border-top-width: 0;
+    }
+
+    > :where(tbody) > tr > .day-table__total {
+        font-weight: 600;
+    }
+
+    // the figure washed, not its cell: a highlighter's stroke, its halo of the wash
+    [data-plan="over"] > .day-table__highlight {
+        background-color: var(--skin-attention-wash);
+        box-shadow: 0 0 0 0.2em var(--skin-attention-wash);
+    }
+
+    [data-plan="behind"] {
+        color: $harm;
+        font-weight: 600;
+    }
+
+    .day-table__opened > td {
+        padding: 0.75rem 0 1.5rem;
+        border-bottom: 1px solid $hair;
+        background-color: $paper;
+    }
+
+    // an opened day is read, not pressed: it keeps its paper under the pointer
+    .day-table__opened:hover > td {
+        background-color: $paper;
+    }
+
+    // pinned to the box's left edge and no wider than it, so the list scrolls alone
+    .day-table__list {
+        position: sticky;
+        left: 0;
+        width: min(64rem, 100cqw);
+        padding-left: 2.6rem;
+        overflow-x: auto;
+
+        @include phone {
+            padding-left: 0;
+        }
+    }
+}

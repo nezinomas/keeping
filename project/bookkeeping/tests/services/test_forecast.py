@@ -3,12 +3,16 @@ from types import SimpleNamespace
 
 import pytest
 
+from ....expenses.tests.factories import ExpenseFactory
+from ....incomes.tests.factories import IncomeFactory
+from ....plans.tests.factories import IncomePlanFactory
+from ....savings.tests.factories import SavingTypeFactory
 from ...services.forecast.calculators import ForecastCalculator
 from ...services.forecast.dtos import ForecastDataDTO
 from ...services.forecast.presenters import get_month
 from ...services.forecast.providers import ForecastDataProvider, MonthlyDataFormatter
-
-MODULE_PATH = "project.bookkeeping.services.forecast"
+from ..helper import seed_account_balances
+from ..signals.helpers import buy, sell
 
 
 def test_get_data():
@@ -35,157 +39,126 @@ def test_get_planned_data(january, december):
     assert actual == [january, *[0.0] * 10, december]
 
 
-@pytest.fixture(name="data")
-def fixture_data():
-    return SimpleNamespace(
-        incomes=[10.0, 11.0, 12.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        expenses=[1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        savings=[4.0, 5.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        savings_close=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        planned_incomes=[0.0, 0.0, 0.0, 7.0, 8.0, 9.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+def _three_months(**edits):
+    """Three months of incomes, expenses and savings, and plans for the next three."""
+    data = {
+        "incomes": [10.0, 11.0, 12.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "expenses": [1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "savings": [4.0, 5.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        "savings_close": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "planned_incomes": [0.0, 0.0, 0.0, 7.0, 8.0, 9.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    }
+    return _edited(data, edits)
+
+
+def _empty(**edits):
+    data = {
+        "incomes": [0] * 12,
+        "expenses": [0] * 12,
+        "savings": [0] * 12,
+        "savings_close": [0] * 12,
+        "planned_incomes": [0] * 12,
+    }
+    return _edited(data, edits)
+
+
+def _edited(data, edits):
+    for field, months in edits.items():
+        for index, value in months.items():
+            data[field][index] = value
+    return SimpleNamespace(**data)
+
+
+def test_current_month():
+    actual = ForecastCalculator(month=4, data=_three_months()).current_month()
+
+    assert (
+        actual.expenses,
+        actual.savings,
+        actual.incomes,
+        actual.planned_incomes,
+    ) == (
+        0,
+        0,
+        0,
+        7,
     )
 
 
-@pytest.fixture(name="data_empty")
-def fixture_data_empty():
-    return SimpleNamespace(
-        incomes=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        expenses=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        savings=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        savings_close=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        planned_incomes=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-    )
+@pytest.mark.parametrize(
+    "month, data, expect",
+    [
+        pytest.param(4, _three_months(), 12.0, id="three_months"),
+        pytest.param(
+            4, _three_months(savings_close={2: 2}), 14, id="with_savings_close"
+        ),
+        pytest.param(1, _empty(), 0, id="no_data"),
+    ],
+)
+def test_balance(month, data, expect):
+    assert ForecastCalculator(month=month, data=data).balance() == expect
 
 
-def test_current_month(data):
-    actual = ForecastCalculator(month=4, data=data).current_month()
-
-    assert actual.expenses == 0
-    assert actual.savings == 0
-    assert actual.incomes == 0
-    assert actual.planned_incomes == 7
-
-
-def test_balance(data):
-    actual = ForecastCalculator(month=4, data=data).balance()
-    expect = 12.0
-
-    assert actual == expect
+@pytest.mark.parametrize(
+    "month, data, expect",
+    [
+        pytest.param(4, _three_months(), 17.0, id="three_months"),
+        pytest.param(1, _empty(), 0, id="no_data"),
+        pytest.param(1, _empty(planned_incomes={3: 1}), 1, id="only_planned_data"),
+    ],
+)
+def test_planned_incomes(month, data, expect):
+    assert ForecastCalculator(month=month, data=data).planned_incomes() == expect
 
 
-def test_balance_with_savings_close(data):
-    data.savings_close[2] = 2
-    actual = ForecastCalculator(month=4, data=data).balance()
-    expect = 14
+@pytest.mark.parametrize(
+    "month, data, expect",
+    [
+        pytest.param(
+            7,
+            _three_months(
+                expenses={3: 6.0, 4: 16.0, 5: 26.0},
+                savings={3: 7.0, 4: 17.0, 5: 27.0},
+            ),
+            (4.5, 6.5),
+            id="six_months",
+        ),
+        pytest.param(1, _empty(), (0, 0), id="no_data"),
+    ],
+)
+def test_medians(month, data, expect):
+    actual = ForecastCalculator(month=month, data=data).medians()
 
-    assert actual == expect
-
-
-def test_balance_no_data(data_empty):
-    actual = ForecastCalculator(month=1, data=data_empty).balance()
-    expect = 0
-
-    assert actual == expect
-
-
-def test_planned_incomes(data):
-    actual = ForecastCalculator(month=4, data=data).planned_incomes()
-    expect = 17.0
-
-    assert actual == expect
-
-
-def test_planned_incomes_no_data(data_empty):
-    actual = ForecastCalculator(month=1, data=data_empty).planned_incomes()
-    expect = 0
-
-    assert actual == expect
+    assert (actual.expenses, actual.savings) == expect
 
 
-def test_planned_incomes_only_planned_data(data_empty):
-    data_empty.planned_incomes[3] = 1
-    actual = ForecastCalculator(month=1, data=data_empty).planned_incomes()
-    expect = 1
-
-    assert actual == expect
-
-
-def test_averages_data_with_six_months(data):
-    data.expenses[3] = 6.0
-    data.expenses[4] = 16.0
-    data.expenses[5] = 26.0
-    data.savings[3] = 7.0
-    data.savings[4] = 17.0
-    data.savings[5] = 27.0
-
-    actual = ForecastCalculator(month=7, data=data).medians()
-
-    assert actual.expenses == 4.5
-    assert actual.savings == 6.5
+@pytest.mark.parametrize(
+    "month, data, expect",
+    [
+        pytest.param(4, _three_months(), -27, id="three_months"),
+        pytest.param(
+            4, _three_months(savings_close={2: 2}), -25, id="with_savings_close"
+        ),
+        pytest.param(1, _empty(), 0, id="no_data"),
+        pytest.param(1, _empty(planned_incomes={3: 1}), 1, id="only_planned_data"),
+    ],
+)
+def test_forecast(month, data, expect):
+    assert ForecastCalculator(month=month, data=data).forecast() == expect
 
 
-def test_averages_no_data(data_empty):
-    actual = ForecastCalculator(month=1, data=data_empty).medians()
+@pytest.mark.parametrize(
+    "field, expect",
+    [
+        pytest.param("expenses", -125, id="expenses_over_their_median"),
+        pytest.param("incomes", 66, id="incomes_over_their_plan"),
+        pytest.param("savings", -122, id="savings_over_their_median"),
+    ],
+)
+def test_forecast_takes_the_current_months_figure_past_its_estimate(field, expect):
+    data = _three_months(**{field: {3: 100}})
 
-    assert actual.expenses == 0
-    assert actual.savings == 0
-
-
-def test_forecast(data):
-    actual = ForecastCalculator(month=4, data=data).forecast()
-    expect = -27
-
-    assert actual == expect
-
-
-def test_forecast_with_savings_close(data):
-    data.savings_close[2] = 2
-    actual = ForecastCalculator(month=4, data=data).forecast()
-    expect = -25
-
-    assert actual == expect
-
-
-def test_forecast_no_data(data_empty):
-    actual = ForecastCalculator(month=1, data=data_empty).forecast()
-    expect = 0
-
-    assert actual == expect
-
-
-def test_forecast_only_planned_data(data_empty):
-    data_empty.planned_incomes[3] = 1
-    actual = ForecastCalculator(month=1, data=data_empty).forecast()
-    expect = 1
-
-    assert actual == expect
-
-
-def test_forecast_current_month_expenses_exceeds_average(data):
-    data.expenses[3] = 100
-
-    actual = ForecastCalculator(month=4, data=data).forecast()
-    expect = -125
-
-    assert actual == expect
-
-
-def test_forecast_current_month_incomes_exceeds_planned(data):
-    data.incomes[3] = 100
-
-    actual = ForecastCalculator(month=4, data=data).forecast()
-    expect = 66
-
-    assert actual == expect
-
-
-def test_forecast_current_month_savings_exceeds_average(data):
-    data.savings[3] = 100
-
-    actual = ForecastCalculator(month=4, data=data).forecast()
-    expect = -122
-
-    assert actual == expect
+    assert ForecastCalculator(month=4, data=data).forecast() == expect
 
 
 @pytest.mark.parametrize(
@@ -200,63 +173,39 @@ def test_get_month(year, expected):
     assert get_month(year, date(1999, 3, 1)) == expected
 
 
-def test_forecast_data_dto():
-    dto = ForecastDataDTO(
-        incomes=[10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        expenses=[5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        savings=[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        savings_close=[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        planned_incomes=[20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+@pytest.mark.django_db
+def test_forecast_data_provider_get_forecast_data(main_user):
+    main_user.year = 1999
+    for year, scale in ((1999, 1), (1998, 1000)):
+        IncomeFactory(date=date(year, 1, 1), price=100 * scale)
+        ExpenseFactory(date=date(year, 2, 1), price=50 * scale)
+        fund = SavingTypeFactory(title=f"Fund {year}")
+        buy(fund, 30 * scale, when=date(year, 3, 1))
+        sell(fund, 20 * scale, when=date(year, 4, 1))
+        IncomePlanFactory(year=year, month=5, price=200 * scale)
+
+    actual = ForecastDataProvider(main_user).get_forecast_data()
+
+    assert actual == ForecastDataDTO(
+        incomes=[100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        expenses=[0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        savings=[0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        savings_close=[0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0],
+        planned_incomes=[0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 0],
     )
 
-    assert dto.incomes == [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    assert dto.planned_incomes == [20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
-
-def test_forecast_data_provider_get_forecast_data(mocker, main_user):
-    mock_income = mocker.patch(f"{MODULE_PATH}.providers.IncomeModelService")
-    mock_income.return_value.sum_by_month.return_value = [
-        {"date": date(1000, 1, 1), "sum": 100}
-    ]
-
-    mock_expense = mocker.patch(f"{MODULE_PATH}.providers.ExpenseModelService")
-    mock_expense.return_value.sum_by_month.return_value = [
-        {"date": date(1000, 2, 1), "sum": 50}
-    ]
-
-    mock_saving = mocker.patch(f"{MODULE_PATH}.providers.SavingModelService")
-    mock_saving.return_value.sum_by_month.return_value = []
-
-    mock_saving_close = mocker.patch(f"{MODULE_PATH}.providers.SavingCloseModelService")
-    mock_saving_close.return_value.sum_by_month.return_value = []
-
-    mock_plan = mocker.patch(f"{MODULE_PATH}.providers.IncomePlanModelService")
-    mock_plan.return_value.year.return_value.values.return_value = [
-        {"month": 1, "price": 200}
-    ]
-
-    provider = ForecastDataProvider(main_user)
-    result = provider.get_forecast_data()
-
-    assert isinstance(result, ForecastDataDTO)
-    assert result.incomes[0] == 100.0  # January Income
-    assert result.expenses[1] == 50.0  # February Expense
-    assert result.savings[0] == 0.0  # Empty fallback
-    assert result.planned_incomes[0] == 200.0  # January Planned Income
-
-
-def test_forecast_data_provider_get_beginning_balance(mocker, main_user):
-    # Mock the chained database calls: objects.filter().aggregate()
-    mock_balance_service = mocker.patch(
-        f"{MODULE_PATH}.providers.AccountBalanceModelService"
+@pytest.mark.django_db
+def test_forecast_data_provider_get_beginning_balance(main_user):
+    main_user.year = 1999
+    seed_account_balances(
+        [
+            ("A", 1999, {"past": 1000}),
+            ("B", 1999, {"past": 500}),
+            ("C", 2000, {"past": 7}),
+        ]
     )
-    mock_filter = mock_balance_service.return_value.objects.filter.return_value
-    mock_filter.aggregate.return_value = {"past__sum": 1500}
 
-    provider = ForecastDataProvider(main_user)
-    actual = provider.get_beginning_balance()
+    actual = ForecastDataProvider(main_user).get_beginning_balance()
 
     assert actual == 1500
-    mock_balance_service.return_value.objects.filter.assert_called_once_with(
-        year=main_user.year
-    )

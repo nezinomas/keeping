@@ -3,7 +3,8 @@
 The year's money read across apps. What a page renders today is named here, and the
 sync that writes the balance rows the pages read; Detailed is the first Bookkeeping
 page on the paper skin. The Index section names the index page as its paper design
-draws it (plan `bookkeeping-index-paper-skin`), ahead of the code that moves it.
+draws it (plan `bookkeeping-index-paper-skin`), ahead of the code that moves it; the
+Month section does the same for the month page (plan `bookkeeping-month-paper-skin`).
 
 ## Language
 
@@ -154,6 +155,124 @@ which draw. Each line's average rule (*Vidurkis*) averages the months reached, t
 current month included: all twelve for a past year, none for a coming one. An average
 of nought, a coming year's or a year with no incomes, draws no rule.
 _Avoid_: this month, open month, running month
+
+### Month
+
+**Month**:
+The page at `/month/` (navbar *Mėnuo*): one month of the selected year, the Remembered
+month, in two Tabs, *Dienos* then *Planas*, with the Quick-add bar under them. Each Tab
+is fetched and reloaded whole on every event that changes it; its label is `$display`.
+_Avoid_: month view, calendar, month tab (Expenses' Month filter avoids it), Month
+table (the skin's table of twelve month columns), Current month (today's month, which
+the page need not show)
+
+**Dienos**:
+Month's first Tab, opened by `/month/`: the Months line, then the Day table.
+_Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
+
+**Planas**:
+Month's second Tab: five Plan Cards, then the Plan chart.
+_Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the app),
+Index Tab
+
+**Remembered month**:
+`user.month`: the month a bare `/month/` opens. Dienos writes it, when a month is
+opened on it, and login sets it to today's month when it is empty; Planas reads it and
+never writes it.
+_Avoid_: selected month (the year is selected in the header, the month is not),
+current month, `?month=`
+
+**Months line**:
+Dienos' filter line (`<c-filter-line>`) of the twelve months of the selected year, in
+`$display`, the shown month marked; no *Visi įrašai*. A click opens that month and
+remembers it.
+_Avoid_: open month (*Current month* avoids it), month buttons (the legacy page's),
+Month filter (Expenses', which has *Visi įrašai*)
+
+**Day table**:
+Dienos' table, class `day-table`: a row per day of the month, a column per expense
+type, then *Viso* (the day's expenses of every type), *Taupymas* (the day's Savings),
+*Diena* (Day left) and *Likutis* (Running left), with the skin's total row. Over the
+header a band row, in `$display`: a blank cell over the day column, *Išlaidos* over
+the types and *Viso*, *Taupymas*
+over its lone column (whose header cell names it for a screen reader alone), *Dienos
+planas* over *Diena* and *Likutis*. The cells under one band label are a block, and a
+gutter of paper parts each block from the next. Each row's day cell is the day
+number and Django's weekday (*01 K*), in `$body`; an empty cell is blank. A row carries
+its states from Python: weekend (Saturday, Sunday), week start (a Monday that is not
+the month's first row), today, Over plan, Behind plan. Not a Month table: its columns
+are expense types, not months.
+_Avoid_: Month table, month-table (the skin's), spending table, calendar
+
+**Opened day**:
+A Day table row whose day cell was clicked: that day's Expenses, in the list Expenses
+draws, in a row under it, fetched once; a page reload closes it.
+_Avoid_: expanded day, day details
+
+**Day plan**:
+Plans' word (`plans/CONTEXT.md`), `InputRow.DAY_PLAN`; *Diena* and *Likutis* read it.
+_Avoid_: daily budget, day limit, allowance (as Plans)
+
+**Day's free spending**:
+A day's expenses in every expense type not necessary (`ExpenseType.necessary`), less
+that day's Exceptions in those types (`DaySpending._calculate_spending`); the expense
+form refuses an Exception in a necessary type, so one is left from a type made
+necessary later.
+_Avoid_: day total (that is *Viso*), daily spending
+
+**Day left**:
+*Diena*: the Day plan less the day's free spending, the `day` column of
+`DaySpending._calculate_spending_columns`. A day with no free spending shows the whole
+Day plan; an expense dated after today already counts on its day.
+_Avoid_: day balance, day residual, Viso, Remaining (Debts' *Liko*)
+
+**Running left**:
+*Likutis*: the Day lefts summed from the 1st to that day, that is the Day plan times
+the day's number less the free spending so far (`full` in the same method). Not Plans'
+*Residual*, whose label is also *Likutis*.
+_Avoid_: Residual (Plans' month leftover), running total, balance, remainder,
+Remaining (Debts' *Liko*)
+
+**Over plan**:
+A day whose Day left is below zero: its *Diena* figure wears the attention wash.
+_Avoid_: overspent, warning, negative day, a month over its plan (core's Month figure
+on the Plans tables)
+
+**Behind plan**:
+A day whose Running left is below zero: its *Likutis* figure is `$harm` at weight 600.
+_Avoid_: negative balance, in the red, Over plan (that is one day; this is the month
+so far)
+
+**Plan Card**:
+One of Planas' five Cards (the skin's `DeltaStatCard`), label in `$display`: *Pajamos*,
+*Išlaidos*, *Taupymas*, *Per dieną*, *Balansas*. The fact is its figure, in ink; the
+plan and the signed delta sit under it. Fact, plan and delta are `plan_fact_delta`'s,
+the figures of the old Planas / Faktas / Delta table: no new figure. *Per dieną*'s fact
+is the free spending up to today divided by today's day number in today's month, and
+in any other month, past or coming, the month's free spending divided by its number of
+days (`DaySpending.avg_per_day`); its plan is the Day plan. The
+delta is turned so above zero is the good side (income and balance fact − plan;
+expenses, savings and per day plan − fact), so Savings over their plan read as a loss;
+above zero green, below `$harm`, and a delta whose drawn figure reads 0 carries no
+sign. Whole euros, *Per dieną* with cents. *Pajamos*, *Taupymas* and *Per dieną* read
+the month's own Plans, and a row with none shows plan 0 and the delta as computed.
+*Išlaidos* and *Balansas* start from the year's median Income plan (Plans'
+`INCOMES_AVG`, over all twelve months, a month without Income plans counting 0):
+*Išlaidos*' plan is that median less the month's Saving plans, *Balansas*' is Plans'
+*Residual*.
+_Avoid_: plan table, info table, KPI, Card alone (the Index's)
+
+**Plan chart**:
+Planas' chart in a Panel across the width, titled *Planas ir faktas* with the month's
+name beside it in muted ink: a bullet per expense type, and one for *Taupymas* only in
+a month with Savings (a Saving plan alone draws none), the fact a bar and the plan a
+mark, all in `$display`: the fact's figure inside its bar's end when within plan and
+the bar fits it, else past its bar or mark, whichever reaches further, and the plan's
+figure above its mark (none for a plan of 0). A bar is in one of three states,
+compared in whole cents, each named in its legend: **within plan** (*plano ribose*,
+fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
+(*virš 110 %*, above that, and any spending on a bullet with no plan).
+_Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, retired)
 
 ### Detailed
 

@@ -2,66 +2,79 @@ import re
 
 import pytest
 
-from ..utils import render_cotton
+from ..utils import hook, render_cotton, split_class
 
-# a tab page's context holds its own `tab`, which must not reach a pill without one
-PAGE = {"url": "/url/", "tab": "data"}
+# a page's context may hold a `url`, a `tab` or a `phone`, which a pill without one
+# never reads
+PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
 
 
-# the pill loads its url into the modal, the link is an anchor with the pill's look;
-# each shows only on the tab it names
 @pytest.mark.parametrize(
-    "tab, shown",
-    [("", ""), (' tab="types"', "x-show=\"tab === 'types'\" x-cloak ")],
-    ids=["no-tab", "tab"],
+    "marks, shown",
+    [
+        ("", ""),
+        (' tab="types"', "x-show=\"tab === 'types'\" x-cloak "),
+        (' phone="hidden"', 'data-phone="hidden" '),
+        (
+            ' tab="types" phone="hidden"',
+            'x-show="tab === \'types\'" x-cloak data-phone="hidden" ',
+        ),
+    ],
+    ids=["unmarked", "tab", "hidden-on-a-phone", "on-a-tab-and-hidden-on-a-phone"],
 )
 @pytest.mark.parametrize(
-    "component, label, element",
+    "component, tag, label, attrs",
     [
         pytest.param(
             "pill",
+            "button",
             "Naujas",
-            '<button type="button" {shown}class="quick-add__pill" hx-get="/url/"'
-            ' hx-target="#mainModal">Naujas</button>',
+            'type="button" {shown}hx-get="/url/" hx-target="#mainModal"',
             id="pill",
         ),
-        pytest.param(
-            "link",
-            "Eiti",
-            '<a {shown}class="quick-add__pill" href="/url/">Eiti</a>',
-            id="link",
-        ),
+        pytest.param("link", "a", "Eiti", '{shown}href="/url/"', id="link"),
     ],
 )
 def test_a_quick_add_pill_or_link_draws_its_one_element(
-    component, label, element, tab, shown
+    component, tag, label, attrs, marks, shown
 ):
     source = (
-        f'<c-quick-add.{component} :url="url"{tab}>{label}</c-quick-add.{component}>'
+        f'<c-quick-add.{component} :url="url"{marks}>{label}</c-quick-add.{component}>'
     )
 
     content = render_cotton(source, **PAGE)
 
-    assert re.findall(r"<(?:button|a)\b.*?</(?:button|a)>", content, re.S) == [
-        element.format(shown=shown)
-    ]
+    assert [
+        (found_tag, *split_class(found_attrs, "quick-add__pill"), text)
+        for found_tag, found_attrs, text in re.findall(
+            r"<(button|a)\b([^>]*)>(.*?)</\1>", content, re.S
+        )
+    ] == [(tag, ("quick-add__pill",), f" {attrs.format(shown=shown)}", label)]
+
+
+@pytest.mark.parametrize("component", ["pill", "link"])
+def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
+    source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
+
+    with pytest.raises(ValueError, match="the template value url is empty"):
+        render_cotton(source, **PAGE)
 
 
 def test_the_attrs_land_on_the_bar_root():
     content = render_cotton('<c-quick-add id="x">slot</c-quick-add>')
 
-    assert '<div class="quick-add" id="x">' in content
+    assert re.search(rf'<div {hook("quick-add")} id="x">', content)
 
 
 def test_the_slot_follows_the_count_inside_the_pills():
-    content = render_cotton(
-        "<c-quick-add><i>slot</i></c-quick-add>", yday=275, ydays=365
-    )
+    content = render_cotton("<c-quick-add><i>slot</i></c-quick-add>")
 
-    assert content.index('<div class="day-of-year">') < content.index(
-        '<div class="quick-add__pills">'
+    assert re.search(
+        rf"<div {hook('day-of-year')}>.*?</div>\s*"
+        rf"<div {hook('quick-add__pills')}><i>slot</i></div>",
+        content,
+        re.S,
     )
-    assert '<div class="quick-add__pills"><i>slot</i></div>' in content
 
 
 @pytest.mark.parametrize(
@@ -78,13 +91,9 @@ def test_the_slot_follows_the_count_inside_the_pills():
 def test_the_sheet_slot_sits_above_the_bar(source, expected):
     content = render_cotton(source)
     above_the_bar = re.search(
-        r'<div class="quick-add"[^>]*>(.*?)<div class="quick-add__bar">', content, re.S
+        rf"<div {hook('quick-add')}[^>]*>(.*?)<div {hook('quick-add__bar')}>",
+        content,
+        re.S,
     )
 
     assert above_the_bar.group(1).strip() == expected
-
-
-def test_the_count_reads_the_day_of_the_year():
-    content = render_cotton("<c-day-of-year />", yday=275, ydays=365)
-
-    assert '<div class="day-of-year"><span>275 / <b>365</b></span></div>' in content

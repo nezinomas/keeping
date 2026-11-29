@@ -33,9 +33,6 @@ class Kind(NamedTuple):
     delete_url: str
     tab_url: str
     modal_title: str
-    from_title: str
-    to_title: str
-    delete_text: str
 
 
 def _account_1999(account):
@@ -61,9 +58,6 @@ KINDS = {
         delete_url="transactions:delete",
         tab_url="transactions:index",
         modal_title="Pinigų pervedimas",
-        from_title="Account1",
-        to_title="Account2",
-        delete_text="1999-01-01 Account1 -&gt; Account2: 2,00",
     ),
     "sale": Kind(
         model=models.SavingClose,
@@ -79,9 +73,6 @@ KINDS = {
         delete_url="transactions:savings_close_delete",
         tab_url="transactions:tab_sales",
         modal_title="Fondas ⇒ Sąskaita",
-        from_title="Savings From",
-        to_title="Account To",
-        delete_text="1999-01-01 Savings From -&gt; Account To: 0,10",
     ),
     "switch": Kind(
         model=models.SavingChange,
@@ -97,9 +88,6 @@ KINDS = {
         delete_url="transactions:savings_change_delete",
         tab_url="transactions:tab_switches",
         modal_title="Fondas ⇔ Fondas",
-        from_title="Savings From",
-        to_title="Savings To",
-        delete_text="1999-01-01 Savings From -&gt; Savings To: 0,10",
     ),
 }
 FUND_MOVES = {name: kind for name, kind in KINDS.items() if kind.fund_move}

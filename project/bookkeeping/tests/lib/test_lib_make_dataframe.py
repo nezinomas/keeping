@@ -133,7 +133,7 @@ def test_facade_without_columns_is_dates_alone(facade, rows):
 
 
 @pytest.mark.parametrize(
-    "data, columns, first_month",
+    "data, columns, leave_out, first_month",
     [
         pytest.param(
             [
@@ -147,19 +147,34 @@ def test_facade_without_columns_is_dates_alone(facade, rows):
                 },
             ],
             ["T1", "T2", "T0"],
+            (),
             5,
             id="with_data",
         ),
         pytest.param(
             [{"date": date(1999, 1, 1), "title": "T1", "sum": 4, "exception_sum": 3}],
             [],
+            (),
             3,
             id="one_title",
         ),
-        pytest.param([], [], 0, id="no_data"),
+        pytest.param([], [], (), 0, id="no_data"),
+        pytest.param(
+            [
+                {"date": date(1999, 1, 1), "title": "T1", "sum": 4, "exception_sum": 3},
+                {"date": date(1999, 1, 1), "title": "T2", "sum": 2, "exception_sum": 2},
+            ],
+            ["T1", "T2"],
+            ("T1",),
+            2,
+            id="one_type_left_out",
+        ),
     ],
 )
-def test_facade_exceptions(data, columns, first_month):
-    actual = MakeDataFrame.for_year(year=1999, data=data, columns=columns).exceptions
+def test_facade_exceptions(data, columns, leave_out, first_month):
+    frame = MakeDataFrame.for_year(year=1999, data=data, columns=columns)
+
+    actual = frame.exceptions(leave_out)
+
     assert actual.columns == ["date", "sum"]
     assert actual["sum"].to_list() == [first_month] + [0] * 11

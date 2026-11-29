@@ -1,11 +1,12 @@
 import re
-from datetime import date
 
 import pytest
 import time_machine
 from django.urls import reverse
 
 from project.counts.tests.factories import CountTypeFactory
+
+from .utils import hook
 
 pytestmark = pytest.mark.django_db
 
@@ -16,13 +17,14 @@ HTMX_CONFIG = "<meta name=\"htmx-config\" content='[^']*"
     "year, expect",
     [
         pytest.param(2010, 2010, id="in_range"),
-        pytest.param(1000, 1999, id="before_first_record"),
-        pytest.param(3000, 1999, id="after_this_year"),
+        pytest.param(1000, 2005, id="before_first_record"),
+        pytest.param(3000, 2005, id="after_this_year"),
     ],
 )
 @time_machine.travel("2020-01-01")
 def test_set_year(year, expect, main_user, client_logged):
-    main_user.journal.first_record = date(1974, 1, 1)
+    main_user.year = 2005
+    main_user.save()
     url = reverse("core:set_year", kwargs={"year": year})
     response = client_logged.get(url, follow=True)
 
@@ -68,33 +70,37 @@ def test_the_date_picker_translation_loads_once_on_the_page(client_logged, url):
             HTMX_CONFIG + re.escape('"history": "reload"'), id="history_reload"
         ),
         pytest.param(
-            re.escape('<div class="day-of-year"><span>34 / <b>365</b></span></div>'),
+            rf"<div {hook('day-of-year')}><span>34 / <b>365</b></span></div>",
             id="day_of_year",
         ),
     ],
 )
 @time_machine.travel("1999-02-03")
-def test_base_draws_on_every_page(client_logged, pattern):
+def test_base_draws_each_shared_part_on_a_page(client_logged, pattern):
     content = client_logged.get(reverse("bookkeeping:index")).content.decode()
 
     assert re.search(pattern, content)
 
 
 @pytest.mark.parametrize(
-    "url, panel_class",
+    "url, grid",
     [
-        pytest.param("expenses:index", "grid-one-col", id="grid"),
-        pytest.param("drinks:index", "", id="no_grid"),
+        pytest.param("expenses:index", True, id="grid"),
+        pytest.param("drinks:index", False, id="no_grid"),
     ],
 )
-def test_a_paper_page_draws_its_tab_panel(client_logged, url, panel_class):
+def test_a_paper_page_draws_its_tab_panel(client_logged, url, grid):
     content = client_logged.get(reverse(url)).content.decode()
+    panels = re.findall(
+        r'<main id="tab_content" class="([^"]*)" role="tabpanel"'
+        r" :aria-labelledby=\"'tab-' \+ tab\">",
+        content,
+    )
 
-    assert content.count("<main") == 1
-    assert (
-        f'<main id="tab_content" class="{panel_class}" role="tabpanel"'
-        " :aria-labelledby=\"'tab-' + tab\">"
-    ) in content
+    assert (content.count("<main"), ["grid-one-col" in c.split() for c in panels]) == (
+        1,
+        [grid],
+    )
 
 
 @pytest.mark.parametrize(
@@ -107,6 +113,7 @@ def test_a_paper_page_draws_its_tab_panel(client_logged, url, panel_class):
         pytest.param("counts:index", ["count-type"], id="counts"),
         pytest.param("drinks:index", [], id="drinks"),
         pytest.param("bookkeeping:index", [], id="bookkeeping"),
+        pytest.param("bookkeeping:month", [], id="month"),
     ],
 )
 def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url, args):
@@ -152,23 +159,32 @@ TYPES_TABS = {
         for key, _ in columns
     ],
 )
-def test_types_tab_sort_links_and_reload_carry_only_the_order(
-    client_logged, tab, order
-):
+def test_a_types_tab_keeps_only_its_order_wherever_it_points(client_logged, tab, order):
     url_name, path = tab
     content = client_logged.get(reverse(url_name), {"order": order}).content.decode()
 
-    # pushed, so a reload keeps the sort
-    assert '<thead class="sortable-header-row" hx-push-url:inherited="true">' in content
-    # the active column is a span, every other one a link
-    assert re.findall(
-        r"<th([^>]*)>\s*(?:<span>|<a role=\"button\" hx-get=\"([^\"]*)\""
-        r' hx-target="#tab_content">)([^<]*)</',
-        content,
-    ) == [
-        ("", "" if key == order else f"{path}?order={key}", label)
-        for key, label in TYPES_TABS[tab]
-    ]
-    # a save reloads the sort shown
-    reload = f'<div hx-get="{path}?order={order}" hx-target="#tab_content"'
-    assert reload in content
+    assert {
+        # pushed, so a reload keeps the sort
+        "pushed": bool(
+            re.search(
+                rf'<thead {hook("sortable-header-row")} hx-push-url:inherited="true">',
+                content,
+            )
+        ),
+        # the active column is a span, every other one a link
+        "columns": re.findall(
+            r"<th([^>]*)>\s*(?:<span>|<a role=\"button\" hx-get=\"([^\"]*)\""
+            r' hx-target="#tab_content">)([^<]*)</',
+            content,
+        ),
+        # a save reloads the sort shown
+        "reload": f'<div hx-get="{path}?order={order}" hx-target="#tab_content"'
+        in content,
+    } == {
+        "pushed": True,
+        "columns": [
+            ("", "" if key == order else f"{path}?order={key}", label)
+            for key, label in TYPES_TABS[tab]
+        ],
+        "reload": True,
+    }

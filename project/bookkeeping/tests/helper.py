@@ -9,7 +9,9 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from ...core.tests.utils import stat_cards, tab_fragment
+from ...accounts.models import AccountBalance
+from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
+from ...core.tests.utils import element, hook, split_class, stat_cards, tab_fragment
 from ...savings.models import SavingType
 from ...savings.tests.factories import SavingTypeFactory
 from ...transactions.tests.factories import SavingChangeFactory
@@ -23,6 +25,15 @@ KINDS = [
 ]
 
 WORTH_VIEWS = (views.AccountsWorthNew, views.SavingsWorthNew, views.PensionsWorthNew)
+
+
+def seed_account_balances(rows):
+    """(account title, year, {field: value}) rows, as the only balances."""
+    accounts = [AccountFactory(title=title) for title, *_ in rows]
+    # each account's save re-syncs the journal; the seeded rows replace what it wrote
+    AccountBalance.objects.all().delete()
+    for account, (_, year, values) in zip(accounts, rows):
+        AccountBalanceFactory(account=account, year=year, **values)
 
 
 def worth_form(form_class, user, *, today, now, **kwargs):
@@ -66,11 +77,31 @@ def closed_every_other(i):
     return 1999 if i % 2 else None
 
 
+# the classes of a table cell the skin reads
+CELL_HOOKS = (
+    "funds-table__name",
+    "main__date",
+    "main__figure",
+    "main__group-start",
+    "main__total",
+)
+
+
+def cell(*hooks, rest=""):
+    """A cell's attributes as cell_attrs reads them: its hooks, then the rest."""
+    return tuple(sorted(hooks)), rest
+
+
+def cell_attrs(attrs):
+    """A cell's attributes, its class read as the CELL_HOOKS it carries."""
+    return split_class(attrs, *CELL_HOOKS)
+
+
 def row_tags(content, title):
-    """(attributes, text) of each `<td>` in the row titled `title`."""
+    """(cell_attrs, text) of each `<td>` in the row titled `title`."""
     row = re.search(rf"<tr>\s*<td[^>]*>{title}</td>(.*?)</tr>", content, re.S)
     return [
-        (attrs, text.strip())
+        (cell_attrs(attrs), text.strip())
         for attrs, text in re.findall(r"<td([^>]*)>(.*?)</td>", row.group(1), re.S)
     ]
 
@@ -79,14 +110,31 @@ def row_cells(content, title):
     return [text for _attrs, text in row_tags(content, title)]
 
 
-CARD_STATE = re.compile(r'class="trend-card__value trend-card__value--(\w+)"')
-CARD_UNIT = re.compile(r'<span class="trend-card__unit">([^<]*)</span>')
+# a Card's value and its state, the modifier beside the value's class
+CARD_STATE = re.compile(
+    element(r"\w+", "trend-card__value")
+    + r'[^>]*\sclass="(?:[^"]*\s)?trend-card__value--(\w+)(?:\s[^"]*)?"'
+)
+CARD_UNIT = re.compile(rf"<span {hook('trend-card__unit')}>([^<]*)</span>")
+
+
+def inside_div(content, hook_name):
+    """What the first `<div>` carrying `hook_name` holds, up to its own `</div>`."""
+    opening = re.search(rf"<div\b[^>]*{hook(hook_name)}[^>]*>", content)
+    assert opening, f"no <div> hooked {hook_name}"
+
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b", content[opening.end() :]):
+        depth += -1 if tag[1] else 1
+        if not depth:
+            return content[opening.end() : opening.end() + tag.start()]
+    raise AssertionError(f"the <div> hooked {hook_name} never closes")
 
 
 def tab_cards(content):
-    """(label, figure with its unit, note, state) of each Card in the row that opens
-    the tab."""
-    row = content.partition('<div class="stat-cards">')[2].partition("<section")[0]
+    """(label, figure with its unit, note, state) of each Card in the Cards row
+    that opens the tab, read inside the row's own element."""
+    row = inside_div(content, "stat-cards")
     return [
         (
             label,
@@ -94,7 +142,7 @@ def tab_cards(content):
             note,
             CARD_STATE.search(card).group(1),
         )
-        for card in row.split('<div class="trend-card">')[1:]
+        for card in re.split(rf"<div {hook('trend-card')}>", row)[1:]
         for label, figure, note in stat_cards(card)
     ]
 
@@ -133,18 +181,21 @@ def switch_a_into_b(
     return a, b
 
 
-FIGURE = ' class="main__figure"'
-# a figure by its hook, whatever class sits beside it (Q194)
-FIGURE_HOOK = ' class="main__figure(?: [^"]*)?"'
+# a cell's class holding a figure's hook, whatever class sits beside it (Q194):
+# `<td{FIGURE}`
+FIGURE = f" {hook('main__figure')}"
 # a figure that starts a column group (sass.md *Tables*, *Column groups*)
-GROUP_FIGURE = ' class="main__figure main__group-start"'
+GROUP_FIGURE = (
+    rf"(?=[^>]*\s{hook('main__figure')})(?=[^>]*\s{hook('main__group-start')})"
+    r' class="[^"]*"'
+)
 # a Panel's title, beside the control it may hold, and a table's class inside its
 # scroll box
 PANEL_TITLE = (
-    r'<h2 class="panel__title">([^<]*?)\s*'
-    r'(?:<span class="panel__control">[\s\S]*?</button>\s*</span>\s*)?</h2>\s*'
+    rf"<h2 {hook('panel__title')}>([^<]*?)\s*"
+    rf"(?:<span {hook('panel__control')}>[\s\S]*?</button>\s*</span>\s*)?</h2>\s*"
 )
-BOXED_TABLE = r'<div class="table-responsive">\s*<table class="([^"]*)"'
+BOXED_TABLE = rf'<div {hook("table-responsive")}>\s*<table class="([^"]*)"'
 
 
 def table_titled(content, title):
@@ -173,18 +224,18 @@ def funds_table(client, title="Fondai"):
 
 
 def signed_cells(cells):
-    """(text, its data-sign or "") of each of the (attributes, text) `cells`."""
+    """(text, its data-sign or "") of each of the (cell_attrs, text) `cells`."""
     return [
-        (text, (re.findall(r'data-sign="(\w+)"', attrs) or [""])[0])
-        for attrs, text in cells
+        (text, (re.findall(r'data-sign="(\w+)"', rest) or [""])[0])
+        for (_hooks, rest), text in cells
     ]
 
 
 def total_tags(table):
-    """(attributes, text) of each cell of `table`'s foot rows."""
+    """(cell_attrs, text) of each cell of `table`'s foot rows."""
     foot = re.search(r"<tfoot>(.*?)</tfoot>", table, re.S).group(1)
     return [
-        (attrs, text.strip())
+        (cell_attrs(attrs), text.strip())
         for attrs, text in re.findall(r"<t[hd]([^>]*)>(.*?)</t[hd]>", foot, re.S)
     ]
 

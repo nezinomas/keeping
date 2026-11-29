@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from ....core.tests.utils import render_cotton
+from ....core.tests.utils import element, head_cells, render_cotton
 from ...services.plan_rows import PlanRow
 
 ALL_WITHIN = ["within"] * 12
@@ -61,22 +61,23 @@ def test_renders_over_class_only_on_the_over_months(table, states, count):
     actual = table([_row(states=states)])
 
     assert (
-        len(re.findall(r'<td class="main__figure plans-table__over"', actual)) == count
+        len(re.findall(element("td", "main__figure", "plans-table__over"), actual))
+        == count
     )
 
 
 def test_draws_its_table_shell(table):
     actual = table([_row()])
 
-    assert '<table class="main striped hover">' in actual
+    assert re.search(element("table", "main", "striped", "hover"), actual)
 
 
 def test_heads_its_title_column_and_its_edit_and_delete_columns(table):
     head = table([_row()]).split("</thead>")[0].split("<tr>")[-1]
-    cells = re.findall(r"<th([^>]*)>([^<]*)</th>", head)
+    cells = head_cells(head)
 
     assert [cells[0], *cells[-2:]] == [
-        ("", "Pavadinimas"),
-        (' class="edit-col"', ""),
-        (' class="delete-col"', ""),
+        ((), "Pavadinimas"),
+        (("edit-col",), ""),
+        (("delete-col",), ""),
     ]

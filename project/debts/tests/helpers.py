@@ -3,6 +3,7 @@ import re
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from ...core.tests.utils import hook, hooks_of
 from ..models import Debt
 from .factories import (
     BorrowFactory,
@@ -26,19 +27,31 @@ RETURN_TAB_PATHS = {
     Debt.DebtType.BORROW: "/debts/borrow/returns/",
 }
 
-# (class, data-cell, text) of each money cell
-FIGURE_CELL = re.compile(
-    r'<td class="(main__figure[^"]*)" data-cell="([^"]*)">([^<]*)</td>'
-)
-FOLDED_FIGURE = "main__figure main__fold"
-# the Other party's name, without the Closed label beside it
-NAME_CELL = re.compile(
-    r'<td class="text-left main__name">([^<]*)'
-    r'(?: <span class="main__closed">[^<]*</span>)?</td>'
+CELL = re.compile(r'<td class="([^"]*)" data-cell="([^"]*)">([^<]*)</td>')
+FIGURE = ("main__figure",)
+FOLDED_FIGURE = ("main__figure", "main__fold")
+# the Other party's name, and the Closed label beside it or ""
+NAME_AND_LABEL = re.compile(
+    rf"<td {hook('main__name')}>([^<]*?)"
+    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</td>"
 )
 
 
-def assert_balance(actual, *, incomes, expenses, balance, title="Account1"):
+def names(content):
+    """The Other party's name of each row, without its Closed label."""
+    return [name for name, _ in NAME_AND_LABEL.findall(content)]
+
+
+def figure_cells(content):
+    """(hooks, data-cell, text) of each money cell, its hooks those it folds by."""
+    return [
+        (hooks_of(classes, *FOLDED_FIGURE), state, text)
+        for classes, state, text in CELL.findall(content)
+        if "main__figure" in classes.split()
+    ]
+
+
+def assert_balance(actual, *, title, incomes, expenses, balance):
     assert actual.account.title == title
     assert actual.incomes == incomes
     assert actual.expenses == expenses

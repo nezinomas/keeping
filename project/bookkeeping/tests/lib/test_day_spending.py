@@ -27,7 +27,9 @@ def fixture_df():
     ]
     exc = pl.DataFrame(exc)
 
-    return SimpleNamespace(data=exp, exceptions=exc, date_range=MonthDays(1999, 1))
+    return SimpleNamespace(
+        data=exp, exceptions=lambda leave_out: exc, date_range=MonthDays(1999, 1)
+    )
 
 
 @pytest.fixture(name="necessary")
@@ -40,7 +42,7 @@ def fixture_sparse_month():
     days = [date(1999, 1, 1), date(1999, 1, 2), date(1999, 1, 3), date(1999, 1, 31)]
     return SimpleNamespace(
         data=pl.DataFrame({"date": days, "O": [11, 21, 31, 41]}),
-        exceptions=pl.DataFrame({"date": days, "sum": [0, 0, 0, 0]}),
+        exceptions=lambda leave_out: pl.DataFrame({"date": days, "sum": [0, 0, 0, 0]}),
         date_range=MonthDays(1999, 1),
     )
 
@@ -107,22 +109,6 @@ def test_spending_first_day_without_necessary(df, per_day, free, expect):
     assert actual[0]["full"] == expect
 
 
-def test_spending_balance_expenses_empty():
-    obj = DaySpending(
-        expense=SimpleNamespace(
-            data=pl.DataFrame(),
-            exceptions=pl.DataFrame(),
-            date_range=MonthDays(1999, 1),
-        ),
-        necessary=[],
-        per_day=0,
-        free=0,
-        today=TODAY,
-    )
-
-    assert obj.spending == []
-
-
 @pytest.mark.parametrize(
     "today, expect",
     [
@@ -140,19 +126,38 @@ def test_average_month_over_the_days_reached(sparse_month, today, expect):
     assert round(actual, 2) == expect
 
 
-def test_average_month_empty_dataframe():
-    obj = DaySpending(
-        expense=SimpleNamespace(
-            data=pl.DataFrame(),
-            exceptions=pl.DataFrame(),
-            date_range=MonthDays(1999, 1),
+@pytest.mark.parametrize(
+    "rows, columns, necessary",
+    [
+        pytest.param([], [], [], id="no_expense_types"),
+        pytest.param(
+            [{"date": date(1999, 1, 1), "title": "N", "sum": 999, "exception_sum": 0}],
+            ["N"],
+            ["N"],
+            id="only_necessary_spent",
         ),
-        necessary=[],
+        pytest.param(
+            [{"date": date(1999, 1, 1), "title": "N", "sum": 999, "exception_sum": 50}],
+            ["N"],
+            ["N"],
+            id="a_necessary_exception",
+        ),
+    ],
+)
+def test_a_month_without_free_expenses_spends_nothing_each_day(
+    rows, columns, necessary
+):
+    frame = MakeDataFrame.for_month(1999, 1, rows, columns=columns)
+
+    obj = DaySpending(
+        expense=frame,
+        necessary=necessary,
         per_day=0,
         free=0,
         today=TODAY,
     )
 
+    assert [row["total"] for row in obj.spending] == [0] * 31
     assert obj.avg_per_day == 0
 
 

@@ -1,6 +1,10 @@
+import re
+
 import pytest
 
-from ..utils import render_cotton
+from ..utils import element, render_cotton
+
+TITLE = element("h2", "panel__title")
 
 
 @pytest.mark.parametrize(
@@ -8,22 +12,26 @@ from ..utils import render_cotton
     [
         pytest.param(
             '<c-panel title="Suvartota" id="chart-x-container">slot</c-panel>',
-            '<section class="panel" id="chart-x-container">',
+            element("section", "panel") + r'[^>]* id="chart-x-container">',
             id="id",
         ),
         pytest.param(
             '<c-panel title="Būtinos" hint="Kodėl būtinos">slot</c-panel>',
-            '<h2 class="panel__title">Būtinos <span class="panel__hint hint tip bottom" '
-            'tabindex="0" data-tip="Kodėl būtinos" aria-label="Kodėl būtinos">'
-            '<i class="bi bi-question-circle"></i></span></h2>',
+            rf"{TITLE}[^>]*>Būtinos "
+            + element("span", "panel__hint", "hint", "tip", "bottom")
+            + r'[^>]* tabindex="0" data-tip="Kodėl būtinos" aria-label="Kodėl būtinos">'
+            + element("i", "bi-question-circle")
+            + r"[^>]*></i></span></h2>",
             id="hint",
         ),
         pytest.param(
             '<c-panel table title="Suvartota" subtitle="Antraštė" id="breakdown">'
             "slot</c-panel>",
-            '<section class="panel panel--table" id="breakdown">\n'
-            '    <h2 class="panel__title">Suvartota</h2>\n'
-            '    <p class="panel__subtitle">Antraštė</p>',
+            element("section", "panel", "panel--table")
+            + r'[^>]* id="breakdown">\s*'
+            + rf"{TITLE}[^>]*>Suvartota</h2>\s*"
+            + element("p", "panel__subtitle")
+            + r"[^>]*>Antraštė</p>",
             id="table-keeps-the-rest",
         ),
         # a Switch after the title: the slot carries it, the Panel its state
@@ -31,32 +39,35 @@ from ..utils import render_cotton
             '<c-panel x-data="{ open:false }" title="Balansas">'
             '<c-slot name="title_control"><span class="panel__control">'
             '<c-switch model="open">Rodyti</c-switch></span></c-slot>slot</c-panel>',
-            '<section class="panel" x-data="{ open:false }">\n'
-            '    <h2 class="panel__title">Balansas<span class="panel__control">\n'
-            '<button type="button" role="switch"',
+            element("section", "panel")
+            + r'[^>]* x-data="\{ open:false \}">\s*'
+            + rf"{TITLE}[^>]*>Balansas"
+            + element("span", "panel__control")
+            + r'[^>]*>\s*<button type="button" role="switch"',
             id="title-control",
         ),
     ],
 )
 def test_a_panel_draws_what_it_is_given(source, markup):
-    assert markup in render_cotton(source)
+    assert re.search(markup, render_cotton(source))
 
 
 def test_the_slot_renders_after_the_title():
     content = render_cotton('<c-panel title="Suvartota"><p>Body</p></c-panel>')
 
-    assert content.index("panel__title") < content.index("<p>Body</p>")
+    assert re.search(rf"{TITLE}[^>]*>Suvartota</h2>\s*<p>Body</p>", content)
 
 
 @pytest.mark.parametrize(
     "markup",
     [
-        pytest.param('<h2 class="panel__title">Puslapio', id="title"),
+        pytest.param(rf"{TITLE}[^>]*>Puslapio", id="title"),
+        # the name anywhere, not only as a class: an absence reads strictest bare
         pytest.param("panel__subtitle", id="subtitle"),
         pytest.param("panel__hint", id="hint"),
         pytest.param("panel--table", id="table"),
         # a page's own `title_control` is not the slot
-        pytest.param('<h2 class="panel__title">Tituliniai', id="title-control"),
+        pytest.param(rf"{TITLE}[^>]*>Tituliniai", id="title-control"),
     ],
 )
 def test_a_panel_draws_nothing_it_is_not_given(markup):
@@ -69,4 +80,4 @@ def test_a_panel_draws_nothing_it_is_not_given(markup):
         title_control="Tituliniai",
     )
 
-    assert markup not in content
+    assert not re.search(markup, content)

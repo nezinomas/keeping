@@ -1,10 +1,17 @@
+import re
 from datetime import date
 
 import pytest
 import time_machine
 from django.urls import reverse
 
-from ...core.tests.utils import clean_content, closed_fold
+from ...core.tests.utils import (
+    clean_content,
+    closed_fold,
+    field_errors,
+    field_value,
+    hook,
+)
 from .. import models
 from .factories import Pension, PensionFactory, PensionTypeFactory
 
@@ -12,7 +19,9 @@ pytestmark = pytest.mark.django_db
 
 
 @time_machine.travel("2000-03-04")
-def test_pensions_load_form(client_logged):
+def test_pensions_load_form(client_logged, main_user):
+    main_user.year = 1999
+    main_user.save()
     url = reverse("pensions:new")
 
     response = client_logged.get(url)
@@ -23,7 +32,7 @@ def test_pensions_load_form(client_logged):
 
 
 def test_pensions_save(client_logged):
-    i = PensionTypeFactory()
+    i = PensionTypeFactory(title="Fondas A")
 
     data = {"date": "1999-01-01", "price": "0.01", "fee": "0.01", "pension_type": i.pk}
 
@@ -34,19 +43,46 @@ def test_pensions_save(client_logged):
     assert actual.date == date(1999, 1, 1)
     assert actual.price == 1
     assert actual.fee == 1
-    assert actual.pension_type.title == "PensionType"
+    assert actual.pension_type.title == "Fondas A"
 
 
-def test_pensions_save_invalid_data(client_logged):
-    data = {"date": "x", "price": "x", "pension_type": "x"}
-
-    url = reverse("pensions:new")
-
+@pytest.mark.parametrize(
+    "url, data, errors, model",
+    [
+        pytest.param(
+            "/pensions/new/",
+            {"date": "x", "price": "x", "pension_type": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                (
+                    "pension_type",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                ("price", "Įveskite skaičių."),
+                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+            ],
+            models.Pension,
+            id="pension",
+        ),
+        pytest.param(
+            "/pensions/type/new/",
+            {"title": ""},
+            [("title", "Šis laukas yra privalomas.")],
+            models.PensionType,
+            id="pension_type",
+        ),
+    ],
+)
+def test_invalid_data_is_refused_with_its_errors(
+    client_logged, url, data, errors, model
+):
     response = client_logged.post(url, data)
 
-    form = response.context["form"]
-
-    assert not form.is_valid()
+    assert (field_errors(response.content.decode()), model.objects.count()) == (
+        errors,
+        0,
+    )
 
 
 def test_pensions_load_update_load_form(client_logged):
@@ -60,73 +96,50 @@ def test_pensions_load_update_load_form(client_logged):
     assert "Atnaujinti ir uždaryti</button>" in actual
 
 
+# a stored zero shows as an empty field
 @pytest.mark.parametrize(
     "price, fee, expected_price, expected_fee",
-    [(1, 1, 0.01, 0.01), (1, 0, 0.01, 0), (0, 1, 0, 0.01)],
+    [(1, 1, "0.01", "0.01"), (1, 0, "0.01", ""), (0, 1, "", "0.01")],
     ids=["both", "no_fee", "no_price"],
 )
 def test_pensions_load_update_form_field_values(
     client_logged, price, fee, expected_price, expected_fee
 ):
-    obj = PensionFactory(price=price, fee=fee)
+    obj = PensionFactory(
+        date=date(1999, 1, 3),
+        price=price,
+        fee=fee,
+        remark="Pastaba",
+        pension_type=PensionTypeFactory(title="Fondas A"),
+    )
 
     url = reverse("pensions:update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    form = response.context["form"]
+    content = client_logged.get(url).content.decode()
 
-    assert form.instance.date == date(1999, 1, 1)
-    assert form.instance.price == expected_price
-    assert form.instance.fee == expected_fee
-    assert form.instance.pension_type.title == "PensionType"
-    assert form.instance.remark == "remark"
+    selected = rf'<option value="{obj.pension_type.pk}" selected>Fondas A</option>'
+    assert (
+        field_value(content, "date"),
+        field_value(content, "price"),
+        field_value(content, "fee"),
+        bool(re.search(selected, content)),
+        bool(re.search(r'<textarea name="remark"[^>]*>\s*Pastaba</textarea>', content)),
+    ) == ("1999-01-03", expected_price, expected_fee, True, True)
 
 
 @pytest.mark.parametrize(
-    "price, fee, empty, filled",
-    [(1, 0, "fee", "price"), (0, 1, "price", "fee")],
-    ids=["zero_fee", "zero_price"],
+    "posted, listed",
+    [
+        pytest.param("1999-12-31", ["1999-12-31"], id="same_year"),
+        pytest.param("2010-12-31", [], id="to_another_year"),
+    ],
 )
-def test_pensions_update_form_shows_a_stored_zero_as_empty(
-    client_logged, price, fee, empty, filled
-):
-    obj = PensionFactory(price=price, fee=fee)
-
-    url = reverse("pensions:update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    form = response.context["form"]
-
-    assert f'name="{empty}"' in str(form[empty])
-    assert 'value="' not in str(form[empty])
-    assert 'value="0.01"' in str(form[filled])
-
-
-def test_pensions_update_to_another_year(client_logged):
-    pension = PensionFactory()
-
-    data = {
-        "price": "150",
-        "date": "2010-12-31",
-        "remark": "Pastaba",
-        "pension_type": pension.pension_type.pk,
-    }
-    url = reverse("pensions:update", kwargs={"pk": pension.pk})
-
-    response = client_logged.post(url, data, follow=True)
-
-    assert response.status_code == 200
-
-    actual = response.content.decode("utf-8")
-
-    assert "2010-12-31" not in actual
-
-
-def test_pensions_update(client_logged):
+def test_pensions_update(client_logged, posted, listed):
     pension = PensionFactory()
 
     data = {
         "price": "0.01",
-        "fee": "0.01",
-        "date": "1999-12-31",
+        "fee": "0.02",
+        "date": posted,
         "remark": "Pastaba",
         "pension_type": pension.pension_type.pk,
     }
@@ -134,31 +147,21 @@ def test_pensions_update(client_logged):
 
     response = client_logged.post(url, data, follow=True)
 
-    assert response.status_code == 200
-
-    actual = Pension.objects.get(pk=pension.pk)
-
-    assert actual.date == date(1999, 12, 31)
-    assert actual.price == 1
-    assert actual.fee == 1
-    assert actual.remark == "Pastaba"
-
-
-def test_pensions_not_load_other_journal(client_logged, second_user):
-    it1 = PensionTypeFactory(title="xxx")
-    it2 = PensionTypeFactory(title="yyy", journal=second_user.journal)
-
-    PensionFactory(pension_type=it1)
-    i2 = PensionFactory(pension_type=it2, price=666)
-
-    url = reverse("pensions:update", kwargs={"pk": i2.pk})
-    response = client_logged.get(url)
-
-    assert response.status_code == 404
+    stored = Pension.objects.filter(pk=pension.pk).values_list(
+        "date", "price", "fee", "remark"
+    )
+    assert (
+        re.findall(
+            rf"<td {hook('main__date')}>([^<]*)</td>", response.content.decode()
+        ),
+        list(stored),
+    ) == (listed, [(date.fromisoformat(posted), 1, 2, "Pastaba")])
 
 
 def test_view_pensions_delete_load_form(client_logged):
-    p = PensionFactory()
+    p = PensionFactory(
+        date=date(1999, 1, 3), pension_type=PensionTypeFactory(title="Fondas A")
+    )
 
     url = reverse("pensions:delete", kwargs={"pk": p.pk})
     response = client_logged.get(url)
@@ -166,13 +169,12 @@ def test_view_pensions_delete_load_form(client_logged):
 
     assert f'hx-post="{url}"' in actual
     assert '<form method="POST"' in actual
-    assert f"Ar tikrai norite ištrinti: <strong>{p}</strong>?" in actual
+    assert "Ar tikrai norite ištrinti: <strong>1999-01-03: Fondas A</strong>?" in actual
 
 
 def test_view_pensions_delete(client_logged):
     p = PensionFactory()
 
-    assert models.Pension.objects.all().count() == 1
     url = reverse("pensions:delete", kwargs={"pk": p.pk})
 
     client_logged.post(url, follow=True)
@@ -180,12 +182,31 @@ def test_view_pensions_delete(client_logged):
     assert models.Pension.objects.all().count() == 0
 
 
-def test_pensions_delete_other_journal_get_form(client_logged, second_user):
-    it2 = PensionTypeFactory(title="yyy", journal=second_user.journal)
-    i2 = PensionFactory(pension_type=it2, price=666)
+def _other_journals_pension(journal):
+    return PensionFactory(
+        pension_type=PensionTypeFactory(title="yyy", journal=journal), price=666
+    )
 
-    url = reverse("pensions:delete", kwargs={"pk": i2.pk})
-    response = client_logged.get(url)
+
+def _other_journals_fund(journal):
+    return PensionTypeFactory(title="yyy", journal=journal)
+
+
+@pytest.mark.parametrize(
+    "url_name, other_row",
+    [
+        pytest.param("pensions:update", _other_journals_pension, id="update"),
+        pytest.param("pensions:delete", _other_journals_pension, id="delete"),
+        pytest.param("pensions:type_update", _other_journals_fund, id="type_update"),
+    ],
+)
+def test_a_form_does_not_load_another_journals_row(
+    client_logged, second_user, url_name, other_row
+):
+    PensionFactory(pension_type=PensionTypeFactory(title="xxx"))
+    other = other_row(second_user.journal)
+
+    response = client_logged.get(reverse(url_name, kwargs={"pk": other.pk}))
 
     assert response.status_code == 404
 
@@ -218,7 +239,7 @@ def test_a_pension_fund_save_lands_on_its_tab_drawing_it(client_logged, url_of):
 
     assert response.redirect_chain == [("/savings/pension-funds/", 302)]
     assert closed_fold(response.content.decode(), "Uždaryti fondai") == [
-        ("", [("text-left main__name", "Fondas"), ("edit-col", "")], ["TTT"])
+        ("", [(("main__name",), "Fondas"), (("edit-col",), "")], [("TTT", False, "")])
     ]
 
 
@@ -240,26 +261,4 @@ def test_a_pension_fund_form_names_a_pension_fund(client_logged, url_of):
     actual = client_logged.get(url).content.decode("utf-8")
 
     assert f'hx-post="{url}"' in actual
-    assert '<h5 class="modal-title">II pakopos fondas</h5>' in actual
-
-
-def test_type_save_invalid_data(client_logged):
-    data = {"title": ""}
-
-    url = reverse("pensions:type_new")
-
-    response = client_logged.post(url, data, follow=True)
-
-    form = response.context["form"]
-
-    assert not form.is_valid()
-
-
-def test_pension_type_not_load_other_journal(client_logged, second_user):
-    PensionTypeFactory(title="xxx")
-    obj = PensionTypeFactory(title="yyy", journal=second_user.journal)
-
-    url = reverse("pensions:type_update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-
-    assert response.status_code == 404
+    assert re.search(rf"<h5 {hook('modal-title')}>II pakopos fondas</h5>", actual)

@@ -12,10 +12,10 @@
                 <th class="text-left">{% translate 'Date' %}</th>
                 <th class="text-left">{% translate 'Expense type' %}</th>
                 <th class="text-left">{% translate 'Expense name' %}</th>
-                <th class="qty-col">{% translate 'How many' %}</th>
-                <th class="price-col">{% translate 'Price' %}</th>
+                <th>{% translate 'How many' %}</th>
+                <th>{% translate 'Price' %}</th>
                 <th class="text-left">{% translate 'Remark' %}</th>
-                <th class="file-col">{% translate 'Attachment' %}</th>
+                <th>{% translate 'Attachment' %}</th>
                 <th>{% translate 'Account' %}</th>
                 <th class="edit-col"></th>
                 <th class="delete-col"></th>
@@ -32,7 +32,7 @@
                 <td class="text-left">{{ object.expense_name__title }}</td>
                 <td class="main__figure">{{ object.quantity }}</td>
                 <td class="main__figure">{{ object.price_str }}</td>
-                <td class="text-left cell-padding remark">{{ object.remark }}</td>
+                <td class="text-left remark">{{ object.remark }}</td>
                 <td>
                     {% if object.attachment %}
                     {% if not object.is_pdf %}
@@ -64,12 +64,6 @@
     <c-paging :url=url :search=search :paginator_object=paginator_object :page_obj=object_list target="#tab_content"/>
 </div>
 {% endif %}
-
-
-<div id="imgModalContainer" class="modal" hidden>
-    <div id="imgModal" class="modal-dialog"></div>
-</div>
-
 
 {% elif notice %}
 <c-notice>{{ notice }}</c-notice>

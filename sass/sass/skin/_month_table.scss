@@ -21,9 +21,7 @@
     thead tr > th:first-child,
     :is(tbody, tfoot) tr > td:first-child {
         width: 8rem;
-        position: sticky;
-        left: 0;
-        z-index: 1;
+        @include table.pinned-cell;
 
         @include above-phone {
             width: 12rem;
@@ -49,10 +47,7 @@
     }
 
     .month-table__quarter {
-        @include tokens.caps(0.6875rem);
-
-        text-align: center;
-        border-bottom: 1px solid $hair;
+        @include table.band-label;
     }
 
     .month-table__quarter + .month-table__quarter {

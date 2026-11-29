@@ -10,12 +10,17 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
     FOLD_SWITCH,
     FOLDED,
-    HEAD_CELL,
     PAPER_PARTS,
     clean_content,
     closed_fold,
     count_queries,
+    divider,
+    element,
+    field_errors,
+    field_value,
     form_posts_to,
+    head_cells,
+    hook,
     paper_page_parts,
     quick_add_pills,
     row_forms,
@@ -89,24 +94,21 @@ def test_tab_query_count_does_not_grow_with_the_rows(client_logged, tab):
     assert six == two
 
 
-SAVING_ROW = re.compile(
-    r'<tr [^>]*class="([^"]*)">\s*<td class="text-left main__date">([^<]*)</td>'
-    r'\s*<td class="text-left main__name">([^<]*)</td>'
-    r'\s*<td class="text-left main__fold">([^<]*)</td>'
-    r'\s*<td class="text-left main__fold">([^<]*)</td>'
-    r'\s*<td class="main__figure" data-cell="[^"]*">([^<]*)</td>'
-    r'\s*<td class="main__figure main__fold" data-cell="[^"]*">([^<]*)</td>'
+ROW_START = r'<tr [^>]*class="([^"]*)">'
+DATE = rf"\s*<td {hook('main__date')}>([^<]*)</td>"
+NAME = rf"\s*<td {hook('main__name')}>([^<]*)</td>"
+FOLD = rf"\s*<td {hook('main__fold')}>([^<]*)</td>"
+PRICE = rf'\s*<td {hook("main__figure")} data-cell="[^"]*">([^<]*)</td>'
+FEE = (
+    r"\s*"
+    + element("td", "main__figure", "main__fold")
+    + r' class="[^"]*" data-cell="[^"]*">([^<]*)</td>'
 )
+SAVING_ROW = re.compile(ROW_START + DATE + NAME + FOLD + FOLD + PRICE + FEE)
 
 
 TAB_PENSIONS = "/savings/pensions/"
-PENSION_ROW = re.compile(
-    r'<tr [^>]*class="([^"]*)">\s*<td class="text-left main__date">([^<]*)</td>'
-    r'\s*<td class="text-left main__name">([^<]*)</td>'
-    r'\s*<td class="text-left main__fold">([^<]*)</td>'
-    r'\s*<td class="main__figure" data-cell="[^"]*">([^<]*)</td>'
-    r'\s*<td class="main__figure main__fold" data-cell="[^"]*">([^<]*)</td>'
-)
+PENSION_ROW = re.compile(ROW_START + DATE + NAME + FOLD + PRICE + FEE)
 
 
 # each tab of Savings or Pensions, what builds one of its rows, and the row it draws
@@ -114,7 +116,11 @@ DATED_TABS = {
     "savings": ("/savings/", SavingFactory, SAVING_ROW),
     "pensions": (TAB_PENSIONS, PensionFactory, PENSION_ROW),
 }
-DIVIDER = "table-group-divider"
+
+
+def dated_rows(row, content):
+    """Each row's cells, its first the month divider it carries or ""."""
+    return [(divider(classes), *cells) for classes, *cells in row.findall(content)]
 
 
 def _saving(on, name, price, **owner):
@@ -145,20 +151,20 @@ def _pension(on, name, price, **owner):
             "savings",
             _saving,
             [
-                ("text-left", "Data"),
-                ("text-left main__name", "Fondas"),
-                ("text-left main__fold", "Iš sąskaitos"),
-                ("text-left main__fold", "Pastaba"),
-                ("price-col", "Suma"),
-                ("price-col main__fold", "Mokesčiai"),
-                ("edit-col", ""),
-                ("delete-col", ""),
+                ((), "Data"),
+                (("main__name",), "Fondas"),
+                (("main__fold",), "Iš sąskaitos"),
+                (("main__fold",), "Pastaba"),
+                ((), "Suma"),
+                (("main__fold",), "Mokesčiai"),
+                (("edit-col",), ""),
+                (("delete-col",), ""),
             ],
             [
                 ("", "1999-03-09", "Fund A", "Account A", "remark A", "1,00", "0,10"),
                 ("", "1999-03-02", "Fund B", "Account B", "remark B", "2,00", "0,20"),
                 (
-                    DIVIDER,
+                    "table-group-divider",
                     "1999-01-05",
                     "Fund C",
                     "Account C",
@@ -173,18 +179,25 @@ def _pension(on, name, price, **owner):
             "pensions",
             _pension,
             [
-                ("text-left", "Data"),
-                ("text-left main__name", "Fondas"),
-                ("text-left main__fold", "Pastaba"),
-                ("price-col", "Suma"),
-                ("price-col main__fold", "Mokesčiai"),
-                ("edit-col", ""),
-                ("delete-col", ""),
+                ((), "Data"),
+                (("main__name",), "Fondas"),
+                (("main__fold",), "Pastaba"),
+                ((), "Suma"),
+                (("main__fold",), "Mokesčiai"),
+                (("edit-col",), ""),
+                (("delete-col",), ""),
             ],
             [
                 ("", "1999-03-09", "Fund A", "remark A", "1,00", "0,10"),
                 ("", "1999-03-02", "Fund B", "remark B", "2,00", "0,20"),
-                (DIVIDER, "1999-01-05", "Fund C", "remark C", "3,00", "0,30"),
+                (
+                    "table-group-divider",
+                    "1999-01-05",
+                    "Fund C",
+                    "remark C",
+                    "3,00",
+                    "0,30",
+                ),
             ],
             id="pensions",
         ),
@@ -202,26 +215,31 @@ def test_a_dated_tab_lists_the_years_rows_newest_first(
 
     content = tab_fragment(client_logged, tab_url)
 
-    assert HEAD_CELL.findall(content) == head
-    assert row.findall(content) == rows
+    assert (head_cells(content), dated_rows(row, content)) == (head, rows)
 
 
 @time_machine.travel("2000-01-01")
-def test_saving_load_new_form(client_logged):
+def test_saving_load_new_form(client_logged, main_user):
+    main_user.year = 1999
+    main_user.save()
     url = reverse("savings:new")
 
     response = client_logged.get(url)
 
     actual = response.content.decode("utf-8")
 
-    assert "1999-01-01" in actual
-    assert url in actual
+    assert (
+        form_posts_to(actual, "generic-form", url),
+        field_value(actual, "date"),
+        field_value(actual, "price"),
+        field_value(actual, "fee"),
+    ) == (True, "1999-01-01", "", "")
 
 
 @time_machine.travel("1999-1-1")
 def test_saving_save(client_logged):
-    a = AccountFactory()
-    i = SavingTypeFactory()
+    a = AccountFactory(title="Kasa")
+    i = SavingTypeFactory(title="Fondas A")
 
     data = {
         "date": "1999-01-01",
@@ -237,26 +255,57 @@ def test_saving_save(client_logged):
 
     actual = response.content.decode("utf-8")
 
-    assert SAVING_ROW.findall(actual) == [
-        ("", "1999-01-01", "Savings", "Account1", "", "0,01", "2,00")
+    assert dated_rows(SAVING_ROW, actual) == [
+        ("", "1999-01-01", "Fondas A", "Kasa", "", "0,01", "2,00")
     ]
 
 
-def test_saving_save_invalid_data(client_logged):
-    data = {"date": "x", "price": "x", "fee": "x", "account": "x", "saving_type": "x"}
-
-    url = reverse("savings:new")
-
+@pytest.mark.parametrize(
+    "url, data, errors, model",
+    [
+        pytest.param(
+            "/savings/new/",
+            {"date": "x", "price": "x", "fee": "x", "account": "x", "saving_type": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                (
+                    "account",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "saving_type",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                ("price", "Įveskite skaičių."),
+                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("fee", "Įveskite skaičių."),
+                ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+            ],
+            models.Saving,
+            id="saving",
+        ),
+        pytest.param(
+            "/savings/type/new/",
+            {"title": ""},
+            [
+                ("title", "Šis laukas yra privalomas."),
+                ("type", "Šis laukas yra privalomas."),
+                ("fee_source", "Šis laukas yra privalomas."),
+            ],
+            models.SavingType,
+            id="fund",
+        ),
+    ],
+)
+def test_invalid_data_is_refused_with_its_errors(
+    client_logged, url, data, errors, model
+):
     response = client_logged.post(url, data)
 
-    actual = response.context["form"]
-
-    assert not actual.is_valid()
-    assert "date" in actual.errors
-    assert "price" in actual.errors
-    assert "fee" in actual.errors
-    assert "account" in actual.errors
-    assert "saving_type" in actual.errors
+    assert (field_errors(response.content.decode()), model.objects.count()) == (
+        errors,
+        0,
+    )
 
 
 def test_savings_load_update_form(client_logged):
@@ -266,120 +315,123 @@ def test_savings_load_update_form(client_logged):
     response = client_logged.get(url)
     form = response.content.decode("utf-8")
 
-    assert url in form
-    assert "Atnaujinti ir uždaryti</button>" in clean_content(form)
+    assert (
+        form_posts_to(form, "generic-form", url),
+        "Atnaujinti ir uždaryti</button>" in clean_content(form),
+    ) == (True, True)
 
 
-def test_savings_load_update_form_field_values(client_logged):
-    obj = SavingFactory(price=1, fee=1)
-
-    url = reverse("savings:update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    form = response.context["form"]
-
-    assert form.instance.date == date(1999, 1, 1)
-    assert form.instance.price == 0.01
-    assert form.instance.fee == 0.01
-    assert form.instance.account.title == "Account1"
-    assert form.instance.saving_type.title == "Savings"
-    assert form.instance.remark == "remark"
-
-
-def test_savings_load_update_form_field_values_fee_none(client_logged):
-    obj = SavingFactory(price=1, fee=0)
-
-    url = reverse("savings:update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-    form = response.context["form"]
-
-    assert form.instance.date == date(1999, 1, 1)
-    assert form.instance.price == 0.01
-    assert not form.instance.fee
-    assert form.instance.account.title == "Account1"
-    assert form.instance.saving_type.title == "Savings"
-    assert form.instance.remark == "remark"
-
-
+# a stored zero shows as an empty field
 @pytest.mark.parametrize(
-    "field, price, fee", [("price", 0, 1), ("fee", 1, 0)], ids=["price", "fee"]
+    "price, fee, shown_price, shown_fee",
+    [(1, 1, "0.01", "0.01"), (1, 0, "0.01", ""), (0, 1, "", "0.01")],
+    ids=["both", "no_fee", "no_price"],
 )
-def test_savings_update_form_shows_a_stored_zero_as_empty(
-    client_logged, field, price, fee
+def test_savings_load_update_form_field_values(
+    client_logged, price, fee, shown_price, shown_fee
 ):
-    obj = SavingFactory(price=price, fee=fee)
+    obj = SavingFactory(
+        date=date(1999, 1, 3),
+        price=price,
+        fee=fee,
+        remark="Pastaba",
+        account=AccountFactory(title="Kasa"),
+        saving_type=SavingTypeFactory(title="Fondas A"),
+    )
 
     url = reverse("savings:update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
+    content = client_logged.get(url).content.decode()
 
-    assert response.context["form"][field].value() == ""
-
-
-@pytest.mark.parametrize("field", ["price", "fee"])
-def test_savings_new_form_shows_an_empty_field_not_zero(client_logged, field):
-    response = client_logged.get(reverse("savings:new"))
-
-    assert response.context["form"][field].value() == ""
-
-
-@time_machine.travel("2011-1-1")
-def test_saving_update_to_another_year(client_logged):
-    saving = SavingFactory()
-
-    data = {
-        "price": "150",
-        "date": "2010-12-31",
-        "remark": "Pastaba",
-        "fee": "25",
-        "account": saving.account.pk,
-        "saving_type": saving.saving_type.pk,
-    }
-    url = reverse("savings:update", kwargs={"pk": saving.pk})
-
-    response = client_logged.post(url, data, follow=True)
-    actual = response.content.decode("utf-8")
-
-    assert not SAVING_ROW.findall(actual)
-    assert re.search(r'<div class="alert">\s*1999 metais įrašų nėra.\s*</div>', actual)
+    selected = re.findall(r'<option value="\d+" selected>([^<]*)</option>', content)
+    assert (
+        field_value(content, "date"),
+        field_value(content, "price"),
+        field_value(content, "fee"),
+        selected,
+        bool(re.search(r'<textarea name="remark"[^>]*>\s*Pastaba</textarea>', content)),
+    ) == ("1999-01-03", shown_price, shown_fee, ["Kasa", "Fondas A"], True)
 
 
-@time_machine.travel("1999-12-31")
 @pytest.mark.parametrize(
-    "fee, expect", [("0.01", 1), ("4.89", 489)], ids=["fee_001", "fee_489"]
+    "today, posted, fee, stored_fee, listed, notices",
+    [
+        pytest.param(
+            "1999-12-31", "1999-12-31", "0.01", 1, ["1999-12-31"], [], id="fee_001"
+        ),
+        pytest.param(
+            "1999-12-31", "1999-12-31", "4.89", 489, ["1999-12-31"], [], id="fee_489"
+        ),
+        pytest.param(
+            "2011-01-01",
+            "2010-12-31",
+            "0.01",
+            1,
+            [],
+            ["1999 metais įrašų nėra."],
+            id="to_another_year",
+        ),
+    ],
 )
-def test_saving_update(client_logged, fee, expect):
+def test_saving_update(
+    client_logged, main_user, today, posted, fee, stored_fee, listed, notices
+):
+    main_user.year = 1999
+    main_user.save()
     saving = SavingFactory()
 
     data = {
         "price": "0.01",
         "fee": fee,
-        "date": "1999-12-31",
+        "date": posted,
         "remark": "Pastaba",
         "account": saving.account.pk,
         "saving_type": saving.saving_type.pk,
     }
     url = reverse("savings:update", kwargs={"pk": saving.pk})
 
-    client_logged.post(url, data, follow=True)
-    actual = Saving.objects.get(pk=saving.pk)
+    with time_machine.travel(today):
+        response = client_logged.post(url, data, follow=True)
 
-    assert actual.date == date(1999, 12, 31)
-    assert actual.price == 1
-    assert actual.fee == expect
-    assert actual.remark == "Pastaba"
+    content = response.content.decode()
+    stored = Saving.objects.filter(pk=saving.pk).values_list(
+        "date", "price", "fee", "remark"
+    )
+    assert (
+        [row[1] for row in dated_rows(SAVING_ROW, content)],
+        re.findall(element("div", "alert") + r"[^>]*>\s*([^<]*?)\s*</div>", content),
+        list(stored),
+    ) == (listed, notices, [(date.fromisoformat(posted), 1, stored_fee, "Pastaba")])
 
 
-def test_savings_not_load_other_journal(client_logged, second_user):
-    a1 = AccountFactory(title="a1")
-    a2 = AccountFactory(journal=second_user.journal, title="a2")
+def _other_journals_saving(journal):
+    return SavingFactory(
+        saving_type=SavingTypeFactory(title="yyy", journal=journal),
+        account=AccountFactory(title="A2", journal=journal),
+        price=666,
+    )
 
-    it1 = SavingTypeFactory(title="xxx")
-    it2 = SavingTypeFactory(title="yyy", journal=second_user.journal)
 
-    SavingFactory(saving_type=it1, account=a1)
-    i2 = SavingFactory(saving_type=it2, account=a2, price=666)
+def _other_journals_fund(journal):
+    return SavingTypeFactory(title="yyy", journal=journal)
 
-    url = reverse("savings:update", kwargs={"pk": i2.pk})
-    response = client_logged.get(url)
+
+@pytest.mark.parametrize(
+    "url_name, other_row",
+    [
+        pytest.param("savings:update", _other_journals_saving, id="update"),
+        pytest.param("savings:delete", _other_journals_saving, id="delete"),
+        pytest.param("savings:type_update", _other_journals_fund, id="type_update"),
+    ],
+)
+def test_a_form_does_not_load_another_journals_row(
+    client_logged, second_user, url_name, other_row
+):
+    SavingFactory(
+        saving_type=SavingTypeFactory(title="xxx"), account=AccountFactory(title="a1")
+    )
+    other = other_row(second_user.journal)
+
+    response = client_logged.get(reverse(url_name, kwargs={"pk": other.pk}))
 
     assert response.status_code == 404
 
@@ -398,7 +450,7 @@ def test_a_dated_tab_shows_prices_converted(
 ):
     factory(price=price, fee=fee)
 
-    (cells,) = row.findall(tab_fragment(client_logged, tab_url))
+    (cells,) = dated_rows(row, tab_fragment(client_logged, tab_url))
 
     assert cells[-2:] == (shown_price, shown_fee)
 
@@ -410,53 +462,42 @@ def test_a_dated_tab_shows_prices_converted(
     "rows, shown",
     [pytest.param(0, True, id="empty"), pytest.param(1, False, id="listed")],
 )
-def test_a_dated_tab_names_its_empty_year(client_logged, tab_url, factory, rows, shown):
+def test_a_dated_tab_names_its_empty_year(
+    client_logged, main_user, tab_url, factory, rows, shown
+):
+    main_user.year = 1999
+    main_user.save()
     for _ in range(rows):
         factory()
 
     actual = tab_fragment(client_logged, tab_url)
 
-    notice = r'<div class="alert">\s*1999 metais įrašų nėra\.\s*</div>'
+    notice = rf"<div {hook('alert')}>\s*1999 metais įrašų nėra\.\s*</div>"
     assert bool(re.search(notice, actual)) == shown
 
 
 def test_view_saving_delete_load_form(client_logged):
-    p = SavingFactory()
+    p = SavingFactory(
+        date=date(1999, 1, 3), saving_type=SavingTypeFactory(title="Fondas A")
+    )
 
     url = reverse("savings:delete", kwargs={"pk": p.pk})
     response = client_logged.get(url)
 
     form = response.content.decode("utf-8")
 
-    assert url in form
-    assert '<form method="POST"' in form
-    assert f'hx-post="{url}"' in form
-    assert "Ar tikrai norite ištrinti: <strong>1999-01-01: Savings</strong>?" in form
+    assert form_posts_to(form, "delete-form", url)
+    assert "Ar tikrai norite ištrinti: <strong>1999-01-03: Fondas A</strong>?" in form
 
 
 def test_view_saving_delete(client_logged):
     p = SavingFactory()
 
-    assert models.Saving.objects.all().count() == 1
     url = reverse("savings:delete", kwargs={"pk": p.pk})
 
     client_logged.post(url, follow=True)
 
     assert models.Saving.objects.all().count() == 0
-
-
-def test_savings_delete_other_journal_get_form(client_logged, second_user):
-    it2 = SavingTypeFactory(title="yyy", journal=second_user.journal)
-    i2 = SavingFactory(
-        saving_type=it2,
-        account=AccountFactory(title="A2", journal=second_user.journal),
-        price=666,
-    )
-
-    url = reverse("savings:delete", kwargs={"pk": i2.pk})
-    response = client_logged.get(url)
-
-    assert response.status_code == 404
 
 
 def test_savings_delete_other_journal_post_form(client_logged, second_user):
@@ -473,20 +514,8 @@ def test_savings_delete_other_journal_post_form(client_logged, second_user):
     assert Saving.objects.all().count() == 1
 
 
-def test_type_save_invalid_data(client_logged):
-    data = {"title": ""}
-
-    url = reverse("savings:type_new")
-
-    response = client_logged.post(url, data, follow=True)
-
-    actual = response.context["form"]
-
-    assert not actual.is_valid()
-
-
 TAB_FUNDS = "/savings/funds/"
-FUND_HEADER = [("text-left main__name", "Fondas"), ("edit-col", "")]
+FUND_HEADER = [(("main__name",), "Fondas"), (("edit-col",), "")]
 
 
 def _funds_tab(content):
@@ -494,7 +523,11 @@ def _funds_tab(content):
 
 
 def _struck(title, year):
-    return f'<s>{title}</s> <span class="main__closed">uždaryta {year}</span>'
+    return (title, True, f"uždaryta {year}")
+
+
+def _open(*titles):
+    return [(title, False, "") for title in titles]
 
 
 @pytest.mark.parametrize(
@@ -506,7 +539,7 @@ def _struck(title, year):
                 (
                     "",
                     FUND_HEADER,
-                    ["Delta", "Zeta", "Beta", "Alpha", "Edge", "Mid", "Late"],
+                    _open("Delta", "Zeta", "Beta", "Alpha", "Edge", "Mid", "Late"),
                 ),
                 FOLD_SWITCH,
                 (
@@ -527,11 +560,11 @@ def _struck(title, year):
                 (
                     "",
                     FUND_HEADER,
-                    [
+                    _open(
                         *["Delta", "Zeta", "Beta", "Alpha", "Young", "Old"],
                         "Ancient",
                         *["Edge", "Mid", "Late"],
-                    ],
+                    ),
                 )
             ],
             id="none_closed_before",
@@ -589,7 +622,7 @@ def test_a_fund_form_loads(client_logged, url_of):
             "",
             None,
             [
-                ("", FUND_HEADER, ["TTT"]),
+                ("", FUND_HEADER, _open("TTT")),
                 FOLD_SWITCH,
                 (FOLDED, FUND_HEADER, [_struck("YYY", 1111)]),
             ],
@@ -608,8 +641,10 @@ def test_a_fund_form_loads(client_logged, url_of):
     ],
 )
 def test_a_fund_save_lands_on_the_funds_tab_drawing_it(
-    client_logged, url_of, closed, stored, parts
+    client_logged, main_user, url_of, closed, stored, parts
 ):
+    main_user.year = 1999
+    main_user.save()
     SavingTypeFactory(title="YYY", closed=1111)
     data = {"title": "TTT", "type": "pensions", "fee_source": "account"}
 
@@ -629,14 +664,16 @@ TAB_PENSION_FUNDS = "/savings/pension-funds/"
     "titles, parts",
     [
         pytest.param(
-            ["Beta", "Alpha"], [("", FUND_HEADER, ["Alpha", "Beta"])], id="listed"
+            ["Beta", "Alpha"], [("", FUND_HEADER, _open("Alpha", "Beta"))], id="listed"
         ),
         pytest.param([], ["1999 metais įrašų nėra."], id="none"),
     ],
 )
 def test_the_pension_funds_tab_lists_every_fund_by_title(
-    client_logged, second_user, titles, parts
+    client_logged, main_user, second_user, titles, parts
 ):
+    main_user.year = 1999
+    main_user.save()
     for title in titles:
         PensionTypeFactory(title=title)
     PensionTypeFactory(title="Foreign", journal=second_user.journal)
@@ -646,31 +683,17 @@ def test_the_pension_funds_tab_lists_every_fund_by_title(
     assert _funds_tab(content) == parts
 
 
-def test_saving_type_not_load_other_journal(client_logged, second_user):
-    SavingTypeFactory(title="xxx")
-    obj = SavingTypeFactory(title="yyy", journal=second_user.journal)
-
-    url = reverse("savings:type_update", kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
-
-    actual = response.content.decode("utf-8")
-
-    assert obj.title not in actual
-
-
 def test_type_new_and_update_with_the_receiver_connected(client_logged):
     account = AccountFactory(title="IB")
     data = {"title": "VALL", "type": "funds", "fee_source": "investment"}
 
-    response = client_logged.post(reverse("savings:type_new"), data, follow=True)
-    assert response.status_code == 200
+    client_logged.post(reverse("savings:type_new"), data, follow=True)
     saving_type = models.SavingType.objects.get(title="VALL")
     SavingFactory(account=account, saving_type=saving_type, price=200, fee=3)
 
     url = reverse("savings:type_update", kwargs={"pk": saving_type.pk})
-    response = client_logged.post(url, data | {"fee_source": "account"}, follow=True)
+    client_logged.post(url, data | {"fee_source": "account"}, follow=True)
 
-    assert response.status_code == 200
     assert account.accounts_balance.get(year=1999).expenses == 203
 
 

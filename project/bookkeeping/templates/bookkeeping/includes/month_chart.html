@@ -1,9 +1,0 @@
-{% load static %}
-
-{% if view.kwargs.chart_type == 'targets' %}
-    {% firstof 'chart_month_targets.js' as script_path %}
-{% else %}
-    {% firstof 'chart_month_expenses.js' as script_path %}
-{% endif %}
-
-<script nonce="{{ csp_nonce }}" src="{% static 'js/'|add:script_path %}"></script>

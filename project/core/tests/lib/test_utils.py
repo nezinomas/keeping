@@ -1,6 +1,7 @@
 import pytest
+from django.http import HttpResponse
 from django.test import override_settings
-from django.urls import Resolver404
+from django.urls import include, path
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -18,33 +19,44 @@ def test_get_safe_redirect_without_url_returns_the_fallback(rf, fallback, expect
     assert utils.get_safe_redirect(rf.get("/"), None, **fallback) == expect
 
 
-@override_settings(ALLOWED_HOSTS=["mysite.com"])
-def test_get_safe_redirect_unsafe_host(rf):
+def _view(request):
+    return HttpResponse()
+
+
+urlpatterns = [
+    path("", _view),
+    path("settings/year", _view),
+    path(
+        "v0/app/",
+        include(
+            (
+                [
+                    path("update/<int:pk>/", _view, name="update"),
+                    path("delete/<int:pk>/", _view, name="delete"),
+                ],
+                "app",
+            )
+        ),
+    ),
+]
+
+
+@override_settings(ALLOWED_HOSTS=["mysite.com"], ROOT_URLCONF=__name__)
+@pytest.mark.parametrize(
+    "url, expect",
+    [
+        pytest.param("https://evil.com/dashboard", "/", id="unsafe_host"),
+        pytest.param("https://mysite.com/fake-page", "/", id="a_path_no_url_has"),
+        pytest.param("https://mysite.com/settings/year", "/settings/year", id="safe"),
+    ],
+)
+def test_get_safe_redirect(rf, url, expect):
     request = rf.get("/", HTTP_HOST="mysite.com")
-    unsafe_url = "https://evil.com/dashboard"
-    assert utils.get_safe_redirect(request, unsafe_url) == "/"
+
+    assert utils.get_safe_redirect(request, url) == expect
 
 
-@override_settings(ALLOWED_HOSTS=["mysite.com"])
-def test_get_safe_redirect_invalid_path(rf, mocker):
-    request = rf.get("/", HTTP_HOST="mysite.com")
-    safe_host_url = "https://mysite.com/fake-page"
-
-    mocker.patch("project.core.lib.utils.resolve", side_effect=Resolver404)
-
-    assert utils.get_safe_redirect(request, safe_host_url) == "/"
-
-
-@override_settings(ALLOWED_HOSTS=["mysite.com"])
-def test_get_safe_redirect_success(rf, mocker):
-    request = rf.get("/", HTTP_HOST="mysite.com")
-    valid_url = "https://mysite.com/settings/year"
-
-    mocker.patch("project.core.lib.utils.resolve", return_value=True)
-
-    assert utils.get_safe_redirect(request, valid_url) == "/settings/year"
-
-
+@override_settings(ROOT_URLCONF=__name__)
 @pytest.mark.parametrize(
     "rows, pk_key, expected",
     [
@@ -65,13 +77,8 @@ def test_get_safe_redirect_success(rf, mocker):
         ),
     ],
 )
-def test_add_fast_urls_fills_only_the_pk_of_each_url(mocker, rows, pk_key, expected):
-    # a 0 outside the pk's place stays: the urls are reversed with a pk of 0
-    mocker.patch(
-        "project.core.lib.utils.reverse",
-        side_effect=lambda name, args: f"/v0/{name.replace(':', '/')}/{args[0]}/",
-    )
-
+def test_add_fast_urls_fills_only_the_pk_of_each_url(rows, pk_key, expected):
+    # the urls are reversed with a pk of 0: the 0 of "v0" stays
     actual = utils.add_fast_urls(
         rows, update="app:update", delete="app:delete", pk_key=pk_key
     )
@@ -79,9 +86,8 @@ def test_add_fast_urls_fills_only_the_pk_of_each_url(mocker, rows, pk_key, expec
     assert [(row["url_update"], row["url_delete"]) for row in actual] == expected
 
 
-def test_add_fast_urls_raises_on_a_row_without_the_pk(mocker):
-    mocker.patch("project.core.lib.utils.reverse", return_value="/app/update/0/")
-
+@override_settings(ROOT_URLCONF=__name__)
+def test_add_fast_urls_raises_on_a_row_without_the_pk():
     with pytest.raises(KeyError, match="id"):
         utils.add_fast_urls(
             [{"title": "no id"}], update="app:update", delete="app:delete"

@@ -4,8 +4,7 @@ from datetime import date
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
-from ...core.lib.filter_line import FilterItem
-from ...core.lib.translation import month_names
+from ...core.lib.filter_line import FilterItem, month_items
 
 MONTHS = tuple(str(month) for month in range(1, 13))
 ALL = "all"
@@ -40,8 +39,10 @@ class MonthFilter:
         return date(year, month, 1)
 
     def items(self) -> list[FilterItem]:
-        labels = (*month_names().values(), _("All records"))
+        active = ()
+        if self.value != ALL:
+            active = {int(self.value)}
         return [
-            FilterItem(label, MonthFilter(value).url(), value == self.value)
-            for value, label in zip((*MONTHS, ALL), labels, strict=True)
+            *month_items(lambda month: MonthFilter(str(month)).url(), active),
+            FilterItem(_("All records"), MonthFilter(ALL).url(), self.value == ALL),
         ]

@@ -1,7 +1,6 @@
 import json
 import re
 from datetime import date
-from unittest.mock import patch
 
 import pytest
 import time_machine
@@ -13,7 +12,12 @@ from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     clean_content,
     count_queries,
+    divider,
     edit_row_opening,
+    element,
+    field_errors,
+    hook,
+    hooks_of,
     quick_add_pills,
     stat_card_tooltips,
     stat_cards,
@@ -39,8 +43,11 @@ def type_with_two_names():
     return expense_type
 
 
+DATE_CELL = re.compile(rf"<td {hook('main__date')}>(\d{{4}}-\d\d-\d\d)</td>")
+
+
 def _active_tab(name):
-    return rf'id="tab-{name}"\s+class="tab active"'
+    return rf'id="tab-{name}"(?=[^>]*{hook("tab")})(?=[^>]*{hook("active")})'
 
 
 def _marked(month):
@@ -52,7 +59,7 @@ def _open_month(month):
     # every month, and the Reset button and the tab's reload share the tab's url
     return [
         rf'id="data"[^>]*hx-get="/expenses/list/{month}/"',
-        rf'class="button-secondary"\s+hx-get="/expenses/data/{month}/"',
+        rf'{hook("button-secondary")}\s+hx-get="/expenses/data/{month}/"',
         _marked(month),
         rf'<div hx-get="/expenses/data/{month}/" hx-target="#tab_content"',
     ]
@@ -130,10 +137,10 @@ def test_the_page_opens_the_tab_and_month_its_url_names(
     url = reverse(url_name, kwargs=kwargs)
     content = client_logged.get(url, query).content.decode()
 
-    for pattern in expected:
-        assert re.search(pattern, content)
-    for pattern in absent:
-        assert not re.search(pattern, content)
+    assert (
+        [pattern for pattern in expected if not re.search(pattern, content)],
+        [pattern for pattern in absent if re.search(pattern, content)],
+    ) == ([], [])
 
 
 @pytest.mark.parametrize("path", ["/expenses/data/", "/expenses/list/", "/expenses/3/"])
@@ -144,7 +151,7 @@ def test_duomenys_and_its_list_have_no_route_without_a_month(client_logged, path
 def test_a_tab_url_visited_plainly_returns_the_whole_page(client_logged):
     content = client_logged.get(reverse("expenses:tab_index")).content.decode()
 
-    assert '<div class="tabs" role="tablist"' in content
+    assert re.search(rf'<div {hook("tabs")} role="tablist"', content)
 
 
 def test_quick_add_offers_its_pills(client_logged):
@@ -170,7 +177,7 @@ def test_a_tab_url_requested_by_htmx_returns_the_fragment_alone(client_logged):
 
     assert "<title>Išlaidos | Apžvalga</title>" in content
     assert 'role="tablist"' not in content
-    assert 'class="quick-add' not in content
+    assert not re.search(hook("quick-add"), content)
 
 
 def _expense_under_its_own_name(i, account):
@@ -227,33 +234,37 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
     def figures(*values):
-        return r"\s*".join(f'<td class="main__figure">{value}</td>' for value in values)
+        return r"\s*".join(
+            rf"<td {hook('main__figure')}>{value}</td>" for value in values
+        )
 
     def cells(this_year, last_year, share, last_expense):
         return rf"{figures(this_year, last_year, share)}\s*<td>{last_expense}</td>"
 
     def name_cells(this_year, last_year, share, last_expense):
-        share_cell = f'<td class="main__figure main__share">{share}</td>'
+        share_cell = (
+            element("td", "main__figure", "main__share") + rf"[^>]*>{share}</td>"
+        )
         return r"\s*".join(
             (figures(this_year, last_year), share_cell, f"<td>{last_expense}</td>")
         )
 
     rows = [
-        r'<tbody>\s*<tr[^>]* class="main__group">\s*'
+        rf"<tbody>\s*<tr[^>]* {hook('main__group')}>\s*"
         r"<td>Buitinės</td>\s*" + cells(100, "–", "10%", "1999-04-01"),
-        r'<tr[^>]*>\s*<td class="main__child">Muilas</td>\s*'
+        rf"<tr[^>]*>\s*<td {hook('main__child')}>Muilas</td>\s*"
         + name_cells(100, "–", "100%", "1999-04-01"),
-        r'</tbody>\s*<tbody>\s*<tr[^>]* class="main__group table-group-divider">\s*'
+        rf"</tbody>\s*<tbody>\s*<tr[^>]* {hook('main__group')}>\s*"
         r"<td>Maistas</td>\s*" + cells(900, 200, "90%", "1999-03-07"),
-        r'<tr[^>]*>\s*<td class="main__child">Duona</td>\s*'
+        rf"<tr[^>]*>\s*<td {hook('main__child')}>Duona</td>\s*"
         + name_cells(300, "–", "33%", "1999-03-07"),
-        r'<tr[^>]*>\s*<td class="main__child">Pienas</td>\s*'
+        rf"<tr[^>]*>\s*<td {hook('main__child')}>Pienas</td>\s*"
         + name_cells(600, 200, "67%", "1999-02-05"),
-        r'<tr[^>]*>\s*<td class="main__child">Sūris</td>\s*'
+        rf"<tr[^>]*>\s*<td {hook('main__child')}>Sūris</td>\s*"
         + name_cells("–", "–", "–", "–"),
-        r'</tbody>\s*<tbody>\s*<tr[^>]* class="main__group table-group-divider">\s*'
+        rf"</tbody>\s*<tbody>\s*<tr[^>]* {hook('main__group')}>\s*"
         r"<td>Tuščia</td>\s*" + cells("–", "–", "–", "–"),
-        r'</tbody>\s*<tfoot>\s*<tr class="main__total">\s*'
+        rf"</tbody>\s*<tfoot>\s*<tr {hook('main__total')}>\s*"
         r"<td>Viso</td>\s*" + figures("1.000", 200, "100%"),
     ]
     assert re.search(r"[\s\S]*?".join(rows), content)
@@ -262,7 +273,7 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
 @pytest.mark.parametrize(
     "necessary, title_cell",
     [
-        (True, 'Būstas <span class="main__mark">būtinos</span></td>'),
+        (True, rf"Būstas <span {hook('main__mark')}>būtinos</span></td>"),
         (False, "<td>Būstas</td>"),
     ],
     ids=["necessary_reads_its_caption", "other_has_none"],
@@ -272,7 +283,7 @@ def test_types_tab_captions_a_necessary_type(client_logged, necessary, title_cel
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
-    assert title_cell in content
+    assert re.search(title_cell, content)
 
 
 def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged):
@@ -293,9 +304,22 @@ def test_types_tab_lists_a_name_limited_to_another_year_with_its_year(client_log
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
-    assert 'main__child">Šių metų <span class="main__year">1999</span></td>' in content
-    assert 'main__child">Senas <span class="main__year">1998</span></td>' in content
-    assert 'class="filter-line"' not in content
+    assert (
+        re.findall(
+            rf"<td {hook('main__child')}>([^<]*) <span {hook('main__year')}>(\d+)</span></td>",
+            content,
+        ),
+        bool(re.search(hook("filter-line"), content)),
+    ) == ([("Šių metų", "1999"), ("Senas", "1998")], False)
+
+
+def _row_classes(content, link):
+    """The class value of the row `link` edits, "" when the row has none."""
+    found = re.search(
+        rf'{re.escape(edit_row_opening(link))}(?: class="([^"]*)")?>', content
+    )
+    assert found, f"no row edited by {link}"
+    return found[1] or ""
 
 
 def test_types_tab_edits_each_type_and_name_from_its_row(client_logged):
@@ -306,9 +330,18 @@ def test_types_tab_edits_each_type_and_name_from_its_row(client_logged):
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
-    for link, group in ((type_link, ' class="main__group"'), (name_link, "")):
-        assert f"{edit_row_opening(link)}{group}>" in content
-        assert re.search(rf'<a role="button" hx-get="{link}"[^>]*class="edit"', content)
+    rows = [
+        (
+            hooks_of(_row_classes(content, link), "main__group"),
+            bool(
+                re.search(
+                    rf'<a role="button" hx-get="{link}"[^>]*{hook("edit")}', content
+                )
+            ),
+        )
+        for link in (type_link, name_link)
+    ]
+    assert rows == [(("main__group",), True), ((), True)]
 
 
 def _type_update_url():
@@ -402,7 +435,7 @@ def test_overview_states_its_year(
 
     assert stat_cards(content) == cards
     assert stat_card_tooltips(content) == tooltips
-    assert content.count("trend-card__value--empty") == empty
+    assert len(re.findall(element("div", "trend-card__value--empty"), content)) == empty
 
 
 @time_machine.travel("1999-09-15")
@@ -417,10 +450,12 @@ def test_overview_charts_the_year_against_last_year_to_the_same_day(client_logge
     )
     data = {series["name"]: series["data"] for series in chart["series"]}
 
-    assert data["1999"] == [0.0, 900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    assert data["1998"][8] == 800.0
+    assert (data["1999"], data["1998"]) == (
+        [0.0, 900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 800.0],
+    )
     assert re.search(
-        r'<h2 class="panel__title">Išlaidos per mėnesį</h2>\s*'
+        rf"<h2 {hook('panel__title')}>Išlaidos per mėnesį</h2>\s*"
         r'<div id="chart-months-container">',
         content,
     )
@@ -485,55 +520,99 @@ def test_expenses_list_filters_by_month(
     with time_machine.travel(today):
         content = client_logged.get(url, query).content.decode()
 
-    listed = re.findall(
-        r'<td class="text-left main__date[^"]*">(\d{4}-\d\d-\d\d)</td>', content
-    )
+    listed = DATE_CELL.findall(content)
     assert sorted(listed) == [day.isoformat() for day in expected]
 
 
-def test_the_overview_and_duomenys_read_the_views_today(client_logged, mocker):
+@pytest.mark.parametrize(
+    "url_name, kwargs, read, expected",
+    [
+        pytest.param(
+            "expenses:tab_index",
+            {},
+            lambda content: [
+                card for card in stat_cards(content) if card[0] == "Per mėnesį"
+            ],
+            [("Per mėnesį", "100", "3 mėnesiai")],
+            id="overview",
+        ),
+        pytest.param(
+            "expenses:tab_data",
+            {"month": "13"},
+            lambda content: bool(re.search(_open_month(3)[0], content)),
+            True,
+            id="duomenys",
+        ),
+        pytest.param(
+            "expenses:list",
+            {"month": "13"},
+            DATE_CELL.findall,
+            ["1999-03-05"],
+            id="list",
+        ),
+    ],
+)
+def test_a_page_reads_the_views_today(
+    client_logged, mocker, url_name, kwargs, read, expected
+):
     mocker.patch.object(
         core_kwargs, "date", mocker.Mock(today=lambda: date(1999, 3, 8))
     )
     ExpenseFactory(date=date(1999, 3, 5), price=30_000)
     ExpenseFactory(date=date(1999, 11, 5))
 
-    def page(name, **kwargs):
-        return client_logged.get(reverse(name, kwargs=kwargs)).content.decode()
+    content = client_logged.get(reverse(url_name, kwargs=kwargs)).content.decode()
 
-    listed = page("expenses:list", month="13")
-
-    assert ("Per mėnesį", "100", "3 mėnesiai") in stat_cards(page("expenses:tab_index"))
-    assert re.search(_open_month(3)[0], page("expenses:tab_data", month="13"))
-    assert re.findall(r'main__date[^"]*">(\d{4}-\d\d-\d\d)</td>', listed) == [
-        "1999-03-05"
-    ]
+    assert read(content) == expected
 
 
 @pytest.mark.parametrize(
-    "month, expected",
+    "url, query, expected",
     [
-        pytest.param("1", "Sausio mėnesį įrašų nėra.", id="month"),
-        pytest.param("all", "1999 metais įrašų nėra.", id="all"),
-        pytest.param("13", "Vasario mėnesį įrašų nėra.", id="13_today"),
+        pytest.param("/expenses/list/1/", {}, "Sausio mėnesį įrašų nėra.", id="month"),
+        pytest.param("/expenses/list/all/", {}, "1999 metais įrašų nėra.", id="all"),
+        pytest.param(
+            "/expenses/list/13/", {}, "Vasario mėnesį įrašų nėra.", id="13_today"
+        ),
+        pytest.param(
+            "/expenses/search/", {"search": "xxx"}, "Nieko nerasta", id="no_match"
+        ),
+        pytest.param(
+            "/expenses/search/",
+            {"page": 2, "search": "xxx"},
+            "Nieko nerasta",
+            id="no_match_on_page_2",
+        ),
+        pytest.param("/expenses/search/", {}, "Nieko nerasta", id="no_search_given"),
     ],
 )
 @time_machine.travel("1999-02-08")
-def test_expenses_list_empty_notice(client_logged, month, expected):
-    url = reverse("expenses:list", kwargs={"month": month})
-    actual = client_logged.get(url).content.decode("utf-8")
+def test_an_empty_list_draws_the_paper_notice(
+    client_logged, main_user, url, query, expected
+):
+    main_user.year = 1999
+    main_user.save()
+    ExpenseFactory(date=date(1998, 5, 5))
 
-    assert f'<div class="alert">{expected}</div>' in clean_content(actual)
-    assert "alert-warning" not in actual
+    actual = client_logged.get(url, query).content.decode("utf-8")
+
+    assert (
+        bool(
+            re.search(rf"<div {hook('alert')}>{expected}</div>", clean_content(actual))
+        ),
+        "alert-warning" in actual,
+    ) == (True, False)
 
 
 def test_a_duomenys_row_keeps_its_exception_mark_and_no_reload(client_logged):
-    ExpenseFactory(exception=True)
+    ExpenseFactory(date=date(1999, 1, 3), exception=True)
 
     url = reverse("expenses:list", kwargs={"month": 1})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert '<td class="text-left main__date exception">1999-01-01</td>' in content
+    assert re.search(
+        element("td", "main__date", "exception") + r"[^>]*>1999-01-03</td>", content
+    )
     assert not re.search(r'hx-trigger="[^"]*reload from:body', content)
 
 
@@ -573,14 +652,16 @@ def test_expenses_new_form_file_control_speaks_the_app_language(client_logged):
 
     text = client_logged.get(url).content.decode()
 
-    assert '<span class="file-input__button">Pasirinkti failą</span>' in text
+    assert re.search(
+        rf"<span {hook('file-input__button')}>Pasirinkti failą</span>", text
+    )
     assert 'data-empty="Failas nepasirinktas"' in text
 
 
 def test_expenses_save(client_logged):
-    account = AccountFactory()
-    expense_type = ExpenseTypeFactory()
-    expense_name = ExpenseNameFactory()
+    account = AccountFactory(title="Kasa")
+    expense_type = ExpenseTypeFactory(title="Maistas")
+    expense_name = ExpenseNameFactory(title="Duona", parent=expense_type)
 
     data = {
         "date": "1999-01-01",
@@ -598,9 +679,9 @@ def test_expenses_save(client_logged):
     assert actual.date == date(1999, 1, 1)
     assert actual.price == 1
     assert actual.quantity == 33
-    assert actual.account.title == "Account1"
-    assert actual.expense_type.title == "Expense Type"
-    assert actual.expense_name.title == "Expense Name"
+    assert actual.account.title == "Kasa"
+    assert actual.expense_type.title == "Maistas"
+    assert actual.expense_name.title == "Duona"
 
 
 @pytest.mark.parametrize(
@@ -630,16 +711,6 @@ def test_a_save_without_htmx_lands_on_duomenys_at_the_saved_month(client_logged,
     assert response["Location"] == "/expenses/data/5/"
 
 
-def _field_errors(content):
-    return dict(
-        re.findall(
-            r'aria-describedby="id_(\w+)_error"(?:(?!aria-describedby=)[\s\S])*?'
-            r'<div class="invalid-feedback">([^<]*)</div>',
-            content,
-        )
-    )
-
-
 def test_expenses_save_invalid_data(client_logged):
     data = {
         "date": "x",
@@ -652,7 +723,7 @@ def test_expenses_save_invalid_data(client_logged):
     url = reverse("expenses:new")
     content = client_logged.post(url, data).content.decode()
 
-    assert _field_errors(content) == {
+    assert dict(field_errors(content)) == {
         "date": "Įveskite tinkamą datą.",
         "account": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
         "expense_type": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
@@ -674,24 +745,27 @@ def test_expenses_load_update_form(client_logged):
 
 
 def test_expenses_load_update_form_field_values(client_logged):
-    expense = ExpenseFactory(price=1)
+    food = ExpenseTypeFactory(title="Maistas")
+    expense = ExpenseFactory(
+        date=date(1999, 1, 3),
+        price=1,
+        quantity=7,
+        remark="Pastaba",
+        account=AccountFactory(title="Kasa"),
+        expense_type=food,
+        expense_name=ExpenseNameFactory(title="Duona", parent=food),
+    )
 
     url = reverse("expenses:update", kwargs={"pk": expense.pk})
     form = client_logged.get(url).content.decode()
 
-    assert '<input type="text" name="date" value="1999-01-01"' in form
-    assert f'<option value="{expense.account.pk}" selected>Account1</option>' in form
-    assert (
-        f'<option value="{expense.expense_type.pk}" selected>Expense Type</option>'
-        in form
-    )
-    assert (
-        f'<option value="{expense.expense_name.pk}" selected>Expense Name</option>'
-        in form
-    )
-    assert '<input type="number" name="quantity" value="13"' in form
+    assert '<input type="text" name="date" value="1999-01-03"' in form
+    assert f'<option value="{expense.account.pk}" selected>Kasa</option>' in form
+    assert f'<option value="{food.pk}" selected>Maistas</option>' in form
+    assert f'<option value="{expense.expense_name.pk}" selected>Duona</option>' in form
+    assert '<input type="number" name="quantity" value="7"' in form
     assert '<input type="text" name="price" value="0.01"' in form
-    assert re.search(r'<textarea name="remark"[^>]*>\s*Remark</textarea>', form)
+    assert re.search(r'<textarea name="remark"[^>]*>\s*Pastaba</textarea>', form)
 
 
 def _update_data(expense, **overrides):
@@ -774,7 +848,7 @@ def test_expenses_update_with_closed_account_date_greater_than_closed_value(
 
     response = client_logged.post(url, _update_data(expense, date="2023-1-1"))
 
-    assert _field_errors(response.content.decode()) == {
+    assert dict(field_errors(response.content.decode())) == {
         "date": "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
         "Sąskaita buvo uždaryta 2000."
     }
@@ -860,21 +934,33 @@ def test_duomenys_search_lives_in_its_url(client_logged, query, data_url, tab_ur
     ],
 )
 def test_expenses_list_price_converted(client_logged, price, expected):
-    ExpenseFactory(price=price)
+    food = ExpenseTypeFactory(title="Maistas")
+    ExpenseFactory(
+        date=date(1999, 1, 3),
+        price=price,
+        quantity=13,
+        expense_type=food,
+        expense_name=ExpenseNameFactory(title="Duona", parent=food),
+    )
 
     url = reverse("expenses:list", kwargs={"month": 1})
     content = client_logged.get(url).content.decode("utf-8")
 
     assert re.findall(
-        r'<tr hx-get=[^>]*>\s*<td class="text-left main__date[^"]*">([^<]*)</td>\s*'
-        r'<td class="text-left">([^<]*)</td>\s*<td class="text-left">([^<]*)</td>\s*'
-        r'<td class="main__figure">([^<]*)</td>\s*<td class="main__figure">([^<]*)</td>',
+        rf"<tr hx-get=[^>]*>\s*<td {hook('main__date')}>([^<]*)</td>\s*"
+        r"<td\b[^>]*>([^<]*)</td>\s*<td\b[^>]*>([^<]*)</td>\s*"
+        rf"<td {hook('main__figure')}>([^<]*)</td>\s*<td {hook('main__figure')}>([^<]*)</td>",
         content,
-    ) == [("1999-01-01", "Expense Type", "Expense Name", "13", expected)]
+    ) == [("1999-01-03", "Maistas", "Duona", "13", expected)]
 
 
 def test_view_expenses_delete_load_form(client_logged):
-    expense = ExpenseFactory()
+    food = ExpenseTypeFactory(title="Maistas")
+    expense = ExpenseFactory(
+        date=date(1999, 1, 3),
+        expense_type=food,
+        expense_name=ExpenseNameFactory(title="Duona", parent=food),
+    )
 
     url = reverse("expenses:delete", kwargs={"pk": expense.pk})
     response = client_logged.get(url)
@@ -885,15 +971,13 @@ def test_view_expenses_delete_load_form(client_logged):
         rf'<form method="POST" id="delete-form"[^>]*hx-post="{url}"', actual
     )
     assert (
-        "Ar tikrai norite ištrinti: "
-        "<strong>1999-01-01/Expense Type/Expense Name</strong>?"
+        "Ar tikrai norite ištrinti: <strong>1999-01-03/Maistas/Duona</strong>?"
     ) in actual
 
 
 def test_view_expenses_delete(client_logged):
     expense = ExpenseFactory()
 
-    assert models.Expense.objects.all().count() == 1
     url = reverse("expenses:delete", kwargs={"pk": expense.pk})
 
     client_logged.post(url)
@@ -956,7 +1040,7 @@ def test_expense_name_save_invalid_data(client_logged):
 
     content = client_logged.post(url, data).content.decode()
 
-    assert _field_errors(content) == {
+    assert dict(field_errors(content)) == {
         "parent": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
         "title": "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
         "(dabartinis ilgis 1).",
@@ -1121,44 +1205,31 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
 
     content = client_logged.get(url, query).content.decode("utf-8")
 
-    assert (
-        re.findall(
-            r'<tr hx-get="[^"]*"[^>]*class="([^"]*)">'
-            r'\s*<td class="text-left main__date">([\d-]+)</td>',
-            content,
-        )
-        == rows
+    found = re.findall(
+        r'<tr hx-get="[^"]*"[^>]*class="([^"]*)">'
+        rf"\s*<td {hook('main__date')}>([\d-]+)</td>",
+        content,
     )
-
-
-@pytest.mark.parametrize(
-    "query",
-    [
-        pytest.param({"search": "xxx"}, id="no_match"),
-        pytest.param({"page": 2, "search": "xxx"}, id="no_match_on_page_2"),
-        pytest.param({}, id="no_search_given"),
-    ],
-)
-def test_search_not_found(client_logged, query):
-    ExpenseFactory()
-
-    url = reverse("expenses:search")
-    response = client_logged.get(url, query)
-    actual = response.content.decode("utf-8")
-
-    assert '<div class="alert">Nieko nerasta</div>' in clean_content(actual)
-    assert "alert-warning" not in actual
+    assert [(divider(classes), day) for classes, day in found] == rows
 
 
 def test_search_found(client_logged):
-    ExpenseFactory()
+    food = ExpenseTypeFactory(title="Maistas")
+    ExpenseFactory(
+        date=date(1999, 1, 3),
+        remark="Pastaba",
+        expense_type=food,
+        expense_name=ExpenseNameFactory(title="Duona", parent=food),
+    )
 
     url = reverse("expenses:search")
-    response = client_logged.get(url, {"search": "type"})
+    response = client_logged.get(url, {"search": "maist"})
     actual = response.content.decode("utf-8")
 
-    assert '<td class="text-left main__date">1999-01-01</td>' in actual
-    assert '<td class="text-left cell-padding remark">Remark</td>' in actual
+    assert (
+        DATE_CELL.findall(actual),
+        re.findall(rf"<td {hook('remark')}>([^<]*)</td>", actual),
+    ) == (["1999-01-03"], ["Pastaba"])
 
 
 @pytest.mark.parametrize(
@@ -1183,8 +1254,7 @@ def test_search_pagination(client_logged, query, expected):
     assert content.count("<tr hx-get=") == expected
     # a page of the search reloads the tab at the url its search was pushed to
     links = re.findall(r'<a role="button"[^>]*hx-get="\?page=[^>]*>', content)
-    assert links
-    assert all('hx-target="#tab_content"' in link for link in links)
+    assert ['hx-target="#tab_content"' in link for link in links] == [True, True]
 
 
 def test_search_totals_row_sums_the_quantity_and_price_under_their_columns(
@@ -1198,9 +1268,9 @@ def test_search_totals_row_sums_the_quantity_and_price_under_their_columns(
     actual = client_logged.get(url, {"search": "xxx"}).content.decode("utf-8")
 
     assert re.search(
-        r'<tfoot>\s*<tr class="main__total">\s*<td class="text-left">Viso</td>'
+        rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td\b[^>]*>Viso</td>"
         r"\s*<td></td>\s*<td></td>\s*"
-        r'<td class="main__figure">5</td>\s*<td class="main__figure">5,00</td>\s*'
+        rf"<td {hook('main__figure')}>5</td>\s*<td {hook('main__figure')}>5,00</td>\s*"
         r'<td colspan="5"></td>',
         actual,
     )
@@ -1225,9 +1295,7 @@ def _import_save(rf, user):
     request = rf.post("/")
     request.user = user
 
-    # the receipt form's account read raises first
-    with patch.object(expenses_import, "ReviewReceiptForm"):
-        return expenses_import.ImportSave().post(request)
+    return expenses_import.ImportSave().post(request)
 
 
 class _Names(ExpenseNameChoicesMixin):
@@ -1264,15 +1332,35 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-def test_the_list_heads_its_text_columns_left(client_logged):
+COLUMN_HOOKS = ("text-left", "edit-col", "delete-col")
+LEFT, EDIT, DELETE = ["text-left"], ["edit-col"], ["delete-col"]
+
+
+@pytest.mark.parametrize(
+    "cell, expected",
+    [
+        pytest.param(
+            "th", [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE], id="head"
+        ),
+        pytest.param(
+            "td", [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE], id="row"
+        ),
+    ],
+)
+def test_the_lists_columns_carry_their_alignment_hooks(client_logged, cell, expected):
     ExpenseFactory()
 
     url = reverse("expenses:list", kwargs={"month": "1"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    headers = re.findall(r'<th class="([^"]*)">([^<]*)</th>', content)
-    left = [label for classes, label in headers if "text-left" in classes.split()]
-    assert left == ["Data", "Išlaidų rūšis", "Išlaidų pavadinimas", "Pastaba"]
+    row = re.search(rf"<tr\b[^>]*>\s*<{cell}\b.*?</tr>", content, re.S).group()
+    classes = [
+        " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split()
+        for attrs in re.findall(rf"<{cell}\b([^>]*)>", row)
+    ]
+    assert [
+        [h for h in COLUMN_HOOKS if h in cell_classes] for cell_classes in classes
+    ] == (expected)
 
 
 def test_an_expense_row_opens_its_update_form(client_logged):
@@ -1291,11 +1379,13 @@ def test_an_expense_row_opens_its_update_form(client_logged):
     [
         (
             reverse_lazy("expenses:list", kwargs={"month": 1}),
-            '<table class="main expenses-table striped hover sticky-table">',
+            element(
+                "table", "main", "expenses-table", "striped", "hover", "sticky-table"
+            ),
         ),
         (
             reverse_lazy("expenses:tab_types"),
-            '<table class="main striped hover sticky-table">',
+            element("table", "main", "striped", "hover", "sticky-table"),
         ),
     ],
     ids=["list", "types"],
@@ -1305,4 +1395,4 @@ def test_each_list_draws_its_table_shell(client_logged, url, shell):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert shell in actual
+    assert re.search(shell, actual)

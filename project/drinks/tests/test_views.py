@@ -6,15 +6,23 @@ from types import SimpleNamespace
 import pytest
 from django.template.loader import render_to_string
 from django.urls import reverse
-from django.utils.translation import gettext as _
 
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    PAPER_PARTS,
+    chart_data,
     count_queries,
-    edit_row_opening,
+    divider,
+    element,
+    field_errors,
     form_posts_to,
+    head_cells,
+    hook,
+    hooks_of,
     nav_tabs,
-    setup_view,
+    page_headings,
+    paper_page_parts,
+    row_forms,
     stat_card_edit_urls,
     stat_card_values,
     stat_cards,
@@ -37,23 +45,11 @@ TABS = {
 }
 
 
-def chart_data(content: str, chart: str) -> dict:
-    match = re.search(
-        rf'<script id="chart-{chart}-data" type="application/json">(.*?)</script>',
-        content,
-        re.S,
-    )
-
-    assert match, f"no data script rendered for the {chart} chart"
-    return json.loads(match.group(1))
-
-
 # IndexView
 def test_index_heads_the_page_where_only_a_reader_hears_it(client_logged):
     content = client_logged.get(reverse("drinks:index")).content.decode("utf-8")
 
-    assert content.count("<h1") == 1
-    assert f'<h1 class="visually-hidden">{_("Drinks")}</h1>' in content
+    assert page_headings(content) == [(("visually-hidden",), "Gėrimai")]
 
 
 @pytest.mark.parametrize(
@@ -96,7 +92,7 @@ def test_index_takes_its_legend_position_from_the_paper_charts(client_logged):
     "pattern",
     [
         # a drink is added from the bottom-pill widget, not from the nav
-        pytest.param(r'<button type="button" class="quick-add__pill"', id="pill"),
+        pytest.param(rf'<button type="button" {hook("quick-add__pill")}', id="pill"),
         pytest.param(
             r'<form hx-post="/drinks/quick_add/"[^>]*hx-on::after:request="'
             r"if \(event\.detail\.ctx\.response\.raw\.ok\) "
@@ -108,24 +104,27 @@ def test_index_takes_its_legend_position_from_the_paper_charts(client_logged):
             id="quantity_field",
         ),
         pytest.param(
-            r'<div class="select-wrapper quick-add__type">\s*'
-            r'<select name="option" class="form-select"\s*x-model="option"',
+            rf"<div {hook('quick-add__type')}>\s*"
+            r'<select name="option"[^>]*\sx-model="option"',
             id="drink_type_field",
         ),
         pytest.param(
+            rf'<div {hook("quick-add__day")}>\s*<select name="date"', id="day_field"
+        ),
+        pytest.param(
             r'<form hx-post="/drinks/quick_add/".*?'
-            r'<button type="submit" class="button-secondary">.*?</form>',
+            rf'<button type="submit" {hook("button-secondary")}>.*?</form>',
             id="submit",
         ),
         pytest.param(
-            r'<button type="button" class="button-secondary"\s*'
+            rf'<button type="button" {hook("button-secondary")}\s*'
             r'data-url="/drinks/TAB/new/"\s*'
             r"@click\.prevent=\"htmx\.ajax\('GET', \$el\.dataset\.url\.replace\('TAB', tab\)",
             id="more_opens_the_full_form_on_the_open_tab",
         ),
         # the sheet's state lives on the bar, so the pill and the sheet share one scope
         pytest.param(
-            r'<div class="quick-add" id="quick-add" x-data="\{\s*open: false,',
+            rf'<div {hook("quick-add")} id="quick-add" x-data="\{{\s*open: false,',
             id="state_on_the_bar",
         ),
         pytest.param(
@@ -134,7 +133,7 @@ def test_index_takes_its_legend_position_from_the_paper_charts(client_logged):
             id="serving_defaults",
         ),
         pytest.param(
-            r'<div class="quick-add" id="quick-add" x-data="[^"]*" '
+            rf'<div {hook("quick-add")} id="quick-add" x-data="[^"]*" '
             r'@keydown\.window\.escape="open = false">',
             id="escape_closes",
         ),
@@ -173,21 +172,14 @@ def test_index_carries_no(client_logged, absent, present):
 def test_the_nav_draws_every_tab_in_order(client_logged):
     content = client_logged.get(reverse("drinks:index")).content.decode()
 
-    assert [name for name, _url in nav_tabs(content)] == [
-        "index",
-        "trends",
-        "habits",
-        "risk",
-        "history",
-        "data",
+    assert nav_tabs(content) == [
+        ("index", "/drinks/index/", "Apžvalga"),
+        ("trends", "/drinks/trends/", "Tendencijos"),
+        ("habits", "/drinks/habits/", "Įpročiai"),
+        ("risk", "/drinks/risk/", "Rizikos"),
+        ("history", "/drinks/history/", "Istorija"),
+        ("data", "/drinks/data/", "Duomenys"),
     ]
-
-
-def test_index_renders_the_tab_nav_once(client_logged):
-    # the nav sits outside #tab_content, so a tab swap cannot replace it
-    response = client_logged.get(reverse("drinks:index"))
-
-    assert response.content.decode().count('class="subnav"') == 1
 
 
 def test_index_nav_tracks_the_open_tab_in_alpine(client_logged):
@@ -196,11 +188,12 @@ def test_index_nav_tracks_the_open_tab_in_alpine(client_logged):
     content = response.content.decode()
 
     habits = tab_button(content, "habits")
-    assert '<div class="paper-skin" x-data="{ tab: \'index\' }">' in content
-    assert "@click=\"tab = 'habits'\"" in habits
-    assert ":class=\"{ active: tab === 'habits' }\"" in habits
-    assert 'class="tab active"' in tab_button(content, "index")
-    assert content.count('class="tab active"') == 1
+    active = element("button", "tab", "active")
+    assert (
+        "@click=\"tab = 'habits'\"" in habits,
+        ":class=\"{ active: tab === 'habits' }\"" in habits,
+        [tab for tab in TABS if re.match(active, tab_button(content, tab))],
+    ) == (True, True, ["index"])
 
 
 def test_index_drink_type_links_carry_the_open_tab(client_logged):
@@ -209,22 +202,25 @@ def test_index_drink_type_links_carry_the_open_tab(client_logged):
     content = response.content.decode()
 
     assert '<input type="hidden" id="current-tab" name="tab" :value="tab">' in content
-    assert (
-        '<a class="dropdown-item button-sm" @click="$el.blur()"'
-        ' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
-        ' hx-include="#current-tab"'
-    ) in content
+    assert re.search(
+        r'<a\b[^>]* @click="\$el\.blur\(\)"'
+        r' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
+        r' hx-include="#current-tab"',
+        content,
+    )
 
 
 def test_index_switcher_sits_in_the_quick_add_bar(client_logged):
     response = client_logged.get(reverse("drinks:index"))
     content = response.content.decode()
 
-    assert '<div class="quick-add__bar">' in content
-    assert content.count('id="drink-type-control"') == 1
     # the nav lost it: the bar is the only place a drink type is chosen
-    nav = content.split('<nav class="subnav"')[1].split("</nav>")[0]
-    assert "dropdown" not in nav
+    nav = re.search(rf"{element('nav', 'subnav')}.*?</nav>", content, re.S).group()
+    assert (
+        bool(re.search(rf"<div {hook('quick-add__bar')}>", content)),
+        content.count('id="drink-type-control"'),
+        re.findall(element("[a-z]+", "dropdown"), nav),
+    ) == (True, 1, [])
 
 
 def test_index_quick_add_preselects_the_users_drink_type(client_logged, main_user):
@@ -235,12 +231,11 @@ def test_index_quick_add_preselects_the_users_drink_type(client_logged, main_use
     content = response.content.decode()
 
     assert re.search(
-        r'<div class="quick-add" id="quick-add" x-data="\{\s*open: false,'
+        rf'<div {hook("quick-add")} id="quick-add" x-data="\{{\s*open: false,'
         r"\s*option: 'wine',",
         content,
     )
-    assert '<option value="wine" selected>' in content
-    assert '<option value="beer" selected>' not in content
+    assert re.findall(r'<option value="(\w+)" selected>', content) == ["wine"]
 
 
 def test_index_select_drink_drop_down_title(main_user, client_logged):
@@ -249,7 +244,7 @@ def test_index_select_drink_drop_down_title(main_user, client_logged):
 
     content = client_logged.get(reverse("drinks:index")).content.decode()
 
-    assert '<button class="dropdown__btn">Vynas</button>' in content
+    assert re.search(rf"<button {hook('dropdown__btn')}>Vynas</button>", content)
 
 
 def test_index_drink_type_press_closes_the_menu(client_logged):
@@ -265,12 +260,12 @@ def test_index_drink_type_press_closes_the_menu(client_logged):
     [
         pytest.param(
             "drinks:tab_trends",
-            r'<div class="dropdown">\s*<button class="dropdown__btn">Vynas</button>',
+            rf"<div {hook('dropdown')}>\s*<button {hook('dropdown__btn')}>Vynas</button>",
             id="choice",
         ),
         pytest.param(
             "drinks:tab_risk",
-            r'<span class="drink-type-fixed">',
+            rf"<span {hook('drink-type-fixed')}>",
             id="fixed",
         ),
     ],
@@ -292,18 +287,19 @@ def test_tab_reading_std_av_says_the_whole_tab_is_in_it(url_name, client_logged)
     response = client_logged.get(reverse(url_name), HTTP_HX_REQUEST="true")
     content = response.content.decode()
 
-    assert (
-        '<span class="drink-type-fixed">'
-        '<span class="drink-type-note">Duomenys rodomi</span>'
-        '<span class="drink-type-unit">[ Std Av ]</span>'
-        "</span></div>"
-    ) in content
+    assert re.search(
+        rf"<span {hook('drink-type-fixed')}>"
+        rf"<span {hook('drink-type-note')}>Duomenys rodomi</span>"
+        rf"<span {hook('drink-type-unit')}>\[ Std Av \]</span>"
+        "</span></div>",
+        content,
+    )
 
 
 def test_tab_choosing_the_unit_carries_no_caption(client_logged):
     response = client_logged.get(reverse("drinks:tab_trends"), HTTP_HX_REQUEST="true")
 
-    assert '<span class="drink-type-note">' not in response.content.decode()
+    assert not re.search(element("span", "drink-type-note"), response.content.decode())
 
 
 def test_tab_reading_no_amount_empties_the_control(client_logged):
@@ -339,27 +335,28 @@ def test_tab_url_serves_the_whole_page_unless_htmx_swaps_it(
 ):
     content = client_logged.get(reverse("drinks:tab_risk"), **headers).content.decode()
 
-    assert ('<div class="tabs" role="tablist"' in content) is whole
-    assert ('<main id="tab_content"' in content) is whole
-    assert ('<div class="quick-add" id="quick-add"' in content) is whole
+    assert paper_page_parts(content) == dict.fromkeys(PAPER_PARTS, whole)
 
 
-def test_tab_url_opens_on_its_own_tab(client_logged):
-    content = client_logged.get(reverse("drinks:tab_risk")).content.decode()
+@pytest.mark.parametrize("tab", ["index", "risk"])
+def test_tab_url_opens_on_its_own_tab(client_logged, tab):
+    content = client_logged.get(reverse(TABS[tab])).content.decode()
 
-    assert '<div class="paper-skin" x-data="{ tab: \'risk\' }">' in content
-    assert 'aria-selected="true"' in tab_button(content, "risk")
+    assert (
+        re.findall(
+            rf"<div {hook('paper-skin')} x-data=\"{{ tab: '(\w+)' }}\">", content
+        ),
+        [name for name in TABS if 'aria-selected="true"' in tab_button(content, name)],
+    ) == ([tab], [tab])
 
 
 @pytest.mark.parametrize(
     "pattern",
     [
-        pytest.param(r'\shx-get="/drinks/risk/"', id="fetches_its_url"),
         pytest.param(r'\shx-push-url="true"', id="pushes_its_url"),
         pytest.param(r'\shx-indicator="#indicator"', id="shows_the_loader"),
         pytest.param(r'\srole="tab"', id="is_a_tab"),
         pytest.param(r'\saria-controls="tab_content"', id="controls_the_panel"),
-        pytest.param(r">\s*Rizikos\s*</button>", id="titled_by_its_tab"),
     ],
 )
 def test_a_tab_button(client_logged, pattern):
@@ -387,28 +384,53 @@ def test_a_tab_button(client_logged, pattern):
 def test_the_open_tab_alone_is_marked_open(client_logged, open_attr, closed_attr):
     content = client_logged.get(reverse("drinks:index")).content.decode()
 
-    assert open_attr in tab_button(content, "index")
-    assert all(closed_attr in tab_button(content, t) for t in list(TABS)[1:])
+    assert [
+        (
+            open_attr
+            if open_attr in button
+            else closed_attr
+            if closed_attr in button
+            else ""
+        )
+        for button in (tab_button(content, tab) for tab in TABS)
+    ] == [open_attr] + [closed_attr] * (len(TABS) - 1)
+
+
+PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
 
 
 @pytest.mark.parametrize(
     "tab, titles",
     [
-        pytest.param("index", ["Consumption by month", "Calendar"], id="index"),
-        pytest.param("habits", ["Weekday profile", "Typical year"], id="habits"),
         pytest.param(
-            "trends", ["Rolling average", "Cumulative (year over year)"], id="trends"
+            "index",
+            ["Suvartota per mėnesį", "Kalendorius", "Perskaičiuota, vnt"],
+            id="index",
         ),
         pytest.param(
-            "risk", ["Weekly units with risk bands", "Heavy days per month"], id="risk"
+            "habits", ["Savaitės dienų profilis", "Tipiniai metai"], id="habits"
+        ),
+        pytest.param("history", ["Gėrimai", "Metų palyginimas"], id="history"),
+        pytest.param(
+            "trends",
+            ["Slenkantis vidurkis", "Kaupiamasis (metų palyginimas)"],
+            id="trends",
+        ),
+        pytest.param(
+            "risk",
+            [
+                "Savaitės vartojimas ir rizikos zonos",
+                "Rizikingo vartojimo dienos per mėnesį",
+            ],
+            id="risk",
         ),
     ],
 )
 def test_tab_titles_its_panels(client_logged, tab, titles):
+    DrinkFactory()
     content = client_logged.get(reverse(TABS[tab])).content.decode()
 
-    for title in titles:
-        assert f'<h2 class="panel__title">{_(title)}</h2>' in content
+    assert PANEL_TITLE.findall(content) == titles
 
 
 @pytest.mark.parametrize(
@@ -426,9 +448,10 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
             ],
             # the Converted table's rows exist only while the breakdown has data
             (
-                r'<tr>\s*<td class="text-left">Alus, 0.5L</td>\s*<td class="main__figure">0,40</td>'
-                r'(\s*<td class="main__figure">[^<]*</td>){3}\s*</tr>',
-                r'<tr class="main__total">\s*<td class="text-left">Std Av</td>',
+                r"<tr>\s*<td\b[^>]*>Alus, 0.5L</td>\s*"
+                rf"<td {hook('main__figure')}>0,40</td>"
+                rf"(\s*<td {hook('main__figure')}>[^<]*</td>){{3}}\s*</tr>",
+                rf"<tr {hook('main__total')}>\s*<td\b[^>]*>Std Av</td>",
             ),
             id="index",
         ),
@@ -476,14 +499,17 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
     ],
 )
 def test_tab_renders_its_charts(client_logged, tab, charts, markup):
-    DrinkFactory()
+    DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
 
     page = client_logged.get(reverse(TABS[tab])).content.decode()
 
-    for chart, series, expect in charts:
-        assert series(chart_data(page, chart)) == pytest.approx(expect, abs=1e-5)
-    for row in markup:
-        assert re.search(row, page)
+    assert (
+        [series(chart_data(page, chart)) for chart, series, _ in charts],
+        [bool(re.search(row, page)) for row in markup],
+    ) == (
+        [pytest.approx(expect, abs=1e-5) for *_, expect in charts],
+        [True] * len(markup),
+    )
 
 
 def test_std_av_table_marks_the_total_row_by_its_state_not_its_title():
@@ -496,10 +522,11 @@ def test_std_av_table_marks_the_total_row_by_its_state_not_its_title():
         "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=rows)}
     )
 
-    assert re.search(r'<tr>\s*<td class="text-left">x Av</td>', html)
-    assert re.search(
-        r'<tr class="main__total">\s*<td class="text-left">Std vnt</td>', html
-    )
+    rows = re.findall(r'<tr(?: class="([^"]*)")?>\s*<td\b[^>]*>([^<]*)</td>', html)
+    assert [(hooks_of(classes, "main__total"), title) for classes, title in rows] == [
+        ((), "x Av"),
+        (("main__total",), "Std vnt"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -523,26 +550,64 @@ def test_data_list_divides_each_month(dates, classes):
 
     html = render_to_string("drinks/tab_data.html", {"object_list": rows})
 
-    assert re.findall(r'<tr hx-get="[^"]*"[^>]*class="([^"]*)"', html) == classes
+    assert [
+        divider(found)
+        for found in re.findall(r'<tr hx-get="[^"]*"[^>]*class="([^"]*)"', html)
+    ] == classes
 
 
 @pytest.mark.parametrize(
-    "tab, cards", [("index", 6), ("habits", 1), ("trends", 5), ("risk", 4)]
+    "tab, cards",
+    [
+        (
+            "index",
+            [
+                "Blaivios dienos",
+                "Vartojimo dienos",
+                "Std vnt.",
+                "Vidutiniškai per dieną",
+                "Grynas alkoholis",
+                "Dienos riba",
+            ],
+        ),
+        ("habits", ["Vienai vartojimo dienai"]),
+        (
+            "trends",
+            [
+                "Tendencija (2 savaitės)",
+                "Tendencija (mėnuo)",
+                "Tendencija (90 dienų)",
+                "Šiemet vs pernai",
+                "Metų prognozė",
+            ],
+        ),
+        (
+            "risk",
+            [
+                "Ši savaitė",
+                "Blogiausia savaitė",
+                "Savaitės virš ribos",
+                "Rizikingo vartojimo dienos",
+            ],
+        ),
+    ],
 )
 def test_tab_renders_its_cards(client_logged, tab, cards):
     DrinkFactory()
 
     page = client_logged.get(reverse(TABS[tab])).content.decode()
 
-    assert len(stat_cards(page)) == cards
+    assert [label for label, *_ in stat_cards(page)] == cards
 
 
 def test_back_reloads_the_page_rather_than_restoring_a_snapshot(client_logged):
     # htmx 4 has no ajax history restore, so Back is a plain page load
     content = client_logged.get(reverse("drinks:index")).content.decode()
 
-    assert re.search(r'<div class="paper-skin"[^>]*x-data=', content)
-    assert not re.search(r'<div class="paper-skin"[^>]*hx-history="false"', content)
+    assert re.search(rf"{element('div', 'paper-skin')}[^>]*x-data=", content)
+    assert not re.search(
+        rf"{element('div', 'paper-skin')}[^>]*hx-history=\"false\"", content
+    )
     assert not re.search(
         r"<script[^>]*>(?:(?!</script>).)*htmx\.config\.refreshOnHistoryMiss",
         content,
@@ -554,45 +619,49 @@ def test_back_reloads_the_page_rather_than_restoring_a_snapshot(client_logged):
 def test_tab_index_titles_the_converted_panel(client_logged):
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
-    assert f'<h2 class="panel__title">{_("Converted")}, {_("pcs")}</h2>' in content
-    assert (
-        '<p class="panel__subtitle">'
-        f"{_('The same amount of alcohol, converted to different drink types.')}"
-        "</p>" in content
-    )
+    assert re.findall(
+        rf"<h2 {hook('panel__title')}>Perskaičiuota, vnt</h2>\s*"
+        rf"<p {hook('panel__subtitle')}>([^<]*)</p>",
+        content,
+    ) == ["Tas pats alkoholio kiekis perskaičiuotas skirtingiems gėrimų tipams."]
 
 
 @pytest.mark.parametrize(
     "markup",
     [
         pytest.param(
-            '<section class="panel panel--table" id="breakdown">',
+            element("section", "panel", "panel--table") + r'[^>]* id="breakdown">',
             id="breakdown_is_a_table_panel",
         ),
         # the Panel title carries the caption's text, so a sighted user reads it
         # once; the table still names itself for a screen reader
         pytest.param(
-            '<caption class="visually-hidden">',
+            rf"<caption {hook('visually-hidden')}>",
             id="breakdown_caption_is_visually_hidden",
+        ),
+        pytest.param(
+            element("section", "panel") + r'[^>]* id="panel-overview">',
+            id="overview_keeps_its_frame",
+        ),
+        pytest.param(
+            element("section", "panel") + r'[^>]* id="panel-calendar">',
+            id="calendar_keeps_its_frame",
         ),
     ],
 )
-def test_tab_index_breakdown_markup(client_logged, markup):
+def test_tab_index_panels_carry_their_markup(client_logged, markup):
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
-    assert markup in content
+    assert re.search(markup, content)
 
 
-@pytest.mark.parametrize("panel_id", ["panel-overview", "panel-calendar"])
-def test_tab_index_figure_panels_keep_their_frame(client_logged, panel_id):
-    content = client_logged.get(reverse("drinks:tab_index")).content.decode()
-
-    assert f'<section class="panel" id="{panel_id}">' in content
-
-
-@pytest.mark.parametrize("url_name", TABS.values())
-def test_tab_query_count_does_not_grow_with_the_drinks(client_logged, url_name):
-    url = reverse(url_name)
+# each tab, and the history tab's comparison, which it loads on its own
+@pytest.mark.parametrize(
+    "url_name, kwargs",
+    [*((name, {}) for name in TABS.values()), ("drinks:compare", {"qty": 2})],
+)
+def test_tab_query_count_does_not_grow_with_the_drinks(client_logged, url_name, kwargs):
+    url = reverse(url_name, kwargs=kwargs)
 
     # the year read reaches back into last year, so both years grow
     for year in (1999, 1998):
@@ -620,21 +689,28 @@ def test_tab_index_daily_limit_edit_link_uses_target_update(client_logged):
 
 
 @pytest.mark.parametrize(
-    "factory, label, element",
+    "factory, label, meta",
     [
-        pytest.param(DrinkTargetFactory, "Daily limit", "trend-card__edit", id="edit"),
-        pytest.param(DrinkFactory, "Avg per day", "trend-card__info", id="info"),
+        pytest.param(DrinkTargetFactory, "Dienos riba", "trend-card__edit", id="edit"),
+        pytest.param(
+            DrinkFactory, "Vidutiniškai per dieną", "trend-card__info", id="info"
+        ),
     ],
 )
 def test_tab_index_meta_element_sits_above_the_unit(
-    client_logged, factory, label, element
+    client_logged, factory, label, meta
 ):
     factory()
 
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
-    value = stat_card_values(content)[_(label)]
-    assert value.index(element) < value.index("trend-card__unit")
+    value = stat_card_values(content)[label]
+    parts = sorted(
+        (found.start(), name)
+        for name in (meta, "trend-card__unit")
+        for found in re.finditer(rf"<\w+\b[^>]*?{hook(name)}", value)
+    )
+    assert [name for _, name in parts] == [meta, "trend-card__unit"]
 
 
 def test_tab_index_renders_the_direction_arrow_in_its_own_element(client_logged):
@@ -645,8 +721,9 @@ def test_tab_index_renders_the_direction_arrow_in_its_own_element(client_logged)
 
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
-    value = stat_card_values(content)[_("Drinking days")]
-    assert '<span class="trend-card__arrow">' in value
+    value = stat_card_values(content)["Vartojimo dienos"]
+    arrow = rf"<span {hook('trend-card__arrow')}>([^<]*)</span>"
+    assert re.findall(arrow, value) == ["&darr;"]
 
 
 def test_tab_index_renders_the_state_modifier_for_a_compared_card(client_logged):
@@ -656,10 +733,10 @@ def test_tab_index_renders_the_state_modifier_for_a_compared_card(client_logged)
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     values = stat_card_values(content)
-    assert values[_("Drinking days")].startswith(
-        '<div class="trend-card__value trend-card__value--improving">'
-    )
-    assert [label for label, v in values.items() if 'value--"' in v] == []
+    no_state = rf"<div {hook('trend-card__value--')}>"
+    improving = rf"<div {hook('trend-card__value--improving')}>"
+    assert re.match(improving, values["Vartojimo dienos"]) is not None
+    assert [label for label, v in values.items() if re.findall(no_state, v)] == []
 
 
 def test_tab_index_renders_the_unit_apart_from_the_figure(client_logged):
@@ -668,8 +745,10 @@ def test_tab_index_renders_the_unit_apart_from_the_figure(client_logged):
 
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
-    value = stat_card_values(content)[_("Pure alcohol")]
-    assert '<span class="trend-card__unit">L</span>' in value
+    value = stat_card_values(content)["Grynas alkoholis"]
+    assert re.findall(rf"<span {hook('trend-card__unit')}>([^<]*)</span>", value) == [
+        "L"
+    ]
 
 
 def test_tab_index_omits_the_unit_element_when_there_is_no_unit(client_logged):
@@ -678,8 +757,8 @@ def test_tab_index_omits_the_unit_element_when_there_is_no_unit(client_logged):
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     values = stat_card_values(content)
-    assert values
-    assert [label for label, v in values.items() if 'unit"></span>' in v] == []
+    empty_unit = rf"<span {hook('trend-card__unit')}></span>"
+    assert [label for label, v in values.items() if re.findall(empty_unit, v)] == []
 
 
 def test_tab_index_calendar_days_are_reachable_by_keyboard(client_logged):
@@ -688,7 +767,7 @@ def test_tab_index_calendar_days_are_reachable_by_keyboard(client_logged):
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     assert re.search(
-        r'<i class="l\d"[^>]* role="img" tabindex="-1" aria-label="1999-01-05, ',
+        rf'<i {hook(r"l\d")}[^>]* role="img" tabindex="-1" aria-label="1999-01-05, ',
         content,
     )
 
@@ -699,11 +778,18 @@ def test_tab_index_htmx_fragment_carries_no_inline_script(client_logged):
     response = client_logged.get(reverse("drinks:tab_index"), HTTP_HX_REQUEST="true")
     fragment = response.content.decode("utf-8")
 
-    opening_tags = re.findall(r"<script[^>]*>", fragment)
-
-    assert '<div class="heat-card" id="heat-card">' in fragment
-    assert opening_tags
-    assert all('type="application/json"' in tag for tag in opening_tags)
+    assert (
+        bool(
+            re.search(rf'{element("div", "heat-card")}[^>]* id="heat-card">', fragment)
+        ),
+        re.findall(r"<script[^>]*>", fragment),
+    ) == (
+        True,
+        [
+            '<script id="chart-quantity-data" type="application/json">',
+            '<script id="chart-consumption-data" type="application/json">',
+        ],
+    )
 
 
 def test_tab_index_loads_the_calendar_script_as_a_static_file(client_logged):
@@ -721,14 +807,21 @@ def test_tab_habits_loads_the_typical_year_chart(client_logged):
     response = client_logged.get(reverse("drinks:tab_habits"))
     content = response.content.decode()
 
-    assert 'id="chart-typical-year-container"' in content
-    assert f'hx-get="{reverse("drinks:typical_year")}"' in content
-    assert 'id="typical-year-form"' in content
+    assert (
+        bool(
+            re.search(
+                r'<div id="chart-typical-year-container"'
+                rf' hx-get="{reverse("drinks:typical_year")}" hx-trigger="load"',
+                content,
+            )
+        ),
+        bool(re.search(r'<div id="typical-year-form"></div>', content)),
+    ) == (True, True)
 
 
 def control_buttons(content: str, controls: str) -> list[tuple[str, str]]:
     """(url, label) of each button from the `controls` row to its panel's end."""
-    row = re.search(rf'<div class="{controls}">(.*?)</section>', content, re.S)
+    row = re.search(rf"<div {hook(controls)}>(.*?)</section>", content, re.S)
 
     assert row, f"no {controls} row rendered"
     return re.findall(r'<button [^>]*hx-get="([^"]*)"[^>]*>([^<]*)</button>', row[1])
@@ -753,11 +846,10 @@ def test_tab_habits_clears_the_pooled_layer_back_to_the_header_year(client_logge
 
     # the bare url is the state the tab opens on: the header year, nothing behind
     url = reverse("drinks:typical_year")
-    clear = f'hx-get="{url}" hx-target="#chart-typical-year-container">{_("Clear")}<'
+    clear = f'hx-get="{url}" hx-target="#chart-typical-year-container">Išvalyti<'
 
-    assert clear in content
     # it undoes a Filter, so it sits after the form rather than among the presets
-    assert content.index('id="typical-year-form"') < content.index(clear)
+    assert content.index('id="typical-year-form"') < content.find(clear)
 
 
 def test_typical_year_opens_on_the_header_year_alone(client_logged):
@@ -785,51 +877,64 @@ def test_typical_year_preset_fills_the_form_with_the_pooled_span(client_logged):
     assert 'name="year_to" value="1999"' in content
 
 
-def test_typical_year_valid_post_pools_the_asked_range(client_logged):
-    DrinkFactory(date=date(1998, 1, 1))
-    DrinkFactory(date=date(1999, 1, 1))
-
-    url = reverse("drinks:typical_year")
-    response = client_logged.post(url, {"year_from": "1998", "year_to": "1999"})
-    layers = chart_data(response.content.decode(), "typical-year")["layers"]
-
-    assert "1998–1999" in layers[0]["label"]
-    assert layers[1]["label"] == "1999"
-    assert "HX-Retarget" not in response
-
-
 def view_today(mocker, today):
     mocker.patch.object(core_kwargs, "date", mocker.Mock(today=lambda: today))
 
 
-def test_every_figure_stops_at_the_views_today(client_logged, mocker):
+def _sober_days(page):
+    return [card for card in stat_cards(page) if card[0] == "Blaivios dienos"]
+
+
+def _typical_months(page):
+    return len(chart_data(page, "typical-year")["layers"][0]["intensity"])
+
+
+def _compared_months(page):
+    return len(chart_data(page, "history")["series"][0]["data"])
+
+
+def _last_year_averages(page):
+    summary = chart_data(page, "summary")
+    return (summary["data_ml"][-1], summary["data_alcohol"][-1])
+
+
+# today the 1st of March 1999: a drink in 1998, two in 1999 up to today, one after
+@pytest.mark.parametrize(
+    "url, read, expected",
+    [
+        pytest.param(
+            "/drinks/index/",
+            _sober_days,
+            [("Blaivios dienos", "0", "1999-03-01")],
+            id="sober_days",
+        ),
+        pytest.param("/drinks/typical_year/", _typical_months, 3, id="typical_year"),
+        pytest.param("/drinks/compare/1/", _compared_months, 3, id="compare"),
+        # 5 Std Av of beer, 1000 ml, over Jan 1 to Mar 1, the 60 days the view reached
+        pytest.param(
+            "/drinks/history/",
+            _last_year_averages,
+            (pytest.approx(1000 / 60), 0.05),
+            id="history",
+        ),
+    ],
+)
+def test_every_figure_stops_at_the_views_today(
+    client_logged, mocker, url, read, expected
+):
     view_today(mocker, date(1999, 3, 1))
     DrinkFactory(date=date(1998, 1, 1), stdav=2.5)
     DrinkFactory(date=date(1999, 1, 15), stdav=2.5)
     DrinkFactory(date=date(1999, 3, 1), stdav=2.5)
     DrinkFactory(date=date(1999, 4, 10), stdav=2.5)
 
-    index = client_logged.get(reverse("drinks:tab_index")).content.decode()
-    typical = client_logged.get(reverse("drinks:typical_year")).content.decode()
-    compare = client_logged.get(reverse("drinks:compare", kwargs={"qty": 1}))
-    months = chart_data(compare.content.decode(), "history")["series"][0]["data"]
-    history = client_logged.get(reverse("drinks:tab_history")).content.decode()
-
-    assert ("Blaivios dienos", "0", "1999-03-01") in stat_cards(index)
-    assert len(chart_data(typical, "typical-year")["layers"][0]["intensity"]) == 3
-    assert len(months) == 3
-    summary = chart_data(history, "summary")
-    # 5 Std Av of beer, 1000 ml, over Jan 1 to Mar 1, the 60 days the view has reached
-    assert (summary["data_ml"][-1], summary["data_alcohol"][-1]) == (
-        pytest.approx(1000 / 60),
-        0.05,
-    )
+    assert read(client_logged.get(url).content.decode()) == expected
 
 
 def test_tab_risk_heavy_panel_leaves_the_threshold_to_its_chart(client_logged):
     content = client_logged.get(reverse("drinks:tab_risk")).content.decode()
 
-    assert "panel__subtitle" not in content
+    assert re.findall(element("[a-z0-9]+", "panel__subtitle"), content) == []
 
 
 def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
@@ -844,9 +949,9 @@ def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
     ).content.decode()
 
     card = re.search(
-        r'<div class="trend-card__label">Vartojimo dienos</div>'
-        r'.*?<span class="trend-card__info"[^>]* aria-label="([^"]*)"'
-        r'.*?<span class="trend-card__explanation" role="tooltip">(.*?)</span>',
+        rf"<div {hook('trend-card__label')}>Vartojimo dienos</div>"
+        rf'.*?<span {hook("trend-card__info")}[^>]* aria-label="([^"]*)"'
+        rf'.*?<span {hook("trend-card__explanation")} role="tooltip">(.*?)</span>',
         content,
         re.S,
     )
@@ -875,7 +980,7 @@ def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
         pytest.param(
             "drinks:tab_history",
             [],
-            _("Data are missing. At least two years of data is required."),
+            "Trūksta duomenų. Reikia bent dviejų metų duomenų.",
             id="history",
         ),
     ],
@@ -888,44 +993,88 @@ def test_an_empty_tab_draws_the_paper_notice(
 
     content = client_logged.get(reverse(url_name)).content.decode("utf-8")
 
-    assert re.search(rf'<div class="alert">\s*{re.escape(message)}\s*</div>', content)
+    assert re.search(rf"<div {hook('alert')}>\s*{re.escape(message)}\s*</div>", content)
+
+
+def test_tab_data_heads_its_columns(client_logged):
+    DrinkFactory()
+
+    actual = client_logged.get(reverse("drinks:tab_data")).content.decode("utf-8")
+
+    assert head_cells(actual) == [
+        ((), "Data"),
+        ((), "Gėrimo tipas"),
+        ((), "Kiekis"),
+        (("edit-col",), ""),
+        (("delete-col",), ""),
+    ]
+
+
+# a Drink row's date and amount
+DRINK_ROW = re.compile(
+    rf"<td {hook('main__date')}>([^<]*)</td>\s*<td\b[^>]*>[^<]*</td>\s*"
+    rf"<td {hook('main__figure')}>([^<]*)</td>"
+)
+
+
+def _listed(client, drink):
+    DrinkFactory(date=date(1999, 1, 2), **drink)
+    return client.get(reverse("drinks:tab_data"))
+
+
+def _posted_new(client, drink):
+    data = {"date": "1999-01-02", "option": "beer", **drink}
+    return client.post(reverse("drinks:new", kwargs={"tab": "data"}), data, follow=True)
+
+
+def _posted_update(client, drink):
+    obj = DrinkFactory(date=date(1999, 3, 3), stdav=5, option="wine")
+    data = {"date": "1999-01-02", "option": "beer", **drink}
+    return client.post(
+        reverse("drinks:update", kwargs={"pk": obj.pk}), data, follow=True
+    )
 
 
 @pytest.mark.parametrize(
-    "drink, figure",
+    "act, drink, figure",
     [
-        pytest.param({"stdav": 47.5}, "19,0 vnt", id="count"),
+        pytest.param(
+            _listed, {"stdav": 47.5, "option": "beer"}, "19,0 vnt", id="count"
+        ),
         # the unit and rounding rules live in DrinkQuantity.display; this row
         # only pins the template to it
         pytest.param(
+            _listed,
             {"stdav": 2.5, "option": "beer", "converted_from_ml": True},
             "500 ml",
             id="volume",
         ),
+        pytest.param(_posted_new, {"stdav": 19}, "19,0 vnt", id="new"),
+        pytest.param(_posted_update, {"stdav": 0.68}, "0,7 vnt", id="update"),
     ],
 )
-def test_tab_data(client_logged, drink, figure):
-    p = DrinkFactory(**drink)
-    response = client_logged.get(reverse("drinks:tab_data"))
+def test_a_drink_draws_its_row_with_its_own_forms(client_logged, act, drink, figure):
+    actual = act(client_logged, drink).content.decode("utf-8")
 
-    actual = response.content.decode("utf-8")
-
-    assert '<th class="text-left">Data</th>' in actual
-    assert '<th class="text-left">Duomenys</th>' not in actual
-    assert '<th class="text-left">Gėrimo tipas</th>' in actual
-    assert '<td class="text-left main__date">1999-01-01</td>' in actual
-    assert f'<td class="text-left main__figure">{figure}</td>' in actual
-    assert f'<a role="button" hx-get="{reverse("drinks:update", args=[p.pk])}"' in (
-        actual
-    )
-    assert f'<a role="button" hx-get="{reverse("drinks:delete", args=[p.pk])}"' in (
-        actual
+    pk = models.Drink.objects.get().pk
+    update = reverse("drinks:update", args=[pk])
+    assert (DRINK_ROW.findall(actual), row_forms(actual)) == (
+        [("1999-01-02", figure)],
+        [
+            (
+                update,
+                [
+                    ("edit-col", update),
+                    ("delete-col", reverse("drinks:delete", args=[pk])),
+                ],
+            )
+        ],
     )
 
 
 # TabHistory View
 def test_tab_history_renders_the_summary_chart_data(client_logged):
-    DrinkFactory()
+    DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
 
     page = client_logged.get(reverse("drinks:tab_history")).content.decode()
 
@@ -955,14 +1104,6 @@ def test_tab_history_reads_the_selected_year_and_drink_type(
         [1.0, None],
         "Std Av",
     )
-
-
-def test_tab_history_titles_its_panels(client_logged):
-    DrinkFactory()
-    content = client_logged.get(reverse("drinks:tab_history")).content.decode()
-
-    assert f'<h2 class="panel__title">{_("Drinks")}</h2>' in content
-    assert f'<h2 class="panel__title">{_("Year comparison")}</h2>' in content
 
 
 def compare_form(content: str) -> str:
@@ -1000,7 +1141,11 @@ def test_tab_history_has_unified_compare_panel(client_logged):
         pytest.param("drinks:compare", {"qty": 2}, id="compare"),
     ],
 )
-def test_the_compare_form_opens_on_the_selected_year(client_logged, name, kwargs):
+def test_the_compare_form_opens_on_the_selected_year(
+    client_logged, main_user, name, kwargs
+):
+    main_user.year = 1999
+    main_user.save()
     DrinkFactory()
 
     content = client_logged.get(reverse(name, kwargs=kwargs)).content.decode()
@@ -1032,7 +1177,7 @@ def test_tab_history_hides_compare_panel_without_records(client_logged):
 
 # Compare View
 def test_compare_data_chart(client_logged):
-    DrinkFactory(stdav=2.5)
+    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
 
     url = reverse("drinks:compare", kwargs={"qty": 2})
     response = client_logged.get(url)
@@ -1063,110 +1208,118 @@ def test_compare_data_includes_form_and_oob_swap(client_logged):
     )
 
 
-def test_comparetwo_valid_post_renders_the_pair(client_logged):
-    DrinkFactory(date=date(1998, 1, 1))
-    DrinkFactory(date=date(1999, 1, 1))
-
-    url = reverse("drinks:compare_two")
-    response = client_logged.post(url, {"year1": "1998", "year2": "1999"})
-    series = chart_data(response.content.decode(), "history")["series"]
-
-    assert [serie["name"] for serie in series] == [1998, 1999]
-    assert "HX-Retarget" not in response
+def _series_names(content):
+    return [serie["name"] for serie in chart_data(content, "history")["series"]]
 
 
+def _layer_labels(content):
+    return [layer["label"] for layer in chart_data(content, "typical-year")["layers"]]
+
+
+def _charts_drawn(content):
+    return re.findall(r'<script id="chart-([\w-]+)-data"', content)
+
+
+# a valid post draws its chart where it stands; an invalid one swaps its form in
+# place of the form and leaves the chart
 @pytest.mark.parametrize(
-    "url_name, data, form, chart",
+    "url_name, data, drawn, swap",
     [
         pytest.param(
             "drinks:compare_two",
+            {"year1": "1998", "year2": "1999"},
+            (_series_names, [1998, 1999]),
+            ("", "", False),
+            id="compare_two_valid",
+        ),
+        pytest.param(
+            "drinks:typical_year",
+            {"year_from": "1998", "year_to": "1999"},
+            (_layer_labels, ["Apjungti 1998–1999 m.", "1999"]),
+            ("", "", False),
+            id="typical_year_valid",
+        ),
+        pytest.param(
+            "drinks:compare_two",
             {"year1": "1999", "year2": "2000"},
-            "#compare-form",
-            "chart-history-data",
-            id="compare_two",
+            (_charts_drawn, []),
+            ("#compare-form", "outerHTML", True),
+            id="compare_two_invalid",
         ),
         pytest.param(
             "drinks:typical_year",
             {"year_from": "2005", "year_to": "1999"},
-            "#typical-year-form",
-            "chart-typical-year-data",
-            id="typical_year",
+            (_charts_drawn, []),
+            ("#typical-year-form", "outerHTML", True),
+            id="typical_year_invalid",
         ),
     ],
 )
-def test_invalid_form_retargets_itself_and_leaves_the_chart(
-    client_logged, url_name, data, form, chart
+def test_a_chart_form_post_draws_its_chart_or_swaps_its_form(
+    client_logged, url_name, data, drawn, swap
 ):
+    DrinkFactory(date=date(1998, 1, 1))
+    DrinkFactory(date=date(1999, 1, 1))
+
     response = client_logged.post(reverse(url_name), data)
     content = response.content.decode()
 
-    assert response["HX-Retarget"] == form
-    assert response["HX-Reswap"] == "outerHTML"
-    assert 'aria-invalid="true"' in content
-    assert chart not in content
+    read, chart = drawn
+    assert (
+        read(content),
+        response.headers.get("HX-Retarget", ""),
+        response.headers.get("HX-Reswap", ""),
+        'aria-invalid="true"' in content,
+    ) == (chart, *swap)
 
 
 # Create/Update
+DRINK = {"date": "1999-01-01", "stdav": 0.68, "option": "beer"}
+TARGET = {"year": 1999, "quantity": 100, "drink_type": "beer"}
+
+
+def _new_on(url_name, tab):
+    return lambda: reverse(url_name, kwargs={"tab": tab})
+
+
+def _edit_of(factory, url_name):
+    return lambda: reverse(url_name, kwargs={"pk": factory().pk})
+
+
 @pytest.mark.parametrize(
-    "view, url_name, tab, trigger",
+    "url, data, trigger",
     [
         pytest.param(
-            views.New, "drinks:new", "history", "reloadHistory", id="new_history"
+            _new_on("drinks:new", "history"), DRINK, "reloadHistory", id="new_history"
         ),
-        pytest.param(views.New, "drinks:new", "xxx", "reloadData", id="new_unknown"),
+        pytest.param(_new_on("drinks:new", "xxx"), DRINK, "reloadData", id="new_xxx"),
         pytest.param(
-            views.TargetNew,
-            "drinks:target_new",
-            "history",
+            _new_on("drinks:target_new", "history"),
+            TARGET,
             "reloadHistory",
             id="target_history",
         ),
         pytest.param(
-            views.TargetNew,
-            "drinks:target_new",
-            "xxx",
+            _new_on("drinks:target_new", "xxx"), TARGET, "reloadIndex", id="target_xxx"
+        ),
+        pytest.param(
+            _edit_of(DrinkFactory, "drinks:update"), DRINK, "reloadData", id="update"
+        ),
+        pytest.param(
+            _edit_of(DrinkFactory, "drinks:delete"), {}, "reloadData", id="del"
+        ),
+        pytest.param(
+            _edit_of(DrinkTargetFactory, "drinks:target_update"),
+            TARGET,
             "reloadIndex",
-            id="target_unknown",
+            id="target_update",
         ),
     ],
 )
-def test_trigger_name(view, url_name, tab, trigger, rf):
-    request = rf.get(reverse(url_name, kwargs={"tab": tab}))
+def test_a_save_reloads_the_tab_it_was_opened_from(client_logged, url, data, trigger):
+    response = client_logged.post(url(), data, headers={"HX-Request": "true"})
 
-    instance = setup_view(view(), request)
-    instance.kwargs = {"tab": tab}
-    actual = instance.get_hx_trigger_django()
-
-    assert actual == trigger
-
-
-@pytest.mark.parametrize(
-    "factory, url_name, data, trigger",
-    [
-        (
-            DrinkFactory,
-            "drinks:update",
-            {"date": "1999-01-01", "stdav": 0.68, "option": "beer"},
-            '{"reloadData": {}}',
-        ),
-        (DrinkFactory, "drinks:delete", {}, '{"reloadData": {}}'),
-        (
-            DrinkTargetFactory,
-            "drinks:target_update",
-            {"year": 1999, "quantity": 100, "drink_type": "beer"},
-            '{"reloadIndex": {}}',
-        ),
-    ],
-    ids=["update", "delete", "target_update"],
-)
-def test_an_edit_reloads_the_tab_its_row_is_on(
-    factory, url_name, data, trigger, client_logged
-):
-    url = reverse(url_name, kwargs={"pk": factory().pk})
-
-    response = client_logged.post(url, data, headers={"HX-Request": "true"})
-
-    assert response.headers["HX-Trigger"] == trigger
+    assert json.loads(response.headers["HX-Trigger"]) == {trigger: {}}
 
 
 @pytest.mark.parametrize(
@@ -1174,12 +1327,12 @@ def test_an_edit_reloads_the_tab_its_row_is_on(
     [
         pytest.param(
             "drinks:new",
-            '<input type="text" name="date" value="1999-01-01"',
+            '<input type="text" name="date" value="1998-01-01"',
             id="new",
         ),
         pytest.param(
             "drinks:target_new",
-            '<input type="text" name="year" value="1999"',
+            '<input type="text" name="year" value="1998"',
             id="target_new",
         ),
     ],
@@ -1191,7 +1344,11 @@ def test_an_edit_reloads_the_tab_its_row_is_on(
         ("xxx", "index"),
     ],
 )
-def test_new_load_form(client_logged, mocker, url_name, field, tab, posts_to):
+def test_new_load_form(
+    client_logged, main_user, mocker, url_name, field, tab, posts_to
+):
+    main_user.year = 1998
+    main_user.save()
     view_today(mocker, date(2000, 1, 1))
 
     url = reverse(url_name, kwargs={"tab": tab})
@@ -1202,26 +1359,18 @@ def test_new_load_form(client_logged, mocker, url_name, field, tab, posts_to):
     assert field in content
 
 
-def test_new_tab_data(client_logged):
-    data = {"date": "1999-01-01", "stdav": 19, "option": "beer"}
-    url = reverse("drinks:new", kwargs={"tab": "data"})
-    response = client_logged.post(url, data, follow=True)
-    actual = response.content.decode()
-    drink = models.Drink.objects.get()
-
-    assert '<td class="text-left main__figure">19,0 vnt</td>' in actual
-    assert f'<a role="button" hx-get="{reverse("drinks:update", args=[drink.pk])}"' in (
-        actual
-    )
-
-
 @pytest.mark.parametrize(
-    "url_name, tab, data, model",
+    "url_name, tab, data, errors, model",
     [
         pytest.param(
             "drinks:new",
             "data",
             {"date": -2, "stdav": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("option", "Šis laukas yra privalomas."),
+                ("stdav", "Įveskite skaičių."),
+            ],
             models.Drink,
             id="new",
         ),
@@ -1229,29 +1378,26 @@ def test_new_tab_data(client_logged):
             "drinks:target_new",
             "index",
             {"year": -2, "quantity": "x"},
+            [
+                ("year", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0."),
+                ("drink_type", "Šis laukas yra privalomas."),
+                ("quantity", "Įveskite skaičių."),
+            ],
             models.DrinkTarget,
             id="target_new",
         ),
     ],
 )
-def test_new_form_rejects_invalid_data(client_logged, url_name, tab, data, model):
+def test_new_form_rejects_invalid_data(
+    client_logged, url_name, tab, data, errors, model
+):
     url = reverse(url_name, kwargs={"tab": tab})
     response = client_logged.post(url, data)
 
-    assert 'aria-invalid="true"' in response.content.decode()
-    assert not model.objects.exists()
-
-
-def test_update(client_logged):
-    p = DrinkFactory()
-
-    data = {"date": "1999-01-01", "stdav": 0.68, "option": "beer"}
-    url = reverse("drinks:update", kwargs={"pk": p.pk})
-    response = client_logged.post(url, data, follow=True)
-    actual = response.content.decode()
-
-    assert '<td class="text-left main__figure">0,7 vnt</td>' in actual
-    assert f'<a role="button" hx-get="{url}"' in actual
+    assert (field_errors(response.content.decode()), model.objects.exists()) == (
+        errors,
+        False,
+    )
 
 
 @pytest.mark.parametrize(
@@ -1293,7 +1439,7 @@ def test_another_users_object_is_not_found(
 
 # Drink Delete
 def test_view_drinks_delete_load_form(client_logged):
-    p = DrinkFactory()
+    p = DrinkFactory(date=date(1999, 2, 3), stdav=2.5, option="beer")
 
     url = reverse("drinks:delete", kwargs={"pk": p.pk})
     response = client_logged.get(url, {})
@@ -1301,27 +1447,25 @@ def test_view_drinks_delete_load_form(client_logged):
 
     assert form_posts_to(actual, "delete-form", url)
     assert (
-        "Ar tikrai norite ištrinti: <strong>1999-01-01, beer, 200ml</strong>?" in actual
+        "Ar tikrai norite ištrinti: <strong>1999-02-03, beer, 500ml</strong>?" in actual
     )
 
 
-def test_view_drinks_delete(client_logged):
-    p = DrinkFactory()
+@pytest.mark.parametrize(
+    "owner_of, left",
+    [
+        pytest.param(lambda main, _: main, 0, id="own"),
+        pytest.param(lambda _, second: second, 1, id="another_users"),
+    ],
+)
+def test_a_delete_removes_only_the_users_own_drink(
+    client_logged, main_user, second_user, owner_of, left
+):
+    obj = DrinkFactory(user=owner_of(main_user, second_user))
 
-    assert models.Drink.objects.all().count() == 1
-    url = reverse("drinks:delete", kwargs={"pk": p.pk})
-    client_logged.post(url)
+    client_logged.post(reverse("drinks:delete", kwargs={"pk": obj.pk}))
 
-    assert models.Drink.objects.all().count() == 0
-
-
-def test_drinks_delete_other_user_post_form(client_logged, second_user):
-    obj = DrinkFactory(user=second_user)
-
-    url = reverse("drinks:delete", kwargs={"pk": obj.pk})
-    client_logged.post(url)
-
-    assert models.Drink.objects.all().count() == 1
+    assert models.Drink.objects.count() == left
 
 
 # Target Create/Update
@@ -1362,33 +1506,22 @@ def test_target_update_load_form_convert_quantity(drink_type, expect, client_log
     url = reverse("drinks:target_update", kwargs={"pk": p.pk})
     content = client_logged.get(url).content.decode()
 
-    assert f'name="quantity" value="{expect}"' in content
-
-
-def test_target_update_load_form(client_logged):
-    p = DrinkTargetFactory()
-
-    url = reverse("drinks:target_update", kwargs={"pk": p.pk})
-    response = client_logged.get(url)
-
-    assert form_posts_to(response.content.decode(), "generic-form", url)
+    assert (
+        form_posts_to(content, "generic-form", url),
+        f'name="quantity" value="{expect}"' in content,
+    ) == (True, True)
 
 
 # SelectDrink View
-def test_select_drink_redirect(client_logged):
+def test_select_drink_stores_the_drink_type_on_its_way_to_the_index(client_logged):
     url = reverse("drinks:set_drink_type", kwargs={"drink_type": "wine"})
     response = client_logged.get(url)
 
-    assert response.status_code == 302
-    assert response.url == reverse("drinks:index")
-
-
-def test_select_drinks_set_drink_type(client_logged):
-    url = reverse("drinks:set_drink_type", kwargs={"drink_type": "wine"})
-    client_logged.get(url)
-    actual = User.objects.first()
-
-    assert actual.drink_type == "wine"
+    assert (response.status_code, response.url, User.objects.first().drink_type) == (
+        302,
+        reverse("drinks:index"),
+        "wine",
+    )
 
 
 def test_select_drinks_undeclared_drink_type_is_not_found(main_user, client_logged):
@@ -1414,9 +1547,11 @@ def test_select_drink_htmx_reloads_the_tab(client_logged, query, trigger):
     url = reverse("drinks:set_drink_type", kwargs={"drink_type": "wine"})
     response = client_logged.get(f"{url}{query}", HTTP_HX_REQUEST="true")
 
-    assert response.status_code == 204
-    assert trigger in response.headers.get("HX-Trigger", "")
-    assert User.objects.first().drink_type == "wine"
+    assert (
+        response.status_code,
+        json.loads(response.headers["HX-Trigger"]),
+        User.objects.first().drink_type,
+    ) == (204, {trigger: {}}, "wine")
 
 
 def _typical_year_last(view):
@@ -1472,22 +1607,11 @@ def _typical_year_post(view):
         ),
     ],
 )
-def test_a_user_with_no_year_raises(rf, main_user, mocker, call):
+def test_a_user_with_no_year_raises(rf, main_user, call):
     main_user.year = None
-    # render() runs the context processors, which raise on a no-year user themselves
-    mocker.patch.object(views, "render")
 
     with pytest.raises(ValueError, match="has no year"):
         call(rf, main_user)
-
-
-def test_a_drink_row_opens_its_update_form(client_logged):
-    obj = DrinkFactory()
-
-    content = client_logged.get(reverse("drinks:tab_data")).content.decode("utf-8")
-
-    update = reverse("drinks:update", kwargs={"pk": obj.pk})
-    assert edit_row_opening(update) in content
 
 
 def test_tab_data_draws_its_table_shell(client_logged):
@@ -1495,4 +1619,6 @@ def test_tab_data_draws_its_table_shell(client_logged):
 
     actual = client_logged.get(reverse("drinks:tab_data")).content.decode("utf-8")
 
-    assert '<table class="main striped hover sticky-table">' in actual
+    assert re.search(
+        element("table", "main", "striped", "hover", "sticky-table"), actual
+    )
