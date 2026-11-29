@@ -454,9 +454,10 @@ def test_provider_reads_the_necessary_expense_types_apart(main_user):
 
 @pytest.mark.django_db
 def test_provider_targets_every_expense_type_one_without_a_plan_too(main_user):
+    main_user.year, main_user.month = 2003, 3
     ExpenseTypeFactory(title="Food")
     ExpensePlanFactory(
-        expense_type=ExpenseTypeFactory(title="Rent"), year=1999, month=12, price=7
+        expense_type=ExpenseTypeFactory(title="Rent"), year=2003, month=3, price=7
     )
 
     actual = MonthDataProvider(main_user).planas_data()
