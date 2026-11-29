@@ -1044,7 +1044,7 @@ def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
         ),
     ],
 )
-def test_count_type_delete_names_the_records_it_takes_above_the_title_to_type(
+def test_a_counter_delete_names_the_records_it_takes_above_the_title_to_type(
     client_logged, days, paragraphs
 ):
     obj = CountTypeFactory(title="Kava")
