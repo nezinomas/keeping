@@ -160,19 +160,20 @@ class Expenses(Browser):
             "price": "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01.",
         }
 
+    @parameterized.expand([("lt", "sausis"), ("en", "January")])
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_the_date_picker_names_its_month_in_the_journals_language(self):
-        for lang, month in [("lt", "sausis"), ("en", "January")]:
-            with self.subTest(lang=lang):
-                Journal.objects.update(lang=lang)
-                self._open_add_expense(self._index_path())
+    def test_the_date_picker_names_its_month_in_the_journals_language(
+        self, lang, month
+    ):
+        Journal.objects.update(lang=lang)
+        self._open_add_expense(self._index_path())
 
-                self.browser.find_element(By.ID, "id_date").click()
+        self.browser.find_element(By.ID, "id_date").click()
 
-                picker = self.browser.find_element(
-                    By.CSS_SELECTOR, ".litepicker .month-item-name"
-                )
-                assert picker.text == month
+        picker = self.browser.find_element(
+            By.CSS_SELECTOR, ".litepicker .month-item-name"
+        )
+        assert picker.text == month
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
@@ -308,28 +309,25 @@ class Expenses(Browser):
     def _press_escape(self):
         ActionChains(self.browser).send_keys(Keys.ESCAPE).perform()
 
+    @parameterized.expand(
+        [
+            ("backdrop", _click_the_backdrop),
+            ("button", _press_the_close_button),
+            ("escape", _press_escape),
+            ("save", _press_close_submit),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_modal_closes_by_backdrop_button_escape_and_save(self):
+    def test_the_modal_closes_by_each_way_out(self, _, close):
         ExpenseFactory()
-        closers = {
-            "backdrop": self._click_the_backdrop,
-            "button": self._press_the_close_button,
-            "escape": self._press_escape,
-            "save": self._press_close_submit,
-        }
+        self._open_update_form()
+        assert self._modal_display() == "block"
 
-        for name, close in closers.items():
-            with self.subTest(name):
-                self._open_update_form()
-                assert self._modal_display() == "block"
+        close(self)
+        self.wait_until_idle()
 
-                close()
-                self.wait_until_idle()
-
-                assert self._modal_display() == "none"
-                assert not self.browser.find_elements(
-                    By.CSS_SELECTOR, "#mainModal .modal-form"
-                )
+        assert self._modal_display() == "none"
+        assert not self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .modal-form")
 
     def test_insert_clears_the_form_and_its_errors(self):
         self._fill_selects()
