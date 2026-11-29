@@ -1332,15 +1332,35 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-def test_the_list_heads_its_text_columns_left(client_logged):
+COLUMN_HOOKS = ("text-left", "edit-col", "delete-col")
+LEFT, EDIT, DELETE = ["text-left"], ["edit-col"], ["delete-col"]
+
+
+@pytest.mark.parametrize(
+    "cell, expected",
+    [
+        pytest.param(
+            "th", [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE], id="head"
+        ),
+        pytest.param(
+            "td", [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE], id="row"
+        ),
+    ],
+)
+def test_the_lists_columns_carry_their_alignment_hooks(client_logged, cell, expected):
     ExpenseFactory()
 
     url = reverse("expenses:list", kwargs={"month": "1"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    headers = re.findall(r'<th class="([^"]*)">([^<]*)</th>', content)
-    left = [label for classes, label in headers if "text-left" in classes.split()]
-    assert left == ["Data", "Išlaidų rūšis", "Išlaidų pavadinimas", "Pastaba"]
+    row = re.search(rf"<tr\b[^>]*>\s*<{cell}\b.*?</tr>", content, re.S).group()
+    classes = [
+        " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split()
+        for attrs in re.findall(rf"<{cell}\b([^>]*)>", row)
+    ]
+    assert [
+        [h for h in COLUMN_HOOKS if h in cell_classes] for cell_classes in classes
+    ] == (expected)
 
 
 def test_an_expense_row_opens_its_update_form(client_logged):
