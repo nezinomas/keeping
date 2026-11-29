@@ -64,14 +64,17 @@ def test_debts_index_not_logged(client):
     assert (response.status_code, response.url) == (302, f"/login/?next={url}")
 
 
-@pytest.mark.parametrize("path, factory, title", TAB_ROWS)
+@pytest.mark.parametrize(
+    "path, title",
+    [pytest.param(path, title, id=name) for name, path, title in SUBNAV],
+)
 @pytest.mark.parametrize(
     "headers, whole",
     [({}, True), ({"HX-Request": "true"}, False)],
     ids=["page", "fragment"],
 )
 def test_a_tab_is_the_whole_paper_page_unless_htmx_asks(
-    client_logged, path, factory, title, headers, whole
+    client_logged, path, title, headers, whole
 ):
     response = client_logged.get(path, headers=headers)
     content = response.content.decode()
