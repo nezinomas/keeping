@@ -2,7 +2,7 @@ from functools import cached_property
 
 from django.db.models import Min
 from django.shortcuts import redirect
-from django.urls import reverse, reverse_lazy
+from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from ..core.mixins.kwargs import TodayMixin
@@ -28,8 +28,8 @@ from .tabs import TABS
 
 class Redirect(RedirectViewMixin):
     def get_redirect_url(self, *args, **kwargs):
-        if qs := CountTypeModelService(self.request.user).objects.first():
-            return reverse("counts:index", kwargs={"slug": qs.slug})
+        if counter := CountTypeModelService(self.request.user).objects.first():
+            return reverse("counts:index", kwargs={"slug": counter.slug})
 
         return reverse("counts:empty")
 
@@ -143,7 +143,7 @@ class New(CountUrlMixin, CreateViewMixin):
         count_type = self.kwargs["slug"]
         tab = TABS.resolve(self.kwargs["tab"], "index").name
 
-        return reverse_lazy("counts:new", kwargs={"slug": count_type, "tab": tab})
+        return reverse("counts:new", kwargs={"slug": count_type, "tab": tab})
 
 
 class Update(CountUrlMixin, UpdateViewMixin):
@@ -165,7 +165,7 @@ class TypeUrlMixin:
 
     def get_success_url(self):
         slug = self.object.slug
-        return reverse_lazy("counts:index", kwargs={"slug": slug})
+        return reverse("counts:index", kwargs={"slug": slug})
 
 
 class TypeNew(TypeUrlMixin, CreateViewMixin):
@@ -187,7 +187,6 @@ class TypeDelete(TypeUrlMixin, DeleteViewMixin):
     service_class = CountTypeModelService
     url_name = "type_delete"
     hx_trigger_django = "afterType"
-    hx_redirect = reverse_lazy("counts:redirect")
     modal_form_title = _("Delete count type")
 
     def get_context_data(self, **kwargs):
@@ -197,6 +196,14 @@ class TypeDelete(TypeUrlMixin, DeleteViewMixin):
             "delete_confirm": self.object.title,
             "delete_confirm_label": _("Type the counter's title to confirm"),
         }
+
+    # vanilla's post() reads get_object() again after ours checked the title
+    @cached_property
+    def counter(self) -> CountType:
+        return super().get_object()
+
+    def get_object(self) -> CountType:
+        return self.counter
 
     # a disabled button is a speed bump; the refusal has to be the server's
     def post(self, *args, **kwargs):

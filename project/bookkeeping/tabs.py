@@ -36,3 +36,13 @@ INDEX_TABS = Tabs(
     IndexTab("balance", _("Balance")),
     IndexTab("charts", _("Charts")),
 )
+
+
+class MonthTab(Tab):
+    app = "bookkeeping"
+
+
+MONTH_TABS = Tabs(
+    MonthTab("days", _("Days")),
+    MonthTab("plan", _("Plan")),
+)

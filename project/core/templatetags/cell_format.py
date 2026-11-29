@@ -1,7 +1,7 @@
 from django import template
 from django.template.defaultfilters import floatformat
 
-from ..lib.money_cells import rounds_to_zero
+from ..lib.money_cells import GAIN, LOSS, rounds_to_zero
 
 register = template.Library()
 
@@ -30,14 +30,17 @@ def cell_state(value):
 
 
 @register.filter
-def sign(value):
+def sign(value, zero: str = ""):
     try:
         value = float(value)
     except (TypeError, ValueError):
         return ""
 
-    state = "gain"
+    if value == 0:
+        return zero
+
+    state = GAIN
     if value < 0:
-        state = "loss"
+        state = LOSS
 
     return state

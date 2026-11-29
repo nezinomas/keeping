@@ -6,6 +6,7 @@ from functools import partial
 import pytest
 import time_machine
 from django.forms.models import model_to_dict
+from django.test import Client
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
@@ -13,10 +14,18 @@ from ...bookkeeping.tests.helper import quiet_build
 from ...core.tests.utils import (
     FOLD_SWITCH,
     FOLDED,
+    OPTIONS,
     PAPER_PARTS,
-    clean_content,
     closed_fold,
     count_queries,
+    delete_question,
+    divider,
+    element,
+    field_errors,
+    field_value,
+    form_posts_to,
+    head_cells,
+    hook,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
@@ -99,11 +108,14 @@ def test_tab_query_count_does_not_grow_with_the_rows(client_logged, tab):
 
 
 def _transactions(second_user):
-    TransactionFactory(date=date(1999, 1, 5), from_account=AccountFactory(title="A"))
-    TransactionFactory(
+    move = partial(
+        TransactionFactory, price=200, to_account=AccountFactory(title="Account2")
+    )
+    move(date=date(1999, 1, 5), from_account=AccountFactory(title="A"))
+    move(
         date=date(1999, 3, 9), price=100_000_000, from_account=AccountFactory(title="B")
     )
-    TransactionFactory(date=date(1999, 3, 2), from_account=AccountFactory(title="C"))
+    move(date=date(1999, 3, 2), from_account=AccountFactory(title="C"))
     _foreign_move(KINDS["transaction"], second_user.journal)
 
 
@@ -115,7 +127,7 @@ def _fund_moves(second_user):
     later = SavingTypeFactory(title="Later", closed=2000)
     other = SavingTypeFactory(title="Other")
     sale = partial(SavingCloseFactory, to_account=bank, price=100_000_000, fee=100_000)
-    switch = partial(SavingChangeFactory, to_account=other)
+    switch = partial(SavingChangeFactory, to_account=other, price=10, fee=2)
 
     sale(from_account=sold, date=date(1999, 6, 1))
     switch(from_account=sold, date=date(1999, 4, 1))
@@ -129,29 +141,48 @@ def _fund_moves(second_user):
     _foreign_move(KINDS["switch"], second_user.journal)
 
 
-CLOSED = ' <span class="main__mark">Uždaryta</span>'
+# a closed owner's mark, read beside its name as ` [mark]`
+CLOSED = " [Uždaryta]"
+MARK = re.compile(rf" <span {hook('main__mark')}>([^<]*)</span>")
 MOVE_ROW = (
-    r'<tr [^>]*class="([^"]*)">\s*<td class="text-left main__date">([^<]*)</td>'
-    r'\s*<td class="text-left main__name">(.*?)</td>'
-    r'\s*<td class="text-left main__name">(.*?)</td>'
-    r'\s*<td class="main__figure" data-cell="">([^<]*)</td>'
+    r'<tr [^>]*class="([^"]*)">'
+    rf"\s*<td {hook('main__date')}>([^<]*)</td>"
+    rf"\s*<td {hook('main__name')}>(.*?)</td>"
+    rf"\s*<td {hook('main__name')}>(.*?)</td>"
+    rf'\s*<td {hook("main__figure")} data-cell="">([^<]*)</td>'
 )
 FUND_MOVE_ROW = (
     MOVE_ROW
-    + r'\s*<td class="main__figure main__fold" data-cell="([^"]*)">([^<]*)</td>'
+    + r"\s*"
+    + element("td", "main__figure", "main__fold")
+    + r' class="[^"]*" data-cell="([^"]*)">([^<]*)</td>'
 )
-FEES = [("price-col main__fold", "Mokesčiai")]
+FEES = [(("main__fold",), "Mokesčiai")]
+
+
+def move_rows(row, content):
+    """Each row's cells, its first the month divider it carries or \"\"."""
+    return [
+        (
+            divider(classes),
+            day,
+            MARK.sub(r" [\1]", from_name),
+            MARK.sub(r" [\1]", to_name),
+            *rest,
+        )
+        for classes, day, from_name, to_name, *rest in re.findall(row, content)
+    ]
 
 
 def _head(from_header, to_header, fees=()):
     return [
-        ("text-left", "Data"),
-        ("text-left main__name", from_header),
-        ("text-left main__name", to_header),
-        ("price-col", "Suma"),
+        ((), "Data"),
+        (("main__name",), from_header),
+        (("main__name",), to_header),
+        ((), "Suma"),
         *fees,
-        ("edit-col", ""),
-        ("delete-col", ""),
+        (("edit-col",), ""),
+        (("delete-col",), ""),
     ]
 
 
@@ -208,13 +239,27 @@ def test_a_move_tab_lists_the_years_moves_newest_first_marking_the_close(
 
     content = tab_fragment(client_logged, reverse(url_name))
 
-    assert '<table class="main striped hover sticky-table">' in content
-    assert re.findall(r'<th class="([^"]*)">([^<]*)</th>', content) == head
-    assert re.findall(row, content) == rows
+    assert (
+        bool(
+            re.search(
+                element("table", "main", "striped", "hover", "sticky-table"), content
+            )
+        ),
+        head_cells(content),
+        move_rows(row, content),
+    ) == (True, head, rows)
 
 
 TAB_ACCOUNTS = "/transactions/accounts/"
-HEADER = [("text-left main__name", "Sąskaita"), ("edit-col", "")]
+HEADER = [(("main__name",), "Sąskaita"), (("edit-col",), "")]
+
+
+def _open(*titles):
+    return [(title, False, "") for title in titles]
+
+
+def _struck(title, year):
+    return (title, True, f"uždaryta {year}")
 
 
 def _accounts_tab(content):
@@ -240,15 +285,15 @@ ACCOUNTS = [
             2022,
             ACCOUNTS,
             [
-                ("", HEADER, ["Zeta", "Alpha", "Beta", "Edge"]),
+                ("", HEADER, _open("Zeta", "Alpha", "Beta", "Edge")),
                 FOLD_SWITCH,
                 (
                     FOLDED,
                     HEADER,
                     [
-                        '<s>Young</s> <span class="main__closed">uždaryta 2019</span>',
-                        '<s>Ancient</s> <span class="main__closed">uždaryta 2021</span>',
-                        '<s>Old</s> <span class="main__closed">uždaryta 2021</span>',
+                        _struck("Young", 2019),
+                        _struck("Ancient", 2021),
+                        _struck("Old", 2021),
                     ],
                 ),
             ],
@@ -261,7 +306,7 @@ ACCOUNTS = [
                 (
                     "",
                     HEADER,
-                    ["Old", "Young", "Zeta", "Alpha", "Beta", "Ancient", "Edge"],
+                    _open("Old", "Young", "Zeta", "Alpha", "Beta", "Ancient", "Edge"),
                 )
             ],
             id="none_closed_before",
@@ -275,7 +320,7 @@ ACCOUNTS = [
                 (
                     FOLDED,
                     HEADER,
-                    ['<s>Old</s> <span class="main__closed">uždaryta 1998</span>'],
+                    [_struck("Old", 1998)],
                 ),
             ],
             id="none_open",
@@ -334,12 +379,16 @@ def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
 
 
 @by_kind
-def test_a_tab_on_an_empty_year_draws_the_paper_notice(client_logged, kind):
+def test_a_tab_on_an_empty_year_draws_the_paper_notice(client_logged, main_user, kind):
+    main_user.year = 1999
+    main_user.save()
     kind.factory(date=date(2000, 1, 1))
 
     content = tab_fragment(client_logged, reverse(kind.tab_url))
 
-    assert re.search(r'<div class="alert">\s*1999 metais įrašų nėra.\s*</div>', content)
+    assert re.search(
+        rf"<div {hook('alert')}>\s*1999 metais įrašų nėra.\s*</div>", content
+    )
 
 
 def test_quick_add_offers_its_pill(client_logged):
@@ -357,10 +406,10 @@ def test_nav_offers_every_tab(client_logged):
     content = client_logged.get(reverse("transactions:index")).content.decode()
 
     assert nav_tabs(content) == [
-        ("transactions", "/transactions/"),
-        ("sales", "/transactions/sales/"),
-        ("switches", "/transactions/switches/"),
-        ("accounts", "/transactions/accounts/"),
+        ("transactions", "/transactions/", "Pervedimai"),
+        ("sales", "/transactions/sales/", "Fondų pardavimai"),
+        ("switches", "/transactions/switches/", "Fondų keitimai"),
+        ("accounts", "/transactions/accounts/", "Sąskaitos"),
     ]
 
 
@@ -443,8 +492,10 @@ def test_a_form_posts_to_its_own_url_under_the_kinds_title(client_logged, kind, 
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.search(rf'<form [^>]*hx-post="{url}"', actual)
-    assert f'<h5 class="modal-title">{kind.modal_title}</h5>' in actual
+    assert (
+        form_posts_to(actual, "generic-form", url),
+        re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
+    ) == (True, [kind.modal_title])
 
 
 def _post_new(client_logged, kind, **extra):
@@ -493,78 +544,86 @@ def test_save_invalid_data(client_logged, kind):
     response = client_logged.post(reverse(kind.new_url), data)
     actual = response.content.decode("utf-8")
 
-    assert kind.model.objects.count() == 0
-    assert re.findall(
-        r'<(?:input|select) [^>]*name="(\w+)"[^>]*aria-invalid="true"', actual
-    ) == ["date", "from_account", "to_account", "price"]
+    assert (kind.model.objects.count(), field_errors(actual)) == (
+        0,
+        [
+            ("date", "Įveskite tinkamą datą."),
+            (
+                "from_account",
+                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+            ),
+            (
+                "to_account",
+                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+            ),
+            ("price", "Įveskite skaičių."),
+        ],
+    )
+
+
+PICK = ("- Pasirinkti -", False)
+# (label, selected) of each option of each select a form draws
+SELECT = re.compile(r'<select name="(\w+)"[^>]*>(.*?)</select>', re.S)
+
+
+def _selects(content):
+    return {
+        name: [(label, bool(selected)) for _, selected, label in OPTIONS.findall(body)]
+        for name, body in SELECT.findall(content)
+    }
+
+
+# the From and the To a transaction or a switch moves between, both on its From list
+TO_IS_AN_ACCOUNT_TOO = [PICK, ("From", True), ("To", False)]
 
 
 @pytest.mark.parametrize(
-    "kind, kwargs, more",
+    "kind, kwargs, fees, from_options",
     [
         pytest.param(
             KINDS["transaction"],
             {"price": 1},
-            ('<option value="{to}">Account2</option>',),
+            {},
+            TO_IS_AN_ACCOUNT_TOO,
             id="transaction",
         ),
         pytest.param(
             KINDS["sale"],
             {"price": 1, "fee": 1},
-            ('name="fee" value="0.01"',),
+            {"fee": "0.01"},
+            [PICK, ("From", True)],
             id="sale",
         ),
         pytest.param(
             KINDS["switch"],
             {"price": 1, "fee": 1},
-            ('name="fee" value="0.01"', '<option value="{to}">Savings To</option>'),
+            {"fee": "0.01"},
+            TO_IS_AN_ACCOUNT_TOO,
             id="switch",
         ),
     ],
 )
-def test_load_update_form(client_logged, kind, kwargs, more):
-    obj = kind.factory(**kwargs)
+def test_load_update_form(client_logged, kind, kwargs, fees, from_options):
+    obj = kind.factory(
+        date=date(1999, 1, 3),
+        from_account=kind.from_factory(title="From"),
+        to_account=kind.to_factory(title="To"),
+        **kwargs,
+    )
 
     url = reverse(kind.update_url, kwargs={"pk": obj.pk})
     response = client_logged.get(url)
-    actual = clean_content(response.content.decode("utf-8"))
-
-    assert "Atnaujinti ir uždaryti</button>" in actual
-    assert 'name="date" value="1999-01-01"' in actual
-    assert 'name="price" value="0.01"' in actual
-    assert (
-        f'<option value="{obj.from_account.pk}" selected>{kind.from_title}</option>'
-        in actual
-    )
-    assert (
-        f'<option value="{obj.to_account.pk}" selected>{kind.to_title}</option>'
-        in actual
-    )
-    for snippet in more:
-        assert snippet.format(to=obj.to_account.pk) in actual
-
-
-@pytest.mark.parametrize(
-    "kind, extra",
-    [
-        pytest.param(KINDS["transaction"], {}, id="transaction"),
-        pytest.param(KINDS["sale"], {"fee": "99"}, id="sale"),
-        pytest.param(KINDS["switch"], {"fee": "99"}, id="switch"),
-    ],
-)
-def test_update_to_another_year(client_logged, kind, extra):
-    tr = kind.factory()
-
-    data = _post_data(
-        tr.from_account, tr.to_account, price="150", date="2010-12-31", **extra
-    )
-    url = reverse(kind.update_url, kwargs={"pk": tr.pk})
-    response = client_logged.post(url, data, follow=True)
     actual = response.content.decode("utf-8")
 
-    assert re.findall(r'<td class="text-left main__date">([^<]*)</td>', actual) == []
-    tr.refresh_from_db()
-    assert tr.date == date(2010, 12, 31)
+    assert (
+        {name: field_value(actual, name) for name in ("date", "price", *fees)},
+        _selects(actual),
+        re.findall(r"<button[^>]*>\s*([^<]*?)\s*</button>", actual),
+    ) == (
+        {"date": "1999-01-03", "price": "0.01", **fees},
+        {"from_account": from_options, "to_account": [PICK, ("To", True)]},
+        ["", "Atnaujinti ir uždaryti", "Uždaryti"],
+    )
 
 
 @pytest.mark.parametrize(
@@ -601,38 +660,46 @@ def _foreign_move(kind, journal):
 
 @by_kind
 @pytest.mark.parametrize(
-    "url_name_of",
+    "url_name_of, send",
     [
-        pytest.param(lambda kind: kind.update_url, id="update"),
-        pytest.param(lambda kind: kind.delete_url, id="delete"),
+        pytest.param(lambda kind: kind.update_url, Client.get, id="update"),
+        pytest.param(lambda kind: kind.delete_url, Client.get, id="delete"),
+        pytest.param(lambda kind: kind.delete_url, Client.post, id="delete_posted"),
     ],
 )
-def test_other_journal_form_not_found(client_logged, second_user, kind, url_name_of):
+def test_other_journal_form_not_found(
+    client_logged, second_user, kind, url_name_of, send
+):
     obj = _foreign_move(kind, second_user.journal)
 
-    url = reverse(url_name_of(kind), kwargs={"pk": obj.pk})
-    response = client_logged.get(url)
+    response = send(client_logged, reverse(url_name_of(kind), kwargs={"pk": obj.pk}))
 
-    assert response.status_code == 404
+    assert (response.status_code, kind.model.objects.count()) == (404, 1)
 
 
 @by_kind
 def test_delete_load_form(client_logged, kind):
-    p = kind.factory()
+    p = kind.factory(
+        date=date(1999, 1, 3),
+        price=200,
+        from_account=kind.from_factory(title="From"),
+        to_account=kind.to_factory(title="To"),
+    )
 
     url = reverse(kind.delete_url, kwargs={"pk": p.pk})
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    assert re.search(rf'<form method="POST"[^>]*hx-post="{url}"', actual)
-    assert '<h5 class="modal-title">Trint pervedimą</h5>' in actual
-    assert f"Ar tikrai norite ištrinti: <strong>{kind.delete_text}</strong>?" in actual
+    assert (
+        form_posts_to(actual, "delete-form", url),
+        re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
+        delete_question(actual),
+    ) == (True, ["Trint pervedimą"], ["1999-01-03 From -&gt; To: 2,00"])
 
 
 @by_kind
 def test_delete(client_logged, kind):
     p = kind.factory()
-    assert kind.model.objects.count() == 1
 
     url = reverse(kind.delete_url, kwargs={"pk": p.pk})
     client_logged.post(url, follow=True)
@@ -640,51 +707,44 @@ def test_delete(client_logged, kind):
     assert kind.model.objects.count() == 0
 
 
-@by_kind
-def test_delete_other_journal_post_form(client_logged, second_user, kind):
-    obj = _foreign_move(kind, second_user.journal)
-
-    url = reverse(kind.delete_url, kwargs={"pk": obj.pk})
-    client_logged.post(url, follow=True)
-
-    assert kind.model.objects.count() == 1
-
-
-def _post_update(client_logged, kind, follow=False, **extra):
-    obj = kind.factory()
-    data = _post_data(obj.from_account, obj.to_account, date="1999-12-31", **extra)
-
-    url = reverse(kind.update_url, kwargs={"pk": obj.pk})
-    return client_logged.post(url, data, follow=follow)
-
-
-def _assert_updated(actual, kind):
-    assert actual.date == date(1999, 12, 31)
-    assert actual.price == 1
-    assert actual.to_account.title == kind.to_title
-    assert actual.from_account.title == kind.from_title
+# the row the list it lands on draws: its date and both ends
+LISTED = re.compile(
+    rf"<td {hook('main__date')}>([^<]*)</td>\s*"
+    rf"<td {hook('main__name')}>([^<]*)</td>\s*"
+    rf"<td {hook('main__name')}>([^<]*)</td>"
+)
 
 
 @by_fee
-def test_update(client_logged, kind, posted, fee):
-    _post_update(client_logged, kind, **posted)
-    actual = kind.model.objects.get()
-
-    _assert_updated(actual, kind)
-    assert model_to_dict(actual, fields=fee) == fee
-
-
-@by_kind
-def test_update_lands_on_its_list(client_logged, kind):
-    response = _post_update(client_logged, kind, follow=True)
-    page = response.content.decode("utf-8")
-
-    row = (
-        r'<td class="text-left main__date">1999-12-31</td>\s*'
-        rf'<td class="text-left main__name">{kind.from_title}</td>\s*'
-        rf'<td class="text-left main__name">{kind.to_title}</td>'
+@pytest.mark.parametrize(
+    "posted_date, listed",
+    [
+        pytest.param("1999-12-31", [("1999-12-31", "From", "To")], id="same_year"),
+        pytest.param("2010-12-31", [], id="to_another_year"),
+    ],
+)
+def test_update(client_logged, kind, posted, fee, posted_date, listed):
+    obj = kind.factory(
+        from_account=kind.from_factory(title="From"),
+        to_account=kind.to_factory(title="To"),
     )
-    assert re.search(row, page)
+    data = _post_data(obj.from_account, obj.to_account, date=posted_date, **posted)
+
+    url = reverse(kind.update_url, kwargs={"pk": obj.pk})
+    response = client_logged.post(url, data, follow=True)
+
+    actual = kind.model.objects.get()
+    stored = (
+        actual.date,
+        actual.price,
+        actual.from_account.title,
+        actual.to_account.title,
+        model_to_dict(actual, fields=fee),
+    )
+    assert (stored, LISTED.findall(response.content.decode("utf-8"))) == (
+        (date.fromisoformat(posted_date), 1, "From", "To", fee),
+        listed,
+    )
 
 
 def _new_url(kind):
@@ -792,11 +852,10 @@ def test_closing_sell_removed_reopens_the_fund(
     data = _post_data(fund, bank, date="2023-01-01", price="15", close="on")
     client_logged.post(reverse("transactions:savings_close_new"), data)
     sell = models.SavingClose.objects.get(date=date(2023, 1, 1))
-    assert SavingType.objects.get(pk=fund.pk).closed == 2023
 
     edit(client_logged, sell, other)
 
-    assert fund in SavingTypeModelService(main_user).items_in(2024)
+    assert list(SavingTypeModelService(main_user).items_in(2024)) == [fund, other]
     years = SavingBalance.objects.filter(saving_type=fund).values_list("year")
     assert {year for (year,) in years} == years_after
 

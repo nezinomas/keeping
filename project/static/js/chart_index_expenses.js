@@ -27,8 +27,7 @@ function drawIndexExpenses() {
         },
         series: [{
             data: chartData.map((type) => ({ name: type.name, y: type.y / 100 })),
-            color: "var(--skin-data-tint)",
-            borderColor: "var(--skin-year-0)",
+            ...PAPER_MARK_COLOURS.data,
             borderWidth: 1,
             dataLabels: {
                 enabled: true,

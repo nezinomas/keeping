@@ -1,60 +1,66 @@
+from types import SimpleNamespace
+
 import pytest
 from django.http import Http404
-from django.utils.translation import gettext as _
 
+from ....incomes.tests.factories import IncomeTypeFactory
 from ...mixins.views import PlanDeleteMixin, PlanObjectMixin, PlanQuerySetMixin
+from ...models import IncomePlan
+from ...services.model_services import IncomePlanModelService
+from ..factories import IncomePlanFactory
 
-# PlanQuerySetMixin
+pytestmark = pytest.mark.django_db
 
 
-def test_plan_queryset_mixin(mocker):
-    mock_queryset = mocker.Mock()
-    mock_service_instance = mocker.Mock()
-    mock_service_instance.items.return_value = mock_queryset
+@pytest.fixture(name="plans")
+def fixture_plans():
+    """The asked type's plans of 1999, made last so `.first()` of all plans differs."""
+    salary = IncomeTypeFactory(title="Salary")
+    others = [
+        IncomePlanFactory(income_type=IncomeTypeFactory(title="Bonus"), year=1999),
+        IncomePlanFactory(income_type=salary, year=1998),
+    ]
+    asked = [
+        IncomePlanFactory(income_type=salary, year=1999, month=month)
+        for month in (1, 2)
+    ]
+    return SimpleNamespace(
+        asked=asked,
+        others=others,
+        kwargs={
+            "year": 1999,
+            "income_type_id": salary.pk,
+        },
+    )
 
-    mock_service_class = mocker.Mock(return_value=mock_service_instance)
 
-    class DummyView(PlanQuerySetMixin):
-        service_class = mock_service_class
-        request = mocker.Mock(user="test_user")
-        kwargs = {"year": 2026, "income_type_id": 5}
+def _view(mixin, user, kwargs, base=object):
+    class DummyView(mixin, base):
+        service_class = IncomePlanModelService
 
     view = DummyView()
-    result = view.get_tall_queryset()
-
-    mock_service_class.assert_called_once_with("test_user")
-    mock_queryset.filter.assert_called_once_with(year=2026, income_type_id=5)
-
-    assert result == mock_queryset.filter.return_value
+    view.request = SimpleNamespace(user=user)
+    view.kwargs = kwargs
+    return view
 
 
-# PlanObjectMixin & PlanDeleteMixin
+def test_plan_queryset_mixin(main_user, plans):
+    actual = _view(PlanQuerySetMixin, main_user, plans.kwargs).get_tall_queryset()
+
+    assert list(actual.order_by("month")) == plans.asked
 
 
 @pytest.mark.parametrize("mixin", [PlanObjectMixin, PlanDeleteMixin])
 class TestObjectAndUrlMixins:
-    def test_get_object_found(self, mocker, mixin):
-        class DummyView(mixin):
-            pass
+    def test_get_object_found(self, main_user, plans, mixin):
+        view = _view(mixin, main_user, plans.kwargs)
 
-        view = DummyView()
+        assert view.get_object() == plans.asked[0]
 
-        # Mock queryset
-        mocker.patch.object(view, "get_tall_queryset")
-        view.get_tall_queryset.return_value.first.return_value = "my_dummy_plan"
+    def test_get_object_not_found(self, main_user, plans, mixin):
+        view = _view(mixin, main_user, {**plans.kwargs, "year": 2000})
 
-        assert view.get_object() == "my_dummy_plan"
-
-    def test_get_object_not_found(self, mocker, mixin):
-        class DummyView(mixin):
-            pass
-
-        view = DummyView()
-
-        mocker.patch.object(view, "get_tall_queryset")
-        view.get_tall_queryset.return_value.first.return_value = None
-
-        with pytest.raises(Http404, match=_("No plans found.")):
+        with pytest.raises(Http404, match="Nieko nerasta."):
             view.get_object()
 
     def test_url_with_object(self, mixin):
@@ -68,27 +74,15 @@ class TestObjectAndUrlMixins:
         assert str(view.url()) == "/plans/incomes/update/2026/5/"
 
 
-# PlanDeleteMixin
-
-
-def test_plan_delete_mixin_post(mocker):
-    mock_super_post_response = mocker.Mock()
+def test_plan_delete_mixin_post(main_user, plans):
+    posted = object()
 
     class BaseView:
         def post(self, request, *args, **kwargs):
-            return mock_super_post_response
+            return posted
 
-    class DummyView(PlanDeleteMixin, BaseView):
-        pass
+    view = _view(PlanDeleteMixin, main_user, plans.kwargs, BaseView)
 
-    view = DummyView()
+    response = view.post(view.request, **plans.kwargs)
 
-    mock_queryset = mocker.Mock()
-    mocker.patch.object(view, "get_tall_queryset", return_value=mock_queryset)
-
-    dummy_request = mocker.Mock()
-    response = view.post(dummy_request, year=2026)
-
-    mock_queryset.delete.assert_called_once()
-
-    assert response == mock_super_post_response
+    assert (response, set(IncomePlan.objects.all())) == (posted, set(plans.others))

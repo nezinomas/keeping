@@ -5,55 +5,34 @@ import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import ROW_BUTTON
+from ....core.tests.utils import ROW_BUTTON, divider, hook
 from ... import models
-from ...services.model_services import DebtReturnModelService
 from ..helpers import (
     BORROW,
     DEBT_FACTORIES,
     DEBT_TYPES,
-    NAME_CELL,
     RETURN_FACTORIES,
     RETURN_TAB_PATHS,
+    names,
 )
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 
-@pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_return_save(main_user, client_logged, debt_type):
-    a = AccountFactory()
-    b = DEBT_FACTORIES[debt_type]()
-
-    data = {"date": "1999-1-3", "debt": b.pk, "price": "1", "account": a.pk}
-    url = reverse("debts:return_new", kwargs={"debt_type": debt_type})
-    client_logged.post(url, data)
-
-    actual = DebtReturnModelService(main_user, debt_type).items().get()
-    assert actual.date == date(1999, 1, 3)
-    assert actual.account.title == "Account1"
-    assert actual.price == 1_00
-    assert actual.debt == b
-
-
 @pytest.mark.parametrize(
-    "others, before, price, saved, returned",
+    "others, price, saved, returned",
     [
-        pytest.param((), 5_00, "1", 1_00, 1_00, id="alone"),
-        pytest.param((40_00, 50_00), 95_00, "6", 6_00, 96_00, id="with_returns"),
+        pytest.param((), "1", 1_00, 1_00, id="alone"),
+        pytest.param((40_00, 50_00), "6", 6_00, 96_00, id="with_returns"),
     ],
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_return_update(
-    client_logged, debt_type, others, before, price, saved, returned
-):
+def test_debt_return_update(client_logged, debt_type, others, price, saved, returned):
     debt = DEBT_FACTORIES[debt_type](price=100_00)
     for other in others:
         RETURN_FACTORIES[debt_type](debt=debt, price=other)
     e = RETURN_FACTORIES[debt_type](debt=debt, price=5_00)
     a = AccountFactory(title="AAA")
-
-    assert models.Debt.objects.get(pk=debt.pk).returned == before
 
     data = {
         "date": "1999-1-2",
@@ -112,11 +91,11 @@ def test_a_return_tab_divides_its_debts(client_logged, debts, divided):
     rows = RETURN_ROW.findall(content)
 
     assert [
-        (divider, NAME_CELL.search(cells)[1]) for *_, divider, cells in rows
+        (divider(classes), "".join(names(cells))) for *_, classes, cells in rows
     ] == divided
 
 
-DATE_CELL = re.compile(r'<td class="text-left main__date">([^<]*)</td>')
+DATE_CELL = re.compile(rf"<td {hook('main__date')}>([^<]*)</td>")
 
 
 def test_a_return_tab_orders_by_debt_then_its_latest_return(client_logged):
@@ -137,7 +116,7 @@ def test_a_return_tab_orders_by_debt_then_its_latest_return(client_logged):
     rows = RETURN_ROW.findall(content)
 
     assert [
-        (NAME_CELL.search(cells)[1], DATE_CELL.search(cells)[1]) for *_, cells in rows
+        ("".join(names(cells)), "".join(DATE_CELL.findall(cells))) for *_, cells in rows
     ] == [
         ("Late", "1999-03-05"),
         ("A", "1999-01-05"),

@@ -1,20 +1,18 @@
-import itertools as it
 from datetime import date
 from functools import cached_property
 
-from ....core.lib.date import current_day
 from ....core.lib.table_columns import SAVINGS, TOTAL
 from ....plans.lib.calc_day_sum import CalcRow, InputRow, PlanCalculateDaySum
 from ....users.models import User
 from ...lib.day_spending import DaySpending
 from ...lib.make_dataframe import MakeDataFrame
-from .builders import ChartBuilder, InfoBuilder, MonthTableBuilder
-from .dtos import InfoState, MonthDataDTO
+from .builders import ChartBuilder, MonthTableBuilder, plan_cards, plan_fact_delta
+from .dtos import CardFigures, DayRow, DienosDTO, PlanasDTO
 from .providers import MonthDataProvider
 
 
-class MonthContextPresenter:
-    def __init__(self, year, month, dto: MonthDataDTO, today: date):
+class DienosPresenter:
+    def __init__(self, year, month, dto: DienosDTO, today: date):
         self.year = year
         self.month = month
         self.dto = dto
@@ -54,14 +52,24 @@ class MonthContextPresenter:
         )
 
     @cached_property
-    def totals(self) -> dict:
-        _exp = self.month_table.total_row.get(TOTAL, 0)
-        _sav = self.month_table.total_row.get(SAVINGS, 0)
+    def day_rows(self) -> list[DayRow]:
+        return [
+            DayRow.build(table, spending, self.today)
+            for table, spending in zip(
+                self.month_table.table, self.spending.spending, strict=True
+            )
+        ]
 
+
+class PlanasPresenter(DienosPresenter):
+    dto: PlanasDTO
+
+    @cached_property
+    def totals(self) -> dict:
         return {
             "income": self.dto.incomes,
-            "expense": _exp,
-            "saving": _sav,
+            "expense": self.month_table.total_row.get(TOTAL, 0),
+            "saving": self.month_table.total_row.get(SAVINGS, 0),
             "avg_per_day": self.spending.avg_per_day,
         }
 
@@ -70,16 +78,8 @@ class MonthContextPresenter:
         return sum(row["sum"] for row in self.dto.account_fees)
 
     @cached_property
-    def tables(self) -> dict:
-        return {
-            "main_table": self.month_table.table,
-            "spending_table": self.spending.spending,
-            "total_row": self.month_table.total_row,
-        }
-
-    @cached_property
-    def info_context(self) -> dict:
-        fact_state = InfoState(
+    def fact_state(self) -> CardFigures:
+        return CardFigures(
             income=self.totals["income"],
             expense=self.totals["expense"],
             saving=self.totals["saving"],
@@ -92,8 +92,10 @@ class MonthContextPresenter:
             ),
         )
 
+    @cached_property
+    def plan_state(self) -> CardFigures:
         savings = self._planned(InputRow.SAVINGS)
-        plan_state = InfoState(
+        return CardFigures(
             income=self._planned(InputRow.INCOMES),
             expense=(
                 self._planned(CalcRow.EXPENSES_NECESSARY)
@@ -105,31 +107,36 @@ class MonthContextPresenter:
             balance=self._planned(CalcRow.REMAINS),
         )
 
-        return InfoBuilder.build(fact=fact_state, plan=plan_state)
+    @cached_property
+    def figures(self) -> dict:
+        return plan_fact_delta(fact=self.fact_state, plan=self.plan_state)
 
     @cached_property
     def charts(self) -> ChartBuilder:
         return ChartBuilder(targets=self.dto.targets, totals=self.month_table.total_row)
 
 
-def load_service(user: User, today: date) -> dict:
-    year = user.selected_year()
-    month = user.month
-
-    dto = MonthDataProvider(user).get_data()
-
-    presenter = MonthContextPresenter(year, month, dto, today)
+def load_days(user: User, today: date) -> dict:
+    provider = MonthDataProvider(user)
+    dto = provider.dienos_data()
+    presenter = DienosPresenter(provider.year, provider.month, dto, today)
 
     return {
-        "month_table": {
-            "day": current_day(year, month, today, return_past_day=False),
-            "expenses": it.zip_longest(
-                presenter.tables["main_table"], presenter.tables["spending_table"]
-            ),
+        "day_table": {
+            "expenses": presenter.day_rows,
             "expense_types": dto.expense_types,
-            "total_row": presenter.tables["total_row"],
+            "total_row": presenter.month_table.total_row,
         },
-        "info": presenter.info_context,
-        "chart_expenses": presenter.charts.build_expenses(),
-        "chart_targets": presenter.charts.build_targets(),
+    }
+
+
+def load_plan(user: User, today: date) -> dict:
+    provider = MonthDataProvider(user)
+    presenter = PlanasPresenter(
+        provider.year, provider.month, provider.planas_data(), today
+    )
+
+    return {
+        "cards": plan_cards(presenter.figures),
+        "plan_chart": presenter.charts.build_plan_chart(),
     }

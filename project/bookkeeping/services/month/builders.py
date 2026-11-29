@@ -5,13 +5,13 @@ from operator import itemgetter
 import polars as pl
 from django.utils.translation import gettext as _
 
+from ....core.lib.money_cells import euros, signed_euros
+from ....core.lib.stat_card import DeltaStatCard
 from ....core.lib.table_columns import DATE, SAVINGS, TOTAL
-from .dtos import InfoState
+from .dtos import CardFigures
 
 
 class MonthTableBuilder:
-    """Merges the month's expenses and savings into one DataFrame."""
-
     def __init__(self, expense_df: pl.DataFrame, saving_df: pl.DataFrame):
         self.df = self._build_table(expense_df, saving_df)
 
@@ -41,56 +41,81 @@ class MonthTableBuilder:
 
 
 class ChartBuilder:
-    """Formats financial data specifically for frontend charts."""
-
     def __init__(self, targets: dict, totals: dict):
         self.totals = {k: v for k, v in totals.items() if k != TOTAL}
         self.targets = targets
 
-    def build_targets(self) -> dict:
-        data = self._sort_chart_data(self.totals)
-        categories = [self._upper_title(entry["name"]) for entry in data]
+    def build_plan_chart(self) -> dict:
+        data = self._sort_chart_data()
         targets = [self.targets.get(entry["name"], 0) for entry in data]
 
         return {
-            "categories": categories,
+            "categories": [self._title(entry["name"]) for entry in data],
             "target": targets,
             "targetTitle": _("Plan"),
             "fact": [
-                {"y": entry["y"], "target": target}
+                {
+                    "y": entry["y"],
+                    "target": target,
+                    "state": plan_chart_state(entry["y"], target),
+                }
                 for entry, target in zip(data, targets, strict=True)
             ],
             "factTitle": _("Fact"),
-            "max_category_len": max(map(len, categories), default=0),
         }
 
     @staticmethod
-    def _upper_title(name: str) -> str:
-        return (_("Savings") if name == SAVINGS else name).upper()
+    def _title(name: str) -> str:
+        return _("Savings") if name == SAVINGS else name
 
-    def build_expenses(self) -> list[dict]:
-        return [
-            {"name": self._upper_title(entry["name"]), "y": entry["y"]}
-            for entry in self._sort_chart_data(self.totals)
-        ]
-
-    def _sort_chart_data(self, data: dict) -> list[dict]:
+    def _sort_chart_data(self) -> list[dict]:
         return sorted(
-            [{"name": key, "y": val} for key, val in data.items()],
+            [{"name": key, "y": val} for key, val in self.totals.items()],
             key=itemgetter("y"),
             reverse=True,
         )
 
 
-class InfoBuilder:
-    @staticmethod
-    def build(fact: InfoState, plan: InfoState) -> dict:
-        delta = InfoState(
-            income=fact.income - plan.income,
-            saving=plan.saving - fact.saving,
-            expense=plan.expense - fact.expense,
-            per_day=plan.per_day - fact.per_day,
-            balance=fact.balance - plan.balance,
-        )
+def plan_chart_state(fact: int, plan: int) -> str:
+    # whole cents, so a bar a cent over its plan is up to 110 %, never rounded within
+    if fact <= plan:
+        return "within"
+    if 10 * fact <= 11 * plan:
+        return "near"
+    return "over"
 
-        return {"plan": asdict(plan), "fact": asdict(fact), "delta": asdict(delta)}
+
+def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
+    delta = CardFigures(
+        income=fact.income - plan.income,
+        saving=plan.saving - fact.saving,
+        expense=plan.expense - fact.expense,
+        per_day=plan.per_day - fact.per_day,
+        balance=fact.balance - plan.balance,
+    )
+
+    return {"plan": asdict(plan), "fact": asdict(fact), "delta": asdict(delta)}
+
+
+def plan_cards(figures: dict) -> list[DeltaStatCard]:
+    plan = _("Plan").lower()
+    rows = (
+        (_("Incomes"), "income", "0g"),
+        (_("Expenses"), "expense", "0g"),
+        (_("Savings"), "saving", "0g"),
+        (_("Per day"), "per_day", "2g"),
+        (_("Balance"), "balance", "0g"),
+    )
+    cards = []
+    for title, row, places in rows:
+        delta, sign = signed_euros(figures["delta"][row], places)
+        cards.append(
+            DeltaStatCard(
+                title,
+                value=euros(figures["fact"][row], places),
+                note=f"{plan} {euros(figures['plan'][row], places)}",
+                delta=delta,
+                sign=sign,
+            )
+        )
+    return cards

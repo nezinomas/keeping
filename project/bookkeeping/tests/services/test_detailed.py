@@ -1,6 +1,4 @@
 from datetime import date
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -10,109 +8,78 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ....incomes.tests.factories import IncomeFactory
-from ....savings.tests.factories import SavingFactory
+from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
+from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...services.detailed.builders import DetailedTableBuilder
 from ...services.detailed.dtos import DetailedDto
 from ...services.detailed.presenters import build_context, load_service
+from ..signals.helpers import buy
+
+MONTH_KEYS = [str(month) for month in range(1, 13)]
 
 
-@pytest.fixture(name="data")
-def fixture_data():
-    return SimpleNamespace(
-        data=[
-            {"date": date(1999, 1, 1), "sum": 4, "title": "Y"},
-            {"date": date(1999, 2, 1), "sum": 8, "title": "Y"},
-            {"date": date(1999, 1, 1), "sum": 1, "title": "X"},
-            {"date": date(1999, 2, 1), "sum": 2, "title": "X"},
-        ]
-    )
+def _row(title, months, total):
+    return {
+        "title": title,
+        **dict.fromkeys(MONTH_KEYS, 0),
+        **months,
+        "total_col": total,
+    }
 
 
-def test_table_property(data):
-    actual = DetailedTableBuilder(data, 1999).table
-
-    assert len(actual[0]) == 14
-    assert len(actual[1]) == 14
-
-    assert actual[0]["title"] == "X"
-    assert actual[0]["1"] == 1
-    assert actual[0]["2"] == 2
-    assert actual[0]["3"] == 0
-    assert actual[0]["12"] == 0
-    assert actual[0]["total_col"] == 3
-
-    assert actual[1]["title"] == "Y"
-    assert actual[1]["1"] == 4
-    assert actual[1]["2"] == 8
-    assert actual[1]["3"] == 0
-    assert actual[1]["12"] == 0
-    assert actual[1]["total_col"] == 12
+def _total(months, total):
+    return {**dict.fromkeys(MONTH_KEYS, 0), **months, "total_col": total}
 
 
-def test_table_property_with_february_only(data):
-    data = SimpleNamespace(
-        data=[
-            {"date": date(1999, 2, 1), "sum": 2, "title": "X"},
-        ]
-    )
-    actual = DetailedTableBuilder(data, 1999).table
-
-    assert len(actual[0]) == 14
-
-    assert actual[0]["title"] == "X"
-    assert actual[0]["1"] == 0
-    assert actual[0]["2"] == 2
-    assert actual[0]["3"] == 0
-    assert actual[0]["12"] == 0
-    assert actual[0]["total_col"] == 2
+TWO_TITLES = DetailedDto(
+    data=[
+        {"date": date(1999, 1, 1), "sum": 4, "title": "Y"},
+        {"date": date(1999, 2, 1), "sum": 8, "title": "Y"},
+        {"date": date(1999, 1, 1), "sum": 1, "title": "X"},
+        {"date": date(1999, 2, 1), "sum": 2, "title": "X"},
+    ]
+)
+FEBRUARY_ONLY = DetailedDto(data=[{"date": date(1999, 2, 1), "sum": 2, "title": "X"}])
+EMPTY = DetailedDto(data=[])
 
 
-def test_table_property_no_data():
-    data = SimpleNamespace(data=[])
-    actual = DetailedTableBuilder(data, 1999).table
-
-    assert actual == []
-
-
-def test_total_row_property(data):
-
-    actual = DetailedTableBuilder(data, 1999).total_row
-
-    assert actual["1"] == 5
-    assert actual["2"] == 10
-    assert actual["3"] == 0
-    assert actual["12"] == 0
-    assert actual["total_col"] == 15
-
-
-def test_total_row_property_no_data():
-    data = SimpleNamespace(data=[])
-    actual = DetailedTableBuilder(data, 1999).total_row
-
-    assert actual == {}
-
-
-@pytest.fixture
-def dummy_sort_dto():
-    """
-    Creates a specific dataset to test sorting logic.
-    Alpha:   Month 1 = 10,  Month 2 = 50.  Total = 60
-    Bravo:   Month 1 = 100, Month 2 = 0.   Total = 100
-    Charlie: Month 1 = 30,  Month 2 = 40.  Total = 70
-    """
-    return DetailedDto(
-        data=[
-            {"title": "Alpha", "date": date(2026, 1, 15), "sum": 10},
-            {"title": "Alpha", "date": date(2026, 2, 15), "sum": 50},
-            {"title": "Bravo", "date": date(2026, 1, 15), "sum": 100},
-            {"title": "Bravo", "date": date(2026, 2, 15), "sum": 0},
-            {"title": "Charlie", "date": date(2026, 1, 15), "sum": 30},
-            {"title": "Charlie", "date": date(2026, 2, 15), "sum": 40},
-        ]
-    )
+@pytest.mark.parametrize(
+    "read, dto, expect",
+    [
+        pytest.param(
+            lambda builder: builder.table,
+            TWO_TITLES,
+            [_row("X", {"1": 1, "2": 2}, 3), _row("Y", {"1": 4, "2": 8}, 12)],
+            id="table",
+        ),
+        pytest.param(
+            lambda builder: builder.table,
+            FEBRUARY_ONLY,
+            [_row("X", {"2": 2}, 2)],
+            id="table_of_february_only",
+        ),
+        pytest.param(lambda builder: builder.table, EMPTY, [], id="table_no_data"),
+        pytest.param(
+            lambda builder: builder.total_row,
+            TWO_TITLES,
+            _total({"1": 5, "2": 10}, 15),
+            id="total_row",
+        ),
+        pytest.param(
+            lambda builder: builder.total_row, EMPTY, {}, id="total_row_no_data"
+        ),
+    ],
+)
+def test_builder_draws_the_table_and_its_total_row(read, dto, expect):
+    assert read(DetailedTableBuilder(dto, 1999)) == expect
 
 
+def _incomes(*rows):
+    for title, day, price in rows:
+        IncomeFactory(income_type=IncomeTypeFactory(title=title), date=day, price=price)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "order, expected_titles, expected_active",
     [
@@ -126,13 +93,18 @@ def dummy_sort_dto():
     ],
 )
 def test_load_service_sorts_by_order(
-    mocker, main_user, dummy_sort_dto, order, expected_titles, expected_active
+    main_user, order, expected_titles, expected_active
 ):
-    main_user.year = 2026
-    mock_provider = mocker.patch(
-        "project.bookkeeping.services.detailed.presenters.DetailedDataProvider"
+    main_user.year = 1999
+    _incomes(
+        ("Alpha", date(1999, 1, 15), 10),
+        ("Alpha", date(1999, 2, 15), 50),
+        ("Bravo", date(1999, 1, 15), 100),
+        ("Charlie", date(1999, 1, 15), 30),
+        ("Charlie", date(1999, 2, 15), 40),
+        ("Delta", date(1998, 1, 15), 500),
     )
-    mock_provider.return_value.get_incomes.return_value = dummy_sort_dto
+    buy(SavingTypeFactory(title="Fund"), 1, when=date(1999, 1, 15))
 
     (table,) = load_service(main_user, "income", order)
 
@@ -141,60 +113,54 @@ def test_load_service_sorts_by_order(
 
 
 def test_build_context_empty_data():
-    mock_dto = MagicMock(data=[])
-
     result = build_context(
-        title="Test Title", url_title="test-title", dto=mock_dto, year=2026, order=""
+        title="Test Title", url_title="test-title", dto=EMPTY, year=2026, order=""
     )
 
     assert result == {}
 
 
-def test_load_service_income_category(mocker, main_user):
-    mock_dto = MagicMock(data=[{"sum": 100}])
-    mock_provider = mocker.patch(
-        "project.bookkeeping.services.detailed.presenters.DetailedDataProvider"
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "category, title, expect",
+    [
+        pytest.param(
+            "income",
+            "Pajamos",
+            [_row("Salary", {"3": 700}, 700)],
+            id="income",
+        ),
+        pytest.param(
+            "saving",
+            "Taupymas",
+            [_row("Fund", {"3": 300}, 300)],
+            id="saving",
+        ),
+    ],
+)
+def test_load_service_reads_the_categorys_own_rows_of_the_year(
+    main_user, category, title, expect
+):
+    main_user.year = 1999
+    IncomeFactory(
+        income_type=IncomeTypeFactory(title="Salary"), date=date(1999, 3, 1), price=700
     )
-    mock_provider.return_value.get_incomes.return_value = mock_dto
-
-    mock_build = mocker.patch(
-        "project.bookkeeping.services.detailed.presenters.build_context"
+    IncomeFactory(
+        income_type=IncomeTypeFactory(title="Old"), date=date(1998, 3, 1), price=1
     )
-    mock_build.return_value = {"mock": "context", "total": {"total_col": 0}}
+    buy(SavingTypeFactory(title="Fund"), 300, when=date(1999, 3, 1))
+    buy(SavingTypeFactory(title="Old fund"), 1, when=date(1998, 3, 1))
 
-    result = load_service(main_user, category="income")
+    (table,) = load_service(main_user, category=category)
 
-    assert result == [mock_build.return_value]
-    assert mock_build.call_args.kwargs["dto"] is mock_dto
-
-
-def test_load_service_saving_category(mocker, main_user):
-    mock_dto = MagicMock(data=[{"sum": 500}])
-    mock_provider = mocker.patch(
-        "project.bookkeeping.services.detailed.presenters.DetailedDataProvider"
-    )
-    mock_provider.return_value.get_savings.return_value = mock_dto
-
-    mock_build = mocker.patch(
-        "project.bookkeeping.services.detailed.presenters.build_context"
-    )
-    mock_build.return_value = {"mock": "context", "total": {"total_col": 0}}
-
-    result = load_service(main_user, category="saving")
-
-    assert result == [mock_build.return_value]
-    assert mock_build.call_args.kwargs["dto"] is mock_dto
+    assert (table["title"], table["data"]) == (title, expect)
 
 
-def test_load_service_unknown_category_not_found(mocker, main_user):
-    mock_provider = mocker.patch(
-        "project.bookkeeping.services.detailed.presenters.DetailedDataProvider"
-    )
-    mock_provider.return_value.get_expense_type.return_value = None
+@pytest.mark.django_db
+def test_load_service_unknown_category_not_found(main_user):
+    IncomeFactory()
 
-    result = load_service(main_user, category="non_existent_slug")
-
-    assert result == []
+    assert load_service(main_user, category="non_existent_slug") == []
 
 
 def _expense(type_title, name_title, **fields):
@@ -214,116 +180,127 @@ def _titles(user):
 @pytest.mark.parametrize(
     "first, second, expect",
     [
-        pytest.param("Zeta", "Beta", ["Beta", "Zeta"], id="by_type_title"),
-        pytest.param("Šildymas", "Zeta", ["Zeta", "Šildymas"], id="code_point_order"),
+        pytest.param(("Zeta", 1000), ("Beta", 1000), ["Beta", "Zeta"], id="by_title"),
+        pytest.param(
+            ("Šildymas", 1000), ("Zeta", 1000), ["Zeta", "Šildymas"], id="code_point"
+        ),
+        pytest.param(("A", 10000), ("B", 30000), ["B", "A"], id="biggest_total_first"),
     ],
 )
-def test_load_service_expense_types_by_title_in_code_point_order(
-    main_user, first, second, expect
-):
-    _expense(first, "Alpha")
-    _expense(second, "Omega")
+def test_load_service_orders_the_expense_types(main_user, first, second, expect):
+    _expense(first[0], "Alpha", price=first[1])
+    _expense(second[0], "Omega", price=second[1])
 
     assert _titles(main_user) == expect
 
 
 @pytest.mark.django_db
-def test_load_service_expense_types_by_total_biggest_first(main_user):
-    _expense("A", "Alpha", price=10000)
-    _expense("B", "Omega", price=30000)
-
-    assert _titles(main_user) == ["B", "A"]
-
-
-@pytest.mark.django_db
-def test_load_service_expense_rows_by_total_below_a_bigger_type(main_user):
+@pytest.mark.parametrize(
+    "names, other, expect",
+    [
+        pytest.param(
+            (("Beta", 10000), ("Alpha", 5000)),
+            lambda: _expense("B", "Omega", price=30000),
+            ["Beta", "Alpha"],
+            id="by_total_below_a_bigger_type",
+        ),
+        pytest.param(
+            (("Zulu", 5000), ("Alpha", 5000)),
+            lambda: (),
+            ["Alpha", "Zulu"],
+            id="equal_totals_by_title",
+        ),
+    ],
+)
+def test_load_service_orders_a_types_rows(main_user, names, other, expect):
     expense_type = ExpenseTypeFactory(title="A")
-    for title, price in (("Beta", 10000), ("Alpha", 5000)):
+    for title, price in names:
         ExpenseFactory(
             price=price,
             expense_type=expense_type,
             expense_name=ExpenseNameFactory(title=title, parent=expense_type),
         )
-    _expense("B", "Omega", price=30000)
+    other()
 
-    _, table = load_service(main_user, "expenses")
+    tables = {table["title"]: table for table in load_service(main_user, "expenses")}
 
-    assert [row["title"] for row in table["data"]] == ["Beta", "Alpha"]
-
-
-@pytest.mark.django_db
-def test_load_service_expense_rows_of_equal_total_keep_title_order(main_user):
-    expense_type = ExpenseTypeFactory(title="A")
-    for title in ("Zulu", "Alpha"):
-        ExpenseFactory(
-            price=5000,
-            expense_type=expense_type,
-            expense_name=ExpenseNameFactory(title=title, parent=expense_type),
-        )
-
-    (table,) = load_service(main_user, "expenses")
-
-    assert [row["title"] for row in table["data"]] == ["Alpha", "Zulu"]
+    assert [row["title"] for row in tables["A"]["data"]] == expect
 
 
 @pytest.mark.django_db
-def test_load_service_expenses_are_the_types_alone(main_user):
+@pytest.mark.parametrize(
+    "other",
+    [
+        pytest.param(lambda: (IncomeFactory(), SavingFactory()), id="not_incomes"),
+        pytest.param(lambda: ExpenseTypeFactory(title="Empty"), id="not_empty_types"),
+    ],
+)
+def test_load_service_expenses_are_the_types_with_rows_alone(main_user, other):
     _expense("Beta", "Alpha")
-    IncomeFactory()
-    SavingFactory()
+    other()
 
     assert _titles(main_user) == ["Beta"]
 
 
 @pytest.mark.django_db
-def test_load_service_expenses_skip_a_type_without_rows(main_user):
-    _expense("Beta", "Alpha")
-    ExpenseTypeFactory(title="Empty")
-
-    assert _titles(main_user) == ["Beta"]
-
-
-@pytest.mark.django_db
-def test_load_service_expense_type_carries_its_url_and_table_id(main_user):
+@pytest.mark.parametrize(
+    "store, url, table_id",
+    [
+        pytest.param(
+            lambda: 0,
+            "/detailed/expenses/zeta-type/",
+            "detailed-zeta-type-table",
+            id="own",
+        ),
+        pytest.param(
+            lambda: ExpenseType.objects.update(slug="stored"),
+            "/detailed/expenses/stored/",
+            "detailed-stored-table",
+            id="stored",
+        ),
+    ],
+)
+def test_load_service_expense_type_table_is_named_by_its_slug(
+    main_user, store, url, table_id
+):
     _expense("Zeta Type", "Alpha")
+    store()
 
     (table,) = load_service(main_user, "expenses")
 
-    assert table["url"] == "/detailed/expenses/zeta-type/"
-    assert table["table_id"] == "detailed-zeta-type-table"
-    assert "target" not in table
+    assert (table["url"], table["table_id"], "target" in table) == (
+        url,
+        table_id,
+        False,
+    )
 
 
 @pytest.mark.django_db
-def test_load_service_expense_type_url_reads_the_stored_slug(main_user):
-    _expense("Zeta Type", "Alpha")
-    ExpenseType.objects.update(slug="stored")
+@pytest.mark.parametrize(
+    "seed, slug, title, rows",
+    [
+        pytest.param(
+            lambda: (_expense("Income", "Alpha"), IncomeFactory()),
+            "income",
+            "Income",
+            ["Alpha"],
+            id="not_the_incomes",
+        ),
+        pytest.param(
+            lambda: (_expense("Beta", "Alpha"), _expense("Zeta", "Omega")),
+            "zeta",
+            "Zeta",
+            ["Omega"],
+            id="not_another_type",
+        ),
+    ],
+)
+def test_load_service_type_slug_reads_its_own_type(main_user, seed, slug, title, rows):
+    seed()
 
-    (table,) = load_service(main_user, "expenses")
+    (table,) = load_service(main_user, "expenses", type_slug=slug)
 
-    assert table["url"] == "/detailed/expenses/stored/"
-    assert table["table_id"] == "detailed-stored-table"
-
-
-@pytest.mark.django_db
-def test_load_service_type_slug_reads_its_own_type(main_user):
-    _expense("Income", "Alpha")
-    IncomeFactory()
-
-    (table,) = load_service(main_user, "expenses", type_slug="income")
-
-    assert table["title"] == "Income"
-    assert [row["title"] for row in table["data"]] == ["Alpha"]
-
-
-@pytest.mark.django_db
-def test_load_service_type_slug_reads_that_type_only(main_user):
-    _expense("Beta", "Alpha")
-    _expense("Zeta", "Omega")
-
-    (table,) = load_service(main_user, "expenses", type_slug="zeta")
-
-    assert table["title"] == "Zeta"
+    assert (table["title"], [row["title"] for row in table["data"]]) == (title, rows)
 
 
 @pytest.mark.django_db

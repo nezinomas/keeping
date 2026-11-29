@@ -1,12 +1,14 @@
 from datetime import date
 
 from django.shortcuts import render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.utils import http_htmx_response, wants_fragment
+from ..core.lib.filter_line import month_items
+from ..core.lib.translation import month_names
+from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
@@ -26,7 +28,7 @@ from .services.model_services import (
     PensionWorthModelService,
     SavingWorthModelService,
 )
-from .tabs import DETAILED_TABS, INDEX_TABS
+from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 
 
 class IndexTabMixin(CoreTabViewMixin):
@@ -159,27 +161,46 @@ class PensionsWorthNew(FormsetMixin, CreateViewMixin):
     balance_sync = staticmethod(balance_sources.sync_pensions)
 
 
-class Month(MonthMixin, TemplateViewMixin):
-    template_name = "bookkeeping/month.html"
+class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
+    tabs = MONTH_TABS
+    default_tab = MONTH_TABS["days"]
+    page_template = "bookkeeping/month.html"
+    fragment_template = "bookkeeping/month_fragment.html"
 
-    def get_template_names(self):
-        template = self.template_name
+    @property
+    def app_title(self) -> str:
+        return list(month_names().values())[self.request.user.month - 1]
 
-        if wants_fragment(self.request):
-            template = f"{template}#page"
 
-        return [template]
+class TabDays(MonthTabMixin, TemplateViewMixin):
+    def get(self, request, *args, **kwargs):
+        self.set_month()
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        self.set_month()
+        month = self.request.user.month
 
-        context = services.month.load_service(self.request.user, date.today())
+        return {
+            **super().get_context_data(**kwargs),
+            # the month on screen, not the remembered one a bare path restores
+            "tab_url": _month_days_url(month),
+            "items": month_items(_month_days_url, {month}),
+            **services.month.load_days(self.request.user, self.today),
+        }
 
-        return super().get_context_data(**kwargs) | context
+
+class TabPlan(MonthTabMixin, TemplateViewMixin):
+    tab = MONTH_TABS["plan"]
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            **services.month.load_plan(self.request.user, self.today),
+        }
 
 
-class MonthChart(TemplateViewMixin):
-    template_name = "bookkeeping/includes/month_chart.html"
+def _month_days_url(month: int) -> str:
+    return reverse("bookkeeping:month_days", args=[month])
 
 
 class DetailedTabMixin(CoreTabViewMixin):

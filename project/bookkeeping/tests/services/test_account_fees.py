@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -8,7 +8,8 @@ from ....savings.models import SavingType
 from ....savings.tests.factories import SavingTypeFactory
 from ...lib.no_incomes import load_service as no_incomes_load_service
 from ...services.forecast.presenters import load_service as forecast_load_service
-from ...services.month.presenters import load_service as month_load_service
+from ...services.month.presenters import PlanasPresenter, load_days, load_plan
+from ...services.month.providers import MonthDataProvider
 from ..helper import quiet_build
 from ..signals.helpers import buy
 
@@ -28,9 +29,25 @@ NO_INCOMES_TODAY = date(1999, 6, 1)
 JAN_1, FEB_1, MAY_10 = date(1999, 1, 1), date(1999, 2, 1), date(1999, 5, 10)
 
 
+def _planas_fact(user):
+    provider = MonthDataProvider(user)
+    presenter = PlanasPresenter(
+        provider.year, provider.month, provider.planas_data(), TODAY
+    )
+    return presenter.fact_state
+
+
 def _month_balance(user):
     user.month = 1
-    return [month_load_service(user, TODAY)["info"]["fact"]["balance"]]
+    return [_planas_fact(user).balance]
+
+
+def _month_savings(user):
+    user.month = 1
+    return [
+        _planas_fact(user).saving,
+        load_days(user, TODAY)["day_table"]["total_row"]["savings"],
+    ]
 
 
 def _forecast_end_balance(user):
@@ -50,6 +67,7 @@ def _no_incomes_spend(user):
         (_month_balance, ACCOUNT, JAN_1, 200, [797]),
         (_month_balance, INVESTMENT, JAN_1, 200, [800]),
         (_month_balance, ACCOUNT, FEB_1, 200, [1000]),
+        (_month_savings, ACCOUNT, JAN_1, 200, [200, 200]),
         (_forecast_end_balance, ACCOUNT, JAN_1, 200, [797]),
         (_forecast_end_balance, INVESTMENT, JAN_1, 200, [800]),
         (_forecast_end_balance, ACCOUNT, JAN_1, 0, [997]),
@@ -60,6 +78,7 @@ def _no_incomes_spend(user):
         "month-account",
         "month-investment",
         "month-another_month",
+        "month-savings_stay_the_purchase_price",
         "forecast-account",
         "forecast-investment",
         "forecast-fee_with_no_price",
@@ -71,29 +90,20 @@ def test_a_fee_counts_only_when_the_account_is_charged(
     main_user, read, fee_source, day, price, figures
 ):
     with quiet_build(main_user):
-        IncomeFactory(price=1000)
+        IncomeFactory(date=JAN_1, price=1000)
         _purchase(fee_source, day=day, price=price)
 
     assert read(main_user) == figures
-
-
-def test_month_savings_stay_the_purchase_price(main_user):
-    main_user.month = 1
-    with quiet_build(main_user):
-        IncomeFactory(price=1000)
-        _purchase(ACCOUNT)
-
-    actual = month_load_service(main_user, TODAY)
-
-    assert actual["info"]["fact"]["saving"] == 200
-    assert actual["month_table"]["total_row"]["savings"] == 200
 
 
 @pytest.mark.parametrize(
     "load, day, user_month, unnecessary_savings",
     [
         pytest.param(
-            lambda user: month_load_service(user, TODAY), TODAY, 1, False, id="month"
+            lambda user: load_days(user, TODAY), TODAY, 1, False, id="month_days"
+        ),
+        pytest.param(
+            lambda user: load_plan(user, TODAY), TODAY, 1, False, id="month_plan"
         ),
         pytest.param(
             lambda user: forecast_load_service(user, FORECAST_TODAY),
@@ -120,11 +130,11 @@ def test_query_count_does_not_grow(
 
     with quiet_build(main_user):
         for i in range(2):
-            _purchase(ACCOUNT, title=f"T{i}", day=day)
+            _purchase(ACCOUNT, title=f"T{i}", day=day + timedelta(days=i))
     two = count_queries(lambda: load(main_user))
 
     with quiet_build(main_user):
         for i in range(2, 6):
-            _purchase(ACCOUNT, title=f"T{i}", day=day)
+            _purchase(ACCOUNT, title=f"T{i}", day=day + timedelta(days=i))
 
     assert count_queries(lambda: load(main_user)) == two

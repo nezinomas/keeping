@@ -1,3 +1,4 @@
+import json
 import re
 
 from django.db import connection
@@ -9,25 +10,60 @@ PICKER_SCRIPT = r'<script[^>]*src="[^"]*/js/([a-z]+-picker\.js)"'
 STICKY_HEADERS = r'<script nonce="[^"]*" src="/static/js/sticky-table-headers.js">'
 
 
-def edit_row_opening(url):
-    """The start tag of a list row whose double-click opens `url` in the modal."""
+def edit_row_opening(url=r'[^"]*'):
+    """The start tag of a list row whose double-click opens `url` in the modal.
+    Its fixed text holds no regex character: given a url it is a literal, called
+    bare a pattern of any url, and given `ANY_URL` a pattern capturing it."""
     return f'<tr hx-get="{url}" hx-trigger="dblclick" hx-target="#mainModal"'
 
 
 ANY_URL = r'([^"]*)'
-
-
-def row_start(url=r'[^"]*'):
-    """`edit_row_opening` as a pattern, `url` a regex (its fixed text holds none):
-    pass `ANY_URL` to capture the url."""
-    return edit_row_opening(url)
-
-
-ROW = re.compile(row_start(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
+ROW = re.compile(edit_row_opening(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
 # (class, text) of each header cell
 HEAD_CELL = re.compile(r'<th(?: class="([^"]*)")?>([^<]*)</th>')
+# the classes of a header cell the skin reads: its column's role
+HEAD_HOOKS = ("main__name", "main__fold", "edit-col", "delete-col")
+
+
+def head_cells(content):
+    """(hooks, text) of each header cell, its hooks those of HEAD_HOOKS it carries."""
+    return [
+        (hooks_of(classes, *HEAD_HOOKS), text)
+        for classes, text in HEAD_CELL.findall(content)
+    ]
+
+
+def hook(name):
+    """A class attribute holding `name` as one of its classes, in any order."""
+    return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
+
+
+def element(tag, *hooks):
+    """The start of a `<tag` carrying each of `hooks` as one of its classes, in any
+    order: the caller writes what follows, its other attributes and the `>`."""
+    return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
+
+
+def hooks_of(classes, *meant):
+    """The classes of a captured `class="…"` value a test means, sorted."""
+    return tuple(sorted(set(classes.split()) & set(meant)))
+
+
+def split_class(attrs, *meant):
+    """(the hooks of `meant` an element's class holds, its other attributes)."""
+    found = re.search(r'\sclass="([^"]*)"', attrs)
+    classes = found[1] if found else ""
+    return hooks_of(classes, *meant), re.sub(r'\s+class="[^"]*"', "", attrs)
+
+
+def divider(classes):
+    """The month divider a row's class carries, "" on a row that starts no month."""
+    return " ".join(hooks_of(classes, "table-group-divider"))
+
+
 ROW_BUTTON = re.compile(
-    r'<td class="(edit-col|delete-col)">\s*<a role="button" hx-get="([^"]*)"'
+    rf"<td {hook('(edit-col|delete-col)')}>\s*"
+    r'<a role="button" hx-get="([^"]*)" hx-target="#mainModal"'
 )
 
 
@@ -38,6 +74,33 @@ def row_forms(content):
 
 def clean_content(rendered):
     return str(rendered).replace("\n", "").replace("\t", "").replace("  ", "")
+
+
+# (value, " selected" or "", label) of each option
+OPTIONS = re.compile(r'<option value="([^"]*)"( selected)?>([^<]*)</option>')
+
+
+def parts_in_order(content, parts):
+    """The names of `parts` whose pattern `content` holds, in the order it holds
+    them."""
+    found = sorted(
+        (match.start(), name)
+        for name, pattern in parts.items()
+        if (match := re.search(pattern, content))
+    )
+    return [name for _, name in found]
+
+
+def chart_data(content: str, chart: str) -> dict:
+    """The JSON a chart's `chart-<chart>-data` script carries."""
+    match = re.search(
+        rf'<script id="chart-{chart}-data" type="application/json">(.*?)</script>',
+        content,
+        re.S,
+    )
+
+    assert match, f"no data script rendered for the {chart} chart"
+    return json.loads(match.group(1))
 
 
 def tab_fragment(client, url):
@@ -52,12 +115,58 @@ def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
         '<link rel="stylesheet" href="/static/css/paper.min.css">' in content,
-        '<nav class="subnav">' in content,
-        bool(re.search(r'<div\b[^>]*class="quick-add\b', content)),
+        bool(re.search(rf"<nav {hook('subnav')}>", content)),
+        bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),
-        'id="tab_content"' in content,
+        bool(re.search(r'<main id="tab_content"', content)),
     )
     return dict(zip(PAPER_PARTS, holds, strict=True))
+
+
+def page_headings(content):
+    """(hidden or not, text) of each `<h1>`: a page heads itself once."""
+    return [
+        (hooks_of(classes, "visually-hidden"), text)
+        for classes, text in re.findall(
+            r'<h1\b(?:[^>]*\sclass="([^"]*)")?[^>]*>(.*?)</h1>', content, re.S
+        )
+    ]
+
+
+# an invalid field and what follows it, up to the next field, row or form's end
+INVALID_FIELD = re.compile(
+    r'<(?:input|select|textarea)\b[^>]*\sname="([\w-]+)"[^>]*aria-invalid="true"'
+    r"[^>]*>((?:(?!<(?:input|select|textarea)\b|<tr\b|</form>).)*)",
+    re.S,
+)
+FIELD_ERROR = re.compile(rf"<div {hook('invalid-feedback')}>([^<]*)</div>")
+
+
+def field_errors(content):
+    """(field name, message) of each error of each field a form marks invalid, in
+    form order."""
+    return [
+        (name, message)
+        for name, after in INVALID_FIELD.findall(content)
+        for message in FIELD_ERROR.findall(after)
+    ]
+
+
+def field_value(content, name):
+    """The value the rendered `<input>` named `name` holds, "" when it holds none."""
+    field = re.search(rf'<input\b[^>]*\sname="{name}"[^>]*>', content)
+    assert field, f"no <input> named {name}"
+    found = re.search(r'\svalue="([^"]*)"', field[0])
+    return found[1] if found else ""
+
+
+def delete_question(content):
+    """What each delete form's question in its modal body names."""
+    return re.findall(
+        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
+        r"<strong>([^<]*)</strong>\?",
+        content,
+    )
 
 
 def form_posts_to(content, form_id, url):
@@ -66,40 +175,60 @@ def form_posts_to(content, form_id, url):
 
 
 def nav_tabs(content):
-    """(name, url) of each tab the subnav offers."""
-    return re.findall(r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"', content)
+    """(name, url, label) of each tab the subnav offers."""
+    return re.findall(
+        r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"[^>]*>'
+        r"\s*([^<]*?)\s*</button>",
+        content,
+    )
+
+
+def pills_a_phone_hides(content):
+    """(tag, label) of each quick-add pill marked for a phone to hide."""
+    return re.findall(
+        rf"<(a|button)[^>]* data-phone=\"hidden\" {hook('quick-add__pill')}[^>]*>"
+        r"([^<]*)</\1>",
+        content,
+    )
 
 
 def quick_add_pills(content):
     """(tag, the tab it waits for or "", its url attribute, label) of each pill."""
     return re.findall(
         r"<(a|button)(?:[^>]*x-show=\"tab === '(\w+)'\" x-cloak)?[^>]*"
-        r' class="quick-add__pill" ((?:href|hx-get)="[^"]*")[^>]*>([^<]*)</\1>',
+        rf" {hook('quick-add__pill')} ((?:href|hx-get)=\"[^\"]*\")[^>]*>([^<]*)</\1>",
         content,
     )
 
 
 FOLD_PART = re.compile(
-    r'<table class="main striped hover sticky-table"(?P<attrs>[^>]*)>'
+    element("table", "main", "striped", "hover", "sticky-table")
+    + r' class="[^"]*"(?P<attrs>[^>]*)>'
     r"(?P<body>.*?)</table>"
-    r'|<div class="alert">\s*(?P<notice>[^<]*?)\s*</div>'
-    r'|<div class="closed-fold" x-data="\{ shown: false \}">(?P<head>.*?)(?=<table)'
-    r'|(?P<filter_line><nav class="filter-line"[^>]*>.*?</nav>)'
+    rf"|<div {hook('alert')}>\s*(?P<notice>[^<]*?)\s*</div>"
+    rf'|<div {hook("closed-fold")} x-data="\{{ shown: false \}}">(?P<head>.*?)'
+    r"(?=<table)"
+    rf"|(?P<filter_line><nav {hook('filter-line')}[^>]*>.*?</nav>)"
     r'|(?P<switch><button\b[^>]*role="switch".*?</button>)',
     re.DOTALL,
 )
 FOLDED = ' x-show="shown" x-cloak'
+# (struck, title, closed label) of an owner's name cell: a closed one is struck
+OWNER_NAME = re.compile(
+    edit_row_opening() + rf">\s*<td {hook('main__name')}>(<s>)?([^<]*)(?:</s>)?"
+    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</td>"
+)
 FOLD_SWITCH = "the fold's switch"
 OTHER_FILTER_LINE = "another filter line"
 OTHER_SWITCH = "another switch"
 # a Switch's <button> attributes and its label
 SWITCH = re.compile(
     r"<button\b([^>]*)>\s*"
-    r'<span class="switch__track" aria-hidden="true">'
-    r'<span class="switch__knob"></span></span>\s*'
-    r'<span class="switch__label">([^<]*)</span>\s*</button>'
+    rf'<span {hook("switch__track")} aria-hidden="true">'
+    rf"<span {hook('switch__knob')}></span></span>\s*"
+    rf"<span {hook('switch__label')}>([^<]*)</span>\s*</button>"
 )
-ATTRIBUTE = re.compile(r'([:@\w-]+)="([^"]*)"')
+ATTRIBUTE = re.compile(r'([:@\w.-]+)="([^"]*)"')
 
 
 def switch_attributes(model):
@@ -107,7 +236,7 @@ def switch_attributes(model):
     return {
         "type": "button",
         "role": "switch",
-        "class": "switch",
+        "class": ("switch",),
         ":aria-checked": f"{model} ? 'true' : 'false'",
         "@click": f"{model} = ! {model}",
     }
@@ -116,9 +245,14 @@ def switch_attributes(model):
 def switches(content):
     """(attributes, label) of each Switch in `content`."""
     return [
-        (dict(ATTRIBUTE.findall(attrs)), label)
+        (_hooked_class(dict(ATTRIBUTE.findall(attrs)), "switch"), label)
         for attrs, label in SWITCH.findall(content)
     ]
+
+
+def _hooked_class(attributes, *meant):
+    """`attributes`, its class read as the hooks of `meant` it carries."""
+    return {**attributes, "class": hooks_of(attributes.get("class", ""), *meant)}
 
 
 def _is_fold_switch(head, label):
@@ -148,12 +282,11 @@ def closed_fold(content, label):
             parts.append(
                 (
                     part["attrs"],
-                    HEAD_CELL.findall(part["body"]),
-                    re.findall(
-                        row_start() + r">\s*"
-                        r'<td class="text-left main__name">(.*?)</td>',
-                        part["body"],
-                    ),
+                    head_cells(part["body"]),
+                    [
+                        (title, bool(struck), label)
+                        for struck, title, label in OWNER_NAME.findall(part["body"])
+                    ],
                 )
             )
     return parts
@@ -161,21 +294,29 @@ def closed_fold(content, label):
 
 # an empty Card's figure is its bare dash; stop at the next label, never pair Cards
 IN_CARD = r"(?:(?!trend-card__label).)*?"
-CARD = re.compile(
-    rf'<div class="trend-card__label">([^<]*)</div>{IN_CARD}'
-    r'(?:<span class="trend-card__figure"[^>]*>|trend-card__value--empty">)'
+
+CARD_LABEL = rf"<div {hook('trend-card__label')}>([^<]*)</div>"
+CARD_TO_NOTE = (
+    rf"{CARD_LABEL}{IN_CARD}"
+    rf"(?:<span {hook('trend-card__figure')}[^>]*>"
+    rf"|<div {hook('trend-card__value--empty')}>)"
     rf"([^<]*){IN_CARD}"
-    r'<div class="trend-card__note">([^<]*)</div>',
-    re.S,
+    rf"<div {hook('trend-card__note')}>([^<]*)"
 )
-TOOLTIP = re.compile(r'<span class="trend-card__explanation" role="tooltip"><p>([^<]*)')
+CARD = re.compile(CARD_TO_NOTE + r"(?:<br><span[^>]*>[^<]*</span>)?</div>", re.S)
+# a zero delta draws no sign at all, so `data-sign=""` matches nothing
+DELTA_CARD = re.compile(
+    CARD_TO_NOTE + r'<br><span(?: data-sign="([^"]+)")?>([^<]*)</span></div>', re.S
+)
+TOOLTIP = re.compile(
+    rf'<span {hook("trend-card__explanation")} role="tooltip"><p>([^<]*)'
+)
 EDIT_BUTTON = re.compile(
-    r'<button type="button" class="trend-card__edit" hx-get="([^"]*)"'
-    r'[^>]*hx-target="#mainModal"[^>]*><i class="bi bi-pencil"'
+    rf'<button type="button" {hook("trend-card__edit")} hx-get="([^"]*)"'
+    rf'[^>]*hx-target="#mainModal"[^>]*><i {hook("bi-pencil")}'
 )
 CARD_VALUE = re.compile(
-    r'<div class="trend-card__label">([^<]*)</div>\s*'
-    r'(<div class="trend-card__value[^>]*>.*?</div>)',
+    rf"{CARD_LABEL}\s*(<div {hook('trend-card__value')}>.*?</div>)",
     re.S,
 )
 
@@ -183,6 +324,11 @@ CARD_VALUE = re.compile(
 def stat_cards(content):
     """(label, figure, note) of each Card."""
     return CARD.findall(content)
+
+
+def delta_stat_cards(content):
+    """(label, figure, note, sign, delta) of each Card with a delta."""
+    return DELTA_CARD.findall(content)
 
 
 def stat_card_edit_urls(content):

@@ -1,6 +1,5 @@
 import re
 from datetime import date
-from unittest.mock import patch
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -8,26 +7,18 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.utils import count_queries
+from ...core.tests.utils import count_queries, hook
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
-from ..receipts import reader
-from ..receipts.errors import UnreadableReceiptTextError
-from ..receipts.reader import ReceiptReader
-from ..receipts.receipt import Receipt, ReceiptLine
-from ..receipts.text_parser import TextReceiptParser
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from .receipts.pdfs import (
-    EMPTY_TEXT_LAYOUT,
-    FIXTURES,
-    empty_text_receipt_pdf,
-    table_pdf,
-)
+from .receipts.pdfs import FIXTURES, maxima_pdf, table_pdf
 
 pytestmark = pytest.mark.django_db
 
 BARBORA = FIXTURES / "barbora.pdf"
+BARBORA_KG_ROW = "form-1"
+BARBORA_JOGURT_ROW = "form-19"
 UPLOAD_DATE = date(1999, 1, 5)
 REVIEW_DATE = date(2026, 9, 18)
 
@@ -93,42 +84,25 @@ def _save_data(rows, account, on=UPLOAD_DATE, **receipt_overrides):
     return data
 
 
+def _receipt(lines=(("A", 500),), total=500, shop_money=0):
+    return {"lines": lines, "total": total, "shop_money": shop_money}
+
+
 def _shop_money_receipt():
-    return _receipt(
-        lines=(
-            ReceiptLine(title="A", amount=1, price=500, is_deposit=False),
-            ReceiptLine(title="B", amount=1, price=100, is_deposit=False),
-        ),
-        total=500,
-        shop_money=100,
-    )
-
-
-def _receipt(**kwargs):
-    lines = kwargs.pop(
-        "lines",
-        (ReceiptLine(title="A", amount=1, price=500, is_deposit=False),),
-    )
-    return Receipt(lines=lines, **kwargs)
+    return _receipt(lines=(("A", 500), ("B", 100)), total=500, shop_money=100)
 
 
 def _n_line_receipt(n):
-    lines = tuple(
-        ReceiptLine(title=f"Product {i}", amount=1, price=100 + i, is_deposit=False)
-        for i in range(n)
+    lines = tuple((f"Product {i}", 100 + i) for i in range(n))
+    return _receipt(lines=lines, total=sum(price for _, price in lines))
+
+
+def _post_review(client, account, receipt, tmp_path, on=UPLOAD_DATE):
+    path = maxima_pdf(tmp_path / f"{len(receipt['lines'])}.pdf", **receipt)
+    response = _post_upload(
+        client, account, _upload("maxima.pdf", path.read_bytes()), on
     )
-    return Receipt(lines=lines, total=sum(line.price for line in lines))
-
-
-def _post_review(client, account, receipt, on=UPLOAD_DATE):
-    with patch.object(ReceiptReader, "read", return_value=receipt):
-        response = _post_upload(client, account, _barbora_file(), on)
     return response.content.decode()
-
-
-@pytest.fixture(scope="module")
-def barbora_receipt():
-    return ReceiptReader.read(BARBORA)
 
 
 @pytest.fixture
@@ -168,7 +142,15 @@ def test_import_get_anonymous_redirects_to_login(client):
     url = reverse("expenses:import")
     response = client.get(url)
 
-    assert response.status_code == 302
+    assert (response.status_code, response["Location"]) == (
+        302,
+        "/login/?next=/expenses/import/",
+    )
+
+
+def _hook(tag, name):
+    """An element of `tag` carrying the class `name` among its classes."""
+    return rf"<{tag}\b[^>]*{hook(name)}"
 
 
 def test_import_get_200_renders_upload_form(main_user, client_logged):
@@ -178,21 +160,25 @@ def test_import_get_200_renders_upload_form(main_user, client_logged):
     text = response.content.decode()
     assert response.status_code == 200
     assert re.search(r'<link rel="stylesheet" href="[^"]*paper\.min\.css">', text)
-    assert '<div class="paper-skin">' in text
-    assert re.search(r'<div class="import-upload">\s*<div>\s*<label', text)
-    assert re.search(r'<input type="file" name="pdf"[^>]*class="visually-hidden"', text)
+    assert re.search(_hook("div", "paper-skin"), text)
+    assert re.search(_hook("div", "import-upload") + r">\s*<div>\s*<label", text)
     assert re.search(
-        r'<span class="file-input__button">Pasirinkti failą</span>\s*'
-        r'<span class="file-input__name" data-empty="Failas nepasirinktas"',
+        r'<input type="file" name="pdf"[^>]*' + hook("visually-hidden"), text
+    )
+    assert re.search(
+        _hook("span", "file-input__button")
+        + r"[^>]*>Pasirinkti failą</span>\s*"
+        + _hook("span", "file-input__name")
+        + r'[^>]*data-empty="Failas nepasirinktas"',
         text,
     )
 
 
-def _non_pdf(tmp_path, mocker):
+def _non_pdf(tmp_path):
     return _upload("lydrastis.txt", b"x", "text/plain")
 
 
-def _unrecognised_pdf(tmp_path, mocker):
+def _unrecognised_pdf(tmp_path):
     path = table_pdf(
         tmp_path / "unknown.pdf",
         text_above="UNKNOWN SHOP",
@@ -202,18 +188,12 @@ def _unrecognised_pdf(tmp_path, mocker):
     return _upload("unknown.pdf", path.read_bytes())
 
 
-def _unreadable_receipt(tmp_path, mocker):
-    mocker.patch.object(ReceiptReader, "read", side_effect=UnreadableReceiptTextError)
-    return _barbora_file()
-
-
-def _receipt_with_no_lines(tmp_path, mocker):
-    mocker.patch.object(reader, "PARSERS", (TextReceiptParser(EMPTY_TEXT_LAYOUT),))
-    path = empty_text_receipt_pdf(tmp_path / "empty.pdf")
+def _receipt_with_no_lines(tmp_path):
+    path = maxima_pdf(tmp_path / "empty.pdf", [], total=0, shop_money=30)
     return _upload("empty.pdf", path.read_bytes())
 
 
-def _corrupt_pdf(tmp_path, mocker):
+def _corrupt_pdf(tmp_path):
     return _upload("notes.pdf", b"hello, not a pdf")
 
 
@@ -227,24 +207,23 @@ def _corrupt_pdf(tmp_path, mocker):
             id="unrecognised_pdf",
         ),
         pytest.param(
-            _unreadable_receipt, "Čekio nepavyko nuskaityti.", id="unreadable_receipt"
-        ),
-        pytest.param(
             _receipt_with_no_lines, "Čekio nepavyko nuskaityti.", id="no_lines"
         ),
         pytest.param(_corrupt_pdf, "Čekio nepavyko nuskaityti.", id="corrupt_pdf"),
     ],
 )
 def test_import_post_unreadable_file_error(
-    client_logged, account, tmp_path, mocker, make_file, message
+    client_logged, account, tmp_path, make_file, message
 ):
-    response = _post_upload(client_logged, account, make_file(tmp_path, mocker))
+    response = _post_upload(client_logged, account, make_file(tmp_path))
 
     text = response.content.decode()
     assert response.status_code == 200
     assert re.search(
-        r'<div class="file-input"[^>]*>(?:(?!</div>).)*</div>\s*'
-        rf'<div class="invalid-feedback">{message}</div>',
+        _hook("div", "file-input")
+        + r"[^>]*>(?:(?!</div>).)*</div>\s*"
+        + _hook("div", "invalid-feedback")
+        + rf"[^>]*>{message}</div>",
         text,
         re.DOTALL,
     )
@@ -258,43 +237,36 @@ def test_import_post_fixture_29_rows(client_logged, account):
     assert 'name="form-TOTAL_FORMS" value="29"' in response.content.decode()
 
 
-def test_import_post_kg_line_amount_is_one(client_logged, account, barbora_receipt):
-    kg_index = next(
-        i
-        for i, line in enumerate(barbora_receipt.lines)
-        if line.amount == 1 and line.price == 280
-    )
+def test_import_post_kg_line_amount_is_one(client_logged, account):
+    text = _post_upload(
+        client_logged, account, _barbora_file(), REVIEW_DATE
+    ).content.decode()
 
-    text = _post_review(client_logged, account, barbora_receipt, REVIEW_DATE)
-
-    assert f'name="form-{kg_index}-amount" value="1"' in text
+    assert f'name="{BARBORA_KG_ROW}-amount" value="1"' in text
 
 
 def test_import_post_jogurt_keyword_prefills_row(
-    main_user, client_logged, account, pieno, barbora_receipt
+    main_user, client_logged, account, pieno
 ):
     ExpenseKeywordFactory(
         journal=main_user.journal, keyword="jogurt", expense_name=pieno
     )
 
-    jogurt_index = next(
-        i
-        for i, line in enumerate(barbora_receipt.lines)
-        if "jogurt" in line.title.casefold()
-    )
+    text = _post_upload(
+        client_logged, account, _barbora_file(), REVIEW_DATE
+    ).content.decode()
 
-    text = _post_review(client_logged, account, barbora_receipt, REVIEW_DATE)
-
-    prefix = f"form-{jogurt_index}"
-    expense_type = _select(text, f"{prefix}-expense_type")
-    expense_name = _select(text, f"{prefix}-expense_name")
+    expense_type = _select(text, f"{BARBORA_JOGURT_ROW}-expense_type")
+    expense_name = _select(text, f"{BARBORA_JOGURT_ROW}-expense_name")
     assert _is_selected(expense_type, pieno.parent.pk)
     assert _is_selected(expense_name, pieno.pk)
-    assert f'name="{prefix}-keyword" value="jogurt"' in text
+    assert f'name="{BARBORA_JOGURT_ROW}-keyword" value="jogurt"' in text
 
 
-def test_import_post_unmatched_row_blank_option_selected(client_logged, account):
-    text = _post_review(client_logged, account, _receipt(total=500))
+def test_import_post_unmatched_row_blank_option_selected(
+    client_logged, account, tmp_path
+):
+    text = _post_review(client_logged, account, _receipt(total=500), tmp_path)
 
     assert re.search(
         r'<option value=""[^>]*\sselected\b', _select(text, "form-0-expense_type")
@@ -304,8 +276,8 @@ def test_import_post_unmatched_row_blank_option_selected(client_logged, account)
     )
 
 
-def test_import_post_every_skip_box_named_form_n_skip(client_logged, account):
-    text = _post_review(client_logged, account, _n_line_receipt(3))
+def test_import_post_every_skip_box_named_form_n_skip(client_logged, account, tmp_path):
+    text = _post_review(client_logged, account, _n_line_receipt(3), tmp_path)
 
     assert 'name="form-0-skip"' in text
     assert 'name="form-2-skip"' in text
@@ -327,6 +299,9 @@ def _is_selected(select, pk):
     return re.search(rf'<option value="{pk}"[^>]*\sselected\b', select) is not None
 
 
+RADIO = r'<input\b(?=[^>]*name="shop_money_line")[^>]*' + hook("form-check-input")
+
+
 @pytest.mark.parametrize(
     "receipt, radios",
     [
@@ -335,14 +310,13 @@ def _is_selected(select, pk):
     ],
 )
 def test_import_post_shop_money_radios_only_when_positive(
-    client_logged, account, receipt, radios
+    client_logged, account, tmp_path, receipt, radios
 ):
-    text = _post_review(client_logged, account, receipt)
+    text = _post_review(client_logged, account, receipt, tmp_path)
 
-    radio = '<input type="radio" class="form-check-input" name="shop_money_line"'
-    assert text.count(radio) == radios
-    assert text.count('type="radio"') == radios
-    assert 'name="shop_money_line"' in text
+    assert len(re.findall(RADIO, text)) == radios
+    assert len(re.findall(r'<input\b[^>]*type="radio"', text)) == radios
+    assert re.search(r'<input\b[^>]*name="shop_money_line"', text)
     assert 'name="form-0-shop_money_line"' not in text
 
 
@@ -353,71 +327,106 @@ def test_import_post_shop_money_radios_only_when_positive(
         pytest.param(500, '<p :hidden="!disagree" hidden>', id="agreeing"),
     ],
 )
-def test_import_post_totals_warning(client_logged, account, total, warning):
-    text = _post_review(client_logged, account, _receipt(total=total))
+def test_import_post_totals_warning(client_logged, account, tmp_path, total, warning):
+    text = _post_review(client_logged, account, _receipt(total=total), tmp_path)
 
     assert f"{warning}Sumos nesutampa" in text
 
 
-def _tfoot_rows(text):
-    tfoot = _section(text, "tfoot")
-    return re.findall(r"<tr class=\"main__total\">.*?</tr>", tfoot, re.DOTALL)
+def _classes(attrs):
+    found = re.search(r'class="([^"]*)"', attrs)
+    return found[1].split() if found else []
+
+
+def _aligned(attrs):
+    """A heading's alignment hook: left, center or none."""
+    hooks = {"text-left": "left", "text-center": "center"}
+    return next((hooks[c] for c in _classes(attrs) if c in hooks), "")
+
+
+HEADINGS = [
+    ("Praleisti", "center"),
+    ("Prekė", "left"),
+    ("Kiekis", ""),
+    ("Kaina", ""),
+    ("Tipas", "left"),
+    ("Pavadinimas", "left"),
+    ("Raktažodis", "left"),
+]
 
 
 @pytest.mark.parametrize(
-    "receipt, text_center_count, labels, colspan, row_count",
+    "receipt, headings",
     [
-        pytest.param(
-            _receipt(total=500),
-            1,
-            ["Eilučių suma", "Čekio suma"],
-            'colspan="3"',
-            2,
-            id="without_shop_money",
-        ),
+        pytest.param(_receipt(total=500), HEADINGS, id="without_shop_money"),
         pytest.param(
             _shop_money_receipt(),
-            2,
-            ["Eilučių suma", "Čekio suma", "Parduotuvės pinigai"],
-            'colspan="4"',
-            3,
+            [*HEADINGS, ("Parduotuvės pinigai", "center")],
             id="with_shop_money",
         ),
     ],
 )
-def test_import_review_table_follows_shop_money(
-    client_logged, account, receipt, text_center_count, labels, colspan, row_count
+def test_import_review_thead_follows_shop_money(
+    client_logged, account, tmp_path, receipt, headings
 ):
-    text = _post_review(client_logged, account, receipt)
-    thead = _section(text, "thead")
-    tfoot = _section(text, "tfoot")
-    rows = _tfoot_rows(text)
+    thead = _section(_post_review(client_logged, account, receipt, tmp_path), "thead")
 
-    assert thead.count('class="text-left"') == 4
-    assert thead.count('class="text-center"') == text_center_count
-    assert "<th>Kiekis</th>" in thead
-    assert "<th>Kaina</th>" in thead
-    assert (
-        re.findall(r'<tr class="main__total">\s*<td colspan="3">(.*?)</td>', tfoot)
-        == labels
+    cells = re.findall(r"<th([^>]*)>([^<]*)</th>", thead)
+    assert [(label, _aligned(attrs)) for attrs, label in cells] == headings
+
+
+def _colspan(attrs):
+    found = re.search(r'colspan="(\d+)"', attrs)
+    return found[1] if found else ""
+
+
+def _total_row(row):
+    """A Total row as (its label's colspan, the label, the figure cell's hook, the
+    trailing cell's colspan)."""
+    cells = re.findall(r"<td([^>]*)>(.*?)</td>", row, re.DOTALL)
+    (head, label), (figure, _), (tail, _) = cells
+    return _colspan(head), label, "main__figure" in _classes(figure), _colspan(tail)
+
+
+@pytest.mark.parametrize(
+    "receipt, rows",
+    [
+        pytest.param(
+            _receipt(total=500),
+            [("3", "Eilučių suma", True, "3"), ("3", "Čekio suma", True, "3")],
+            id="without_shop_money",
+        ),
+        pytest.param(
+            _shop_money_receipt(),
+            [
+                ("3", "Eilučių suma", True, "4"),
+                ("3", "Čekio suma", True, "4"),
+                ("3", "Parduotuvės pinigai", True, "4"),
+            ],
+            id="with_shop_money",
+        ),
+    ],
+)
+def test_import_review_tfoot_follows_shop_money(
+    client_logged, account, tmp_path, receipt, rows
+):
+    tfoot = _section(_post_review(client_logged, account, receipt, tmp_path), "tfoot")
+
+    total_rows = re.findall(
+        _hook("tr", "main__total") + r">(.*?)</tr>", tfoot, re.DOTALL
     )
-    assert "&middot;" not in tfoot
-    assert "·" not in tfoot
-    assert len(rows) == row_count
-    for row in rows:
-        cells = re.findall(r"<td[^>]*>", row)
-        assert len(cells) == 3
-        assert cells[1] == '<td class="main__figure">'
-        assert colspan in cells[-1]
-    assert "<td></td>" not in tfoot
+    assert [_total_row(row) for row in total_rows] == rows
+    assert re.findall(r"&middot;|·|<td></td>", tfoot) == []
 
 
-def test_import_post_query_count_equal_for_2_and_6_lines(client_logged, account):
+def test_import_post_query_count_equal_for_2_and_6_lines(
+    client_logged, account, tmp_path
+):
     rendered = {}
 
     def post(n):
         rendered[n] = _post_review(
-            client_logged, account, _n_line_receipt(n), REVIEW_DATE
+            client_logged, account, _n_line_receipt(n), tmp_path, REVIEW_DATE
         )
 
     two = count_queries(lambda: post(2))
@@ -427,9 +436,7 @@ def test_import_post_query_count_equal_for_2_and_6_lines(client_logged, account)
     assert two == six
 
 
-def test_import_save_valid_creates_expenses_and_redirects(
-    client_logged, account, pieno
-):
+def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pieno):
     duona = ExpenseNameFactory(title="Duona", parent=pieno.parent)
 
     response = _post_save(
@@ -449,8 +456,10 @@ def test_import_save_valid_creates_expenses_and_redirects(
         (pieno, 500),
         (duona, 300),
     ]
-    assert ExpenseKeyword.objects.filter(keyword="jogurt", expense_name=pieno).exists()
-    assert ExpenseKeyword.objects.filter(keyword="duon", expense_name=duona).exists()
+    assert dict(ExpenseKeyword.objects.values_list("keyword", "expense_name")) == {
+        "jogurt": pieno.pk,
+        "duon": duona.pk,
+    }
 
 
 def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, pieno):
@@ -461,7 +470,10 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
     assert Expense.objects.count() == 0
     text = response.content.decode()
     assert _is_selected(_select(text, "form-0-expense_name"), pieno.pk)
-    assert '<div class="invalid-feedback">' in _section(text, "tbody")
+    assert re.search(
+        _hook("div", "invalid-feedback") + r"[^>]*>\s*Šis laukas yra privalomas\.",
+        _section(text, "tbody"),
+    )
 
 
 @pytest.mark.parametrize(
@@ -471,20 +483,21 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
             "account",
             # a form-wide error: it renders first in the form, after the csrf token
             r'name="csrfmiddlewaretoken" value="[^"]*">\s*'
-            r'<div class="invalid-feedback">Pasirinkite tinkamą reikšmę',
+            + _hook("div", "invalid-feedback")
+            + r"[^>]*>Pasirinkite tinkamą reikšmę",
             id="account",
         ),
         pytest.param(
             "shop_money_line",
-            r'<div class="invalid-feedback">'
-            "Parduotuvės pinigų eilutės šiame čekyje nėra.",
+            _hook("div", "invalid-feedback")
+            + r"[^>]*>Parduotuvės pinigų eilutės šiame čekyje nėra\.",
             id="shop_money_line_out_of_range",
         ),
         pytest.param(
             "expense_type",
             r'<select name="form-0-expense_type"[^>]*>(?:(?!</td>).)*</select>\s*'
-            r'<div class="invalid-feedback">'
-            "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+            + _hook("div", "invalid-feedback")
+            + r"[^>]*>Pasirinkite tinkamą reikšmę\. Parinkta reikšmė nėra galima\.",
             id="expense_type",
         ),
     ],
@@ -526,8 +539,7 @@ def test_import_save_tampered_account_still_shows_shop_money_radios(
     assert response.status_code == 200
     assert Expense.objects.count() == 0
     text = response.content.decode()
-    radio = '<input type="radio" class="form-check-input" name="shop_money_line"'
-    assert radio in text
+    assert re.search(RADIO, text)
     assert re.search(r'name="shop_money_line" value="0"[^>]*\bchecked>', text)
 
 
@@ -574,40 +586,26 @@ def test_import_save_query_count_equal_for_2_and_6_lines(
     assert two == six
 
 
-def test_import_review_row_error_colspan_with_shop_money(client_logged, account):
+def _skipped_row_given_shop_money(client, user, account, pieno):
     response = _post_save(
-        client_logged, [{"skip": "on"}], account, shop_money="100", shop_money_line="0"
+        client, [{"skip": "on"}], account, shop_money="100", shop_money_line="0"
     )
-
-    text = response.content.decode()
-    assert "Parduotuvės pinigų negalima priskirti praleistai eilutei." in text
-    match = re.search(
-        r'<td colspan="(\d+)">\s*<div class="invalid-feedback">'
-        r"Parduotuvės pinigų negalima priskirti praleistai eilutei\.",
-        text,
-    )
-    assert match is not None
-    assert match.group(1) == "8"
+    return response.content.decode()
 
 
-def test_import_review_row_error_colspan_without_shop_money(main_user, account, pieno):
+def _a_row_error_without_shop_money(client, user, account, pieno):
+    # no post raises a row error without Shop money, so the review renders one
     data = _save_data([_jogurt_row(pieno)], account)
-
-    receipt_form = ReviewReceiptForm(user=main_user, data=data)
+    receipt_form = ReviewReceiptForm(user=user, data=data)
     assert receipt_form.is_valid()
-
     formset = ReviewFormSet(
         data=data,
         shop_money=0,
         shop_money_line=0,
-        form_kwargs={
-            "user": main_user,
-            "year": receipt_form.cleaned_data["date"].year,
-        },
+        form_kwargs={"user": user, "year": receipt_form.cleaned_data["date"].year},
     )
     assert formset.is_valid()
     formset.forms[0].add_error(None, "Test forced row error.")
-
     context = _review_context(
         receipt_form,
         formset,
@@ -616,13 +614,36 @@ def test_import_review_row_error_colspan_without_shop_money(main_user, account, 
         shop_money=0,
         shop_money_line=0,
     )
+    return render_to_string(REVIEW_TEMPLATE, context)
 
-    html = render_to_string(REVIEW_TEMPLATE, context)
 
-    match = re.search(
-        r'<td colspan="(\d+)">\s*<div class="invalid-feedback">'
-        r"Test forced row error\.",
+@pytest.mark.parametrize(
+    "render, message, colspan",
+    [
+        pytest.param(
+            _skipped_row_given_shop_money,
+            r"Parduotuvės pinigų negalima priskirti praleistai eilutei\.",
+            ["8"],
+            id="with_shop_money",
+        ),
+        pytest.param(
+            _a_row_error_without_shop_money,
+            r"Test forced row error\.",
+            ["7"],
+            id="without_shop_money",
+        ),
+    ],
+)
+def test_import_review_row_error_spans_the_row(
+    client_logged, main_user, account, pieno, render, message, colspan
+):
+    html = render(client_logged, main_user, account, pieno)
+
+    spans = re.findall(
+        r'<td colspan="(\d+)">\s*'
+        + _hook("div", "invalid-feedback")
+        + r"[^>]*>"
+        + message,
         html,
     )
-    assert match is not None
-    assert match.group(1) == "7"
+    assert spans == colspan

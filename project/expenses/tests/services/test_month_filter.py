@@ -29,7 +29,14 @@ def test_anything_else_falls_back_to_todays_month(value):
     assert MonthFilter.parse(value, TODAY) == MonthFilter("7")
 
 
-def test_the_items_name_every_month_then_all_and_mark_the_open_one():
+@pytest.mark.parametrize(
+    "open_value",
+    [
+        pytest.param("3", id="month"),
+        pytest.param("all", id="all"),
+    ],
+)
+def test_the_items_name_every_month_then_all_and_mark_the_open_one(open_value):
     labels = [
         "Sausis",
         "Vasaris",
@@ -46,10 +53,10 @@ def test_the_items_name_every_month_then_all_and_mark_the_open_one():
         "Visi įrašai",
     ]
 
-    actual = MonthFilter("3").items()
+    actual = MonthFilter(open_value).items()
 
     assert actual == [
-        FilterItem(label, f"/expenses/data/{value}/", value == "3")
+        FilterItem(label, f"/expenses/data/{value}/", value == open_value)
         for label, value in zip(labels, URL_VALUES, strict=True)
     ]
 

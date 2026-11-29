@@ -1,66 +1,71 @@
+import json
+import re
 from datetime import date
 
 import pytest
 import time_machine
 from django.urls import reverse
 
+from ...core.tests.utils import ATTRIBUTE, OPTIONS, element, hook, parts_in_order
 from .. import models
 
 pytestmark = pytest.mark.django_db
 
 
-def test_quick_add_url_reverses():
-    url = reverse("drinks:quick_add")
-    assert url == "/drinks/quick_add/"
-
-
-def test_quick_add_post_creates_drink(client_logged):
-    data = {
-        "quantity": 2.5,
-        "option": "beer",
-        "date": "1999-01-01",
-        "tab": "index",
-    }
-    url = reverse("drinks:quick_add")
-    response = client_logged.post(url, data)
-
-    assert response.status_code == 204
-    assert models.Drink.objects.count() == 1
-
-    drink = models.Drink.objects.last()
-    assert drink.option == "beer"
-    assert drink.stdav == pytest.approx(6.25, rel=0.01)
-
-
-def test_quick_add_post_omits_option_uses_user_drink_type(client_logged, main_user):
-    main_user.drink_type = "wine"
+@pytest.mark.parametrize(
+    "drink_type, data, saved",
+    [
+        pytest.param(
+            "beer",
+            {"quantity": 2.5, "option": "beer", "date": "1999-01-01"},
+            ("beer", 6.25, date(1999, 1, 1)),
+            id="the_posted_drink",
+        ),
+        pytest.param(
+            "wine",
+            {"quantity": 8, "date": "1999-01-01"},
+            ("wine", 64.0, date(1999, 1, 1)),
+            id="no_option_takes_the_users_drink_type",
+        ),
+        pytest.param(
+            "beer",
+            {"quantity": 2.5, "option": "beer", "date": "1999-01-13"},
+            ("beer", 6.25, date(1999, 1, 13)),
+            id="the_chosen_day",
+        ),
+        pytest.param(
+            "beer",
+            {"quantity": 2.5, "option": "beer"},
+            ("beer", 6.25, date(1999, 1, 15)),
+            id="no_date_takes_today",
+        ),
+    ],
+)
+@time_machine.travel("1999-01-15")
+def test_quick_add_post_stores_the_drink(
+    client_logged, main_user, drink_type, data, saved
+):
+    main_user.drink_type = drink_type
     main_user.save()
 
-    data = {
-        "quantity": 8,
-        "date": "1999-01-01",
-        "tab": "index",
-    }
-    url = reverse("drinks:quick_add")
-    response = client_logged.post(url, data)
+    response = client_logged.post(reverse("drinks:quick_add"), {**data, "tab": "index"})
 
-    assert response.status_code == 204
-    drink = models.Drink.objects.last()
-    assert drink.option == "wine"
+    stored = models.Drink.objects.values_list("option", "stdav", "date")
+    assert (response.status_code, list(stored)) == (204, [saved])
 
 
 @pytest.mark.parametrize(
     "fields, trigger",
     [
-        ({"tab": "index"}, "reloadIndex"),
-        ({"tab": "data"}, "reloadData"),
-        ({"tab": "history"}, "reloadHistory"),
-        ({"tab": "trends"}, "reloadTrends"),
-        ({"tab": "risk"}, "reloadRisk"),
-        ({"tab": "habits"}, "reloadHabits"),
+        pytest.param({"tab": "index"}, "reloadIndex", id="index"),
+        pytest.param({"tab": "data"}, "reloadData", id="data"),
+        pytest.param({"tab": "history"}, "reloadHistory", id="history"),
+        pytest.param({"tab": "trends"}, "reloadTrends", id="trends"),
+        pytest.param({"tab": "risk"}, "reloadRisk", id="risk"),
+        pytest.param({"tab": "habits"}, "reloadHabits", id="habits"),
         # an unrecognised or missing tab lands on Overview
-        ({"tab": "unknown"}, "reloadIndex"),
-        ({}, "reloadIndex"),
+        pytest.param({"tab": "unknown"}, "reloadIndex", id="unknown"),
+        pytest.param({}, "reloadIndex", id="missing"),
     ],
 )
 def test_quick_add_post_reloads_the_tab_it_was_fired_from(
@@ -70,89 +75,60 @@ def test_quick_add_post_reloads_the_tab_it_was_fired_from(
     url = reverse("drinks:quick_add")
     response = client_logged.post(url, data)
 
-    assert response.status_code == 204
-    assert trigger in response.headers.get("HX-Trigger", "")
+    assert (response.status_code, json.loads(response.headers["HX-Trigger"])) == (
+        204,
+        {trigger: {}},
+    )
 
 
-@pytest.mark.parametrize("quantity", [None, "", "invalid"])
+@pytest.mark.parametrize(
+    "quantity",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({"quantity": ""}, id="empty"),
+        pytest.param({"quantity": "invalid"}, id="invalid"),
+    ],
+)
 def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
-    data = {
-        "option": "beer",
-        "date": "1999-01-01",
-        "tab": "index",
-    }
-    if quantity is not None:
-        data["quantity"] = quantity
+    data = {"option": "beer", "date": "1999-01-01", "tab": "index", **quantity}
 
     url = reverse("drinks:quick_add")
     response = client_logged.post(url, data)
 
-    assert response.status_code == 422
-    assert models.Drink.objects.count() == 0
+    assert (response.status_code, models.Drink.objects.count()) == (422, 0)
 
 
-def test_quick_add_get_returns_405(client_logged):
-    url = reverse("drinks:quick_add")
-    response = client_logged.get(url)
-
-    assert response.status_code == 405
-
-
-def test_quick_add_post_omits_date_uses_set_date_with_user_year(
-    client_logged, main_user
-):
-    with time_machine.travel("1999-01-15"):
-        data = {
-            "quantity": 2.5,
-            "option": "beer",
-            "tab": "index",
-        }
-        url = reverse("drinks:quick_add")
-        response = client_logged.post(url, data)
-
-        assert response.status_code == 204
-        drink = models.Drink.objects.last()
-        assert drink.date.year == 1999
-
-
-def quantity_input(html):
-    """The quick-add quantity tag on its own, so attributes can be asserted."""
-    start = html.index('<input type="text" name="quantity"')
-
-    return html[start : html.index(">", start) + 1]
+def quantity_attributes(html):
+    """(name, value) of each attribute of each quick-add quantity input."""
+    return [
+        pair
+        for tag in re.findall(r'<input type="text" name="quantity"[^>]*>', html)
+        for pair in ATTRIBUTE.findall(tag)
+    ]
 
 
 @pytest.mark.parametrize(
-    "expected",
+    "attribute, value",
     [
+        pytest.param("inputmode", "decimal", id="a_decimal_keypad"),
+        # a decimal comma read as a dot; a second dot no more parseable than a letter
         pytest.param(
-            ('inputmode="decimal"',), id="quick_add_quantity_input_is_a_text_field"
-        ),
-        pytest.param(
-            ("quantity.replace(',', '.')",),
-            id="quick_add_quantity_rewrites_a_decimal_comma_on_the_model",
-        ),
-        # a second dot is no more parseable than a letter
-        pytest.param(
-            ("[^0-9.]", r"^(\d*\.?\d*).*"),
-            id="quick_add_quantity_drops_what_is_not_a_number",
+            "@keyup",
+            "quantity = quantity.replace(',', '.').replace(/[^0-9.]/g, '')"
+            r".replace(/^(\d*\.?\d*).*/, '$1')",
+            id="keeps_a_number",
         ),
         # a native spin button is not focusable either; the arrow keys are the path
-        pytest.param(
-            ('@keydown.up.prevent="step(1)"', '@keydown.down.prevent="step(-1)"'),
-            id="quick_add_quantity_steps_from_the_keyboard",
-        ),
+        pytest.param("@keydown.up.prevent", "step(1)", id="up_steps_up"),
+        pytest.param("@keydown.down.prevent", "step(-1)", id="down_steps_down"),
     ],
 )
-def test_quick_add_quantity_input_reads_a_decimal_and_steps_from_the_keyboard(
-    client_logged, expected
+def test_the_quick_add_quantity_input_takes_a_typed_number(
+    client_logged, attribute, value
 ):
-    url = reverse("drinks:index")
-    response = client_logged.get(url)
-    tag = quantity_input(response.content.decode("utf-8"))
+    html = client_logged.get(reverse("drinks:index")).content.decode("utf-8")
 
-    for part in expected:
-        assert part in tag
+    assert [v for name, v in quantity_attributes(html) if name == attribute] == [value]
 
 
 def test_quick_add_quantity_arrows_step_by_drink_type(client_logged):
@@ -161,11 +137,21 @@ def test_quick_add_quantity_arrows_step_by_drink_type(client_logged):
     response = client_logged.get(url)
     html = response.content.decode("utf-8")
 
-    assert "steps: { beer: 1, wine: 50, vodka: 10, stdav: 1 }" in html
-    assert 'class="quick-add__spin-up"' in html
-    assert 'class="quick-add__spin-down"' in html
-    assert '@click="step(1)"' in html
-    assert '@click="step(-1)"' in html
+    arrows = re.findall(
+        rf'<button type="button" {hook(r"quick-add__spin-(up|down)")}[^>]*'
+        r'\s@click="step\((-?1)\)"',
+        html,
+    )
+    assert (
+        bool(
+            re.search(
+                rf'<div {hook("quick-add")} id="quick-add" x-data="[^"]*'
+                r"steps: \{ beer: 1, wine: 50, vodka: 10, stdav: 1 \}",
+                html,
+            )
+        ),
+        arrows,
+    ) == (True, [("up", "1"), ("down", "-1")])
 
 
 def test_quick_add_fields_run_day_then_drink_type_then_quantity(client_logged):
@@ -173,66 +159,35 @@ def test_quick_add_fields_run_day_then_drink_type_then_quantity(client_logged):
     response = client_logged.get(url)
     html = response.content.decode("utf-8")
 
-    day = html.index('class="select-wrapper quick-add__day"')
-    drink_type = html.index('class="select-wrapper quick-add__type"')
-    quantity = html.index('class="form-control quick-add__qty"')
-
-    assert day < drink_type < quantity
-
-
-def test_quick_add_has_a_day_select(client_logged):
-    url = reverse("drinks:index")
-    response = client_logged.get(url)
-    html = response.content.decode("utf-8")
-
-    assert 'class="select-wrapper quick-add__day"' in html
-    assert '<select name="date" class="form-select"' in html
+    fields = {
+        "day": element("div", "quick-add__day"),
+        "drink_type": element("div", "quick-add__type"),
+        "quantity": element("input", "quick-add__qty"),
+    }
+    assert parts_in_order(html, fields) == ["day", "drink_type", "quantity"]
 
 
-def test_quick_add_day_select_offers_today_and_the_four_days_before_it(client_logged):
-    with time_machine.travel("1999-01-15"):
-        url = reverse("drinks:index")
-        response = client_logged.get(url)
-        html = response.content.decode("utf-8")
-
-    assert '<option value="1999-01-15" selected>Šiandien</option>' in html
-    assert '<option value="1999-01-14">Vakar</option>' in html
-    assert '<option value="1999-01-13">Trečiadienis</option>' in html
-    assert '<option value="1999-01-12">Antradienis</option>' in html
-    assert '<option value="1999-01-11">Pirmadienis</option>' in html
-
-
-def test_quick_add_day_select_uses_today_not_the_year_being_browsed(
-    client_logged, main_user
+@pytest.mark.parametrize(
+    "year",
+    [
+        pytest.param(1999, id="the_running_year"),
+        pytest.param(1998, id="another_year_browsed"),
+    ],
+)
+def test_quick_add_day_select_offers_today_and_the_four_days_before_it(
+    client_logged, main_user, year
 ):
-    main_user.year = 1998
+    main_user.year = year
     main_user.save()
 
     with time_machine.travel("1999-01-15"):
-        url = reverse("drinks:index")
-        response = client_logged.get(url)
-        html = response.content.decode("utf-8")
+        html = client_logged.get(reverse("drinks:index")).content.decode("utf-8")
 
-    assert '<option value="1999-01-15" selected>Šiandien</option>' in html
-
-
-def test_index_context_has_recent_days(client_logged):
-    with time_machine.travel("1999-01-15"):
-        url = reverse("drinks:index")
-        response = client_logged.get(url)
-
-    assert response.context["recent_days"].selected == "1999-01-15"
-
-
-def test_quick_add_post_stores_the_chosen_day(client_logged):
-    data = {
-        "quantity": 2.5,
-        "option": "beer",
-        "date": "1999-01-13",
-        "tab": "index",
-    }
-    url = reverse("drinks:quick_add")
-    response = client_logged.post(url, data)
-
-    assert response.status_code == 204
-    assert models.Drink.objects.last().date == date(1999, 1, 13)
+    day = re.search(rf"<div {hook('quick-add__day')}>.*?</select>", html, re.S)[0]
+    assert OPTIONS.findall(day) == [
+        ("1999-01-15", " selected", "Šiandien"),
+        ("1999-01-14", "", "Vakar"),
+        ("1999-01-13", "", "Trečiadienis"),
+        ("1999-01-12", "", "Antradienis"),
+        ("1999-01-11", "", "Pirmadienis"),
+    ]

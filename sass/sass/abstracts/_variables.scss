@@ -63,40 +63,22 @@ $nav-bg: color.adjust($primary, $lightness: 73.5%, $space: hsl);
 $table-border-color: #cacac9;
 $table-header-bg: #f9f9f9;
 $table-dash-color: #d1d1d1;
-$table-group-divider-color: #a2a2a2;
 
 $table-thead: color.adjust($primary, $lightness: 72%, $space: hsl);
 $table-thead-text: $black-muted;
 
-$table-current-day: color.adjust($secondary, $lightness: 43%, $space: hsl);
-$table-current-day-border-color: $secondary;
-
-$table-weekend: color.adjust($primary, $lightness: 71%, $space: hsl);
-
 $table-hover-bg: color.adjust($secondary, $lightness: 40%, $space: hsl);
 
-$column-widths: (
-    "day": 2.5rem,
-    "qty": 3rem,
-    "price": 5rem,
-    "date": 8rem,
-    "account": 17rem,
-    "title": 17rem
-);
+$title-col-width: 17rem;
 
 
-// --- 7. Menus ---
-$arrow: color.adjust($secondary, $lightness: -10%, $space: hsl);
-$exception: $secondary;
-
-
-// --- 8. Charts ---
+// --- 7. Charts ---
 $chart-positive: color.adjust($positive-bg, $lightness: -5%, $space: hsl);
 $chart-negative: color.adjust($negative-bg, $lightness: -5%, $space: hsl);
 $chart-warning: color.adjust($warning-bg, $lightness: -5%, $space: hsl);
 
 
-// --- 9. Paper skin ---
+// --- 8. Paper skin ---
 // The paper palette; its rules are sass/CLAUDE.md's *Colour*.
 $paper: #fff;
 $ink: #16222b;
@@ -105,10 +87,17 @@ $ink-faint: #8b979f;
 $hair: #cfd6da;
 $hair-soft: #e1e6e8;
 // the one grey fill: a table's header band
-$band: $table-header-bg;
+$band: #f9f9f9;
+// a striped table's even row, as a plain fill or an opaque-stripe's image
+$stripe: rgba($ink, 0.035);
 
 // the one data hue
 $data: #16699b;
+// its alphas: an area's wash, a bar's tint, a back Profile layer's fill and edge
+$data-wash: rgba($data, 0.12);
+$data-tint: rgba($data, 0.22);
+$data-faint: rgba($data, 0.09);
+$data-edge: rgba($data, 0.35);
 
 // the second measure, for the one chart that carries two: the Habits profile
 // reads a Drinking-day rate and an Intensity off the same categories
@@ -120,6 +109,8 @@ $second-ink: #8e57a5;
 // pair collapses into one colour in greyscale
 $harm: #7d2733;
 $harm-soft: #c47f86;
+// a step short of $harm-soft, mixed opaque on $paper: the Plan chart's up to 110 %
+$harm-pale: color.mix($harm-soft, $paper, 40%);
 // an alert's ground and a chart's over-limit band: $harm's hue kept clean, since an
 // alpha of the deep maroon on white greys out; $harm text on it is 8.66:1
 $harm-tint: #fdf2f3;
@@ -127,8 +118,11 @@ $harm-tint: #fdf2f3;
 // a positive signed money figure, as text only: 6.44:1 on $paper, 6.02:1 on the stripe
 $gain: #1f6b4a;
 
-// a receipt line still waiting for input: a highlighter stroke, not harm, good or data
+// what waits for the user or a day over its plan (a Review row with no name, the
+// index's Cash-flow check, Month's Over plan Diena): a highlighter stroke, not harm
 $attention: #e8c21a;
+// its wash, a fill under what waits
+$attention-wash: rgba($attention, 0.3);
 
 // years and levels are ordered, so they take steps of one hue. Six is as many as
 // keeps neighbours apart, and the palest is 3.12:1 on paper so it stays findable

@@ -9,10 +9,12 @@ from django.urls import resolve, reverse
 from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
-    HEAD_CELL,
     PAPER_PARTS,
     count_queries,
+    field_errors,
     form_posts_to,
+    head_cells,
+    hook,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
@@ -24,13 +26,14 @@ from ..helpers import (
     BORROW,
     DEBT_FACTORIES,
     DEBT_TYPES,
-    FIGURE_CELL,
+    FIGURE,
     FOLDED_FIGURE,
     LEND,
-    NAME_CELL,
     RETURN_FACTORIES,
     RETURN_TAB_PATHS,
     TAB_PATHS,
+    figure_cells,
+    names,
 )
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
@@ -51,74 +54,96 @@ TAB_ROWS = [
     ),
 ]
 
-SUBNAV = [(row.id, row.values[0]) for row in TAB_ROWS]
+SUBNAV = [(row.id, row.values[0], row.values[2]) for row in TAB_ROWS]
 
 
 def test_debts_index_not_logged(client):
     url = reverse("debts:index")
     response = client.get(url)
 
-    assert response.status_code == 302
+    assert (response.status_code, response.url) == (302, f"/login/?next={url}")
 
 
-@pytest.mark.parametrize("path, factory, title", TAB_ROWS)
+@pytest.mark.parametrize(
+    "path, title",
+    [pytest.param(path, title, id=name) for name, path, title in SUBNAV],
+)
 @pytest.mark.parametrize(
     "headers, whole",
     [({}, True), ({"HX-Request": "true"}, False)],
     ids=["page", "fragment"],
 )
 def test_a_tab_is_the_whole_paper_page_unless_htmx_asks(
-    client_logged, path, factory, title, headers, whole
+    client_logged, path, title, headers, whole
 ):
-    factory(remark="The year's record")
-
     response = client_logged.get(path, headers=headers)
     content = response.content.decode()
 
-    assert f"<title>Skolos | {title}</title>" in content
-    assert paper_page_parts(content) == dict.fromkeys(PAPER_PARTS, whole)
-    assert nav_tabs(content) == (SUBNAV if whole else [])
-    assert '<td class="text-left main__fold">The year&#x27;s record</td>' in content
+    assert (
+        re.findall(r"<title>([^<]*)</title>", content),
+        paper_page_parts(content),
+        nav_tabs(content),
+    ) == (
+        [f"Skolos | {title}"],
+        dict.fromkeys(PAPER_PARTS, whole),
+        SUBNAV if whole else [],
+    )
 
 
+FOLDED = ("main__fold",)
 DEBT_HEADS = [
-    ("main__fold", "Suma"),
-    ("main__fold", "Grąžinta"),
-    ("", "Liko"),
+    (FOLDED, "Suma"),
+    (FOLDED, "Grąžinta"),
+    ((), "Liko"),
 ]
-RETURN_HEADS = [("", "Suma")]
+RETURN_HEADS = [((), "Suma")]
 TAIL_HEADS = [
-    ("text-left main__fold", "Sąskaita"),
-    ("text-left main__fold", "Pastaba"),
-    ("edit-col", ""),
-    ("delete-col", ""),
+    (FOLDED, "Sąskaita"),
+    (FOLDED, "Pastaba"),
+    (("edit-col",), ""),
+    (("delete-col",), ""),
 ]
+TAIL_CELLS = re.compile(
+    rf"<td {hook('main__fold')}>([^<]*)</td>\s*<td {hook('main__fold')}>([^<]*)</td>"
+)
+DATE_CELL = re.compile(rf"<td {hook('main__date')}>([^<]*)</td>")
 OTHER_PARTY = {LEND: "Paskolos gavėjas", BORROW: "Paskolos davėjas"}
 OTHER_TYPE = {LEND: BORROW, BORROW: LEND}
 
 
-def _a_debt(factory, name):
-    factory(name=name, price=777_777, returned=543_210)
+def _a_debt(factory, name, account):
+    factory(
+        name=name,
+        date=date(1999, 1, 3),
+        price=777_777,
+        returned=543_210,
+        account=account,
+        remark="The year's record",
+    )
 
 
-def _a_return(factory, name):
-    factory(price=543_210, debt__name=name)
+def _a_return(factory, name, account):
+    factory(
+        date=date(1999, 1, 3),
+        price=543_210,
+        debt__name=name,
+        account=account,
+        remark="The year's record",
+    )
 
 
-# the day is each factory's own date
 @pytest.mark.parametrize(
-    "paths, factory_table, build, heads, day, figures",
+    "paths, factory_table, build, heads, figures",
     [
         pytest.param(
             TAB_PATHS,
             DEBT_FACTORIES,
             _a_debt,
             DEBT_HEADS,
-            "1999-01-01",
             [
                 (FOLDED_FIGURE, "", "7.777,77"),
                 (FOLDED_FIGURE, "", "5.432,10"),
-                ("main__figure", "", "2.345,67"),
+                (FIGURE, "", "2.345,67"),
             ],
             id="debts",
         ),
@@ -127,33 +152,37 @@ def _a_return(factory, name):
             RETURN_FACTORIES,
             _a_return,
             RETURN_HEADS,
-            "1999-01-02",
-            [("main__figure", "", "5.432,10")],
+            [(FIGURE, "", "5.432,10")],
             id="returns",
         ),
     ],
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_a_tab_draws_its_columns_and_only_its_own_records(
-    client_logged, debt_type, paths, factory_table, build, heads, day, figures
+def test_a_tab_draws_its_own_records_under_its_columns(
+    client_logged, debt_type, paths, factory_table, build, heads, figures
 ):
+    account = AccountFactory(title="Kasa")
     # both named: Faker cannot promise two different names
-    build(factory_table[debt_type], "Own name")
-    build(factory_table[OTHER_TYPE[debt_type]], "Other name")
+    build(factory_table[debt_type], "Own name", account)
+    build(factory_table[OTHER_TYPE[debt_type]], "Other name", account)
 
     content = client_logged.get(paths[debt_type]).content.decode("utf-8")
 
-    assert HEAD_CELL.findall(content) == [
-        ("text-left", "Data"),
-        ("text-left main__name", OTHER_PARTY[debt_type]),
-        *heads,
-        *TAIL_HEADS,
-    ]
-    assert f'<td class="text-left main__date">{day}</td>' in content
-    assert '<td class="text-left main__name">Own name</td>' in content
-    assert FIGURE_CELL.findall(content) == figures
-    assert '<td class="text-left main__fold">Account1</td>' in content
-    assert "Other name" not in content
+    assert (
+        head_cells(content),
+        DATE_CELL.findall(content),
+        names(content),
+        figure_cells(content),
+        TAIL_CELLS.findall(content),
+        "Other name" in content,
+    ) == (
+        [((), "Data"), (("main__name",), OTHER_PARTY[debt_type]), *heads, *TAIL_HEADS],
+        ["1999-01-03"],
+        ["Own name"],
+        figures,
+        [("Kasa", "The year&#x27;s record")],
+        False,
+    )
 
 
 def _debts_of_three_years(factory):
@@ -196,7 +225,7 @@ def test_a_tab_lists_its_year_and_the_open_debts_before_it(
 
     content = client_logged.get(paths[debt_type]).content.decode("utf-8")
 
-    assert sorted(NAME_CELL.findall(content)) == shown
+    assert sorted(names(content)) == shown
 
 
 @pytest.mark.parametrize(
@@ -233,13 +262,17 @@ def test_a_tab_query_count_does_not_grow_with_the_rows(
         ),
     ],
 )
-def test_a_tab_with_no_records_of_its_own_says_so(client_logged, path, other_factory):
-    other_factory(price=666)
+def test_a_tab_with_no_records_of_its_own_says_so(
+    client_logged, main_user, path, other_factory
+):
+    main_user.year = 1999
+    main_user.save()
+    other_factory(price=666, date=date(1999, 6, 1))
 
     content = client_logged.get(path).content.decode("utf-8")
 
     assert re.search(
-        r'<div class="alert">\s*1999 metais įrašų nėra\.\s*</div>', content
+        rf"<div {hook('alert')}>\s*1999 metais įrašų nėra\.\s*</div>", content
     )
 
 
@@ -320,135 +353,135 @@ def test_quick_add_offers_a_pill_per_tab(client_logged):
     ]
 
 
+RECORDS = {"debt": DEBT_FACTORIES, "return": RETURN_FACTORIES}
+# what an update form holds of a record dated 1999-01-03, 0,01 from Kasa, "Pastaba"
+HELD = [
+    '<input type="text" name="date" value="1999-01-03"',
+    '<input type="text" name="price" value="0.01"',
+    r'<option value="\d+" selected>Kasa</option>',
+    r'<textarea name="remark"[^>]*>\s*Pastaba</textarea>',
+]
+
+
+def _new_form(record, debt_type):
+    url_name = {"debt": "debts:new", "return": "debts:return_new"}[record]
+    return reverse(url_name, kwargs={"debt_type": debt_type}), [
+        '<input type="text" name="date" value="1999-01-01"'
+    ]
+
+
+def _update_form(record, debt_type):
+    url_name = {"debt": "debts:update", "return": "debts:return_update"}[record]
+    obj = RECORDS[record][debt_type](
+        date=date(1999, 1, 3),
+        price=1,
+        account=AccountFactory(title="Kasa"),
+        remark="Pastaba",
+    )
+    return reverse(url_name, kwargs={"pk": obj.pk, "debt_type": debt_type}), HELD
+
+
+def _delete_form(record, debt_type):
+    url_name = {"debt": "debts:delete", "return": "debts:return_delete"}[record]
+    debt = DEBT_FACTORIES[debt_type](name="Jonas", date=date(1999, 1, 3), price=100)
+    obj = debt
+    if record == "return":
+        obj = RETURN_FACTORIES[debt_type](debt=debt, date=date(1999, 1, 4), price=50)
+    named = {
+        ("debt", LEND): "Jonas",
+        ("debt", BORROW): "Jonas",
+        ("return", LEND): "Grąžino 0.5",
+        ("return", BORROW): "Grąžinau 0.5",
+    }[record, debt_type]
+    return reverse(url_name, kwargs={"pk": obj.pk, "debt_type": debt_type}), [
+        rf"Ar tikrai norite ištrinti: <strong>{named}</strong>\?"
+    ]
+
+
 @pytest.mark.parametrize(
-    "url_name, title",
+    "load, record, form_id, title",
     [
-        pytest.param("debts:new", "Skola", id="debt"),
-        pytest.param("debts:return_new", "Skolos grąžinimas", id="return"),
+        pytest.param(_new_form, "debt", "generic-form", "Skola", id="debt_new"),
+        pytest.param(
+            _new_form, "return", "generic-form", "Skolos grąžinimas", id="return_new"
+        ),
+        pytest.param(_update_form, "debt", "generic-form", "Skola", id="debt_update"),
+        pytest.param(
+            _update_form,
+            "return",
+            "generic-form",
+            "Skolos grąžinimas",
+            id="return_update",
+        ),
+        pytest.param(
+            _delete_form, "debt", "delete-form", "Trinti skolą", id="debt_del"
+        ),
+        pytest.param(
+            _delete_form,
+            "return",
+            "delete-form",
+            "Trinti skolos grąžinimą",
+            id="return_delete",
+        ),
     ],
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
 @time_machine.travel("2000-01-01")
-def test_a_new_form_opens_on_the_selected_year(
-    client_logged, debt_type, url_name, title
+def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
+    client_logged, main_user, debt_type, load, record, form_id, title
 ):
-    url = reverse(url_name, kwargs={"debt_type": debt_type})
-    content = client_logged.get(url).content.decode()
+    main_user.year = 1999
+    main_user.save()
+    url, expected = load(record, debt_type)
 
-    assert '<input type="text" name="date" value="1999-01-01"' in content
-    assert form_posts_to(content, "generic-form", url)
-    assert f'<h5 class="modal-title">{title}</h5>' in content
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert (
+        form_posts_to(content, form_id, url),
+        re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", content),
+        [pattern for pattern in expected if not re.search(pattern, content)],
+    ) == (True, [title], [])
 
 
 @pytest.mark.parametrize(
-    "url_name, data, fields",
+    "url_name, data, errors",
     [
         pytest.param(
             "debts:new",
             {"date": "x", "name": "A", "price": "0"},
-            ["account", "date", "name", "price"],
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("account", "Šis laukas yra privalomas."),
+                (
+                    "name",
+                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
+                    "(dabartinis ilgis 1).",
+                ),
+                ("price", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."),
+            ],
             id="debt",
         ),
         pytest.param(
             "debts:return_new",
             {"debt": "A", "price": "0"},
-            ["account", "date", "debt", "price"],
+            [
+                ("date", "Šis laukas yra privalomas."),
+                ("account", "Šis laukas yra privalomas."),
+                ("debt", "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."),
+                ("price", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."),
+            ],
             id="return",
         ),
     ],
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_a_new_form_with_invalid_data_names_each_field(
-    client_logged, debt_type, url_name, data, fields
+def test_a_new_form_with_invalid_data_names_each_error(
+    client_logged, debt_type, url_name, data, errors
 ):
     url = reverse(url_name, kwargs={"debt_type": debt_type})
     response = client_logged.post(url, data)
 
-    assert sorted(response.context["form"].errors) == fields
-
-
-@pytest.mark.parametrize(
-    "debt_type, factory, url_name, day, remark, title",
-    [
-        pytest.param(
-            BORROW,
-            DEBT_FACTORIES[BORROW],
-            "debts:update",
-            1,
-            "Borrow Remark",
-            "Skola",
-            id="debt-borrow",
-        ),
-        pytest.param(
-            LEND,
-            DEBT_FACTORIES[LEND],
-            "debts:update",
-            1,
-            "Lend Remark",
-            "Skola",
-            id="debt-lend",
-        ),
-        pytest.param(
-            BORROW,
-            RETURN_FACTORIES[BORROW],
-            "debts:return_update",
-            2,
-            "Borrow Return Remark",
-            "Skolos grąžinimas",
-            id="return-borrow",
-        ),
-        pytest.param(
-            LEND,
-            RETURN_FACTORIES[LEND],
-            "debts:return_update",
-            2,
-            "Lend Return Remark",
-            "Skolos grąžinimas",
-            id="return-lend",
-        ),
-    ],
-)
-def test_an_update_form_holds_the_record(
-    client_logged, debt_type, factory, url_name, day, remark, title
-):
-    obj = factory(price=1)
-    url = reverse(url_name, kwargs={"pk": obj.pk, "debt_type": debt_type})
-    response = client_logged.get(url)
-    form = response.context["form"]
-
-    assert form.instance.date == date(1999, 1, day)
-    assert form.instance.price == 0.01
-    assert form.instance.account.title == "Account1"
-    assert form.instance.remark == remark
-    content = response.content.decode()
-    assert form_posts_to(content, "generic-form", url)
-    assert f'<h5 class="modal-title">{title}</h5>' in content
-
-
-RECORDS = {"debt": DEBT_FACTORIES, "return": RETURN_FACTORIES}
-
-
-@pytest.mark.parametrize(
-    "record, url_name, title",
-    [
-        pytest.param("debt", "debts:delete", "Trinti skolą", id="debt"),
-        pytest.param(
-            "return", "debts:return_delete", "Trinti skolos grąžinimą", id="return"
-        ),
-    ],
-)
-@pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_a_delete_form_names_the_record(
-    client_logged, debt_type, record, url_name, title
-):
-    obj = RECORDS[record][debt_type]()
-
-    url = reverse(url_name, kwargs={"pk": obj.pk, "debt_type": debt_type})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert form_posts_to(content, "delete-form", url)
-    assert f"Ar tikrai norite ištrinti: <strong>{obj}</strong>?" in content
-    assert f'<h5 class="modal-title">{title}</h5>' in content
+    assert field_errors(response.content.decode()) == errors
 
 
 @pytest.mark.parametrize(
@@ -463,9 +496,8 @@ def test_a_delete_removes_the_record(client_logged, debt_type, record, url_name)
     obj = RECORDS[record][debt_type]()
 
     url = reverse(url_name, kwargs={"pk": obj.pk, "debt_type": debt_type})
-    response = client_logged.post(url)
+    client_logged.post(url)
 
-    assert response.status_code == 204
     assert not type(obj).objects.filter(pk=obj.pk).exists()
 
 

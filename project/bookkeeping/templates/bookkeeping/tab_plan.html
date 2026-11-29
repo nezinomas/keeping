@@ -1,0 +1,13 @@
+{% load i18n %}
+<div class="stat-cards"><c-stat-cards :cards="cards" /></div>
+
+<c-panel title="{% translate 'Plan and fact' %}">
+    <c-slot name="title_control"><span class="panel__aside">{{ view.app_title }}</span></c-slot>
+    {{ plan_chart|json_script:"chart-plan-data" }}
+    <div id="chart-plan-container"></div>
+    <p class="chart-legend">
+        <span><i class="chart-legend__swatch" data-state="within"></i>{% translate 'within plan' %}</span>
+        <span><i class="chart-legend__swatch" data-state="near"></i>{% translate 'up to 110 %' %}</span>
+        <span><i class="chart-legend__swatch" data-state="over"></i>{% translate 'over 110 %' %}</span>
+    </p>
+</c-panel>

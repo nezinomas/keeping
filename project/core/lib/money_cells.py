@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from django.template.defaultfilters import floatformat
@@ -5,11 +6,29 @@ from django.template.defaultfilters import floatformat
 from .convert_price import int_cents_to_float
 
 NOTHING = "–"
+# a signed money figure's `data-sign`, which the skin colours
+GAIN = "gain"
+LOSS = "loss"
+
+_NONZERO_DIGIT = re.compile("[1-9]")
 
 
 def euros(cents: float, places: str) -> str:
     """Cents as euros at `places`; 0 stays a figure, where `amount` draws it "–"."""
     return floatformat(int_cents_to_float(cents), places)
+
+
+def signed_euros(cents: float, places: str) -> tuple[str, str]:
+    """The figure `euros` draws, with the plus it never draws, and its sign; one that
+    reads 0 wears neither."""
+    figure = euros(cents, places)
+    if not _NONZERO_DIGIT.search(figure):
+        return figure, ""
+
+    if cents < 0:
+        return figure, LOSS
+
+    return f"+{figure}", GAIN
 
 
 def amount(cents: int, places: str = "0g") -> str:

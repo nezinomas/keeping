@@ -5,3 +5,5 @@
 <c-filter-line :items="items" target="#tab_content" />
 
 <div id="data" class="table-responsive" hx-trigger="load" hx-indicator="#indicator" hx-get="{{ data_url }}"></div>
+
+{% include 'expenses/includes/image_modal.html' %}

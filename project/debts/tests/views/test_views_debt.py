@@ -1,20 +1,21 @@
 import json
-import re
 from datetime import date
 
 import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ...services.model_services import DebtModelService
+from ...services.model_services import DebtModelService, DebtReturnModelService
 from ..helpers import (
     DEBT_FACTORIES,
     DEBT_TYPES,
-    FIGURE_CELL,
+    FIGURE,
     FOLDED_FIGURE,
+    NAME_AND_LABEL,
     RETURN_FACTORIES,
     RETURN_TAB_PATHS,
     TAB_PATHS,
+    figure_cells,
 )
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
@@ -26,13 +27,13 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
         pytest.param(
             0,
             False,
-            [(FOLDED_FIGURE, "empty", "-"), ("main__figure", "", "10,00")],
+            [(FOLDED_FIGURE, "empty", "-"), (FIGURE, "", "10,00")],
             id="nothing",
         ),
         pytest.param(
             10_00,
             True,
-            [(FOLDED_FIGURE, "", "10,00"), ("main__figure", "empty", "-")],
+            [(FOLDED_FIGURE, "", "10,00"), (FIGURE, "empty", "-")],
             id="closed",
         ),
     ],
@@ -45,7 +46,7 @@ def test_remaining_follows_returned_and_both_show_their_state(
 
     content = client_logged.get(TAB_PATHS[debt_type]).content.decode("utf-8")
 
-    assert FIGURE_CELL.findall(content) == [(FOLDED_FIGURE, "", "10,00"), *cells]
+    assert figure_cells(content) == [(FOLDED_FIGURE, "", "10,00"), *cells]
 
 
 @pytest.mark.parametrize(
@@ -61,28 +62,48 @@ def test_a_closed_debt_is_labelled_beside_its_name_and_by_nothing_else(
 
     content = client_logged.get(paths[debt_type]).content.decode("utf-8")
 
-    assert sorted(
-        re.findall(r'<td class="text-left main__name">(.*?)</td>', content)
-    ) == ["Open name", 'Shut name <span class="main__closed">Grąžinta</span>']
-    assert ">Uždaryta</th>" not in content
-    assert "bi-check-circle-fill" not in content
-    assert "data-tip" not in content
+    assert (
+        sorted(NAME_AND_LABEL.findall(content)),
+        ">Uždaryta</th>" in content,
+        "bi-check-circle-fill" in content,
+        "data-tip" in content,
+    ) == ([("Open name", ""), ("Shut name", "Grąžinta")], False, False, False)
 
 
+def _post_debt(client, user, debt_type, account):
+    data = {"date": "1999-01-03", "name": "AAA", "price": "1", "account": account.pk}
+    client.post(reverse("debts:new", kwargs={"debt_type": debt_type}), data)
+    saved = DebtModelService(user, debt_type).items().get()
+    return saved, (saved.name, saved.debt_type)
+
+
+def _post_return(client, user, debt_type, account):
+    debt = DEBT_FACTORIES[debt_type](name="Jonas")
+    data = {"date": "1999-1-3", "debt": debt.pk, "price": "1", "account": account.pk}
+    client.post(reverse("debts:return_new", kwargs={"debt_type": debt_type}), data)
+    saved = DebtReturnModelService(user, debt_type).items().get()
+    return saved, (saved.debt.name, saved.debt.debt_type)
+
+
+@pytest.mark.parametrize(
+    "post, name",
+    [
+        pytest.param(_post_debt, "AAA", id="debt"),
+        pytest.param(_post_return, "Jonas", id="return"),
+    ],
+)
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_save(main_user, client_logged, debt_type):
-    a = AccountFactory()
+def test_a_save_stores_the_record(main_user, client_logged, debt_type, post, name):
+    account = AccountFactory(title="Kasa")
 
-    data = {"date": "1999-01-01", "name": "AAA", "price": "1", "account": a.pk}
-    url = reverse("debts:new", kwargs={"debt_type": debt_type})
-    client_logged.post(url, data)
+    saved, debt = post(client_logged, main_user, debt_type, account)
 
-    actual = DebtModelService(main_user, debt_type).items().get()
-    assert actual.date == date(1999, 1, 1)
-    assert actual.account.title == "Account1"
-    assert actual.name == "AAA"
-    assert actual.price == 1_00
-    assert actual.debt_type == debt_type
+    assert (saved.date, saved.account.title, saved.price, debt) == (
+        date(1999, 1, 3),
+        "Kasa",
+        1_00,
+        (name, debt_type),
+    )
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
@@ -95,7 +116,13 @@ def test_debt_save(main_user, client_logged, debt_type):
 )
 def test_debt_update(main_user, client_logged, debt_type, existing):
     # Closed before and a price apart from the posted one: both posts have a change to make
-    e = DEBT_FACTORIES[debt_type](**existing, price=5_00, returned=5_00, closed=True)
+    e = DEBT_FACTORIES[debt_type](
+        **existing,
+        price=5_00,
+        returned=5_00,
+        closed=True,
+        account=AccountFactory(title="Kasa"),
+    )
 
     data = {
         "name": "XXX",
@@ -112,7 +139,7 @@ def test_debt_update(main_user, client_logged, debt_type, existing):
     assert actual.name == "XXX"
     assert actual.date == date(1999, 12, 31)
     assert actual.price == 6_00
-    assert actual.account.title == "Account1"
+    assert actual.account.title == "Kasa"
     assert actual.remark == "Pastaba"
     assert not actual.closed
 

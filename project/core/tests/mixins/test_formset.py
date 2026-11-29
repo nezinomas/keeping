@@ -1,6 +1,8 @@
 from unittest.mock import Mock
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
+from django.forms import ModelForm, modelformset_factory
 
 from ...mixins.formset import BaseOwnerFormSet, FormsetMixin
 from ..utils import setup_view
@@ -62,13 +64,21 @@ def test_formset_initial_keys_each_item_by_the_service_models_owner_field(
     assert view.formset_initial() == expect
 
 
-def test_clean_without_an_owner_field_raises(mocker):
-    mocker.patch.object(BaseOwnerFormSet, "__init__", return_value=None)
-    mocker.patch.object(
-        BaseOwnerFormSet, "errors", new_callable=mocker.PropertyMock, return_value=[]
+class ContentTypeForm(ModelForm):
+    class Meta:
+        model = ContentType
+        fields = ["app_label"]
+
+
+def test_clean_without_an_owner_field_raises():
+    # ContentType: a model of Django's own that has no owner_field
+    formset_class = modelformset_factory(
+        ContentType, form=ContentTypeForm, formset=BaseOwnerFormSet, extra=0
     )
-    formset = BaseOwnerFormSet()
-    formset.model = mocker.Mock(spec=[])
+    formset = formset_class(
+        data={"form-TOTAL_FORMS": "0", "form-INITIAL_FORMS": "0"},
+        queryset=ContentType.objects.none(),
+    )
 
     with pytest.raises(AttributeError, match="owner_field"):
-        formset.clean()
+        formset.is_valid()

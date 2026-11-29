@@ -4,12 +4,10 @@ from datetime import date
 
 import pytest
 import time_machine
-from django.db.models import Sum
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from ....accounts.models import AccountBalance
-from ....core.tests.utils import tab_fragment
+from ....core.tests.utils import element, hook, hooks_of, tab_fragment
 from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....journals.tests.factories import JournalFactory
 from ....savings.tests.factories import SavingTypeFactory
@@ -45,11 +43,15 @@ def fixture_unnecessary(main_user):
 
 
 # its text: test_no_incomes_tip_lists_the_unnecessary_expenses
+TIP = element("span", "hint", "tip", "bottom")
 HINT = (
-    r'<span class="hint tip bottom" tabindex="0" data-tip="[^"]*"'
-    r' aria-label="[^"]*" aria-description="[^"]*">'
-    r'<i class="bi bi-question-circle"></i></span>'
+    TIP
+    + r'[^>]* tabindex="0" data-tip="[^"]*"'
+    + r' aria-label="[^"]*" aria-description="[^"]*">'
+    + element("i", "bi-question-circle")
+    + r"[^>]*></i></span>"
 )
+PANEL_TITLE_OF = rf"<h2 {hook('panel__title')}>{{}}</h2>"
 
 
 def _marks_nothing(main_user):
@@ -88,8 +90,9 @@ def test_no_incomes_head_reads_its_label_its_muted_cut_and_a_hint(
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
     heads = re.findall(
         PANEL_TITLE
-        + r'<div class="table-responsive">\s*'
-        + r'<table class="main striped hover">\s*<thead>\s*<tr>\s*'
+        + rf"<div {hook('table-responsive')}>\s*"
+        + element("table", "main", "striped", "hover")
+        + r"[^>]*>\s*<thead>\s*<tr>\s*"
         + r"<th>(.*?)</th>",
         content,
         re.S,
@@ -100,24 +103,35 @@ def test_no_incomes_head_reads_its_label_its_muted_cut_and_a_hint(
         (
             label,
             cut,
-            re.findall(r'class="([^"]*\btip\b[^"]*)"', after),
+            [
+                hooks_of(classes, "hint", "tip", "bottom")
+                for classes in re.findall(r'class="([^"]*\btip\b[^"]*)"', after)
+            ],
             len(re.findall(HINT, after)),
         )
         for title, head in heads
         if title == "Be pajamų"
         for label, cut, after in re.findall(
-            r'^([^<]*?) <span class="main__figure main__figure--muted">([^<]*)</span>'
-            r"(.*)",
+            r"^([^<]*?) "
+            + element("span", "main__figure", "main__figure--muted")
+            + r"[^>]*>([^<]*)</span>(.*)",
             head,
             re.S,
         )
-    ] == [("Nebūtinos išlaidos", figure, ["hint tip bottom"] * hint_count, hint_count)]
+    ] == [
+        (
+            "Nebūtinos išlaidos",
+            figure,
+            [("bottom", "hint", "tip")] * hint_count,
+            hint_count,
+        )
+    ]
 
 
 def test_no_incomes_head_names_the_money_each_column_reaches(client_logged):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
 
-    panel = content.split('<h2 class="panel__title">Be pajamų</h2>')[1]
+    panel = re.split(PANEL_TITLE_OF.format("Be pajamų"), content)[1]
     head = panel.split("<thead>")[1].split("</thead>")[0]
 
     assert re.findall(r"<th>([^<]*)</th>", head) == ["€ + F", "€ + F + P"]
@@ -127,26 +141,30 @@ def test_no_incomes_panel_keeps_its_legend_under_the_table(client_logged):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
 
     legend = re.findall(
-        r'<h2 class="panel__title">Be pajamų</h2>.*?</table>\s*</div>\s*'
-        r'<p class="mt-3">(.*?)</p>\s*</section>',
+        PANEL_TITLE_OF.format("Be pajamų")
+        + r".*?</table>\s*</div>\s*<p\b[^>]*>(.*?)</p>\s*</section>",
         content,
         re.S,
     )
 
     assert [
-        re.sub(r"<[^>]+>|\s+", " ", line).split() for line in legend[0].split("<br>")
+        [re.sub(r"<[^>]+>|\s+", " ", line).split() for line in each.split("<br>")]
+        for each in legend
     ] == [
-        ["€", "-", "Sąskaitose", "esantys", "pinigai"],
-        ["F", "-", "Fondai/Akcijos"],
-        ["P", "-", "Pensijų", "fondai"],
+        [
+            ["€", "-", "Sąskaitose", "esantys", "pinigai"],
+            ["F", "-", "Fondai/Akcijos"],
+            ["P", "-", "Pensijų", "fondai"],
+        ]
     ]
 
 
 def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessary):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
     tips = re.findall(
-        r'<span class="hint tip bottom" tabindex="0" data-tip="(Nebūtinos išlaidos[^"]*)"'
-        r' aria-label="([^"]*)" aria-description="([^"]*)">',
+        TIP
+        + r'[^>]* tabindex="0" data-tip="(Nebūtinos išlaidos[^"]*)"'
+        + r' aria-label="([^"]*)" aria-description="([^"]*)">',
         content,
     )
 
@@ -161,56 +179,65 @@ def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessar
     ]
 
 
-def test_no_incomes_money_row_reads_euros_and_a_months_row_one_decimal():
+# a money row reads euros, a months row one decimal
+@pytest.mark.parametrize(
+    "price, cells",
+    [
+        pytest.param(True, ["0,11", "0,22"], id="money"),
+        pytest.param(False, ["11,0", "22,0"], id="months"),
+    ],
+)
+def test_no_incomes_row_reads_its_unit(price, cells):
     ctx = {
         "no_incomes": [
-            {
-                "title": "x",
-                "money_fund": 11,
-                "money_fund_pension": 22,
-                "price": True,
-            },
-            {
-                "title": "y",
-                "money_fund": 33,
-                "money_fund_pension": 44,
-                "price": False,
-            },
+            {"title": "x", "money_fund": 11, "money_fund_pension": 22, "price": price}
         ],
     }
     actual = render_to_string("bookkeeping/includes/no_incomes.html", ctx)
 
-    assert row_cells(actual, "x") == ["0,11", "0,22"]
-    assert row_cells(actual, "y") == ["33,0", "44,0"]
+    assert row_cells(actual, "x") == cells
 
 
-# the buy leaves its account at -100000; the worth is 70000
+def _fresh(kind):
+    """Bought for 1 000,00, worth 700,00 on 1 March: the account is at -1 000,00."""
+    fund = SavingTypeFactory(title="Fresh", type=kind)
+    buy(fund, 100000)
+    worth(fund, 70000, month=3, day=1)
+
+
+# a fresh worth counts by its fund's type; a stale one (stale_fund: the account at
+# -600,00 after the sell) counts as zero
 @pytest.mark.parametrize(
-    "kind, money_fund",
-    [("funds", -30000), ("shares", -30000), ("pensions", -100000)],
+    "seed, kind, money_fund, money_fund_pension",
+    [
+        pytest.param(_fresh, "funds", -30000, -30000, id="fresh-funds"),
+        pytest.param(_fresh, "shares", -30000, -30000, id="fresh-shares"),
+        pytest.param(_fresh, "pensions", -100000, -30000, id="fresh-pensions"),
+        pytest.param(
+            lambda kind: stale_fund(kind=kind),
+            "funds",
+            -60000,
+            -60000,
+            id="stale-funds",
+        ),
+        pytest.param(
+            lambda kind: stale_fund(kind=kind),
+            "pensions",
+            -60000,
+            -60000,
+            id="stale-pensions",
+        ),
+    ],
 )
-def test_a_fresh_worth_counts_by_its_fund_type(main_user, kind, money_fund):
+def test_a_worth_counts_by_its_fund_type_until_it_goes_stale(
+    main_user, seed, kind, money_fund, money_fund_pension
+):
     with quiet_build(main_user):
-        fund = SavingTypeFactory(title="Fresh", type=kind)
-        buy(fund, 100000)
-        worth(fund, 70000, month=3, day=1)
+        seed(kind)
 
     actual = no_incomes.load_service(main_user, 1999, date(1999, 6, 1))["no_incomes"][0]
 
-    assert actual["money_fund"] == money_fund
-    assert actual["money_fund_pension"] == -30000
-
-
-@pytest.mark.parametrize("kind", ["funds", "pensions"])
-def test_a_stale_worth_counts_as_zero(main_user, kind):
-    with quiet_build(main_user):
-        stale_fund(kind=kind)
-
-    account_sum = AccountBalance.objects.filter(year=1999).aggregate(
-        Sum("balance", default=0)
-    )["balance__sum"]
-
-    actual = no_incomes.load_service(main_user, 1999, date(1999, 6, 1))["no_incomes"][0]
-
-    assert actual["money_fund"] == account_sum
-    assert actual["money_fund_pension"] == account_sum
+    assert (actual["money_fund"], actual["money_fund_pension"]) == (
+        money_fund,
+        money_fund_pension,
+    )

@@ -21,7 +21,6 @@
     color: $ink-muted;
 }
 
-// a tooltip figure in the data hue
 .chart-tip--data {
     color: $data;
 }
@@ -39,5 +38,41 @@
 
     @media only screen and (min-width: 1200px) {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+// a legend drawn in HTML under its chart, as the theme's would: each swatch the colour
+// of the state it names
+.paper-skin .chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    margin: 10px 0 0;
+    font-family: $display;
+    font-size: 13px;
+    color: $ink-muted;
+}
+
+.paper-skin .chart-legend__swatch {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 10px;
+    height: 10px;
+    margin-right: 6px;
+    border: 1px solid;
+
+    &[data-state="within"] {
+        background: var(--skin-data-tint);
+        border-color: var(--skin-year-0);
+    }
+
+    &[data-state="near"] {
+        background: var(--skin-harm-pale);
+        border-color: var(--skin-harm-soft);
+    }
+
+    &[data-state="over"] {
+        background: var(--skin-harm-soft);
+        border-color: var(--skin-harm);
     }
 }

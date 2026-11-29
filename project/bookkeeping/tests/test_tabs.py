@@ -1,6 +1,6 @@
 import pytest
 
-from ..tabs import DETAILED_TABS, INDEX_TABS
+from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 
 
 @pytest.mark.parametrize(
@@ -54,6 +54,14 @@ from ..tabs import DETAILED_TABS, INDEX_TABS
                 ),
             ],
             id="index",
+        ),
+        pytest.param(
+            MONTH_TABS,
+            [
+                ("days", "Dienos", "/month/", "bookkeeping/tab_days.html"),
+                ("plan", "Planas", "/month/plan/", "bookkeeping/tab_plan.html"),
+            ],
+            id="month",
         ),
     ],
 )

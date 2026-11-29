@@ -4,9 +4,6 @@
 // The paper skin's mixins, and the tokens every chart reads, on `:root`: Highcharts
 // draws a tooltip outside `.paper-skin`, and an unresolved token comes out black.
 
-// a striped table's even row, as a plain fill or an opaque-stripe's image
-$stripe: rgba($ink, 0.035);
-
 @mixin panel {
     position: relative;
     padding: calc($gap * 1.5) calc($gap * 1.6);
@@ -92,6 +89,17 @@ $stripe: rgba($ink, 0.035);
     background-image: linear-gradient($stripe, $stripe);
 }
 
+// a signed money figure is coloured text, never a filled cell
+@mixin signed {
+    [data-sign="gain"] {
+        color: $gain;
+    }
+
+    [data-sign="loss"] {
+        color: $harm;
+    }
+}
+
 @mixin opaque-hover {
     background-color: $hair-soft;
     background-image: none;
@@ -104,24 +112,27 @@ $stripe: rgba($ink, 0.035);
     --skin-ink-faint: #{$ink-faint};
     --skin-hair: #{$hair};
     --skin-hair-soft: #{$hair-soft};
+    --skin-band: #{$band};
+    --skin-stripe: #{$stripe};
 
     --skin-data: #{$data};
-    --skin-data-wash: #{rgba($data, 0.12)};
-    --skin-data-tint: #{rgba($data, 0.22)};
-    --skin-data-faint: #{rgba($data, 0.09)};
-    --skin-data-edge: #{rgba($data, 0.35)};
+    --skin-data-wash: #{$data-wash};
+    --skin-data-tint: #{$data-tint};
+    --skin-data-faint: #{$data-faint};
+    --skin-data-edge: #{$data-edge};
 
     --skin-second: #{$second};
     --skin-second-ink: #{$second-ink};
 
     --skin-harm: #{$harm};
     --skin-harm-soft: #{$harm-soft};
+    --skin-harm-pale: #{$harm-pale};
     --skin-harm-tint: #{$harm-tint};
 
     --skin-gain: #{$gain};
 
     --skin-attention: #{$attention};
-    --skin-attention-wash: #{rgba($attention, 0.3)};
+    --skin-attention-wash: #{$attention-wash};
 
     @each $step in $ramp {
         --skin-year-#{list.index($ramp, $step) - 1}: #{$step};

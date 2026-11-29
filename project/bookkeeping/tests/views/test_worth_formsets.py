@@ -8,7 +8,14 @@ from django.urls import reverse
 
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import PICKER_SCRIPT, count_queries, setup_view
+from ....core.tests.utils import (
+    PICKER_SCRIPT,
+    count_queries,
+    element,
+    field_errors,
+    hook,
+    setup_view,
+)
 from ....pensions.models import PensionBalance
 from ....pensions.tests.factories import PensionTypeFactory
 from ....savings.models import SavingBalance
@@ -153,9 +160,9 @@ def test_worth_form_lists_the_users_owners(
 
     actual = client_logged.get(reverse(worth.url)).content.decode("utf-8")
 
-    assert ">Open</option>" in actual
-    assert (">Closed</option>" in actual) is worth.closed_listed
-    assert ">Foreign</option>" not in actual
+    listed = re.findall(r'<option value="\d+"(?: selected)?>([^<]*)</option>', actual)
+    expected = ["Closed", "Open"] if worth.closed_listed else ["Open"]
+    assert sorted(set(listed)) == expected
 
 
 @pytest.mark.django_db
@@ -168,9 +175,18 @@ def test_worth_form_rejects_an_owner_of_another_journal(
 
     actual = client_logged.post(reverse(worth.url), post_data([row]))
 
-    error = f'aria-describedby="id_form-0-{worth.owner_field}_error"'
-    assert error in actual.content.decode("utf-8")
-    assert not worth.model.objects.exists()
+    assert (
+        field_errors(actual.content.decode("utf-8")),
+        worth.model.objects.count(),
+    ) == (
+        [
+            (
+                f"form-0-{worth.owner_field}",
+                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+            )
+        ],
+        0,
+    )
 
 
 @pytest.mark.django_db
@@ -201,17 +217,16 @@ def test_worth_form_ignores_a_posted_row_id(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("worth", WORTH_FORMSETS)
-def test_modal_renders_the_formset_under_its_title_and_worth_css_class(
-    client_logged, worth
-):
-    owner = worth.owner_factory(title="F1")
+def test_modal_draws_its_title_over_the_worth_form(client_logged, worth):
+    worth.owner_factory(title="F1")
 
     response = client_logged.get(reverse(worth.url))
 
     actual = response.content.decode("utf-8")
-    assert f'<h5 class="modal-title">{worth.title}</h5>' in actual
-    assert 'class="modal-body worth-form"' in actual
-    assert f'<option value="{owner.pk}" selected>F1</option>' in actual
+    assert (
+        re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
+        bool(re.search(element("div", "worth-form"), actual)),
+    ) == ([worth.title], True)
 
 
 @pytest.mark.django_db
@@ -290,8 +305,9 @@ def test_bound_formset_renders_only_the_posted_rows(rf, main_user):
 
     actual = [str(form["account"]) for form in view.bound_formset(data)]
 
-    assert len(actual) == 1
-    assert f'<option value="{a1.pk}" selected>A1</option>' in actual[0]
+    assert [
+        f'<option value="{a1.pk}" selected>A1</option>' in field for field in actual
+    ] == [True]
 
 
 @pytest.mark.django_db
@@ -302,11 +318,20 @@ def test_post_with_invalid_formset_returns_the_formset_with_its_errors(client_lo
         reverse("bookkeeping:accounts_worth_new"), post_data([row])
     )
 
-    actual = re.findall(
-        r'aria-describedby="id_form-0-(\w+)_error"', response.content.decode("utf-8")
+    assert (
+        field_errors(response.content.decode("utf-8")),
+        AccountWorth.objects.count(),
+    ) == (
+        [
+            ("form-0-date", "Įveskite tinkamą datą/laiką."),
+            (
+                "form-0-account",
+                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+            ),
+            ("form-0-price", "Įveskite skaičių."),
+        ],
+        0,
     )
-    assert sorted(actual) == ["account", "date", "price"]
-    assert not AccountWorth.objects.exists()
 
 
 @pytest.mark.django_db
@@ -354,8 +379,10 @@ def test_post_syncs_the_balances_of_the_saved_rows_user_and_reloads_the_tab(
     response = client_logged.post(reverse(worth.url), post_data([row]))
 
     actual = worth.balance.objects.values_list("year", worth.balance_field)
-    assert list(actual) == [(1999, 1), (2000, 1)]
-    assert response["HX-Trigger"] == '{"reload": {}}'
+    assert (list(actual), response["HX-Trigger"]) == (
+        [(1999, 1), (2000, 1)],
+        '{"reload": {}}',
+    )
 
 
 @pytest.mark.django_db
@@ -380,7 +407,11 @@ def test_clean_does_not_tag_duplicates_when_a_form_already_has_errors(rf, main_u
     actual = bound_formset(view, [row, row, row | {"price": "x"}])
 
     assert not actual.is_valid()
-    assert [set(form.errors) for form in actual.forms] == [set(), set(), {"price"}]
+    assert [form.errors for form in actual.forms] == [
+        {},
+        {},
+        {"price": ["Įveskite skaičių."]},
+    ]
 
 
 @pytest.mark.django_db

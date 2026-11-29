@@ -2,6 +2,8 @@ import tempfile
 
 import pytest
 from django.test import override_settings
+from parameterized import parameterized
+from selenium.webdriver.common.action_chains import ActionChains
 from selenium.webdriver.common.by import By
 
 from ...core.tests.test_integration_browser import Browser
@@ -100,3 +102,44 @@ class CountsPeriodicityCharts(Browser):
         )
 
         assert margins == [["chart-years-container", "auto"]]
+
+
+def _settled(test, element):
+    test.browser.execute_async_script(
+        "const done = arguments[1];"
+        " Promise.all(arguments[0].getAnimations().map(a => a.finished))"
+        "  .then(() => done());",
+        element,
+    )
+
+
+def _point_at(test, act):
+    ActionChains(test.browser).move_to_element(act).perform()
+
+
+def _focus(test, act):
+    test.browser.execute_script("arguments[0].focus();", act)
+
+
+@pytest.mark.webtest
+class CountsQuickAddMenu(Browser):
+    # the bar's menu acts are bare buttons, whose own background outranks the nav's
+    @parameterized.expand([("pointed_at", _point_at), ("focused", _focus)])
+    def test_a_menu_act_wears_the_hover_fill(self, _, reach):
+        CountTypeFactory()
+        self.open_at("/counts/", 1280)
+        self.browser.find_element(
+            By.CSS_SELECTOR, ".quick-add__bar .dropdown__btn"
+        ).click()
+        menu = self.browser.find_element(
+            By.CSS_SELECTOR, ".quick-add__bar .dropdown__menu"
+        )
+        _settled(self, menu)
+        act = menu.find_element(By.CSS_SELECTOR, ":scope > button")
+
+        reach(self, act)
+        _settled(self, act)
+
+        assert self.browser.execute_script(
+            "return getComputedStyle(arguments[0]).backgroundColor;", act
+        ) == self.skin("hair-soft", "backgroundColor")

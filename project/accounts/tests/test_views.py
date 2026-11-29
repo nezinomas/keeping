@@ -4,6 +4,7 @@ import re
 import pytest
 from django.urls import reverse
 
+from ...core.tests.utils import field_errors, hook
 from .factories import AccountFactory
 
 pytestmark = pytest.mark.django_db
@@ -11,7 +12,7 @@ pytestmark = pytest.mark.django_db
 
 SAVED_ROW = (
     r'<tr hx-get="[^"]*" hx-trigger="dblclick"[^>]*>\s*'
-    r'<td class="text-left main__name">Title</td>'
+    rf"<td {hook('main__name')}>Title</td>"
 )
 
 
@@ -46,9 +47,9 @@ def test_accounts_save_invalid_data(client_logged):
     response = client_logged.post(url, data)
     actual = response.content.decode("utf-8")
 
-    assert re.findall(r'name="(\w+)"[^>]*aria-invalid="true"', actual) == [
-        "title",
-        "order",
+    assert field_errors(actual) == [
+        ("title", "Šis laukas yra privalomas."),
+        ("order", "Įveskite pilną skaičių."),
     ]
 
 
@@ -93,5 +94,5 @@ def test_new_form_renders_the_title_field(client_logged):
 
     actual = response.content.decode("utf-8")
 
-    assert '<h5 class="modal-title">Sąskaita</h5>' in actual
-    assert 'name="title"' in actual
+    assert re.search(rf"<h5 {hook('modal-title')}>Sąskaita</h5>", actual)
+    assert re.search(r'<input\b[^>]*\bname="title"', actual)

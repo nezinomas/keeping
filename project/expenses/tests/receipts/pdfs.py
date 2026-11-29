@@ -3,8 +3,10 @@ from pathlib import Path
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 from reportlab.platypus import (
     Paragraph,
@@ -14,9 +16,10 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from ...receipts.layout import TextLayout
-
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "receipts"
+# Helvetica has no Lithuanian letters, so a real layout's marker would not draw
+FONT = "DejaVuSans"
+pdfmetrics.registerFont(TTFont(FONT, FIXTURES.parent / "fonts" / "DejaVuSans.ttf"))
 
 
 def _plain_page(pdf, doc) -> None:
@@ -54,11 +57,19 @@ def table_pdf(
         rightMargin=0.5 * inch,
     )
 
-    styles = getSampleStyleSheet()
-    story = [Paragraph(text_above, styles["Normal"])]
+    style = ParagraphStyle("receipt", parent=getSampleStyleSheet()["Normal"])
+    style.fontName = FONT
+    story = [Paragraph(text_above, style)]
     for table_rows in ([header, *rows], *more_tables):
         table = Table([list(row) for row in table_rows])
-        table.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black)]))
+        table.setStyle(
+            TableStyle(
+                [
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.black),
+                    ("FONTNAME", (0, 0), (-1, -1), FONT),
+                ]
+            )
+        )
         story += [table, Spacer(1, 12)]
 
     doc.build(story, onFirstPage=on_page)
@@ -68,6 +79,7 @@ def table_pdf(
 def text_pdf(path: Path, lines, *, more_pages=()) -> Path:
     pdf = canvas.Canvas(str(path), pagesize=letter)
     for page in (lines, *more_pages):
+        pdf.setFont(FONT, 12)
         y = letter[1] - inch
         for line in page:
             pdf.drawString(0.5 * inch, y, line)
@@ -77,27 +89,21 @@ def text_pdf(path: Path, lines, *, more_pages=()) -> Path:
     return path
 
 
-EMPTY_TEXT_LAYOUT = TextLayout(
-    marker="CORNER SHOP LTD",
-    lines_start="Items:",
-    lines_end="-----",
-    vat_classes=("A",),
-    amount_separator=" x ",
-    item_discount_prefixes=("Deal on:",),
-    shop_money_label="Paid with points",
-    total_label="Total due",
-)
+def _euros(cents: int) -> str:
+    return f"{cents // 100},{cents % 100:02d}"
 
 
-def empty_text_receipt_pdf(path: Path) -> Path:
-    """A receipt of EMPTY_TEXT_LAYOUT with Shop money but no lines."""
+def maxima_pdf(path: Path, lines, total: int, shop_money: int = 0) -> Path:
+    """A Maxima receipt of (title, price in cents) lines, its total and Shop money."""
+    paid = [f"Atsiskaityta MAXIMOS pinigais -{_euros(shop_money)} A"]
     return text_pdf(
         path,
         [
-            "CORNER SHOP LTD",
-            "Items:",
-            "-----",
-            "Paid with points -0,30 A",
-            "Total due 0,00",
+            "MAXIMA LT, UAB",
+            "Kvitas bazėje:",
+            *(f"{title} {_euros(price)} A" for title, price in lines),
+            "=====",
+            *(paid if shop_money else []),
+            f"Kvito suma {_euros(total)}",
         ],
     )
