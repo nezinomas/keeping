@@ -1078,7 +1078,7 @@ def test_count_type_delete_form_asks_for_the_typed_title(client_logged):
     "data",
     [pytest.param({}, id="no_title"), pytest.param({"confirm": "Not It"}, id="wrong")],
 )
-def test_count_type_delete_without_its_title_deletes_nothing(client_logged, data):
+def test_a_counter_delete_without_its_title_deletes_nothing(client_logged, data):
     _type = CountTypeFactory(title=TITLE)
     CountFactory(count_type=_type)
 
