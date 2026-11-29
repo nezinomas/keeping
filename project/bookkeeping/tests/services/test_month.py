@@ -404,11 +404,12 @@ def test_charts_property(month_dto):
 def test_a_day_row_is_over_or_behind_its_plan_below_zero(
     main_user, day_plan, expenses, over_plan, behind_plan
 ):
-    DayPlanFactory(year=1999, month=12, price=day_plan)
+    main_user.year, main_user.month = 2003, 3
+    DayPlanFactory(year=2003, month=3, price=day_plan)
     for day, price in expenses.items():
-        ExpenseFactory(date=date(1999, 12, day), price=price)
+        ExpenseFactory(date=date(2003, 3, day), price=price)
 
-    rows = load_days(main_user, date(1999, 12, 31))["day_table"]["expenses"]
+    rows = load_days(main_user, date(2003, 3, 31))["day_table"]["expenses"]
 
     assert (
         [row.date.day for row in rows if row.over_plan],
