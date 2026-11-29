@@ -329,57 +329,123 @@ class Expenses(Browser):
         assert self._modal_display() == "none"
         assert not self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .modal-form")
 
-    def test_insert_clears_the_form_and_its_errors(self):
-        self._fill_selects()
+    def _submit_new(self):
         self.browser.find_element(By.ID, "_new").click()
         self.wait_until_idle()
-        assert self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .is-invalid")
 
+    def _fill_and_insert(self):
         self.browser.find_element(By.ID, "id_total_sum").send_keys("123.45")
         self.browser.find_element(By.ID, "add_price").click()
         self.browser.find_element(By.ID, "id_remark").send_keys("AAAA")
         self.browser.find_element(By.ID, "id_exception").click()
-        self.browser.find_element(By.ID, "_new").click()
+        self._submit_new()
+
+    def _insert_form_state(self):
+        return {
+            **{
+                field: self.browser.find_element(By.ID, f"id_{field}").get_attribute(
+                    "value"
+                )
+                for field in ("price", "quantity", "remark")
+            },
+            "exception": self.browser.find_element(By.ID, "id_exception").is_selected(),
+            "price weight": self.browser.find_element(
+                By.ID, "id_price"
+            ).value_of_css_property("font-weight"),
+            **{
+                marker: len(
+                    self.browser.find_elements(By.CSS_SELECTOR, f"#mainModal {marker}")
+                )
+                for marker in (".invalid-feedback", ".is-invalid")
+            },
+        }
+
+    # an empty insert marks its errors; a filled one clears them and the form
+    @parameterized.expand(
+        [
+            (
+                "an_empty_insert",
+                [],
+                {
+                    "price": "0.00",
+                    "quantity": "1",
+                    "remark": "",
+                    "exception": False,
+                    "price weight": "700",
+                    ".invalid-feedback": 1,
+                    ".is-invalid": 1,
+                },
+            ),
+            (
+                "a_filled_insert_after_it",
+                [_fill_and_insert],
+                {
+                    "price": "0.0",
+                    "quantity": "1",
+                    "remark": "",
+                    "exception": False,
+                    "price weight": "700",
+                    ".invalid-feedback": 0,
+                    ".is-invalid": 0,
+                },
+            ),
+        ]
+    )
+    def test_insert_clears_the_form_and_its_errors(self, _, acts, expected):
+        self._fill_selects()
+        self._submit_new()
+        for act in acts:
+            act(self)
+
+        assert self._insert_form_state() == expected
+
+    def _press_image(self):
+        self.browser.find_element(
+            By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
+        ).click()
         self.wait_until_idle()
 
-        values = {
-            field: self.browser.find_element(By.ID, f"id_{field}").get_attribute(
-                "value"
-            )
-            for field in ("price", "quantity", "remark")
-        }
-        assert values == {"price": "0.0", "quantity": "1", "remark": ""}
-        assert not self.browser.find_element(By.ID, "id_exception").is_selected()
-        price = self.browser.find_element(By.ID, "id_price")
-        assert price.value_of_css_property("font-weight") == "700"
-        for marker in (".invalid-feedback", ".is-invalid"):
-            assert not self.browser.find_elements(
-                By.CSS_SELECTOR, f"#mainModal {marker}"
-            )
+    def _close_image(self):
+        self.browser.find_element(By.CSS_SELECTOR, "#imgModal .modal-close").click()
+        self.wait_until_idle()
 
+    def _image_modal_state(self):
+        images = self.browser.find_elements(By.CSS_SELECTOR, "#imgModal img")
+        return {
+            "image": [
+                image.get_attribute("src").rsplit("/", 1)[-1] for image in images
+            ],
+            "shown": self.browser.find_element(
+                By.ID, "imgModalContainer"
+            ).is_displayed(),
+        }
+
+    # the second open is the second swap into the same modal
+    @parameterized.expand(
+        [
+            ("opens", [_press_image], {"image": ["receipt.jpg"], "shown": True}),
+            (
+                "closes",
+                [_press_image, _close_image],
+                {"image": ["receipt.jpg"], "shown": False},
+            ),
+            (
+                "opens_again",
+                [_press_image, _close_image, _press_image],
+                {"image": ["receipt.jpg"], "shown": True},
+            ),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_receipt_image_opens_in_the_image_modal(self):
+    def test_a_receipt_image_opens_in_the_image_modal(self, _, acts, expected):
         ExpenseFactory(attachment="receipt.jpg")
         # from Apžvalga, so imgModal's container arrives with the Duomenys swap
         self.open(self._index_path())
         self.click_tab("data")
+        for act in acts:
+            act(self)
 
-        # the second open is the second swap into the same modal
-        for _ in range(2):
-            self.browser.find_element(
-                By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
-            ).click()
-            self.wait_until_idle()
-
-            image = self.browser.find_element(By.CSS_SELECTOR, "#imgModal img")
-            assert image.get_attribute("src").endswith("/receipt.jpg")
-
-            self.browser.find_element(By.CSS_SELECTOR, "#imgModal .modal-close").click()
-            self.wait_until_idle()
-
-            assert not self.browser.find_element(
-                By.ID, "imgModalContainer"
-            ).is_displayed()
+        assert self._image_modal_state() == expected
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_the_image_modal_covers_the_window_with_its_dialog_centred(self):
