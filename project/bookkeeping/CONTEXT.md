@@ -211,6 +211,7 @@ _Avoid_: expanded day, day details
 
 **Day plan**:
 Plans' word (`plans/CONTEXT.md`), `InputRow.DAY_PLAN`; *Diena* and *Likutis* read it.
+_Avoid_: daily budget, day limit, allowance (as Plans)
 
 **Day's free spending**:
 A day's expenses in every expense type not necessary (`ExpenseType.necessary`), less
@@ -243,7 +244,7 @@ _Avoid_: negative balance, in the red, Over plan (that is one day; this is the m
 so far)
 
 **Plan Card**:
-One of Planas' five Cards (the skin's `StatCard`), label in `$display`: *Pajamos*,
+One of Planas' five Cards (the skin's `DeltaStatCard`), label in `$display`: *Pajamos*,
 *Išlaidos*, *Taupymas*, *Per dieną*, *Balansas*. The fact is its figure, in ink; the
 plan and the signed delta sit under it. Fact, plan and delta are `plan_fact_delta`'s,
 the figures of the old Planas / Faktas / Delta table: no new figure. *Per dieną*'s fact
