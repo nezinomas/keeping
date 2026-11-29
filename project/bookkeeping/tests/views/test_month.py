@@ -237,10 +237,16 @@ def _head_rows(head):
         ),
         # a day opens with no script of its own
         pytest.param(
-            r"(?s)</table>(.*)",
-            lambda after: re.findall(r"<script\b", after),
+            r"(?s)\A.*",
+            lambda fragment: re.findall(r"<script\b", fragment),
             [[]],
-            id="no_script_after_it",
+            id="no_script_in_it",
+        ),
+        pytest.param(
+            r'<div (id="imgModalContainer")[^>]*>\s*<div (id="imgModal")',
+            tuple,
+            [('id="imgModalContainer"', 'id="imgModal"')],
+            id="one_image_modal",
         ),
     ],
 )
@@ -629,12 +635,12 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
         ],
         "rows": [
             [
-                reverse("expenses:update", args=[expense.pk]),
+                (reverse("expenses:update", args=[expense.pk]), "#mainModal"),
                 ["1999-01-01", exception, type_, name, quantity, price, remark],
                 file,
                 "Cash",
-                reverse("expenses:update", args=[expense.pk]),
-                reverse("expenses:delete", args=[expense.pk]),
+                (reverse("expenses:update", args=[expense.pk]), "#mainModal"),
+                (reverse("expenses:delete", args=[expense.pk]), "#mainModal"),
             ]
             for expense, exception, type_, name, quantity, price, remark, file in (
                 (
@@ -656,25 +662,22 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
                     "3",
                     "1,20",
                     "Skim",
-                    ["image", image, "/media/1/1/1999.01_milk.jpg"],
+                    ["image", image, "#imgModal", "/media/1/1/1999.01_milk.jpg"],
                 ),
             )
         ],
-        "image_modal": [('id="imgModalContainer"', 'id="imgModal"')],
+        # the Dienos tab holds the one image modal, so two opened days draw no second
+        "image_modal": [],
     }
 
     assert actual[part] == expected[part]
 
 
 OPENED_ROW = re.compile(r"<tr([^>]*)><td([^>]*)><div([^>]*)>")
-EXPENSE_ROW = re.compile(
-    r'<tr\b(?=[^>]*\bhx-trigger="dblclick")[^>]*\bhx-get="([^"]*)"[^>]*>(.*?)</tr>'
-)
+EXPENSE_ROW = re.compile(r'<tr\b([^>]*\bhx-trigger="dblclick"[^>]*)>(.*?)</tr>')
 CELL = re.compile(r"<td([^>]*)>(.*?)</td>")
 PDF = re.compile(r'<a role="button"[^>]* href="([^"]*)" target="([^"]*)"')
-IMAGE = re.compile(
-    r'<button type="button"[^>]* hx-get="([^"]*)"[^>]* data-url="([^"]*)"'
-)
+IMAGE = re.compile(r'<button type="button"([^>]*\bdata-url="([^"]*)"[^>]*)>')
 IMAGE_MODAL = re.compile(
     r'<div (id="imgModalContainer")[^>]*><div (id="imgModal")[^>]*></div></div>'
 )
@@ -690,23 +693,31 @@ def _opened_day(content):
             and _has_class(box, "day-table__list")
         ],
         "head": re.findall(r"<th[^>]*>([^<]*)</th>", html),
-        "rows": [_expense_row(url, row) for url, row in EXPENSE_ROW.findall(html)],
+        "rows": [_expense_row(tr, row) for tr, row in EXPENSE_ROW.findall(html)],
         "image_modal": IMAGE_MODAL.findall(html),
     }
 
 
-def _expense_row(url, row):
+def _expense_row(tr, row):
     (day_attrs, day), *texts, (_, file), (_, account), (_, edit), (_, delete) = (
         CELL.findall(row)
     )
     return [
-        url,
+        _act(tr),
         [day, _has_class(day_attrs, "exception"), *(text for _, text in texts)],
         _file(file),
         account,
-        "".join(re.findall(r'hx-get="([^"]*)"', edit)),
-        "".join(re.findall(r'hx-get="([^"]*)"', delete)),
+        _act(edit),
+        _act(delete),
     ]
+
+
+def _act(html):
+    """(the url its hx-get loads, the hx-target it lands in)."""
+    return tuple(
+        "".join(re.findall(rf'\b{name}="([^"]*)"', html))
+        for name in ("hx-get", "hx-target")
+    )
 
 
 def _attribute(attrs, name):
@@ -717,7 +728,8 @@ def _file(cell):
     if pdf := PDF.search(cell):
         return ["pdf", *pdf.groups()]
     if image := IMAGE.search(cell):
-        return ["image", *image.groups()]
+        button, data_url = image.groups()
+        return ["image", *_act(button), data_url]
     return []
 
 
