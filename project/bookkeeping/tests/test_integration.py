@@ -824,25 +824,32 @@ class BookkeepingIndex(TestCase, Browser):
             ],
         }
 
-    # three columns from 992, the middle widest, else one; no open debt: the third
-    # flat; Panels apart as the tab's, the grid under the accounts as its columns
+    # from 992 two columns, 1 : 1,3, or with a debt three, the middle widest; below 992
+    # one; Panels apart as the tab's, the grid under the accounts as its columns
     @parameterized.expand(
         [
-            (f"{role}_{width}", width, role, expected)
+            (f"{shape}_{role}_{width}", shape == "three", width, role, expected)
+            for shape, tracks, ratio in (
+                ("two", 2, "one_to_one_three"),
+                ("three", 3, "middle_widest"),
+            )
             for width, beside in ((992, True), (991, False))
             for role, expected in (
+                ("tracks", tracks if beside else 1),
                 ("beside", beside),
                 ("stacked", not beside),
-                ("middle_widest", beside),
-                ("empty_column_flat", True),
+                (ratio, beside),
                 ("panels_apart_as_the_tabs", True),
                 ("under_the_accounts_as_its_columns_apart", True),
             )
         ]
     )
-    def test_the_overview_grid_sets_its_panels_in_three_columns_from_992(
-        self, _, width, role, expected
+    def test_the_overview_grid_sets_two_columns_or_three_with_a_debt_from_992(
+        self, _, debt, width, role, expected
     ):
+        if debt:
+            LendFactory(closed=False)
+
         assert self._overview_grid(width)[role] == expected
 
     @parameterized.expand(
@@ -1777,28 +1784,38 @@ class BookkeepingIndex(TestCase, Browser):
 
     def _overview_grid(self, width: int) -> dict:
         self.open_at(INDEX_TABS["overview"].url, width)
-        a, b, c = self._boxes(".overview-grid__column")
+        columns = self._boxes(".overview-grid__column")
+        a, b = columns[:2]
+        pairs = list(zip(columns, columns[1:]))
         year_strip, forecast = self._boxes(".overview-grid__column:first-child > *")
-        gaps = self.browser.execute_script(
+        layout = self.browser.execute_script(
             "const grid = document.querySelector('.overview-grid');"
             " const accounts = grid.previousElementSibling;"
             " const tab = getComputedStyle(grid.parentElement);"
             " return {under: grid.getBoundingClientRect().top"
             "  - accounts.getBoundingClientRect().bottom - parseFloat(tab.rowGap),"
-            " tab: parseFloat(tab.rowGap)};"
+            " tab: parseFloat(tab.rowGap),"
+            " width: grid.getBoundingClientRect().width,"
+            " gap: parseFloat(getComputedStyle(grid).columnGap),"
+            " tracks: getComputedStyle(grid).gridTemplateColumns.split(' ').length};"
         )
+        # one fr of the two columns' 1 + 1,3, from the grid's width less its gap
+        fr = (layout["width"] - layout["gap"]) / 2.3
         return {
-            "beside": a["top"] == b["top"] == c["top"]
-            and a["right"] < b["left"]
-            and b["right"] < c["left"],
-            "stacked": a["bottom"] <= b["top"] and b["bottom"] <= c["top"],
+            "tracks": layout["tracks"],
+            "beside": all(
+                left["top"] == right["top"] and left["right"] < right["left"]
+                for left, right in pairs
+            ),
+            "stacked": all(top["bottom"] <= below["top"] for top, below in pairs),
+            "one_to_one_three": abs(a["width"] - fr) <= 2
+            and abs(b["width"] - 1.3 * fr) <= 2,
             "middle_widest": b["width"] > a["width"]
-            and round(a["width"]) == round(c["width"]),
-            "empty_column_flat": c["bottom"] == c["top"],
+            and round(a["width"]) == round(columns[-1]["width"]),
             "panels_apart_as_the_tabs": round(forecast["top"] - year_strip["bottom"])
-            == round(gaps["tab"]),
+            == round(layout["tab"]),
             # the first two columns' gap, across or down
-            "under_the_accounts_as_its_columns_apart": round(gaps["under"])
+            "under_the_accounts_as_its_columns_apart": round(layout["under"])
             == round(max(b["left"] - a["right"], b["top"] - a["bottom"])),
         }
 
