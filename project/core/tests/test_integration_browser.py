@@ -108,12 +108,19 @@ def _keep_password_check(profile):
         for key, value in state.get("password_manager", {}).items()
         if key.startswith("os_password_")
     }
-    if check:
+    kept = {}
+    if PASSWORD_CHECK.exists():
+        kept = json.loads(PASSWORD_CHECK.read_text(encoding="utf-8"))
+    if check and check != kept:
         PASSWORD_CHECK.parent.mkdir(parents=True, exist_ok=True)
-        # four classes at once each keep it: a whole file replaces, never half
+        # four workers keep it at once: a whole file replaces, never half, and
+        # Windows refuses a replace while another's is under way: theirs is kept
         written = PASSWORD_CHECK.with_suffix(f".{os.getpid()}.tmp")
         written.write_text(json.dumps(check), encoding="utf-8")
-        os.replace(written, PASSWORD_CHECK)
+        try:
+            os.replace(written, PASSWORD_CHECK)
+        except PermissionError:
+            written.unlink()
     shutil.rmtree(profile, ignore_errors=True)
 
 
