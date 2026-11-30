@@ -72,7 +72,7 @@ def test_nav_offers_every_tab(client_logged):
 
     assert nav_tabs(content) == [
         ("index", reverse("books:tab_index"), "Apžvalga"),
-        ("data", reverse("books:tab_data", kwargs={"scope": "year"}), "Duomenys"),
+        ("data", reverse("books:tab_data", kwargs={"scope": "year"}), "Knygų sąrašas"),
     ]
 
 
@@ -87,7 +87,7 @@ def test_browser_title_names_the_open_tab(client_logged):
     url = reverse("books:tab_data", kwargs={"scope": "year"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert "<title>Knygos | Duomenys</title>" in content
+    assert "<title>Knygos | Knygų sąrašas</title>" in content
 
 
 @pytest.mark.parametrize(
