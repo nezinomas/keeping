@@ -8,8 +8,35 @@
 .paper-skin {
     #search-form {
         display: flex;
+        flex-wrap: wrap;
         align-items: stretch;
         gap: calc($gap / 2);
+
+        // the help takes a row of its own under the field and its buttons
+        .search-help {
+            flex-basis: 100%;
+        }
+
+        // the same half gap above the table as above the note under it
+        .search-help__table {
+            margin-top: calc($gap / 2);
+        }
+
+        // an example reads as the text it types, and is pressed like a link
+        .search-help__example {
+            @include tokens.bare-button;
+
+            padding: 0;
+            color: $data;
+            text-decoration: underline;
+            // a search typed in two lines would read as two searches
+            white-space: nowrap;
+        }
+
+        .search-help__note {
+            margin: calc($gap / 2) 0 0;
+            color: $ink-muted;
+        }
 
         .form-control {
             flex: 1;

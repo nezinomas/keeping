@@ -1,5 +1,9 @@
+{% load i18n %}
+{% translate "fuel" as example %}
+{% translate "in type, name or remark" as fields %}
+{% translate "in type or name" as category_fields %}
 <div hx-push-url:inherited="true">
-    <c-search-form url="{{ month.url }}" reset_url="{{ month.url }}" target="#tab_content" :search="search" />
+    <c-search-form url="{{ month.url }}" reset_url="{{ month.url }}" target="#tab_content" :search="search" :example="example" :fields="fields" :category_fields="category_fields" />
 </div>
 
 <c-filter-line :items="items" target="#tab_content" />
