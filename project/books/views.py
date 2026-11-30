@@ -24,6 +24,10 @@ from .tabs import ALL_RECORDS, TABS, YEAR
 SAVED_URL = reverse_lazy("books:list", kwargs={"scope": YEAR})
 
 
+def _user(view) -> User:
+    return cast(User, view.request.user)
+
+
 class TabViewMixin(CoreTabViewMixin):
     tabs = TABS
     default_tab = TABS["index"]
@@ -33,7 +37,7 @@ class TabViewMixin(CoreTabViewMixin):
 
 class TabIndex(TabViewMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
-        user = cast(User, self.request.user)
+        user = _user(self)
         chart = services.ChartFinished(services.ChartFinishedData(user))
 
         return {
@@ -47,7 +51,7 @@ class Lists(ListViewMixin):
     template_name = "books/book_list.html"
 
     def get_queryset(self):
-        user = cast(User, self.request.user)
+        user = _user(self)
         service = BookModelService(user)
         if self.scope == ALL_RECORDS:
             return service.objects
@@ -71,6 +75,7 @@ class Lists(ListViewMixin):
             "object_list": page_obj,
             "url": reverse("books:list", kwargs={"scope": self.scope}),
             "scope": self.scope,
+            "all_records": self.scope == ALL_RECORDS,
             "countdown_from": total - page_obj.start_index() + 1,
             "paginator_object": paginator_object,
         }
@@ -82,8 +87,14 @@ class TabData(TabViewMixin, Lists):
     tab = TABS["data"]
 
     def get_context_data(self, **kwargs):
+        user = _user(self)
         tab_url = reverse("books:tab_data", kwargs={"scope": self.scope})
-        return super().get_context_data(**kwargs) | {"tab_url": tab_url}
+        # the Reading year's, whatever the scope: All records widens the table alone
+        shelf = BookModelService(user).open_books(user.selected_year())
+        return super().get_context_data(**kwargs) | {
+            "tab_url": tab_url,
+            "reading_shelf": shelf,
+        }
 
 
 class New(CreateViewMixin):
