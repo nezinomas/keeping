@@ -439,12 +439,14 @@ def test_user_not_logged(client, url_name, kwargs):
     )
 
 
-# the pk row is the control: the 404 row is not a page that fails to render
+# the pk row is the control: the 404 rows are not a page that fails to render; a
+# saved link to the old slug address 404s, no redirect (L3, Decision log 2026-11-24)
 @pytest.mark.parametrize(
     "path, status",
     [
         pytest.param(lambda c: f"/counts/{c.pk}/", 200, id="pk"),
-        pytest.param(lambda c: f"/counts/{c.slug}/", 404, id="slug"),
+        pytest.param(lambda c: f"/counts/{c.slug}/", 404, id="slug_at_the_root"),
+        pytest.param(lambda c: f"/counts/c/{c.slug}/", 404, id="old_slug_address"),
     ],
 )
 def test_a_counter_is_addressed_by_its_pk_alone(client_logged, path, status):

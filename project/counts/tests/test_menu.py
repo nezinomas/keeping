@@ -26,12 +26,10 @@ def test_menu_lists_every_counter(client_logged):
 def test_menu_lists_only_the_counters_left(client_logged):
     obj1 = CountTypeFactory(title="XXX")
     obj2 = CountTypeFactory(title="YYY")
-    gone = reverse("counts:index", kwargs={"pk": obj2.pk})
 
     obj2.delete()
     content = client_logged.get(reverse("counts:empty"), follow=True).content.decode()
 
-    assert f'href="{gone}"' not in content
     # the empty page draws no Counter menu of its own: these are the navbar's
     assert re.findall(r'<a href="(/counts/\d+/)">([^<]*)</a>', content) == [
         (reverse("counts:index", kwargs={"pk": obj1.pk}), "XXX")
