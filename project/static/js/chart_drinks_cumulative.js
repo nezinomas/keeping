@@ -53,7 +53,7 @@ function chartDrinksCumulative(idData, idContainer) {
             data: chartData.last_year,
             color: "var(--skin-year-0)",
             dashStyle: "ShortDash",
-            lineWidth: 2,
+            lineWidth: PAPER_LINE_WIDTH,
             marker: {
                 enabled: false
             }

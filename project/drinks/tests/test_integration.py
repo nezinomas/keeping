@@ -191,6 +191,23 @@ class DrinksTrendLimitRule(Browser):
 
 
 @pytest.mark.webtest
+class DrinksCumulativeWeights(Browser):
+    # this year, last year, the Drink Target: each drawn lighter than the one before
+    def test_each_cumulative_line_is_lighter_than_the_one_before(self):
+        DrinkFactory()
+        self.open("/drinks/")
+        self.click_tab("trends")
+
+        widths = self.read_chart(
+            "chart-cumulative-container",
+            "return c.series.map("
+            " s => parseFloat(getComputedStyle(s.graph.element).strokeWidth));",
+        )
+
+        assert [a > b for a, b in zip(widths, widths[1:])] == [True, True]
+
+
+@pytest.mark.webtest
 class DrinksChartTooltip(Browser):
     def test_profile_tooltip_heads_with_the_day(self):
         DrinkFactory()
@@ -222,8 +239,8 @@ class DrinksChartTokens(Browser):
 
         assert fill == self.skin(token)
 
-    @parameterized.expand([("fill", "data-faint"), ("stroke", "data-edge")])
-    def test_a_back_layer_column_wears_its_data_tokens(self, prop, token):
+    def _open_the_typical_year_with_a_pooled_range(self):
+        """Typical year, two Profile layers: the Pooled range behind, the year in front."""
         DrinkFactory(date=date(1998, 1, 1))
         DrinkFactory()
         self.open("/drinks/")
@@ -235,6 +252,10 @@ class DrinksChartTokens(Browser):
         )
         self.wait_until_idle()
 
+    @parameterized.expand([("fill", "data-faint"), ("stroke", "data-edge")])
+    def test_a_back_layer_column_wears_its_data_tokens(self, prop, token):
+        self._open_the_typical_year_with_a_pooled_range()
+
         # the back Profile layer, the Pooled range's, is the chart's first series
         paint = self.read_chart(
             "chart-typical-year-container",
@@ -244,6 +265,18 @@ class DrinksChartTokens(Browser):
         )
 
         assert paint == self.skin(token)
+
+    # layers draw back to front, so the selected year's Intensity line is the last
+    def test_the_front_intensity_line_is_heavier_than_the_back_one(self):
+        self._open_the_typical_year_with_a_pooled_range()
+
+        back, front = self.read_chart(
+            "chart-typical-year-container",
+            "return c.series.filter(s => s.type === 'line')"
+            " .map(s => parseFloat(getComputedStyle(s.graph.element).strokeWidth));",
+        )
+
+        assert back < front
 
 
 @pytest.mark.webtest
