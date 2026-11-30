@@ -78,7 +78,14 @@ ACCOUNT_DELTA = "#accounts tbody tr:nth-child(%d) td:last-child"
 TOTAL_DELTA = "#accounts tfoot td:last-child"
 CLEAR = "rgba(0, 0, 0, 0)"
 NO_INCOMES_TIP = "th > .tip[data-tip^='Nebūtinos išlaidos']"
+# the letter headers' "?"s: both tips open on the € line, only € + F + P's names P
+MONEY_FUND_TIP = "th > .tip[data-tip^='€ –']:not([data-tip*='P –'])"
+MONEY_FUND_PENSION_TIP = "th > .tip[data-tip^='€ –'][data-tip*='P –']"
+NO_INCOMES_BOX = f".table-responsive:has({NO_INCOMES_TIP})"
 LONG_TYPE = "Type 6, the long one of eight"
+LONG_TYPE_TIP = f".tip[data-tip='{LONG_TYPE}']"
+EXPENSE_AXIS = "#chart-expenses-container .highcharts-yaxis-labels text"
+BALANCE_MONTHS = "#chart-balance-container .highcharts-xaxis-labels text"
 # a header's icon, a body cell's name, a header's "?" after its label and sum
 TIPS = ("#accounts th .tip", "#accounts td .tip", NO_INCOMES_TIP)
 # a cell's px from the right of the cell before it to its own content box
@@ -407,17 +414,27 @@ TIP_AGAINST_ITS_TRIGGER = (
 
 
 # the open bubble's fade, which a minimized Chrome creates and never runs: its
-# property, whether it takes time, and the opacities it runs between
-TIP_FADE = (
-    FIND_TIP
-    + """
+# property, whether it takes time, and the opacities it runs between; a read of
+# `_open_tips_read`, its bubble's style `b`
+TIP_FADE = """(() => {
     const [fade] = document.getAnimations().filter(a => a.effect.target === tip
         && a.effect.pseudoElement === '::before');
-    return fade ? [fade.transitionProperty,
-        parseFloat(getComputedStyle(tip, '::before').transitionDuration) > 0,
+    return fade ? [fade.transitionProperty, parseFloat(b.transitionDuration) > 0,
         ...fade.effect.getKeyframes().map(k => k.opacity)] : [];
-"""
-)
+})()"""
+
+
+def _no_rows():
+    """Builds nothing: the letter headers' tips draw on a journal with no records."""
+
+
+def _draws(reload):
+    """A reload's charts: those drawn on load, each root's state, the draws."""
+    return [reload["drawn_on_load"], reload["roots"], reload["draws"]]
+
+
+def _errors(reload):
+    return reload["errors"]
 
 
 def _the_longest_names():
@@ -684,9 +701,7 @@ class BookkeepingIndex(TestCase, Browser):
         _spend("Big", 30000)
         self.open_at(INDEX_TABS["charts"].url, 1500)
 
-        assert self.style_of(EXPENSE_PARTS, prop) == self.style_of(
-            "#chart-expenses-container .highcharts-yaxis-labels text", prop
-        )
+        assert self.style_of(EXPENSE_PARTS, prop) == self.style_of(EXPENSE_AXIS, prop)
 
     def test_the_widest_expense_figure_ends_inside_its_chart_after_load_and_a_reload(
         self,
@@ -704,23 +719,47 @@ class BookkeepingIndex(TestCase, Browser):
 
         assert (on_load, self.widest_expense_figure_inside()) == (True, True)
 
-    def test_the_money_axes_read_from_100_in_thousands_either_way(self):
-        self._open_charts_with_two_types(1500)
-
-        axes = [
-            self._texts(f"#{chart} .highcharts-yaxis-labels text")
-            for chart in (
-                "chart-expenses-container",
-                "chart-balance-container",
-                "chart-incomes-expenses-container",
-            )
+    # a money axis reads from 100 in thousands; the month axis names each month (a
+    # phone every other one), and the tick past December prints empty
+    @parameterized.expand(
+        [
+            (
+                "expenses_money",
+                1500,
+                EXPENSE_AXIS,
+                ["0", "0,1k", "0,2k", "0,3k", "0,4k"],
+            ),
+            (
+                "balance_money",
+                1500,
+                "#chart-balance-container .highcharts-yaxis-labels text",
+                ["-0,6k", "-0,4k", "-0,2k", "0"],
+            ),
+            (
+                "incomes_expenses_money",
+                1500,
+                "#chart-incomes-expenses-container .highcharts-yaxis-labels text",
+                ["0", "0,2k", "0,4k", "0,6k"],
+            ),
+            (
+                "months",
+                1500,
+                BALANCE_MONTHS,
+                ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis"]
+                + ["Liepa", "Rugpjūtis", "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"],
+            ),
+            (
+                "months_on_a_phone",
+                360,
+                BALANCE_MONTHS,
+                ["Sausis", "Kovas", "Gegužė", "Liepa", "Rugsėjis", "Lapkritis", ""],
+            ),
         ]
+    )
+    def test_each_chart_axis_prints_its_labels(self, _, width, labels, expected):
+        self._open_charts_with_two_types(width)
 
-        assert axes == [
-            ["0", "0,1k", "0,2k", "0,3k", "0,4k"],
-            ["-0,6k", "-0,4k", "-0,2k", "0"],
-            ["0", "0,2k", "0,4k", "0,6k"],
-        ]
+        assert self._texts(labels) == expected
 
     @time_machine.travel("1999-03-15")
     def test_the_current_month_draws_paler(self):
@@ -770,28 +809,6 @@ class BookkeepingIndex(TestCase, Browser):
         }
 
         assert tips == dict.fromkeys(MONTH_CHARTS, "Kovas (iki šiol)")
-
-    # a phone prints every other month; the widened edges' tick past December
-    # prints empty
-    @parameterized.expand(
-        [
-            (
-                1500,
-                ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis"]
-                + ["Liepa", "Rugpjūtis", "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"],
-            ),
-            (360, ["Sausis", "Kovas", "Gegužė", "Liepa", "Rugsėjis", "Lapkritis", ""]),
-        ]
-    )
-    def test_the_month_axis_names_each_month_and_no_tick_past_december(
-        self, width, months
-    ):
-        self._open_charts_with_two_types(width)
-
-        assert (
-            self._texts("#chart-balance-container .highcharts-xaxis-labels text")
-            == months
-        )
 
     def test_each_chart_tooltip_prints_whole_euros(self):
         self._open_charts_with_two_types(1500)
@@ -1157,6 +1174,25 @@ class BookkeepingIndex(TestCase, Browser):
 
     @parameterized.expand(
         [
+            # a shut header tip, scrolled into view, grows no box: its bubble has none
+            (
+                "a_shut_header_tip",
+                _six_unnecessary_types,
+                INDEX_TABS["overview"].url,
+                1500,
+                NO_INCOMES_BOX,
+                [False],
+                NO_INCOMES_TIP,
+            ),
+            (
+                "a_shut_header_tip_on_a_phone",
+                _six_unnecessary_types,
+                INDEX_TABS["overview"].url,
+                360,
+                NO_INCOMES_BOX,
+                [False],
+                NO_INCOMES_TIP,
+            ),
             (
                 "funds",
                 _the_longest_names,
@@ -1164,6 +1200,7 @@ class BookkeepingIndex(TestCase, Browser):
                 360,
                 ".panel .table-responsive",
                 [True, True],
+                ".panel .table-responsive",
             ),
             # the no-incomes and debts tables: the year strip and forecast fit
             (
@@ -1173,6 +1210,7 @@ class BookkeepingIndex(TestCase, Browser):
                 360,
                 ".overview-grid .table-responsive",
                 [False, False, True, True],
+                ".overview-grid .table-responsive",
             ),
             # Month's day table with the dev DB's fourteen types, only on a phone
             (
@@ -1182,6 +1220,7 @@ class BookkeepingIndex(TestCase, Browser):
                 360,
                 "#tab_content > .table-responsive",
                 [True],
+                "#tab_content > .table-responsive",
             ),
             (
                 "month_days_on_a_desktop",
@@ -1190,25 +1229,31 @@ class BookkeepingIndex(TestCase, Browser):
                 1500,
                 "#tab_content > .table-responsive",
                 [False],
+                "#tab_content > .table-responsive",
             ),
         ]
     )
-    def test_a_tables_box_scrolls_only_while_the_table_is_wider(
-        self, _, build, url, width, boxes, scrolls
+    def test_a_tables_box_scrolls_only_while_the_table_overflows_it(
+        self, _, build, url, width, boxes, scrolls, in_view
     ):
         build()
         self.open_at(url, width)
+        self.browser.execute_script(
+            "document.querySelector(arguments[0])  .scrollIntoView({block: 'center'});",
+            in_view,
+        )
 
         fit = self.browser.execute_script(
             "return {width: innerWidth, scrolls: [...document.querySelectorAll("
-            "  arguments[0])].map(box => box.scrollWidth > box.clientWidth)};",
+            "  arguments[0])].map(box => box.scrollWidth > box.clientWidth"
+            "  || box.scrollHeight > box.clientHeight)};",
             boxes,
         ) | {"page_overflow": page_overflow(self.browser)}
 
         assert fit == {"width": width, "page_overflow": 0, "scrolls": scrolls}
 
-    # the cut and the "?" beside the label, both muted, the "?" under a help cursor
-    # (Q166, Q177)
+    # the cut and each header's "?", all muted, each "?" under a help cursor (Q166,
+    # Q177): the Nebūtinos išlaidos header's, then the letter headers'
     @parameterized.expand(
         [
             (
@@ -1219,6 +1264,20 @@ class BookkeepingIndex(TestCase, Browser):
             ),
             ("hint", NO_INCOMES_TIP, "color", _token("ink-muted")),
             ("hint_cursor", NO_INCOMES_TIP, "cursor", _is("help")),
+            ("money_fund_hint", MONEY_FUND_TIP, "color", _token("ink-muted")),
+            ("money_fund_hint_cursor", MONEY_FUND_TIP, "cursor", _is("help")),
+            (
+                "money_fund_pension_hint",
+                MONEY_FUND_PENSION_TIP,
+                "color",
+                _token("ink-muted"),
+            ),
+            (
+                "money_fund_pension_hint_cursor",
+                MONEY_FUND_PENSION_TIP,
+                "cursor",
+                _is("help"),
+            ),
         ]
     )
     def test_each_part_of_the_no_incomes_head_wears_its_look(
@@ -1233,20 +1292,8 @@ class BookkeepingIndex(TestCase, Browser):
             LOOK + " return look(arguments[0], arguments[1]);", part, prop
         ) == [[expected(self)]]
 
-    @parameterized.expand([(1500,), (360,)])
-    def test_a_shut_header_tip_widens_no_box(self, width):
-        _six_unnecessary_types()
-        self.open_at(INDEX_TABS["overview"].url, width)
-        self.browser.execute_script(
-            FIND_TIP + " tip.scrollIntoView({block: 'center'});", NO_INCOMES_TIP
-        )
-
-        shut = self.browser.execute_script(TIP_BUBBLE, NO_INCOMES_TIP)
-
-        assert [shut["box_scrolls"], shut["page_overflow"]] == [False, 0]
-
-    # whole under its header, past its box; a scrolled table's short of its end,
-    # where the box fades its edge and that mask would cut the bubble
+    # whole under its header, past its box when taller than its room (€ + F's two
+    # lines fit in it); a scrolled table's short of its end, where the mask would cut it
     @parameterized.expand(
         [
             (
@@ -1258,6 +1305,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "nearest",
                 8,
                 False,
+                True,
             ),
             (
                 "the_list_on_a_phone",
@@ -1268,21 +1316,67 @@ class BookkeepingIndex(TestCase, Browser):
                 "nearest",
                 8,
                 False,
+                True,
             ),
             (
                 "a_scrolled_table",
                 _eight_types_one_long,
                 "balance",
                 360,
-                f".tip[data-tip='{LONG_TYPE}']",
+                LONG_TYPE_TIP,
                 "end",
                 1,
+                True,
+                True,
+            ),
+            (
+                "the_money_fund_letters",
+                _no_rows,
+                "overview",
+                1500,
+                MONEY_FUND_TIP,
+                "nearest",
+                2,
+                False,
+                False,
+            ),
+            (
+                "the_money_fund_letters_on_a_phone",
+                _no_rows,
+                "overview",
+                360,
+                MONEY_FUND_TIP,
+                "nearest",
+                2,
+                False,
+                False,
+            ),
+            (
+                "the_money_fund_pension_letters",
+                _no_rows,
+                "overview",
+                1500,
+                MONEY_FUND_PENSION_TIP,
+                "nearest",
+                3,
+                False,
+                True,
+            ),
+            (
+                "the_money_fund_pension_letters_on_a_phone",
+                _no_rows,
+                "overview",
+                360,
+                MONEY_FUND_PENSION_TIP,
+                "nearest",
+                3,
+                False,
                 True,
             ),
         ]
     )
-    def test_a_header_tip_opens_whole_under_its_header_past_its_box(
-        self, _, build, tab, width, tip, inline, lines, scrolled
+    def test_a_header_tip_opens_whole_under_its_header(
+        self, _, build, tab, width, tip, inline, lines, scrolled, leaves
     ):
         build()
         self.open_at(INDEX_TABS[tab].url, width)
@@ -1299,20 +1393,37 @@ class BookkeepingIndex(TestCase, Browser):
             "below_its_header": True,
             "gap_is_8px": True,
             "in_the_window": True,
-            "leaves_its_box": True,
+            "leaves_its_box": leaves,
             "box_scrolls": scrolled,
             "scrolled_short_of_its_end": scrolled,
             "page_overflow": 0,
         }
 
-    def test_a_scrolled_table_s_tip_sets_its_text_left(self):
-        _eight_types_one_long()
-        self.open_at(INDEX_TABS["balance"].url, 360)
+    # an open bubble's text is left in two headers, a body cell, and a scrolled
+    # table's header
+    @parameterized.expand(
+        [
+            ("the_accounts_icon", _three_tips, "overview", 1500, TIPS[0]),
+            ("an_account_name", _three_tips, "overview", 1500, TIPS[1]),
+            ("the_no_incomes_list", _three_tips, "overview", 1500, TIPS[2]),
+            (
+                "a_scrolled_table",
+                _eight_types_one_long,
+                "balance",
+                360,
+                LONG_TYPE_TIP,
+            ),
+        ]
+    )
+    def test_a_tip_sets_its_text_left(self, _, build, tab, width, tip):
+        build()
+        self.open_at(INDEX_TABS[tab].url, width)
+        self._tab_into(tip)
 
         assert (
             self.browser.execute_script(
                 FIND_TIP + " return getComputedStyle(tip, '::before').textAlign;",
-                f".tip[data-tip='{LONG_TYPE}']",
+                tip,
             )
             == "left"
         )
@@ -1419,7 +1530,7 @@ class BookkeepingIndex(TestCase, Browser):
     def test_an_open_tip_wears_the_skin(self, _, prop, token):
         assert self._open_tips_read(f"b.{prop}") == [self.skin(token, prop)] * 3
 
-    # unshadowed, no arrow, left in a rounded box
+    # unshadowed, no arrow, in a rounded box that fades in
     @parameterized.expand(
         [
             ("text_unshadowed", "b.textShadow", "none"),
@@ -1428,7 +1539,7 @@ class BookkeepingIndex(TestCase, Browser):
             ("padded_inside", "parseFloat(b.paddingLeft) > 0", True),
             ("border_box", "b.boxSizing", "border-box"),
             ("rounded", "parseFloat(b.borderRadius) > 0", True),
-            ("text_left", "b.textAlign", "left"),
+            ("fades_in", TIP_FADE, ["opacity", True, "0", "1"]),
         ]
     )
     def test_an_open_tip_draws_a_plain_box(self, _, read, expected):
@@ -1446,16 +1557,6 @@ class BookkeepingIndex(TestCase, Browser):
             )
             == ["0"] * 3
         )
-
-    def test_an_opening_tip_fades_in(self):
-        _three_tips()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        fades = []
-        for tip in TIPS:
-            self._tab_into(tip)
-            fades.append(self.browser.execute_script(TIP_FADE, tip))
-
-        assert fades == [["opacity", True, "0", "1"]] * 3
 
     # one POST, then the tab's GET, which drops the stale mark; no error, and the
     # focus back on the icon
@@ -1984,34 +2085,68 @@ class BookkeepingChartTabs(TestCase, Browser):
         assert drawn_charts(self.browser, roots) == drawn
 
     # opened by its URL and reloaded twice: a chart drawn by a script inside the tab
-    # would draw again on every swap; a tab with no chart must find none to redraw
+    # would draw again on every swap; a tab with no chart must find none to redraw;
+    # the draws a row, the errors a row of their own
     @parameterized.expand(
         [
-            ("index_overview", INDEX_TABS["overview"].url, CHART_ROOTS, 0),
-            ("index_charts", INDEX_TABS["charts"].url, CHART_ROOTS, 3),
-            ("month_days", MONTH_TABS["days"].url, MONTH_CHART_ROOTS, 0),
-            ("month_plan", MONTH_TABS["plan"].url, MONTH_CHART_ROOTS, 1),
+            (
+                "index_overview",
+                INDEX_TABS["overview"].url,
+                CHART_ROOTS,
+                _draws,
+                [0, [], 0],
+            ),
+            (
+                "index_charts",
+                INDEX_TABS["charts"].url,
+                CHART_ROOTS,
+                _draws,
+                [3, ["redrawn"] * 3, 3],
+            ),
+            (
+                "month_days",
+                MONTH_TABS["days"].url,
+                MONTH_CHART_ROOTS,
+                _draws,
+                [0, [], 0],
+            ),
+            (
+                "month_plan",
+                MONTH_TABS["plan"].url,
+                MONTH_CHART_ROOTS,
+                _draws,
+                [1, ["redrawn"], 1],
+            ),
+            (
+                "index_overview_errors",
+                INDEX_TABS["overview"].url,
+                CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            ("index_charts_errors", INDEX_TABS["charts"].url, CHART_ROOTS, _errors, []),
+            (
+                "month_days_errors",
+                MONTH_TABS["days"].url,
+                MONTH_CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            (
+                "month_plan_errors",
+                MONTH_TABS["plan"].url,
+                MONTH_CHART_ROOTS,
+                _errors,
+                [],
+            ),
         ]
     )
-    def test_a_reload_redraws_each_chart_once_and_throws_nothing(
-        self, _, url, roots, drawn
-    ):
+    def test_a_reloaded_tab_redraws_cleanly(self, _, url, roots, read, expected):
         self.open(url)
 
         reloads = [reload_charts(self, roots) for _ in range(2)]
 
-        assert (
-            reloads
-            == [
-                {
-                    "drawn_on_load": drawn,
-                    "roots": ["redrawn"] * drawn,
-                    "draws": drawn,
-                    "errors": [],
-                }
-            ]
-            * 2
-        )
+        assert [read(reload) for reload in reloads] == [expected] * 2
 
 
 @pytest.mark.webtest
@@ -3023,6 +3158,23 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         # Bootstrap Icons' chevron-expand (Q190) on each column but the sorted one:
         # twelve months and the total
         assert arrows == [["bootstrap-icons", '""']] * 13
+
+    def test_a_sortable_header_s_arrow_is_the_day_chevron_s_size(self):
+        IncomeFactory()
+        self.open_at(reverse("bookkeeping:month_days", args=[1]), 1280)
+        chevron = self.browser.execute_script(
+            "return getComputedStyle(document.querySelector('.day-table__open'))"
+            "  .fontSize;"
+        )
+        self.open_at(reverse("bookkeeping:detailed"), 1280)
+
+        arrows = self.browser.execute_script(
+            "return [...document.querySelectorAll('.sortable-header-row th > a')]"
+            "  .map(a => getComputedStyle(a, '::before').fontSize);"
+        )
+
+        # an icon glyph is one size wherever it is drawn (sass.md *Type*, Q250)
+        assert arrows == [chevron] * 13
 
     @parameterized.expand([(360, True), (1500, False)])
     def test_month_table_fades_its_edge_only_while_it_scrolls(self, width, fade):

@@ -85,7 +85,10 @@
             @include group-rule($hair-soft);
         }
 
-        .main__date {
+        // a date, and a short header with its "?", on one line: a "?" wrapped under its
+        // label grows the head row, and a tip beside it opens over its header (Q237)
+        .main__date,
+        .main__unbroken {
             white-space: nowrap;
         }
 
@@ -258,7 +261,7 @@
             &::before {
                 font-family: bootstrap-icons;
                 content: "\f286";
-                font-size: 8px;
+                font-size: 0.625rem;
             }
         }
 
@@ -285,10 +288,6 @@
         // a sticky header on a collapsed table loses its borders and fill
         border-collapse: separate;
         border-spacing: 0;
-
-        > :where(thead) > tr > th {
-            padding-top: 0.6rem;
-        }
 
         // opaque: the rows scroll under the pinned header
         &.striped > tbody > tr:nth-child(even) > td {

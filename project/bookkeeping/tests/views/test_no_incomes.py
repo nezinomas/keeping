@@ -12,8 +12,8 @@ from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....journals.tests.factories import JournalFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ...lib import no_incomes
-from ..helper import PANEL_TITLE, quiet_build, row_cells, stale_fund
-from ..signals.helpers import buy, worth
+from ..helper import PANEL_TITLE, quiet_build, row_cells
+from ..signals.helpers import buy, sell, worth
 
 pytestmark = pytest.mark.django_db
 
@@ -44,10 +44,11 @@ def fixture_unnecessary(main_user):
 
 # its text: test_no_incomes_tip_lists_the_unnecessary_expenses
 TIP = element("span", "hint", "tip", "bottom")
+# a "?" drawn whole: its tip's text, its name and what a screen reader is told
 HINT = (
     TIP
-    + r'[^>]* tabindex="0" data-tip="[^"]*"'
-    + r' aria-label="[^"]*" aria-description="[^"]*">'
+    + r'[^>]* tabindex="0" data-tip="([^"]*)"'
+    + r' aria-label="([^"]*)" aria-description="([^"]*)">'
     + element("i", "bi-question-circle")
     + r"[^>]*></i></span>"
 )
@@ -70,20 +71,72 @@ def _cuts_a_cent(main_user):
     _cut(*_mark(main_user, ["XXX"]), main_user, price=1)
 
 
-# the six whole months before the view's today hold the cut expense: 1.200,00 / 6;
-# a cent over six months is a cut that rounds to 0, drawn "0", not "-" (Q193)
+def _label(label, cut, after):
+    return label
+
+
+def _cut_figure(label, cut, after):
+    return cut
+
+
+def _tips(label, cut, after):
+    """Each tip after the cut by its classes: only the "?" opens one."""
+    return [
+        hooks_of(classes, "hint", "tip", "bottom")
+        for classes in re.findall(r'class="([^"]*\btip\b[^"]*)"', after)
+    ]
+
+
+def _hints(label, cut, after):
+    """The "?"s drawn whole: the tip, its words for a screen reader, the icon."""
+    return len(re.findall(HINT, after))
+
+
+HINTED = [("bottom", "hint", "tip")]
+
+
+# label, muted figure, "?", one part a row; six months before today hold the cut
+# expense, 1.200,00 / 6; a cent over six rounds to a cut of 0, drawn "0", not "-" (Q193)
 @time_machine.travel("1999-06-15")
 @pytest.mark.parametrize(
-    "journal, figure, hint_count",
+    "journal, part, expected",
     [
-        pytest.param(_marks_nothing, "-", 0, id="nothing-marked"),
-        pytest.param(_marks_a_type_never_spent_on, "-", 1, id="nothing-cut"),
-        pytest.param(_cuts_an_expense, "200", 1, id="a-cut"),
-        pytest.param(_cuts_a_cent, "0", 1, id="a-cut-rounding-to-0"),
+        pytest.param(
+            _marks_nothing, _label, "Nebūtinos išlaidos", id="label-nothing-marked"
+        ),
+        pytest.param(
+            _marks_a_type_never_spent_on,
+            _label,
+            "Nebūtinos išlaidos",
+            id="label-nothing-cut",
+        ),
+        pytest.param(_cuts_an_expense, _label, "Nebūtinos išlaidos", id="label-a-cut"),
+        pytest.param(
+            _cuts_a_cent,
+            _label,
+            "Nebūtinos išlaidos",
+            id="label-a-cut-rounding-to-0",
+        ),
+        pytest.param(_marks_nothing, _cut_figure, "-", id="cut-nothing-marked"),
+        pytest.param(
+            _marks_a_type_never_spent_on, _cut_figure, "-", id="cut-nothing-cut"
+        ),
+        pytest.param(_cuts_an_expense, _cut_figure, "200", id="cut-a-cut"),
+        pytest.param(_cuts_a_cent, _cut_figure, "0", id="cut-a-cut-rounding-to-0"),
+        pytest.param(_marks_nothing, _tips, [], id="tips-nothing-marked"),
+        pytest.param(
+            _marks_a_type_never_spent_on, _tips, HINTED, id="tips-nothing-cut"
+        ),
+        pytest.param(_cuts_an_expense, _tips, HINTED, id="tips-a-cut"),
+        pytest.param(_cuts_a_cent, _tips, HINTED, id="tips-a-cut-rounding-to-0"),
+        pytest.param(_marks_nothing, _hints, 0, id="hints-nothing-marked"),
+        pytest.param(_marks_a_type_never_spent_on, _hints, 1, id="hints-nothing-cut"),
+        pytest.param(_cuts_an_expense, _hints, 1, id="hints-a-cut"),
+        pytest.param(_cuts_a_cent, _hints, 1, id="hints-a-cut-rounding-to-0"),
     ],
 )
-def test_no_incomes_head_reads_its_label_its_muted_cut_and_a_hint(
-    client_logged, main_user, journal, figure, hint_count
+def test_no_incomes_head_reads_its_parts_in_order(
+    client_logged, main_user, journal, part, expected
 ):
     journal(main_user)
 
@@ -98,34 +151,18 @@ def test_no_incomes_head_reads_its_label_its_muted_cut_and_a_hint(
         re.S,
     )
 
-    # the label, then the muted figure, then the "?": only the "?" opens a tip
     assert [
-        (
-            label,
-            cut,
-            [
-                hooks_of(classes, "hint", "tip", "bottom")
-                for classes in re.findall(r'class="([^"]*\btip\b[^"]*)"', after)
-            ],
-            len(re.findall(HINT, after)),
-        )
+        part(*parts)
         for title, head in heads
         if title == "Be pajamų"
-        for label, cut, after in re.findall(
+        for parts in re.findall(
             r"^([^<]*?) "
             + element("span", "main__figure", "main__figure--muted")
             + r"[^>]*>([^<]*)</span>(.*)",
             head,
             re.S,
         )
-    ] == [
-        (
-            "Nebūtinos išlaidos",
-            figure,
-            [("bottom", "hint", "tip")] * hint_count,
-            hint_count,
-        )
-    ]
+    ] == [expected]
 
 
 def test_no_incomes_head_names_the_money_each_column_reaches(client_logged):
@@ -133,44 +170,47 @@ def test_no_incomes_head_names_the_money_each_column_reaches(client_logged):
 
     panel = re.split(PANEL_TITLE_OF.format("Be pajamų"), content)[1]
     head = panel.split("<thead>")[1].split("</thead>")[0]
+    heads = re.findall(r"<th\b[^>]*>([^<]*?) " + HINT + "</th>", head)
 
-    assert re.findall(r"<th>([^<]*)</th>", head) == ["€ + F", "€ + F + P"]
+    # each letter header's label, its tip's lines, the hint's name and what a screen
+    # reader is told: a tip explains only its own header's letters
+    money = "€ – Sąskaitose esantys pinigai"
+    funds = "F – Fondai/Akcijos"
+    pensions = "P – Pensijų fondai"
+    assert [
+        (label, tip.splitlines(), name, said) for label, tip, name, said in heads
+    ] == [
+        ("€ + F", [money, funds], "€ + F", f"{money}, {funds}"),
+        (
+            "€ + F + P",
+            [money, funds, pensions],
+            "€ + F + P",
+            f"{money}, {funds}, {pensions}",
+        ),
+    ]
 
 
-def test_no_incomes_panel_keeps_its_legend_under_the_table(client_logged):
+def test_no_incomes_panel_ends_with_its_table(client_logged):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
 
-    legend = re.findall(
-        PANEL_TITLE_OF.format("Be pajamų")
-        + r".*?</table>\s*</div>\s*<p\b[^>]*>(.*?)</p>\s*</section>",
-        content,
-        re.S,
-    )
+    panel = re.split(PANEL_TITLE_OF.format("Be pajamų"), content)[1]
+    body = panel.split("</section>")[0]
 
-    assert [
-        [re.sub(r"<[^>]+>|\s+", " ", line).split() for line in each.split("<br>")]
-        for each in legend
-    ] == [
-        [
-            ["€", "-", "Sąskaitose", "esantys", "pinigai"],
-            ["F", "-", "Fondai/Akcijos"],
-            ["P", "-", "Pensijų", "fondai"],
-        ]
-    ]
+    # nothing after the table's box: no legend, and a Panel with no table goes red too
+    assert body.rsplit("</table>", 1)[-1].split() == ["</div>"]
 
 
 def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessary):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
-    tips = re.findall(
-        TIP
-        + r'[^>]* tabindex="0" data-tip="(Nebūtinos išlaidos[^"]*)"'
-        + r' aria-label="([^"]*)" aria-description="([^"]*)">',
-        content,
-    )
+    tips = re.findall(HINT, content)
 
     # the bubble's lines, the hint's name and the one sentence a screen reader is given
     cuts = "Nebūtinos išlaidos, kurių galima atsisakyti"
-    assert [(tip.splitlines(), name, said) for tip, name, said in tips] == [
+    assert [
+        (tip.splitlines(), name, said)
+        for tip, name, said in tips
+        if tip.startswith("Nebūtinos išlaidos")
+    ] == [
         (
             [f"{cuts}:", "- XXX", "- YYY", "- Taupymas"],
             cuts,
@@ -205,28 +245,24 @@ def _fresh(kind):
     worth(fund, 70000, month=3, day=1)
 
 
-# a fresh worth counts by its fund's type; a stale one (stale_fund: the account at
-# -600,00 after the sell) counts as zero
+def _stale(kind):
+    """Worth 1 000,00 on 1 March, then 400,00 sold in June: the account is at -600,00,
+    and the worth is stale."""
+    fund = SavingTypeFactory(title="Stale", type=kind)
+    buy(fund, 100000)
+    worth(fund, 100000, month=3, day=1)
+    sell(fund, 40000)
+
+
+# a fresh worth counts by its fund's type; a stale one counts as zero
 @pytest.mark.parametrize(
     "seed, kind, money_fund, money_fund_pension",
     [
         pytest.param(_fresh, "funds", -30000, -30000, id="fresh-funds"),
         pytest.param(_fresh, "shares", -30000, -30000, id="fresh-shares"),
         pytest.param(_fresh, "pensions", -100000, -30000, id="fresh-pensions"),
-        pytest.param(
-            lambda kind: stale_fund(kind=kind),
-            "funds",
-            -60000,
-            -60000,
-            id="stale-funds",
-        ),
-        pytest.param(
-            lambda kind: stale_fund(kind=kind),
-            "pensions",
-            -60000,
-            -60000,
-            id="stale-pensions",
-        ),
+        pytest.param(_stale, "funds", -60000, -60000, id="stale-funds"),
+        pytest.param(_stale, "pensions", -60000, -60000, id="stale-pensions"),
     ],
 )
 def test_a_worth_counts_by_its_fund_type_until_it_goes_stale(
