@@ -260,25 +260,33 @@ def _figures_with_delta(cents):
     }
 
 
+def _whole_but_per_day(whole, per_day):
+    """Each Plan Card's value, in `plan_cards`' order: Per dieną, the fourth, reads
+    one decimal, the others whole euros."""
+    return [whole] * 3 + [per_day, whole]
+
+
 @pytest.mark.parametrize(
     "cents, drawn",
     [
         pytest.param(
             19800,
-            [("+198", "gain")] * 5,
+            _whole_but_per_day(("+198", "gain"), ("+198,0", "gain")),
             id="gain",
         ),
         pytest.param(
             -211250,
-            [("-2.113", "loss")] * 5,
+            _whole_but_per_day(("-2.113", "loss"), ("-2.112,5", "loss")),
             id="loss",
         ),
-        pytest.param(0, [("0", "")] * 5, id="zero"),
-        # whole euros read 0,40 as 0, and 0 wears no sign
-        pytest.param(40, [("0", "")] * 5, id="under_a_euro"),
+        pytest.param(0, _whole_but_per_day(("0", ""), ("0,0", "")), id="zero"),
+        # whole euros read 0,40 as 0, and 0 wears no sign; one decimal reads 0,4
+        pytest.param(
+            40, _whole_but_per_day(("0", ""), ("+0,4", "gain")), id="forty_cents"
+        ),
         pytest.param(
             -60,
-            [("-1", "loss")] * 5,
+            _whole_but_per_day(("-1", "loss"), ("-0,6", "loss")),
             id="over_half_a_euro",
         ),
     ],
@@ -294,6 +302,8 @@ def test_a_plan_cards_delta_wears_the_sign_of_the_figure_it_draws(cents, drawn):
 @example(cents=0.6)
 @example(cents=-40)
 @example(cents=-0.4)
+# one decimal reads 0,04 as 0,0, which wears no sign
+@example(cents=-4)
 def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     cards = plan_cards(_figures_with_delta(cents))
     read = {"+": "gain", "-": "loss"}
@@ -301,7 +311,10 @@ def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     assert [card.sign for card in cards] == [
         read.get(card.delta[0], "") for card in cards
     ]
-    assert [card.delta == "0" for card in cards] == [not card.sign for card in cards]
+    zero = _whole_but_per_day("0", "0,0")
+    assert [card.delta == z for card, z in zip(cards, zero, strict=True)] == [
+        not card.sign for card in cards
+    ]
 
 
 def test_plans_property(month_dto):
