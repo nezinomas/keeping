@@ -12,8 +12,10 @@ TODAY = date(1999, 7, 12)
 YEAR = TODAY.year
 
 
-def test_records_are_keyed_date_and_qty(main_user):
+def test_records_are_the_counters_own_keyed_date_and_qty(main_user):
     CountFactory(date=date(1999, 1, 1), quantity=3)
+    # another Counter's Record is not this Counter's life
+    CountFactory(date=date(1999, 1, 2), count_type=CountTypeFactory(title="Arbata"))
 
     life = CounterLife.read(main_user, "count-type", YEAR, TODAY)
 

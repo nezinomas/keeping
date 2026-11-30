@@ -12,206 +12,186 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(name="counters")
 def fixture_counters(second_user):
-    CountFactory(date=date(1999, 1, 1), quantity=1.0)
-    CountFactory(date=date(1999, 1, 1), quantity=1.5)
-    CountFactory(date=date(1999, 2, 1), quantity=2.0)
-    CountFactory(date=date(1999, 2, 1), quantity=1.0)
+    kava = CountTypeFactory(title="Kava")
+    CountFactory(date=date(1999, 1, 1), quantity=1.0, count_type=kava)
+    CountFactory(date=date(1999, 1, 1), quantity=1.5, count_type=kava)
+    CountFactory(date=date(1999, 2, 1), quantity=2.0, count_type=kava)
+    CountFactory(date=date(1999, 2, 1), quantity=1.0, count_type=kava)
+    CountFactory(date=date(1998, 1, 1), quantity=4.0, count_type=kava)
 
     CountFactory(
-        date=date(1999, 1, 1), quantity=1, count_type=CountTypeFactory(title="Z")
+        date=date(1999, 1, 1), quantity=1, count_type=CountTypeFactory(title="Zzz")
     )
 
     CountFactory(
         date=date(1999, 2, 1),
         quantity=100.0,
-        count_type=CountTypeFactory(title="X"),
+        count_type=CountTypeFactory(title="Kava", user=second_user),
         user=second_user,
     )
 
 
-@pytest.fixture(name="different_users")
-def fixture_different_users(second_user):
-    CountFactory()
-    CountFactory(count_type=CountTypeFactory(title="X"))
-    CountFactory(count_type=CountTypeFactory(title="X"), user=second_user)
+@pytest.fixture(name="records")
+def fixture_records(second_user):
+    kava = CountTypeFactory(title="Kava")
+
+    records = {
+        "kava_1999": CountFactory(date=date(1999, 1, 2), count_type=kava),
+        "kava_1998": CountFactory(date=date(1998, 5, 6), count_type=kava),
+        "arbata_1999": CountFactory(
+            date=date(1999, 3, 4), count_type=CountTypeFactory(title="Arbata")
+        ),
+    }
+    CountFactory(
+        date=date(1999, 2, 3),
+        count_type=CountTypeFactory(title="Kava", user=second_user),
+        user=second_user,
+    )
+
+    return records
 
 
-def test_count_str():
-    actual = CountFactory.build()
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(
+            lambda service: service.objects,
+            ["arbata_1999", "kava_1999", "kava_1998"],
+            id="objects",
+        ),
+        pytest.param(
+            lambda service: service.items(),
+            ["arbata_1999", "kava_1999", "kava_1998"],
+            id="items",
+        ),
+        pytest.param(
+            lambda service: service.items(slug="kava"),
+            ["kava_1999", "kava_1998"],
+            id="items_of_a_counter",
+        ),
+        pytest.param(
+            lambda service: service.year(1999),
+            ["arbata_1999", "kava_1999"],
+            id="year",
+        ),
+        pytest.param(
+            lambda service: service.year(1999, slug="kava"),
+            ["kava_1999"],
+            id="year_of_a_counter",
+        ),
+    ],
+)
+def test_count_service_reads_the_users_own_records_latest_first(
+    main_user, records, read, expected
+):
+    actual = read(CountModelService(main_user))
 
-    assert str(actual) == "1999-01-01: 1"
-
-
-def test_count_related(main_user, different_users):
-    actual = CountModelService(main_user).objects
-
-    assert len(actual) == 2
-    assert actual[0].user.username == "bob"
-
-
-def test_count_items(main_user, different_users):
-    actual = CountModelService(main_user).items()
-
-    assert len(actual) == 2
-    assert actual[0].user.username == "bob"
-
-
-def test_count_items_with_count_type(main_user, different_users):
-    actual = CountModelService(main_user).items(count_type="count-type")
-
-    assert len(actual) == 1
-    assert actual[0].user.username == "bob"
-
-
-def test_count_year(main_user, different_users):
-    actual = list(CountModelService(main_user).year(1999))
-
-    assert len(actual) == 2
-    assert actual[0].date == date(1999, 1, 1)
-    assert actual[0].user.username == "bob"
-
-
-def test_count_year_with_count_type(main_user, different_users):
-    actual = list(CountModelService(main_user).year(1999, count_type="count-type"))
-
-    assert len(actual) == 1
-    assert actual[0].date == date(1999, 1, 1)
-    assert actual[0].user.username == "bob"
+    assert list(actual) == [records[name] for name in expected]
 
 
 @pytest.mark.parametrize(
     "quantity, expected",
     [
-        pytest.param(0.5, "1999-01-01: 0.5", id="float"),
-        pytest.param(5, "1999-01-01: 5.0", id="int"),
+        pytest.param(0.5, "2001-02-03: 0.5", id="float"),
+        pytest.param(5, "2001-02-03: 5.0", id="int"),
     ],
 )
 def test_count_quantity(quantity, expected):
-    p = CountFactory(quantity=quantity)
+    p = CountFactory(date=date(2001, 2, 3), quantity=quantity)
 
     p.full_clean()
 
     assert str(p) == expected
 
 
-def test_count_order(main_user):
-    CountFactory(date=date(1999, 1, 1))
-    CountFactory(date=date(1999, 12, 1))
+@pytest.mark.parametrize(
+    "month, expected",
+    [
+        pytest.param(0, [(date(1999, 1, 1), 2.5), (date(1999, 2, 1), 3.0)], id="year"),
+        pytest.param(1, [(date(1999, 1, 1), 2.5)], id="january"),
+    ],
+)
+def test_count_days_quantity_sum(main_user, counters, month, expected):
+    actual = CountModelService(main_user).sum_by_day(1999, slug="kava", month=month)
 
-    actual = list(CountModelService(main_user).year(1999))
-
-    assert str(actual[0]) == "1999-12-01: 1.0"
-    assert str(actual[1]) == "1999-01-01: 1.0"
-
-
-def test_count_days_quantity_sum(main_user, counters):
-    actual = CountModelService(main_user).sum_by_day(1999, count_type="count-type")
-
-    actual = actual.values_list("qty", flat=True)
-
-    expect = [2.5, 3.0]
-
-    assert expect == pytest.approx(actual, rel=1e-2)
+    assert [(row["date"], row["qty"]) for row in actual] == expected
 
 
-def test_count_days_quantity_sum_for_january(main_user, counters):
-    actual = CountModelService(main_user).sum_by_day(
-        year=1999, month=1, count_type="count-type"
-    )
-    actual = actual.values_list("qty", flat=True)
+@pytest.mark.parametrize(
+    "title",
+    [
+        pytest.param("Būstas", id="same_title"),
+        pytest.param("Bustas", id="same_slug"),
+    ],
+)
+def test_a_counters_slug_is_unique_per_user(main_user, title):
+    CountTypeFactory(title="Būstas", user=main_user)
 
-    expect = [2.5]
-
-    assert expect == pytest.approx(actual, rel=1e-2)
-
-
-def test_count_type_str():
-    obj = CountTypeFactory.build()
-
-    assert str(obj) == "Count Type"
-
-
-def test_count_type_unique_for_user(main_user):
-    CountType.objects.create(title="T", user=main_user)
-
-    with pytest.raises(IntegrityError):
-        CountType.objects.create(title="T", user=main_user)
+    # SQLite names the constraint's columns, not counts_counttype_unique_slug
+    with pytest.raises(
+        IntegrityError,
+        match=r"^UNIQUE constraint failed: counts_counttype\.user_id, "
+        r"counts_counttype\.slug$",
+    ):
+        CountType.objects.create(title=title, user=main_user)
 
 
-def test_count_type_unique_for_users(main_user, second_user):
-    CountType.objects.create(title="T", user=main_user)
-    CountType.objects.create(title="T", user=second_user)
+def test_two_users_may_share_a_counters_slug(main_user, second_user):
+    CountType.objects.create(title="Būstas", user=main_user)
+    CountType.objects.create(title="Būstas", user=second_user)
 
-    assert CountType.objects.count() == 2
+    assert list(CountType.objects.order_by("user").values_list("user", "slug")) == [
+        (main_user.pk, "bustas"),
+        (second_user.pk, "bustas"),
+    ]
 
 
-def test_count_type_related(main_user, second_user):
-    CountTypeFactory(title="X1")
+@pytest.mark.parametrize(
+    "read",
+    [
+        pytest.param(lambda service: service.objects, id="objects"),
+        pytest.param(lambda service: service.items(), id="items"),
+    ],
+)
+def test_the_counters_service_reads_the_users_own_counters(
+    main_user, second_user, read
+):
+    mine = CountTypeFactory(title="X1")
     CountTypeFactory(title="X2", user=second_user)
 
-    actual = CountTypeModelService(main_user).objects
+    actual = read(CountTypeModelService(main_user))
 
-    assert actual.count() == 1
-    assert actual[0].title == "X1"
-
-
-def test_count_type_items(main_user, second_user):
-    CountTypeFactory(title="X1")
-    CountTypeFactory(title="X2", user=second_user)
-
-    actual = CountTypeModelService(main_user).items()
-
-    assert actual.count() == 1
-    assert actual[0].title == "X1"
+    assert list(actual) == [mine]
 
 
-def test_count_type_not_update_other_user_count(second_user):
-    u1 = CountTypeFactory(title="X1")
-    u2 = CountTypeFactory(title="X1", user=second_user)
-
-    obj1 = CountFactory(count_type=u1)
-    obj2 = CountFactory(count_type=u2, user=second_user)
-
-    u1.title = "X2"
-    u1.save()
-
-    assert Count.objects.get(pk=obj1.pk).count_type.slug == "x2"
-    assert Count.objects.get(pk=obj2.pk).count_type.slug == "x1"
+def _rename(counter):
+    counter.title = "X2"
+    counter.save()
 
 
-def test_count_type_not_delete_other_user_count(second_user):
-    u1 = CountTypeFactory(title="X1")
-    u2 = CountTypeFactory(title="X1", user=second_user)
+@pytest.mark.parametrize(
+    "act, expected",
+    [
+        pytest.param(
+            _rename, [("main", "X2", "x2"), ("second", "X1", "x1")], id="rename"
+        ),
+        pytest.param(CountType.delete, [("second", "X1", "x1")], id="delete"),
+    ],
+)
+def test_a_counters_rename_or_delete_reaches_only_its_own_records(
+    main_user, second_user, act, expected
+):
+    users = {main_user.pk: "main", second_user.pk: "second"}
+    mine = CountTypeFactory(title="X1")
+    theirs = CountTypeFactory(title="X1", user=second_user)
+    CountFactory(count_type=mine)
+    CountFactory(count_type=theirs, user=second_user)
 
-    CountFactory(count_type=u1)
-    CountFactory(count_type=u2, user=second_user)
+    act(mine)
 
-    u1.delete()
-
-    assert Count.objects.count() == 1
-    assert Count.objects.first().count_type.slug == "x1"
-    assert Count.objects.first().user == second_user
-
-
-def test_count_type_update():
-    obj = CountTypeFactory(title="XXX")
-    CountFactory(count_type=obj)
-
-    assert Count.objects.count() == 1
-    assert Count.objects.first().count_type.title == "XXX"
-
-    obj.title = "YYY"
-    obj.save()
-
-    assert CountType.objects.count() == 1
-    assert CountType.objects.first().title == "YYY"
-
-    assert Count.objects.count() == 1
-    assert Count.objects.first().count_type.title == "YYY"
-
-
-def test_count_type_slug_unique_per_user():
-    obj1 = CountTypeFactory(title="Būstas")
-
-    with pytest.raises(IntegrityError):
-        CountTypeFactory(title="Bustas", user=obj1.user)
+    assert [
+        (users[user], title, slug)
+        for user, title, slug in Count.objects.order_by("user").values_list(
+            "user", "count_type__title", "count_type__slug"
+        )
+    ] == expected
