@@ -100,20 +100,20 @@ def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
 def plan_cards(figures: dict) -> list[DeltaStatCard]:
     plan = _("Plan").lower()
     rows = (
-        (_("Incomes"), "income", "0g"),
-        (_("Expenses"), "expense", "0g"),
-        (_("Savings"), "saving", "0g"),
-        (_("Per day"), "per_day", "2g"),
-        (_("Balance"), "balance", "0g"),
+        (_("Incomes"), "income"),
+        (_("Expenses"), "expense"),
+        (_("Savings"), "saving"),
+        (_("Per day"), "per_day"),
+        (_("Balance"), "balance"),
     )
     cards = []
-    for title, row, places in rows:
-        delta, sign = signed_euros(figures["delta"][row], places)
+    for title, row in rows:
+        delta, sign = signed_euros(figures["delta"][row])
         cards.append(
             DeltaStatCard(
                 title,
-                value=euros(figures["fact"][row], places),
-                note=f"{plan} {euros(figures['plan'][row], places)}",
+                value=euros(figures["fact"][row]),
+                note=f"{plan} {euros(figures['plan'][row])}",
                 delta=delta,
                 sign=sign,
             )

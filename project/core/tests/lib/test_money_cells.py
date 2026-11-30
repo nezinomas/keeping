@@ -1,7 +1,24 @@
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ...lib.money_cells import NOTHING, share
+from ...lib.money_cells import NOTHING, euros, share
+
+
+# a money Card's whole euros: half a euro rounds away from zero, and under it reads 0,
+# never -0
+@pytest.mark.parametrize(
+    "cents, figure",
+    [
+        pytest.param(123_456, "1.235", id="thousands"),
+        pytest.param(50, "1", id="half-a-euro"),
+        pytest.param(49, "0", id="under-half-a-euro"),
+        pytest.param(-50, "-1", id="half-a-euro-loss"),
+        pytest.param(-49, "0", id="under-half-a-euro-loss"),
+    ],
+)
+def test_a_money_card_figure_reads_whole_euros(cents, figure):
+    assert euros(cents) == figure
 
 
 @st.composite

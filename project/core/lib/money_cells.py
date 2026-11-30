@@ -12,13 +12,17 @@ LOSS = "loss"
 
 _NONZERO_DIGIT = re.compile("[1-9]")
 
+# a money Card's figure in whole euros, rounded half away from zero; `amount`'s table
+# cells read it too
+CARD_PLACES = "0g"
 
-def euros(cents: float, places: str) -> str:
+
+def euros(cents: float, places: str = CARD_PLACES) -> str:
     """Cents as euros at `places`; 0 stays a figure, where `amount` draws it "–"."""
     return floatformat(int_cents_to_float(cents), places)
 
 
-def signed_euros(cents: float, places: str) -> tuple[str, str]:
+def signed_euros(cents: float, places: str = CARD_PLACES) -> tuple[str, str]:
     """The figure `euros` draws, with the plus it never draws, and its sign; one that
     reads 0 wears neither."""
     figure = euros(cents, places)
@@ -31,7 +35,7 @@ def signed_euros(cents: float, places: str) -> tuple[str, str]:
     return f"+{figure}", GAIN
 
 
-def amount(cents: int, places: str = "0g") -> str:
+def amount(cents: int, places: str = CARD_PLACES) -> str:
     return euros(cents, places) if cents else NOTHING
 
 
@@ -41,8 +45,8 @@ def rounds_to_zero(figure: float) -> bool:
 
 
 def percent(figure: float) -> str:
-    """A percent in one decimal, without its "%"."""
-    return floatformat(figure, "1g")
+    """A percent in one decimal, with its "%"."""
+    return f"{floatformat(figure, '1g')}%"
 
 
 def day(when: date) -> str:

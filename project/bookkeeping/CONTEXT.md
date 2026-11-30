@@ -34,21 +34,21 @@ of every year and reloads the tab.
 _Avoid_: section, panel, page
 
 **Card**:
-One figure at the head of an Index Tab, the skin's `StatCard`, in ink: whole euros.
-Two figures differ: the Saved share is a percent (its note euros with cents), and a
+One figure at the head of an Index Tab, the skin's `StatCard`, in ink: whole euros,
+by core's money Card rule (`CARD_PLACES`, `money_cells.py`). One figure differs: a
 profit under 0,50 EUR either way keeps its cents ("0,30", "-0,30"), so it never reads
 "0". No Card is a new figure: each is one the page draws today. Apžvalga: *Pinigai*
 and *Turtas* (the wealth service's, its accounts part the Account balances table's total), *Vidutinės
 pajamos* and *Vidutinės išlaidos* (the year's averages, as the Month balance table's
 average row). Fondai: the Saved share
-(the savings service's, one decimal, the banner's figure before it), then
+(the savings service's, the year's Savings, its percent the note), then
 *Fondų pelnas* and *Pensijų pelnas*, the profit sum of the Funds table and of the
 Pensions table, each with its percent as the note, one decimal. A figure of 0
 (*Pinigai*, *Turtas*, an average in a running year with nothing in it) draws "–" as its
 figure; one of these under 0,50 EUR either way rounds to a whole 0 and draws "0", never
-"-0". A
-Saved share of 0 draws "0,0". A Card with nothing to show draws the StatCard's empty
-form: the Saved share in a year with no incomes, the two averages in a year not yet
+"-0". The Saved share's Savings under 0,50 EUR draw "0" too.
+A Card with nothing to show draws the StatCard's empty
+form: the Saved share in a year with no Savings, the two averages in a year not yet
 started, *Fondų pelnas* and *Pensijų pelnas* when their table's total profit is zero
 (no rows, no row with a fresh worth, or gains and losses that cancel); a loss draws its
 figure with its minus. Fondai
@@ -71,12 +71,12 @@ _Avoid_: check alone (*Check* is the `latest_check` date; the Worth check compar
 account to its Worth, not two totals), balance check, reconciliation
 
 **Saved share**:
-What the year's Savings took of its incomes, in percent: the Savings into every Fund,
-of every Fund kind (*Pensijos*, III pillar, included), over the incomes' total. A
-Pension (II pillar) is not counted. The first Fondai Card, in plain ink at any value.
-Its note is the share's numerator, the year's Savings in euros with cents
-(`1.234,56 €`), drawn in a year with no incomes too, under the empty Card, when it
-has Savings; a year with neither draws the empty Card alone.
+What the year's Savings took of its incomes: the Savings into every Fund, of every
+Fund kind (*Pensijos*, III pillar, included), over the incomes' total. A Pension (II
+pillar) is not counted. The first Fondai Card, in plain ink at any value: its figure
+the year's Savings in whole euros (`1.245`), its note their share of the incomes in
+percent, one decimal (`12,4%`). A year with Savings and no incomes draws the money and
+no note; a year with no Savings draws the empty Card.
 Computed in the savings service, not the template.
 _Avoid_: savings rate, saved %, banner
 
@@ -254,7 +254,7 @@ days (`DaySpending.avg_per_day`); its plan is the Day plan. The
 delta is turned so above zero is the good side (income and balance fact − plan;
 expenses, savings and per day plan − fact), so Savings over their plan read as a loss;
 above zero green, below `$harm`, and a delta whose drawn figure reads 0 carries no
-sign. Whole euros, *Per dieną* with cents. *Pajamos*, *Taupymas* and *Per dieną* read
+sign. Whole euros, *Per dieną* too. *Pajamos*, *Taupymas* and *Per dieną* read
 the month's own Plans, and a row with none shows plan 0 and the delta as computed.
 *Išlaidos* and *Balansas* start from the year's median Income plan (Plans'
 `INCOMES_AVG`, over all twelve months, a month without Income plans counting 0):

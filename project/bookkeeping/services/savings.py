@@ -46,21 +46,20 @@ def table_total_row(user, year: int, types, rows, saving_rows) -> dict:
 
 
 def saved_share(savings_total: int, incomes_total: int) -> Card:
-    """What the year's savings took of its incomes, the savings' sum as the note;
-    empty with no incomes, and with no note when there are no savings either."""
+    """The year's savings, their share of its incomes as the note; no note with no
+    incomes, and empty with no savings."""
     title = _("Percentage of income saved")
-    if not incomes_total and not savings_total:
+    if not savings_total:
         return EmptyStatCard(title)
 
-    note = f"{euros(savings_total, '2g')} €"
+    value = euros(savings_total)
     if not incomes_total:
-        return EmptyStatCard(title, note=note)
+        return StatCard(title, value=value)
 
     return StatCard(
         title,
-        value=percent(savings_total / incomes_total * 100),
-        unit="%",
-        note=note,
+        value=value,
+        note=percent(savings_total / incomes_total * 100),
     )
 
 
