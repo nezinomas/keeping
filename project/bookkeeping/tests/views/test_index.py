@@ -54,8 +54,21 @@ pytestmark = pytest.mark.django_db
 
 # a Cash-flow check cell's attributes after its figure hook
 CASH_FLOW_CELL = rf'<td{FIGURE}([^>]*data-check="[^"]*")>'
-YEAR_END = ' data-sign="gain" data-cell="" data-check="{state}"'
-ACCOUNTS_CHECK = ' data-cell="" data-check="{state}"'
+
+
+def _attributes(attrs):
+    """An element's attributes by name: their order is not behaviour."""
+    return dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+
+
+def _figure_cell(**attrs):
+    """A figure cell's opening tag holding `attrs` (data_cell for data-cell) and no
+    other attribute beside its class, in any order."""
+    names = [name.replace("_", "-") for name in attrs]
+    held = "".join(
+        rf'(?=[^>]*\s{name}="{value}")' for name, value in zip(names, attrs.values())
+    )
+    return rf"<td{FIGURE}{held}(?![^>]*\s(?!(?:{'|'.join(names)})=)[\w-]+=)[^>]*>"
 
 
 def _add_items(first, last):
@@ -73,22 +86,26 @@ def _add_items(first, last):
 QUERY_CAPS = {"overview": 28, "funds": 11, "balance": 16, "charts": 8}
 
 
+def _queries_after(client_logged, main_user, tab, first, last):
+    """The queries the tab runs once rows `first` to `last` are added."""
+    with quiet_build(main_user):
+        _add_items(first, last)
+    return count_queries(lambda: client_logged.get(tab.url))
+
+
 @pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-def test_an_index_tabs_query_count_keeps_under_its_cap_whatever_its_rows(
+def test_an_index_tabs_query_count_does_not_grow_with_its_rows(
     client_logged, main_user, tab
 ):
-    def queries():
-        return count_queries(lambda: client_logged.get(tab.url))
-
-    with quiet_build(main_user):
-        _add_items(0, 2)
-    two = queries()
-    with quiet_build(main_user):
-        _add_items(2, 6)
-    six = queries()
+    two = _queries_after(client_logged, main_user, tab, 0, 2)
+    six = _queries_after(client_logged, main_user, tab, 2, 6)
 
     assert two == six
-    assert six <= QUERY_CAPS[tab.name]
+
+
+@pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
+def test_an_index_tabs_query_count_keeps_under_its_cap(client_logged, main_user, tab):
+    assert _queries_after(client_logged, main_user, tab, 0, 6) <= QUERY_CAPS[tab.name]
 
 
 def test_overview_reads_the_accounts_balances_for_no_card_of_its_own(client_logged):
@@ -115,10 +132,13 @@ def fixture_tab_contents(client_logged, main_user):
         LendFactory(date=january, price=9000, account=cash)
         SavingFactory(
             date=january,
+            price=150,
             saving_type=SavingTypeFactory(title="Fund A"),
             account=cash,
         )
-        PensionFactory(date=january, pension_type=PensionTypeFactory(title="Pension A"))
+        PensionFactory(
+            date=january, price=100, pension_type=PensionTypeFactory(title="Pension A")
+        )
         ExpenseFactory(date=january, price=100, account=cash)
         IncomeFactory(date=january, price=600, account=cash)
         # the next year's money differs, so a figure read for the wrong year shows
@@ -139,9 +159,7 @@ EMPTY_CARD = (
 )
 FIGURES = {
     "accounts": r"<span[^>]*>Cash</span>",
-    "accounts_total": rf"<td {hook('main__figure')}"
-    + re.escape(ACCOUNTS_CHECK.format(state=""))
-    + ">",
+    "accounts_total": _figure_cell(data_cell="", data_check=""),
     # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00
     "year_strip": (
         rf"<tr>\s*<td{FIGURE}>-</td>\s*<td{FIGURE}>-16,50</td>\s*"
@@ -175,10 +193,11 @@ FIGURES = {
     "year_heads": r"<th>1999</th>",
     # January's balance, after its incomes and expenses; the total row holds it too
     "month_balance": (
-        rf"<td>Sausis</td>(?:\s*<td[^>]*>[^<]*</td>){{2}}\s*"
-        rf'<td{FIGURE} data-sign="gain" data-cell="">5,00</td>'
+        r"<td>Sausis</td>(?:\s*<td[^>]*>[^<]*</td>){2}\s*"
+        + _figure_cell(data_sign="gain", data_cell="")
+        + "5,00</td>"
     ),
-    "year_end": rf'<td{FIGURE} data-sign="\w+" data-cell="" data-check="">',
+    "year_end": _figure_cell(data_sign=r"\w+", data_cell="", data_check=""),
     # January's expense in its type's column; the month balance's January reads 6,00
     "expenses_by_type": rf'<td>Sausis</td>\s*<td{FIGURE} data-cell="">1,00</td>',
 }
@@ -694,10 +713,16 @@ def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
     # each foot cell as the tab's reload draws it
     assert (
         year_end == accounts_balance != "",
-        re.findall(CASH_FLOW_CELL, balance + overview),
+        [
+            _attributes(attrs)
+            for attrs in re.findall(CASH_FLOW_CELL, balance + overview)
+        ],
     ) == (
         equal,
-        [YEAR_END.format(state=state), ACCOUNTS_CHECK.format(state=state)],
+        [
+            {"data-sign": "gain", "data-cell": "", "data-check": state},
+            {"data-cell": "", "data-check": state},
+        ],
     )
 
 
@@ -723,7 +748,7 @@ def _signed_year():
             [_signed_year],
             # the total row's, not the month's balance of the same figure
             r"(?s)<td>Viso</td>.*?<td([^>]*)>-20,00</td>",
-            [(cell("main__figure", rest=' data-sign="loss" data-cell=""'),)],
+            [((("main__figure",), {"data-sign": "loss", "data-cell": ""}),)],
             id="year-total",
         ),
         # only the forecast's highlighted balance is signed, not the start or the end
@@ -734,9 +759,9 @@ def _signed_year():
             r"<td([^>]*)>",
             [
                 (
-                    cell("main__figure"),
-                    cell("main__figure"),
-                    cell("main__figure", rest=' data-sign="loss"'),
+                    (("main__figure",), {}),
+                    (("main__figure",), {}),
+                    (("main__figure",), {"data-sign": "loss"}),
                 )
             ],
             id="forecast",
@@ -753,7 +778,11 @@ def test_view_a_signed_figure_carries_its_sign_unless_zero(
     content = tab_fragment(client_logged, INDEX_TABS[tab].url)
 
     assert [
-        tuple(map(cell_attrs, found.groups())) for found in re.finditer(cells, content)
+        tuple(
+            (hooks, _attributes(rest))
+            for hooks, rest in map(cell_attrs, found.groups())
+        )
+        for found in re.finditer(cells, content)
     ] == attrs
 
 
