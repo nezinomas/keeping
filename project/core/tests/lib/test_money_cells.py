@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
@@ -21,20 +23,38 @@ def test_a_money_card_figure_reads_whole_euros(cents, figure):
     assert euros(cents) == figure
 
 
-# a per-day money Card's one decimal: half a tenth reads 0,1, and under it 0,0, never
-# -0,0
 @pytest.mark.parametrize(
     "cents, figure",
     [
         pytest.param(123_456, "1.234,6", id="thousands"),
         pytest.param(5000, "50,0", id="whole-euros"),
-        pytest.param(5, "0,1", id="half-a-tenth"),
-        pytest.param(4, "0,0", id="under-half-a-tenth"),
-        pytest.param(-4, "0,0", id="under-half-a-tenth-loss"),
     ],
 )
 def test_a_per_day_card_figure_reads_one_decimal(cents, figure):
     assert euros(cents, PER_DAY_PLACES) == figure
+
+
+# one decimal, thousands by ".", and no -0,0
+ONE_DECIMAL_FIGURE = r"-?[1-9]\d{0,2}(?:\.\d{3})*,\d|-?0,[1-9]|0,0"
+
+
+def _drawn_cents(figure):
+    return int(figure.replace(".", "").replace(",", "")) * 10
+
+
+# -0,0 reads as 0 cents, so only the figure's own shape rules it out
+@given(cents=st.integers(min_value=-(10**8), max_value=10**8))
+@example(cents=5)
+@example(cents=-5)
+@example(cents=4)
+@example(cents=-4)
+def test_a_per_day_card_figure_rounds_half_a_tenth_away_from_zero(cents):
+    figure = euros(cents, PER_DAY_PLACES)
+    drawn = _drawn_cents(figure)
+
+    gap = abs(drawn - cents)
+    assert gap < 5 or (gap == 5 and abs(drawn) > abs(cents))
+    assert re.fullmatch(ONE_DECIMAL_FIGURE, figure)
 
 
 @st.composite
