@@ -447,6 +447,11 @@ def _token(name: str, prop: str = "color"):
     return lambda test: test.skin(name, prop)
 
 
+def _colours(names: list[str]):
+    """A row's expected `[colour]` per element, one token of `names` each."""
+    return lambda test: [[test.skin(name)] for name in names]
+
+
 def _solid_edge(name: str):
     """A row's expected solid edge in token `name`."""
     return lambda test: ["solid", test.skin(name)]
@@ -534,34 +539,51 @@ class BookkeepingIndex(TestCase, Browser):
             "markers": ["circle", "diamond"],
         }
 
-    # the twelve months of a past year: 1.200€ and 2.400€ over twelve; a line at
-    # nought is read against no rule (Q122)
+    # a past year: 1.200€ and 2.400€ over twelve, nought ruled by nothing (Q122); a
+    # rule and chip in their line's hue, the rule its width, dotted (Q196), named
     @parameterized.expand(
         [
-            ("both", [240000], ["data", "harm"], ["Vidurkis: 100€", "Vidurkis: 200€"]),
-            ("no_expenses", [], ["data"], ["Vidurkis: 100€"]),
+            (f"{case}_{role}", spent, role, expected)
+            for case, spent, hues, labels in (
+                (
+                    "both",
+                    [240000],
+                    ["data", "harm"],
+                    ["Vidurkis: 100€", "Vidurkis: 200€"],
+                ),
+                ("no_expenses", [], ["data"], ["Vidurkis: 100€"]),
+            )
+            for role, expected in (
+                ("rules", _colours(hues)),
+                ("chips", _colours(hues)),
+                ("as_wide_as_its_line", _is([True] * len(hues))),
+                ("dotted", _is([True] * len(hues))),
+                ("labels", _is(labels)),
+            )
         ]
     )
-    def test_the_lines_chart_rules_each_lines_average_in_its_hue(
-        self, _, spent, rules, labels
-    ):
+    def test_the_lines_chart_rules_each_lines_average(self, _, spent, role, expected):
+        assert self._lines_chart_rules(spent)[role] == expected(self)
+
+    def _lines_chart_rules(self, spent):
         self._open_the_lines_chart(spent)
 
-        drawn = self.browser.execute_script(
+        return self.browser.execute_script(
             f"{LOOK}"
-            " const rules = '#chart-incomes-expenses-container .highcharts-plot-line';"
+            " const chart = '#chart-incomes-expenses-container ';"
+            " const rules = chart + '.highcharts-plot-line';"
+            " const lines = look(chart + '.highcharts-series .highcharts-graph',"
+            "  'strokeWidth');"
+            " const widths = look(rules, 'strokeWidth');"
             " return {rules: look(rules, 'stroke'),"
-            " dotted: look(rules, 'strokeDasharray').every(([dash]) => dash !== 'none'),"
-            " labels: [...document.querySelectorAll("
-            "  '#chart-incomes-expenses-container .chart-rule-label')]"
+            " chips: look(chart + '.chart-rule-label', 'color'),"
+            " as_wide_as_its_line: widths.map(([width], i) => width === lines[i][0]),"
+            " dotted: look(rules, 'strokeDasharray').map(([dash], i) => {"
+            "  const w = parseFloat(widths[i][0]);"
+            "  return dash === w + 'px, ' + 3 * w + 'px'; }),"
+            " labels: [...document.querySelectorAll(chart + '.chart-rule-label')]"
             "  .map(l => l.textContent)};"
         )
-
-        assert drawn == {
-            "rules": [[self.skin(token)] for token in rules],
-            "dotted": True,
-            "labels": labels,
-        }
 
     # a column a month in its sign's hue, nought's in the tint; figures muted, none
     # at nought nor below 768px; nought ruled in ink; one series, so no legend
