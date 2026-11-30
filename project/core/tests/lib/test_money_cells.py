@@ -2,7 +2,7 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ...lib.money_cells import NOTHING, euros, share
+from ...lib.money_cells import NOTHING, PER_DAY_PLACES, euros, share
 
 
 # a money Card's whole euros: half a euro rounds away from zero, and under it reads 0,
@@ -19,6 +19,22 @@ from ...lib.money_cells import NOTHING, euros, share
 )
 def test_a_money_card_figure_reads_whole_euros(cents, figure):
     assert euros(cents) == figure
+
+
+# a per-day money Card's one decimal: half a tenth reads 0,1, and under it 0,0, never
+# -0,0
+@pytest.mark.parametrize(
+    "cents, figure",
+    [
+        pytest.param(123_456, "1.234,6", id="thousands"),
+        pytest.param(5000, "50,0", id="whole-euros"),
+        pytest.param(5, "0,1", id="half-a-tenth"),
+        pytest.param(4, "0,0", id="under-half-a-tenth"),
+        pytest.param(-4, "0,0", id="under-half-a-tenth-loss"),
+    ],
+)
+def test_a_per_day_card_figure_reads_one_decimal(cents, figure):
+    assert euros(cents, PER_DAY_PLACES) == figure
 
 
 @st.composite

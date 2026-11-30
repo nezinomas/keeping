@@ -871,11 +871,11 @@ def test_plan_form_of_another_journal_is_not_found(
 @pytest.mark.parametrize(
     "day_plan, figure",
     [
-        pytest.param(3000, "30", id="whole-euros"),
-        pytest.param(123_456, "1.235", id="thousands"),
+        pytest.param(3000, "30,0", id="whole-euros"),
+        pytest.param(123_456, "1.234,6", id="thousands"),
     ],
 )
-def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_whole_euros(
+def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_one_decimal(
     client_logged, main_user, day_plan, figure
 ):
     main_user.year = 2027
@@ -889,7 +889,7 @@ def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_whole
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert _card_figure(content, "Suma dienai šį mėnesį") == "20"
+    assert _card_figure(content, "Suma dienai šį mėnesį") == "20,0"
     assert _card_figure(content, "Dienos planas šį mėnesį") == figure
 
 

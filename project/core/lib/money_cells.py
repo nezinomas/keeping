@@ -12,9 +12,11 @@ LOSS = "loss"
 
 _NONZERO_DIGIT = re.compile("[1-9]")
 
-# a money Card's figure in whole euros, rounded half away from zero; `amount`'s table
-# cells read it too
+# a money figure's default: whole euros, rounded half away from zero; a Card that
+# departs from it names its own places
 CARD_PLACES = "0g"
+# a per-day money Card's figure in one decimal, rounded half away from zero
+PER_DAY_PLACES = "1g"
 
 
 def euros(cents: float, places: str = CARD_PLACES) -> str:
