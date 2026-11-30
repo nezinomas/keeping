@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import OPTIONS
+from ...core.tests.utils import OPTIONS, field_value
 from ..forms import CountForm, CountTypeForm
 from .factories import CountTypeFactory
 
@@ -34,13 +34,19 @@ def test_form_init_fields(main_user, form_class, inputs, selects):
     ) == (inputs, selects)
 
 
-def test_form_year_initial_value(main_user):
+@pytest.mark.parametrize(
+    "field, expected",
+    [
+        pytest.param("date", "1997-01-01", id="date_in_the_users_year"),
+        pytest.param("quantity", "1", id="quantity_one"),
+    ],
+)
+def test_form_initial_value(main_user, field, expected):
     main_user.year = 1997
 
     form = CountForm(user=main_user, today=date(1974, 1, 1)).as_p()
 
-    assert '<input type="text" name="date" value="1997-01-01"' in form
-    assert '<input type="number" name="quantity" value="1"' in form
+    assert field_value(form, field) == expected
 
 
 def test_form_date_widget(main_user):
