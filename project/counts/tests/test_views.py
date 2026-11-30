@@ -39,8 +39,8 @@ COUNT_ROW = re.compile(
 )
 SAVED = {"date": "1999-01-01", "quantity": 68}
 HEAT_LEVELS = ("l0", "l1", "l2", "l3", "l4")
-# the counter the tests seed their counts under, and its url slug
-TITLE, SLUG = "Kava", "kava"
+# the counter the tests seed their counts under
+TITLE = "Kava"
 # (type, name, value) of each input a form draws
 INPUT = re.compile(r'<input type="([^"]*)" name="([^"]*)"(?: value="([^"]*)")?')
 ALERT = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
@@ -55,6 +55,12 @@ MODAL_ACT = re.compile(
 
 def _count(**kwargs):
     return CountFactory(count_type__title=TITLE, **kwargs)
+
+
+def _url_of(url_name, title=TITLE):
+    """`url_name`'s address for the Counter titled `title`, which is its pk."""
+    pk = CountType.objects.get(title=title).pk
+    return reverse(url_name, kwargs={"pk": pk})
 
 
 def _inputs(content, *names):
@@ -85,7 +91,7 @@ def test_view_new_reloads_the_tab_it_was_opened_from(client_logged, tab, expecte
     x = CountTypeFactory(title=TITLE)
 
     data = {"date": "1999-01-01", "quantity": 1, "count_type": x.pk}
-    url = reverse("counts:new", kwargs={"slug": x.slug, "tab": tab})
+    url = reverse("counts:new", kwargs={"pk": x.pk, "tab": tab})
     response = client_logged.post(url, data, headers={"HX-Request": "true"})
 
     assert json.loads(response.headers["HX-Trigger"]) == {expected: {}}
@@ -125,11 +131,11 @@ def test_view_update_and_delete_reload_the_data_tab(client_logged, url_name, dat
 def test_view_new_form_initial(client_logged, tab_sent, tab_actual):
     x = CountTypeFactory(title=TITLE)
 
-    url = reverse("counts:new", kwargs={"slug": x.slug, "tab": tab_sent})
+    url = reverse("counts:new", kwargs={"pk": x.pk, "tab": tab_sent})
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    url = reverse("counts:new", kwargs={"slug": x.slug, "tab": tab_actual})
+    url = reverse("counts:new", kwargs={"pk": x.pk, "tab": tab_actual})
 
     assert (
         form_posts_to(actual, "generic-form", url),
@@ -143,7 +149,7 @@ def test_view_new_form_initial(client_logged, tab_sent, tab_actual):
 
 
 def _post_new(client, count_type):
-    url = reverse("counts:new", kwargs={"slug": count_type.slug, "tab": "data"})
+    url = reverse("counts:new", kwargs={"pk": count_type.pk, "tab": "data"})
     return client.post(url, {**SAVED, "count_type": count_type.pk}, follow=True)
 
 
@@ -155,7 +161,7 @@ def _post_update(client, count_type):
 
 def _list_the_data(client, count_type):
     CountFactory(count_type=count_type, date=date(1999, 1, 1), quantity=68)
-    return client.get(reverse("counts:tab_data", kwargs={"slug": count_type.slug}))
+    return client.get(reverse("counts:tab_data", kwargs={"pk": count_type.pk}))
 
 
 @pytest.mark.parametrize(
@@ -180,12 +186,14 @@ def test_a_count_draws_its_row_with_its_own_forms(client_logged, act):
 
 
 NO_TYPE = ("", "", "- Pasirinkti -")
+# the blank choice, preselected when no Counter of the user is
+NO_TYPE_SELECTED = ("", " selected", "- Pasirinkti -")
 
 
 def _count_new_form():
     xxx = CountTypeFactory(title="XXX")
     zzz = CountTypeFactory(title="ZZZ")
-    url = reverse("counts:new", kwargs={"slug": zzz.slug, "tab": "data"})
+    url = reverse("counts:new", kwargs={"pk": zzz.pk, "tab": "data"})
     return (
         url,
         OPTIONS.findall,
@@ -194,6 +202,21 @@ def _count_new_form():
             (str(xxx.pk), "", "XXX"),
             (str(zzz.pk), " selected", "ZZZ"),
         ],
+    )
+
+
+# the URL's pk is the user's input: another user's Counter is preselected nowhere, and
+# the choices are the user's own
+def _count_new_form_of_another_users_counter():
+    xxx = CountTypeFactory(title="Xxx")
+    theirs = CountTypeFactory(
+        title="Zzz", user__username="another", user__email="another@x.xx"
+    )
+    url = reverse("counts:new", kwargs={"pk": theirs.pk, "tab": "data"})
+    return (
+        url,
+        OPTIONS.findall,
+        [NO_TYPE_SELECTED, (str(xxx.pk), "", "Xxx")],
     )
 
 
@@ -238,6 +261,11 @@ def _type_delete_form():
     "load, form_id",
     [
         pytest.param(_count_new_form, "generic-form", id="count_new"),
+        pytest.param(
+            _count_new_form_of_another_users_counter,
+            "generic-form",
+            id="count_new_of_another_users_counter",
+        ),
         pytest.param(_count_update_form, "generic-form", id="count_update"),
         pytest.param(_count_delete_form, "delete-form", id="count_delete"),
         pytest.param(_type_new_form, "generic-form", id="type_new"),
@@ -259,7 +287,7 @@ def test_a_form_loads_posting_to_its_own_url_holding_its_record(
     "url, data, errors, model",
     [
         pytest.param(
-            "/counts/c/kava/new/data/",
+            "/counts/1/new/data/",
             {"date": -2, "quantity": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
@@ -346,6 +374,24 @@ def test_a_form_of_another_users_record_is_not_found(
     assert (response.status_code, model.objects.count()) == (404, 1)
 
 
+def _no_counter(_second_user):
+    return reverse("counts:redirect")
+
+
+# a Counter deleted since its address was saved
+def _deleted_counter(_second_user):
+    counter = CountTypeFactory(title="Zzz")
+    url = reverse("counts:index", kwargs={"pk": counter.pk})
+    counter.delete()
+    return url
+
+
+# another user's Counter is one this user does not have
+def _another_users_counter(second_user):
+    counter = CountTypeFactory(title="Zzz", user=second_user)
+    return reverse("counts:index", kwargs={"pk": counter.pk})
+
+
 @pytest.mark.parametrize(
     "titles, read, landing",
     [
@@ -354,19 +400,20 @@ def test_a_form_of_another_users_record_is_not_found(
     ],
 )
 @pytest.mark.parametrize(
-    "url_name, kwargs",
+    "url_of",
     [
-        pytest.param("counts:redirect", {}, id="redirect"),
-        pytest.param("counts:index", {"slug": "unknown"}, id="unknown_counter"),
+        pytest.param(_no_counter, id="redirect"),
+        pytest.param(_deleted_counter, id="deleted_counter"),
+        pytest.param(_another_users_counter, id="another_users_counter"),
     ],
 )
 def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
-    client_logged, url_name, kwargs, titles, read, landing
+    client_logged, second_user, url_of, titles, read, landing
 ):
     for title in titles:
         CountTypeFactory(title=title)
 
-    url = reverse(url_name, kwargs=kwargs)
+    url = url_of(second_user)
     content = client_logged.get(url, follow=True).content.decode("utf-8")
 
     assert read.findall(content) == landing
@@ -378,7 +425,7 @@ def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
     [
         pytest.param("counts:redirect", {}, id="redirect"),
         pytest.param("counts:empty", {}, id="empty"),
-        pytest.param("counts:index", {"slug": "xxx"}, id="index"),
+        pytest.param("counts:index", {"pk": 1}, id="index"),
     ],
 )
 def test_user_not_logged(client, url_name, kwargs):
@@ -392,11 +439,27 @@ def test_user_not_logged(client, url_name, kwargs):
     )
 
 
+# the pk row is the control: the 404 row is not a page that fails to render
+@pytest.mark.parametrize(
+    "path, status",
+    [
+        pytest.param(lambda c: f"/counts/{c.pk}/", 200, id="pk"),
+        pytest.param(lambda c: f"/counts/{c.slug}/", 404, id="slug"),
+    ],
+)
+def test_a_counter_is_addressed_by_its_pk_alone(client_logged, path, status):
+    counter = CountTypeFactory(title="Kava")
+
+    response = client_logged.get(path(counter))
+
+    assert response.status_code == status
+
+
 @pytest.mark.parametrize("title", ["Data", "None", "Type", "History"])
 def test_a_counter_named_like_a_route_opens_its_own_page(title, client_logged):
     obj = CountTypeFactory(title=title)
 
-    url = reverse("counts:index", kwargs={"slug": obj.slug})
+    url = reverse("counts:index", kwargs={"pk": obj.pk})
     content = client_logged.get(url).content.decode("utf-8")
 
     assert f"<title>{title} | Apžvalga</title>" in content
@@ -407,7 +470,7 @@ def test_index_heads_the_page_with_the_counter_where_only_a_reader_hears_it(
 ):
     obj = CountTypeFactory(title="Rūkymas")
 
-    url = reverse("counts:index", kwargs={"slug": obj.slug})
+    url = reverse("counts:index", kwargs={"pk": obj.pk})
     content = client_logged.get(url).content.decode("utf-8")
 
     assert page_headings(content) == [(("visually-hidden",), "Rūkymas")]
@@ -433,7 +496,7 @@ def test_index_names_the_open_tab_and_the_counter_in_the_browser_title(
 ):
     obj = CountTypeFactory(title="Xxx")
 
-    url = reverse(url_name, kwargs={"slug": obj.slug})
+    url = reverse(url_name, kwargs={"pk": obj.pk})
     content = client_logged.get(url, **headers).content.decode()
 
     assert f"<title>Xxx | {title}</title>" in content
@@ -445,7 +508,7 @@ def test_index_names_the_open_tab_and_the_counter_in_the_browser_title(
 )
 def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
     CountTypeFactory(title="Xxx")
-    url = reverse(tab.url_name, kwargs={"slug": "xxx"})
+    url = _url_of(tab.url_name, "Xxx")
 
     content = client_logged.get(url, headers=headers).content.decode()
 
@@ -462,10 +525,10 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
 def test_index_add_record_pill_opens_the_form_for_whichever_tab_is_open(client_logged):
     count_type = CountTypeFactory(title="Kava")
 
-    url = reverse("counts:index", kwargs={"slug": count_type.slug})
+    url = reverse("counts:index", kwargs={"pk": count_type.pk})
     content = client_logged.get(url).content.decode()
 
-    late_bound = reverse("counts:new", kwargs={"slug": count_type.slug, "tab": "TAB"})
+    late_bound = reverse("counts:new", kwargs={"pk": count_type.pk, "tab": "TAB"})
 
     assert re.findall(
         rf'{element("button", "quick-add__pill")}[^>]*\sdata-url="([^"]*)"'
@@ -474,8 +537,8 @@ def test_index_add_record_pill_opens_the_form_for_whichever_tab_is_open(client_l
     ) == [(late_bound, "Pridėti įrašą")]
 
 
-def _quick_add_bar(client_logged, slug=SLUG):
-    url = reverse("counts:index", kwargs={"slug": slug})
+def _quick_add_bar(client_logged, title=TITLE):
+    url = _url_of("counts:index", title)
     content = client_logged.get(url).content.decode()
 
     return content[re.search(element("div", "quick-add__bar"), content).start() :]
@@ -489,14 +552,14 @@ def test_index_counter_menu_reads_the_open_counter_over_every_counter(client_log
     CountTypeFactory(title="Xxx")
     CountTypeFactory(title="Yyy")
 
-    bar = _quick_add_bar(client_logged, "xxx")
+    bar = _quick_add_bar(client_logged, "Xxx")
 
     links = re.findall(r'<a\b[^>]*\bhref="([^"]+)">([^<]+)</a>', bar)
     assert (_menu_button(bar), links) == (
         ["Xxx"],
         [
-            (reverse("counts:index", kwargs={"slug": "xxx"}), "Xxx"),
-            (reverse("counts:index", kwargs={"slug": "yyy"}), "Yyy"),
+            (_url_of("counts:index", "Xxx"), "Xxx"),
+            (_url_of("counts:index", "Yyy"), "Yyy"),
         ],
     )
 
@@ -505,10 +568,10 @@ def test_index_counter_menu_marks_the_open_counter(client_logged):
     CountTypeFactory(title="Xxx")
     CountTypeFactory(title="Yyy")
 
-    bar = _quick_add_bar(client_logged, "xxx")
+    bar = _quick_add_bar(client_logged, "Xxx")
 
     marked = re.findall(rf'{element("a", "active")}[^>]*\bhref="([^"]+)"', bar)
-    assert marked == [reverse("counts:index", kwargs={"slug": "xxx"})]
+    assert marked == [_url_of("counts:index", "Xxx")]
 
 
 def test_index_counter_menu_puts_the_three_counter_acts_under_a_divider(
@@ -540,7 +603,7 @@ def test_index_counter_menu_replaces_the_rename_and_delete_buttons(
 def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_logged):
     for title in ("Xxx", "B"):
         CountTypeFactory(title=title)
-    url = reverse("counts:index", kwargs={"slug": "xxx"})
+    url = _url_of("counts:index", "Xxx")
     two = count_queries(lambda: client_logged.get(url))
 
     for title in ("C", "D", "E", "F"):
@@ -553,7 +616,7 @@ def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_l
 def test_index_loads_the_paper_chart_theme(client_logged):
     CountTypeFactory(title=TITLE)
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
 
     content = client_logged.get(url).content.decode()
 
@@ -563,15 +626,15 @@ def test_index_loads_the_paper_chart_theme(client_logged):
 
 
 def test_index_tabs_link_their_urls_in_order(client_logged):
-    CountTypeFactory(title="Xxx")
+    pk = CountTypeFactory(title="Xxx").pk
 
-    url = reverse("counts:index", kwargs={"slug": "xxx"})
+    url = reverse("counts:index", kwargs={"pk": pk})
     content = client_logged.get(url).content.decode()
     assert nav_tabs(content) == [
-        ("index", "/counts/c/xxx/index/", "Apžvalga"),
-        ("periodicity", "/counts/c/xxx/periodicity/", "Periodiškumas"),
-        ("history", "/counts/c/xxx/history/", "Istorija"),
-        ("data", "/counts/c/xxx/data/", "Duomenys"),
+        ("index", f"/counts/{pk}/index/", "Apžvalga"),
+        ("periodicity", f"/counts/{pk}/periodicity/", "Periodiškumas"),
+        ("history", f"/counts/{pk}/history/", "Istorija"),
+        ("data", f"/counts/{pk}/data/", "Duomenys"),
     ]
 
 
@@ -595,7 +658,7 @@ def test_index_tabs_link_their_urls_in_order(client_logged):
 def test_nav_marks_the_open_tab(client_logged, url_name, selected):
     CountTypeFactory(title="Xxx")
 
-    url = reverse(url_name, kwargs={"slug": "xxx"})
+    url = _url_of(url_name, "Xxx")
     content = client_logged.get(url).content.decode()
 
     marks = re.findall(
@@ -612,7 +675,7 @@ def test_nav_marks_the_open_tab(client_logged, url_name, selected):
 def test_nav_tabs_push_their_url(client_logged):
     CountTypeFactory(title="Xxx")
 
-    url = reverse("counts:index", kwargs={"slug": "xxx"})
+    url = _url_of("counts:index", "Xxx")
     content = client_logged.get(url).content.decode()
 
     pushed = re.findall(
@@ -625,7 +688,7 @@ def test_nav_tabs_push_their_url(client_logged):
 def test_the_page_names_the_counter_in_the_quick_add_bar_alone(client_logged):
     CountTypeFactory(title="Xxx")
 
-    url = reverse("counts:index", kwargs={"slug": "xxx"})
+    url = _url_of("counts:index", "Xxx")
     content = client_logged.get(url).content.decode()
 
     assert (
@@ -649,7 +712,7 @@ def test_a_tab_url_returns_the_whole_page_or_the_fragment_alone(
 ):
     CountTypeFactory(title="Xxx")
 
-    url = reverse("counts:tab_history", kwargs={"slug": "xxx"})
+    url = _url_of("counts:tab_history", "Xxx")
     content = client_logged.get(url, headers=headers).content.decode()
 
     assert paper_page_parts(content) == {
@@ -675,7 +738,7 @@ def test_a_tab_url_returns_the_whole_page_or_the_fragment_alone(
 def test_a_tab_draws_only_its_own_pooled_charts(client_logged, url_name, charts):
     _count()
 
-    url = reverse(url_name, kwargs={"slug": SLUG})
+    url = _url_of(url_name)
     content = client_logged.get(url).content.decode()
 
     assert CHART.findall(content) == charts
@@ -685,7 +748,7 @@ def test_a_tab_draws_only_its_own_pooled_charts(client_logged, url_name, charts)
 def test_index_draws_the_overview_cards(client_logged):
     _count(date=date(1999, 7, 8), quantity=3)
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     content = client_logged.get(url).content.decode("utf-8")
 
     assert (
@@ -703,7 +766,7 @@ def test_index_cards_read_the_selected_year_not_the_running_one(
     _count(date=date(1998, 5, 1), quantity=2)
     _count(date=date(1999, 7, 8), quantity=3)
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     content = client_logged.get(url).content.decode("utf-8")
 
     assert [card[:2] for card in stat_cards(content)] == [
@@ -717,7 +780,7 @@ def test_index_cards_read_the_selected_year_not_the_running_one(
 def test_index_draws_the_calendar(client_logged):
     _count()
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     content = client_logged.get(url).content.decode()
 
     assert re.findall(
@@ -726,7 +789,7 @@ def test_index_draws_the_calendar(client_logged):
 
 
 def _calendar(client_logged):
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     content = client_logged.get(url).content.decode("utf-8")
     return content[content.index('id="heat-card"') :]
 
@@ -780,7 +843,7 @@ def test_index_gap_strip_draws_one_tick_a_day(client_logged, main_user, year, da
     _count(date=date(year, 1, 2))
     _count(date=date(year, 3, 4))
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     with time_machine.travel(datetime(year, 7, 1)):
         strip = _gap_strip(client_logged.get(url).content.decode("utf-8"))
 
@@ -797,7 +860,7 @@ def _gap_strip_ruler(content: str) -> str:
 def test_index_gap_strip_ruler_names_months_as_the_calendar_does(client_logged):
     _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     ruler = _gap_strip_ruler(client_logged.get(url).content.decode("utf-8"))
 
     assert re.findall(r">([^<>]+)</span>", ruler) == list(month_names().values())
@@ -807,7 +870,7 @@ def test_index_gap_strip_ruler_names_months_as_the_calendar_does(client_logged):
 def test_index_gap_strip_wraps_every_month(client_logged):
     _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     strip = _gap_strip(client_logged.get(url).content.decode("utf-8"))
 
     assert len(re.findall(element("span", "gap-strip__month"), strip)) == 12
@@ -817,7 +880,7 @@ def test_index_gap_strip_wraps_every_month(client_logged):
 def test_index_gap_strip_is_drawn_above_the_calendar_panel_not_in_it(client_logged):
     _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     content = client_logged.get(url).content.decode("utf-8")
     calendar = content.index('id="heat-card"')
 
@@ -832,7 +895,7 @@ def test_index_gap_strip_is_drawn_above_the_calendar_panel_not_in_it(client_logg
 def test_index_panels_are_titled(client_logged):
     _count(date=date(1999, 1, 2))
 
-    url = reverse("counts:index", kwargs={"slug": SLUG})
+    url = _url_of("counts:index")
     content = client_logged.get(url).content.decode("utf-8")
 
     assert PANEL_TITLE.findall(content) == ["Tarpai", "Kalendorius"]
@@ -860,7 +923,7 @@ def test_index_calendar_empty_day_says_no_records(client_logged):
 def test_data_reads_the_counts_once(client_logged, day, records):
     CountFactory.create_batch(records, date=day, count_type__title=TITLE)
 
-    url = reverse("counts:tab_data", kwargs={"slug": SLUG})
+    url = _url_of("counts:tab_data")
     with CaptureQueriesContext(connection) as queries:
         client_logged.get(url)
 
@@ -885,26 +948,26 @@ def test_an_empty_year_names_the_year(client_logged, main_user, url_name, record
     for day in records:
         _count(date=day)
 
-    url = reverse(url_name, kwargs={"slug": SLUG})
+    url = _url_of(url_name)
     actual = client_logged.get(url).content.decode("utf-8")
 
     assert ALERT.findall(actual) == ["2000 metais įrašų nėra."]
 
 
 @pytest.mark.parametrize(
-    "url_name, kwargs",
+    "url_of",
     [
-        pytest.param("counts:tab_data", {"slug": SLUG}, id="data"),
-        pytest.param("counts:tab_history", {"slug": SLUG}, id="history"),
-        pytest.param("counts:empty", {}, id="empty"),
+        pytest.param(lambda: _url_of("counts:tab_data"), id="data"),
+        pytest.param(lambda: _url_of("counts:tab_history"), id="history"),
+        pytest.param(lambda: reverse("counts:empty"), id="empty"),
     ],
 )
 def test_each_empty_counts_page_draws_the_paper_notice_not_the_legacy_alert(
-    client_logged, url_name, kwargs
+    client_logged, url_of
 ):
     CountTypeFactory(title=TITLE)
 
-    actual = client_logged.get(reverse(url_name, kwargs=kwargs)).content.decode()
+    actual = client_logged.get(url_of()).content.decode()
 
     assert (
         len(ALERT.findall(actual)),
@@ -919,7 +982,7 @@ def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
     main_user.save()
     CountTypeFactory(title=TITLE)
 
-    url = reverse("counts:tab_history", kwargs={"slug": SLUG})
+    url = _url_of("counts:tab_history")
     content = client_logged.get(url).content.decode("utf-8")
 
     assert stat_cards(content) == [
@@ -935,7 +998,7 @@ def test_history_chart_years(client_logged):
     _count(date=date(1999, 1, 1), quantity=1)
     _count(date=date(1999, 3, 1), quantity=3)
 
-    url = reverse("counts:tab_history", kwargs={"slug": obj.slug})
+    url = reverse("counts:tab_history", kwargs={"pk": obj.pk})
     content = client_logged.get(url).content.decode("utf-8")
 
     assert (CHART.findall(content), chart_data(content, "years")) == (
@@ -973,7 +1036,7 @@ def test_a_pooled_panel_is_titled_by_the_years_it_spans(
     for year in years:
         _count(date=date(year, 1, 1))
 
-    url = reverse(url_name, kwargs={"slug": SLUG})
+    url = _url_of(url_name)
     content = client_logged.get(url).content.decode("utf-8")
 
     assert (
@@ -1035,23 +1098,24 @@ def _type_delete():
     }
 
 
-# a deleted counter's slug: its index then lands on the first counter left
+# a renamed counter keeps its pk, so its address; a deleted one has none left, so
+# htmx is sent to counts:redirect
 @pytest.mark.parametrize(
-    "act, slug",
+    "act, landing",
     [
-        pytest.param(_type_new, "xxx", id="new"),
-        pytest.param(_type_update, "yyy", id="update"),
-        pytest.param(_type_delete, "kava", id="delete"),
+        pytest.param(_type_new, lambda: _url_of("counts:index", "XXX"), id="new"),
+        pytest.param(_type_update, lambda: _url_of("counts:index", "YYY"), id="update"),
+        pytest.param(_type_delete, lambda: reverse("counts:redirect"), id="delete"),
     ],
 )
-def test_a_counter_form_redirects_htmx_to_its_index(client_logged, act, slug):
+def test_a_counter_form_redirects_htmx_to_its_counter_or_after_a_delete_to_the_first(
+    client_logged, act, landing
+):
     url, data = act()
 
     response = client_logged.post(url, data, headers={"HX-Request": "true"})
 
-    assert response.headers.get("HX-Redirect", "") == reverse(
-        "counts:index", kwargs={"slug": slug}
-    )
+    assert response.headers.get("HX-Redirect", "") == landing()
 
 
 def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
@@ -1170,7 +1234,7 @@ def test_count_type_delete_confirm_field_is_marked_as_dangerous(client_logged):
 
 def test_data_draws_its_table_shell(client_logged):
     _count()
-    url = reverse("counts:tab_data", kwargs={"slug": SLUG})
+    url = _url_of("counts:tab_data")
 
     actual = client_logged.get(url).content.decode("utf-8")
 

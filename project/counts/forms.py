@@ -15,7 +15,7 @@ class CountForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
     field_order = ["date", "count_type", "quantity"]
 
     def __init__(self, *args, **kwargs):
-        self.counter_type = kwargs.pop("counter_type", "")
+        self.counter_pk = kwargs.pop("counter_pk", 0)
 
         super().__init__(*args, **kwargs)
 
@@ -27,10 +27,10 @@ class CountForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
         date_field(self.fields["date"], self.user, self.today)
         self.fields["quantity"].initial = 1
 
-        if self.counter_type:
+        if self.counter_pk:
             obj = (
                 CountTypeModelService(self.user)
-                .objects.filter(slug=self.counter_type)
+                .objects.filter(pk=self.counter_pk)
                 .first()
             )
             self.fields["count_type"].initial = obj

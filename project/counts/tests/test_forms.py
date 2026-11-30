@@ -192,13 +192,14 @@ def test_form_count_type_and_second_user(main_user, second_user):
     assert f'<option value="{other.pk}">T2</option>' not in form
 
 
-def test_form_load_select_count_type(main_user):
-    selected = CountTypeFactory(title="T1")
-    CountTypeFactory(title="T2")
+def test_form_preselects_the_counter_of_its_pk(main_user):
+    # T2, not the first Counter: a lost pk filter would preselect T1
+    CountTypeFactory(title="T1")
+    selected = CountTypeFactory(title="T2")
 
-    form = CountForm(user=main_user, today=TODAY, counter_type="t1").as_p()
+    form = CountForm(user=main_user, today=TODAY, counter_pk=selected.pk).as_p()
 
-    assert f'<option value="{selected.pk}" selected>T1</option>' in form
+    assert f'<option value="{selected.pk}" selected>T2</option>' in form
 
 
 def test_count_type_same_slug_for_second_user_is_valid(main_user, second_user):
