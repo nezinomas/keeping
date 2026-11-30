@@ -85,7 +85,10 @@
             @include group-rule($hair-soft);
         }
 
-        .main__date {
+        // a date, and a short header with its "?", on one line: a "?" wrapped under its
+        // label grows the head row, and a tip beside it opens over its header (Q237)
+        .main__date,
+        .main__unbroken {
             white-space: nowrap;
         }
 

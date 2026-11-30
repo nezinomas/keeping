@@ -574,7 +574,7 @@ def test_view_index_draws_each_chart_data_script(
         (TabOverview, lambda content: tab_cards(content)[3][1], "150"),
         (
             TabOverview,
-            lambda content: cell_texts(table_titled(content, r"€ \+ F"))[2][1],
+            lambda content: cell_texts(*_panels(content, "Be pajamų"))[2][1],
             "-6,0",
         ),
         (
