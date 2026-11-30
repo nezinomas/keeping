@@ -122,6 +122,12 @@ class DayCards:
         if not cents:
             return EmptyStatCard(title)
 
-        over = self.calc.day_plan_states()[str(self.month)] == OVER
+        figure = euros(cents)
+        sum_per_day = euros(self.calc.cell(CalcRow.SUM_PER_DAY, self.month))
+        # a Day plan that draws the sum per day's whole euro is not over it (Q200)
+        over = (
+            self.calc.day_plan_states()[str(self.month)] == OVER
+            and figure != sum_per_day
+        )
         state = HIGH if over else NEUTRAL
-        return LevelStatCard(title=title, value=euros(cents), state=state)
+        return LevelStatCard(title=title, value=figure, state=state)

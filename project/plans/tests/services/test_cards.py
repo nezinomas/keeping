@@ -282,6 +282,10 @@ def test_day_cards_read_the_given_month_not_another():
     [
         pytest.param(3000, HIGH, id="above"),
         pytest.param(2500, NEUTRAL, id="equal"),
+        pytest.param(2000, NEUTRAL, id="below"),
+        # 25,40 and 25,00 both draw 25: the Card reads them equal (Q200)
+        pytest.param(2540, NEUTRAL, id="draws-the-same-euro"),
+        pytest.param(2550, HIGH, id="draws-the-next-euro"),
     ],
 )
 def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
