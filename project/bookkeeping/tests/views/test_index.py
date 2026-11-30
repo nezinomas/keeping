@@ -194,6 +194,7 @@ def _borrow():
 
 DEBTS_HEAD = ("", "Suma", "Grąžinta", "Liko")
 GRID_COLUMN = rf"<div {hook('overview-grid__column')}>"
+TWO_COLUMN_GRID = rf"<div {hook('overview-grid--two')}>"
 LENT = ("Paskolinta", "90,00", "30,00", "60,00")
 BORROWED = ("Pasiskolinta", "70,00", "20,00", "50,00")
 PANELS = re.compile(PANEL_TITLE + r"(.*?)</section>", re.S)
@@ -219,15 +220,15 @@ def _debts_tables(content):
 
 
 @pytest.mark.parametrize(
-    "debts, tables, columns",
+    "debts, tables, columns, two_column_hooks",
     [
-        pytest.param([_borrow, _lend], [[DEBTS_HEAD, LENT, BORROWED]], 3, id="both"),
-        pytest.param([_lend], [[DEBTS_HEAD, LENT]], 3, id="lend-only"),
-        pytest.param([], [], 2, id="none"),
+        pytest.param([_borrow, _lend], [[DEBTS_HEAD, LENT, BORROWED]], 3, 0, id="both"),
+        pytest.param([_lend], [[DEBTS_HEAD, LENT]], 3, 0, id="lend-only"),
+        pytest.param([], [], 2, 1, id="none"),
     ],
 )
 def test_overview_draws_its_debts_column_only_with_a_debt_a_row_per_kind(
-    client_logged, main_user, debts, tables, columns
+    client_logged, main_user, debts, tables, columns, two_column_hooks
 ):
     with quiet_build(main_user):
         for debt in debts:
@@ -235,10 +236,11 @@ def test_overview_draws_its_debts_column_only_with_a_debt_a_row_per_kind(
 
     content = tab_fragment(client_logged, INDEX_TABS["overview"].url)
 
-    assert (_debts_tables(content), len(re.findall(GRID_COLUMN, content))) == (
-        tables,
-        columns,
-    )
+    assert (
+        _debts_tables(content),
+        len(re.findall(GRID_COLUMN, content)),
+        len(re.findall(TWO_COLUMN_GRID, content)),
+    ) == (tables, columns, two_column_hooks)
 
 
 def test_overview_draws_each_year_table_in_a_panel_of_its_own(client_logged, main_user):
@@ -532,32 +534,36 @@ def test_only_the_charts_tab_draws_each_chart_with_its_data(tab_contents):
     }
 
 
+# January's 100 spent; the month charts end at today's month, the selected year's
+# current, the next one not reached
 @time_machine.travel("1999-02-15")
-def test_view_index_month_charts_end_at_the_month_reached(client_logged, main_user):
+@pytest.mark.parametrize(
+    "script, read, expected",
+    [
+        pytest.param(
+            "month-charts-data",
+            lambda data: (data["expenses"][:3], data["current_month"][:3]),
+            ([100, 0, None], [False, True, False]),
+            id="month-charts-end-at-the-month-reached",
+        ),
+        pytest.param(
+            "chart-expenses-data",
+            lambda data: [point["y"] for point in data],
+            [100],
+            id="expenses-chart-the-sum-spent",
+        ),
+    ],
+)
+def test_view_index_draws_each_chart_data_script(
+    client_logged, main_user, script, read, expected
+):
     main_user.year = 1999
     main_user.save()
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
     content = tab_fragment(client_logged, INDEX_TABS["charts"].url)
-    month_charts = script_json(content, "month-charts-data")
 
-    # today's month is the selected year's current month, the next one not reached
-    assert (month_charts["expenses"][:3], month_charts["current_month"][:3]) == (
-        [100, 0, None],
-        [False, True, False],
-    )
-
-
-def test_view_index_expenses_chart_draws_the_sum_spent(client_logged, main_user):
-    main_user.year = 1999
-    main_user.save()
-    ExpenseFactory(date=date(1999, 1, 1), price=100)
-
-    content = tab_fragment(client_logged, INDEX_TABS["charts"].url)
-
-    assert [point["y"] for point in script_json(content, "chart-expenses-data")] == [
-        100
-    ]
+    assert read(script_json(content, script)) == expected
 
 
 # 600,00 spent in January: 150 a month over four, 100 over the last six; the
