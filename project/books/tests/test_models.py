@@ -97,6 +97,7 @@ def test_book_finished_all_years(main_user):
 def test_book_reading(main_user):
     BookFactory()
     BookFactory(started=date(1000, 1, 1))
+    BookFactory(started=date(2000, 1, 1))
     BookFactory(started=date(3000, 1, 1))
     BookFactory(ended=date(2000, 1, 31))
     BookFactory(user=UserFactory(username="XXX", email="x@x.x"))

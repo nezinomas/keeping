@@ -1,4 +1,4 @@
-from django.db.models import Count, F, Q
+from django.db.models import Count, F
 from django.db.models.functions import ExtractYear, TruncYear
 
 from ...core.mixins.sum import SumMixin
@@ -11,9 +11,9 @@ class BookModelService(SumMixin, DatedModelService):
         return models.Book.objects.filter(user=self.user)
 
     def year(self, year):
-        return self.objects.filter(Q(ended__year=year) | Q(ended__isnull=True)).filter(
-            started__year__lte=year
-        )
+        """The Book table of a year: its Open books and the Books finished in it."""
+        finished = self.objects.filter(ended__year=year, started__year__lte=year)
+        return self.open_books(year) | finished
 
     def items(self):
         return self.objects
@@ -34,15 +34,15 @@ class BookModelService(SumMixin, DatedModelService):
             .values("year", "cnt")
         )
 
+    def open_books(self, year):
+        """The Open books of a Reading year, in the Book table's order."""
+        return self.objects.filter(ended__isnull=True).filter(started__year__lte=year)
+
     def reading(self, year):
         """
-        Returns {'reading: int}
+        Returns {'reading': int}
         """
-        return (
-            self.objects.filter(ended__isnull=True)
-            .filter(started__year__lte=year)
-            .aggregate(reading=Count("id"))
-        )
+        return self.open_books(year).aggregate(reading=Count("id"))
 
 
 class BookTargetModelService(DatedModelService):

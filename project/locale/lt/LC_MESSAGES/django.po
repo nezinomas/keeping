@@ -580,8 +580,17 @@ msgid "Finished"
 msgstr "Perskaitytos"
 
 #: .\project\books\services\cards.py:43
+#: .\project\books\templates\books\reading_shelf.html:5
 msgid "Reading"
 msgstr "Skaitomos"
+
+#: .\project\books\templates\books\book_list.html:31
+msgid "reading"
+msgstr "skaitoma"
+
+#: .\project\books\templates\books\reading_shelf.html:11
+msgid "since"
+msgstr "nuo"
 
 #: .\project\books\services\cards.py:46
 msgid "Goal"

@@ -152,11 +152,30 @@ ROW = re.compile(
     rf"<td {hook('main__date')}>([^<]*)</td>\s*"
     rf"<td {hook('main__date')}>([^<]*)</td>"
 )
-THIS_YEAR = ("Ona", "This Year", "Pastaba", "1999-01-01", "-")
+THIS_YEAR = ("Ona", "This Year", "Pastaba", "1999-01-01", "skaitoma")
 OLD_BOOK = ("Jonas", "Old Book", "Senoji", "1974-01-01", "1974-01-31")
+# a Book table row's started cell, then its end cell's classes and text
+END_CELL = re.compile(
+    rf"<td {hook('main__date')}>[^<]*</td>\s*<td class=\"([^\"]*)\">([^<]*)</td>"
+)
+# the Reading shelf's title and count; each spine's update url, title, author and start
+SHELF_TITLE = re.compile(
+    rf"<h2 {hook('panel__title')}>\s*Skaitomos\s*"
+    rf"<span {hook('panel__aside')}>([^<]*)</span>"
+)
+SHELF_SPINE = re.compile(
+    element("button", "reading-shelf__spine")
+    + r'(?=[^>]*\btype="button")(?=[^>]*\bhx-target="#mainModal")'
+    + r'[^>]*\bhx-get="([^"]*)"[^>]*>\s*'
+    rf"<span {hook('reading-shelf__book')}>„([^<]*)”</span>\s*"
+    rf"<span {hook('reading-shelf__author')}>([^<]*)</span>\s*"
+    rf"<span {hook('reading-shelf__since')}>nuo\s*"
+    rf"<span {hook('reading-shelf__date')}>([^<]*)</span>"
+)
 # each part of a Books page, by what marks it
 PAGE_PARTS = {
     "cards": element("div", "stat-cards"),
+    "shelf": element("section", "reading-shelf"),
     "chart": 'id="chart-finished-container"',
     "search": r'<form\s[^>]*\bid="search-form"',
     "search input": r'<input type="search" name="search"\s+id="id_search"',
@@ -245,11 +264,60 @@ def test_overview_goal_pencil_opens_the_goal_form(client_logged, make_url):
     assert stat_card_edit_urls(content) == [link]
 
 
-def test_data_tab_reads_search_then_table(client_logged):
-    url = reverse("books:tab_data", kwargs={"scope": "year"})
+# the shelf is the tab's alone: a listing swaps #data under it
+@pytest.mark.parametrize(
+    ("url_name", "ended", "parts"),
+    [
+        ("books:tab_data", date(1999, 1, 31), ["search", "search input", "table"]),
+        ("books:tab_data", None, ["shelf", "search", "search input", "table"]),
+        ("books:list", None, []),
+    ],
+    ids=["no_open_book_no_shelf", "shelf_above_the_search", "listing_draws_no_shelf"],
+)
+def test_the_shelf_stands_above_the_search_on_the_tab_alone(
+    client_logged, url_name, ended, parts
+):
+    BookFactory(ended=ended)
+
+    url = reverse(url_name, kwargs={"scope": "year"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert parts_in_order(content, PAGE_PARTS) == ["search", "search input", "table"]
+    assert (parts_in_order(content, PAGE_PARTS), len(ROW.findall(content))) == (
+        parts,
+        1,
+    )
+
+
+# All records widens the table, not the shelf
+@pytest.mark.parametrize("scope", ["year", "all"], ids=["year", "all_records"])
+def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
+    client_logged, scope
+):
+    older = BookFactory(
+        started=date(1998, 3, 14), author="Tolstojus", title="Karas ir taika"
+    )
+    newer = BookFactory(
+        started=date(1999, 11, 2), author="Le Guin", title="Žemjūrės burtininkas"
+    )
+    BookFactory(started=date(1999, 1, 5), ended=date(1999, 2, 1), title="Finished")
+    BookFactory(started=date(2000, 1, 1), title="Next Year")
+    BookFactory(user=UserFactory(username="XXX", email="x@x.x"), title="Theirs")
+
+    url = reverse("books:tab_data", kwargs={"scope": scope})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert (SHELF_TITLE.findall(content), SHELF_SPINE.findall(content)) == (
+        ["2"],
+        [
+            (
+                f"/books/update/{newer.pk}/",
+                "Žemjūrės burtininkas",
+                "Le Guin",
+                "1999-11-02",
+            ),
+            (f"/books/update/{older.pk}/", "Karas ir taika", "Tolstojus", "1998-03-14"),
+        ],
+    )
 
 
 def test_navbar_all_records_opens_the_data_tab_on_every_year(client_logged):
@@ -343,6 +411,26 @@ def test_the_list_heads_its_text_columns_left(client_logged):
     assert left == ["Nr.", "Autorius", "Pavadinimas", "Pastaba"]
 
 
+# a row's names read left, as their headers do: the skin's cells read right
+def test_a_book_row_reads_its_names_left(client_logged):
+    BookFactory()
+
+    url = reverse("books:list", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    cells = re.findall(r'<td class="([^"]*)">', content)
+    assert [hooks_of(classes, "text-left") for classes in cells] == [
+        ("text-left",),
+        ("text-left",),
+        ("text-left",),
+        ("text-left",),
+        (),
+        (),
+        (),
+        (),
+    ]
+
+
 NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
 
 
@@ -394,20 +482,24 @@ def test_a_book_row_opens_its_own_forms(client_logged):
 
 
 @pytest.mark.parametrize(
-    ("ended", "marks"),
-    [(None, ("currently-reading-book",)), (date(1999, 1, 31), ())],
+    ("ended", "end_cell"),
+    [(None, (("open-book",), "skaitoma")), (date(1999, 1, 31), ((), "1999-01-31"))],
     ids=["open_book_is_marked", "finished_book_is_not"],
 )
-def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, marks):
+def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell):
     BookFactory(ended=ended)
 
     url = reverse("books:list", kwargs={"scope": "year"})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert [
-        hooks_of(classes, "currently-reading-book")
-        for classes in re.findall(r'<tr hx-get="[^"]*"[^>]* class="([^"]*)">', actual)
-    ] == [marks]
+    # the mark moved from the row to its end cell
+    assert (
+        [
+            (hooks_of(classes, "open-book"), text)
+            for classes, text in END_CELL.findall(actual)
+        ],
+        re.findall(element("tr", "open-book"), actual),
+    ) == ([end_cell], [])
 
 
 @pytest.mark.parametrize(
@@ -585,7 +677,7 @@ def test_an_invalid_post_returns_the_form_with_its_error(
                 "title": "YYY",
                 "remark": "ZZZ",
             },
-            [("XXX", "YYY", "ZZZ", "1999-03-03", "-")],
+            [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
             (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
         ),
     ],
