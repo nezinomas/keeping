@@ -34,9 +34,7 @@ class IndexService:
 
 def load_index_service(life: CounterLife) -> dict:
     daily = list(
-        CountModelService(life.user).sum_by_day(
-            year=life.boundary.year, count_type=life.count_type
-        )
+        CountModelService(life.user).sum_by_day(year=life.boundary.year, slug=life.slug)
     )
 
     return {

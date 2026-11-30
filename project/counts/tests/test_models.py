@@ -57,7 +57,7 @@ def test_count_items(main_user, different_users):
 
 
 def test_count_items_with_count_type(main_user, different_users):
-    actual = CountModelService(main_user).items(count_type="count-type")
+    actual = CountModelService(main_user).items(slug="count-type")
 
     assert len(actual) == 1
     assert actual[0].user.username == "bob"
@@ -72,7 +72,7 @@ def test_count_year(main_user, different_users):
 
 
 def test_count_year_with_count_type(main_user, different_users):
-    actual = list(CountModelService(main_user).year(1999, count_type="count-type"))
+    actual = list(CountModelService(main_user).year(1999, slug="count-type"))
 
     assert len(actual) == 1
     assert actual[0].date == date(1999, 1, 1)
@@ -105,7 +105,7 @@ def test_count_order(main_user):
 
 
 def test_count_days_quantity_sum(main_user, counters):
-    actual = CountModelService(main_user).sum_by_day(1999, count_type="count-type")
+    actual = CountModelService(main_user).sum_by_day(1999, slug="count-type")
 
     actual = actual.values_list("qty", flat=True)
 
@@ -116,7 +116,7 @@ def test_count_days_quantity_sum(main_user, counters):
 
 def test_count_days_quantity_sum_for_january(main_user, counters):
     actual = CountModelService(main_user).sum_by_day(
-        year=1999, month=1, count_type="count-type"
+        year=1999, month=1, slug="count-type"
     )
     actual = actual.values_list("qty", flat=True)
 
