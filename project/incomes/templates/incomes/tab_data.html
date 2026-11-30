@@ -1,4 +1,8 @@
-<c-search-form url="{% url 'incomes:search' %}" reset_url="{% url 'incomes:list' %}" target="#data" />
+{% load i18n %}
+{% translate "salary" as example %}
+{% translate "in type or remark" as fields %}
+{% translate "in type" as category_fields %}
+<c-search-form url="{% url 'incomes:search' %}" reset_url="{% url 'incomes:list' %}" target="#data" :example="example" :fields="fields" :category_fields="category_fields" />
 
 <div id="data" class="table-responsive">
     {% include 'incomes/income_list.html' %}

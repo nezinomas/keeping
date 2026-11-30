@@ -307,6 +307,16 @@
         }
     }
 
+    // a table of prose, not figures: as wide as its lines, and every column read from
+    // the left (the Search help)
+    .main.prose {
+        width: auto;
+
+        > :where(thead, tbody, tfoot) > :where(tr) > :where(th, td) {
+            text-align: left;
+        }
+    }
+
     // the right edge fades while more of the table lies past it; a box that fits
     // has no scroll timeline to run on, so it draws no fade
     .table-responsive,

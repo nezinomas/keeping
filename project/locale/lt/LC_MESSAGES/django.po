@@ -942,13 +942,12 @@ msgstr "Ankstesnis puslapis"
 msgid "Next page"
 msgstr "Kitas puslapis"
 
-#: .\project\core\templates\cotton\search_form.html:15
-#: .\project\core\templates\cotton\search_form.html:16
-#: .\project\core\templates\cotton\search_form.html:20
+#: .\project\core\templates\cotton\search_form.html:29
+#: .\project\core\templates\cotton\search_form.html:32
 msgid "Search"
 msgstr "Ieškoti"
 
-#: .\project\core\templates\cotton\search_form.html:26
+#: .\project\core\templates\cotton\search_form.html:38
 msgid "Reset"
 msgstr "Išvalyti"
 
@@ -2874,3 +2873,112 @@ msgstr "€ + F + P"
 
 msgid "Without incomes"
 msgstr "Be pajamų"
+
+#: .\project\core\templates\cotton\search_form.html:6
+msgid "gift"
+msgstr "dovana"
+
+#: .\project\core\templates\cotton\search_form.html:8
+#, python-format
+msgid "%(date_label)s in March %(year)s"
+msgstr "%(date_label)s %(year)s m. kovą"
+
+#: .\project\core\templates\cotton\search_form.html:9
+#, python-format
+msgid "%(date_label)s in %(year)s"
+msgstr "%(date_label)s %(year)s m."
+
+#: .\project\books\templates\books\tab_data.html:5
+msgid "started"
+msgstr "pradėta skaityti"
+
+#: .\project\core\templates\cotton\search_form.html:11
+#, python-format
+msgid "in March %(year)s"
+msgstr "%(year)s m. kovą"
+
+#: .\project\core\templates\cotton\search_form.html:12
+#, python-format
+msgid "in %(year)s"
+msgstr "%(year)s m."
+
+#: .\project\core\templates\cotton\search_form.html:14
+#, python-format
+msgid "e.g. %(example)s %(year)s-03"
+msgstr "pvz. %(example)s %(year)s-03"
+
+#: .\project\core\templates\cotton\search_form.html:42
+msgid "How to search?"
+msgstr "Kaip ieškoti?"
+
+#: .\project\core\templates\cotton\search_form.html:48
+msgid "You type"
+msgstr "Įrašyk"
+
+#: .\project\core\templates\cotton\search_form.html:48
+msgid "It finds"
+msgstr "Randa"
+
+#: .\project\core\templates\cotton\search_form.html:52
+#, python-format
+msgid "the word %(fields)s"
+msgstr "žodį %(fields)s"
+
+#: .\project\core\templates\cotton\search_form.html:56
+#, python-format
+msgid "the same, only %(in_month)s (%(year)s for the whole year)"
+msgstr "tą patį, tik %(in_month)s (%(year)s – visus metus)"
+
+#: .\project\core\templates\cotton\search_form.html:60
+#, python-format
+msgid "only %(category_fields)s, only %(in_year)s"
+msgstr "tik %(category_fields)s, tik %(in_year)s"
+
+#: .\project\core\templates\cotton\search_form.html:64
+msgid "only in the remark"
+msgstr "tik pastaboje"
+
+#: .\project\core\templates\cotton\search_form.html:68
+#, python-format
+msgid "everything %(in_month)s"
+msgstr "viską, kas %(in_month)s"
+
+#: .\project\core\templates\cotton\search_form.html:71
+msgid ""
+"Several words without flags find any one of them; with the flags -c, -r, -y, "
+"-m, all of them together. Words shorter than 3 letters are not searched."
+msgstr ""
+"Keli žodžiai be raktų – randa bet kurį iš jų; su raktais ‑c, ‑r, ‑y, ‑m – "
+"visus kartu. Trumpesni nei 3 raidžių žodžiai neieškomi."
+
+#: .\project\expenses\templates\expenses\tab_data.html:2
+msgid "fuel"
+msgstr "kuras"
+
+#: .\project\expenses\templates\expenses\tab_data.html:3
+msgid "in type, name or remark"
+msgstr "rūšyje, pavadinime ar pastaboje"
+
+#: .\project\expenses\templates\expenses\tab_data.html:4
+msgid "in type or name"
+msgstr "rūšyje ar pavadinime"
+
+#: .\project\incomes\templates\incomes\tab_data.html:2
+msgid "salary"
+msgstr "atlyginimas"
+
+#: .\project\incomes\templates\incomes\tab_data.html:3
+msgid "in type or remark"
+msgstr "rūšyje ar pastaboje"
+
+#: .\project\incomes\templates\incomes\tab_data.html:4
+msgid "in type"
+msgstr "rūšyje"
+
+#: .\project\books\templates\books\tab_data.html:2
+msgid "in author, title or remark"
+msgstr "autoriaus varde, pavadinime ar pastaboje"
+
+#: .\project\books\templates\books\tab_data.html:3
+msgid "in author or title"
+msgstr "autoriaus varde ar pavadinime"

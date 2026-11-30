@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+import time_machine
 from django.urls import reverse
 from parameterized import parameterized
 from selenium.webdriver.common.by import By
@@ -11,8 +12,32 @@ from .factories import BookFactory, BookTargetFactory
 pytestmark = pytest.mark.django_db
 
 
+# book_list.html's cells, up to the edit and delete links
+COLUMNS = ("nr", "author", "title", "remark", "started", "ended")
+
+
 @pytest.mark.webtest
 class Books(Browser):
+    def test_the_search_help_is_folded_under_its_switch_on_load(self):
+        path = reverse("books:tab_data", kwargs={"scope": "year"})
+
+        assert self.search_help_on_load(path) == ("false", False)
+
+    # only #data swaps, so the form and its unfolded help stay as the user left them
+    @time_machine.travel("1999-1-1")
+    def test_a_search_example_clicked_shows_its_search_under_the_open_help(self):
+        BookFactory(remark="dovana")
+        BookFactory(remark="kita")
+        path = reverse("books:tab_data", kwargs={"scope": "year"})
+
+        box, switch = self.click_a_search_example(path, "-r dovana")
+
+        assert (
+            box,
+            [book["remark"] for book in self.listed_rows(COLUMNS)],
+            switch,
+        ) == ("-r dovana", ["dovana"], "true")
+
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):
         assert self.overview_chart_drawn(
