@@ -3159,6 +3159,23 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         # twelve months and the total
         assert arrows == [["bootstrap-icons", '""']] * 13
 
+    def test_a_sortable_header_s_arrow_is_the_day_chevron_s_size(self):
+        IncomeFactory()
+        self.open_at(reverse("bookkeeping:month_days", args=[1]), 1280)
+        chevron = self.browser.execute_script(
+            "return getComputedStyle(document.querySelector('.day-table__open'))"
+            "  .fontSize;"
+        )
+        self.open_at(reverse("bookkeeping:detailed"), 1280)
+
+        arrows = self.browser.execute_script(
+            "return [...document.querySelectorAll('.sortable-header-row th > a')]"
+            "  .map(a => getComputedStyle(a, '::before').fontSize);"
+        )
+
+        # an icon glyph is one size wherever it is drawn (sass.md *Type*, Q250)
+        assert arrows == [chevron] * 13
+
     @parameterized.expand([(360, True), (1500, False)])
     def test_month_table_fades_its_edge_only_while_it_scrolls(self, width, fade):
         IncomeFactory()
