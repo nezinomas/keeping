@@ -76,6 +76,10 @@ def clean_content(rendered):
     return str(rendered).replace("\n", "").replace("\t", "").replace("  ", "")
 
 
+PAGE_TITLE = re.compile(r"<title>([^<]*)</title>")
+# what a page the user may not open answers: its status and page title
+NOT_FOUND = (404, ["Nerasta"])
+
 # (value, " selected" or "", label) of each option
 OPTIONS = re.compile(r'<option value="([^"]*)"( selected)?>([^<]*)</option>')
 
