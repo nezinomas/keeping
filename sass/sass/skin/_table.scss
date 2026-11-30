@@ -10,7 +10,8 @@
     border-left: 1px solid $colour;
 }
 
-// a band over a table's head: a Month table's quarters, the Day table's groups
+// one look for every band over a head, so a Month table's quarters and the Day
+// table's groups read alike
 @mixin band-label {
     @include tokens.caps(0.6875rem);
 
@@ -18,7 +19,8 @@
     border-bottom: 1px solid $hair;
 }
 
-// the first column held at the box's left edge while the rest scrolls under it
+// a row keeps its name, and the header its corner, in view while a table too
+// wide for its box scrolls its figures under them
 @mixin pinned-cell {
     position: sticky;
     left: 0;
@@ -115,7 +117,7 @@
             white-space: nowrap;
         }
 
-        // a figure beside a label, not a column's: a header's sum
+        // muted: a header's sum is read beside its label, not down a column
         .main__figure--muted {
             color: $ink-muted;
         }
@@ -166,9 +168,20 @@
             border-bottom: 0;
             font-weight: 600;
 
-            // a signed figure keeps its gain or harm on the total row
-            &:not([data-sign]) {
+            // a signed figure keeps its gain or harm, an empty one its faint ink
+            &:not([data-sign], [data-cell="empty"]) {
                 color: $ink;
+            }
+        }
+
+        // an average over the total is a reading, not a sum (sass.md *Foot*); it beats
+        // the total row's rule by coming after it, at the same specificity
+        > tfoot > tr.main__average > td {
+            border-bottom: 1px solid $hair-soft;
+            font-weight: 400;
+
+            &:not([data-cell="empty"]) {
+                color: $ink-muted;
             }
         }
 
@@ -191,8 +204,8 @@
             color: $ink-muted;
         }
 
-        // a balance table's refresh icon: a button drawn as the icon alone, in
-        // $ink-muted as the edit column's, $ink under the pointer
+        // the refresh icon is a control, not a figure: muted at rest, it darkens
+        // under the pointer to say it can be pressed
         .refresh-icon {
             @include tokens.bare-button;
 

@@ -15,7 +15,7 @@
     </tr>
     {% endfor %}
     <c-slot name="foot">
-        <tr class="main__total">
+        <tr class="main__total main__average">
             <td>{% translate 'Average' %}</td>
             <c-expenses-by-type-row :row="ctx.avg_row" :categories="ctx.categories" :total="ctx.avg" />
         </tr>
