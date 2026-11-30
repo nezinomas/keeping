@@ -144,7 +144,8 @@ class Rhythm:
 
     @property
     def rate(self) -> float:
-        """This year's pace: its Records over the days it has reached, a year long."""
+        """This year's pace, per year: every Record of the year, over the days it
+        has reached."""
         rate = 0.0
 
         if self.has_rate:
