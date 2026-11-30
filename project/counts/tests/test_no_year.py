@@ -8,7 +8,9 @@ pytestmark = pytest.mark.django_db
 
 
 def _data_tab(rf, user):
-    return view_for(rf, user, TabData, slug="x", tab="data")
+    view = view_for(rf, user, TabData, pk=1, tab="data")
+    view.object = CountType(slug="x")
+    return view
 
 
 def _records_of(rf, user):
@@ -16,7 +18,7 @@ def _records_of(rf, user):
 
 
 def _index_tab(rf, user):
-    view = view_for(rf, user, TabIndex, slug="x")
+    view = view_for(rf, user, TabIndex, pk=1)
     view.object = CountType(slug="x")
     return view.get_context_data()
 

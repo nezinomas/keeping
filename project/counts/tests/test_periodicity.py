@@ -12,13 +12,19 @@ from ...core.tests.utils import (
     stat_card_tooltips,
     stat_cards,
 )
+from ..models import CountType
 from .factories import CountFactory
 
 pytestmark = pytest.mark.django_db
 
 
+# the one Counter the factories seed, by the pk its URL carries
+def _url(name):
+    return reverse(name, kwargs={"pk": CountType.objects.get().pk})
+
+
 def _content(client_logged):
-    url = reverse("counts:tab_periodicity", kwargs={"slug": "count-type"})
+    url = _url("counts:tab_periodicity")
     return client_logged.get(url).content.decode("utf-8")
 
 
@@ -180,7 +186,7 @@ def test_periodicity_chart_payload_matches_the_keys_its_script_reads(client_logg
 
 
 def _tab_queries(client, name):
-    url = reverse(name, kwargs={"slug": "count-type"})
+    url = _url(name)
     return count_queries(lambda: client.get(url))
 
 

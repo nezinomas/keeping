@@ -93,7 +93,7 @@ def test_context_months_are_the_users_year(main_user, rf):
         pytest.param("/books/data/all/", {"books"}, id="books_tab"),
         pytest.param("/drinks/", {"drinks"}, id="drinks"),
         pytest.param("/drinks/data/", set(), id="drinks_tab_exact_path"),
-        pytest.param("/counts/c/count-type/", {"counts"}, id="counts"),
+        pytest.param("/counts/1/", {"counts"}, id="counts"),
         pytest.param("/settings/users/", {"settings"}, id="settings"),
     ],
 )
