@@ -76,8 +76,8 @@ class CountsIntegrationTests(Browser):
 @pytest.mark.webtest
 class CountsPeriodicityCharts(Browser):
     def test_periodicity_x_axes_share_one_line(self):
-        CountFactory()
-        self.open_at("/counts/c/count-type/periodicity/", 1280)
+        pk = CountFactory().count_type.pk
+        self.open_at(f"/counts/{pk}/periodicity/", 1280)
 
         tops = self.browser.execute_script(
             "return arguments[0].map(id => document.querySelector("
@@ -93,8 +93,8 @@ class CountsPeriodicityCharts(Browser):
         assert len(set(tops)) == 1, tops
 
     def test_history_years_chart_keeps_highcharts_own_bottom_margin(self):
-        CountFactory()
-        self.open_at("/counts/c/count-type/history/", 1280)
+        pk = CountFactory().count_type.pk
+        self.open_at(f"/counts/{pk}/history/", 1280)
 
         margins = self.browser.execute_script(
             "return Highcharts.charts.filter(c => c)"

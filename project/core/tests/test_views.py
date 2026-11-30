@@ -110,15 +110,18 @@ def test_a_paper_page_draws_its_tab_panel(client_logged, url, grid):
         pytest.param("incomes:index", [], id="incomes"),
         pytest.param("books:index", [], id="books"),
         pytest.param("plans:index", [], id="plans"),
-        pytest.param("counts:index", ["count-type"], id="counts"),
+        # {counter} is the test's Counter's pk
+        pytest.param("counts:index", ["{counter}"], id="counts"),
         pytest.param("drinks:index", [], id="drinks"),
         pytest.param("bookkeeping:index", [], id="bookkeeping"),
         pytest.param("bookkeeping:month", [], id="month"),
     ],
 )
 def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url, args):
-    CountTypeFactory()
-    content = client_logged.get(reverse(url, args=args)).content.decode()
+    counter = CountTypeFactory()
+    args = [arg.format(counter=counter.pk) for arg in args]
+    response = client_logged.get(reverse(url, args=args))
+    content = response.content.decode()
 
     # a chart's json_script is data, which CSP never runs
     scripts = [
@@ -126,11 +129,13 @@ def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url
         for tag in re.findall(r"<script\b[^>]*>", content)
         if 'type="application/json"' not in tag
     ]
-    assert scripts
-    assert [tag for tag in scripts if "nonce=" not in tag] == []
-    nonces = {re.search(r'nonce="([^"]*)"', tag)[1] for tag in scripts}
-    assert len(nonces) == 1
-    assert nonces.isdisjoint({"", "None"})
+    nonces = [re.findall(r'nonce="([^"]*)"', tag) for tag in scripts]
+    request_nonce = str(response.context["csp_nonce"])
+    assert (scripts != [], request_nonce not in {"", "None"}, nonces) == (
+        True,
+        True,
+        [[request_nonce]] * len(scripts),
+    )
 
 
 TYPES_TABS = {
