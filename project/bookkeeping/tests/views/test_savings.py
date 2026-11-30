@@ -68,38 +68,36 @@ def test_each_table_lists_its_own_funds(client_logged, main_user, title, rows):
 INCOME = (1999, 10000)
 
 
-# ink at any share: every Fund kind's invested price, not the II pillar, over the year's
-# incomes, its sum the note; no incomes: an empty Card, its note only with Savings
+# every Fund kind's invested price, not the II pillar, in whole euros, its share of the
+# incomes the note; no incomes: no note; no Savings: the empty Card
 @pytest.mark.parametrize(
     "income, savings, card",
     [
-        pytest.param(INCOME, [], ("0,0%", "0,00 €", "neutral"), id="0"),
-        pytest.param(
-            (1999, 10), [], ("0,0%", "0,00 €", "neutral"), id="0-of-small-incomes"
-        ),
+        pytest.param(INCOME, [], ("&mdash;", "", "empty"), id="0"),
+        pytest.param((1999, 10), [], ("&mdash;", "", "empty"), id="0-of-small-incomes"),
         pytest.param(
             INCOME,
             [(500, 0, "account", "funds")],
-            ("5,0%", "5,00 €", "neutral"),
+            ("5", "5,0%", "neutral"),
             id="5",
         ),
         pytest.param(
             INCOME,
             [(2049, 0, "account", "funds")],
-            ("20,5%", "20,49 €", "neutral"),
+            ("20", "20,5%", "neutral"),
             id="20",
         ),
         pytest.param(
             (1999, 10),
             [(20, 0, "account", "funds")],
-            ("200,0%", "0,20 €", "neutral"),
+            ("0", "200,0%", "neutral"),
             id="over-the-incomes",
         ),
         *(
             pytest.param(
                 INCOME,
                 [(2000, 500, source, "funds")],
-                ("20,0%", "20,00 €", "neutral"),
+                ("20", "20,0%", "neutral"),
                 id=source,
             )
             for source in SavingType.FeeSource.values
@@ -111,20 +109,20 @@ INCOME = (1999, 10000)
                 (500, 0, "account", "shares"),
                 (500, 0, "account", "pensions"),
             ],
-            ("12,4%", "1.244,56 €", "neutral"),
+            ("1.245", "12,4%", "neutral"),
             id="every-fund-kind",
         ),
         pytest.param(
             (2000, 10000),
             [(2049, 0, "account", "funds")],
-            ("&mdash;", "20,49 €", "empty"),
+            ("20", "", "neutral"),
             id="no-incomes",
         ),
         # neither Savings nor incomes: the empty Card carries no note (Q274)
         pytest.param((2000, 10000), [], ("&mdash;", "", "empty"), id="neither"),
     ],
 )
-def test_saved_share_card_reads_the_savings_share_and_sum_or_draws_empty(
+def test_saved_share_card_reads_the_savings_sum_and_its_share_or_draws_empty(
     client_logged, main_user, income, savings, card
 ):
     year, price = income

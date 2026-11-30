@@ -97,7 +97,7 @@ def _profit_card(title: str, table: dict) -> Card:
     return StatCard(
         title,
         value=_profit(total["profit_sum"]),
-        note=f"{percent(total['profit_proc'])}%",
+        note=percent(total["profit_proc"]),
     )
 
 
