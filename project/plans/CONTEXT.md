@@ -33,8 +33,9 @@ _Avoid_: extra expense, additional plan, other
 **Day plan**:
 The amount the user means to spend per day in a month (the *Suma dienai* table).
 Set against the Sum per day; above it, the month's plans do not fit. The table
-compares the exact amounts; the *Dienos planas šį mėnesį* Card their drawn whole
-euros, so a Day plan that draws the Sum per day's euro is not over it there.
+compares the exact amounts; the *Dienos planas šį mėnesį* Card their drawn figures,
+one decimal like the *Suma dienai šį mėnesį* Card's (`25,0`), so a Day plan that
+draws the Sum per day's figure is not over it there.
 _Avoid_: daily budget, day limit, allowance
 
 ### Calculations
