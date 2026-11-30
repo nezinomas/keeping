@@ -144,11 +144,11 @@ FIGURES = {
     "average_expenses": CARD.format(label="Vidutinės išlaidos", figure="0"),
     # its rows: test_overview_keeps_its_debts_column_with_a_row_per_kind_with_a_debt
     "debts": rf"<h2 {hook('panel__title')}>Skolos</h2>",
-    # 1,50 of savings over 6,00 of incomes, the 1,50 its note; neither fund has a
-    # worth, so no profit
+    # 1,50 of savings, in whole euros, over 6,00 of incomes, the 25,0% its note;
+    # neither fund has a worth, so no profit
     "saved_share": (
-        CARD.format(label="Pajamų dalis pervedama taupymui", figure="25,0")
-        + rf"[^\n]*\s*<div {hook('trend-card__note')}>1,50 €</div>"
+        CARD.format(label="Pajamų dalis pervedama taupymui", figure="2")
+        + rf"[^\n]*\s*<div {hook('trend-card__note')}>25,0%</div>"
     ),
     "fund_profit": EMPTY_CARD.format(label="Fondų pelnas"),
     "pension_profit": EMPTY_CARD.format(label="Pensijų pelnas"),

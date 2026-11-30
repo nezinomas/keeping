@@ -28,7 +28,7 @@ def _amount_card(title: str, cents: float) -> Card:
     if not cents:
         return EmptyStatCard(title)
 
-    return StatCard(title=title, value=euros(cents, "0g"))
+    return StatCard(title=title, value=euros(cents))
 
 
 def _year_card(total: int) -> Card:
@@ -61,7 +61,7 @@ class IncomeCards(PlanCards):
 
         cents = PlanCalculateDaySum(self.data).cell(CalcRow.INCOMES_AVG, 1)
 
-        return StatCard(title=title, value=euros(cents, "0g"))
+        return StatCard(title=title, value=euros(cents))
 
 
 class SavingCards(PlanCards):
@@ -115,7 +115,7 @@ class DayCards:
             return EmptyStatCard(title)
 
         cents = self.calc.cell(CalcRow.SUM_PER_DAY, self.month)
-        return StatCard(title=title, value=euros(cents, "2g"))
+        return StatCard(title=title, value=euros(cents))
 
     def _day_plan(self, title: str) -> Card:
         cents = self.calc.cell(InputRow.DAY_PLAN, self.month)
@@ -124,4 +124,4 @@ class DayCards:
 
         over = self.calc.day_plan_states()[str(self.month)] == OVER
         state = HIGH if over else NEUTRAL
-        return LevelStatCard(title=title, value=euros(cents, "2g"), state=state)
+        return LevelStatCard(title=title, value=euros(cents), state=state)

@@ -274,7 +274,7 @@ def test_day_cards_read_the_given_month_not_another():
 
     card = _card(_day_cards(data), "Dienos planas šį mėnesį")
 
-    assert card.value == "30,00"
+    assert card.value == "30"
 
 
 @pytest.mark.parametrize(
@@ -295,13 +295,16 @@ def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
 @pytest.mark.parametrize(
     "incomes, expenses, value",
     [
-        pytest.param(INCOMES_FOR_25_PER_DAY, ZERO_MONTHS, "25,00", id="two-decimals"),
-        pytest.param(INCOMES_FOR_25_PER_DAY, [75_000] * 12, "0,00", id="zero"),
+        pytest.param(INCOMES_FOR_25_PER_DAY, ZERO_MONTHS, "25", id="whole-euros"),
+        pytest.param(INCOMES_FOR_25_PER_DAY, [75_000] * 12, "0", id="zero"),
         # (100 − 100 000) ÷ 30 days = −3330 cents
-        pytest.param([100] * 12, [100_000] * 12, "-33,30", id="negative"),
+        pytest.param([100] * 12, [100_000] * 12, "-33", id="negative"),
+        # a loss of half a euro rounds away from zero, one under it reads 0, never -0
+        pytest.param([100] * 12, [1600] * 12, "-1", id="half-a-euro-loss"),
+        pytest.param([100] * 12, [1300] * 12, "0", id="under-half-a-euro-loss"),
     ],
 )
-def test_day_cards_sum_per_day_has_two_decimals(incomes, expenses, value):
+def test_day_cards_sum_per_day_reads_whole_euros(incomes, expenses, value):
     data = _data(
         incomes=incomes,
         expenses_necessary=expenses,
