@@ -36,7 +36,10 @@ def _script_keys() -> set[str]:
 
 
 @time_machine.travel(datetime(1999, 7, 12))
-def test_periodicity_cards_state_this_years_pace_and_note_the_year(client_logged):
+def test_periodicity_cards_state_this_years_pace_and_note_the_year(
+    client_logged, main_user
+):
+    _select_year(main_user, 1999)
     CountFactory(date=date(1997, 1, 1))
     CountFactory(date=date(1997, 3, 1))
     CountFactory(date=date(1999, 1, 1))
@@ -50,7 +53,10 @@ def test_periodicity_cards_state_this_years_pace_and_note_the_year(client_logged
 
 
 @time_machine.travel(datetime(1999, 7, 12))
-def test_periodicity_cards_explain_which_median_and_which_denominator(client_logged):
+def test_periodicity_cards_explain_which_median_and_which_denominator(
+    client_logged, main_user
+):
+    _select_year(main_user, 1999)
     CountFactory(date=date(1997, 1, 1))
     CountFactory(date=date(1999, 1, 1))
 
