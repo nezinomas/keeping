@@ -44,7 +44,10 @@ class Incomes(Browser):
         assert [income["remark"] for income in self.listed_rows(COLUMNS)] == ["xxxx"]
 
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
-        assert self.search_help_on_load(reverse("incomes:tab_data")) == ("false", False)
+        assert self.search_help_on_load(reverse("incomes:tab_data")) == (
+            "false",
+            [False, False],
+        )
 
     # only #data swaps, so the form and its unfolded help stay as the user left them
     @time_machine.travel("1999-1-1")
@@ -97,6 +100,8 @@ class Incomes(Browser):
         [
             ("pointer", "cursor", "pointer"),
             ("underline", "textDecorationLine", "underline"),
+            ("no_frame", "borderTopStyle", "none"),
+            ("no_fill", "backgroundColor", "rgba(0, 0, 0, 0)"),
         ]
     )
     def test_a_search_example_reads_as_a_link(self, _, prop, value):
