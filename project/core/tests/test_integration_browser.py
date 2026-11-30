@@ -1,3 +1,5 @@
+import atexit
+import functools
 import json
 import os
 import shutil
@@ -124,31 +126,41 @@ def _keep_password_check(profile):
     shutil.rmtree(profile, ignore_errors=True)
 
 
+@functools.cache
+def _chrome():
+    """The test process's one Chrome, shared by its classes: a quit costs 2 s, a
+    class's own Chrome spent 27 of drinks' 70 s closing. It quits when the process
+    exits, its password answer kept after it."""
+    profile = _profile_with_password_check()
+    chrome_options = ChromeOptions()
+    chrome_options.add_argument(f"--user-data-dir={profile}")
+    chrome_options.add_argument("--disable-search-engine-choice-screen")
+    # headless, so a run opens no window; a minimized one drew no animation frame
+    chrome_options.add_argument("--headless=new")
+    chrome_options.add_argument("--window-size=1280,900")
+    browser = webdriver.Chrome(
+        options=chrome_options,
+        service=ChromeService(ChromeDriverManager().install()),
+    )
+    # exit handlers run last first: the browser quits, then its answer is kept
+    atexit.register(_keep_password_check, profile)
+    atexit.register(browser.quit)
+    # the emulation keeps the page focused, which :focus-within needs
+    browser.execute_cdp_cmd("Emulation.setFocusEmulationEnabled", {"enabled": True})
+    return browser
+
+
 class Browser(StaticLiveServerTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
 
-        profile = _profile_with_password_check()
-        # cleanups run last first: the browser quits, then its answer is kept
-        cls.addClassCleanup(_keep_password_check, profile)
-
-        chrome_options = ChromeOptions()
-        chrome_options.add_argument(f"--user-data-dir={profile}")
-        chrome_options.add_argument("--disable-search-engine-choice-screen")
-        # headless, so a run opens no window; a minimized one drew no animation frame
-        chrome_options.add_argument("--headless=new")
-        chrome_options.add_argument("--window-size=1280,900")
-        cls.browser = webdriver.Chrome(
-            options=chrome_options,
-            service=ChromeService(ChromeDriverManager().install()),
-        )
-        # a cleanup, not tearDownClass: it runs even when the lines below raise
-        cls.addClassCleanup(cls.browser.quit)
-        # the emulation keeps the page focused, which :focus-within needs
-        cls.browser.execute_cdp_cmd(
-            "Emulation.setFocusEmulationEnabled", {"enabled": True}
-        )
+        cls.browser = _chrome()
+        # a class starts as on a fresh Chrome: no page, cookie or size an earlier
+        # class left (the live server's port is new each class, so its storage too)
+        cls.browser.get("about:blank")
+        cls.browser.execute_cdp_cmd("Network.clearBrowserCookies", {})
+        cls.browser.execute_cdp_cmd("Emulation.clearDeviceMetricsOverride", {})
 
     def setUp(self):
         super().setUp()
