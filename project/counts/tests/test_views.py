@@ -661,13 +661,24 @@ def test_a_tab_url_returns_the_whole_page_or_the_fragment_alone(
     }
 
 
-def test_tab_index_leaves_the_pooled_charts_to_periodicity(client_logged):
+@pytest.mark.parametrize(
+    "url_name, charts",
+    [
+        pytest.param("counts:tab_index", [], id="index_leaves_them_to_periodicity"),
+        pytest.param(
+            "counts:tab_periodicity",
+            ["weekdays", "months", "histogram"],
+            id="periodicity_leaves_the_years_to_history",
+        ),
+    ],
+)
+def test_a_tab_draws_only_its_own_pooled_charts(client_logged, url_name, charts):
     _count()
 
-    url = reverse("counts:tab_index", kwargs={"slug": SLUG})
+    url = reverse(url_name, kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode()
 
-    assert CHART.findall(content) == []
+    assert CHART.findall(content) == charts
 
 
 @time_machine.travel(datetime(1999, 7, 18))
@@ -933,18 +944,46 @@ def test_history_chart_years(client_logged):
     )
 
 
-def test_history_panel_is_titled_by_the_years_it_spans(client_logged):
-    _count(date=date(1997, 1, 1))
-    _count(date=date(1999, 1, 1))
+POOLED_PANELS = ["Savaitės dienos", "Mėnesiai", "Tarpų dažnis, dienomis"]
 
-    url = reverse("counts:tab_history", kwargs={"slug": SLUG})
+
+@pytest.mark.parametrize(
+    "url_name, years, panels",
+    [
+        pytest.param(
+            "counts:tab_history", (1997, 1999), [("Metai", "1997–1999")], id="history"
+        ),
+        pytest.param(
+            "counts:tab_periodicity",
+            (1997, 1999),
+            [(title, "1997–1999") for title in POOLED_PANELS],
+            id="periodicity",
+        ),
+        pytest.param(
+            "counts:tab_periodicity",
+            (1999,),
+            [(title, "1999") for title in POOLED_PANELS],
+            id="periodicity_of_a_single_year",
+        ),
+    ],
+)
+def test_a_pooled_panel_is_titled_by_the_years_it_spans(
+    client_logged, url_name, years, panels
+):
+    for year in years:
+        _count(date=date(year, 1, 1))
+
+    url = reverse(url_name, kwargs={"slug": SLUG})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert re.findall(
-        rf"<h2 {hook('panel__title')}>([^<]*)</h2>\s*"
-        rf"<p {hook('panel__subtitle')}>([^<]*)</p>",
-        content,
-    ) == [("Metai", "1997–1999")]
+    assert (
+        re.findall(
+            rf"<h2 {hook('panel__title')}>([^<]*)</h2>\s*"
+            rf"<p {hook('panel__subtitle')}>([^<]*)</p>",
+            content,
+        )
+        == panels
+    )
 
 
 def test_count_type_new_form_fields(client_logged):
