@@ -4,7 +4,6 @@ from datetime import date, datetime, timedelta
 import pytest
 import time_machine
 from django.conf import settings
-from django.urls import reverse
 
 from ...core.tests.utils import (
     chart_data,
@@ -14,17 +13,14 @@ from ...core.tests.utils import (
 )
 from ..models import CountType
 from .factories import CountFactory
+from .urls import counter_url
 
 pytestmark = pytest.mark.django_db
 
 
-# the one Counter the factories seed, by the pk its URL carries
-def _url(name):
-    return reverse(name, kwargs={"pk": CountType.objects.get().pk})
-
-
 def _content(client_logged):
-    url = _url("counts:tab_periodicity")
+    # the one Counter the factories seed
+    url = counter_url("counts:tab_periodicity", CountType.objects.get())
     return client_logged.get(url).content.decode("utf-8")
 
 
@@ -41,35 +37,38 @@ def _script_keys() -> set[str]:
     return set(re.findall(r"chartData\.(\w+)", source))
 
 
+@pytest.mark.parametrize(
+    "dates, read, expected",
+    [
+        # the pace is this year's, the note the year's; the gaps the lifetime's
+        pytest.param(
+            [date(1997, 1, 1), date(1997, 3, 1), date(1999, 1, 1), date(1999, 2, 1)],
+            stat_cards,
+            [
+                ("Per metus", "3,8", "šiemet: 2"),
+                ("Tipinis tarpas", "59", "šiemet: 351 d."),
+                ("Ilgiausias tarpas", "671", "1997-03-01 → 1999-01-01"),
+            ],
+            id="figures",
+        ),
+        # which median, which denominator
+        pytest.param(
+            [date(1997, 1, 1), date(1999, 1, 1)],
+            stat_card_tooltips,
+            ["Įrašų per metus, šių metų tempu", "Visų tarpų mediana"],
+            id="tooltips",
+        ),
+    ],
+)
 @time_machine.travel(datetime(1999, 7, 12))
-def test_periodicity_cards_state_this_years_pace_and_note_the_year(
-    client_logged, main_user
+def test_periodicity_cards_read_this_years_pace_beside_the_lifetimes_gaps(
+    client_logged, main_user, dates, read, expected
 ):
     _select_year(main_user, 1999)
-    CountFactory(date=date(1997, 1, 1))
-    CountFactory(date=date(1997, 3, 1))
-    CountFactory(date=date(1999, 1, 1))
-    CountFactory(date=date(1999, 2, 1))
+    for day in dates:
+        CountFactory(date=day)
 
-    assert stat_cards(_content(client_logged)) == [
-        ("Per metus", "3,8", "šiemet: 2"),
-        ("Tipinis tarpas", "59", "šiemet: 351 d."),
-        ("Ilgiausias tarpas", "671", "1997-03-01 → 1999-01-01"),
-    ]
-
-
-@time_machine.travel(datetime(1999, 7, 12))
-def test_periodicity_cards_explain_which_median_and_which_denominator(
-    client_logged, main_user
-):
-    _select_year(main_user, 1999)
-    CountFactory(date=date(1997, 1, 1))
-    CountFactory(date=date(1999, 1, 1))
-
-    assert stat_card_tooltips(_content(client_logged)) == [
-        "Įrašų per metus, šių metų tempu",
-        "Visų tarpų mediana",
-    ]
+    assert read(_content(client_logged)) == expected
 
 
 JAN_TO_FEB = (date(2026, 1, 10), date(2026, 2, 1), date(2026, 2, 28))
@@ -122,44 +121,53 @@ def test_per_metus_reads_the_selected_years_pace(
     assert rate == ("Per metus", figure, note)
 
 
-def test_periodicity_weekdays_are_monday_first_and_lithuanian(client_logged):
+@pytest.mark.parametrize(
+    "chart, categories",
+    [
+        # Monday first
+        pytest.param(
+            "weekdays", ["Pr", "A", "Tr", "K", "Pn", "Š", "Sk"], id="weekdays"
+        ),
+        # the month table's abbreviations
+        pytest.param(
+            "months",
+            [
+                "Saus.",
+                "Vas.",
+                "Kov.",
+                "Bal.",
+                "Geg.",
+                "Birž.",
+                "Liep.",
+                "Rugp.",
+                "Rugs.",
+                "Spal.",
+                "Lapkr.",
+                "Gruod.",
+            ],
+            id="months",
+        ),
+    ],
+)
+def test_periodicity_chart_categories_are_lithuanian(client_logged, chart, categories):
     CountFactory()
 
-    assert chart_data(_content(client_logged), "weekdays")["categories"] == [
-        "Pr",
-        "A",
-        "Tr",
-        "K",
-        "Pn",
-        "Š",
-        "Sk",
-    ]
-
-
-def test_periodicity_months_are_the_month_tables_abbreviations(client_logged):
-    CountFactory()
-
-    assert chart_data(_content(client_logged), "months")["categories"] == [
-        "Saus.",
-        "Vas.",
-        "Kov.",
-        "Bal.",
-        "Geg.",
-        "Birž.",
-        "Liep.",
-        "Rugp.",
-        "Rugs.",
-        "Spal.",
-        "Lapkr.",
-        "Gruod.",
-    ]
+    assert chart_data(_content(client_logged), chart)["categories"] == categories
 
 
 def test_periodicity_charts_pool_every_record(client_logged):
-    CountFactory(date=date(1996, 5, 1))
-    CountFactory(date=date(1999, 1, 1))
+    CountFactory(date=date(1996, 5, 1))  # a Wednesday
+    CountFactory(date=date(1999, 1, 1))  # a Friday
 
-    assert sum(chart_data(_content(client_logged), "weekdays")["data"]) == 2
+    assert chart_data(_content(client_logged), "weekdays")["data"] == [
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+    ]
 
 
 def test_periodicity_gap_distribution_bins_rather_than_drawing_a_bar_a_length(
@@ -186,7 +194,7 @@ def test_periodicity_chart_payload_matches_the_keys_its_script_reads(client_logg
 
 
 def _tab_queries(client, name):
-    url = _url(name)
+    url = counter_url(name, CountType.objects.get())
     return count_queries(lambda: client.get(url))
 
 

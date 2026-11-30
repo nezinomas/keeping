@@ -22,7 +22,7 @@ def fixture_data_db():
 @pytest.mark.django_db
 def test_stats_months_aggregation_from_db(main_user, data_db):
     year = 1999
-    qs = CountModelService(main_user).sum_by_day(year=year, count_type="count-type")
+    qs = CountModelService(main_user).sum_by_day(year=year, slug="count-type")
     actual = Stats(data=qs).months_stats()
     expect = [3.0, 2.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
     assert actual == expect
