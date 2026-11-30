@@ -220,7 +220,7 @@ class Expenses(Browser):
         assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["xxxx"]
 
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
-        assert self.search_help_on_load(self._data_path()) == ("false", False)
+        assert self.search_help_on_load(self._data_path()) == ("false", [False, False])
 
     # the search re-renders the whole tab, the form with it, so the help comes back
     # folded (the design's call)
