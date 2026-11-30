@@ -18,18 +18,18 @@ class CounterLife:
     draws — the Cards and the charts read the same list or they disagree."""
 
     user: User
-    count_type: str
+    slug: str
     records: list[dict]
     boundary: YearBoundary
 
     @classmethod
-    def read(cls, user: User, count_type: str, year: int, today: date) -> "CounterLife":
+    def read(cls, user: User, slug: str, year: int, today: date) -> "CounterLife":
         return cls(
             user=user,
-            count_type=count_type,
+            slug=slug,
             records=list(
                 CountModelService(user)
-                .items(count_type=count_type)
+                .items(slug=slug)
                 .values("date", qty=F("quantity"))
             ),
             boundary=YearBoundary(year, today),
