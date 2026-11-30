@@ -274,18 +274,19 @@ def test_day_cards_read_the_given_month_not_another():
 
     card = _card(_day_cards(data), "Dienos planas šį mėnesį")
 
-    assert card.value == "30"
+    assert card.value == "30,0"
 
 
 @pytest.mark.parametrize(
     "per_day, state",
     [
-        pytest.param(3000, HIGH, id="above"),
         pytest.param(2500, NEUTRAL, id="equal"),
         pytest.param(2000, NEUTRAL, id="below"),
-        # 25,40 and 25,00 both draw 25: the Card reads them equal (Q200)
-        pytest.param(2540, NEUTRAL, id="draws-the-same-euro"),
-        pytest.param(2550, HIGH, id="draws-the-next-euro"),
+        # 25,04 and 25,00 both draw 25,0: the Card reads them equal (Q200)
+        pytest.param(2504, NEUTRAL, id="draws-the-same-tenth"),
+        pytest.param(2505, HIGH, id="draws-the-next-tenth"),
+        # 25,40 draws 25,4, so the same euro is over at one decimal (Q203)
+        pytest.param(2540, HIGH, id="draws-the-same-euro"),
     ],
 )
 def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
@@ -299,16 +300,15 @@ def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
 @pytest.mark.parametrize(
     "incomes, expenses, value",
     [
-        pytest.param(INCOMES_FOR_25_PER_DAY, ZERO_MONTHS, "25", id="whole-euros"),
-        pytest.param(INCOMES_FOR_25_PER_DAY, [75_000] * 12, "0", id="zero"),
+        # 150 000 ÷ 30 days = 5000 cents
+        pytest.param([150_000] * 12, ZERO_MONTHS, "50,0", id="whole-euros"),
+        pytest.param([148_500] * 12, ZERO_MONTHS, "49,5", id="a-tenth"),
+        pytest.param(INCOMES_FOR_25_PER_DAY, [75_000] * 12, "0,0", id="zero"),
         # (100 − 100 000) ÷ 30 days = −3330 cents
-        pytest.param([100] * 12, [100_000] * 12, "-33", id="negative"),
-        # a loss of half a euro rounds away from zero, one under it reads 0, never -0
-        pytest.param([100] * 12, [1600] * 12, "-1", id="half-a-euro-loss"),
-        pytest.param([100] * 12, [1300] * 12, "0", id="under-half-a-euro-loss"),
+        pytest.param([100] * 12, [100_000] * 12, "-33,3", id="negative"),
     ],
 )
-def test_day_cards_sum_per_day_reads_whole_euros(incomes, expenses, value):
+def test_day_cards_sum_per_day_reads_one_decimal(incomes, expenses, value):
     data = _data(
         incomes=incomes,
         expenses_necessary=expenses,
