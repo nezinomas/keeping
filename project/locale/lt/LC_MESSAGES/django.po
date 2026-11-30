@@ -1058,12 +1058,12 @@ msgid "this year: %(value)s"
 msgstr "šiemet: %(value)s"
 
 #: .\project\counts\services\cards.py:155
-msgid "Records a year, over the counter's whole life"
-msgstr "Vidutiniškai įrašų per metus, per visą laiką"
+msgid "Records a year, at this year's pace"
+msgstr "Įrašų per metus, šių metų tempu"
 
 #: .\project\counts\services\cards.py:159
 msgid "Typical gap"
-msgstr "Vidutinis tarpas"
+msgstr "Tipinis tarpas"
 
 #: .\project\counts\services\cards.py:168
 #, python-format
