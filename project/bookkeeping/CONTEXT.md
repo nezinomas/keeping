@@ -111,7 +111,9 @@ _Avoid_: summary, header row
 **No-incomes table**:
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:
 the money, the months it lasts with spending unchanged, and after cutting the
-unnecessary expenses; columns € + F and € + F + P, with the € / F / P legend. Its first
+unnecessary expenses; columns € + F and € + F + P, each header ending in a "?" whose tip
+explains that header's letters, one line a letter (€ – money in accounts, F – funds and
+stocks, P – pension funds), the header and its "?" on one line. Its first
 header cell reads *Nebūtinos išlaidos*, then the monthly sum those cuts save, muted,
 then a "?" whose tip lists the cuts. A journal that marks nothing unnecessary draws a
 muted "-" for the sum, the table's empty figure, and no "?"; one whose marked expenses
