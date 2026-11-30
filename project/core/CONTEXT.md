@@ -32,7 +32,8 @@ A two-state control that shows or hides part of a page: a track and its label,
 `aria-checked` and press follow the caller's Alpine variable `model`. The caller owns
 the `x-data` and the `x-show`s; on a Panel title it sits in the `title_control` slot,
 wrapped in `.panel__control`, at the line's right end; in a Closed fold, above the
-closed table. Drawn in ink, off and on.
+closed table; under the Search row, *Kaip ieškoti?*, over the search's examples. Drawn
+in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
 
 **Sort header**:

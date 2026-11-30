@@ -219,6 +219,24 @@ class Expenses(Browser):
 
         assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["xxxx"]
 
+    def test_the_search_help_is_folded_under_its_switch_on_load(self):
+        assert self.search_help_on_load(self._data_path()) == ("false", False)
+
+    # the search re-renders the whole tab, the form with it, so the help comes back
+    # folded (the design's call)
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_search_example_clicked_shows_its_search_under_a_refolded_help(self):
+        ExpenseFactory(remark="dovana")
+        ExpenseFactory(remark="kita")
+
+        box, switch = self.click_a_search_example(self._data_path(), "-r dovana")
+
+        assert (
+            box,
+            [expense["remark"] for expense in self.listed_rows(COLUMNS)],
+            switch,
+        ) == ("-r dovana", ["dovana"], "false")
+
     @time_machine.travel("1999-1-1 10:11:12")
     def test_search_results_stay_after_a_save_and_a_reload(self):
         ExpenseFactory(remark="xxxx")

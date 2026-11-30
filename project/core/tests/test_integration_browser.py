@@ -214,6 +214,45 @@ class Browser(StaticLiveServerTestCase):
             self.click_tab(tab)
         return self._chart_drawn_in(container)
 
+    def search_help_on_load(self, path: str) -> tuple[str, bool]:
+        """(the Search help Switch's `aria-checked`, whether its fold shows) on `path`."""
+        self.open(path)
+        return (
+            self._search_switch().get_attribute("aria-checked"),
+            self.browser.find_element(
+                By.CSS_SELECTOR, "#search-form .search-help__fold"
+            ).is_displayed(),
+        )
+
+    def open_the_search_help(self, path: str, width: int = 1500):
+        self.open_at(path, width)
+        self._search_switch().click()
+        self.wait_two_frames()
+
+    def click_a_search_example(self, path: str, example: str) -> tuple[str, str]:
+        """(the box's text, the Switch's `aria-checked`) once `example` is clicked in
+        `path`'s unfolded Search help and its search has run."""
+        self.open_the_search_help(path)
+        self.browser.find_element(
+            By.XPATH,
+            f"//button[contains(@class, 'search-help__example')][.='{example}']",
+        ).click()
+        self.wait_until_idle()
+        # found again: a search that swaps the whole tab draws a new Switch
+        return (
+            self.browser.find_element(By.ID, "id_search").get_attribute("value"),
+            self._search_switch().get_attribute("aria-checked"),
+        )
+
+    def rect_of(self, selector: str) -> dict[str, float]:
+        return self.browser.execute_script(
+            "return document.querySelector(arguments[0]).getBoundingClientRect();",
+            selector,
+        )
+
+    def _search_switch(self):
+        return self.browser.find_element(By.CSS_SELECTOR, "#search-form .switch")
+
     def listed_rows(self, columns: tuple[str, ...]) -> list[dict[str, str]]:
         return [
             dict(zip(columns, [td.text for td in tr.find_elements(By.TAG_NAME, "td")]))
