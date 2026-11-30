@@ -48,6 +48,13 @@ def date_token(year, month, separator, day):
             id="digits_and_spaces_kept",
         ),
         pytest.param("-h", NOTHING, or_, id="help_flag_is_a_plain_word"),
+        # the help's note writes its flags with U+2011, so a copied one is a flag (Q261)
+        pytest.param(
+            "\u2011c kuras \u2011r dovana \u2011y 2026 \u2011m 3",
+            {"category": ["kuras"], "year": 2026, "month": 3, "remark": ["dovana"]},
+            and_,
+            id="non_breaking_hyphen_is_a_flags_hyphen",
+        ),
     ],
 )
 def test_parse_search_keeps_word_characters_only(search_str, expect, combine, capsys):
