@@ -112,6 +112,17 @@ DAY_TABLE_PARTS = (
 """
     + GUTTER_GAP
 )
+# the Balansas tab's two tables, Balansas then Išlaidų statistika; a cell of their
+# last body row, their Vidurkis and their Viso, read in each table
+BALANCE_FOOT = """
+    const tables = [...document.querySelectorAll('table.main')];
+    const css = (q, t) => getComputedStyle(t.querySelector(q));
+    const each = (q, read) => tables.map(t => read(css(q, t)));
+    const weight = s => parseFloat(s.fontWeight);
+    const BODY = 'tbody > tr:last-child > td:nth-child(2)';
+    const AVERAGE = 'tfoot > tr:first-child > td:nth-child(2)';
+    const TOTAL = 'tfoot > tr:last-child > td:nth-child(2)';
+"""
 # each row's left-ruled cells by position from 1, a colour as the token arguments[1]
 # names for it; no width: a scaled display snaps 1px to a device pixel
 LEFT_RULES = (
@@ -840,8 +851,8 @@ class BookkeepingIndex(TestCase, Browser):
             ("delta_ok", _three_accounts, "overview", ACCOUNT_DELTA % 1, "gain"),
             ("delta_gain", _three_accounts, "overview", ACCOUNT_DELTA % 2, "gain"),
             ("delta_loss", _three_accounts, "overview", ACCOUNT_DELTA % 3, "harm"),
-            # Even + Gain + Loss: a zero, ink as every total row's unsigned figure
-            ("delta_total", _three_accounts, "overview", TOTAL_DELTA, "ink"),
+            # Even + Gain + Loss: a zero, faint as every foot row's empty cell (Q223)
+            ("delta_total", _three_accounts, "overview", TOTAL_DELTA, "ink-faint"),
             # the year strip's end, not highlighted: a figure, not a sign
             (
                 "year_end",
@@ -1625,6 +1636,68 @@ class BookkeepingIndex(TestCase, Browser):
             )
             == rules
         )
+
+    # a year that ends above zero; the cells are each table's first figure column
+    # (Pajamos, the one expense type), unsigned, and the Balansas cell, signed
+    @parameterized.expand(
+        [
+            (
+                "average_muted",
+                "each(AVERAGE, s => s.color)",
+                lambda test: [test.skin("ink-muted")] * 2,
+            ),
+            (
+                "total_in_ink",
+                "each(TOTAL, s => s.color)",
+                lambda test: [test.skin("ink")] * 2,
+            ),
+            (
+                "average_weighs_a_body_row",
+                "tables.map(t => weight(css(AVERAGE, t)) === weight(css(BODY, t)))",
+                _is([True, True]),
+            ),
+            (
+                "total_heavier_than_average",
+                "tables.map(t => weight(css(TOTAL, t)) > weight(css(AVERAGE, t)))",
+                _is([True, True]),
+            ),
+            (
+                "average_ruled_under",
+                "each(AVERAGE, s => [s.borderBottomStyle, s.borderBottomColor])",
+                lambda test: [["solid", test.skin("hair-soft")]] * 2,
+            ),
+            (
+                "foot_ruled_in_ink_above",
+                "each(BODY, s => [s.borderBottomStyle, s.borderBottomColor])",
+                lambda test: [["solid", test.skin("ink")]] * 2,
+            ),
+            (
+                "total_balance_keeps_its_sign",
+                "css('tfoot > tr:last-child > td:nth-child(4)', tables[0]).color",
+                _token("gain"),
+            ),
+            # no savings, no debts: each foot row's empty cells, Vidurkis' blank
+            # Balansas among them
+            (
+                "empty_cells_faint",
+                "[...tables[0].querySelectorAll('tfoot > tr')].map(row =>"
+                " [...row.querySelectorAll('[data-cell=\"empty\"]')]"
+                ".map(c => getComputedStyle(c).color))",
+                lambda test: [
+                    [test.skin("ink-faint")] * 7,
+                    [test.skin("ink-faint")] * 6,
+                ],
+            ),
+        ]
+    )
+    def test_a_balance_foot_wears_each_rows_role(self, _, read, expected):
+        IncomeFactory(date=date(1999, 1, 1), price=100000)
+        ExpenseFactory(date=date(1999, 1, 1), price=10000)
+        self.open_at(INDEX_TABS["balance"].url, 1500)
+
+        assert self.browser.execute_script(
+            BALANCE_FOOT + f" return {read};"
+        ) == expected(self)
 
     def _tip_opens(self, selector: str) -> bool:
         # its box, not its opacity: a minimized Chrome draws no frame, so the fade
