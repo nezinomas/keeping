@@ -882,8 +882,19 @@ def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year(
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert _card_figure(content, "Suma dienai šį mėnesį") == "20,00"
-    assert _card_figure(content, "Dienos planas šį mėnesį") == "30,00"
+    assert _card_figure(content, "Suma dienai šį mėnesį") == "20"
+    assert _card_figure(content, "Dienos planas šį mėnesį") == "30"
+
+
+@time_machine.travel("2026-09-15")
+def test_day_tab_day_plan_card_reads_whole_euros(client_logged, main_user):
+    main_user.year = 2026
+    main_user.save()
+    DayPlanFactory(year=2026, month=9, price=123_456)
+
+    content = client_logged.get(reverse("plans:tab_day")).content.decode()
+
+    assert _card_figure(content, "Dienos planas šį mėnesį") == "1.235"
 
 
 def _card_figure(content, title):

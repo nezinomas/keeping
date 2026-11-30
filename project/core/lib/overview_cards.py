@@ -102,7 +102,7 @@ class OverviewCards:
 
         return StatCard(
             title=title,
-            value=euros(total / months, "0g"),
+            value=euros(total / months),
             note=ngettext("%(count)s month", "%(count)s months", months)
             % {"count": months},
             explanation=(_("The year's total divided by the months it has reached"),),

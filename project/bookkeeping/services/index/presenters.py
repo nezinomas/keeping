@@ -3,7 +3,7 @@ from datetime import date
 
 from django.utils.translation import gettext as _
 
-from ....core.lib.money_cells import amount, percent
+from ....core.lib.money_cells import CARD_PLACES, amount, percent
 from ....core.lib.stat_card import Card, EmptyStatCard, StatCard
 from ....core.lib.translation import month_names
 from ....core.lib.year_boundary import YearBoundary
@@ -102,8 +102,9 @@ def _profit_card(title: str, table: dict) -> Card:
 
 
 def _profit(cents: int) -> str:
-    """Whole euros, but under 0,50 either way its cents, so it never reads "0"."""
-    places = "0g"
+    """Whole euros, but under 0,50 either way its cents, so it never reads "0": a
+    money Card's figure that departs from `CARD_PLACES`."""
+    places = CARD_PLACES
     if abs(cents) < 50:
         places = "2g"
     return amount(cents, places)

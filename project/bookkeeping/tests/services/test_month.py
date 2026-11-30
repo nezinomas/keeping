@@ -265,22 +265,20 @@ def _figures_with_delta(cents):
     [
         pytest.param(
             19800,
-            [("+198", "gain")] * 3 + [("+198,00", "gain"), ("+198", "gain")],
+            [("+198", "gain")] * 5,
             id="gain",
         ),
         pytest.param(
             -211250,
-            [("-2.113", "loss")] * 3 + [("-2.112,50", "loss"), ("-2.113", "loss")],
+            [("-2.113", "loss")] * 5,
             id="loss",
         ),
-        pytest.param(0, [("0", "")] * 3 + [("0,00", ""), ("0", "")], id="zero"),
-        # whole euros read 0,40 as 0, and 0 wears no sign; Per dieną keeps its cents
-        pytest.param(
-            40, [("0", "")] * 3 + [("+0,40", "gain"), ("0", "")], id="under_a_euro"
-        ),
+        pytest.param(0, [("0", "")] * 5, id="zero"),
+        # whole euros read 0,40 as 0, and 0 wears no sign
+        pytest.param(40, [("0", "")] * 5, id="under_a_euro"),
         pytest.param(
             -60,
-            [("-1", "loss")] * 3 + [("-0,60", "loss"), ("-1", "loss")],
+            [("-1", "loss")] * 5,
             id="over_half_a_euro",
         ),
     ],
@@ -303,9 +301,7 @@ def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     assert [card.sign for card in cards] == [
         read.get(card.delta[0], "") for card in cards
     ]
-    assert [card.delta in ("0", "0,00") for card in cards] == [
-        not card.sign for card in cards
-    ]
+    assert [card.delta == "0" for card in cards] == [not card.sign for card in cards]
 
 
 def test_plans_property(month_dto):
