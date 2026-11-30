@@ -85,8 +85,9 @@ worth the name, where thirteen years hold thirty-six.
 _Avoid_: average gap, normal, expected, usual
 
 **Rate**:
-Records per year at this year's pace: the Counter year's Records over the days it
-has reached, 1 January counted as day 1, times 365. A finished year reads over its
+Records per year at this year's pace: every Record of the Counter year, those
+dated after today too, as *Šiais metais* counts the year, over the days it has
+reached, 1 January counted as day 1, times 365. A finished year reads over its
 365 or 366 days, a Coming year has none, and the Rate is empty until 30 days have
 passed — one Record in its first week would read as fifty a year — and in a year
 with no Record, which has no pace rather than a pace of zero. Earlier years move
