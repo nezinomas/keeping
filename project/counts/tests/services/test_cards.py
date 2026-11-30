@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from ....core.lib.stat_card import EMPTY, NEUTRAL
-from ...services.cards import HistoryCards, OverviewCards
+from ...services.cards import HistoryCards, OverviewCards, PeriodicityCards
 from ...services.counter_life import CounterLife
 from ..factories import CountFactory, CountTypeFactory
 
@@ -21,11 +21,20 @@ def _history(user, year, today):
     return HistoryCards.build(CounterLife.read(user, "count-type", year, today))
 
 
+def _periodicity(user, year, today):
+    return PeriodicityCards.build(CounterLife.read(user, "count-type", year, today))
+
+
 @pytest.mark.parametrize(
     "build, titles",
     [
         pytest.param(_overview, ["Šiais metais", "Iš viso", "Tarpas"], id="overview"),
         pytest.param(_history, ["Iš viso", "Metų", "Vidutiniai metai"], id="history"),
+        pytest.param(
+            _periodicity,
+            ["Per metus", "Tipinis tarpas", "Ilgiausias tarpas"],
+            id="periodicity",
+        ),
     ],
 )
 def test_has_three_cards_in_order(main_user, build, titles):
@@ -90,6 +99,7 @@ def test_an_empty_card_notes_what_it_lacks(main_user, build, index, note):
     [
         pytest.param(_overview, id="overview"),
         pytest.param(_history, id="history"),
+        pytest.param(_periodicity, id="periodicity"),
     ],
 )
 def test_a_counter_with_no_records_has_empty_cards(main_user, build):

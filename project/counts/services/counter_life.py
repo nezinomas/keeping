@@ -37,21 +37,19 @@ class CounterLife:
 
     @cached_property
     def rhythm(self) -> Rhythm:
-        return Rhythm(self.records, today=self.boundary.today, year=self.boundary.year)
+        return Rhythm(self.records, self.boundary)
 
     @cached_property
     def year_total(self) -> float:
-        return float(
-            sum(
-                record["qty"]
-                for record in self.records
-                if record["date"].year == self.boundary.year
-            )
-        )
+        return self.totals_by_year.get(self.boundary.year, 0.0)
+
+    @property
+    def total_ever(self) -> float:
+        return float(sum(self.totals_by_year.values()))
 
     @cached_property
     def totals_by_year(self) -> dict[int, float]:
-        totals = Counter()
+        totals: Counter[int] = Counter()
         for record in self.records:
             totals[record["date"].year] += record["qty"]
 

@@ -42,9 +42,11 @@ support no median, where thirty-six do.
 
 **Which of the two scales leads is the Tab's decision, not the figure's.** On
 Overview and History the value states the year and the Lifetime figure is its
-note — *63 d · įprastai 82 d.* On Periodicity, whose window is the whole life,
-the Lifetime figure is the value and the year is the note — *82 d · šiemet: 114*.
-Either way both are on the Card, because neither means much alone.
+note — *63 d · įprastai 82 d.* On Periodicity, whose charts read the whole life,
+the gap Cards state the Lifetime figure and note the year — *82 d · šiemet: 114 d.*
+Either way both are on the Card, because neither means much alone. The Rate is
+not a Lifetime figure: Periodicity's *Per metus* reads this year's pace and notes
+this year's Records.
 _Avoid_: all time, overall, global, pooled
 
 **Year boundary**:
@@ -67,10 +69,12 @@ which is what makes it mean anything.
 _Avoid_: last time, days since, streak, dry days
 
 **Longest gap**, **Median gap**:
-Of the completed Gaps in the Counter year. Neither is judged — a long Gap is not
-a failure and a short one is not an achievement, because the app does not know
-what the Counter is for. The median rather than the mean: one long absence drags
-a mean and says nothing about the rhythm.
+The Longest gap is of every completed Gap the Counter has had, its whole life,
+as Periodicity reads it; the Median gap is of the completed Gaps in the Counter
+year. Neither is judged — a long Gap is not a failure and a short one is not an
+achievement, because the app does not know what the Counter is for. The median
+rather than the mean: one long absence drags a mean and says nothing about the
+rhythm.
 _Avoid_: worst gap, best gap, average gap
 
 **Typical gap**:
@@ -81,10 +85,14 @@ worth the name, where thirteen years hold thirty-six.
 _Avoid_: average gap, normal, expected, usual
 
 **Rate**:
-Records per year over the Counter's whole life. Per year, not per month: a
-Counter recording three times a year reads as 0.25 a month, and the figure exists
-to say whether the year on view is an ordinary one — which needs a denominator
-wide enough to have an ordinary.
+Records per year at this year's pace: the Counter year's Records over the days it
+has reached, 1 January counted as day 1, times 365. A finished year reads over its
+365 or 366 days, a Coming year has none, and the Rate is empty until 30 days have
+passed — one Record in its first week would read as fifty a year — and in a year
+with no Record, which has no pace rather than a pace of zero. Earlier years move
+nothing — over the whole life, a Counter started this February read as a dozen a
+year. Per year, not per month: a Counter recording three times a year reads as
+0.25 a month.
 _Avoid_: frequency, per month, ratio, average
 
 **Weekday profile**, **Monthly profile**:
@@ -120,7 +128,8 @@ _Avoid_: index, charts, summary
 **Periodicity tab**:
 The Counter's recurring shape — which weekdays, which months, how far apart —
 read over **every Record it has**, not over the Counter year. It is the one Tab
-whose window is the whole life, and the year appears on it only as a note. That
+whose charts read the whole life; the year appears on it as the gap Cards' notes
+and as the Rate, this year's pace. That
 is not a preference: a Counter used three times in a year draws three bars of one
 and says nothing, where twelve years of the same Counter draw a rota. Every chart
 on it captions the span it pooled.
@@ -153,8 +162,10 @@ already have:
 - **An explanation**, behind the ⓘ beside the figure, and **only where the short
   title leaves a real question**: which denominator, median or mean, what exactly is
   being counted. A card whose title says it all carries no mark.
-- **A note**, and only when there is a Lifetime figure to read the value against or
-  a span to name. It never restates the value, and it never says whether the value
+- **A note**, and only when there is a Lifetime figure to read the value against,
+  a span to name, or — on the Rate — the year's Records its pace is read from. A note
+  is a second fact, never the value said again, though the two may read alike — a
+  finished year's three Records read *3,0 · šiemet: 3*. It never says whether the value
   is good — *63 d · typically 82 d* is two facts, and which the reader prefers is
   theirs to decide.
 
