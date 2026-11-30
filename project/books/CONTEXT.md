@@ -26,9 +26,10 @@ _Avoid_: readed, read book, completed, done
 **Open book**:
 A Book with no end date: started and not finished, however long ago. The app
 does not judge how long that has been — nothing is called abandoned, stalled or
-overdue, because the record cannot tell a slow read from a forgotten one. Its row
-in the Book table is marked by its hair rules alone: being unfinished is a state,
-so it is drawn in ink, not in the Data hue. The UI
+overdue, because the record cannot tell a slow read from a forgotten one. It
+stands on the Reading shelf, and its row stays in the Book table, its end cell
+reading *skaitoma*: being unfinished is a state, so both are drawn in ink, not in
+the Data hue. The UI
 label is the plainer English `msgid` `Reading`, Lithuanian `Skaitomos`; the word
 in code, tests and prose is *open*, because *reading* names both the activity and
 the book.
@@ -83,6 +84,15 @@ are ordered by the day they were started, newest first, not by the end date that
 put a finished row there. The Tab that shows it is the Book list (`data`); the table
 itself is never called a list.
 _Avoid_: list, records, data
+
+**Reading shelf**:
+The Open books of the Reading year as spines above the search form on the Book list
+Tab: the title, the author and the day it was started (*nuo*), newest started
+first, under the title *Skaitomos* and their count. A spine opens the Book's edit
+form, so the end date is set from the shelf. With no Open book there is no shelf.
+It is drawn once with the Tab: a Search or a page swaps the Book table under it, and
+All records widens the table, not the shelf.
+_Avoid_: currently reading, now reading, list; card, for a spine (a Card is one number)
 
 **All records**:
 The Book table widened to every year, paginated. Reached from the *All records*

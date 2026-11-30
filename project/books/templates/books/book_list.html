@@ -2,8 +2,6 @@
 {% load math %}
 
 {% if object_list %}
-
-
 <c-paper-table class="main book-table striped hover sticky-table">
     <c-slot name="head">
         <tr>
@@ -21,26 +19,29 @@
         {% url 'books:update' object.id as url_update %}
         {% url 'books:delete' object.id as url_delete %}
 
-        <c-edit-row :url="url_update" class="{% if not object.ended %}currently-reading-book{% endif %}">
+        <c-edit-row :url="url_update">
             <td class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ forloop.counter }}{% endif %}</td>
             <td class="text-left">{{ object.author }}</td>
             <td class="text-left">„{{ object.title }}”</td>
             <td class="text-left">{{ object.remark }}</td>
             <td class="text-center main__date">{{ object.started|date:"Y-m-d" }}</td>
-            <td class="text-center main__date">{{ object.ended|date:"Y-m-d"|default:'-' }}</td>
+            {% if object.ended %}
+            <td class="text-center main__date">{{ object.ended|date:"Y-m-d" }}</td>
+            {% else %}
+            <td class="text-center main__date open-book">{% translate 'reading' %}</td>
+            {% endif %}
             <c-td-edit :url="url_update" />
             <c-td-delete :url="url_delete" />
         </c-edit-row>
         {% endfor %}
 </c-paper-table>
 
-
 <c-paging :url="url" :search="search" :paginator_object="paginator_object" :page_obj="object_list" target="#data"/>
 
 {% elif notice %}
 {# a search brings its own notice, from SearchMixin #}
 <c-notice>{{ notice }}</c-notice>
-{% elif scope == "all" %}
+{% elif all_records %}
 <c-notice>{% translate "No records" %}</c-notice>
 {% else %}
 {% include 'core/paper_no_records.html' %}
