@@ -1,12 +1,12 @@
 @use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
+@use "../skin/tokens";
 
 // Books — the markup only this app renders; the rest comes from the skin.
 .book-table {
-    // an Open book: started, not finished. A state in ink, so only its hair rules mark it
-    tr.currently-reading-book {
-        border-top: 1px solid $hair;
-        border-bottom: 1px solid $hair;
+    // an Open book's end cell says it is still being read: a state, in ink
+    .open-book {
+        color: $ink-muted;
     }
 
     // shares, not rem widths: the skin's table sizes columns to their content,
@@ -26,4 +26,65 @@
             white-space: nowrap;
         }
     }
+}
+
+// The Reading shelf: a spine for each Open book, above the search form; its title
+// is the skin's Panel title
+.reading-shelf {
+    margin-bottom: 1.5 * $gap;
+}
+
+// one spine a line on a phone
+.reading-shelf__spines {
+    display: grid;
+    gap: 0.5rem;
+
+    @include above-phone {
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: $gap;
+    }
+}
+
+// Books' own frame (.claude/rules/design.md); a button, so the keyboard reaches it
+// (Q263). Its text takes the Type roles (Q272)
+.reading-shelf__spine {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+    background: $paper;
+    border: 1px solid $hair;
+    border-left: 4px solid $ink;
+    text-align: left;
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+}
+
+// a row's name
+.reading-shelf__book {
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+// as a Panel's subtitle
+.reading-shelf__author {
+    margin-top: 2px;
+    font-size: 0.8125rem;
+    color: $ink-muted;
+}
+
+// at the spine's foot, so one row's dates line up (Q264); a label beside a date,
+// the date in $body as a weekday beside a date is
+.reading-shelf__since {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    font-family: $display;
+    font-size: 12px;
+    color: $ink-muted;
+}
+
+.reading-shelf__date {
+    font-family: $body;
 }
