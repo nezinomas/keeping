@@ -157,6 +157,8 @@ def test_a_record_of_another_year_never_moves_the_rate(dates, other, today):
     more=st.integers(1, 30),
 )
 @example(dates=EARLY, today=JAN_30, more=1)
+# a Record dated after today counts already, so reaching it adds nothing
+@example(dates=(date(YEAR, 1, 5), date(YEAR, 3, 2)), today=date(YEAR, 3, 1), more=1)
 @example(dates=JAN_TO_FEB, today=JAN_30, more=298)
 def test_the_same_records_over_more_days_never_raise_the_rate(dates, today, more):
     later = today + timedelta(days=more)
