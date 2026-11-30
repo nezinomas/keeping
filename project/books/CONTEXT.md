@@ -93,9 +93,11 @@ whichever endpoint drew the page.
 _Avoid_: scope, filter, tab, view, all-time
 
 **Search**:
-Finding a book by author or title. It spans every year, because the year of a
-book you are looking for by name is the thing you least reliably know. Reset is
-what ends a search; nothing else narrows it back to one year.
+Finding a book by its author, title or remark; flags narrow it to the author and
+title or to the remark, and flags or a year-month typed with the words narrow it
+to when the book was started. It spans every year, because the year of a book you
+are looking for by name is the thing you least reliably know. Reset is what ends
+a search; nothing else narrows it back to one year.
 _Avoid_: filter, query
 
 **Finished by year**:
