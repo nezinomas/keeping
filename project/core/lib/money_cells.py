@@ -45,8 +45,8 @@ def rounds_to_zero(figure: float) -> bool:
 
 
 def percent(figure: float) -> str:
-    """A percent in one decimal, without its "%"."""
-    return floatformat(figure, "1g")
+    """A percent in one decimal, with its "%"."""
+    return f"{floatformat(figure, '1g')}%"
 
 
 def day(when: date) -> str:
