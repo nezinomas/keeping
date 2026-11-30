@@ -214,6 +214,16 @@ def test_no_incomes_panel_ends_with_its_table(client_logged):
     assert body.rsplit("</table>", 1)[-1].split() == ["</div>"]
 
 
+def test_no_incomes_table_pins_no_head(client_logged):
+    content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
+
+    panel = re.split(PANEL_TITLE_OF.format("Be pajamų"), content)[1]
+    classes = re.search(r'<table class="([^"]*)"', panel)[1]
+
+    # a paper table, its head not pinned: three rows under their Panel's title
+    assert hooks_of(classes, "main", "sticky-table") == ("main",)
+
+
 def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessary):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
     tips = [_said(attrs) for attrs in re.findall(HINT, content)]
