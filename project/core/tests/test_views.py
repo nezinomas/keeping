@@ -4,9 +4,11 @@ import pytest
 import time_machine
 from django.urls import reverse
 
+from project.counts.models import Count, CountType
 from project.counts.tests.factories import CountTypeFactory
+from project.drinks.models import Drink, DrinkTarget
 
-from .utils import hook, switch_attributes, switches
+from .utils import field_errors, hook, switch_attributes, switches
 
 pytestmark = pytest.mark.django_db
 
@@ -354,3 +356,67 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
     assert re.findall(r'<input type="search"[^>]*\splaceholder="([^"]*)"', form) == [
         placeholder
     ]
+
+
+# each app's new form, one row each: an invalid post names each field's error and
+# saves nothing (Core knows no app, permitted-deviations.md, core-live-fixes 25)
+@pytest.mark.parametrize(
+    "url_of, data, errors, model",
+    [
+        pytest.param(
+            lambda: reverse("drinks:new", kwargs={"tab": "data"}),
+            {"date": -2, "stdav": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("option", "Šis laukas yra privalomas."),
+                ("stdav", "Įveskite skaičių."),
+            ],
+            Drink,
+            id="drinks_new",
+        ),
+        pytest.param(
+            lambda: reverse("drinks:target_new", kwargs={"tab": "index"}),
+            {"year": -2, "quantity": "x"},
+            [
+                ("year", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0."),
+                ("drink_type", "Šis laukas yra privalomas."),
+                ("quantity", "Įveskite skaičių."),
+            ],
+            DrinkTarget,
+            id="drinks_target_new",
+        ),
+        pytest.param(
+            lambda: reverse(
+                "counts:new", kwargs={"pk": CountTypeFactory().pk, "tab": "data"}
+            ),
+            {"date": -2, "quantity": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("count_type", "Šis laukas yra privalomas."),
+                ("quantity", "Įveskite skaičių."),
+            ],
+            Count,
+            id="counts_new",
+        ),
+        pytest.param(
+            lambda: reverse("counts:type_new"),
+            {"title": "X"},
+            [
+                (
+                    "title",
+                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
+                    "(dabartinis ilgis 1).",
+                )
+            ],
+            CountType,
+            id="counts_type_new",
+        ),
+    ],
+)
+def test_an_invalid_new_post_saves_nothing_naming_each_error(
+    client_logged, url_of, data, errors, model
+):
+    url = url_of()
+    actual = client_logged.post(url, data).content.decode("utf-8")
+
+    assert (field_errors(actual), model.objects.exists()) == (errors, False)

@@ -8,8 +8,22 @@ from selenium.webdriver.common.by import By
 
 from ...core.tests.test_integration_browser import Browser
 from .factories import CountFactory, CountTypeFactory
+from .urls import counter_url
 
 pytestmark = pytest.mark.django_db
+
+
+def _links(test, selector):
+    """(url, label) of each link `selector` finds."""
+    return [
+        (link.get_dom_attribute("href"), link.get_attribute("textContent").strip())
+        for link in test.browser.find_elements(By.CSS_SELECTOR, selector)
+    ]
+
+
+# the Counters each menu links: the quick-add bar's and the navbar's
+QUICK_ADD_MENU = ".quick-add__bar .dropdown__menu a"
+NAVBAR_MENU = "nav#main-nav .dropdown__menu a[href^='/counts/']"
 
 
 @pytest.mark.webtest
@@ -26,12 +40,12 @@ class CountsIntegrationTests(Browser):
         self.browser.find_element(By.ID, "_close").click()
         self.wait_until_idle()
 
-        page = self.browser.page_source
-        assert "-AAA-" in page
+        # the new Counter's own page opens
+        assert self.browser.title == "-AAA- | Apžvalga"
 
     @override_settings(MEDIA_ROOT=tempfile.gettempdir())
     def test_delete(self):
-        CountTypeFactory(title="-AAA-")
+        kept = CountTypeFactory(title="-AAA-")
 
         self.browser.get(f"{self.live_server_url}/counts/")
         self.wait_until_idle()
@@ -68,16 +82,20 @@ class CountsIntegrationTests(Browser):
         self.browser.find_element(By.ID, "_close").click()
         self.wait_until_idle()
 
-        page = self.browser.page_source
-        assert "-AAA-" in page
-        assert "-XXX-" not in page
+        # the first Counter left opens, and each menu lists it alone
+        url = counter_url("counts:index", kept)
+        assert (
+            self.browser.title,
+            _links(self, QUICK_ADD_MENU),
+            _links(self, NAVBAR_MENU),
+        ) == ("-AAA- | Apžvalga", [(url, "-AAA-")], [(url, "-AAA-")])
 
 
 @pytest.mark.webtest
 class CountsPeriodicityCharts(Browser):
     def test_periodicity_x_axes_share_one_line(self):
-        pk = CountFactory().count_type.pk
-        self.open_at(f"/counts/{pk}/periodicity/", 1280)
+        counter = CountFactory().count_type
+        self.open_at(counter_url("counts:tab_periodicity", counter), 1280)
 
         tops = self.browser.execute_script(
             "return arguments[0].map(id => document.querySelector("
@@ -93,8 +111,8 @@ class CountsPeriodicityCharts(Browser):
         assert len(set(tops)) == 1, tops
 
     def test_history_years_chart_keeps_highcharts_own_bottom_margin(self):
-        pk = CountFactory().count_type.pk
-        self.open_at(f"/counts/{pk}/history/", 1280)
+        counter = CountFactory().count_type
+        self.open_at(counter_url("counts:tab_history", counter), 1280)
 
         margins = self.browser.execute_script(
             "return Highcharts.charts.filter(c => c)"

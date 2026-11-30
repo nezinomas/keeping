@@ -9,12 +9,13 @@ from django.urls import reverse
 
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    NOT_FOUND,
+    PAGE_TITLE,
     PAPER_PARTS,
     chart_data,
     count_queries,
     divider,
     element,
-    field_errors,
     form_posts_to,
     head_cells,
     hook,
@@ -1322,89 +1323,53 @@ def test_a_save_reloads_the_tab_it_was_opened_from(client_logged, url, data, tri
     assert json.loads(response.headers["HX-Trigger"]) == {trigger: {}}
 
 
-@pytest.mark.parametrize(
-    "url_name, field",
-    [
-        pytest.param(
-            "drinks:new",
-            '<input type="text" name="date" value="1998-01-01"',
-            id="new",
-        ),
-        pytest.param(
-            "drinks:target_new",
-            '<input type="text" name="year" value="1998"',
-            id="target_new",
-        ),
-    ],
-)
+@pytest.mark.parametrize("url_name", ["drinks:new", "drinks:target_new"])
 @pytest.mark.parametrize(
     "tab, posts_to",
     [
-        ("history", "history"),
-        ("xxx", "index"),
+        pytest.param("history", "history", id="its_tab"),
+        pytest.param("xxx", "index", id="unknown_tab"),
     ],
 )
-def test_new_load_form(
-    client_logged, main_user, mocker, url_name, field, tab, posts_to
+def test_a_new_form_posts_to_its_tab_or_the_index(
+    client_logged, url_name, tab, posts_to
+):
+    url = reverse(url_name, kwargs={"tab": tab})
+    content = client_logged.get(url).content.decode()
+
+    posted = reverse(url_name, kwargs={"tab": posts_to})
+    assert re.findall(
+        r'<form method="POST" id="generic-form"[^>]* hx-post="([^"]*)"', content
+    ) == [posted]
+
+
+@pytest.mark.parametrize(
+    "url_name, field, value",
+    [
+        pytest.param("drinks:new", "date", "1998-01-01", id="new"),
+        pytest.param("drinks:target_new", "year", "1998", id="target_new"),
+    ],
+)
+def test_a_new_form_opens_on_the_users_year(
+    client_logged, main_user, mocker, url_name, field, value
 ):
     main_user.year = 1998
     main_user.save()
     view_today(mocker, date(2000, 1, 1))
 
-    url = reverse(url_name, kwargs={"tab": tab})
+    url = reverse(url_name, kwargs={"tab": "index"})
     content = client_logged.get(url).content.decode()
 
-    posted = reverse(url_name, kwargs={"tab": posts_to})
-    assert form_posts_to(content, "generic-form", posted)
-    assert field in content
-
-
-@pytest.mark.parametrize(
-    "url_name, tab, data, errors, model",
-    [
-        pytest.param(
-            "drinks:new",
-            "data",
-            {"date": -2, "stdav": "x"},
-            [
-                ("date", "Įveskite tinkamą datą."),
-                ("option", "Šis laukas yra privalomas."),
-                ("stdav", "Įveskite skaičių."),
-            ],
-            models.Drink,
-            id="new",
-        ),
-        pytest.param(
-            "drinks:target_new",
-            "index",
-            {"year": -2, "quantity": "x"},
-            [
-                ("year", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0."),
-                ("drink_type", "Šis laukas yra privalomas."),
-                ("quantity", "Įveskite skaičių."),
-            ],
-            models.DrinkTarget,
-            id="target_new",
-        ),
-    ],
-)
-def test_new_form_rejects_invalid_data(
-    client_logged, url_name, tab, data, errors, model
-):
-    url = reverse(url_name, kwargs={"tab": tab})
-    response = client_logged.post(url, data)
-
-    assert (field_errors(response.content.decode()), model.objects.exists()) == (
-        errors,
-        False,
-    )
+    assert re.findall(
+        rf'<input type="text" name="{field}" value="([^"]*)"', content
+    ) == [value]
 
 
 @pytest.mark.parametrize(
     "converted, expect",
     [
-        (False, 1.0),
-        (True, 500.0),
+        pytest.param(False, "1.0", id="typed_in_stdav"),
+        pytest.param(True, "500.0", id="typed_in_ml"),
     ],
 )
 def test_update_load_form_prefills_typed_quantity(converted, expect, client_logged):
@@ -1415,7 +1380,9 @@ def test_update_load_form_prefills_typed_quantity(converted, expect, client_logg
     url = reverse("drinks:update", kwargs={"pk": p.pk})
     content = client_logged.get(url).content.decode()
 
-    assert f'name="stdav" value="{expect}"' in content
+    assert re.findall(r'<input\b[^>]*\sname="stdav" value="([^"]*)"', content) == [
+        expect
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1434,7 +1401,10 @@ def test_another_users_object_is_not_found(
 
     response = client_logged.get(reverse(url_name, kwargs={"pk": obj.pk}))
 
-    assert response.status_code == 404
+    assert (
+        response.status_code,
+        PAGE_TITLE.findall(response.content.decode()),
+    ) == NOT_FOUND
 
 
 # Drink Delete
