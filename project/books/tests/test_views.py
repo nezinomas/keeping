@@ -19,6 +19,7 @@ from ...core.tests.utils import (
     parts_in_order,
     quick_add_pills,
     row_forms,
+    split_class,
     stat_card_edit_urls,
     stat_cards,
     view_for,
@@ -154,6 +155,8 @@ ROW = re.compile(
 )
 THIS_YEAR = ("Ona", "This Year", "Pastaba", "1999-01-01", "skaitoma")
 OLD_BOOK = ("Jonas", "Old Book", "Senoji", "1974-01-01", "1974-01-31")
+# an Open book's marks, none of which its row may carry: the old one and the cell's
+ROW_MARKS = ("currently-reading-book", "open-book")
 # a Book table row's started cell, then its end cell's classes and text
 END_CELL = re.compile(
     rf"<td {hook('main__date')}>[^<]*</td>\s*<td class=\"([^\"]*)\">([^<]*)</td>"
@@ -492,14 +495,15 @@ def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell
     url = reverse("books:list", kwargs={"scope": "year"})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    # the mark moved from the row to its end cell
+    # the mark moved from the row (its old `currently-reading-book`) to its end cell
+    rows = re.findall(r'<tr hx-get="[^"]*"([^>]*)>', actual)
     assert (
         [
             (hooks_of(classes, "open-book"), text)
             for classes, text in END_CELL.findall(actual)
         ],
-        re.findall(element("tr", "open-book"), actual),
-    ) == ([end_cell], [])
+        [split_class(attrs, *ROW_MARKS)[0] for attrs in rows],
+    ) == ([end_cell], [()])
 
 
 @pytest.mark.parametrize(
