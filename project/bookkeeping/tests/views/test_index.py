@@ -11,6 +11,7 @@ from ....core.tests.utils import (
     count_queries,
     hook,
     hooks_of,
+    split_class,
     tab_fragment,
     view_for,
 )
@@ -581,29 +582,37 @@ def test_an_index_tab_averages_over_the_months_its_views_today_reached(
     assert read(view.get(view.request).content.decode()) == average
 
 
-def test_balance_tables_label_their_edges(client_logged):
+def test_balance_tables_label_their_edges(client_logged, main_user):
+    main_user.year = 2002
+    main_user.save()
     content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
 
     labels = [
         (
             sum(cell_texts(table.partition("</thead>")[0]), []),
-            re.findall(
-                r"<tr\b[^>]*>\s*<td[^>]*>([^<]*)</td>", table.partition("<tfoot>")[2]
-            ),
+            [
+                (split_class(attrs, "main__average", "main__total")[0], name)
+                for attrs, name in re.findall(
+                    r"<tr\b([^>]*)>\s*<td[^>]*>([^<]*)</td>",
+                    table.partition("<tfoot>")[2],
+                )
+            ],
         )
         for table in re.findall(r"<table\b.*?</table>", content, re.S)
     ]
+    # the average a reading, the total the year's sum
+    foot = [(("main__average", "main__total"), "Vidurkis"), (("main__total",), "Viso")]
 
-    # no expense type, no column; each foot row's name, its first cell (the End of
-    # year label is test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure's)
+    # no expense type, no column; each foot row's state and name, its first cell (End
+    # of year: test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure)
     assert labels == [
         (
             ["", "Taupymas", "Skolos", ""]
-            + ["1999", "Pajamos", "Išlaidos", "Balansas", "Investuota", "Parduota"]
+            + ["2002", "Pajamos", "Išlaidos", "Balansas", "Investuota", "Parduota"]
             + ["Pasiskolinta", "Grąžinau", "Paskolinta", "Grąžino", "Pinigų srautas"],
-            ["Vidurkis", "Viso"],
+            foot,
         ),
-        (["1999", "Viso"], ["Vidurkis", "Viso"]),
+        (["2002", "Viso"], foot),
     ]
 
 
