@@ -17,4 +17,4 @@ class BookDataTab(BookTab):
         return reverse("books:tab_data", kwargs={"scope": YEAR})
 
 
-TABS = Tabs(BookTab("index", _("Overview")), BookDataTab("data", _("Data")))
+TABS = Tabs(BookTab("index", _("Overview")), BookDataTab("data", _("Book list")))

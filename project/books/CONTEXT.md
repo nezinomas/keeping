@@ -53,7 +53,7 @@ _Avoid_: limit, quota, plan, max, target (in prose)
 ### Presentation
 
 **Tab**:
-One of the two Books views — Overview (`index`) and Data (`data`). Each is fetched
+One of the two Books views — Overview (`index`) and Book list (`data`). Each is fetched
 and reloaded on its own.
 _Avoid_: page, panel, screen
 
