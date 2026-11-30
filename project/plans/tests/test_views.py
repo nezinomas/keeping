@@ -868,14 +868,21 @@ def test_plan_form_of_another_journal_is_not_found(
 
 
 @time_machine.travel("2026-09-15")
-def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year(
-    client_logged, main_user
+@pytest.mark.parametrize(
+    "day_plan, figure",
+    [
+        pytest.param(3000, "30", id="whole-euros"),
+        pytest.param(123_456, "1.235", id="thousands"),
+    ],
+)
+def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_whole_euros(
+    client_logged, main_user, day_plan, figure
 ):
     main_user.year = 2027
     main_user.save()
     DayPlanFactory(year=2026, month=9, price=9900)
     DayPlanFactory(year=2027, month=8, price=5000)
-    DayPlanFactory(year=2027, month=9, price=3000)
+    DayPlanFactory(year=2027, month=9, price=day_plan)
     for month in range(1, 13):
         IncomePlanFactory(year=2027, month=month, price=90_000)
     SavingPlanFactory(year=2027, month=9, price=30_000)
@@ -883,18 +890,7 @@ def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year(
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
     assert _card_figure(content, "Suma dienai šį mėnesį") == "20"
-    assert _card_figure(content, "Dienos planas šį mėnesį") == "30"
-
-
-@time_machine.travel("2026-09-15")
-def test_day_tab_day_plan_card_reads_whole_euros(client_logged, main_user):
-    main_user.year = 2026
-    main_user.save()
-    DayPlanFactory(year=2026, month=9, price=123_456)
-
-    content = client_logged.get(reverse("plans:tab_day")).content.decode()
-
-    assert _card_figure(content, "Dienos planas šį mėnesį") == "1.235"
+    assert _card_figure(content, "Dienos planas šį mėnesį") == figure
 
 
 def _card_figure(content, title):
