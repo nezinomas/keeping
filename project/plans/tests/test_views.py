@@ -875,7 +875,7 @@ def test_plan_form_of_another_journal_is_not_found(
         pytest.param(123_456, "1.235", id="thousands"),
     ],
 )
-def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year(
+def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_whole_euros(
     client_logged, main_user, day_plan, figure
 ):
     main_user.year = 2027
