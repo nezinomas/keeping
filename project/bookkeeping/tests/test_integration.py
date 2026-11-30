@@ -1288,6 +1288,19 @@ class BookkeepingIndex(TestCase, Browser):
                 "cursor",
                 _is("help"),
             ),
+            # each letter header keeps its "?" on its own line (Q237)
+            (
+                "money_fund_unbroken",
+                f"th:has(> {MONEY_FUND_TIP.removeprefix('th > ')})",
+                "whiteSpace",
+                _is("nowrap"),
+            ),
+            (
+                "money_fund_pension_unbroken",
+                f"th:has(> {MONEY_FUND_PENSION_TIP.removeprefix('th > ')})",
+                "whiteSpace",
+                _is("nowrap"),
+            ),
         ]
     )
     def test_each_part_of_the_no_incomes_head_wears_its_look(
