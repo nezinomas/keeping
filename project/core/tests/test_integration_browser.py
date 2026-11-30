@@ -1,4 +1,9 @@
+import json
+import os
+import shutil
+import tempfile
 from datetime import date
+from pathlib import Path
 
 import pytest
 import time_machine
@@ -17,6 +22,10 @@ from ...expenses.tests.factories import ExpenseFactory
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...users.tests.factories import UserFactory
 
+# Chrome asks Windows once per profile whether the account's password is blank, by
+# signing in with an empty one: a fresh profile a class failed a sign-in each, and
+# four classes at once locked the account. Its answer is kept and seeded instead.
+PASSWORD_CHECK = Path.home() / ".cache" / "keeping" / "chrome-password-check.json"
 # an overview chart's rows: on load, and back on its tab after another
 CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
 # a tip's bubble is a ::before, with no rect: a point in a drawn one answers with
@@ -79,12 +88,46 @@ NO_ANCHORING = """
 """
 
 
+def _profile_with_password_check():
+    """A fresh Chrome profile holding the kept answer to the blank-password check."""
+    profile = Path(tempfile.mkdtemp(prefix="keeping-chrome-"))
+    check = {}
+    if PASSWORD_CHECK.exists():
+        check = json.loads(PASSWORD_CHECK.read_text(encoding="utf-8"))
+    (profile / "Local State").write_text(
+        json.dumps({"password_manager": check}), encoding="utf-8"
+    )
+    return profile
+
+
+def _keep_password_check(profile):
+    """Keep the answer the closed Chrome wrote, for the next profile; drop this one."""
+    state = json.loads((profile / "Local State").read_text(encoding="utf-8"))
+    check = {
+        key: value
+        for key, value in state.get("password_manager", {}).items()
+        if key.startswith("os_password_")
+    }
+    if check:
+        PASSWORD_CHECK.parent.mkdir(parents=True, exist_ok=True)
+        # four classes at once each keep it: a whole file replaces, never half
+        written = PASSWORD_CHECK.with_suffix(f".{os.getpid()}.tmp")
+        written.write_text(json.dumps(check), encoding="utf-8")
+        os.replace(written, PASSWORD_CHECK)
+    shutil.rmtree(profile, ignore_errors=True)
+
+
 class Browser(StaticLiveServerTestCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
 
+        profile = _profile_with_password_check()
+        # cleanups run last first: the browser quits, then its answer is kept
+        cls.addClassCleanup(_keep_password_check, profile)
+
         chrome_options = ChromeOptions()
+        chrome_options.add_argument(f"--user-data-dir={profile}")
         chrome_options.add_argument("--disable-search-engine-choice-screen")
         # headless, so a run opens no window; a minimized one drew no animation frame
         chrome_options.add_argument("--headless=new")
