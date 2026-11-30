@@ -122,7 +122,8 @@ _Avoid_: no_incomes (that is the module), survival table
 Apžvalga's Table Panel *Skolos*: one row per Debt type with an open Debt, *Paskolinta*
 (lend) before *Pasiskolinta* (borrow); columns *Suma*, *Grąžinta* (Returned) and *Liko*
 (Remaining), summed over every open Debt of that type, whatever its year, not the
-selected year's; a Closed Debt is not counted. No open Debts, no Panel.
+selected year's; a Closed Debt is not counted. No open Debts, no Panel, and from 992px
+the grid under *Sąskaitos* draws two columns, not three.
 _Avoid_: debt mini-tables, borrow / lend tables
 
 **Month balance table**:
