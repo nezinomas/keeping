@@ -80,7 +80,8 @@ Every Book the Reading year touches: the Finished books that ended in it, and
 every Open book started on or before it. So a past year shows books that are
 still open today — an Open book has no year of its own to be filed under. Rows
 are ordered by the day they were started, newest first, not by the end date that
-put a finished row there.
+put a finished row there. The Tab that shows it is the Book list (`data`); the table
+itself is never called a list.
 _Avoid_: list, records, data
 
 **All records**:

@@ -122,7 +122,7 @@ def test_the_navbar_names_the_selected_year(client_logged, main_user):
 def test_the_navbar_menus_without_a_page_stay_unlinked_where_a_page_has_a_url(
     client_logged, main_user
 ):
-    # Books' Duomenys passes its own `url` to the page's context
+    # Books' Knygų sąrašas passes its own `url` to the page's context
     nav = _nav(client_logged, reverse("books:tab_data", args=["all"]))
 
     assert re.findall(r"<div>\s*<span>\s*([^<]+?)\s*</span>", nav) == [
