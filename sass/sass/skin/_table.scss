@@ -62,6 +62,12 @@
             text-align: left;
         }
 
+        // a head cell sits on its row's last line, over the rule above by coming after
+        // it: a "?" beside a header that wraps opens its tip under the row (Q259)
+        > :where(thead) > :where(tr) > :where(th) {
+            vertical-align: bottom;
+        }
+
         > :where(thead) > tr > th {
             @include tokens.header;
 
