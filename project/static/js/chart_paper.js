@@ -10,7 +10,8 @@ var PAPER_CHART_TEXT = {
 };
 
 // A rule's label, on the right, as the left corner holds the pane name; its chip is
-// `skin/_chart.scss`'s. `state` is "muted" for a guide, "harm" for a limit.
+// `skin/_chart.scss`'s. `state` names the chip's colour: "muted" for a guide, "harm"
+// for a limit, a series' own hue ("data", "harm") for its average.
 function paperRuleLabel(text, state = "muted") {
     return {
         useHTML: true,
@@ -20,6 +21,9 @@ function paperRuleLabel(text, state = "muted") {
         text: `<span class="chart-rule-label chart-rule-label--${state}">${text}</span>`,
     };
 }
+
+// A series' line, and a rule drawn as its line: 2px reads as drawn, not printed heavy.
+var PAPER_LINE_WIDTH = 2;
 
 // The two chart heights. Standard is the theme's; a chart with two panes asks for large.
 var PAPER_CHART_HEIGHT = { standard: 350, large: 420 };
@@ -277,8 +281,7 @@ Highcharts.setOptions({
     },
     plotOptions: {
         series: {
-            // a 2px mark reads as drawn rather than printed heavy
-            lineWidth: 2,
+            lineWidth: PAPER_LINE_WIDTH,
             states: {
                 hover: {
                     lineWidthPlus: 0,
