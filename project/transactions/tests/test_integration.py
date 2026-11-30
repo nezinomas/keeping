@@ -67,6 +67,20 @@ class Transactions(Browser):
 
         assert position == "fixed"
 
+    def test_a_pinned_table_head_pads_its_top_as_its_bottom(self):
+        TransactionFactory()
+        self.open_transactions()
+
+        pads = self.browser.execute_script(
+            "const th = getComputedStyle(document.querySelector('.sticky-table th'));"
+            " return [th.paddingTop, th.paddingBottom];"
+        )
+
+        # a pinned head pads its top as its bottom, as the table's base padding does
+        # (Q251)
+        top, bottom = pads
+        assert top == bottom
+
     def test_a_tab_swap_keeps_no_pin_of_the_swapped_out_table(self):
         TransactionFactory()
         SavingCloseFactory()
