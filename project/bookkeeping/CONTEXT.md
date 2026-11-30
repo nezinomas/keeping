@@ -254,8 +254,9 @@ days (`DaySpending.avg_per_day`); its plan is the Day plan. The
 delta is turned so above zero is the good side (income and balance fact − plan;
 expenses, savings and per day plan − fact), so Savings over their plan read as a loss;
 above zero green, below `$harm`, and a delta whose drawn figure reads 0 carries no
-sign. Whole euros, *Per dieną* too. *Pajamos*, *Taupymas* and *Per dieną* read
-the month's own Plans, and a row with none shows plan 0 and the delta as computed.
+sign. Whole euros, but *Per dieną* reads one decimal (`49,5`, `50,0`) in its fact,
+plan and delta. *Pajamos*, *Taupymas* and *Per dieną* read the month's own Plans, and
+a row with none shows plan 0 and the delta as computed.
 *Išlaidos* and *Balansas* start from the year's median Income plan (Plans'
 `INCOMES_AVG`, over all twelve months, a month without Income plans counting 0):
 *Išlaidos*' plan is that median less the month's Saving plans, *Balansas*' is Plans'

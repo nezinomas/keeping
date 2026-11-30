@@ -5,7 +5,12 @@ from operator import itemgetter
 import polars as pl
 from django.utils.translation import gettext as _
 
-from ....core.lib.money_cells import euros, signed_euros
+from ....core.lib.money_cells import (
+    CARD_PLACES,
+    PER_DAY_PLACES,
+    euros,
+    signed_euros,
+)
 from ....core.lib.stat_card import DeltaStatCard
 from ....core.lib.table_columns import DATE, SAVINGS, TOTAL
 from .dtos import CardFigures
@@ -100,20 +105,20 @@ def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
 def plan_cards(figures: dict) -> list[DeltaStatCard]:
     plan = _("Plan").lower()
     rows = (
-        (_("Incomes"), "income"),
-        (_("Expenses"), "expense"),
-        (_("Savings"), "saving"),
-        (_("Per day"), "per_day"),
-        (_("Balance"), "balance"),
+        (_("Incomes"), "income", CARD_PLACES),
+        (_("Expenses"), "expense", CARD_PLACES),
+        (_("Savings"), "saving", CARD_PLACES),
+        (_("Per day"), "per_day", PER_DAY_PLACES),
+        (_("Balance"), "balance", CARD_PLACES),
     )
     cards = []
-    for title, row in rows:
-        delta, sign = signed_euros(figures["delta"][row])
+    for title, row, places in rows:
+        delta, sign = signed_euros(figures["delta"][row], places)
         cards.append(
             DeltaStatCard(
                 title,
-                value=euros(figures["fact"][row]),
-                note=f"{plan} {euros(figures['plan'][row])}",
+                value=euros(figures["fact"][row], places),
+                note=f"{plan} {euros(figures['plan'][row], places)}",
                 delta=delta,
                 sign=sign,
             )

@@ -441,7 +441,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
         ("Išlaidos", "346", "planas 900", "gain", "+554"),
         # no plan: planas 0, and saved over it reads as a loss
         ("Taupymas", "50", "planas 0", "loss", "-50"),
-        ("Per dieną", "31", "planas 48", "gain", "+17"),
+        ("Per dieną", "31,4", "planas 48,0", "gain", "+16,6"),
         ("Balansas", "839", "planas -588", "gain", "+1.427"),
     ]
 
