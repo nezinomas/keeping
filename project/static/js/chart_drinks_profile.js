@@ -63,7 +63,7 @@ function chartDrinksProfile(idData, idContainer) {
             yAxis: 1,
             color: intensityColor,
             // one metric, one hue: only the weight and dash say which span it is
-            lineWidth: front ? 2 : 1.5,
+            lineWidth: front ? PAPER_LINE_WIDTH : 1.5,
             dashStyle: front ? "Solid" : "ShortDash",
             opacity: front ? 1 : 0.55,
             // above every column, or a backdrop's columns would bury it
