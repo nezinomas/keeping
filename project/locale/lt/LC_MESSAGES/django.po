@@ -605,6 +605,10 @@ msgstr "Atnaujinti tikslą"
 msgid "Finished books"
 msgstr "Perskaitytos knygos"
 
+#: .\project\books\tabs.py:20
+msgid "Book list"
+msgstr "Knygų sąrašas"
+
 #: .\project\books\templates\books\index.html:44
 msgid "Add book"
 msgstr "Pridėti knygą"
