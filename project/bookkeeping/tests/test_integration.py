@@ -428,6 +428,16 @@ def _no_rows():
     """Builds nothing: the letter headers' tips draw on a journal with no records."""
 
 
+def _a_four_digit_cut():
+    """12.000,00 of an unnecessary type in May 1999: from June, a cut of 2.000 a month,
+    wide enough to wrap the Nebūtinos išlaidos header on a phone."""
+    journal = JournalFactory()
+    cut = ExpenseTypeFactory(title="Cut")
+    journal.unnecessary_expenses = json.dumps([cut.pk])
+    journal.save()
+    ExpenseFactory(expense_type=cut, price=1_200_000, date=date(1999, 5, 1))
+
+
 def _draws(reload):
     """A reload's charts: those drawn on load, each root's state, the draws."""
     return [reload["drawn_on_load"], reload["roots"], reload["draws"]]
@@ -1278,6 +1288,19 @@ class BookkeepingIndex(TestCase, Browser):
                 "cursor",
                 _is("help"),
             ),
+            # each letter header keeps its "?" on its own line (Q237)
+            (
+                "money_fund_unbroken",
+                f"th:has(> {MONEY_FUND_TIP.removeprefix('th > ')})",
+                "whiteSpace",
+                _is("nowrap"),
+            ),
+            (
+                "money_fund_pension_unbroken",
+                f"th:has(> {MONEY_FUND_PENSION_TIP.removeprefix('th > ')})",
+                "whiteSpace",
+                _is("nowrap"),
+            ),
         ]
     )
     def test_each_part_of_the_no_incomes_head_wears_its_look(
@@ -1373,8 +1396,34 @@ class BookkeepingIndex(TestCase, Browser):
                 False,
                 True,
             ),
+            # a four-digit cut wraps the Nebūtinos išlaidos header and the head row
+            # grows: each letter tip still opens under its header (Q259)
+            (
+                "the_money_fund_letters_under_a_wrapped_head",
+                _a_four_digit_cut,
+                "overview",
+                360,
+                MONEY_FUND_TIP,
+                "nearest",
+                2,
+                False,
+                False,
+            ),
+            (
+                "the_money_fund_pension_letters_under_a_wrapped_head",
+                _a_four_digit_cut,
+                "overview",
+                360,
+                MONEY_FUND_PENSION_TIP,
+                "nearest",
+                3,
+                False,
+                True,
+            ),
         ]
     )
+    # the four-digit cut's month falls in the six before this today
+    @time_machine.travel("1999-06-15")
     def test_a_header_tip_opens_whole_under_its_header(
         self, _, build, tab, width, tip, inline, lines, scrolled, leaves
     ):

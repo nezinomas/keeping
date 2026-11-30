@@ -44,14 +44,20 @@ def fixture_unnecessary(main_user):
 
 # its text: test_no_incomes_tip_lists_the_unnecessary_expenses
 TIP = element("span", "hint", "tip", "bottom")
-# a "?" drawn whole: its tip's text, its name and what a screen reader is told
-HINT = (
-    TIP
-    + r'[^>]* tabindex="0" data-tip="([^"]*)"'
-    + r' aria-label="([^"]*)" aria-description="([^"]*)">'
-    + element("i", "bi-question-circle")
-    + r"[^>]*></i></span>"
-)
+# a "?" with its icon: every attribute of its span, its class among them
+HINT = TIP + r"([^>]*)>" + element("i", "bi-question-circle") + r"[^>]*></i></span>"
+
+
+def _said(attrs):
+    """A "?"'s words, read by name, their order no behaviour: its tab stop, its tip's
+    text, its name and what a screen reader is told; "" for one it lacks."""
+    found = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+    return tuple(
+        found.get(name, "")
+        for name in ("tabindex", "data-tip", "aria-label", "aria-description")
+    )
+
+
 PANEL_TITLE_OF = rf"<h2 {hook('panel__title')}>{{}}</h2>"
 
 
@@ -88,8 +94,12 @@ def _tips(label, cut, after):
 
 
 def _hints(label, cut, after):
-    """The "?"s drawn whole: the tip, its words for a screen reader, the icon."""
-    return len(re.findall(HINT, after))
+    """The "?"s drawn whole: a tab stop, the tip, its words for a screen reader, the
+    icon."""
+    return sum(
+        stop == "0" and all(words)
+        for stop, *words in map(_said, re.findall(HINT, after))
+    )
 
 
 HINTED = [("bottom", "hint", "tip")]
@@ -178,11 +188,15 @@ def test_no_incomes_head_names_the_money_each_column_reaches(client_logged):
     funds = "F – Fondai/Akcijos"
     pensions = "P – Pensijų fondai"
     assert [
-        (label, tip.splitlines(), name, said) for label, tip, name, said in heads
+        (label, stop, tip.splitlines(), name, said)
+        for label, (stop, tip, name, said) in (
+            (label, _said(attrs)) for label, attrs in heads
+        )
     ] == [
-        ("€ + F", [money, funds], "€ + F", f"{money}, {funds}"),
+        ("€ + F", "0", [money, funds], "€ + F", f"{money}, {funds}"),
         (
             "€ + F + P",
+            "0",
             [money, funds, pensions],
             "€ + F + P",
             f"{money}, {funds}, {pensions}",
@@ -200,18 +214,29 @@ def test_no_incomes_panel_ends_with_its_table(client_logged):
     assert body.rsplit("</table>", 1)[-1].split() == ["</div>"]
 
 
+def test_no_incomes_table_pins_no_head(client_logged):
+    content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
+
+    panel = re.split(PANEL_TITLE_OF.format("Be pajamų"), content)[1]
+    classes = re.search(r'<table class="([^"]*)"', panel)[1]
+
+    # a paper table, its head not pinned: three rows under their Panel's title
+    assert hooks_of(classes, "main", "sticky-table") == ("main",)
+
+
 def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessary):
     content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
-    tips = re.findall(HINT, content)
+    tips = [_said(attrs) for attrs in re.findall(HINT, content)]
 
     # the bubble's lines, the hint's name and the one sentence a screen reader is given
     cuts = "Nebūtinos išlaidos, kurių galima atsisakyti"
     assert [
-        (tip.splitlines(), name, said)
-        for tip, name, said in tips
+        (stop, tip.splitlines(), name, said)
+        for stop, tip, name, said in tips
         if tip.startswith("Nebūtinos išlaidos")
     ] == [
         (
+            "0",
             [f"{cuts}:", "- XXX", "- YYY", "- Taupymas"],
             cuts,
             f"{cuts}: XXX, YYY, Taupymas",
