@@ -214,14 +214,19 @@ class Browser(StaticLiveServerTestCase):
             self.click_tab(tab)
         return self._chart_drawn_in(container)
 
-    def search_help_on_load(self, path: str) -> tuple[str, bool]:
-        """(the Search help Switch's `aria-checked`, whether its fold shows) on `path`."""
+    def search_help_on_load(self, path: str) -> tuple[str, list[bool]]:
+        """(the Search help Switch's `aria-checked`, whether its fold and its note
+        show, in that order) on `path`."""
         self.open(path)
         return (
             self._search_switch().get_attribute("aria-checked"),
-            self.browser.find_element(
-                By.CSS_SELECTOR, "#search-form .search-help__fold"
-            ).is_displayed(),
+            [
+                part.is_displayed()
+                for part in self.browser.find_elements(
+                    By.CSS_SELECTOR,
+                    "#search-form .search-help__fold, #search-form .search-help__note",
+                )
+            ],
         )
 
     def open_the_search_help(self, path: str, width: int = 1500):

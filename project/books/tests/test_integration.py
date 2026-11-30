@@ -21,7 +21,7 @@ class Books(Browser):
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
         path = reverse("books:tab_data", kwargs={"scope": "year"})
 
-        assert self.search_help_on_load(path) == ("false", False)
+        assert self.search_help_on_load(path) == ("false", [False, False])
 
     # only #data swaps, so the form and its unfolded help stay as the user left them
     @time_machine.travel("1999-1-1")
