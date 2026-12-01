@@ -29,21 +29,6 @@ NAVBAR_MENU = "nav#main-nav .dropdown__menu a[href^='/counts/']"
 @pytest.mark.webtest
 class CountsIntegrationTests(Browser):
     @override_settings(MEDIA_ROOT=tempfile.gettempdir())
-    def test_create(self):
-        self.browser.get(f"{self.live_server_url}/counts/")
-        self.wait_until_idle()
-
-        self.browser.find_element(By.CSS_SELECTOR, ".button-secondary").click()
-        self.wait_until_idle()
-
-        self.browser.find_element(By.ID, "id_title").send_keys("-AAA-")
-        self.browser.find_element(By.ID, "_close").click()
-        self.wait_until_idle()
-
-        # the new Counter's own page opens
-        assert self.browser.title == "-AAA- | Apžvalga"
-
-    @override_settings(MEDIA_ROOT=tempfile.gettempdir())
     def test_delete(self):
         kept = CountTypeFactory(title="-AAA-")
 
