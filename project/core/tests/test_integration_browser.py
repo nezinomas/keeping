@@ -22,14 +22,15 @@ from webdriver_manager.chrome import ChromeDriverManager
 from ...bookkeeping.tabs import INDEX_TABS
 from ...expenses.tests.factories import ExpenseFactory
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
+from ...plans.tests.factories import IncomePlanFactory
 from ...users.tests.factories import UserFactory
+from . import browser
+from .browser import CHART_ARRIVALS as CHART_ARRIVALS
 
 # Chrome asks Windows once per profile whether the account's password is blank, by
 # signing in with an empty one: a fresh profile a class failed a sign-in each, and
 # four classes at once locked the account. Its answer is kept and seeded instead.
 PASSWORD_CHECK = Path.home() / ".cache" / "keeping" / "chrome-password-check.json"
-# an overview chart's rows: on load, and back on its tab after another
-CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
 # a tip's bubble is a ::before, with no rect: a point in a drawn one answers with
 # its .tip, every fourth pixel to find it and each pixel of its rim for its edges
 FIND_TIP = "const tip = document.querySelector(arguments[0]);"
@@ -335,7 +336,7 @@ class Browser(StaticLiveServerTestCase):
 
 
 @pytest.mark.webtest
-class SkinTokens(Browser):
+class SkinTokens(browser.Browser):
     CHARTS = INDEX_TABS["charts"].url
     DETAILED = reverse("bookkeeping:detailed")
     EXPENSES_BAR = "#chart-expenses-container .highcharts-point"
@@ -403,22 +404,20 @@ class SkinTokens(Browser):
 
 
 @pytest.mark.webtest
-class StatCardDelta(Browser):
-    # no page draws a delta Card before Planas does: the delta is faked into the
-    # first Card of a paper page, as the template draws it
-    FAKE_DELTA = """
-        const note = document.querySelector('.paper-skin .trend-card__note');
-        const delta = document.createElement('span');
-        if (arguments[0]) delta.dataset.sign = arguments[0];
-        delta.textContent = '+198';
-        note.append(document.createElement('br'), delta);
-    """
-
+class StatCardDelta(browser.Browser):
+    # Planas' first Card, Pajamos, in the user's December 1999: its delta is the
+    # month's incomes less their plan
     @parameterized.expand(
-        [("gain", "gain", "gain"), ("loss", "loss", "harm"), ("zero", "", "ink-muted")]
+        [
+            ("gain", 20000, 10000, "gain"),
+            ("loss", 10000, 20000, "harm"),
+            ("zero", 10000, 10000, "ink-muted"),
+        ]
     )
-    def test_a_delta_wears_its_signs_colour(self, _, sign, token):
-        self.open_at("/", 1500)
-        self.browser.execute_script(self.FAKE_DELTA, sign)
+    def test_a_delta_wears_its_signs_colour(self, _, income, plan, token):
+        IncomeFactory(date=date(1999, 12, 1), price=income)
+        IncomePlanFactory(year=1999, month=12, price=plan)
+        self.open_at(reverse("bookkeeping:month"), 1500)
+        self.click_tab("plan")
 
         assert self.style_of(".trend-card__note > span", "color") == self.skin(token)
