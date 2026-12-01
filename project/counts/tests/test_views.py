@@ -1020,6 +1020,16 @@ def test_each_empty_counts_page_draws_the_paper_notice_not_the_legacy_alert(
     ) == (1, [])
 
 
+def test_the_empty_page_offers_to_add_a_counter(client_logged):
+    content = client_logged.get(reverse("counts:empty")).content.decode()
+
+    assert re.findall(
+        element("button", "button-secondary")
+        + r'(?=[^>]*\shx-target="#mainModal")[^>]*\shx-get="([^"]*)"[^>]*>([^<]*)</button>',
+        content,
+    ) == [(reverse("counts:type_new"), "Pridėti skaitiklį")]
+
+
 def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
     client_logged, main_user
 ):
