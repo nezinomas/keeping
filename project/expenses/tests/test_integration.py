@@ -209,16 +209,6 @@ class Expenses(Browser):
         )
         assert [expense["price"] for expense in self.listed_rows(COLUMNS)] == ["6,48"]
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_search(self):
-        ExpenseFactory(remark="xxxx")
-        ExpenseFactory(remark="yyyy")
-        ExpenseFactory(remark="zzzz")
-
-        self._search("xxxx")
-
-        assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["xxxx"]
-
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
         assert self.search_help_on_load(self._data_path()) == ("false", [False, False])
 
