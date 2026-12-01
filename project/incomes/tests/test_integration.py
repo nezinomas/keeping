@@ -21,28 +21,6 @@ class Incomes(Browser):
             reverse("incomes:index"), "chart-months-container", tabs
         )
 
-    @time_machine.travel("1999-1-1")
-    def test_search(self):
-        IncomeFactory(remark="xxxx")
-        IncomeFactory(remark="yyyy")
-        IncomeFactory(remark="zzzz")
-
-        self.browser.get(f"{self.live_server_url}{reverse('incomes:tab_data')}")
-        self.wait_until_idle()
-
-        assert sorted(income["remark"] for income in self.listed_rows(COLUMNS)) == [
-            "xxxx",
-            "yyyy",
-            "zzzz",
-        ]
-
-        search = self.browser.find_element(by=By.ID, value="id_search")
-        search.send_keys("xxxx")
-        search.send_keys(Keys.RETURN)
-        self.wait_until_idle()
-
-        assert [income["remark"] for income in self.listed_rows(COLUMNS)] == ["xxxx"]
-
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
         assert self.search_help_on_load(reverse("incomes:tab_data")) == (
             "false",

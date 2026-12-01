@@ -333,22 +333,32 @@ def test_incomes_data_search_form(client_logged):
     )
 
 
+@pytest.mark.parametrize("url", ["incomes:list", "incomes:tab_data"])
+def test_a_listed_income_reads_its_cells_in_order(client_logged, url):
+    _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba", price=1000)
+
+    content = client_logged.get(reverse(url)).content.decode()
+
+    cell = r"<td\b[^>]*>([^<]*)</td>\s*"
+    figure = rf"{FIGURE_CELL}([^<]*)</td>"
+    row = DATE_CELL + r"([^<]*)</td>\s*" + cell * 3 + figure
+    assert (re.findall(row, content), re.findall(figure, content)) == (
+        [("1999-01-03", "Alga", "Kasa", "Pastaba", "10,00")],
+        ["10,00"],
+    )
+
+
 @pytest.mark.parametrize(
     "url, has_subnav",
     [("incomes:list", False), ("incomes:tab_data", True)],
     ids=["list", "tab_data"],
 )
-def test_incomes_list_shows_the_price_with_the_subnav_only_on_the_tab(
+def test_the_list_fragment_draws_no_subnav_the_data_tab_does(
     client_logged, url, has_subnav
 ):
-    IncomeFactory(price=1000)
-
     content = client_logged.get(reverse(url)).content.decode()
 
-    assert (
-        re.findall(rf"{FIGURE_CELL}([^<]*)</td>", content),
-        bool(re.search(rf"<nav {hook('subnav')}>", content)),
-    ) == (["10,00"], has_subnav)
+    assert bool(re.search(rf"<nav {hook('subnav')}>", content)) is has_subnav
 
 
 def test_the_list_heads_its_columns_its_text_ones_left(client_logged):
