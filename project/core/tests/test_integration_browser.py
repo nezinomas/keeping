@@ -3,7 +3,10 @@ import functools
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
+import unittest
 from datetime import date
 from pathlib import Path
 
@@ -421,3 +424,99 @@ class StatCardDelta(browser.Browser):
         self.click_tab("plan")
 
         assert self.style_of(".trend-card__note > span", "color") == self.skin(token)
+
+
+# no headless shell installed: each launch of a process fails, the second being the
+# next class's, and each must name the missing executable
+LAUNCH_TWICE = """
+import django
+django.setup()
+from project.core.tests.browser import Browser
+for _ in range(2):
+    try:
+        Browser.setUpClass()
+    except Exception as error:
+        print(str(error).splitlines()[0])
+"""
+MISSING = "BrowserType.launch: Executable doesn't exist at"
+
+
+@pytest.mark.webtest
+def test_a_failed_launch_raises_its_own_error_on_every_call(tmp_path):
+    env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path)}
+    run = subprocess.run(
+        [sys.executable, "-c", LAUNCH_TWICE],
+        cwd=browser.TRACES.parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    first_lines = [line[: len(MISSING)] for line in run.stdout.splitlines()]
+    assert first_lines == [MISSING, MISSING], run.stderr
+
+
+# pytest collects neither: only BrowserCleanup's tests run their methods, each alone
+class RedOrGreen(browser.Browser):
+    __test__ = False
+
+    def red(self):
+        raise AssertionError("red")
+
+    def green(self):
+        pass
+
+
+class RaisesInSetUp(browser.Browser):
+    __test__ = False
+
+    def open(self, path: str):
+        raise RuntimeError("setUp raises once its context is open")
+
+    def nothing(self):
+        pass
+
+
+def run_alone(test: unittest.TestCase) -> tuple[int, list[str], list[str]]:
+    """(tests run, each failure's and each error's last traceback line), so a class
+    that never set up reads as such."""
+    result = unittest.TestResult()
+    unittest.TestSuite([test]).run(result)
+    return (
+        result.testsRun,
+        [trace.splitlines()[-1] for _, trace in result.failures],
+        [trace.splitlines()[-1] for _, trace in result.errors],
+    )
+
+
+@pytest.mark.webtest
+class BrowserCleanup(browser.Browser):
+    # each inner test flushes the database at its end; these read none after it
+    @parameterized.expand(
+        [
+            ("red", "red", (1, ["AssertionError: red"], []), True),
+            ("green", "green", (1, [], []), False),
+        ]
+    )
+    def test_a_trace_is_saved_only_for_a_red(self, _, method, outcome, saved):
+        test = RedOrGreen(method)
+        trace = self._no_trace_yet(test)
+
+        assert (run_alone(test), trace.exists()) == (outcome, saved)
+
+    def test_a_raise_in_setup_leaves_no_context_open(self):
+        test = RaisesInSetUp("nothing")
+        self._no_trace_yet(test)
+
+        assert (run_alone(test), len(self.playwright_browser.contexts)) == (
+            (1, [], ["RuntimeError: setUp raises once its context is open"]),
+            # this test's own
+            1,
+        )
+
+    def _no_trace_yet(self, test: unittest.TestCase) -> Path:
+        trace = browser.TRACES / f"{test.id()}.zip"
+        trace.unlink(missing_ok=True)
+        self.addCleanup(trace.unlink, missing_ok=True)
+        return trace
