@@ -92,7 +92,13 @@ def _browser():
     # client.login) would otherwise raise SynchronousOnlyOperation
     os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
     playwright = sync_playwright().start()
-    browser = playwright.chromium.launch()
+    try:
+        browser = playwright.chromium.launch()
+    except Exception:
+        # a driver left running fails the next class's start with a loop error,
+        # which hides this one
+        playwright.stop()
+        raise
     # exit handlers run last first: the browser closes, then Playwright stops
     atexit.register(playwright.stop)
     atexit.register(browser.close)
