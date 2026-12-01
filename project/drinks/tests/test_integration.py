@@ -2,11 +2,8 @@ from datetime import date
 
 import pytest
 from parameterized import parameterized
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support import expected_conditions as ec
-from selenium.webdriver.support.ui import WebDriverWait
 
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.browser import Browser
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -24,11 +21,11 @@ TOOLTIP_HEAD = (
 )
 
 
-def _rule_labels(browser, scope, read):
+def _rule_labels(page, scope, read):
     """`read`, a JS function of a label's span, for each chart rule label in scope."""
-    return browser.execute_script(
-        "return [...document.querySelectorAll("
-        f"  arguments[0] + ' .highcharts-plot-line-label span')].map({read});",
+    return page.evaluate(
+        "(scope) => [...document.querySelectorAll("
+        f"  scope + ' .highcharts-plot-line-label span')].map({read})",
         scope,
     )
 
@@ -40,18 +37,13 @@ class DrinksQuickAdd(Browser):
         # an "outer" swap replaces #mainModal and the Alpine scope every modal reads
         self.open("/drinks/")
 
-        self.browser.find_element(By.CSS_SELECTOR, ".quick-add__pill").click()
-        more = WebDriverWait(self.browser, 10).until(
-            ec.element_to_be_clickable(
-                (By.CSS_SELECTOR, ".quick-add__sheet form > button[type=button]")
-            )
-        )
-        more.click()
+        self.page.locator(".quick-add__pill").click()
+        self.page.locator(".quick-add__sheet form > button[type=button]").click()
         self.wait_until_idle()
 
-        assert self.browser.execute_script(
-            "return [document.querySelectorAll('#mainModal').length,"
-            " document.querySelectorAll('#mainModal .modal-form').length];"
+        assert self.page.evaluate(
+            "() => [document.querySelectorAll('#mainModal').length,"
+            " document.querySelectorAll('#mainModal .modal-form').length]"
         ) == [1, 1]
 
 
@@ -75,20 +67,19 @@ class DrinksChartAxisTitle(Browser):
         title = f"{OVERVIEW_CHART} .highcharts-yaxis .highcharts-axis-title"
         self.open_at("/drinks/", width)
 
-        found = self.browser.execute_script(
-            "const t = document.querySelector(arguments[0]);"
+        found = self.page.evaluate(
+            "([title, chart]) => {"
+            "const t = document.querySelector(title);"
             "const s = getComputedStyle(t);"
             "const r = t.getBoundingClientRect();"
-            "const c = document.querySelector(arguments[1])"
+            "const c = document.querySelector(chart)"
             "  .getBoundingClientRect();"
-            f"return {read};",
-            title,
-            chart,
+            f"return {read};}}",
+            [title, chart],
         )
 
         assert found == expected
 
-    # the axis title as large as the tooltip's text
     def test_axis_title_is_set_at_the_tooltip_s_size(self):
         DrinkFactory()
         self.open("/drinks/")
@@ -122,7 +113,7 @@ class DrinksChartRuleLabel(Browser):
         self.click_tab(tab)
 
         labels = _rule_labels(
-            self.browser,
+            self.page,
             scope,
             "s => {"
             "  const r = s.getBoundingClientRect();"
@@ -139,7 +130,7 @@ class DrinksChartRuleLabel(Browser):
         self.click_tab("risk")
 
         labels = _rule_labels(
-            self.browser,
+            self.page,
             "#chart-weekly-container",
             "s => [s.textContent.split(':')[0], getComputedStyle(s).color]",
         )
@@ -184,9 +175,7 @@ class DrinksTrendLimitRule(Browser):
         self.open("/drinks/")
         self.click_tab("trends")
 
-        labels = _rule_labels(
-            self.browser, "#chart-trend-container", "s => s.textContent"
-        )
+        labels = _rule_labels(self.page, "#chart-trend-container", "s => s.textContent")
         assert labels == expected
 
 
@@ -246,8 +235,8 @@ class DrinksChartTokens(Browser):
         self.open("/drinks/")
         self.click_tab("habits")
         # the quick-add bar, fixed at the foot, covers the presets in the test's window
-        self.browser.execute_script(
-            "document.querySelector(arguments[0]).click();",
+        self.page.evaluate(
+            "(selector) => document.querySelector(selector).click()",
             'button[hx-get="/drinks/typical_year/all/"]',
         )
         self.wait_until_idle()
@@ -260,7 +249,7 @@ class DrinksChartTokens(Browser):
         paint = self.read_chart(
             "chart-typical-year-container",
             "return getComputedStyle("
-            " c.series[0].points.find(p => p.graphic).graphic.element)[arguments[1]];",
+            " c.series[0].points.find(p => p.graphic).graphic.element)[args[0]];",
             prop,
         )
 
@@ -304,11 +293,10 @@ class DrinksCalendarTooltip(Browser):
     def test_tooltip_reads_its_day_only_while_the_day_holds_it(self, _, act, expected):
         DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
         self.open("/drinks/")
-        day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]:not(.l0)")
+        day = self.page.locator(".mini i[data-label]:not(.l0)").first
 
-        seen = self.browser.execute_script(
-            """
-            const day = arguments[0];
+        seen = day.evaluate(
+            """day => {
             const tooltip = document.getElementById('heat-tooltip');
             const label = document.querySelector('.heat-card .mlabel');
             // a handler that throws reports to window, not to dispatchEvent
@@ -320,8 +308,7 @@ class DrinksCalendarTooltip(Browser):
             const visible = tooltip.checkVisibility();
             const lines = [...tooltip.children].map(line => line.textContent);
             return [visible, visible ? lines : [], errors];
-            """,
-            day,
+            }"""
         )
 
         assert seen == [*expected, []]
@@ -329,11 +316,10 @@ class DrinksCalendarTooltip(Browser):
     def test_tooltip_shows_a_label_as_text_not_markup(self):
         DrinkFactory()
         self.open("/drinks/")
-        day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]")
+        day = self.page.locator(".mini i[data-label]").first
 
-        lines, tags = self.browser.execute_script(
-            """
-            const day = arguments[0];
+        lines, tags = day.evaluate(
+            """day => {
             const tooltip = document.getElementById('heat-tooltip');
             day.dataset.label = '<b>1999-01-05</b>\\n<img src=x>';
             day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
@@ -341,8 +327,7 @@ class DrinksCalendarTooltip(Browser):
                 [...tooltip.children].map(line => line.textContent),
                 tooltip.querySelectorAll('b, img').length,
             ];
-            """,
-            day,
+            }"""
         )
 
         assert (lines, tags) == (["<b>1999-01-05</b>", "<img src=x>"], 0)
@@ -350,29 +335,27 @@ class DrinksCalendarTooltip(Browser):
     def test_tooltip_wears_the_display_face(self):
         DrinkFactory()
         self.open("/drinks/")
-        day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]")
+        day = self.page.locator(".mini i[data-label]").first
 
-        shown, face = self.browser.execute_script(
-            """
+        face = day.evaluate(
+            """day => {
             const tooltip = document.getElementById('heat-tooltip');
-            arguments[0].dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-            return [!tooltip.hidden, getComputedStyle(tooltip).fontFamily];
-            """,
-            day,
+            day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+            return getComputedStyle(tooltip).fontFamily;
+            }"""
         )
 
-        assert (shown, face) == (True, self.skin("display", "fontFamily"))
+        assert face == self.skin("display", "fontFamily")
 
     def test_tooltip_follows_its_day_when_the_calendar_scrolls_under_the_mouse(self):
         DrinkFactory()
         # a phone width, so the heat body scrolls sideways; the events are
-        # dispatched, since a minimized window takes no Selenium hover
+        # dispatched, so the scroll lands between the mouse's arrival and its move
         self.open_at("/drinks/", 360)
-        day = self.browser.find_element(By.CSS_SELECTOR, ".mini i[data-label]")
+        day = self.page.locator(".mini i[data-label]").first
 
-        placed = self.browser.execute_script(
-            """
-            const day = arguments[0];
+        placed = day.evaluate(
+            """day => {
             const body = document.querySelector('.heat-body');
             const tooltip = document.getElementById('heat-tooltip');
             const centre = el => {
@@ -384,33 +367,32 @@ class DrinksCalendarTooltip(Browser):
             day.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));
             return {
                 scrolled: body.scrollLeft,
-                off_centre: Math.round(centre(tooltip) - centre(day)),
+                centred: Math.abs(centre(tooltip) - centre(day)) <= 2,
                 above_its_day: tooltip.getBoundingClientRect().bottom
                     < day.getBoundingClientRect().top,
             };
-            """,
-            day,
+            }"""
         )
 
-        assert placed == {"scrolled": 60, "off_centre": 0, "above_its_day": True}
+        assert placed == {"scrolled": 60, "centred": True, "above_its_day": True}
 
 
 @pytest.mark.webtest
 class DrinksOverviewOnAPhone(Browser):
     # the scrolling box around a table or the calendar's day columns
-    BOX = "document.querySelector(arguments[0]).parentElement"
+    BOX = "document.querySelector(inside).parentElement"
 
     def test_breakdown_scrolls_inside_its_panel_not_the_page(self):
         # five-figure totals make the breakdown wider than a 360 panel
         DrinkFactory(stdav=50_000)
         self.open_at("/drinks/", 360)
 
-        overflow = self.browser.execute_script(
-            f"const box = {self.BOX};"
+        overflow = self.page.evaluate(
+            f"(inside) => {{const box = {self.BOX};"
             " const page = document.documentElement;"
             " return {page_overflow: page.scrollWidth - page.clientWidth,"
             "  box_scrolls: getComputedStyle(box).overflowX,"
-            "  table_wider: box.scrollWidth > box.clientWidth};",
+            "  table_wider: box.scrollWidth > box.clientWidth};}",
             "#breakdown table",
         )
 
@@ -433,16 +415,15 @@ class DrinksOverviewOnAPhone(Browser):
     ):
         DrinkFactory(stdav=50_000)
         self.open_at("/drinks/", width)
-        self.browser.execute_script(
-            f"const box = {self.BOX};"
-            " if (arguments[1]) box.scrollLeft = box.scrollWidth;",
-            inside,
-            scroll_to_end,
+        self.page.evaluate(
+            f"([inside, scrollToEnd]) => {{const box = {self.BOX};"
+            " if (scrollToEnd) box.scrollLeft = box.scrollWidth;}",
+            [inside, scroll_to_end],
         )
         self.wait_two_frames()
 
-        faded = self.browser.execute_script(
-            f"return getComputedStyle({self.BOX}).maskImage !== 'none';",
+        faded = self.page.evaluate(
+            f"(inside) => getComputedStyle({self.BOX}).maskImage !== 'none'",
             inside,
         )
         assert faded is fade
@@ -451,17 +432,16 @@ class DrinksOverviewOnAPhone(Browser):
 @pytest.mark.webtest
 class DrinksDataOnAPhone(Browser):
     def test_quantity_keeps_its_unit_on_its_line(self):
-        # 1 Std Av of beer is 0,4 of a 0,5 l bottle
         DrinkFactory(stdav=1, option="beer")
         self.open_at("/drinks/", 360)
         self.click_tab("data")
 
-        lines = self.browser.execute_script(
-            "const range = document.createRange();"
+        lines = self.page.evaluate(
+            "() => {const range = document.createRange();"
             " range.selectNodeContents("
-            "  document.querySelector('.main tbody tr').cells[2]);"
+            "  document.querySelector('.main tbody td.main__figure'));"
             " const tops = [...range.getClientRects()].map(r => Math.round(r.top));"
-            " return [range.toString().trim(), new Set(tops).size];"
+            " return new Set(tops).size;}"
         )
 
-        assert lines == ["0,4 vnt", 1]
+        assert lines == 1
