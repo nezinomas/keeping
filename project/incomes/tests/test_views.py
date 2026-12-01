@@ -356,6 +356,8 @@ def test_a_listed_income_reads_its_cells_in_order(client_logged, url):
 def test_the_list_fragment_draws_no_subnav_the_data_tab_does(
     client_logged, url, has_subnav
 ):
+    IncomeFactory(price=1000)
+
     content = client_logged.get(reverse(url)).content.decode()
 
     assert bool(re.search(rf"<nav {hook('subnav')}>", content)) is has_subnav
