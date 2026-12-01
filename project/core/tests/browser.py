@@ -1,0 +1,311 @@
+import atexit
+import functools
+import itertools
+import os
+from pathlib import Path
+
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from playwright.sync_api import sync_playwright
+
+from ...users.tests.factories import UserFactory
+
+# an overview chart's rows: on load, and back on its tab after another
+CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
+# a tip's bubble is a ::before, with no rect: a point in it answers with its .tip, every
+# 4th pixel to find it, then each around its edge; the bodies read `selector`
+FIND_TIP = "const tip = document.querySelector(selector);"
+TIP_BOX = (
+    FIND_TIP
+    + """
+    const own = tip.getBoundingClientRect();
+    const drawn = (x, y) => document.elementFromPoint(x, y) === tip
+        && !(x >= own.left - 1 && x <= own.right + 1
+            && y >= own.top - 1 && y <= own.bottom + 1);
+    let at = null;
+    const grow = (x, y) => {
+        at ??= {left: x, top: y, right: x + 1, bottom: y + 1};
+        at.left = Math.min(at.left, x); at.right = Math.max(at.right, x + 1);
+        at.top = Math.min(at.top, y); at.bottom = Math.max(at.bottom, y + 1);
+    };
+    for (let y = 0; y < innerHeight; y += 4) {
+        for (let x = 0; x < innerWidth; x += 4) if (drawn(x, y)) grow(x, y);
+    }
+    const found = {...at};
+    for (let y = found.top - 4; at && y < found.bottom + 4; y++) {
+        for (let x = found.left - 4; x < found.right + 4; x++) {
+            const inside = x > found.left && x < found.right - 1
+                && y > found.top && y < found.bottom - 1;
+            if (!inside && drawn(x, y)) grow(x, y);
+        }
+    }
+    const bubble = getComputedStyle(tip, '::before');
+    const [width, height] = [bubble.width, bubble.height].map(parseFloat);
+    const lines = (height - parseFloat(bubble.paddingTop)
+        - parseFloat(bubble.paddingBottom)) / parseFloat(bubble.lineHeight);
+"""
+)
+# the bundle as a browser without anchor positioning reads it: the anchored rules
+# gone, the `@supports not` ones lifted out of their query. Returns the queries met
+NO_ANCHORING = """() => {
+    let met = 0;
+    const unanchor = (parent) => {
+        for (let i = parent.cssRules.length - 1; i >= 0; i--) {
+            const rule = parent.cssRules[i];
+            const query = rule instanceof CSSSupportsRule ? rule.conditionText : '';
+            if (!query.includes('anchor-scope')) {
+                if (rule.cssRules) unanchor(rule);
+                continue;
+            }
+            const lifted = [...rule.cssRules].map(inner => inner.cssText).reverse();
+            parent.deleteRule(i);
+            if (query.startsWith('not')) {
+                lifted.forEach(text => parent.insertRule(text, i));
+            }
+            met++;
+        }
+    };
+    [...document.styleSheets]
+        .filter(sheet => (sheet.href || '').includes('paper.min.css'))
+        .forEach(unanchor);
+    return met;
+}"""
+# a streak of quiet polls, counted afresh for each wait (its token) and after a load
+IDLE = """([token, needed]) => {
+    const idle = document.readyState === 'complete'
+        && !document.querySelector('.htmx-request');
+    if (window.idleStreak?.token !== token) window.idleStreak = {token, quiet: 0};
+    window.idleStreak.quiet = idle ? window.idleStreak.quiet + 1 : 0;
+    return window.idleStreak.quiet >= needed;
+}"""
+# the window a test starts in, as the Selenium base's Chrome
+WIDTH, HEIGHT = 1280, 900
+TRACES = Path(__file__).resolve().parents[3] / ".pytest_cache" / "traces"
+_waits = itertools.count()
+
+
+@functools.cache
+def _browser():
+    """The test process's one browser, Playwright's headless shell (ticket 30: it
+    asks Windows nothing, so a run fails no sign-in), closed when the process
+    exits."""
+    # Playwright's loop runs in the test thread, where every ORM call (a factory,
+    # client.login) would otherwise raise SynchronousOnlyOperation
+    os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
+    playwright = sync_playwright().start()
+    browser = playwright.chromium.launch()
+    # exit handlers run last first: the browser closes, then Playwright stops
+    atexit.register(playwright.stop)
+    atexit.register(browser.close)
+    return browser
+
+
+class _Watched:
+    """A test's result that remembers whether the test went red."""
+
+    def __init__(self, result):
+        self.wrapped = result
+        self.red = False
+
+    def __getattr__(self, name):
+        return getattr(self.wrapped, name)
+
+    def addError(self, test, err):  # noqa: N802, unittest's name
+        self.red = True
+        self.wrapped.addError(test, err)
+
+    def addFailure(self, test, err):  # noqa: N802, unittest's name
+        self.red = True
+        self.wrapped.addFailure(test, err)
+
+
+class Browser(StaticLiveServerTestCase):
+    @classmethod
+    def setUpClass(cls):
+        # the browser first: a live server started before Playwright's loop shares no
+        # connection with a TestCase webtest, whose transaction locks it out (a 500)
+        cls.playwright_browser = _browser()
+        super().setUpClass()
+
+    def setUp(self):
+        super().setUp()
+
+        UserFactory()
+        self.client.login(username="bob", password="123")
+        cookie = self.client.cookies["sessionid"]
+
+        context = self.playwright_browser.new_context(
+            viewport={"width": WIDTH, "height": HEIGHT}
+        )
+        # at once, so a raise later in setUp leaves no context open
+        self.addCleanup(self._close, context)
+        context.tracing.start(screenshots=True, snapshots=True)
+        self.page = context.new_page()
+        self.cdp = context.new_cdp_session(self.page)
+        # the emulation keeps the page focused, which :focus-within needs
+        self.cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": True})
+        context.add_cookies(
+            [{"name": "sessionid", "value": cookie.value, "url": self.live_server_url}]
+        )
+        # each test starts logged in on the index
+        self.open("/")
+
+    def run(self, result=None):
+        self.watched = _Watched(result or self.defaultTestResult())
+        return super().run(self.watched)
+
+    def _close(self, context):
+        # a trace only of a red, which the result hears of before the cleanups run
+        if self.watched.red:
+            context.tracing.stop(path=TRACES / f"{self.id()}.zip")
+        else:
+            context.tracing.stop()
+        context.close()
+
+    def wait_until_idle(self, timeout=10):
+        # no query here mid-request: the test and the live server share one sqlite
+        # connection; a streak, since a swap starts the next load-triggered requests
+        self.page.wait_for_function(
+            IDLE, arg=[next(_waits), 3], polling=100, timeout=timeout * 1000
+        )
+
+    def wait_two_frames(self):
+        # a scroll's fade or Alpine's x-show lands a frame after what set it off
+        self.page.evaluate(
+            "() => new Promise(done =>"
+            " requestAnimationFrame(() => requestAnimationFrame(done)))"
+        )
+
+    def open_at(self, path: str, width: int):
+        self.page.set_viewport_size({"width": width, "height": HEIGHT})
+        self.open(path)
+
+    def open(self, path: str):
+        self.page.goto(f"{self.live_server_url}{path}")
+        self.wait_until_idle()
+
+    def reload_the_tab(self):
+        """What a save's `reload` event does to the open tab."""
+        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+    def click_tab(self, name: str):
+        self.page.locator(f"#tab-{name}").click()
+        self.wait_until_idle()
+
+    def force_hover(self, selector: str):
+        """DevTools holds `:hover` on the element, as a pointer resting on it."""
+        root = self.cdp.send("DOM.getDocument", {})["root"]["nodeId"]
+        node = self.cdp.send(
+            "DOM.querySelector", {"nodeId": root, "selector": selector}
+        )
+        self.cdp.send("CSS.enable", {})
+        self.cdp.send(
+            "CSS.forcePseudoState",
+            {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
+        )
+
+    def skin(self, name: str, prop: str = "color") -> str:
+        # `getPropertyValue("--skin-ink")` is the declared `#16222b`, which no computed
+        # colour equals: a probe wearing the token gives Chrome's computed form
+        return self._probe(name, prop, "'var(--skin-' + name + ')'")
+
+    def faded(self, name: str) -> str:
+        # the page's own `paperFaded`, from chart_paper.js: a page that loads it
+        return self._probe(name, "color", "paperFaded('var(--skin-' + name + ')')")
+
+    def _probe(self, name: str, prop: str, paint: str) -> str:
+        read = self.page.evaluate(
+            "([name, prop]) => {"
+            " const root = getComputedStyle(document.documentElement);"
+            " if (!root.getPropertyValue('--skin-' + name).trim()) return null;"
+            " const probe = document.body.appendChild(document.createElement('span'));"
+            f" probe.style[prop] = {paint};"
+            " const read = getComputedStyle(probe)[prop];"
+            " probe.remove();"
+            " return read; }",
+            [name, prop],
+        )
+        # a typo must not compare equal to Chrome's fallback for an unset property
+        if read is None:
+            raise KeyError(f"--skin-{name} is not set on :root")
+        return read
+
+    def style_of(self, selector: str, prop: str) -> str:
+        """The computed `prop` of the first element `selector` finds."""
+        return self.page.evaluate(
+            "([selector, prop]) => getComputedStyle(document.querySelector(selector))"
+            "[prop]",
+            [selector, prop],
+        )
+
+    def read_chart(self, container: str, body: str, *args):
+        # `body` reads `c`, the chart in `container`, and `args`, its own arguments
+        return self.page.evaluate(
+            "([container, ...args]) => {"
+            " const c = Highcharts.charts.find(c => c"
+            "  && c.renderTo.id === container && c.renderTo.isConnected);"
+            f" {body} }}",
+            [container, *args],
+        )
+
+    def overview_chart_drawn(self, path: str, container: str, tabs: tuple) -> bool:
+        """Whether `container` holds a chart once `path` loads and `tabs` are clicked."""
+        self.open(path)
+        for tab in tabs:
+            self.click_tab(tab)
+        return self._chart_drawn_in(container)
+
+    def search_help_on_load(self, path: str) -> tuple[str, list[bool]]:
+        """(the Search help Switch's `aria-checked`, whether its fold and its note
+        show, in that order) on `path`."""
+        self.open(path)
+        return (
+            self._search_switch().get_attribute("aria-checked"),
+            [
+                part.is_visible()
+                for part in self.page.locator(
+                    "#search-form .search-help__fold, #search-form .search-help__note"
+                ).all()
+            ],
+        )
+
+    def open_the_search_help(self, path: str, width: int = 1500):
+        self.open_at(path, width)
+        self._search_switch().click()
+        self.wait_two_frames()
+
+    def click_a_search_example(self, path: str, example: str) -> tuple[str, str]:
+        """(the box's text, the Switch's `aria-checked`) once `example` is clicked in
+        `path`'s unfolded Search help and its search has run."""
+        self.open_the_search_help(path)
+        self.page.locator(
+            f"xpath=//button[contains(@class, 'search-help__example')][.='{example}']"
+        ).click()
+        self.wait_until_idle()
+        # found again: a search that swaps the whole tab draws a new Switch
+        return (
+            self.page.locator("#id_search").input_value(),
+            self._search_switch().get_attribute("aria-checked"),
+        )
+
+    def rect_of(self, selector: str) -> dict[str, float]:
+        # a DOMRect's fields are getters, which no evaluate hands back: its toJSON
+        return self.page.evaluate(
+            "(selector) => document.querySelector(selector)"
+            ".getBoundingClientRect().toJSON()",
+            selector,
+        )
+
+    def _search_switch(self):
+        return self.page.locator("#search-form .switch")
+
+    def listed_rows(self, columns: tuple[str, ...]) -> list[dict[str, str]]:
+        cells = self.page.locator("#data tbody tr").evaluate_all(
+            "rows => rows.map(tr =>"
+            " [...tr.querySelectorAll('td')].map(td => td.innerText.trim()))"
+        )
+        return [dict(zip(columns, row)) for row in cells]
+
+    def _chart_drawn_in(self, container: str) -> bool:
+        return self.page.locator(f"#{container} svg.highcharts-root").count() > 0
