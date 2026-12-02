@@ -320,8 +320,7 @@ def test_a_tab_fragment_carries_only_its_own_table_panels(client_logged, tab):
 def test_an_empty_plans_table_names_the_plan_year(
     client_logged, main_user, tab_name, panel_id
 ):
-    main_user.year = 1998
-    main_user.save()
+    select_year(main_user, 1998)
     content = client_logged.get(
         TABS[tab_name].url, headers={"HX-Request": "true"}
     ).content.decode()
@@ -491,8 +490,7 @@ def _update_url_of_a_saved_plan(kind):
 def test_plan_form_loads_posting_to_its_own_url(
     client_logged, main_user, kind, form_url
 ):
-    main_user.year = 1998
-    main_user.save()
+    select_year(main_user, 1998)
     url = form_url(kind)
     actual = client_logged.get(url).content.decode()
 
@@ -1076,8 +1074,7 @@ def test_copy_fails(client_logged):
 def test_copy_year_to_same_as_user_year(main_user, client_logged):
     IncomePlanFactory(year=1999)
 
-    main_user.year = 2000
-    main_user.save()
+    select_year(main_user, 2000)
 
     data = {"year_from": "1999", "year_to": "2000", "income": True}
 

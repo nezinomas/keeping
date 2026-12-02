@@ -155,10 +155,18 @@ MIXED_EXPENSES = _data(
         ),
         pytest.param(
             SavingCards.build,
+            _data(incomes=[1_200_000] + [0] * 11, savings=[300_000] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("25", "%"),
+            id="share-of-planned-incomes",
+        ),
+        # 75 %: a 1 % slip in the formula moves it past a rounding (75,75 or 74,25)
+        pytest.param(
+            SavingCards.build,
             _data(incomes=[1_200_000] + [0] * 11, savings=[900_000] + [0] * 11),
             "Planuotų pajamų dalis",
             ("75", "%"),
-            id="share-of-planned-incomes",
+            id="share-of-planned-incomes-three-quarters",
         ),
         pytest.param(
             ExpenseCards.build,
@@ -191,6 +199,13 @@ MIXED_EXPENSES = _data(
             ("30,0", ""),
             id="day-plan-reads-the-given-month",
         ),
+        pytest.param(
+            _day_cards,
+            _data(incomes=INCOMES_FOR_25_PER_DAY, per_day=[123_456] * 12),
+            "Dienos planas šį mėnesį",
+            ("1.234,6", ""),
+            id="day-plan-thousands",
+        ),
         # 150 000 ÷ 30 days = 5000 cents
         pytest.param(
             _day_cards,
@@ -205,6 +220,14 @@ MIXED_EXPENSES = _data(
             "Suma dienai šį mėnesį",
             ("49,5", ""),
             id="sum-per-day-a-tenth",
+        ),
+        # 3 703 800 ÷ 30 days = 123 460 cents
+        pytest.param(
+            _day_cards,
+            _data(incomes=[3_703_800] * 12, per_day=[3000] * 12),
+            "Suma dienai šį mėnesį",
+            ("1.234,6", ""),
+            id="sum-per-day-thousands",
         ),
         pytest.param(
             _day_cards,
