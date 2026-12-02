@@ -256,37 +256,102 @@ def test_the_day_tables_parts_draw_their_markup(client_logged, part, read, attri
     assert [read(found) for found in re.findall(part, content)] == attributes
 
 
+# the element each mark sits on: a day's calendar state on its row, its plan state on
+# a figure's cell
+MARKED_ON = {
+    'data-day="week-start"': "tr",
+    'data-day="weekend"': "tr",
+    "data-today": "tr",
+    'data-plan="over"': "td",
+    'data-plan="behind"': "td",
+}
+
+
 def _days_marked(content, attribute):
+    """The days whose row carries `attribute` on the element `MARKED_ON` names."""
+    mark = rf"<{MARKED_ON[attribute]}\s[^>]*(?<=\s){re.escape(attribute)}(?=[\s>])"
     return [
         day
-        for day, attrs in re.findall(r'<tr\s+id="row-(\d+)"([^>]*)>', content)
-        if re.search(rf"(?<=\s){re.escape(attribute)}(?=\s|$)", attrs)
+        for row, day in re.findall(r'(<tr\s+id="row-(\d+)".*?</tr>)', content, re.S)
+        if re.search(mark, row)
     ]
 
 
-# December 1999, today the 7th: which day is which is the service's; the row maps it
+DECEMBER_1999_WEEKS = {
+    'data-day="week-start"': ["6", "13", "20", "27"],
+    'data-day="weekend"': ["4", "5", "11", "12", "18", "19", "25", "26"],
+}
+
+
+# 1999's months: which day is which is the service's; the row maps it. A day over its
+# plan is the day's own left below zero, one behind it the month's left up to it
 @pytest.mark.parametrize(
-    "attribute, days",
+    "month, today, day_plan, expenses, marks",
     [
-        pytest.param('data-day="week-start"', ["6", "13", "20", "27"], id="week_start"),
         pytest.param(
-            'data-day="weekend"',
-            ["4", "5", "11", "12", "18", "19", "25", "26"],
-            id="weekend",
+            12,
+            date(1999, 12, 7),
+            0,
+            {},
+            DECEMBER_1999_WEEKS | {"data-today": ["7"]},
+            id="calendar",
         ),
-        pytest.param("data-today", ["7"], id="today"),
+        # November starts on a Monday, and its 1st starts no week
+        pytest.param(
+            11,
+            date(1999, 11, 7),
+            0,
+            {},
+            {'data-day="week-start"': ["8", "15", "22", "29"]},
+            id="a_month_from_a_monday",
+        ),
+        pytest.param(
+            12,
+            date(2000, 1, 1),
+            0,
+            {},
+            DECEMBER_1999_WEEKS | {"data-today": []},
+            id="the_month_is_over",
+        ),
+        pytest.param(
+            12,
+            date(1999, 12, 31),
+            0,
+            {},
+            {'data-plan="over"': [], 'data-plan="behind"': []},
+            id="no_expenses",
+        ),
+        pytest.param(
+            12,
+            date(1999, 12, 31),
+            100,
+            {3: 150},
+            {'data-plan="over"': ["3"], 'data-plan="behind"': []},
+            id="one_day_over_its_plan",
+        ),
+        pytest.param(
+            12,
+            date(1999, 12, 31),
+            100,
+            {1: 300, 5: 100, 10: 200},
+            {'data-plan="over"': ["1", "10"], 'data-plan="behind"': ["1", "2"]},
+            id="over_and_behind_apart",
+        ),
     ],
 )
-@time_machine.travel(date(1999, 12, 7), tick=False)
-def test_dienos_marks_a_day_row_by_its_calendar_state(
-    main_user, client_logged, attribute, days
+def test_dienos_marks_a_day_row_by_its_state(
+    main_user, client_logged, month, today, day_plan, expenses, marks
 ):
-    main_user.month = 12
+    main_user.month = month
     main_user.save()
+    DayPlanFactory(year=1999, month=month, price=day_plan)
+    for day, price in expenses.items():
+        ExpenseFactory(date=date(1999, month, day), price=price)
 
-    content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+    with time_machine.travel(today, tick=False):
+        content = tab_fragment(client_logged, reverse("bookkeeping:month"))
 
-    assert _days_marked(content, attribute) == days
+    assert {attribute: _days_marked(content, attribute) for attribute in marks} == marks
 
 
 def _january_days(client):
@@ -304,19 +369,8 @@ def _day_plan_figures(text):
     }
 
 
-# no plan and 1,00 spent on the 1st (the 1st's own figures: the `over_plan` row of
-# the day row test): the 2nd has 0,00 left for the day and the month still -1,00
-def test_view_month_day_table_tells_a_days_left_from_the_months_left(client_logged):
-    DayPlanFactory(year=1999, month=1, price=0)
-    ExpenseFactory(date=date(1999, 1, 1), price=100)
-
-    figures = _day_plan_figures(_january_days(client_logged))
-
-    assert figures["2"] == ["0,00", "-1,00"]
-
-
 @pytest.mark.parametrize(
-    "day_plan, price, figures",
+    "day_plan, price, figures, day_two",
     [
         pytest.param(
             1000000,
@@ -328,6 +382,7 @@ def test_view_month_day_table_tells_a_days_left_from_the_months_left(client_logg
                 (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
                 (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
             ],
+            ["10.000,00", "19.999,99"],
             id="within_plan",
         ),
         # spent as planned: nothing left is drawn, and is no state
@@ -341,6 +396,7 @@ def test_view_month_day_table_tells_a_days_left_from_the_months_left(client_logg
                 (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
                 (FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
             ],
+            ["1,00", "1,00"],
             id="on_plan",
         ),
         # a bracketed figure sits in the highlighter
@@ -354,17 +410,20 @@ def test_view_month_day_table_tells_a_days_left_from_the_months_left(client_logg
                 (GROUP_FIGURE_HOOKS, 'data-plan="over" data-cell=""', "[-1,00]"),
                 (FIGURE_HOOKS, 'data-plan="behind" data-cell=""', "-1,00"),
             ],
+            # the 2nd has 0,00 left for the day and the month still -1,00
+            ["0,00", "-1,00"],
             id="over_plan",
         ),
     ],
 )
-def test_view_month_day_row_draws_each_cells_attributes_and_text(
-    client_logged, day_plan, price, figures
+def test_view_month_day_rows_draw_each_days_cells(
+    client_logged, day_plan, price, figures, day_two
 ):
     DayPlanFactory(year=1999, month=1, price=day_plan)
     ExpenseFactory(date=date(1999, 1, 1), price=price)
 
-    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
+    days = _january_days(client_logged)
+    row = re.search(r'id="row-1"(.*?)</tr>', days, re.S)[1]
 
     (day_hooks, day_attrs, day_text), *drawn = _cells(
         _bracketed(row, "day-table__highlight"), "td"
@@ -374,13 +433,21 @@ def test_view_month_day_row_draws_each_cells_attributes_and_text(
         + element("i", "bi-chevron-right", "day-table__open")
         + r"[^>]*></i>"
     )
-    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text)), drawn) == (
+    # the 2nd's figures: a day's left starts again from its plan; the month's carries on
+    assert (
+        day_hooks,
+        day_attrs,
+        bool(re.fullmatch(day, day_text)),
+        drawn,
+        _day_plan_figures(days)["2"],
+    ) == (
         ("day-table__day",),
         '@click="open[1] = !open[1]"'
         f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
         ' hx-trigger="click once"',
         True,
         figures,
+        day_two,
     )
 
 
