@@ -8,7 +8,7 @@ from django.db.models.signals import post_save
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from ....core.tests.utils import element, hook, panel_heads, split_class
+from ....core.tests.utils import element, hook, panel_heads, select_year, split_class
 from ....expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -276,8 +276,7 @@ def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):
 def test_view_detailed_tab_without_rows_shows_the_alert(
     client_logged, main_user, url_name
 ):
-    main_user.year = 1999
-    main_user.save()
+    select_year(main_user, 1999)
     ExpenseTypeFactory()
 
     content = client_logged.get(reverse(url_name)).content.decode("utf-8")
@@ -513,6 +512,6 @@ def test_view_detailed_panels_carry_a_share_only_on_expenses(
 
     # no subtitle on any other element either
     assert (
-        re.findall(rf"<p {hook('panel__subtitle')}>([^<]*)</p>", content),
+        [subtitle for _title, subtitle in panel_heads(content)],
         len(re.findall(hook("panel__subtitle"), content)),
     ) == (shares, len(shares))

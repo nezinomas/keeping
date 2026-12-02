@@ -25,6 +25,13 @@ def _periodicity(user, year, today):
     return PeriodicityCards.build(CounterLife.read(user, "count-type", year, today))
 
 
+EACH_TAB = [
+    pytest.param(_overview, id="overview"),
+    pytest.param(_history, id="history"),
+    pytest.param(_periodicity, id="periodicity"),
+]
+
+
 @pytest.mark.parametrize(
     "build, titles",
     [
@@ -54,15 +61,21 @@ def test_overview_draws_each_cards_figure(main_user):
     assert [card.value for card in cards] == ["7", "9", "4"]
 
 
-# the gap's note is the typical gap; this year's Card has none
-def test_overview_notes_each_card(main_user):
-    CountFactory(date=date(1999, 1, 1))
-    CountFactory(date=date(1999, 1, 11))
-    CountFactory(date=date(1999, 1, 31))
+# the gap's note is the typical gap, on a finished year too; this year's Card has none
+@pytest.mark.parametrize(
+    "days, today, gap_note",
+    [
+        pytest.param([1, 11, 31], TODAY, "įprastai 15 d.", id="running-year"),
+        pytest.param([1, 11], date(2001, 7, 12), "įprastai 10 d.", id="finished-year"),
+    ],
+)
+def test_overview_notes_each_card(main_user, days, today, gap_note):
+    for day in days:
+        CountFactory(date=date(1999, 1, day))
 
-    cards = _overview(main_user, YEAR, TODAY)
+    cards = _overview(main_user, YEAR, today)
 
-    assert [card.note for card in cards] == ["", "nuo 1999", "įprastai 15 d."]
+    assert [card.note for card in cards] == ["", "nuo 1999", gap_note]
 
 
 @pytest.mark.parametrize(
@@ -110,14 +123,7 @@ def test_an_empty_card_notes_what_it_lacks(main_user, build, index, note):
     assert build(main_user, YEAR, TODAY)[index].note == note
 
 
-@pytest.mark.parametrize(
-    "build",
-    [
-        pytest.param(_overview, id="overview"),
-        pytest.param(_history, id="history"),
-        pytest.param(_periodicity, id="periodicity"),
-    ],
-)
+@pytest.mark.parametrize("build", EACH_TAB)
 def test_a_counter_with_no_records_has_empty_cards(main_user, build):
     CountTypeFactory()
 
@@ -139,17 +145,9 @@ def test_overview_gap_is_empty_on_a_finished_year(main_user):
     gap = _overview(main_user, 1999, date(2001, 7, 12))[2]
 
     assert gap.state == EMPTY
-    assert gap.note == "įprastai 10 d."
 
 
-@pytest.mark.parametrize(
-    "build",
-    [
-        pytest.param(_overview, id="overview"),
-        pytest.param(_history, id="history"),
-        pytest.param(_periodicity, id="periodicity"),
-    ],
-)
+@pytest.mark.parametrize("build", EACH_TAB)
 def test_cards_wear_no_tone_unit_or_pencil(main_user, build):
     CountFactory(date=date(1998, 1, 1))
     CountFactory(date=date(1999, 1, 1))
@@ -162,14 +160,7 @@ def test_cards_wear_no_tone_unit_or_pencil(main_user, build):
     ] == [(NEUTRAL, "", "", False)] * 3
 
 
-@pytest.mark.parametrize(
-    "build",
-    [
-        pytest.param(_overview, id="overview"),
-        pytest.param(_history, id="history"),
-        pytest.param(_periodicity, id="periodicity"),
-    ],
-)
+@pytest.mark.parametrize("build", EACH_TAB)
 @pytest.mark.parametrize("records", [2, 6])
 def test_a_tab_reads_the_counter_in_one_query(
     main_user, build, records, django_assert_num_queries
