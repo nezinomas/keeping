@@ -535,7 +535,15 @@ TWO_TYPES = [("Transportas remontas", 60000), ("Transportas kuras", 180000)]
 
 @pytest.mark.webtest
 class BookkeepingIndex(TestCase, Browser):
-    def test_a_pressed_nav_act_closes_its_menu(self):
+    @parameterized.expand(
+        [
+            ("opens_its_form", "forms", 1),
+            ("closes_its_menu", "menu_focused", False),
+        ]
+    )
+    def test_a_pressed_nav_act_opens_its_form_and_closes_its_menu(
+        self, _, role, expected
+    ):
         url = reverse("incomes:new")
         act = self.page.locator(f"#main-nav button[hx-get='{url}']").first
         menu = act.locator("xpath=ancestor::div[@class='dropdown']").first
@@ -543,15 +551,18 @@ class BookkeepingIndex(TestCase, Browser):
         act.wait_for(state="visible", timeout=2000)
         act.click()
         self.wait_until_idle()
+        forms = self.page.locator("#mainModal .modal-form").count()
+        menu_focused = menu.evaluate("(e) => e.matches(':focus-within')")
 
-        assert self.page.locator("#mainModal .modal-form").count() == 1
-        assert not menu.evaluate("(e) => e.matches(':focus-within')")
+        assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
 
     # bars in one hue, each edged, laid across, named biggest first
     @parameterized.expand(
         [
-            ("one_hue", TWO_TYPES, "bars", lambda test: [test._bar()] * 2),
-            ("one_hue_with_no_expenses", [], "bars", lambda test: [test._bar()]),
+            ("one_hue", TWO_TYPES, "fills", _colours(["data-tint"] * 2)),
+            ("one_hue_with_no_expenses", [], "fills", _colours(["data-tint"])),
+            ("edged_in_one_hue", TWO_TYPES, "strokes", _colours(["year-0"] * 2)),
+            ("edged_in_one_hue_with_no_expenses", [], "strokes", _colours(["year-0"])),
             ("edged", TWO_TYPES, "edged", _is([True, True])),
             ("across", TWO_TYPES, "horizontal", _is(True)),
             (
@@ -566,14 +577,22 @@ class BookkeepingIndex(TestCase, Browser):
     def test_the_expenses_chart_draws_its_bars(self, _, spent, role, expected):
         assert self._expenses_chart(spent)[role] == expected(self)
 
-    def test_the_lines_chart_draws_two_marked_lines(self):
+    @parameterized.expand(
+        [
+            ("strokes", _colours(["data", "harm"])),
+            ("unfilled", _is([["none"], ["none"]])),
+            ("legend", _is(["Pajamos", "Išlaidos"])),
+            ("markers", _is(["circle", "diamond"])),
+        ]
+    )
+    def test_the_lines_chart_draws_two_marked_lines(self, role, expected):
         self._open_the_lines_chart([240000])
 
         drawn = self.page.evaluate(
             f"() => {{ {LOOK}"
             " const lines = '#chart-incomes-expenses-container ';"
-            " return {lines: look(lines + '.highcharts-series .highcharts-graph',"
-            "  'stroke', 'fill'),"
+            " const graphs = lines + '.highcharts-series .highcharts-graph';"
+            " return {strokes: look(graphs, 'stroke'), unfilled: look(graphs, 'fill'),"
             " legend: [...document.querySelectorAll("
             "  lines + '.highcharts-legend-item text')].map(item => item.textContent)};"
             " }"
@@ -582,11 +601,7 @@ class BookkeepingIndex(TestCase, Browser):
             "chart-incomes-expenses-container", "return c.series.map(s => s.symbol);"
         )
 
-        assert drawn == {
-            "lines": [[self.skin("data"), "none"], [self.skin("harm"), "none"]],
-            "legend": ["Pajamos", "Išlaidos"],
-            "markers": ["circle", "diamond"],
-        }
+        assert drawn[role] == expected(self)
 
     # a past year: 1.200€ and 2.400€ over twelve, nought ruled by nothing (Q122); a
     # rule and chip in their line's hue, the rule its width, dotted (Q196), named
@@ -643,14 +658,11 @@ class BookkeepingIndex(TestCase, Browser):
             for role, expected in (
                 (
                     "columns",
-                    lambda test: [test._bar(), test._loss_bar()] + [test._bar()] * 10,
+                    _colours(["data-tint", "harm-soft"] + ["data-tint"] * 10),
                 ),
-                (
-                    "figures",
-                    lambda test, figures=figures: [
-                        [figure, test.skin("ink-muted")] for figure in figures
-                    ],
-                ),
+                ("column_edges", _colours(["year-0", "harm"] + ["year-0"] * 10)),
+                ("figures", _is(figures)),
+                ("figures_ink", _colours(["ink-muted"] * len(figures))),
                 ("zero", lambda test: [[test.skin("ink")]]),
                 ("zero_at", _is([0])),
                 ("series", _is(1)),
@@ -688,13 +700,19 @@ class BookkeepingIndex(TestCase, Browser):
     # a year with no expenses draws no figure
     @parameterized.expand(
         [
-            ("1500", 1500, TWO_BIG_TYPES, ["123.450€ · 75,0%", "41.150€ · 25,0%"]),
-            ("360", 360, TWO_BIG_TYPES, ["123.450€ · 75,0%", "41.150€ · 25,0%"]),
-            ("no_expenses", 1500, [], []),
+            (f"{case}_{role}", width, spent, role, expected)
+            for case, width, spent, figures in (
+                ("1500", 1500, TWO_BIG_TYPES, ["123.450€ · 75,0%", "41.150€ · 25,0%"]),
+                ("360", 360, TWO_BIG_TYPES, ["123.450€ · 75,0%", "41.150€ · 25,0%"]),
+                ("no_expenses", 1500, [], []),
+            )
+            for role, expected in (("figures", figures), ("inside", True))
+            # with no figure, every figure is inside: a row that cannot fail
+            if figures or role == "figures"
         ]
     )
     def test_each_expense_bar_ends_in_its_whole_sum_and_share_inside_its_chart(
-        self, _, width, spent, figures
+        self, _, width, spent, role, expected
     ):
         for title, price in spent:
             _spend(title, price)
@@ -708,7 +726,9 @@ class BookkeepingIndex(TestCase, Browser):
             EXPENSE_PARTS,
         )
 
-        assert (self._texts(EXPENSE_PARTS), inside) == (figures, True)
+        figures = self._texts(EXPENSE_PARTS)
+
+        assert {"figures": figures, "inside": inside}[role] == expected
 
     # muted, and set as the value axis' labels are
     @parameterized.expand(
@@ -1883,13 +1903,6 @@ class BookkeepingIndex(TestCase, Browser):
             f"{table} tfoot [data-check]",
         )
 
-    def _bar(self) -> list[str]:
-        """A gain's bar or column: the data tint, edged in the second year's step."""
-        return [self.skin("data-tint"), self.skin("year-0")]
-
-    def _loss_bar(self) -> list[str]:
-        return [self.skin("harm-soft"), self.skin("harm")]
-
     def _expenses_chart(self, spent: list[tuple[str, int]]) -> dict:
         for title, price in spent:
             _spend(title, price)
@@ -1897,7 +1910,8 @@ class BookkeepingIndex(TestCase, Browser):
         drawn = self.page.evaluate(
             f"() => {{ {LOOK}"
             " const box = '#chart-expenses-container ';"
-            " return {bars: look(box + '.highcharts-point', 'fill', 'stroke'),"
+            " return {fills: look(box + '.highcharts-point', 'fill'),"
+            " strokes: look(box + '.highcharts-point', 'stroke'),"
             " edged: look(box + '.highcharts-point', 'strokeWidth')"
             "  .map(([width]) => parseFloat(width) > 0),"
             " types: [...document.querySelectorAll("
@@ -1918,10 +1932,11 @@ class BookkeepingIndex(TestCase, Browser):
         drawn = self.page.evaluate(
             f"() => {{ {LOOK}"
             " const box = '#chart-balance-container ';"
-            " return {columns: look(box + '.highcharts-point', 'fill', 'stroke'),"
-            " figures: [...document.querySelectorAll("
-            "  box + '.highcharts-data-label text')]"
-            "  .map(f => [f.textContent, getComputedStyle(f).fill]),"
+            " const figures = box + '.highcharts-data-label text';"
+            " return {columns: look(box + '.highcharts-point', 'fill'),"
+            " column_edges: look(box + '.highcharts-point', 'stroke'),"
+            " figures: [...document.querySelectorAll(figures)].map(f => f.textContent),"
+            " figures_ink: look(figures, 'fill'),"
             " zero: look(box + '.highcharts-plot-line', 'stroke'),"
             " series: document.querySelectorAll("
             "  box + '.highcharts-series:not(.highcharts-markers)').length,"
@@ -2296,7 +2311,15 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert bar == {"labels": labels, "rows": 1, "overflow": 0}
 
-    def test_a_day_opens_closes_and_opens_again_after_two_month_swaps(self):
+    @parameterized.expand(
+        [
+            ("opens_closes_opens", "shown", [True, False, True]),
+            ("throws_nothing", "errors", []),
+        ]
+    )
+    def test_a_day_opens_closes_and_opens_again_after_two_month_swaps_without_an_error(
+        self, _, role, expected
+    ):
         ExpenseFactory(date=date(1999, 1, 1))
         self.open(MONTH_TABS["days"].url)
         self.page.evaluate("() => {" + CATCH_ERRORS + " }")
@@ -2317,10 +2340,9 @@ class BookkeepingMonth(TestCase, Browser):
                 )
             )
 
-        assert (shown, self.page.evaluate("() => { return errors; }")) == (
-            [True, False, True],
-            [],
-        )
+        errors = self.page.evaluate("() => { return errors; }")
+
+        assert {"shown": shown, "errors": errors}[role] == expected
 
     # up to 110 % is a step short of over: paler than its fill, darker than the paper
     # (Q82)
