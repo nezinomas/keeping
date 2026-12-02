@@ -10,6 +10,7 @@ from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
     PAPER_PARTS,
+    at_least,
     count_queries,
     field_errors,
     form_posts_to,
@@ -457,7 +458,7 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
                     "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
                     "(dabartinis ilgis 1).",
                 ),
-                ("price", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."),
+                ("price", at_least("0.01")),
             ],
             id="debt",
         ),
@@ -468,7 +469,7 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
                 ("date", "Šis laukas yra privalomas."),
                 ("account", "Šis laukas yra privalomas."),
                 ("debt", "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."),
-                ("price", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."),
+                ("price", at_least("0.01")),
             ],
             id="return",
         ),

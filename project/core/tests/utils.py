@@ -396,3 +396,8 @@ def view_for(rf, user, view_class, path="/", **kwargs):
     request = rf.get(path)
     request.user = user
     return setup_view(view_class(), request, **kwargs)
+
+
+def at_least(limit):
+    """Django's `MinValueValidator` message, as the Lithuanian locale words it."""
+    return f"Įsitikinkite, kad reikšmė yra didesnė arba lygi {limit}."

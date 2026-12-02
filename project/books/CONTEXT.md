@@ -65,7 +65,9 @@ comparison against last year — because the three figures it shows are facts ab
 the Reading year, not judgements of it. A figure carries no note: a note explains a
 figure against something else, and these stand on their own. The order is
 Finished, Reading, Goal — the year's count is the headline. A card with nothing to
-show is an em dash and a note, never a zero.
+show is no figure: an em dash and a note, never a zero. A count of none notes
+English `msgid` `No records`, Lithuanian *Įrašų nėra* (core's `no_records_card`, as
+Counts' count cards do); the Goal card notes `No goal set`, *Neįvestas tikslas*.
 _Avoid_: widget, KPI, tile, trend card
 
 **Goal card**:

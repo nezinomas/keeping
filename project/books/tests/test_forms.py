@@ -84,7 +84,7 @@ def test_book_valid_data(main_user, ended):
     assert data.ended == date.fromisoformat(ended)
     assert data.author == "Author"
     assert data.title == "Title"
-    assert data.user.username == "bob"
+    assert data.user == main_user
 
 
 @pytest.mark.parametrize(
@@ -214,7 +214,7 @@ def test_book_target_valid_data(year, main_user):
 
     assert data.year == 2000
     assert data.quantity == 1.0
-    assert data.user.username == "bob"
+    assert data.user == main_user
 
 
 def test_book_target_year_validation(main_user):

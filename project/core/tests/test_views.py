@@ -8,7 +8,7 @@ from project.counts.models import Count, CountType
 from project.counts.tests.factories import CountTypeFactory
 from project.drinks.models import Drink, DrinkTarget
 
-from .utils import field_errors, hook, switch_attributes, switches
+from .utils import at_least, field_errors, hook, switch_attributes, switches
 
 pytestmark = pytest.mark.django_db
 
@@ -378,7 +378,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             lambda: reverse("drinks:target_new", kwargs={"tab": "index"}),
             {"year": -2, "quantity": "x"},
             [
-                ("year", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0."),
+                ("year", at_least(0)),
                 ("drink_type", "Šis laukas yra privalomas."),
                 ("quantity", "Įveskite skaičių."),
             ],
