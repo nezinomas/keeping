@@ -11,6 +11,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ...core.tests.utils import (
+    MONTH_NAMES,
     NOT_FOUND,
     OPTIONS,
     PAGE_TITLE,
@@ -54,20 +55,6 @@ MODAL_ACT = re.compile(
     r'<button type="button" hx-get="([^"]*)" hx-target="#mainModal">([^<]*)</button>'
 )
 DAYS_IN_1999 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-MONTH_NAMES = [
-    "Sausis",
-    "Vasaris",
-    "Kovas",
-    "Balandis",
-    "Gegužė",
-    "Birželis",
-    "Liepa",
-    "Rugpjūtis",
-    "Rugsėjis",
-    "Spalis",
-    "Lapkritis",
-    "Gruodis",
-]
 
 
 def _count(**kwargs):
