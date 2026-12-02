@@ -51,6 +51,11 @@ def percent(figure: float) -> str:
     return f"{floatformat(figure, '1g')}%"
 
 
+def whole_percent(figure: float) -> str:
+    """A percent in whole numbers, half rounded up, with no "%"."""
+    return floatformat(figure, "0")
+
+
 def day(when: date) -> str:
     return f"{when:%Y-%m-%d}"
 
@@ -70,4 +75,4 @@ def share(cents: int, total: int) -> str:
     if part >= 99.5:
         return "> 99%"
 
-    return f"{floatformat(part, '0')}%"
+    return f"{whole_percent(part)}%"

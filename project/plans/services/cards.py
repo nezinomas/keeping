@@ -1,11 +1,10 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
-from ...core.lib.money_cells import PER_DAY_PLACES, euros
+from ...core.lib.money_cells import PER_DAY_PLACES, euros, whole_percent
 from ...core.lib.stat_card import (
     HIGH,
     NEUTRAL,
@@ -77,7 +76,7 @@ class SavingCards(PlanCards):
             return EmptyStatCard(title)
 
         return StatCard(
-            title=title, value=floatformat(total / incomes * 100, "0"), unit="%"
+            title=title, value=whole_percent(total / incomes * 100), unit="%"
         )
 
 
