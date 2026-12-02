@@ -10,6 +10,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    at_least,
     clean_content,
     count_queries,
     divider,
@@ -728,7 +729,7 @@ def test_expenses_save_invalid_data(client_logged):
         "account": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
         "expense_type": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
         "expense_name": "Šis laukas yra privalomas.",
-        "quantity": "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1.",
+        "quantity": at_least(1),
         "price": "Įveskite skaičių.",
     }
     assert not models.Expense.objects.exists()
