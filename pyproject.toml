@@ -42,7 +42,6 @@ dev = [
     "pytz>=2024.2",
     "selenium>=4.26.1",
     "time-machine>=2.16.0",
-    "webdriver-manager>=4.0.2",
     "ruff>=0.13.0",
     "django-silk>=5.3.2",
     "playwright>=1.62.0",
