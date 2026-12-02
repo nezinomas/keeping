@@ -1,9 +1,8 @@
 import pytest
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import Select
+from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.browser import Browser
 from .factories import SavingTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -16,22 +15,20 @@ class Savings(Browser):
         fund = SavingTypeFactory(title="Zeta fund")
 
         self.open("/savings/")
-        self.browser.find_element(By.CSS_SELECTOR, ".quick-add__pill").click()
+        self.page.locator(
+            f'.quick-add__pill[hx-get="{reverse("savings:new")}"]'
+        ).click()
         self.wait_until_idle()
 
-        Select(self.browser.find_element(By.ID, "id_saving_type")).select_by_value(
-            f"{fund.id}"
-        )
-        Select(self.browser.find_element(By.ID, "id_account")).select_by_value(
-            f"{account.id}"
-        )
-        self.browser.find_element(By.ID, "id_price").send_keys("100")
-        self.browser.find_element(By.ID, "_new").click()
+        self.page.locator("#id_saving_type").select_option(value=f"{fund.id}")
+        self.page.locator("#id_account").select_option(value=f"{account.id}")
+        self.page.locator("#id_price").fill("100")
+        self.page.locator("#_new").click()
         self.wait_until_idle()
 
-        assert self.browser.find_elements(
-            By.XPATH, '//*[@id="tab_content"]//td[normalize-space()="Zeta fund"]'
-        )
+        assert self.page.locator(
+            'xpath=//*[@id="tab_content"]//td[normalize-space()="Zeta fund"]'
+        ).all()
         # sum and fee fields should be empty, not 0.0 or 0
-        assert self.browser.find_element(By.ID, "id_price").get_attribute("value") == ""
-        assert self.browser.find_element(By.ID, "id_fee").get_attribute("value") == ""
+        assert self.page.locator("#id_price").input_value() == ""
+        assert self.page.locator("#id_fee").input_value() == ""
