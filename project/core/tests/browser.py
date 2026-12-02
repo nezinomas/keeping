@@ -212,6 +212,16 @@ class Browser(StaticLiveServerTestCase):
         self.page.locator(f"#tab-{name}").click()
         self.wait_until_idle()
 
+    def focus_tip(self, selector: str, inline: str = "nearest"):
+        """The tip centred in the window and focused, as a Tab to it opens it."""
+        self.page.evaluate(
+            "([selector, inline]) => {"
+            + FIND_TIP
+            + " tip.scrollIntoView({block: 'center', inline: inline});"
+            " tip.focus({preventScroll: true}); }",
+            [selector, inline],
+        )
+
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
         root = self.cdp.send("DOM.getDocument", {})["root"]["nodeId"]
