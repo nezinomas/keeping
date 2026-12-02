@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from django.utils.translation import gettext as _
+
 from .money_cells import GAIN, LOSS
 
 EMPTY = "empty"
@@ -123,3 +125,8 @@ class DeltaStatCard:
 
 
 Card = StatCard | EmptyStatCard | ComparisonStatCard | LevelStatCard | DeltaStatCard
+
+
+def no_records_card(title: str) -> EmptyStatCard:
+    """A count with no records behind it: the empty form, never a zero."""
+    return EmptyStatCard(title, _("No records"))

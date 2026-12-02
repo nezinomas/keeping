@@ -7,6 +7,7 @@ from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import CHART_ARRIVALS, Browser
+from ...core.tests.utils import at_least
 from ...journals.models import Journal
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
@@ -152,7 +153,7 @@ class Expenses(Browser):
             {
                 "expense_type": "Šis laukas yra privalomas.",
                 "expense_name": "Šis laukas yra privalomas.",
-                "price": "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01.",
+                "price": at_least("0.01"),
             },
         )
 
@@ -363,9 +364,7 @@ class Expenses(Browser):
                     "remark": "",
                     "exception": False,
                     "invalid": ["id_price"],
-                    "feedback": [
-                        "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."
-                    ],
+                    "feedback": [at_least("0.01")],
                 },
             ),
             (
