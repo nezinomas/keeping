@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from datetime import date
 from functools import cached_property
 from operator import itemgetter
 
@@ -89,6 +90,35 @@ def plan_chart_state(fact: int, plan: int) -> str:
     if 10 * fact <= 11 * plan:
         return "near"
     return "over"
+
+
+def build_free_money_chart(
+    spending: list[dict], avg_per_day: float, today: date
+) -> dict:
+    """The month's free money left, day by day: the plan line, the fact line up to
+    today and, in today's month, today's day and the projection to the month's end
+    at the pace so far, none on its last day; outside it today is 0."""
+    fact = [row["real"] for row in spending if row["date"] <= today]
+    chart = {
+        "plan": [row["teoretical"] for row in spending],
+        "fact": fact,
+        "today": 0,
+        "projection": [],
+        "factTitle": _("Fact"),
+        "planTitle": _("Plan"),
+        "todayTitle": _("Today"),
+    }
+    if today not in [row["date"] for row in spending]:
+        return chart
+
+    chart["today"] = today.day
+    days_left = len(spending) - today.day
+    if days_left:
+        chart["projection"] = [
+            {"x": today.day, "y": fact[-1]},
+            {"x": len(spending), "y": fact[-1] - avg_per_day * days_left},
+        ]
+    return chart
 
 
 # each Plan Card's figures round at its row's places: Per dieną one decimal, the rest

@@ -13,7 +13,6 @@ var PLAN_BAR_PX = 18;
 var PLAN_MARK_PX = 26;
 var PLAN_AXIS_PX = 60;
 var PLAN_LABEL_ROOM_PX = 60;
-var PLAN_LABEL_GAP_PX = 6;
 
 // A fact within plan sits inside its bar's end when the bar fits it, as the legacy chart
 // drew it, any other past its bar or plan mark; each on its bar's middle
@@ -27,10 +26,10 @@ function placeFactLabels() {
         const width = label.getBBox().width;
         // the text's own box, as the label's holds padding under the figures
         const text = label.text.element.getBBox();
-        let x = axis.toPixels(Math.max(point.y, point.target), true) + PLAN_LABEL_GAP_PX;
-        const fits = end - start >= width + 2 * PLAN_LABEL_GAP_PX;
+        let x = axis.toPixels(Math.max(point.y, point.target), true) + PAPER_LABEL_GAP_PX;
+        const fits = end - start >= width + 2 * PAPER_LABEL_GAP_PX;
         if (point.options.planState === "within" && fits) {
-            x = end - PLAN_LABEL_GAP_PX - width;
+            x = end - PAPER_LABEL_GAP_PX - width;
         }
         label.attr({ x: x, y: rows.toPixels(point.x, true) - text.y - text.height / 2 });
     });

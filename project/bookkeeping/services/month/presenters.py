@@ -6,7 +6,13 @@ from ....plans.lib.calc_day_sum import CalcRow, InputRow, PlanCalculateDaySum
 from ....users.models import User
 from ...lib.day_spending import DaySpending
 from ...lib.make_dataframe import MakeDataFrame
-from .builders import ChartBuilder, MonthTableBuilder, plan_cards, plan_fact_delta
+from .builders import (
+    ChartBuilder,
+    MonthTableBuilder,
+    build_free_money_chart,
+    plan_cards,
+    plan_fact_delta,
+)
 from .dtos import CardFigures, DayRow, DienosDTO, PlanasDTO
 from .providers import MonthDataProvider
 
@@ -115,6 +121,12 @@ class PlanasPresenter(DienosPresenter):
     def charts(self) -> ChartBuilder:
         return ChartBuilder(targets=self.dto.targets, totals=self.month_table.total_row)
 
+    @cached_property
+    def free_money_chart(self) -> dict:
+        return build_free_money_chart(
+            self.spending.spending, self.spending.avg_per_day, self.today
+        )
+
 
 def load_days(user: User, today: date) -> dict:
     provider = MonthDataProvider(user)
@@ -139,4 +151,5 @@ def load_plan(user: User, today: date) -> dict:
     return {
         "cards": plan_cards(presenter.figures),
         "plan_chart": presenter.charts.build_plan_chart(),
+        "free_money_chart": presenter.free_money_chart,
     }
