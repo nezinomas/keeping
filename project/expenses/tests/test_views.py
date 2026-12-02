@@ -11,6 +11,7 @@ from ...bookkeeping.tests.helper import quiet_build
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     ANY_URL,
+    MAIN_NAV,
     MONTH_NAMES,
     OPTIONS,
     clean_content,
@@ -506,12 +507,19 @@ def test_overview_charts_the_year_against_last_year_to_the_same_day(
     assert read(content) == expected
 
 
-def test_the_navbar_opens_duomenys_at_each_month_and_all(client_logged):
+@pytest.mark.parametrize(
+    "read",
+    [
+        pytest.param(lambda content: MAIN_NAV.search(content)[1], id="in_the_navbar"),
+        # the whole page: no link but the navbar's opens Duomenys
+        pytest.param(lambda content: content, id="nowhere_else"),
+    ],
+)
+def test_the_navbar_opens_duomenys_at_each_month_and_all(client_logged, read):
     content = client_logged.get(reverse("expenses:tab_index")).content.decode()
 
-    # the whole page: no link but the navbar's opens Duomenys
     assert re.findall(
-        r'<a\b[^>]*\shref="(/expenses/data/[^"]*)"[^>]*>([^<]*)', content
+        r'<a\b[^>]*\shref="(/expenses/data/[^"]*)"[^>]*>([^<]*)', read(content)
     ) == [
         *zip(
             (f"/expenses/data/{month}/" for month in range(1, 13)),
