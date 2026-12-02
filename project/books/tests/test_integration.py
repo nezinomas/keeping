@@ -53,12 +53,14 @@ class Books(Browser):
         self._shelve_two_books()
         self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
         spines = self._shelf_spines()
+        # the page's width less its scrollbar, not the window's
+        page_width = self.page.evaluate("() => document.documentElement.clientWidth")
 
         dates = {}
         for spine in spines:
             dates.setdefault(spine["top"], []).append(spine["date"])
         assert (
-            [0 <= spine["left"] and spine["right"] <= width for spine in spines],
+            [0 <= spine["left"] and spine["right"] <= page_width for spine in spines],
             [(len(row), len(set(row))) for row in dates.values()],
         ) == ([True, True], rows)
 
