@@ -13,6 +13,14 @@ pytestmark = pytest.mark.django_db
 
 # book_list.html's cells, up to the edit and delete links
 COLUMNS = ("nr", "author", "title", "remark", "started", "ended")
+SPINE = ".reading-shelf__spine"
+COUNT = ".reading-shelf .panel__aside"
+# where each Type role the shelf takes is set on the page, a row naming one by its key
+ROLE = {
+    "title": ".reading-shelf .panel__title",
+    "th": ".book-table th",
+    "td": ".book-table td",
+}
 
 
 @pytest.mark.webtest
@@ -37,99 +45,119 @@ class Books(Browser):
             switch,
         ) == ("-r dovana", ["dovana"], "true")
 
-    # the shelf sits above the search form, outside the #data a Search swaps; one
-    # row's dates line up whatever its titles' lengths (Q264)
-    @parameterized.expand([("phone", 360, 1), ("wide", 1500, 2)])
+    # one row's dates line up whatever its titles' lengths (Q264): each row of the
+    # shelf as (its spines, its date lines)
+    @parameterized.expand([("phone", 360, [(1, 1), (1, 1)]), ("wide", 1500, [(2, 1)])])
     @time_machine.travel("1999-1-1")
-    def test_the_reading_shelf_lays_out_its_spines_on_the_page(self, _, width, columns):
+    def test_the_reading_shelf_lays_out_its_spines_on_the_page(self, _, width, rows):
+        self._shelve_two_books()
+        self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
+        spines = self._shelf_spines()
+
+        dates = {}
+        for spine in spines:
+            dates.setdefault(spine["top"], []).append(spine["date"])
+        assert (
+            [0 <= spine["left"] and spine["right"] <= width for spine in spines],
+            [(len(row), len(set(row))) for row in dates.values()],
+        ) == ([True, True], rows)
+
+    # the shelf sits above the search form, outside the #data a Search swaps; the
+    # listed titles show the Search ran
+    @parameterized.expand([("phone", 360), ("wide", 1500)])
+    @time_machine.travel("1999-1-1")
+    def test_a_search_leaves_the_reading_shelf_in_place(self, _, width):
+        self._shelve_two_books()
+        self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
+        places = self._shelf_places()
+        search = self.page.locator("#id_search")
+        search.fill("Karas")
+        search.press("Enter")
+        self.wait_until_idle()
+
+        assert (
+            [book["title"] for book in self.listed_rows(COLUMNS)],
+            self._shelf_places(),
+        ) == (["„Karas ir taika”"], places)
+
+    def _shelve_two_books(self):
         BookFactory(title="Karas ir taika", started=date(1998, 3, 14))
         # long, and one word wider than a phone: the column holds it, not the word
         BookFactory(
             title="Žemjūrės burtininkas: Žemjūrėsburtininkasirkitipasakojimaiapiežemjūrę",
             started=date(1999, 11, 2),
         )
-        self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
-        spines = self._shelf_spines()
-        search = self.page.locator("#id_search")
-        search.fill("Karas")
-        search.press("Enter")
-        self.wait_until_idle()
 
-        rows = {}
-        for spine in spines:
-            rows.setdefault(spine["top"], set()).add(spine["date"])
-        # the right edge left out: the Search's page may gain a scrollbar
-        place = ("left", "top", "date")
-        assert (
-            len({spine["left"] for spine in spines}),
-            [0 <= spine["left"] and spine["right"] <= width for spine in spines],
-            [len(dates) for dates in rows.values()],
-            [book["title"] for book in self.listed_rows(COLUMNS)],
-            [[spine[key] for key in place] for spine in self._shelf_spines()],
-        ) == (
-            columns,
-            [True, True],
-            [1] * len(rows),
-            ["„Karas ir taika”"],
-            [[spine[key] for key in place] for spine in spines],
-        )
+    # the right edge left out: the Search's page may gain a scrollbar
+    def _shelf_places(self):
+        return [
+            [spine[key] for key in ("left", "top", "date")]
+            for spine in self._shelf_spines()
+        ]
 
     # on the page, not the window: typing a Search scrolls a phone to its box
     def _shelf_spines(self):
         return self.page.evaluate(
-            "() => [...document.querySelectorAll('.reading-shelf__spine')]"
+            f"() => [...document.querySelectorAll('{SPINE}')]"
             "  .map(s => [s.getBoundingClientRect(),"
             "    s.querySelector('.reading-shelf__date').getBoundingClientRect()])"
             "  .map(([r, d]) => ({left: Math.round(r.left), right: Math.round(r.right),"
             "    top: Math.round(r.top + scrollY), date: Math.round(d.top + scrollY)}))"
         )
 
-    # sass.md's Type roles, one a row (Q272); the count is the Panel title's aside (Q273);
-    # the spine's ink and frame, and the Open book's end cell
+    # the spine's ink and frame, the Open book's end cell, the shelf's faces and its
+    # muted lines
     @parameterized.expand(
         [
-            ("end_cell_muted", ".book-table .open-book", "color", "skin", "ink-muted"),
-            ("spine_on_paper", "spine", "backgroundColor", "skin", "paper"),
-            ("spine_in_ink", "spine", "color", "skin", "ink"),
-            ("spine_hair_frame", "spine", "borderTopColor", "skin", "hair"),
-            ("spine_ink_edge", "spine", "borderLeftColor", "skin", "ink"),
-            ("book_in_body", ".reading-shelf__book", "fontFamily", "skin", "body"),
-            ("book_as_title", ".reading-shelf__book", "fontWeight", "like", "title"),
-            ("author_muted", ".reading-shelf__author", "color", "skin", "ink-muted"),
-            ("author_as_header", ".reading-shelf__author", "fontSize", "like", "th"),
-            (
-                "since_in_display",
-                ".reading-shelf__since",
-                "fontFamily",
-                "skin",
-                "display",
-            ),
-            ("since_muted", ".reading-shelf__since", "color", "skin", "ink-muted"),
-            ("date_in_body", ".reading-shelf__date", "fontFamily", "skin", "body"),
-            ("count_in_title_face", "aside", "fontFamily", "like", "title"),
-            ("count_at_title_size", "aside", "fontSize", "like", "title"),
-            ("count_as_a_cell", "aside", "fontWeight", "like", "td"),
-            ("count_muted", "aside", "color", "skin", "ink-muted"),
+            ("end_cell_muted", ".book-table .open-book", "color", "ink-muted"),
+            ("spine_on_paper", SPINE, "backgroundColor", "paper"),
+            ("spine_in_ink", SPINE, "color", "ink"),
+            ("spine_hair_frame", SPINE, "borderTopColor", "hair"),
+            ("spine_ink_edge", SPINE, "borderLeftColor", "ink"),
+            ("book_in_body", ".reading-shelf__book", "fontFamily", "body"),
+            ("author_muted", ".reading-shelf__author", "color", "ink-muted"),
+            ("since_in_display", ".reading-shelf__since", "fontFamily", "display"),
+            ("since_muted", ".reading-shelf__since", "color", "ink-muted"),
+            ("date_in_body", ".reading-shelf__date", "fontFamily", "body"),
+            ("count_muted", COUNT, "color", "ink-muted"),
         ]
     )
     @time_machine.travel("1999-1-1")
-    def test_the_reading_shelf_wears_the_skin(self, _, part, prop, kind, other):
-        roles = {
-            "spine": ".reading-shelf__spine",
-            "title": ".reading-shelf .panel__title",
-            "aside": ".reading-shelf .panel__aside",
-            "th": ".book-table th",
-            "td": ".book-table td",
-        }
+    def test_the_reading_shelf_wears_the_skin(self, _, part, prop, token):
+        self._open_the_shelf()
+
+        assert self.style_of(part, prop) == self.skin(token, prop)
+
+    # sass.md's Type roles, one a row (Q272); the count is the Panel title's aside (Q273)
+    @parameterized.expand(
+        [
+            ("book_as_title", ".reading-shelf__book", "fontWeight", "title"),
+            ("author_as_header", ".reading-shelf__author", "fontSize", "th"),
+            ("count_in_title_face", COUNT, "fontFamily", "title"),
+            ("count_at_title_size", COUNT, "fontSize", "title"),
+            ("count_as_a_cell", COUNT, "fontWeight", "td"),
+        ]
+    )
+    @time_machine.travel("1999-1-1")
+    def test_the_reading_shelf_sets_its_type_roles(self, _, part, prop, role):
+        self._open_the_shelf()
+
+        assert self.style_of(part, prop) == self.style_of(ROLE[role], prop)
+
+    # a button: its text set from the left, not centred as a button's is by default,
+    # and the pointer a button takes
+    @parameterized.expand(
+        [("from_the_left", "textAlign", "left"), ("by_a_pointer", "cursor", "pointer")]
+    )
+    @time_machine.travel("1999-1-1")
+    def test_a_spine_reads_as_a_button_set_from_the_left(self, _, prop, expected):
+        self._open_the_shelf()
+
+        assert self.style_of(SPINE, prop) == expected
+
+    def _open_the_shelf(self):
         BookFactory(started=date(1998, 3, 14))
         self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), 1500)
-
-        expected = (
-            self.skin(other, prop)
-            if kind == "skin"
-            else self.style_of(roles[other], prop)
-        )
-        assert self.style_of(roles.get(part, part), prop) == expected
 
     # each size of the shelf against another of its own, one a row: a relation in JS,
     # `css` and `box` reading the first element a selector finds
@@ -144,9 +172,13 @@ class Books(Browser):
             (
                 "a_phones_gap_narrower_than_the_wide_one",
                 360,
-                "px(css('.reading-shelf__spines').rowGap) > 0"
-                " && px(css('.reading-shelf__spines').rowGap)"
-                "   < px(css('.reading-shelf').marginBottom) / 1.5",
+                "px(css('.reading-shelf__spines').rowGap)"
+                " < px(css('.reading-shelf').marginBottom) / 1.5",
+            ),
+            (
+                "a_phones_gap_open",
+                360,
+                "px(css('.reading-shelf__spines').rowGap) > 0",
             ),
             (
                 "the_author_under_the_title",
@@ -163,14 +195,12 @@ class Books(Browser):
                 "more_room_on_the_ink_edge",
                 1500,
                 "px(css('.reading-shelf__spine').paddingLeft)"
-                " > px(css('.reading-shelf__spine').paddingRight)"
-                " && px(css('.reading-shelf__spine').paddingTop) > 0",
+                " > px(css('.reading-shelf__spine').paddingRight)",
             ),
             (
-                "read_from_the_left_by_a_pointer",
+                "room_above_the_title",
                 1500,
-                "css('.reading-shelf__spine').textAlign == 'left'"
-                " && css('.reading-shelf__spine').cursor == 'pointer'",
+                "px(css('.reading-shelf__spine').paddingTop) > 0",
             ),
             (
                 "a_title_set_close",
@@ -216,18 +246,29 @@ class Books(Browser):
             reverse("books:index"), "chart-finished-container", tabs
         )
 
-    # the Goal's rule is the bullet's own, drawn at every width
     @parameterized.expand([("wide", 1280, True), ("phone", 360, False)])
     def test_goal_figure_is_printed_only_on_a_wide_chart(self, _, width, figure):
-        BookFactory(ended=date(1999, 1, 31))
-        BookTargetFactory(quantity=1)
-        self.open_at(reverse("books:index"), width)
-        drawn = self.read_chart(
-            "chart-finished-container",
-            "return [c.series[1].visible, !!c.series[0].points[0].targetGraphic];",
+        self._open_a_year_against_its_goal(width)
+
+        assert (
+            self.read_chart("chart-finished-container", "return c.series[1].visible;")
+            == figure
         )
 
-        assert drawn == [figure, True]
+    # the Goal's rule is the bullet's own
+    @parameterized.expand([("wide", 1280), ("phone", 360)])
+    def test_goal_rule_is_drawn_at_every_width(self, _, width):
+        self._open_a_year_against_its_goal(width)
+
+        assert self.read_chart(
+            "chart-finished-container",
+            "return !!c.series[0].points[0].targetGraphic;",
+        )
+
+    def _open_a_year_against_its_goal(self, width):
+        BookFactory(ended=date(1999, 1, 31))
+        BookTargetFactory(year=1999, quantity=1)
+        self.open_at(reverse("books:index"), width)
 
     # a year with no Goal names none
     @parameterized.expand(
@@ -240,7 +281,7 @@ class Books(Browser):
     def test_tooltip_names_the_goal_only_on_a_phone(self, _, width, year, expected):
         BookFactory(ended=date(1998, 1, 31))
         BookFactory(ended=date(1999, 1, 31))
-        BookTargetFactory(quantity=5)
+        BookTargetFactory(year=1999, quantity=5)
         self.open_at(reverse("books:index"), width)
         bar = (
             self.page.locator(
