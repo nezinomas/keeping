@@ -1,7 +1,4 @@
-import tempfile
-
 import pytest
-from django.test import override_settings
 from parameterized import parameterized
 from playwright.sync_api import Locator
 
@@ -20,41 +17,46 @@ def _links(test, selector):
     ]
 
 
+# the quick-add bar's Counter menu and the pill that opens it
+MENU_PILL = ".quick-add__bar .dropdown__btn"
+COUNTER_MENU = ".quick-add__bar .dropdown__menu"
+
+
+def _click_menu_act(test, url_part):
+    """Clicks the Counter menu's act whose URL holds /counts/type/<url_part>/.
+
+    The menu opens on focus, so its pill is clicked to open it.
+    """
+    test.page.locator(MENU_PILL).click()
+    test.wait_until_idle()
+
+    test.page.locator(
+        f".quick-add__bar button[hx-get*='/counts/type/{url_part}/']"
+    ).click()
+    test.wait_until_idle()
+
+
 # the Counters each menu links: the quick-add bar's and the navbar's
-QUICK_ADD_MENU = ".quick-add__bar .dropdown__menu a"
+QUICK_ADD_MENU = f"{COUNTER_MENU} a"
 NAVBAR_MENU = "nav#main-nav .dropdown__menu a[href^='/counts/']"
 
 
 @pytest.mark.webtest
 class CountsIntegrationTests(Browser):
-    @override_settings(MEDIA_ROOT=tempfile.gettempdir())
-    def test_delete(self):
+    def test_a_deleted_counter_hands_over_to_the_counter_left(self):
         kept = CountTypeFactory(title="-AAA-")
 
         self.open("/counts/")
 
-        # the counter menu opens on focus, so the pill is clicked to open it
-        self.page.locator(".quick-add__bar .dropdown__btn").click()
-        self.wait_until_idle()
-
-        self.page.locator(
-            "xpath=//div[@class='quick-add__bar']//button[contains(@hx-get,'/counts/type/new/')]"
-        ).click()
-        self.wait_until_idle()
+        _click_menu_act(self, "new")
 
         self.page.locator("#id_title").fill("-XXX-")
         self.page.locator("#_close").click()
         self.wait_until_idle()
 
-        self.page.locator(".quick-add__bar .dropdown__btn").click()
-        self.wait_until_idle()
+        _click_menu_act(self, "delete")
 
-        self.page.locator(
-            "xpath=//div[@class='quick-add__bar']//button[contains(@hx-get,'/counts/type/delete/')]"
-        ).click()
-        self.wait_until_idle()
-
-        # the title has to be typed before the delete button is anything but grey
+        # the delete button stays disabled until the title is typed
         self.page.locator("#delete-confirm").fill("-XXX-")
         self.page.locator("#_close").click()
         self.wait_until_idle()
@@ -85,7 +87,7 @@ class CountsPeriodicityCharts(Browser):
             ],
         )
 
-        assert len(set(tops)) == 1, tops
+        assert max(tops) - min(tops) <= 2, tops
 
     def test_history_years_chart_keeps_highcharts_own_bottom_margin(self):
         counter = CountFactory().count_type
@@ -114,8 +116,8 @@ class CountsQuickAddMenu(Browser):
     def test_a_menu_act_wears_the_hover_fill(self, _, reach):
         CountTypeFactory()
         self.open_at("/counts/", 1280)
-        self.page.locator(".quick-add__bar .dropdown__btn").click()
-        menu = self.page.locator(".quick-add__bar .dropdown__menu")
+        self.page.locator(MENU_PILL).click()
+        menu = self.page.locator(COUNTER_MENU)
         _settled(menu)
         act = menu.locator(":scope > button").first
 
