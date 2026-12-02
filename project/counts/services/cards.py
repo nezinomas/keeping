@@ -57,9 +57,12 @@ class OverviewCards(CounterCards):
                 "days": floatformat(typical.days, "0g")
             }
 
-        if not self.life.boundary.is_current or not self.life.records:
-            if not note:
-                return no_records_card(title)
+        has_figure = self.life.boundary.is_current and bool(self.life.records)
+
+        if not has_figure and not note:
+            return no_records_card(title)
+
+        if not has_figure:
             return EmptyStatCard(title, note)
 
         return StatCard(
