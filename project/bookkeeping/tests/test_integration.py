@@ -3314,7 +3314,7 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         )
 
         column, half_title = widths
-        assert abs(column - half_title) <= 2
+        assert column == pytest.approx(half_title, abs=2)
 
     def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
         # the summary draws a .sticky-table and loads no sticky-table-headers.js

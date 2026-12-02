@@ -85,11 +85,13 @@ class Incomes(Browser):
 
         assert self.style_of(".search-help__example", prop) == value
 
+    # the help wraps to a row of its own
     def test_the_search_help_sits_under_the_box(self):
         self.open_the_search_help(reverse("incomes:tab_data"))
+        gap = self.px_of("#search-form", "rowGap")
 
-        assert (
-            self.rect_of(".search-help")["top"] >= self.rect_of("#id_search")["bottom"]
+        assert self.rect_of(".search-help")["top"] == pytest.approx(
+            self.rect_of("#id_search")["bottom"] + gap, abs=2
         )
 
     def test_the_search_help_table_is_narrower_than_its_fold(self):
@@ -113,7 +115,7 @@ class Incomes(Browser):
     def test_a_search_example_starts_at_its_cells_text(self):
         self.open_the_search_help(reverse("incomes:tab_data"))
         cell = ".search-help__table td"
-        padding = float(self.style_of(cell, "paddingLeft").removesuffix("px"))
+        padding = self.px_of(cell, "paddingLeft")
         # the text's own box: a button's padding lies inside its rect
         text = self.page.evaluate(
             "(selector) => { const range = document.createRange();"
@@ -122,14 +124,28 @@ class Incomes(Browser):
             ".search-help__example",
         )
 
-        assert abs(text - (self.rect_of(cell)["left"] + padding)) <= 2
+        assert text == pytest.approx(self.rect_of(cell)["left"] + padding, abs=2)
 
     def test_the_search_box_takes_the_rows_room(self):
         self.open_the_search_help(reverse("incomes:tab_data"))
+        form = "#search-form"
+        room = self.rect_of(form)["width"] - sum(
+            self.px_of(form, side)
+            for side in (
+                "paddingLeft",
+                "paddingRight",
+                "borderLeftWidth",
+                "borderRightWidth",
+            )
+        )
+        buttons_width = sum(
+            self.rect_of(f"{form} > button[type='{kind}']")["width"]
+            for kind in ("submit", "button")
+        )
+        gap = self.px_of(form, "columnGap")
 
-        assert (
-            self.rect_of("#id_search")["width"]
-            > self.rect_of("#search-form")["width"] / 2
+        assert self.rect_of("#id_search")["width"] == pytest.approx(
+            room - buttons_width - 2 * gap, abs=2
         )
 
     # the table and the note under it stand off by the same half gap; read as
