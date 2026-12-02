@@ -59,6 +59,38 @@ def split_class(attrs, *meant):
     return hooks_of(classes, *meant), re.sub(r'\s+class="[^"]*"', "", attrs)
 
 
+def table_shells(*meant):
+    """A reader of each table's (hooks of `meant` its class holds, its other
+    attributes)."""
+
+    def read(content):
+        tables = re.findall(r"<table\b([^>]*)>", content)
+        return [split_class(attrs, *meant) for attrs in tables]
+
+    return read
+
+
+# the months as the app names them, January first
+MONTH_NAMES = [
+    "Sausis",
+    "Vasaris",
+    "Kovas",
+    "Balandis",
+    "Gegužė",
+    "Birželis",
+    "Liepa",
+    "Rugpjūtis",
+    "Rugsėjis",
+    "Spalis",
+    "Lapkritis",
+    "Gruodis",
+]
+
+
+# the navbar alone, for a test of its links the page's other links would muddle
+MAIN_NAV = re.compile(r'<nav id="main-nav">(.*?)</nav>', re.S)
+
+
 def divider(classes):
     """The month divider a row's class carries, "" on a row that starts no month."""
     return " ".join(hooks_of(classes, "table-group-divider"))

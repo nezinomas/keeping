@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
+from ....core.tests.utils import MONTH_NAMES
 from ....debts.models import Debt
 from ....debts.tests.factories import (
     BorrowFactory,
@@ -40,20 +41,6 @@ def test_balance_short_context_data(end, data):
 
 
 GAP = [None] * 8
-MONTH_NAMES = [
-    "Sausis",
-    "Vasaris",
-    "Kovas",
-    "Balandis",
-    "Gegužė",
-    "Birželis",
-    "Liepa",
-    "Rugpjūtis",
-    "Rugsėjis",
-    "Spalis",
-    "Lapkritis",
-    "Gruodis",
-]
 
 
 @pytest.mark.django_db

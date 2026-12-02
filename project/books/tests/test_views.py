@@ -3,9 +3,11 @@ import re
 from datetime import date
 
 import pytest
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 
 from ...core.tests.utils import (
+    MAIN_NAV,
+    PAGE_TITLE,
     PAPER_PARTS,
     at_least,
     count_queries,
@@ -23,6 +25,7 @@ from ...core.tests.utils import (
     split_class,
     stat_card_edit_urls,
     stat_cards,
+    table_shells,
     view_for,
 )
 from .. import models, views
@@ -30,16 +33,6 @@ from ..forms import BookTargetForm
 from .factories import BookFactory, BookTargetFactory
 
 pytestmark = pytest.mark.django_db
-
-
-def test_a_plain_visit_returns_the_whole_paper_page(client_logged):
-    content = client_logged.get(reverse("books:tab_index")).content.decode("utf-8")
-
-    assert {
-        **paper_page_parts(content),
-        "legacy bundle": bool(re.search(r"<link[^>]*css/main\.min\.css", content)),
-        "skin": bool(re.search(rf"<div {hook('paper-skin')}", content)),
-    } == {**dict.fromkeys(PAPER_PARTS, True), "legacy bundle": False, "skin": True}
 
 
 @pytest.mark.parametrize(
@@ -65,71 +58,6 @@ def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
         'hx-trigger="reload from:body"></div>'
     )
     assert re.findall(r"<[^>]*reload from:body[^>]*>(?:</div>)?", content) == [listener]
-
-
-def test_nav_offers_every_tab(client_logged):
-    content = client_logged.get(reverse("books:index")).content.decode("utf-8")
-
-    assert nav_tabs(content) == [
-        ("index", reverse("books:tab_index"), "Apžvalga"),
-        ("data", reverse("books:tab_data", kwargs={"scope": "year"}), "Knygų sąrašas"),
-    ]
-
-
-def test_nav_selects_the_open_tab(client_logged):
-    url = reverse("books:tab_data", kwargs={"scope": "year"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert re.findall(r'id="tab-(\w+)"[^>]*aria-selected="true"', content) == ["data"]
-
-
-def test_browser_title_names_the_open_tab(client_logged):
-    url = reverse("books:tab_data", kwargs={"scope": "year"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert "<title>Knygos | Knygų sąrašas</title>" in content
-
-
-@pytest.mark.parametrize(
-    ("pattern", "expected"),
-    [
-        pytest.param(
-            rf"<h1 {hook('visually-hidden')}>([^<]*)</h1>", ["Knygos"], id="heading"
-        ),
-        pytest.param(
-            r'<script[^>]*src="([^"]*js/chart_paper\.js)"',
-            ["/static/js/chart_paper.js"],
-            id="chart_theme",
-        ),
-        pytest.param(
-            rf"<h2 {hook('panel__title')}>([^<]*)</h2>",
-            ["Perskaitytos knygos"],
-            id="finished_panel",
-        ),
-    ],
-)
-def test_books_index_shows_its_heading_chart_theme_and_finished_panel(
-    client_logged, pattern, expected
-):
-    content = client_logged.get(reverse("books:index")).content.decode("utf-8")
-
-    assert re.findall(pattern, content) == expected
-
-
-def test_books_adds_a_book_from_the_foot_of_the_page(client_logged):
-    content = client_logged.get(reverse("books:index")).content.decode("utf-8")
-
-    # one quick-add, its other attributes none
-    assert (
-        [
-            attrs.strip()
-            for attrs in re.findall(rf"<div {hook('quick-add')}([^>]*)>", content)
-        ],
-        quick_add_pills(content),
-    ) == (
-        [""],
-        [("button", "", f'hx-get="{reverse("books:new")}"', "Pridėti knygą")],
-    )
 
 
 # the Index chart counts every year's finished books; the lists show 1999's alone
@@ -201,14 +129,6 @@ PAGE_PARTS = {
     "search input": r'<input type="search" name="search"\s+id="id_search"',
     "table": 'id="data"',
 }
-
-
-def test_overview_draws_its_cards_then_its_chart_alone(client_logged):
-    BookFactory()
-
-    content = client_logged.get(reverse("books:index")).content.decode("utf-8")
-
-    assert parts_in_order(content, PAGE_PARTS) == ["cards", "chart"]
 
 
 def test_overview_carries_the_chart_data(client_logged):
@@ -306,40 +226,6 @@ def test_overview_goal_pencil_opens_the_goal_form(client_logged, make_url):
     assert stat_card_edit_urls(content) == [link]
 
 
-# the shelf is the tab's alone: a listing swaps #data under it
-@pytest.mark.parametrize(
-    ("url_name", "ended", "parts", "end_cell"),
-    [
-        (
-            "books:tab_data",
-            date(1999, 1, 31),
-            ["search", "search input", "table"],
-            "1999-01-31",
-        ),
-        (
-            "books:tab_data",
-            None,
-            ["shelf", "search", "search input", "table"],
-            "skaitoma",
-        ),
-        ("books:list", None, [], "skaitoma"),
-    ],
-    ids=["no_open_book_no_shelf", "shelf_above_the_search", "listing_draws_no_shelf"],
-)
-def test_the_shelf_stands_above_the_search_on_the_tab_alone(
-    client_logged, url_name, ended, parts, end_cell
-):
-    BookFactory(started=date(1999, 1, 1), **(PAGED | {"ended": ended}))
-
-    url = reverse(url_name, kwargs={"scope": "year"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert (parts_in_order(content, PAGE_PARTS), ROW.findall(content)) == (
-        parts,
-        [("Ona", "Pasaka", "Pastaba", "1999-01-01", end_cell)],
-    )
-
-
 # All records widens the table, not the shelf
 @pytest.mark.parametrize("scope", ["year", "all"], ids=["year", "all_records"])
 def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
@@ -370,13 +256,6 @@ def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
             (f"/books/update/{older.pk}/", "Karas ir taika", "Tolstojus", "1998-03-14"),
         ],
     )
-
-
-def test_navbar_all_records_opens_the_data_tab_on_every_year(client_logged):
-    content = client_logged.get(reverse("books:index")).content.decode("utf-8")
-
-    url = reverse("books:tab_data", kwargs={"scope": "all"})
-    assert f'<a href="{url}">Visi įrašai</a>' in content
 
 
 @pytest.mark.parametrize(
@@ -446,37 +325,6 @@ def test_page_links_keep_their_query(
     assert re.findall(page_link, content) == links
 
 
-def test_the_list_heads_its_text_columns_left(client_logged):
-    BookFactory()
-
-    url = reverse("books:list", kwargs={"scope": "year"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    headers = re.findall(r'<th class="([^"]*)">([^<]*)</th>', content)
-    left = [label for classes, label in headers if "text-left" in classes.split()]
-    assert left == ["Nr.", "Autorius", "Pavadinimas", "Pastaba"]
-
-
-# a row's names read left, as their headers do: the skin's cells read right
-def test_a_book_row_reads_its_names_left(client_logged):
-    BookFactory()
-
-    url = reverse("books:list", kwargs={"scope": "year"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    cells = re.findall(r'<td class="([^"]*)">', content)
-    assert [hooks_of(classes, "text-left") for classes in cells] == [
-        ("text-left",),
-        ("text-left",),
-        ("text-left",),
-        ("text-left",),
-        (),
-        (),
-        (),
-        (),
-    ]
-
-
 NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
 
 
@@ -513,18 +361,6 @@ def test_a_listing_shows_the_books_of_its_scope(
         rows,
         notices,
     )
-
-
-def test_a_book_row_opens_its_own_forms(client_logged):
-    book = BookFactory()
-
-    url = reverse("books:list", kwargs={"scope": "year"})
-    actual = client_logged.get(url).content.decode("utf-8")
-
-    update = f"/books/update/{book.pk}/"
-    assert row_forms(actual) == [
-        (update, [("edit-col", update), ("delete-col", f"/books/delete/{book.pk}/")])
-    ]
 
 
 @pytest.mark.parametrize(
@@ -726,58 +562,74 @@ def test_an_invalid_post_returns_the_form_with_its_error(
     )
 
 
-@pytest.mark.parametrize(
-    ("started", "data", "rows", "saved"),
-    [
-        (
-            date(1999, 1, 1),
-            {
-                "started": "1999-01-01",
-                "ended": "1999-01-31",
-                "author": "AAA",
-                "title": "TTT",
-            },
-            [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
-            (date(1999, 1, 1), date(1999, 1, 31), "AAA", "TTT", ""),
-        ),
-        (
-            date(1999, 1, 1),
-            {
-                "started": "1999-12-31",
-                "ended": "2010-12-31",
-                "author": "BBB",
-                "title": "UUU",
-                "remark": "Pastaba",
-            },
-            [],
-            (date(1999, 12, 31), date(2010, 12, 31), "BBB", "UUU", "Pastaba"),
-        ),
-        (
-            date(1974, 12, 12),
-            {
-                "started": "1999-03-03",
-                "author": "XXX",
-                "title": "YYY",
-                "remark": "ZZZ",
-            },
-            [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
-            (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
-        ),
-    ],
-    ids=["same_year", "another_year", "past_record"],
-)
-def test_books_update(client_logged, started, data, rows, saved):
+# the book's start before the update, and what the update posts
+BOOK_UPDATES = {
+    "same_year": (
+        date(1999, 1, 1),
+        {
+            "started": "1999-01-01",
+            "ended": "1999-01-31",
+            "author": "AAA",
+            "title": "TTT",
+        },
+    ),
+    "another_year": (
+        date(1999, 1, 1),
+        {
+            "started": "1999-12-31",
+            "ended": "2010-12-31",
+            "author": "BBB",
+            "title": "UUU",
+            "remark": "Pastaba",
+        },
+    ),
+    "started_long_ago": (
+        date(1974, 12, 12),
+        {"started": "1999-03-03", "author": "XXX", "title": "YYY", "remark": "ZZZ"},
+    ),
+}
+
+
+def _update_a_book(client, case):
+    started, data = BOOK_UPDATES[case]
     book = BookFactory(started=started)
     url = reverse("books:update", kwargs={"pk": book.pk})
+    return book, client.post(url, data, follow=True)
 
-    response = client_logged.post(url, data, follow=True)
 
-    assert ROW.findall(response.content.decode("utf-8")) == rows
+# the rows of the Reading year's table: a book finished in another year leaves it
+TABLE_AFTER_AN_UPDATE = {
+    "same_year": [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
+    "another_year": [],
+    "started_long_ago": [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
+}
+
+
+@pytest.mark.parametrize("case", BOOK_UPDATES)
+def test_the_book_table_holds_an_updated_book_only_while_the_reading_year_does(
+    client_logged, case
+):
+    _, response = _update_a_book(client_logged, case)
+
+    assert ROW.findall(response.content.decode("utf-8")) == TABLE_AFTER_AN_UPDATE[case]
+
+
+STORED_AFTER_AN_UPDATE = {
+    "same_year": (date(1999, 1, 1), date(1999, 1, 31), "AAA", "TTT", ""),
+    "another_year": (date(1999, 12, 31), date(2010, 12, 31), "BBB", "UUU", "Pastaba"),
+    "started_long_ago": (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
+}
+
+
+@pytest.mark.parametrize("case", BOOK_UPDATES)
+def test_an_updated_book_is_stored_as_posted(client_logged, case):
+    book, _ = _update_a_book(client_logged, case)
+
     assert (
         models.Book.objects.filter(pk=book.pk)
         .values_list("started", "ended", "author", "title", "remark")
         .get()
-    ) == saved
+    ) == STORED_AFTER_AN_UPDATE[case]
 
 
 @pytest.mark.parametrize(
@@ -810,20 +662,6 @@ def test_books_delete(client_logged, second_user, deleted, remaining):
 
     titles = models.Book.objects.order_by("title").values_list("title", flat=True)
     assert list(titles) == remaining
-
-
-@pytest.mark.parametrize(
-    ("scope", "reset"),
-    [("year", "year"), ("all", "all"), ("bogus", "year")],
-    ids=["year", "all_records", "junk_resets_to_the_year"],
-)
-def test_search_reset_returns_to_the_open_scope(client_logged, scope, reset):
-    url = reverse("books:tab_data", kwargs={"scope": scope})
-    data = client_logged.get(url).content.decode("utf-8")
-
-    reset_url = reverse("books:list", kwargs={"scope": reset})
-    reset_button = element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
-    assert re.findall(reset_button, data) == [reset_url]
 
 
 @pytest.mark.parametrize(
@@ -901,12 +739,265 @@ def test_a_saved_goal_triggers_reload(client_logged, make_url):
     assert response.headers["HX-Trigger"] == '{"reload": {}}'
 
 
-def test_list_draws_its_table_shell(client_logged):
-    BookFactory()
-    url = reverse("books:list", kwargs={"scope": "year"})
+RESET_BUTTON = re.compile(
+    element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
+)
+TABLE_HOOKS = ("book-table", "hover", "main", "sticky-table", "striped")
 
-    actual = client_logged.get(url).content.decode("utf-8")
 
-    hooks = ("book-table", "hover", "main", "sticky-table", "striped")
-    tables = re.findall(r"<table\b([^>]*)>", actual)
-    assert [split_class(attrs, *hooks) for attrs in tables] == [(hooks, "")]
+def _whole_paper_page(content):
+    return {
+        **paper_page_parts(content),
+        "legacy bundle": bool(re.search(r"<link[^>]*css/main\.min\.css", content)),
+        "skin": bool(re.search(rf"<div {hook('paper-skin')}", content)),
+    }
+
+
+def _quick_adds(content):
+    """The attributes besides its class of each quick-add."""
+    return [
+        attrs.strip()
+        for attrs in re.findall(rf"<div {hook('quick-add')}([^>]*)>", content)
+    ]
+
+
+def _navbar_links(url):
+    def read(content):
+        return re.findall(
+            rf'<a href="({url})">([^<]*)</a>', MAIN_NAV.search(content)[1]
+        )
+
+    return read
+
+
+def _text_left_heads(content):
+    headers = re.findall(r'<th class="([^"]*)">([^<]*)</th>', content)
+    return [label for classes, label in headers if "text-left" in classes.split()]
+
+
+def _text_left_cells(content):
+    cells = re.findall(r'<td class="([^"]*)">', content)
+    return [hooks_of(classes, "text-left") for classes in cells]
+
+
+def _paged_book(ended):
+    return lambda: BookFactory(started=date(1999, 1, 1), **(PAGED | {"ended": ended}))
+
+
+def _no_books():
+    return ()
+
+
+INDEX = reverse_lazy("books:index")
+DATA = reverse_lazy("books:tab_data", kwargs={"scope": "year"})
+LIST = reverse_lazy("books:list", kwargs={"scope": "year"})
+TEXT_LEFT = ("text-left",)
+
+
+# what a Books response draws, by the request it answers and the books it holds; the
+# shelf is the tab's alone: a listing swaps #data under it
+@pytest.mark.parametrize(
+    "url, seed, read, expected_of",
+    [
+        pytest.param(
+            reverse_lazy("books:tab_index"),
+            _no_books,
+            _whole_paper_page,
+            lambda _: {
+                **dict.fromkeys(PAPER_PARTS, True),
+                "legacy bundle": False,
+                "skin": True,
+            },
+            id="index_is_the_whole_paper_page",
+        ),
+        pytest.param(
+            INDEX,
+            _no_books,
+            nav_tabs,
+            lambda _: [
+                ("index", reverse("books:tab_index"), "Apžvalga"),
+                (
+                    "data",
+                    reverse("books:tab_data", kwargs={"scope": "year"}),
+                    "Knygų sąrašas",
+                ),
+            ],
+            id="nav_offers_every_tab",
+        ),
+        pytest.param(
+            INDEX,
+            _no_books,
+            lambda content: re.findall(
+                rf"<h1 {hook('visually-hidden')}>([^<]*)</h1>", content
+            ),
+            lambda _: ["Knygos"],
+            id="index_heading",
+        ),
+        pytest.param(
+            INDEX,
+            _no_books,
+            lambda content: re.findall(
+                r'<script[^>]*src="([^"]*js/chart_paper\.js)"', content
+            ),
+            lambda _: ["/static/js/chart_paper.js"],
+            id="index_chart_theme",
+        ),
+        pytest.param(
+            INDEX,
+            _no_books,
+            lambda content: re.findall(
+                rf"<h2 {hook('panel__title')}>([^<]*)</h2>", content
+            ),
+            lambda _: ["Perskaitytos knygos"],
+            id="index_finished_panel",
+        ),
+        pytest.param(
+            INDEX, _no_books, _quick_adds, lambda _: [""], id="index_one_quick_add"
+        ),
+        pytest.param(
+            INDEX,
+            _no_books,
+            quick_add_pills,
+            lambda _: [
+                ("button", "", f'hx-get="{reverse("books:new")}"', "Pridėti knygą")
+            ],
+            id="index_adds_a_book_from_its_foot",
+        ),
+        pytest.param(
+            INDEX,
+            _no_books,
+            _navbar_links("/books/data/all/"),
+            lambda _: [("/books/data/all/", "Visi įrašai")],
+            id="navbar_all_records_opens_the_data_tab_on_every_year",
+        ),
+        pytest.param(
+            INDEX,
+            BookFactory,
+            lambda content: parts_in_order(content, PAGE_PARTS),
+            lambda _: ["cards", "chart"],
+            id="index_draws_its_cards_then_its_chart_alone",
+        ),
+        pytest.param(
+            DATA,
+            _no_books,
+            lambda content: re.findall(
+                r'id="tab-(\w+)"[^>]*aria-selected="true"', content
+            ),
+            lambda _: ["data"],
+            id="nav_selects_the_open_tab",
+        ),
+        pytest.param(
+            DATA,
+            _no_books,
+            PAGE_TITLE.findall,
+            lambda _: ["Knygos | Knygų sąrašas"],
+            id="browser_title_names_the_open_tab",
+        ),
+        pytest.param(
+            DATA,
+            _no_books,
+            RESET_BUTTON.findall,
+            lambda _: [reverse("books:list", kwargs={"scope": "year"})],
+            id="search_reset_year",
+        ),
+        pytest.param(
+            reverse_lazy("books:tab_data", kwargs={"scope": "all"}),
+            _no_books,
+            RESET_BUTTON.findall,
+            lambda _: [reverse("books:list", kwargs={"scope": "all"})],
+            id="search_reset_all_records",
+        ),
+        pytest.param(
+            reverse_lazy("books:tab_data", kwargs={"scope": "bogus"}),
+            _no_books,
+            RESET_BUTTON.findall,
+            lambda _: [reverse("books:list", kwargs={"scope": "year"})],
+            id="search_reset_junk_resets_to_the_year",
+        ),
+        pytest.param(
+            DATA,
+            _paged_book(date(1999, 1, 31)),
+            lambda content: parts_in_order(content, PAGE_PARTS),
+            lambda _: ["search", "search input", "table"],
+            id="no_open_book_no_shelf",
+        ),
+        pytest.param(
+            DATA,
+            _paged_book(None),
+            lambda content: parts_in_order(content, PAGE_PARTS),
+            lambda _: ["shelf", "search", "search input", "table"],
+            id="shelf_above_the_search",
+        ),
+        pytest.param(
+            LIST,
+            _paged_book(None),
+            lambda content: parts_in_order(content, PAGE_PARTS),
+            lambda _: [],
+            id="listing_draws_no_shelf",
+        ),
+        pytest.param(
+            DATA,
+            _paged_book(date(1999, 1, 31)),
+            ROW.findall,
+            lambda _: [("Ona", "Pasaka", "Pastaba", "1999-01-01", "1999-01-31")],
+            id="data_tab_lists_a_finished_book",
+        ),
+        pytest.param(
+            DATA,
+            _paged_book(None),
+            ROW.findall,
+            lambda _: [PAGED_ROW],
+            id="data_tab_lists_an_open_book",
+        ),
+        pytest.param(
+            LIST,
+            _paged_book(None),
+            ROW.findall,
+            lambda _: [PAGED_ROW],
+            id="listing_lists_an_open_book",
+        ),
+        pytest.param(
+            LIST,
+            BookFactory,
+            _text_left_heads,
+            lambda _: ["Nr.", "Autorius", "Pavadinimas", "Pastaba"],
+            id="table_heads_its_text_columns_left",
+        ),
+        # a row's names read left, as their headers do: the skin's cells read right
+        pytest.param(
+            LIST,
+            BookFactory,
+            _text_left_cells,
+            lambda _: [TEXT_LEFT] * 4 + [()] * 4,
+            id="table_row_reads_its_names_left",
+        ),
+        pytest.param(
+            LIST,
+            BookFactory,
+            row_forms,
+            lambda book: [
+                (
+                    f"/books/update/{book.pk}/",
+                    [
+                        ("edit-col", f"/books/update/{book.pk}/"),
+                        ("delete-col", f"/books/delete/{book.pk}/"),
+                    ],
+                )
+            ],
+            id="table_row_opens_its_own_forms",
+        ),
+        pytest.param(
+            LIST,
+            BookFactory,
+            table_shells(*TABLE_HOOKS),
+            lambda _: [(TABLE_HOOKS, "")],
+            id="table_draws_its_shell",
+        ),
+    ],
+)
+def test_a_books_response_draws(client_logged, url, seed, read, expected_of):
+    seeded = seed()
+
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert read(content) == expected_of(seeded)

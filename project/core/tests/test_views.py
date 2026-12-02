@@ -7,6 +7,8 @@ from django.urls import reverse
 from project.counts.models import Count, CountType
 from project.counts.tests.factories import CountTypeFactory
 from project.drinks.models import Drink, DrinkTarget
+from project.expenses.models import Expense, ExpenseName
+from project.incomes.models import Income, IncomeType
 
 from .utils import at_least, field_errors, hook, switch_attributes, switches
 
@@ -410,6 +412,77 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             ],
             CountType,
             id="counts_type_new",
+        ),
+        pytest.param(
+            lambda: reverse("expenses:new"),
+            {
+                "date": "x",
+                "price": "x",
+                "quantity": 0,
+                "account": "x",
+                "expense_type": "x",
+            },
+            [
+                ("date", "Įveskite tinkamą datą."),
+                (
+                    "account",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "expense_type",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                ("expense_name", "Šis laukas yra privalomas."),
+                ("quantity", at_least(1)),
+                ("price", "Įveskite skaičių."),
+            ],
+            Expense,
+            id="expenses_new",
+        ),
+        pytest.param(
+            lambda: reverse("expenses:name_new"),
+            {"title": "x", "parent": 0},
+            [
+                (
+                    "parent",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "title",
+                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
+                    "(dabartinis ilgis 1).",
+                ),
+            ],
+            ExpenseName,
+            id="expenses_name_new",
+        ),
+        pytest.param(
+            lambda: reverse("incomes:new"),
+            {"date": "x", "price": "x", "account": "x", "income_type": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                (
+                    "account",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "income_type",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                ("price", "Įveskite skaičių."),
+            ],
+            Income,
+            id="incomes_new",
+        ),
+        pytest.param(
+            lambda: reverse("incomes:type_new"),
+            {"title": ""},
+            [
+                ("title", "Šis laukas yra privalomas."),
+                ("type", "Šis laukas yra privalomas."),
+            ],
+            IncomeType,
+            id="incomes_type_new",
         ),
     ],
 )
