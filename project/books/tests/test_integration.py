@@ -4,10 +4,8 @@ import pytest
 import time_machine
 from django.urls import reverse
 from parameterized import parameterized
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 
-from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
+from ...core.tests.browser import CHART_ARRIVALS, Browser
 from .factories import BookFactory, BookTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -52,7 +50,9 @@ class Books(Browser):
         )
         self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
         spines = self._shelf_spines()
-        self.browser.find_element(By.ID, "id_search").send_keys("Karas", Keys.ENTER)
+        search = self.page.locator("#id_search")
+        search.fill("Karas")
+        search.press("Enter")
         self.wait_until_idle()
 
         rows = {}
@@ -76,12 +76,12 @@ class Books(Browser):
 
     # on the page, not the window: typing a Search scrolls a phone to its box
     def _shelf_spines(self):
-        return self.browser.execute_script(
-            "return [...document.querySelectorAll('.reading-shelf__spine')]"
+        return self.page.evaluate(
+            "() => [...document.querySelectorAll('.reading-shelf__spine')]"
             "  .map(s => [s.getBoundingClientRect(),"
             "    s.querySelector('.reading-shelf__date').getBoundingClientRect()])"
             "  .map(([r, d]) => ({left: Math.round(r.left), right: Math.round(r.right),"
-            "    top: Math.round(r.top + scrollY), date: Math.round(d.top + scrollY)}));"
+            "    top: Math.round(r.top + scrollY), date: Math.round(d.top + scrollY)}))"
         )
 
     # sass.md's Type roles, one a row (Q272); the count is the Panel title's aside (Q273);
@@ -202,12 +202,12 @@ class Books(Browser):
         BookFactory(started=date(1999, 11, 2))
         self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
 
-        assert self.browser.execute_script(
-            "const css = s => getComputedStyle(document.querySelector(s));"
+        assert self.page.evaluate(
+            "() => { const css = s => getComputedStyle(document.querySelector(s));"
             " const box = s => document.querySelector(s).getBoundingClientRect();"
             " const px = v => parseFloat(v);"
             " const near = (a, b) => Math.abs(a - b) < 0.5;"
-            f" return {relation};"
+            f" return {relation}; }}"
         )
 
     @parameterized.expand(CHART_ARRIVALS)
@@ -242,17 +242,20 @@ class Books(Browser):
         BookFactory(ended=date(1999, 1, 31))
         BookTargetFactory(quantity=5)
         self.open_at(reverse("books:index"), width)
-        bar = self.browser.find_elements(
-            By.CSS_SELECTOR,
-            "#chart-finished-container .highcharts-bullet-series .highcharts-point",
-        )[year - 1998]
+        bar = (
+            self.page.locator(
+                "#chart-finished-container .highcharts-bullet-series .highcharts-point"
+            )
+            .nth(year - 1998)
+            .element_handle()
+        )
         tip = self.read_chart(
             "chart-finished-container",
-            "const r = arguments[1].getBoundingClientRect();"
+            "const r = args[0].getBoundingClientRect();"
             "const at = {bubbles: true, clientX: r.x + r.width / 2,"
             "  clientY: r.y + r.height / 2};"
-            "arguments[1].dispatchEvent(new MouseEvent('mouseover', at));"
-            "arguments[1].dispatchEvent(new MouseEvent('mousemove', at));"
+            "args[0].dispatchEvent(new MouseEvent('mouseover', at));"
+            "args[0].dispatchEvent(new MouseEvent('mousemove', at));"
             "return c.tooltip.isHidden === false"
             "  ? c.tooltip.container.querySelector('.highcharts-tooltip span')"
             "    .textContent : '';",
