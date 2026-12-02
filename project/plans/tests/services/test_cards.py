@@ -302,3 +302,16 @@ def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
     card = _card(_day_cards(data), "Dienos planas šį mėnesį")
 
     assert card.state == state
+
+
+# a sum per day of 25,31 € and a Day plan of 25,34 € both draw 25,3: the plan, over the
+# sum in cents, is not over it as drawn (Q200, Q328)
+def test_day_cards_a_day_plan_drawing_the_sum_per_days_figure_is_not_over_it():
+    data = _data(incomes=[75_930] * 12, per_day=[2534] * 12)
+
+    cards = _day_cards(data)
+
+    assert [(card.value, card.state) for card in cards] == [
+        ("25,3", NEUTRAL),
+        ("25,3", NEUTRAL),
+    ]
