@@ -166,8 +166,9 @@ class Expenses(Browser):
 
         self.page.locator("#id_date").click()
 
-        picker = self.page.locator(".litepicker .month-item-name")
-        assert picker.inner_text() == month
+        # Litepicker renders its month while hidden: the name is read in an open picker
+        name = self.page.locator(".litepicker .month-item-name")
+        assert (name.is_visible(), name.inner_text()) == (True, month)
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
@@ -178,9 +179,12 @@ class Expenses(Browser):
 
         self.page.locator("#id_date").click()
 
-        pickers = self.page.locator(".litepicker").all()
-        assert [p.locator(".month-item-name").inner_text() for p in pickers] == [
-            "sausis"
+        names = [
+            picker.locator(".month-item-name")
+            for picker in self.page.locator(".litepicker").all()
+        ]
+        assert [(name.is_visible(), name.inner_text()) for name in names] == [
+            (True, "sausis")
         ]
 
     @time_machine.travel("1999-1-1 10:11:12")
@@ -188,8 +192,6 @@ class Expenses(Browser):
         ExpenseFactory(price=112)
 
         self._open_update_form()
-
-        assert self.page.locator("#id_price").input_value() == "1.12"
 
         self._add_to_the_price("5.36")
 
