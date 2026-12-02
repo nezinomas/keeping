@@ -1,10 +1,13 @@
 import json
 import re
+from decimal import Decimal
+from operator import truediv
 
 from django.db import connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
 from django_cotton.compiler_regex import CottonCompiler
+from hypothesis import strategies as st
 
 PICKER_SCRIPT = r'<script[^>]*src="[^"]*/js/([a-z]+-picker\.js)"'
 STICKY_HEADERS = r'<script nonce="[^"]*" src="/static/js/sticky-table-headers.js">'
@@ -401,3 +404,14 @@ def view_for(rf, user, view_class, path="/", **kwargs):
 def at_least(limit):
     """Django's `MinValueValidator` message, as the Lithuanian locale words it."""
     return f"Įsitikinkite, kad reikšmė yra didesnė arba lygi {limit}."
+
+
+# a per-day figure is cents over a month's days, so it can hold a fraction of a cent
+DAY_FIGURE_CENTS = st.builds(
+    truediv, st.integers(min_value=-(10**8), max_value=10**8), st.integers(1, 31)
+)
+
+
+def drawn_euros(figure):
+    """A drawn money figure ("1.234,5", "+17", "planas -588") read back in euros."""
+    return Decimal(figure.split()[-1].replace(".", "").replace(",", "."))

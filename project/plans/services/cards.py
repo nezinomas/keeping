@@ -4,7 +4,12 @@ from dataclasses import dataclass
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
-from ...core.lib.money_cells import PER_DAY_PLACES, euros, whole_percent
+from ...core.lib.money_cells import (
+    PER_DAY_PLACES,
+    drawn_cents,
+    euros,
+    whole_percent,
+)
 from ...core.lib.stat_card import (
     HIGH,
     NEUTRAL,
@@ -104,30 +109,28 @@ class DayCards:
         return cls(calc, month)._cards()
 
     def _cards(self) -> list[Card]:
-        sum_per_day = euros(
-            self.calc.cell(CalcRow.SUM_PER_DAY, self.month), PER_DAY_PLACES
-        )
+        sum_per_day = self.calc.cell(CalcRow.SUM_PER_DAY, self.month)
         return [
             self._sum_per_day(_("Sum per day this month"), sum_per_day),
             self._day_plan(_("Day plan this month"), sum_per_day),
         ]
 
-    def _sum_per_day(self, title: str, figure: str) -> Card:
+    def _sum_per_day(self, title: str, sum_per_day: float) -> Card:
         if not sum(self.calc.row(InputRow.INCOMES).values()):
             return EmptyStatCard(title)
 
-        return StatCard(title=title, value=figure)
+        return StatCard(title=title, value=euros(sum_per_day, PER_DAY_PLACES))
 
-    def _day_plan(self, title: str, sum_per_day: str) -> Card:
+    def _day_plan(self, title: str, sum_per_day: float) -> Card:
         cents = self.calc.cell(InputRow.DAY_PLAN, self.month)
         if not cents:
             return EmptyStatCard(title)
 
         figure = euros(cents, PER_DAY_PLACES)
         # a Day plan that draws the sum per day's figure is not over it (Q200)
-        over = (
-            self.calc.day_plan_states()[str(self.month)] == OVER
-            and figure != sum_per_day
+        over = self.calc.day_plan_states()[str(self.month)] == OVER and (
+            drawn_cents(cents, PER_DAY_PLACES)
+            != drawn_cents(sum_per_day, PER_DAY_PLACES)
         )
         state = HIGH if over else NEUTRAL
         return LevelStatCard(title=title, value=figure, state=state)

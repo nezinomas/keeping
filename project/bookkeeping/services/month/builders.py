@@ -8,6 +8,7 @@ from django.utils.translation import gettext as _
 from ....core.lib.money_cells import (
     CARD_PLACES,
     PER_DAY_PLACES,
+    drawn_cents,
     euros,
     signed_euros,
 )
@@ -90,13 +91,30 @@ def plan_chart_state(fact: int, plan: int) -> str:
     return "over"
 
 
+# each Plan Card's figures round at its row's places: Per dieną one decimal, the rest
+# whole euros
+ROW_PLACES = {
+    "income": CARD_PLACES,
+    "expense": CARD_PLACES,
+    "saving": CARD_PLACES,
+    "per_day": PER_DAY_PLACES,
+    "balance": CARD_PLACES,
+}
+
+
 def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
+    """Each row's fact, plan, and the difference of the two as drawn, turned so above
+    zero is the good side."""
+    drawn_fact, drawn_plan = (
+        {row: drawn_cents(cents, ROW_PLACES[row]) for row, cents in asdict(f).items()}
+        for f in (fact, plan)
+    )
     delta = CardFigures(
-        income=fact.income - plan.income,
-        saving=plan.saving - fact.saving,
-        expense=plan.expense - fact.expense,
-        per_day=plan.per_day - fact.per_day,
-        balance=fact.balance - plan.balance,
+        income=drawn_fact["income"] - drawn_plan["income"],
+        saving=drawn_plan["saving"] - drawn_fact["saving"],
+        expense=drawn_plan["expense"] - drawn_fact["expense"],
+        per_day=drawn_plan["per_day"] - drawn_fact["per_day"],
+        balance=drawn_fact["balance"] - drawn_plan["balance"],
     )
 
     return {"plan": asdict(plan), "fact": asdict(fact), "delta": asdict(delta)}
@@ -105,14 +123,15 @@ def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
 def plan_cards(figures: dict) -> list[DeltaStatCard]:
     plan = _("Plan").lower()
     rows = (
-        (_("Incomes"), "income", CARD_PLACES),
-        (_("Expenses"), "expense", CARD_PLACES),
-        (_("Savings"), "saving", CARD_PLACES),
-        (_("Per day"), "per_day", PER_DAY_PLACES),
-        (_("Balance"), "balance", CARD_PLACES),
+        (_("Incomes"), "income"),
+        (_("Expenses"), "expense"),
+        (_("Savings"), "saving"),
+        (_("Per day"), "per_day"),
+        (_("Balance"), "balance"),
     )
     cards = []
-    for title, row, places in rows:
+    for title, row in rows:
+        places = ROW_PLACES[row]
         delta, sign = signed_euros(figures["delta"][row], places)
         cards.append(
             DeltaStatCard(
