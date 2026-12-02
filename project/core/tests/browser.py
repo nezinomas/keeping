@@ -77,7 +77,6 @@ IDLE = """([token, needed]) => {
     window.idleStreak.quiet = idle ? window.idleStreak.quiet + 1 : 0;
     return window.idleStreak.quiet >= needed;
 }"""
-# the window a test starts in, as the Selenium base's Chrome
 WIDTH, HEIGHT = 1280, 900
 TRACES = Path(__file__).resolve().parents[3] / ".pytest_cache" / "traces"
 _waits = itertools.count()
