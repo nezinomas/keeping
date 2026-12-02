@@ -4,6 +4,7 @@ import pytest
 
 from ....core.lib.chart_months import ChartMonths
 from ....core.lib.year_boundary import YearBoundary
+from ..utils import MONTH_NAMES
 
 RUNNING = YearBoundary(year=2026, today=date(2026, 9, 15))
 FINISHED = YearBoundary(year=2025, today=date(2026, 9, 15))
@@ -19,20 +20,7 @@ def _data(chart):
 
 
 def test_categories_are_the_twelve_full_month_names():
-    assert _chart()["categories"] == [
-        "Sausis",
-        "Vasaris",
-        "Kovas",
-        "Balandis",
-        "Gegužė",
-        "Birželis",
-        "Liepa",
-        "Rugpjūtis",
-        "Rugsėjis",
-        "Spalis",
-        "Lapkritis",
-        "Gruodis",
-    ]
+    assert _chart()["categories"] == MONTH_NAMES
 
 
 def test_last_year_comes_first_so_the_year_is_drawn_darkest():
