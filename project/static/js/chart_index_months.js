@@ -57,7 +57,7 @@ function drawIndexMonthBalance(chartData, months) {
         xAxis: paperCategoryAxis(chartData.categories),
         yAxis: {
             ...paperMoneyAxis(),
-            plotLines: [{ value: 0, color: "var(--skin-ink)", width: 1, zIndex: 3 }],
+            plotLines: [paperZeroRule()],
         },
         tooltip: {
             formatter() {

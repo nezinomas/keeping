@@ -79,4 +79,30 @@
         background: var(--skin-harm-soft);
         border-color: var(--skin-harm);
     }
+
+    // a line's swatch is a short stroke of its line, the band's a square of its tint
+    &[data-state="fact"],
+    &[data-state="plan"],
+    &[data-state="projection"] {
+        width: 14px;
+        height: 0;
+        border-width: 2px 0 0;
+        border-color: var(--skin-data);
+        vertical-align: middle;
+    }
+
+    &[data-state="plan"] {
+        border-top-width: 1px;
+        border-color: var(--skin-ink-faint);
+    }
+
+    &[data-state="projection"] {
+        border-top-style: dashed;
+    }
+
+    // the band's tint edged in the ink of its rule at 0
+    &[data-state="below"] {
+        background: var(--skin-harm-tint);
+        border-color: var(--skin-ink);
+    }
 }

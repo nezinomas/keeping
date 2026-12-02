@@ -66,12 +66,7 @@ function chartOverview(consumptionId, quantityId, containerId) {
                     text: consumption.text.alcohol,
                 },
                 plotLines: [
-                    {
-                        color: "var(--skin-ink)",
-                        width: 1,
-                        value: 0,
-                        zIndex: 10,
-                    },
+                    { ...paperZeroRule(), zIndex: 10 },
                     ...limitRule,
                     ...avgRule,
                 ],

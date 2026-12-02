@@ -215,18 +215,20 @@ class DrinksChartTooltip(Browser):
 class DrinksChartTokens(Browser):
     @parameterized.expand(
         [
-            ("bar_figure", BAR_FIGURE, "ink-muted"),
+            ("bar_figure", BAR_FIGURE, "fill", "ink-muted"),
             # with no Limit set, its one zone is the whole area
-            ("area_with_no_limit", ".highcharts-zone-area-0", "data-wash"),
+            ("area_with_no_limit", ".highcharts-zone-area-0", "fill", "data-wash"),
+            # the alcohol axis' rule at 0, chart_paper.js' paperZeroRule
+            ("rule_at_0", ".highcharts-plot-line", "stroke", "ink"),
         ]
     )
-    def test_an_overview_chart_part_wears_its_token(self, _, part, token):
+    def test_an_overview_chart_part_wears_its_token(self, _, part, prop, token):
         DrinkFactory()
         self.open("/drinks/")
 
-        fill = self.style_of(f"{OVERVIEW_CHART} {part}", "fill")
+        painted = self.style_of(f"{OVERVIEW_CHART} {part}", prop)
 
-        assert fill == self.skin(token)
+        assert painted == self.skin(token)
 
     def _open_the_typical_year_with_a_pooled_range(self):
         """Typical year, two Profile layers: the Pooled range behind, the year in front."""
