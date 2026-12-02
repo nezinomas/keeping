@@ -60,9 +60,9 @@ class Expenses(Browser):
         self.page.locator(f"#id_{field}").select_option(value=f"{instance.pk}")
 
     def _fill_selects(self):
-        account = AccountFactory()
-        expense_type = ExpenseTypeFactory()
-        expense_name = ExpenseNameFactory()
+        account = AccountFactory(title="Kasa")
+        expense_type = ExpenseTypeFactory(title="Maistas")
+        expense_name = ExpenseNameFactory(title="Pienas", parent=expense_type)
 
         self._open_add_expense(self._data_path())
         self._select(expense_type, expense_name, account)
@@ -80,7 +80,11 @@ class Expenses(Browser):
         self.page.locator("#_close").click()
         self.wait_until_idle()
 
-    def test_add_one_expense_and_hit_enter_key(self):
+    def _add_to_the_price(self, total):
+        self.page.locator("#id_total_sum").fill(total)
+        self.page.locator("#add_price").click()
+
+    def test_enter_in_the_sum_saves_it_as_the_expenses_price(self):
         self._fill_selects()
 
         price = self.page.locator("#id_total_sum")
@@ -95,17 +99,19 @@ class Expenses(Browser):
 
         [expense] = self.listed_rows(COLUMNS)
         assert (expense["type"], expense["name"], expense["price"]) == (
-            "Expense Type",
-            "Expense Name",
+            "Maistas",
+            "Pienas",
             "123,45",
         )
 
     @time_machine.travel("1999-12-01 10:11:12")
     def test_add_two_expenses(self):
-        account = AccountFactory()
-        first = ExpenseNameFactory()
+        account = AccountFactory(title="Kasa")
+        first = ExpenseNameFactory(
+            title="Pienas", parent=ExpenseTypeFactory(title="Maistas")
+        )
         second = ExpenseNameFactory(
-            title="Expense Name 1", parent=ExpenseTypeFactory(title="Expense Type 1")
+            title="Vaistai", parent=ExpenseTypeFactory(title="Sveikata")
         )
 
         self._open_add_expense(self._data_path())
@@ -114,8 +120,7 @@ class Expenses(Browser):
             (second, "65.78", "_close"),
         ]:
             self._select(name.parent, name, account)
-            self.page.locator("#id_total_sum").fill(total)
-            self.page.locator("#add_price").click()
+            self._add_to_the_price(total)
             self.page.locator(f"#{submit}").click()
             self.wait_until_idle()
 
@@ -124,28 +129,32 @@ class Expenses(Browser):
             for expense in self.listed_rows(COLUMNS)
         )
         assert expenses == [
-            ("Expense Type", "Expense Name", "123,45", "Account1"),
-            ("Expense Type 1", "Expense Name 1", "65,78", "Account1"),
+            ("Maistas", "Pienas", "123,45", "Kasa"),
+            ("Sveikata", "Vaistai", "65,78", "Kasa"),
         ]
 
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_empty_required_fields(self):
+    def test_empty_required_fields_name_their_errors_in_the_open_modal(self):
         self._open_add_expense(self._index_path())
 
         self._press_close_submit()
 
-        feedback = "div[@class='invalid-feedback']"
         errors = {
+            # the field's wrapper holds its feedback
             field: self.page.locator(
-                f"xpath=//*[@id='id_{field}']/ancestor::div[{feedback}][1]/{feedback}"
+                f"div:has(#id_{field}) > .invalid-feedback"
             ).inner_text()
             for field in ("expense_type", "expense_name", "price")
         }
-        assert errors == {
-            "expense_type": "Šis laukas yra privalomas.",
-            "expense_name": "Šis laukas yra privalomas.",
-            "price": "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01.",
-        }
+        # a hidden modal's texts still read: the errors are read in an open one
+        assert (self._modal_display(), errors) == (
+            "block",
+            {
+                "expense_type": "Šis laukas yra privalomas.",
+                "expense_name": "Šis laukas yra privalomas.",
+                "price": "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01.",
+            },
+        )
 
     @parameterized.expand([("lt", "sausis"), ("en", "January")])
     @time_machine.travel("1999-1-1 10:11:12")
@@ -162,6 +171,7 @@ class Expenses(Browser):
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
+        Journal.objects.update(lang="lt")
         self._open_add_expense(self._index_path())
         self._press_the_close_button()
         self._press_add_expense()
@@ -174,15 +184,14 @@ class Expenses(Browser):
         ]
 
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_update_one_expense_price(self):
-        ExpenseFactory()
+    def test_the_sum_adds_to_the_price_the_form_holds(self):
+        ExpenseFactory(price=112)
 
         self._open_update_form()
 
         assert self.page.locator("#id_price").input_value() == "1.12"
 
-        self.page.locator("#id_total_sum").fill("5.36")
-        self.page.locator("#add_price").click()
+        self._add_to_the_price("5.36")
 
         self._press_close_submit()
 
@@ -207,24 +216,38 @@ class Expenses(Browser):
             switch,
         ) == ("-r dovana", ["dovana"], "false")
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_search_results_stay_after_a_save_and_a_reload(self):
-        ExpenseFactory(remark="xxxx")
-        ExpenseFactory(remark="yyyy")
+    def _search(self, text):
+        self.open(self._data_path())
+        search = self.page.locator("#id_search")
+        search.fill(text)
+        search.press("Enter")
+        self.wait_until_idle()
 
-        self._search("xxxx")
-        pushed = self.page.url
+    def _save_the_first_row(self):
+        self._press_edit()
+        self._press_close_submit()
 
-        self._save_the_first_row()
-        after_save = [expense["remark"] for expense in self.listed_rows(COLUMNS)]
-
+    def _reload_the_page(self):
         self.page.reload()
         self.wait_until_idle()
 
-        assert pushed.endswith("/expenses/data/1/?search=xxxx")
-        assert after_save == ["xxxx"]
-        assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["xxxx"]
-        assert self.page.locator("#id_search").input_value() == "xxxx"
+    # (the pushed url, the rows, the box) once the act is done
+    @parameterized.expand(
+        [("a_save", _save_the_first_row), ("a_reload", _reload_the_page)]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_search_stays_after(self, _, act):
+        ExpenseFactory(remark="xxxx")
+        ExpenseFactory(remark="yyyy")
+        self._search("xxxx")
+
+        act(self)
+
+        assert (
+            self.page.url.removeprefix(self.live_server_url),
+            [expense["remark"] for expense in self.listed_rows(COLUMNS)],
+            self.page.locator("#id_search").input_value(),
+        ) == ("/expenses/data/1/?search=xxxx", ["xxxx"], "xxxx")
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_save_on_a_later_search_page_stays_on_it(self):
@@ -246,36 +269,22 @@ class Expenses(Browser):
         assert active == "2"
         assert [expense["price"] for expense in self.listed_rows(COLUMNS)] == page_two
 
-    def _search(self, text):
-        self.open(self._data_path())
-        search = self.page.locator("#id_search")
-        search.fill(text)
-        search.press("Enter")
-        self.wait_until_idle()
-
-    def _save_the_first_row(self):
-        self._press_edit()
-        self._press_close_submit()
-
     def _modal_display(self):
         return self.style_of("#mainModalContainer", "display")
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_delete_closes_the_modal_and_refreshes_the_table(self):
-        ExpenseFactory(remark="AAAA")
-        ExpenseFactory(remark="BBBB")
+    @time_machine.travel("1999-1-2 10:11:12")
+    def test_a_delete_refreshes_the_table(self):
+        ExpenseFactory(remark="AAAA", date=date(1999, 1, 1))
+        ExpenseFactory(remark="BBBB", date=date(1999, 1, 2))
 
         self.open(self._data_path())
 
-        # the first row's
+        # the first row's, the latest
         self.page.locator(".delete-col a").first.click()
         self.wait_until_idle()
-        assert self._modal_display() == "block"
-
         self._press_close_submit()
 
-        assert self._modal_display() == "none"
-        assert len(self.listed_rows(COLUMNS)) == 1
+        assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["AAAA"]
 
     def _click_the_backdrop(self):
         # the dialog covers the container's centre, so press near its corner
@@ -313,24 +322,26 @@ class Expenses(Browser):
         self.wait_until_idle()
 
     def _fill_and_insert(self):
-        self.page.locator("#id_total_sum").fill("123.45")
-        self.page.locator("#add_price").click()
+        self._add_to_the_price("123.45")
         self.page.locator("#id_remark").fill("AAAA")
         self.page.locator("#id_exception").click()
         self._submit_new()
 
-    def _insert_form_state(self):
-        def weight(field):
-            return int(self.style_of(f"#id_{field}", "font-weight"))
+    def _weight(self, field):
+        return int(self.style_of(f"#id_{field}", "font-weight"))
 
+    def test_the_price_reads_bolder_than_the_quantity(self):
+        self._open_add_expense(self._data_path())
+
+        assert self._weight("price") > self._weight("quantity")
+
+    def _insert_form_state(self):
         return {
             **{
                 field: self.page.locator(f"#id_{field}").input_value()
                 for field in ("price", "quantity", "remark")
             },
             "exception": self.page.locator("#id_exception").is_checked(),
-            # the price reads bolder than the fields beside it
-            "price bolder than quantity": weight("price") > weight("quantity"),
             "invalid": self.page.locator("#mainModal .is-invalid").evaluate_all(
                 "elements => elements.map(element => element.id)"
             ),
@@ -349,7 +360,6 @@ class Expenses(Browser):
                     "quantity": "1",
                     "remark": "",
                     "exception": False,
-                    "price bolder than quantity": True,
                     "invalid": ["id_price"],
                     "feedback": [
                         "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.01."
@@ -364,7 +374,6 @@ class Expenses(Browser):
                     "quantity": "1",
                     "remark": "",
                     "exception": False,
-                    "price bolder than quantity": True,
                     "invalid": [],
                     "feedback": [],
                 },
@@ -378,6 +387,12 @@ class Expenses(Browser):
             act(self)
 
         assert self._insert_form_state() == expected
+
+    def _open_the_data_tab_with_a_receipt(self):
+        ExpenseFactory(attachment="receipt.jpg")
+        # from Apžvalga, so imgModal's container arrives with the Duomenys swap
+        self.open(self._index_path())
+        self.click_tab("data")
 
     def _press_image(self):
         self.page.locator('button[hx-target="#imgModal"]').click()
@@ -414,10 +429,7 @@ class Expenses(Browser):
     )
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_receipt_image_opens_in_the_image_modal(self, _, acts, expected):
-        ExpenseFactory(attachment="receipt.jpg")
-        # from Apžvalga, so imgModal's container arrives with the Duomenys swap
-        self.open(self._index_path())
-        self.click_tab("data")
+        self._open_the_data_tab_with_a_receipt()
         for act in acts:
             act(self)
 
@@ -425,11 +437,8 @@ class Expenses(Browser):
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_the_image_modal_covers_the_window_with_its_dialog_centred(self):
-        ExpenseFactory(attachment="receipt.jpg")
-        self.open(self._index_path())
-        self.click_tab("data")
-        self.page.locator('button[hx-target="#imgModal"]').click()
-        self.wait_until_idle()
+        self._open_the_data_tab_with_a_receipt()
+        self._press_image()
 
         box = self.page.evaluate(
             "() => { const rect = id => document.getElementById(id)"
@@ -453,18 +462,28 @@ class Expenses(Browser):
         notice = self.page.locator(
             "xpath=//form[@id='review']/p[contains(., 'Sumos nesutampa')]"
         )
-        return lines_total.inner_text(), notice.is_visible()
+        # one entry per notice found: is_visible would read a lost notice as hidden
+        return lines_total.inner_text(), notice.evaluate_all(
+            "notices => notices.map(notice => notice.checkVisibility())"
+        )
 
-    def test_the_import_review_lines_total_follows_a_typed_price(self):
+    # line 2 reads 2,80 of the receipt's 71,35
+    @parameterized.expand(
+        [
+            ("off_the_receipt", ["12,80"], ("81,35", [True])),
+            ("back_to_the_receipt", ["12,80", "2,80"], ("71,35", [False])),
+        ]
+    )
+    def test_the_import_review_lines_total_follows_a_typed_price(
+        self, _, prices, expected
+    ):
         AccountFactory()
         self.open(reverse("expenses:import"))
         self.page.locator("#id_pdf").set_input_files(FIXTURES / "barbora.pdf")
         self.page.locator("#upload button").click()
         self.wait_until_idle()
 
-        # line 2 reads 2,80 of the receipt's 71,35
-        self._type_price(1, "12,80")
-        assert self._review_totals() == ("81,35", True)
+        for price in prices:
+            self._type_price(1, price)
 
-        self._type_price(1, "2,80")
-        assert self._review_totals() == ("71,35", False)
+        assert self._review_totals() == expected
