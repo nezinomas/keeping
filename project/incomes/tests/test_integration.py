@@ -2,10 +2,8 @@ import pytest
 import time_machine
 from django.urls import reverse
 from parameterized import parameterized
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
 
-from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
+from ...core.tests.browser import CHART_ARRIVALS, Browser
 from .factories import IncomeFactory
 
 pytestmark = pytest.mark.django_db
@@ -46,18 +44,18 @@ class Incomes(Browser):
     # Alpine rethrows a handler's error from a timer, where window's error event sees it
     def test_a_click_on_the_search_helps_note_does_nothing(self):
         self.open_the_search_help(reverse("incomes:tab_data"))
-        self.browser.execute_script(
-            "window.errors = [];"
-            " addEventListener('error', (e) => window.errors.push(e.message));"
+        self.page.evaluate(
+            "() => { window.errors = [];"
+            " addEventListener('error', (e) => window.errors.push(e.message)); }"
         )
 
-        self.browser.find_element(By.CSS_SELECTOR, ".search-help__note").click()
+        self.page.locator(".search-help__note").click()
         self.wait_until_idle()
         self.wait_two_frames()
 
         assert (
-            self.browser.find_element(By.ID, "id_search").get_attribute("value"),
-            self.browser.execute_script("return window.errors;"),
+            self.page.locator("#id_search").input_value(),
+            self.page.evaluate("() => window.errors"),
         ) == ("", [])
 
     # the help's look, read on Incomes, where a search leaves the form standing
@@ -117,10 +115,10 @@ class Incomes(Browser):
         cell = ".search-help__table td"
         padding = float(self.style_of(cell, "paddingLeft").removesuffix("px"))
         # the text's own box: a button's padding lies inside its rect
-        text = self.browser.execute_script(
-            "const range = document.createRange();"
-            " range.selectNodeContents(document.querySelector(arguments[0]));"
-            " return range.getBoundingClientRect().left;",
+        text = self.page.evaluate(
+            "(selector) => { const range = document.createRange();"
+            " range.selectNodeContents(document.querySelector(selector));"
+            " return range.getBoundingClientRect().left; }",
             ".search-help__example",
         )
 
@@ -150,24 +148,21 @@ class Incomes(Browser):
 
         # the first, one word, cannot wrap: each other stands as tall
         first, *others = [
-            round(example.rect["height"])
-            for example in self.browser.find_elements(
-                By.CSS_SELECTOR, ".search-help__example"
-            )
+            round(example.bounding_box()["height"])
+            for example in self.page.locator(".search-help__example").all()
         ]
         assert others == [first] * 4
 
     def test_reset_empties_the_search_box(self):
         # the reset swaps only #data, so the box outside it is emptied by its click
-        self.browser.get(f"{self.live_server_url}{reverse('incomes:tab_data')}")
-        self.wait_until_idle()
-        search = self.browser.find_element(By.ID, "id_search")
-        search.send_keys("xxxx")
-        search.send_keys(Keys.RETURN)
+        self.open(reverse("incomes:tab_data"))
+        search = self.page.locator("#id_search")
+        search.fill("xxxx")
+        search.press("Enter")
         self.wait_until_idle()
 
         reset = f"#search-form button[hx-get='{reverse('incomes:list')}']"
-        self.browser.find_element(By.CSS_SELECTOR, reset).click()
+        self.page.locator(reset).click()
         self.wait_until_idle()
 
-        assert search.get_attribute("value") == ""
+        assert search.input_value() == ""
