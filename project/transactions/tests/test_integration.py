@@ -10,32 +10,31 @@ pytestmark = pytest.mark.django_db
 
 ROWS_TALLER_THAN_THE_WINDOW = 30
 
-# a Chrome that draws no frame fires no scroll (the minimized Selenium one, Webtests
-# lessons): the event is dispatched, so the library's handler runs every time
-HEAD_POSITION_AFTER_A_SCROLL_PAST_THE_TABLE_TOP = """() => new Promise(done => {
+# the scroll event dispatched: a window that draws no frame fires none (Webtests
+# lessons); kept until that case is read green without it
+SCROLL_PAST_THE_TABLE_TOP = """() => {
 const table = document.querySelector('.sticky-table');
 window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
 window.dispatchEvent(new Event('scroll'));
-setTimeout(() => done(getComputedStyle(table.querySelector('thead')).position), 100);
-})"""
+}"""
 CLOSED_FOLD_SWITCH = "#tab_content .switch"
-FOLDED = ["false", False, []]
-# the switch's state, whether the closed accounts' table (the second) is drawn, its
-# left edge off the names, its gap within 1px of `insets` insets, insets alike
+# the closed accounts' table is the second; its placement read once drawn, the gap
+# within 1px
 CLOSED_FOLD = """([selector, insets]) => {
 const own = document.querySelector(selector);
 const closed = document.querySelectorAll('#tab_content table')[1];
 const drawn = closed.checkVisibility();
-if (!own || !drawn) return [own && own.getAttribute('aria-checked'), drawn, []];
+const state = own && own.getAttribute('aria-checked');
+if (!own || !drawn) return {state, drawn, placement: {}};
 const name = closed.querySelector('td.main__name');
 const pad = getComputedStyle(name);
 const inset = parseFloat(pad.paddingLeft);
 const names = name.getBoundingClientRect().left + inset;
 const [at, table] = [own.getBoundingClientRect(), closed.getBoundingClientRect()];
-return [own.getAttribute('aria-checked'), drawn,
-    [Math.round(at.left - names),
-     Math.abs(table.top - at.bottom - insets * inset) < 1,
-     pad.paddingLeft === pad.paddingRight]];
+return {state, drawn, placement: {
+    off_the_names: Math.round(at.left - names),
+    gap_is_the_insets: Math.abs(table.top - at.bottom - insets * inset) < 1,
+    insets_alike: pad.paddingLeft === pad.paddingRight}};
 }"""
 
 
@@ -56,22 +55,21 @@ class Transactions(Browser):
         TransactionFactory.create_batch(ROWS_TALLER_THAN_THE_WINDOW)
         arrive(self)
 
-        position = self.page.evaluate(HEAD_POSITION_AFTER_A_SCROLL_PAST_THE_TABLE_TOP)
+        self.page.evaluate(SCROLL_PAST_THE_TABLE_TOP)
+        self.wait_two_frames()
 
-        assert position == "fixed"
+        assert self.style_of(".sticky-table thead", "position") == "fixed"
 
-    def test_a_pinned_table_head_pads_its_top_as_its_bottom(self):
+    def test_a_sticky_table_head_pads_its_top_as_its_bottom(self):
         TransactionFactory()
         self.open_transactions()
 
-        pads = [
+        top, bottom = (
             self.style_of(".sticky-table th", side)
             for side in ("paddingTop", "paddingBottom")
-        ]
+        )
 
-        # a pinned head pads its top as its bottom, as the table's base padding does
-        # (Q251)
-        top, bottom = pads
+        # as the table's base padding does (Q251)
         assert top == bottom
 
     def test_a_tab_swap_keeps_no_pin_of_the_swapped_out_table(self):
@@ -87,7 +85,7 @@ class Transactions(Browser):
     def test_the_closed_accounts_switch_starts_folded(self, width):
         self._open_closed_accounts(width)
 
-        assert self._closed_fold() == FOLDED
+        self._assert_folded()
 
     # in line with the names (Q200), a name's inset above the table it unfolds, as
     # $cell-inset is $gap; a phone's name keeps half the side padding (Q202), so two
@@ -109,7 +107,12 @@ class Transactions(Browser):
 
         press(self)
 
-        assert self._closed_fold(insets) == ["true", True, [0, True, True]]
+        fold = self._closed_fold(insets)
+        assert fold["state"] == "true"
+        assert fold["drawn"] is True
+        assert fold["placement"]["off_the_names"] == 0
+        assert fold["placement"]["gap_is_the_insets"] is True
+        assert fold["placement"]["insets_alike"] is True
 
     # a tab reload draws it afresh, folded (Q173)
     @parameterized.expand(
@@ -132,7 +135,13 @@ class Transactions(Browser):
 
         act(self)
 
-        assert self._closed_fold() == FOLDED
+        self._assert_folded()
+
+    def _assert_folded(self):
+        fold = self._closed_fold()
+        assert fold["state"] == "false"
+        assert fold["drawn"] is False
+        assert fold["placement"] == {}
 
     def _click_the_closed_fold(self):
         self.page.locator(CLOSED_FOLD_SWITCH).click()
