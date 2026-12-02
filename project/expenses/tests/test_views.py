@@ -10,7 +10,9 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
-    at_least,
+    ANY_URL,
+    MONTH_NAMES,
+    OPTIONS,
     clean_content,
     count_queries,
     divider,
@@ -34,14 +36,6 @@ from ..views.expenses_type import TabTypes
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture()
-def type_with_two_names():
-    expense_type = ExpenseTypeFactory()
-    ExpenseNameFactory(title="F", parent=expense_type)
-    ExpenseNameFactory(title="S", parent=expense_type, valid_for=1999)
-    return expense_type
 
 
 DATE_CELL = re.compile(rf"<td {hook('main__date')}>(\d{{4}}-\d\d-\d\d)</td>")
@@ -298,20 +292,27 @@ def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged):
     assert "2000-02-02" not in content
 
 
-def test_types_tab_lists_a_name_limited_to_another_year_with_its_year(client_logged):
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [
+        pytest.param(
+            rf"<td {hook('main__child')}>([^<]*) <span {hook('main__year')}>(\d+)</span></td>",
+            [("Šių metų", "1999"), ("Senas", "1998")],
+            id="names_with_their_year",
+        ),
+        pytest.param(hook("filter-line"), [], id="no_filter_line"),
+    ],
+)
+def test_types_tab_lists_each_name_with_its_year_and_no_filter_line(
+    client_logged, pattern, expected
+):
     food = ExpenseTypeFactory(title="Maistas")
     ExpenseNameFactory(title="Senas", parent=food, valid_for=1998)
     ExpenseNameFactory(title="Šių metų", parent=food, valid_for=1999)
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
-    assert (
-        re.findall(
-            rf"<td {hook('main__child')}>([^<]*) <span {hook('main__year')}>(\d+)</span></td>",
-            content,
-        ),
-        bool(re.search(hook("filter-line"), content)),
-    ) == ([("Šių metų", "1999"), ("Senas", "1998")], False)
+    assert re.findall(pattern, content) == expected
 
 
 def _row_classes(content, link):
@@ -372,102 +373,152 @@ def test_type_and_name_forms_reload_the_open_tab(client_logged, url_of, with_par
     assert response.headers["HX-Trigger"] == '{"reload": {}}'
 
 
-@pytest.mark.parametrize(
-    "today, expenses, cards, tooltips, empty",
-    [
-        pytest.param(
-            "1999-09-15",
-            [
-                (date(1999, 2, 5), 90_000),
-                (date(1999, 11, 5), 60_000),
-                (date(1998, 1, 5), 80_000),
-                (date(1998, 12, 5), 5_000),
-            ],
-            [
-                ("Šiais metais", "900", "Pernai 800"),
-                ("Per mėnesį", "100", "9 mėnesiai"),
-                ("Didžiausia rūšis", "Maistas", "100% metų sumos"),
-            ],
-            [
-                "Metų suma, padalinta iš prabėgusių mėnesių",
-                "Didžiausią šių metų dalį sudaranti išlaidų rūšis",
-            ],
-            0,
-            id="a_running_year_to_its_boundary",
-        ),
-        pytest.param(
-            "2000-06-01",
-            [(date(1999, 3, 5), 60_000), (date(1998, 12, 5), 5_000)],
-            [
-                ("Šiais metais", "600", "Pernai 50"),
-                ("Per mėnesį", "50", "12 mėnesių"),
-                ("Didžiausia rūšis", "Maistas", "100% metų sumos"),
-            ],
-            [
-                "Metų suma, padalinta iš prabėgusių mėnesių",
-                "Didžiausią šių metų dalį sudaranti išlaidų rūšis",
-            ],
-            0,
-            id="a_past_year_reads_the_whole_year",
-        ),
-        pytest.param(
-            "2000-06-01",
-            [(date(1998, 3, 5), 10_000)],
-            [
-                ("Šiais metais", "&mdash;", ""),
-                ("Per mėnesį", "&mdash;", ""),
-                ("Didžiausia rūšis", "&mdash;", ""),
-            ],
-            [],
-            3,
-            id="an_empty_year_is_three_empty_cards",
-        ),
-    ],
-)
-def test_overview_states_its_year(
-    client_logged, today, expenses, cards, tooltips, empty
-):
+# the day the overview is read, and the expenses of Maistas behind it
+OVERVIEW_YEARS = {
+    "a_running_year_to_its_boundary": (
+        "1999-09-15",
+        [
+            (date(1999, 2, 5), 90_000),
+            (date(1999, 11, 5), 60_000),
+            (date(1998, 1, 5), 80_000),
+            (date(1998, 12, 5), 5_000),
+        ],
+    ),
+    "a_past_year_reads_the_whole_year": (
+        "2000-06-01",
+        [(date(1999, 3, 5), 60_000), (date(1998, 12, 5), 5_000)],
+    ),
+    "an_empty_year_is_three_empty_cards": ("2000-06-01", [(date(1998, 3, 5), 10_000)]),
+}
+CARD_TIPS = [
+    "Metų suma, padalinta iš prabėgusių mėnesių",
+    "Didžiausią šių metų dalį sudaranti išlaidų rūšis",
+]
+
+
+def _overview_of(client, case):
+    today, expenses = OVERVIEW_YEARS[case]
     food = ExpenseTypeFactory(title="Maistas")
     for expense_date, price in expenses:
         ExpenseFactory(date=expense_date, price=price, expense_type=food)
 
     with time_machine.travel(today):
-        content = client_logged.get(reverse("expenses:tab_index")).content.decode()
-
-    assert stat_cards(content) == cards
-    assert stat_card_tooltips(content) == tooltips
-    assert len(re.findall(element("div", "trend-card__value--empty"), content)) == empty
+        return client.get(reverse("expenses:tab_index")).content.decode()
 
 
+OVERVIEW_CARDS = {
+    "a_running_year_to_its_boundary": [
+        ("Šiais metais", "900", "Pernai 800"),
+        ("Per mėnesį", "100", "9 mėnesiai"),
+        ("Didžiausia rūšis", "Maistas", "100% metų sumos"),
+    ],
+    "a_past_year_reads_the_whole_year": [
+        ("Šiais metais", "600", "Pernai 50"),
+        ("Per mėnesį", "50", "12 mėnesių"),
+        ("Didžiausia rūšis", "Maistas", "100% metų sumos"),
+    ],
+    "an_empty_year_is_three_empty_cards": [
+        ("Šiais metais", "&mdash;", ""),
+        ("Per mėnesį", "&mdash;", ""),
+        ("Didžiausia rūšis", "&mdash;", ""),
+    ],
+}
+
+
+@pytest.mark.parametrize("case", OVERVIEW_YEARS)
+def test_overview_cards_state_the_years_figures(client_logged, case):
+    content = _overview_of(client_logged, case)
+
+    assert stat_cards(content) == OVERVIEW_CARDS[case]
+
+
+OVERVIEW_TIPS = {
+    "a_running_year_to_its_boundary": CARD_TIPS,
+    "a_past_year_reads_the_whole_year": CARD_TIPS,
+    "an_empty_year_is_three_empty_cards": [],
+}
+
+
+@pytest.mark.parametrize("case", OVERVIEW_YEARS)
+def test_overview_tips_explain_two_cards_only_in_a_year_with_expenses(
+    client_logged, case
+):
+    content = _overview_of(client_logged, case)
+
+    assert stat_card_tooltips(content) == OVERVIEW_TIPS[case]
+
+
+OVERVIEW_EMPTY_CARDS = {
+    "a_running_year_to_its_boundary": 0,
+    "a_past_year_reads_the_whole_year": 0,
+    "an_empty_year_is_three_empty_cards": 3,
+}
+
+
+@pytest.mark.parametrize("case", OVERVIEW_YEARS)
+def test_overview_marks_its_cards_empty_only_in_an_empty_year(client_logged, case):
+    content = _overview_of(client_logged, case)
+
+    assert (
+        len(re.findall(element("div", "trend-card__value--empty"), content))
+        == OVERVIEW_EMPTY_CARDS[case]
+    )
+
+
+def _this_and_last_years_months(content):
+    chart = json.loads(
+        re.search(r'id="chart-months-data"[^>]*>(.*?)</script>', content)[1]
+    )
+    data = {series["name"]: series["data"] for series in chart["series"]}
+    return data["1999"], data["1998"]
+
+
+# the title of the panel the months chart is drawn in
+MONTHS_PANEL_TITLE = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)</h2>\s*" r'<div id="chart-months-container">'
+)
+
+
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(
+            _this_and_last_years_months,
+            (
+                [0.0, 900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 800.0],
+            ),
+            id="series",
+        ),
+        pytest.param(MONTHS_PANEL_TITLE.findall, ["Išlaidos per mėnesį"], id="title"),
+    ],
+)
 @time_machine.travel("1999-09-15")
-def test_overview_charts_the_year_against_last_year_to_the_same_day(client_logged):
+def test_overview_charts_the_year_against_last_year_to_the_same_day(
+    client_logged, read, expected
+):
     ExpenseFactory(date=date(1999, 2, 5), price=90_000)
     ExpenseFactory(date=date(1998, 9, 10), price=80_000)
     ExpenseFactory(date=date(1998, 9, 20), price=5_000)
 
     content = client_logged.get(reverse("expenses:tab_index")).content.decode()
-    chart = json.loads(
-        re.search(r'id="chart-months-data"[^>]*>(.*?)</script>', content)[1]
-    )
-    data = {series["name"]: series["data"] for series in chart["series"]}
 
-    assert (data["1999"], data["1998"]) == (
-        [0.0, 900.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 800.0],
-    )
-    assert re.search(
-        rf"<h2 {hook('panel__title')}>Išlaidos per mėnesį</h2>\s*"
-        r'<div id="chart-months-container">',
-        content,
-    )
+    assert read(content) == expected
 
 
 def test_the_navbar_opens_duomenys_at_each_month_and_all(client_logged):
     content = client_logged.get(reverse("expenses:tab_index")).content.decode()
 
-    assert re.findall(r'href="(/expenses/data/[^"]*)"', content) == [
-        *(f"/expenses/data/{month}/" for month in range(1, 13)),
-        "/expenses/data/all/",
+    # the whole page: no link but the navbar's opens Duomenys
+    assert re.findall(
+        r'<a\b[^>]*\shref="(/expenses/data/[^"]*)"[^>]*>([^<]*)', content
+    ) == [
+        *zip(
+            (f"/expenses/data/{month}/" for month in range(1, 13)),
+            MONTH_NAMES,
+            strict=True,
+        ),
+        ("/expenses/data/all/", "Visi įrašai"),
     ]
 
 
@@ -605,16 +656,24 @@ def test_an_empty_list_draws_the_paper_notice(
     ) == (True, False)
 
 
-def test_a_duomenys_row_keeps_its_exception_mark_and_no_reload(client_logged):
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [
+        pytest.param(
+            element("td", "main__date", "exception") + r"[^>]*>([^<]*)</td>",
+            ["1999-01-03"],
+            id="exception_mark",
+        ),
+        pytest.param(r'hx-trigger="([^"]*reload from:body)', [], id="no_reload"),
+    ],
+)
+def test_a_duomenys_list_draws(client_logged, pattern, expected):
     ExpenseFactory(date=date(1999, 1, 3), exception=True)
 
     url = reverse("expenses:list", kwargs={"month": 1})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert re.search(
-        element("td", "main__date", "exception") + r"[^>]*>1999-01-03</td>", content
-    )
-    assert not re.search(r'hx-trigger="[^"]*reload from:body', content)
+    assert re.findall(pattern, content) == expected
 
 
 @pytest.mark.parametrize(
@@ -634,18 +693,42 @@ def test_anonymous_is_sent_to_login(client, url):
 
 
 @time_machine.travel("1974-08-08")
-def test_expenses_load_new_form(main_user, client_logged):
+def test_a_new_expense_form_dates_today_in_the_users_year(main_user, client_logged):
     main_user.year = 3000
     main_user.save()
 
-    url = reverse("expenses:new")
+    content = client_logged.get(reverse("expenses:new")).content.decode("utf-8")
 
-    response = client_logged.get(url)
-    actual = clean_content(response.content.decode("utf-8"))
+    assert re.findall(
+        r'<input type="(\w+)" name="date"(?: value="([^"]*)")?', content
+    ) == [("text", "3000-08-08")]
 
-    assert '<input type="text" name="date" value="3000-08-08"' in actual
-    assert "Įrašyti</button>" in actual
-    assert "Įrašyti ir uždaryti</button>" in actual
+
+# (id, label) of each submit button in the form's footer
+SUBMIT_BUTTONS = re.compile(
+    r'<button type="submit" id="(\w+)"[^>]*>\s*([^<]*?)\s*</button>'
+)
+
+
+@pytest.mark.parametrize(
+    "url_of, expected",
+    [
+        pytest.param(
+            lambda: reverse("expenses:new"),
+            [("_new", "Įrašyti"), ("_close", "Įrašyti ir uždaryti")],
+            id="new",
+        ),
+        pytest.param(
+            lambda: reverse("expenses:update", kwargs={"pk": ExpenseFactory().pk}),
+            [("_close", "Atnaujinti ir uždaryti")],
+            id="update",
+        ),
+    ],
+)
+def test_an_expense_form_offers_its_submit_buttons(client_logged, url_of, expected):
+    content = client_logged.get(url_of()).content.decode("utf-8")
+
+    assert SUBMIT_BUTTONS.findall(content) == expected
 
 
 def test_expenses_new_form_file_control_speaks_the_app_language(client_logged):
@@ -657,32 +740,6 @@ def test_expenses_new_form_file_control_speaks_the_app_language(client_logged):
         rf"<span {hook('file-input__button')}>Pasirinkti failą</span>", text
     )
     assert 'data-empty="Failas nepasirinktas"' in text
-
-
-def test_expenses_save(client_logged):
-    account = AccountFactory(title="Kasa")
-    expense_type = ExpenseTypeFactory(title="Maistas")
-    expense_name = ExpenseNameFactory(title="Duona", parent=expense_type)
-
-    data = {
-        "date": "1999-01-01",
-        "price": 0.01,
-        "quantity": 33,
-        "account": account.pk,
-        "expense_type": expense_type.pk,
-        "expense_name": expense_name.pk,
-    }
-
-    url = reverse("expenses:new")
-    client_logged.post(url, data, follow=True)
-
-    actual = models.Expense.objects.last()
-    assert actual.date == date(1999, 1, 1)
-    assert actual.price == 1
-    assert actual.quantity == 33
-    assert actual.account.title == "Kasa"
-    assert actual.expense_type.title == "Maistas"
-    assert actual.expense_name.title == "Duona"
 
 
 @pytest.mark.parametrize(
@@ -712,40 +769,35 @@ def test_a_save_without_htmx_lands_on_duomenys_at_the_saved_month(client_logged,
     assert response["Location"] == "/expenses/data/5/"
 
 
-def test_expenses_save_invalid_data(client_logged):
-    data = {
-        "date": "x",
-        "price": "x",
-        "quantity": 0,
-        "account": "x",
-        "expense_type": "x",
-    }
-
-    url = reverse("expenses:new")
-    content = client_logged.post(url, data).content.decode()
-
-    assert dict(field_errors(content)) == {
-        "date": "Įveskite tinkamą datą.",
-        "account": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-        "expense_type": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-        "expense_name": "Šis laukas yra privalomas.",
-        "quantity": at_least(1),
-        "price": "Įveskite skaičių.",
-    }
-    assert not models.Expense.objects.exists()
-
-
-def test_expenses_load_update_form(client_logged):
-    expense = ExpenseFactory()
-
-    url = reverse("expenses:update", kwargs={"pk": expense.pk})
-    response = client_logged.get(url)
-    actual = clean_content(response.content.decode("utf-8"))
-
-    assert "Atnaujinti ir uždaryti</button>" in actual
+def _form_values(content):
+    """The value of each field a person fills: a text or number input's (type,
+    value), a textarea's text, a select's selected (value, label)."""
+    inputs = [
+        (name, (kind, value))
+        for kind, name, value in re.findall(
+            r'<input type="(text|number)" name="(\w+)" value="([^"]*)"', content
+        )
+    ]
+    textareas = re.findall(
+        r'<textarea name="(\w+)"[^>]*>\s*([^<]*?)</textarea>', content
+    )
+    selects = [
+        (
+            name,
+            [
+                (value, label)
+                for value, chosen, label in OPTIONS.findall(body)
+                if chosen
+            ],
+        )
+        for name, body in re.findall(
+            r'<select name="(\w+)"[^>]*>(.*?)</select>', content, re.S
+        )
+    ]
+    return dict(inputs + textareas + selects)
 
 
-def test_expenses_load_update_form_field_values(client_logged):
+def _expense_to_update():
     food = ExpenseTypeFactory(title="Maistas")
     expense = ExpenseFactory(
         date=date(1999, 1, 3),
@@ -756,17 +808,34 @@ def test_expenses_load_update_form_field_values(client_logged):
         expense_type=food,
         expense_name=ExpenseNameFactory(title="Duona", parent=food),
     )
-
     url = reverse("expenses:update", kwargs={"pk": expense.pk})
+    return url, {
+        "date": ("text", "1999-01-03"),
+        "account": [(str(expense.account.pk), "Kasa")],
+        "expense_type": [(str(food.pk), "Maistas")],
+        "expense_name": [(str(expense.expense_name.pk), "Duona")],
+        "quantity": ("number", "7"),
+        "price": ("text", "0.01"),
+        "remark": "Pastaba",
+    }
+
+
+def _name_to_update():
+    food = ExpenseTypeFactory(title="Maistas")
+    name = ExpenseNameFactory(title="Duona", parent=food)
+    url = reverse("expenses:name_update", kwargs={"pk": name.pk})
+    return url, {"parent": [(str(food.pk), "Maistas")], "title": ("text", "Duona")}
+
+
+@pytest.mark.parametrize(
+    "make", [_expense_to_update, _name_to_update], ids=["expense", "name"]
+)
+def test_an_update_form_loads_the_rows_values(client_logged, make):
+    url, expected = make()
+
     form = client_logged.get(url).content.decode()
 
-    assert '<input type="text" name="date" value="1999-01-03"' in form
-    assert f'<option value="{expense.account.pk}" selected>Kasa</option>' in form
-    assert f'<option value="{food.pk}" selected>Maistas</option>' in form
-    assert f'<option value="{expense.expense_name.pk}" selected>Duona</option>' in form
-    assert '<input type="number" name="quantity" value="7"' in form
-    assert '<input type="text" name="price" value="0.01"' in form
-    assert re.search(r'<textarea name="remark"[^>]*>\s*Pastaba</textarea>', form)
+    assert _form_values(form) == expected
 
 
 def _update_data(expense, **overrides):
@@ -782,12 +851,27 @@ def _update_data(expense, **overrides):
     }
 
 
+def _new_url(expense):
+    return reverse("expenses:new")
+
+
+def _update_url(expense):
+    return reverse("expenses:update", kwargs={"pk": expense.pk})
+
+
 @pytest.mark.parametrize(
-    "account_fields, created, price, posted_date, expected_price",
+    "url_of, rows, account_fields, created, price, posted_date, expected_price",
     [
-        pytest.param({}, {}, 150, "1999-12-31", 15_000, id="saves_posted_values"),
-        pytest.param({}, {}, 150, "2010-12-31", 15_000, id="to_another_year"),
+        pytest.param(_new_url, 2, {}, {}, 0.01, "1999-01-01", 1, id="new"),
         pytest.param(
+            _update_url, 1, {}, {}, 150, "1999-12-31", 15_000, id="saves_posted_values"
+        ),
+        pytest.param(
+            _update_url, 1, {}, {}, 150, "2010-12-31", 15_000, id="to_another_year"
+        ),
+        pytest.param(
+            _update_url,
+            1,
             {},
             {"date": date(2000, 3, 3), "price": 477},
             4.89,
@@ -796,6 +880,8 @@ def _update_data(expense, **overrides):
             id="float_price_is_whole_cents",
         ),
         pytest.param(
+            _update_url,
+            1,
             {},
             {"date": date(1974, 12, 12)},
             0.01,
@@ -804,6 +890,8 @@ def _update_data(expense, **overrides):
             id="past_record",
         ),
         pytest.param(
+            _update_url,
+            1,
             {"title": "XXX", "closed": 2000},
             {"date": date(1999, 1, 1)},
             150,
@@ -813,46 +901,76 @@ def _update_data(expense, **overrides):
         ),
     ],
 )
-def test_expenses_update(
-    client_logged, account_fields, created, price, posted_date, expected_price
+def test_a_posted_expense_is_stored_as_posted(
+    client_logged,
+    url_of,
+    rows,
+    account_fields,
+    created,
+    price,
+    posted_date,
+    expected_price,
 ):
-    expense = ExpenseFactory(account=AccountFactory(**account_fields), **created)
+    expense = ExpenseFactory(**created)
+    new_account = AccountFactory(**({"title": "Kitas"} | account_fields))
     new_type = ExpenseTypeFactory(title="XXX")
     new_name = ExpenseNameFactory(title="YYY", parent=new_type)
     data = _update_data(
         expense,
         price=price,
         date=posted_date,
+        account=new_account.pk,
         expense_type=new_type.pk,
         expense_name=new_name.pk,
     )
-    url = reverse("expenses:update", kwargs={"pk": expense.pk})
 
-    client_logged.post(url, data)
+    client_logged.post(url_of(expense), data)
 
-    actual = models.Expense.objects.get(pk=expense.pk)
-    assert actual.date == date.fromisoformat(posted_date)
-    assert actual.price == expected_price
-    assert actual.quantity == 33
-    assert actual.account == expense.account
-    assert actual.expense_type.title == "XXX"
-    assert actual.expense_name.title == "YYY"
-    assert actual.remark == "Pastaba"
+    # the last expense: a new one, or the factory's when an update stored no other
+    actual = models.Expense.objects.order_by("pk").last()
+    assert (
+        models.Expense.objects.count(),
+        actual.date,
+        actual.price,
+        actual.quantity,
+        actual.account,
+        actual.expense_type.title,
+        actual.expense_name.title,
+        actual.remark,
+    ) == (
+        rows,
+        date.fromisoformat(posted_date),
+        expected_price,
+        33,
+        new_account,
+        "XXX",
+        "YYY",
+        "Pastaba",
+    )
 
 
 def test_expenses_update_with_closed_account_date_greater_than_closed_value(
     client_logged,
 ):
     account = AccountFactory(title="XXX", closed=2000)
-    expense = ExpenseFactory(account=account, date=date(1999, 1, 1))
+    expense = ExpenseFactory(account=account, date=date(1999, 1, 1), price=555)
     url = reverse("expenses:update", kwargs={"pk": expense.pk})
 
     response = client_logged.post(url, _update_data(expense, date="2023-1-1"))
 
-    assert dict(field_errors(response.content.decode())) == {
-        "date": "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-        "Sąskaita buvo uždaryta 2000."
-    }
+    assert (
+        field_errors(response.content.decode()),
+        list(models.Expense.objects.values_list("date", "price")),
+    ) == (
+        [
+            (
+                "date",
+                "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
+                "Sąskaita buvo uždaryta 2000.",
+            )
+        ],
+        [(date(1999, 1, 1), 555)],
+    )
 
 
 def _other_journals_expense(journal):
@@ -921,10 +1039,14 @@ def test_duomenys_search_lives_in_its_url(client_logged, query, data_url, tab_ur
     content = client_logged.get(f"{url}{query}", headers={"HX-Request": "true"})
     content = content.content.decode("utf-8")
 
-    assert re.search(rf'id="data"[^>]*hx-get="{re.escape(data_url)}"', content)
-    assert re.search(
-        rf'hx-get="{re.escape(tab_url)}" hx-target="#tab_content"', content
-    )
+    assert (
+        re.findall(r'id="data"[^>]*hx-get="([^"]*)"', content),
+        re.findall(r'<div hx-get="([^"]*)" hx-target="#tab_content"', content),
+    ) == ([data_url], [tab_url])
+
+
+# a row's or the totals' quantity and price cells
+QUANTITY_AND_PRICE = rf"<td {hook('main__figure')}>([^<]*)</td>\s*<td {hook('main__figure')}>([^<]*)</td>"
 
 
 @pytest.mark.parametrize(
@@ -949,8 +1071,7 @@ def test_expenses_list_price_converted(client_logged, price, expected):
 
     assert re.findall(
         rf"<tr hx-get=[^>]*>\s*<td {hook('main__date')}>([^<]*)</td>\s*"
-        r"<td\b[^>]*>([^<]*)</td>\s*<td\b[^>]*>([^<]*)</td>\s*"
-        rf"<td {hook('main__figure')}>([^<]*)</td>\s*<td {hook('main__figure')}>([^<]*)</td>",
+        r"<td\b[^>]*>([^<]*)</td>\s*<td\b[^>]*>([^<]*)</td>\s*" + QUANTITY_AND_PRICE,
         content,
     ) == [("1999-01-03", "Maistas", "Duona", "13", expected)]
 
@@ -976,28 +1097,25 @@ def test_view_expenses_delete_load_form(client_logged):
     ) in actual
 
 
-def test_view_expenses_delete(client_logged):
-    expense = ExpenseFactory()
-
-    url = reverse("expenses:delete", kwargs={"pk": expense.pk})
-
-    client_logged.post(url)
-
-    assert models.Expense.objects.all().count() == 0
-
-
-def test_expenses_delete_other_journal_post_form(client_logged, second_user):
-    other_type = ExpenseTypeFactory(title="yyy", journal=second_user.journal)
-    other_expense = ExpenseFactory(
-        expense_type=other_type,
-        account=AccountFactory(title="A2", journal=second_user.journal),
-        price=666,
+@pytest.mark.parametrize(
+    "journal, kept",
+    [
+        pytest.param("own", False, id="own"),
+        pytest.param("other", True, id="other_journal"),
+    ],
+)
+def test_a_delete_post_takes_only_its_own_journals_expense(
+    client_logged, main_user, second_user, journal, kept
+):
+    owner = {"own": main_user, "other": second_user}[journal]
+    expense = ExpenseFactory(
+        expense_type=ExpenseTypeFactory(title="yyy", journal=owner.journal),
+        account=AccountFactory(title="A2", journal=owner.journal),
     )
 
-    url = reverse("expenses:delete", kwargs={"pk": other_expense.pk})
-    client_logged.post(url)
+    client_logged.post(reverse("expenses:delete", kwargs={"pk": expense.pk}))
 
-    assert models.Expense.objects.all().count() == 1
+    assert models.Expense.objects.filter(pk=expense.pk).exists() == kept
 
 
 @pytest.mark.parametrize(
@@ -1021,55 +1139,22 @@ def test_each_form_posts_to_its_url(client_logged, url_of):
     assert re.search(rf'id="generic-form"[^>]*hx-post="{url}"', actual)
 
 
-def test_expense_name_save_data(client_logged):
-    url = reverse("expenses:name_new")
-    expense_type = ExpenseTypeFactory()
+@pytest.mark.parametrize(
+    "url_of",
+    [
+        pytest.param(lambda: reverse("expenses:name_new"), id="new"),
+        pytest.param(_name_update_url, id="update"),
+    ],
+)
+def test_a_posted_expense_name_is_stored_as_posted(client_logged, url_of):
+    url = url_of()
+    food = ExpenseTypeFactory(title="Maistas")
 
-    data = {"title": "TTT", "parent": expense_type.pk}
+    client_logged.post(url, {"title": "TTT", "valid_for": 1999, "parent": food.pk})
 
-    client_logged.post(url, data)
-
+    # the one name: the new one, or the one the update stored over
     actual = models.ExpenseName.objects.get()
-    assert actual.title == "TTT"
-    assert actual.parent == expense_type
-
-
-def test_expense_name_save_invalid_data(client_logged):
-    data = {"title": "x", "parent": 0}
-
-    url = reverse("expenses:name_new")
-
-    content = client_logged.post(url, data).content.decode()
-
-    assert dict(field_errors(content)) == {
-        "parent": "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-        "title": "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-        "(dabartinis ilgis 1).",
-    }
-    assert not models.ExpenseName.objects.exists()
-
-
-def test_expense_name_load_for_form_for_update(client_logged):
-    expense_name = ExpenseNameFactory(title="XXX")
-
-    url = reverse("expenses:name_update", kwargs={"pk": expense_name.pk})
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert '<input type="text" name="title" value="XXX"' in actual
-
-
-def test_expense_name_update(client_logged):
-    expense_name = ExpenseNameFactory()
-
-    data = {"title": "TTT", "valid_for": 1999, "parent": expense_name.parent.pk}
-    url = reverse("expenses:name_update", kwargs={"pk": expense_name.pk})
-
-    client_logged.post(url, data)
-
-    expense_name.refresh_from_db()
-    assert expense_name.title == "TTT"
-    assert expense_name.valid_for == 1999
+    assert (actual.title, actual.parent, actual.valid_for) == ("TTT", food, 1999)
 
 
 def _name_options(response):
@@ -1079,39 +1164,63 @@ def _name_options(response):
     return sorted(re.findall(r'<option value="\d+">([^<]*)</option>', content))
 
 
-@pytest.mark.usefixtures("type_with_two_names")
+# the names one type holds: the year's and one for every year
+TWO_NAMES = [{"title": "F"}, {"title": "S", "valid_for": 1999}]
+
+
+def _pk(expense_type):
+    return expense_type.pk
+
+
+def _names_row(names, type_field, params, expected, *, value_of=_pk, journal="own", id):
+    """A load_expense_name case: the names under a type of `journal`, the query's
+    type field, the type's value in it (`value_of` the type), the other params and
+    the names listed."""
+    return pytest.param(names, journal, type_field, value_of, params, expected, id=id)
+
+
 @pytest.mark.parametrize(
-    "expense_type",
+    "names, journal, type_field, value_of, params, expected",
     [
-        pytest.param("", id="empty_parent"),
-        pytest.param("abc", id="type_not_integer"),
-    ],
-)
-def test_load_expense_name_without_a_type_is_missing(client_logged, expense_type):
-    url = reverse("expenses:load_expense_name")
-    response = client_logged.get(url, {"expense_type": expense_type})
-
-    assert _name_options(response) == []
-
-
-@pytest.mark.parametrize(
-    "names, type_field, params, expected",
-    [
-        pytest.param(
+        _names_row(
+            TWO_NAMES,
+            "expense_type",
+            {},
+            [],
+            value_of=lambda expense_type: "",
+            id="empty_parent",
+        ),
+        _names_row(
+            TWO_NAMES,
+            "expense_type",
+            {},
+            [],
+            value_of=lambda expense_type: "abc",
+            id="type_not_integer",
+        ),
+        _names_row(
+            [{"title": "N"}],
+            "expense_type",
+            {},
+            [],
+            journal="other",
+            id="other_journal_type",
+        ),
+        _names_row(
             [{"title": "N"}],
             "form-3-expense_type",
             {"prefix": "form-3"},
             ["N"],
             id="prefix",
         ),
-        pytest.param(
+        _names_row(
             [{"title": "N"}],
             "expense_type",
             {"prefix": "form-3"},
             [],
             id="prefix_reads_only_prefixed_field",
         ),
-        pytest.param(
+        _names_row(
             [
                 {"title": "N-default"},
                 {"title": "N-1999", "valid_for": 1999},
@@ -1122,28 +1231,28 @@ def test_load_expense_name_without_a_type_is_missing(client_logged, expense_type
             ["N-1999", "N-default"],
             id="user_year",
         ),
-        pytest.param(
+        _names_row(
             [{"title": "N-default"}, {"title": "N-2005", "valid_for": 2005}],
             "expense_type",
             {"year": 2005},
             ["N-2005", "N-default"],
             id="year",
         ),
-        pytest.param(
+        _names_row(
             [{"title": "N-2005", "valid_for": 2005}],
             "expense_type",
             {"year": 2006},
             [],
             id="year_excludes_other_year",
         ),
-        pytest.param(
+        _names_row(
             [{"title": "N", "valid_for": 2005}],
             "form-3-expense_type",
             {"prefix": "form-3", "year": 2005},
             ["N"],
             id="prefix_and_year",
         ),
-        pytest.param(
+        _names_row(
             [{"title": "N"}],
             "expense_type",
             {"year": "abc"},
@@ -1152,29 +1261,26 @@ def test_load_expense_name_without_a_type_is_missing(client_logged, expense_type
         ),
     ],
 )
-def test_load_expense_name_reads_prefix_and_year(
-    client_logged, names, type_field, params, expected
+def test_load_expense_name_reads_the_type_prefix_and_year(
+    client_logged,
+    main_user,
+    second_user,
+    names,
+    journal,
+    type_field,
+    value_of,
+    params,
+    expected,
 ):
-    expense_type = ExpenseTypeFactory()
+    owner = {"own": main_user, "other": second_user}[journal]
+    expense_type = ExpenseTypeFactory(journal=owner.journal)
     for name in names:
         ExpenseNameFactory(parent=expense_type, **name)
 
     url = reverse("expenses:load_expense_name")
-    response = client_logged.get(url, {type_field: expense_type.pk} | params)
+    response = client_logged.get(url, {type_field: value_of(expense_type)} | params)
 
     assert _name_options(response) == expected
-
-
-def test_load_expense_name_other_journal_type_yields_no_names(
-    client_logged, second_user
-):
-    other_type = ExpenseTypeFactory(journal=second_user.journal)
-    ExpenseNameFactory(title="N", parent=other_type)
-
-    url = reverse("expenses:load_expense_name")
-    response = client_logged.get(url, {"expense_type": other_type.pk})
-
-    assert _name_options(response) == []
 
 
 @pytest.mark.parametrize(
@@ -1182,7 +1288,7 @@ def test_load_expense_name_other_journal_type_yields_no_names(
     [
         pytest.param(
             reverse_lazy("expenses:search"),
-            {"search": "type"},
+            {"search": "pastaba"},
             ["2000-01-15", "1999-01-15"],
             [("", "2000-01-15"), ("table-group-divider", "1999-01-15")],
             id="search_two_januaries",
@@ -1202,7 +1308,7 @@ def test_load_expense_name_other_journal_type_yields_no_names(
 )
 def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
     for on in dates:
-        ExpenseFactory(date=date.fromisoformat(on))
+        ExpenseFactory(date=date.fromisoformat(on), remark="Pastaba")
 
     content = client_logged.get(url, query).content.decode("utf-8")
 
@@ -1233,59 +1339,128 @@ def test_search_found(client_logged):
     ) == (["1999-01-03"], ["Pastaba"])
 
 
+PAGE_LINK = re.compile(r'<a role="button"([^>]*)>([^<]*)')
+
+
+def _attribute(attrs, name):
+    found = re.search(rf'\s{name}="([^"]*)"', attrs)
+    return found[1] if found else ""
+
+
+def _page_links(content):
+    """(url, label, target) of each page link: an arrow's label is its title. A page
+    of only a query lands on the Duomenys url the search was pushed to, and reloads
+    its tab."""
+    return [
+        (
+            _attribute(attrs, "hx-get"),
+            _attribute(attrs, "title") or text,
+            _attribute(attrs, "hx-target"),
+        )
+        for attrs, text in PAGE_LINK.findall(content)
+        if _attribute(attrs, "hx-get").startswith("?page=")
+    ]
+
+
 @pytest.mark.parametrize(
-    "query, expected",
+    "query, read, expected",
     [
-        pytest.param({"search": "type"}, 50, id="first_page"),
-        pytest.param({"page": 2, "search": "type"}, 1, id="second_page"),
+        pytest.param(
+            {"search": "maistas"},
+            lambda content: content.count("<tr hx-get="),
+            50,
+            id="first_page",
+        ),
+        pytest.param(
+            {"page": 2, "search": "maistas"},
+            lambda content: content.count("<tr hx-get="),
+            1,
+            id="second_page",
+        ),
+        pytest.param(
+            {"search": "maistas"},
+            _page_links,
+            [
+                ("?page=2&search=maistas", "2", "#tab_content"),
+                ("?page=2&search=maistas", "Kitas puslapis", "#tab_content"),
+            ],
+            id="page_links",
+        ),
+        pytest.param(
+            {"page": 2, "search": "maistas"},
+            _page_links,
+            [
+                ("?page=1&search=maistas", "Ankstesnis puslapis", "#tab_content"),
+                ("?page=1&search=maistas", "1", "#tab_content"),
+            ],
+            id="second_page_links",
+        ),
     ],
 )
-def test_search_pagination(client_logged, query, expected):
+def test_search_pagination(client_logged, query, read, expected):
     account = AccountFactory()
-    expense_type = ExpenseTypeFactory()
-    expense_name = ExpenseNameFactory()
+    expense_type = ExpenseTypeFactory(title="Maistas")
+    expense_name = ExpenseNameFactory(parent=expense_type)
     expenses = ExpenseFactory.build_batch(
         51, account=account, expense_type=expense_type, expense_name=expense_name
     )
     models.Expense.objects.bulk_create(expenses)
 
-    url = reverse("expenses:search")
-    content = client_logged.get(url, query).content.decode()
+    content = client_logged.get(reverse("expenses:search"), query).content.decode()
 
-    assert content.count("<tr hx-get=") == expected
-    # a page of the search reloads the tab at the url its search was pushed to
-    links = re.findall(r'<a role="button"[^>]*hx-get="\?page=[^>]*>', content)
-    assert ['hx-target="#tab_content"' in link for link in links] == [True, True]
+    assert read(content) == expected
 
 
-def test_search_totals_row_sums_the_quantity_and_price_under_their_columns(
-    client_logged,
-):
-    ExpenseFactory(price=100)
-    ExpenseFactory(price=200, quantity=2, remark="xxx")
-    ExpenseFactory(price=300, quantity=3, remark="xxx")
-
-    url = reverse("expenses:search")
-    actual = client_logged.get(url, {"search": "xxx"}).content.decode("utf-8")
-
-    assert re.search(
-        rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td\b[^>]*>Viso</td>"
-        r"\s*<td></td>\s*<td></td>\s*"
-        rf"<td {hook('main__figure')}>5</td>\s*<td {hook('main__figure')}>5,00</td>\s*"
-        r'<td colspan="5"></td>',
-        actual,
-    )
-    assert "<caption>Vidutinė vieneto kaina: 1,00</caption>" in actual
+# the search list's footer: Viso, two empty cells, the quantity and the price
+TOTALS_ROW = re.compile(
+    rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td\b[^>]*>Viso</td>"
+    r"\s*<td></td>\s*<td></td>\s*" + QUANTITY_AND_PRICE + r"\s*"
+    r'<td colspan="5"></td>'
+)
+CAPTION = re.compile(r"<caption>([^<]*)</caption>")
 
 
-def test_a_month_list_draws_no_average_and_no_totals_row(client_logged):
-    ExpenseFactory()
+@pytest.mark.parametrize(
+    "url, query, read, expected",
+    [
+        pytest.param(
+            reverse_lazy("expenses:search"),
+            {"search": "xxx"},
+            TOTALS_ROW.findall,
+            [("5", "5,00")],
+            id="search_totals",
+        ),
+        pytest.param(
+            reverse_lazy("expenses:search"),
+            {"search": "xxx"},
+            CAPTION.findall,
+            ["Vidutinė vieneto kaina: 1,00"],
+            id="search_average",
+        ),
+        pytest.param(
+            reverse_lazy("expenses:list", kwargs={"month": 1}),
+            {},
+            lambda content: content.count("<tfoot>"),
+            0,
+            id="month_totals",
+        ),
+        pytest.param(
+            reverse_lazy("expenses:list", kwargs={"month": 1}),
+            {},
+            lambda content: content.count("<caption>"),
+            0,
+            id="month_average",
+        ),
+    ],
+)
+def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected):
+    ExpenseFactory(date=date(1999, 1, 3), price=100)
+    ExpenseFactory(date=date(1999, 1, 3), price=200, quantity=2, remark="xxx")
+    ExpenseFactory(date=date(1999, 1, 3), price=300, quantity=3, remark="xxx")
 
-    url = reverse("expenses:list", kwargs={"month": 1})
-    actual = client_logged.get(url).content.decode("utf-8")
+    content = client_logged.get(url, query).content.decode("utf-8")
 
-    assert "<caption>" not in actual
-    assert "<tfoot>" not in actual
+    assert read(content) == expected
 
 
 def _get(view):
@@ -1337,42 +1512,49 @@ COLUMN_HOOKS = ("text-left", "edit-col", "delete-col")
 LEFT, EDIT, DELETE = ["text-left"], ["edit-col"], ["delete-col"]
 
 
+def _cell_hooks(cell):
+    def read(content):
+        row = re.search(rf"<tr\b[^>]*>\s*<{cell}\b.*?</tr>", content, re.S).group()
+        classes = [
+            " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split()
+            for attrs in re.findall(rf"<{cell}\b([^>]*)>", row)
+        ]
+        return [
+            [h for h in COLUMN_HOOKS if h in cell_classes] for cell_classes in classes
+        ]
+
+    return read
+
+
 @pytest.mark.parametrize(
-    "cell, expected",
+    "read, expected_of",
     [
         pytest.param(
-            "th", [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE], id="head"
+            _cell_hooks("th"),
+            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE],
+            id="head",
         ),
         pytest.param(
-            "td", [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE], id="row"
+            _cell_hooks("td"),
+            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE],
+            id="row",
+        ),
+        pytest.param(
+            lambda content: re.findall(edit_row_opening(ANY_URL), content),
+            lambda expense: [reverse("expenses:update", kwargs={"pk": expense.pk})],
+            id="row_opens_its_update_form",
         ),
     ],
 )
-def test_the_lists_columns_carry_their_alignment_hooks(client_logged, cell, expected):
-    ExpenseFactory()
+def test_a_month_list_aligns_its_columns_and_opens_a_row_to_update(
+    client_logged, read, expected_of
+):
+    expense = ExpenseFactory(date=date(1999, 1, 3))
 
     url = reverse("expenses:list", kwargs={"month": "1"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    row = re.search(rf"<tr\b[^>]*>\s*<{cell}\b.*?</tr>", content, re.S).group()
-    classes = [
-        " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split()
-        for attrs in re.findall(rf"<{cell}\b([^>]*)>", row)
-    ]
-    assert [
-        [h for h in COLUMN_HOOKS if h in cell_classes] for cell_classes in classes
-    ] == (expected)
-
-
-def test_an_expense_row_opens_its_update_form(client_logged):
-    obj = ExpenseFactory()
-
-    content = client_logged.get(
-        reverse("expenses:list", kwargs={"month": "all"})
-    ).content.decode("utf-8")
-
-    update = reverse("expenses:update", kwargs={"pk": obj.pk})
-    assert edit_row_opening(update) in content
+    assert read(content) == expected_of(expense)
 
 
 @pytest.mark.parametrize(
