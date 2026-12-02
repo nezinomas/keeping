@@ -213,22 +213,34 @@ def fixture_df_saving():
     return MakeDataFrame.for_month(year=year, month=month, data=data).data
 
 
-def test_main_table(df_expense, df_saving):
-    actual = MonthTableBuilder(df_expense, df_saving).table
-
-    empty = {"A": 0, "B": 0, "total": 0, "savings": 0}
-    filled = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
-    assert actual == [
-        {"date": date(1999, 3, day), **empty, **filled.get(day, {})}
-        for day in range(1, 32)
-    ]
+MAIN_TABLE_EMPTY = {"A": 0, "B": 0, "total": 0, "savings": 0}
+MAIN_TABLE_FILLED = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
 
 
-def test_main_table_total_row(df_expense, df_saving):
-    obj = MonthTableBuilder(df_expense, df_saving)
-    actual = obj.total_row
-
-    assert actual == {"A": 4, "B": 0, "total": 4, "savings": 2}
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(
+            lambda builder: builder.table,
+            [
+                {
+                    "date": date(1999, 3, day),
+                    **MAIN_TABLE_EMPTY,
+                    **MAIN_TABLE_FILLED.get(day, {}),
+                }
+                for day in range(1, 32)
+            ],
+            id="table",
+        ),
+        pytest.param(
+            lambda builder: builder.total_row,
+            {"A": 4, "B": 0, "total": 4, "savings": 2},
+            id="total_row",
+        ),
+    ],
+)
+def test_main_table(df_expense, df_saving, read, expected):
+    assert read(MonthTableBuilder(df_expense, df_saving)) == expected
 
 
 def test_plan_fact_delta():
@@ -317,13 +329,6 @@ def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     ]
 
 
-def test_plans_property(month_dto):
-    plans = DienosPresenter(2026, 4, month_dto, TODAY).plans
-
-    assert plans.cell(InputRow.DAY_PLAN, 4) == 40
-    assert plans.cell(CalcRow.EXPENSES_FREE, 4) == 2700
-
-
 def test_plan_state(month_dto):
     plans = replace(
         month_dto.plans_data,
@@ -355,12 +360,17 @@ FULL = [
 ]  # fmt: skip
 
 
-def test_spending_property(month_dto):
-    spending = DienosPresenter(2026, 4, month_dto, TODAY).spending
-
-    # April's day plan is 40; the 1st spends 10 of it, no other day spends
-    first = {"total": 10, "day": 30, "teoretical": 2660, "real": 2690, "full": 30}
-    later = [
+# April's day plan is 40; the 1st spends 10 of it, no other day spends
+SPENDING = [
+    {
+        "date": date(2026, 4, 1),
+        "total": 10,
+        "day": 30,
+        "teoretical": 2660,
+        "real": 2690,
+        "full": 30,
+    },
+    *[
         {
             "date": date(2026, 4, day),
             "total": 0,
@@ -370,29 +380,48 @@ def test_spending_property(month_dto):
             "full": full,
         }
         for day, teoretical, full in zip(range(2, 31), TEORETICAL, FULL, strict=True)
-    ]
-    assert spending.spending == [{"date": date(2026, 4, 1), **first}, *later]
+    ],
+]
 
 
-def test_totals_property(month_dto):
-    actual = PlanasPresenter(2026, 4, month_dto, TODAY).totals
-
-    assert actual == {
-        "income": 1000,
-        "expense": 510,
-        "saving": 50,
-        "avg_per_day": 5,
-    }
-
-
-def test_charts_property(month_dto):
-    charts = PlanasPresenter(2026, 4, month_dto, TODAY).charts
-
-    assert charts.build_plan_chart()["fact"] == [
-        {"y": 500, "target": 0, "state": "over"},
-        {"y": 50, "target": 0, "state": "over"},
-        {"y": 10, "target": 100, "state": "within"},
-    ]
+@pytest.mark.parametrize(
+    "presenter, read, expected",
+    [
+        pytest.param(
+            DienosPresenter,
+            lambda dienos: (
+                dienos.plans.cell(InputRow.DAY_PLAN, 4),
+                dienos.plans.cell(CalcRow.EXPENSES_FREE, 4),
+            ),
+            (40, 2700),
+            id="plans",
+        ),
+        pytest.param(
+            DienosPresenter,
+            lambda dienos: dienos.spending.spending,
+            SPENDING,
+            id="spending",
+        ),
+        pytest.param(
+            PlanasPresenter,
+            lambda planas: planas.totals,
+            {"income": 1000, "expense": 510, "saving": 50, "avg_per_day": 5},
+            id="totals",
+        ),
+        pytest.param(
+            PlanasPresenter,
+            lambda planas: planas.charts.build_plan_chart()["fact"],
+            [
+                {"y": 500, "target": 0, "state": "over"},
+                {"y": 50, "target": 0, "state": "over"},
+                {"y": 10, "target": 100, "state": "within"},
+            ],
+            id="charts",
+        ),
+    ],
+)
+def test_a_presenter_reads_the_month(month_dto, presenter, read, expected):
+    assert read(presenter(2026, 4, month_dto, TODAY)) == expected
 
 
 @pytest.mark.django_db

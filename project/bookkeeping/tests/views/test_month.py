@@ -304,18 +304,15 @@ def _day_plan_figures(text):
     }
 
 
-# no plan and 1,00 spent on the 1st: from the 2nd on, the day has 0,00 left and the
-# month still -1,00
+# no plan and 1,00 spent on the 1st (the 1st's own figures: the `over_plan` row of
+# the day row test): the 2nd has 0,00 left for the day and the month still -1,00
 def test_view_month_day_table_tells_a_days_left_from_the_months_left(client_logged):
     DayPlanFactory(year=1999, month=1, price=0)
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
     figures = _day_plan_figures(_january_days(client_logged))
 
-    assert [figures[day] for day in ("1", "2")] == [
-        ["-1,00", "-1,00"],
-        ["0,00", "-1,00"],
-    ]
+    assert figures["2"] == ["0,00", "-1,00"]
 
 
 @pytest.mark.parametrize(

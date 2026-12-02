@@ -300,12 +300,17 @@ def closed_fold(content, label):
 IN_CARD = r"(?:(?!trend-card__label).)*?"
 
 CARD_LABEL = rf"<div {hook('trend-card__label')}>([^<]*)</div>"
-CARD_TO_NOTE = (
+CARD_TO_FIGURE = (
     rf"{CARD_LABEL}{IN_CARD}"
     rf"(?:<span {hook('trend-card__figure')}[^>]*>"
     rf"|<div {hook('trend-card__value--empty')}>)"
-    rf"([^<]*){IN_CARD}"
-    rf"<div {hook('trend-card__note')}>([^<]*)"
+    r"([^<]*)"
+)
+CARD_FIGURE = re.compile(CARD_TO_FIGURE, re.S)
+CARD_TO_NOTE = CARD_TO_FIGURE + rf"{IN_CARD}<div {hook('trend-card__note')}>([^<]*)"
+PANEL_HEAD = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)</h2>"
+    rf"(?:\s*<p {hook('panel__subtitle')}>([^<]*)</p>)?"
 )
 CARD = re.compile(CARD_TO_NOTE + r"(?:<br><span[^>]*>[^<]*</span>)?</div>", re.S)
 # a zero delta draws no sign at all, so `data-sign=""` matches nothing
@@ -328,6 +333,21 @@ CARD_VALUE = re.compile(
 def stat_cards(content):
     """(label, figure, note) of each Card."""
     return CARD.findall(content)
+
+
+def panel_heads(content):
+    """(title, subtitle) of each Panel; "" for a Panel with no subtitle."""
+    return PANEL_HEAD.findall(content)
+
+
+def select_year(user, year):
+    user.year = year
+    user.save()
+
+
+def stat_card_figures(content):
+    """Each Card's figure by its label, a Card with no note too."""
+    return dict(CARD_FIGURE.findall(content))
 
 
 def delta_stat_cards(content):
