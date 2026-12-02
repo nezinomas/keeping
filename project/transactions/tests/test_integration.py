@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 ROWS_TALLER_THAN_THE_WINDOW = 30
 
 # the scroll event dispatched: a window that draws no frame fires none (Webtests
-# lessons); kept until that case is read green without it
+# lessons)
 SCROLL_PAST_THE_TABLE_TOP = """() => {
 const table = document.querySelector('.sticky-table');
 window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
