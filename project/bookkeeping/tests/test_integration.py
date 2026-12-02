@@ -1465,13 +1465,7 @@ class BookkeepingIndex(TestCase, Browser):
     ):
         build()
         self.open_at(INDEX_TABS[tab].url, width)
-        self.page.evaluate(
-            "([selector, inline]) => {"
-            + FIND_TIP
-            + " tip.scrollIntoView({block: 'center', inline: inline});"
-            " tip.focus({preventScroll: true}); }",
-            [tip, inline],
-        )
+        self.focus_tip(tip, inline)
 
         assert self.page.evaluate(TIP_BUBBLE, tip) == {
             "lines": lines,
@@ -1536,11 +1530,7 @@ class BookkeepingIndex(TestCase, Browser):
         queries = self.page.evaluate(NO_ANCHORING)
         read = {}
         for name, tip in (("check", "#accounts td .tip"), ("list", NO_INCOMES_TIP)):
-            self.page.evaluate(
-                "(selector) => {" + FIND_TIP + " tip.scrollIntoView({block: 'center'});"
-                " tip.focus({preventScroll: true}); }",
-                tip,
-            )
+            self.focus_tip(tip)
             read[name] = self.page.evaluate(TIP_AGAINST_ITS_TRIGGER, tip)
 
         # one anchored query and two without; a Check on one line beside its
