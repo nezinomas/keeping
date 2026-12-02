@@ -2,12 +2,7 @@ import pytest
 from django.urls import reverse
 from parameterized import parameterized
 
-from ...core.tests.test_integration_browser import (
-    FIND_TIP,
-    NO_ANCHORING,
-    TIP_BOX,
-    Browser,
-)
+from ...core.tests.browser import FIND_TIP, NO_ANCHORING, TIP_BOX, Browser
 
 pytestmark = pytest.mark.django_db
 
@@ -15,7 +10,8 @@ HINT = "#necessary-expense-plans .panel__hint"
 # where the hint's bubble lies: 8px under its `?`, inside the window, and whether
 # it spans its Panel's title
 HINT_PLACED = (
-    TIP_BOX
+    "(selector) => {"
+    + TIP_BOX
     + """
     const title = tip.closest('.panel__title').getBoundingClientRect();
     return {
@@ -25,10 +21,10 @@ HINT_PLACED = (
         spans_its_title: !!at && Math.abs(at.left - title.left) < 2
             && Math.abs(at.right - title.right) < 2,
     };
-"""
+}"""
 )
 
-SHORT_HINT = FIND_TIP + " tip.dataset.tip = 'Trumpa';"
+SHORT_HINT = "(selector) => {" + FIND_TIP + " tip.dataset.tip = 'Trumpa'; }"
 
 
 @pytest.mark.webtest
@@ -45,7 +41,7 @@ class Plans(Browser):
     def test_a_phone_opens_the_hint_under_it(self, _, scripts, position, spans):
         self.open_at(reverse("plans:tab_expenses"), 360)
         for script in scripts:
-            self.browser.execute_script(script, HINT)
+            self.page.evaluate(script, HINT)
 
         assert self._open_hint() == {
             "position": position,
@@ -57,17 +53,14 @@ class Plans(Browser):
     def test_the_hint_reads_muted_under_a_help_cursor(self):
         self.open_at(reverse("plans:tab_expenses"), 1500)
 
-        look = self.browser.execute_script(
-            FIND_TIP + " const s = getComputedStyle(tip); return [s.color, s.cursor];",
-            HINT,
-        )
+        look = [self.style_of(HINT, "color"), self.style_of(HINT, "cursor")]
 
         assert look == [self.skin("ink-muted"), "help"]
 
     def _open_hint(self):
-        self.browser.execute_script(
-            FIND_TIP + " tip.scrollIntoView({block: 'center'});"
-            " tip.focus({preventScroll: true});",
+        self.page.evaluate(
+            "(selector) => {" + FIND_TIP + " tip.scrollIntoView({block: 'center'});"
+            " tip.focus({preventScroll: true}); }",
             HINT,
         )
-        return self.browser.execute_script(HINT_PLACED, HINT)
+        return self.page.evaluate(HINT_PLACED, HINT)
