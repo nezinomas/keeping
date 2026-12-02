@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.template.defaultfilters import floatformat
 
@@ -22,6 +23,15 @@ PER_DAY_PLACES = "1g"
 def euros(cents: float, places: str = CARD_PLACES) -> str:
     """Cents as euros at `places`; 0 stays a figure, where `amount` draws it "–"."""
     return floatformat(int_cents_to_float(cents), places)
+
+
+def drawn_cents(cents: float, places: str) -> int:
+    """The cents of the figure `euros` draws at `places` (`CARD_PLACES` or
+    `PER_DAY_PLACES`), rounded as it rounds, so two drawn figures' difference is the
+    one a reader works out."""
+    step = Decimal(1).scaleb(-int(places.rstrip("g")))
+    figure = Decimal(str(int_cents_to_float(cents))).quantize(step, ROUND_HALF_UP)
+    return int(figure * 100)
 
 
 def signed_euros(cents: float, places: str = CARD_PLACES) -> tuple[str, str]:

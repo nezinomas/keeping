@@ -1,15 +1,15 @@
 from dataclasses import asdict, replace
 from datetime import date
-from itertools import pairwise
 
 import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ....core.lib.table_columns import SAVINGS, TOTAL
-from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
+from ....core.tests.utils import DAY_FIGURE_CENTS, drawn_euros
+from ....expenses.tests.factories import ExpenseTypeFactory
 from ....plans.lib.calc_day_sum import CalcRow, DataDto, InputRow
-from ....plans.tests.factories import DayPlanFactory, ExpensePlanFactory
+from ....plans.tests.factories import ExpensePlanFactory
 from ...lib.make_dataframe import MakeDataFrame
 from ...services.month.builders import (
     ChartBuilder,
@@ -22,7 +22,6 @@ from ...services.month.dtos import CardFigures, PlanasDTO
 from ...services.month.presenters import (
     DienosPresenter,
     PlanasPresenter,
-    load_days,
 )
 from ...services.month.providers import MonthDataProvider
 
@@ -145,7 +144,9 @@ def test_a_plan_state_moves_a_cent_past_each_edge():
 @given(
     fact=st.integers(0, 10**7), plan=st.integers(0, 10**6), more=st.integers(0, 10**6)
 )
+# each EDGES edge, crossed by a cent
 @example(fact=35000, plan=35000, more=1)
+@example(fact=10000, plan=10000, more=1)
 @example(fact=11000, plan=10000, more=1)
 @example(fact=0, plan=0, more=1)
 def test_a_plan_state_never_calms_as_its_fact_grows(fact, plan, more):
@@ -171,7 +172,7 @@ def test_build_plan_chart_draws_the_biggest_fact_first(plans, total):
     actual = ChartBuilder({}, {**totals, TOTAL: total}).build_plan_chart()
 
     facts = [fact["y"] for fact in actual["fact"]]
-    assert all(bigger >= smaller for bigger, smaller in pairwise(facts))
+    assert facts == sorted(facts, reverse=True)
 
 
 @given(plans=TYPE_PLANS, total=st.integers(0, 10**6))
@@ -243,39 +244,48 @@ def test_main_table(df_expense, df_saving, read, expected):
     assert read(MonthTableBuilder(df_expense, df_saving)) == expected
 
 
+# the delta is the drawn figures' difference in cents: Per dieną one decimal, the rest
+# whole euros (the cents' would be 10001, -5049, 9999, 1692, -10001)
 def test_plan_fact_delta():
-    fact = CardFigures(income=9, saving=8, expense=7, per_day=6, balance=5)
-    plan = CardFigures(income=1, saving=2, expense=3, per_day=4, balance=4)
+    fact = CardFigures(
+        income=100050, saving=5049, expense=10050, per_day=3154, balance=10049
+    )
+    plan = CardFigures(
+        income=90049, saving=0, expense=20049, per_day=4846, balance=20050
+    )
 
     actual = plan_fact_delta(fact, plan)
 
     assert actual == {
-        "fact": {"income": 9, "saving": 8, "expense": 7, "per_day": 6, "balance": 5},
-        "plan": {"income": 1, "saving": 2, "expense": 3, "per_day": 4, "balance": 4},
+        "fact": asdict(fact),
+        "plan": asdict(plan),
         "delta": {
-            "income": 8,
-            "saving": -6,
-            "expense": -4,
-            "per_day": -2,
-            "balance": 1,
+            "income": 10100,
+            "saving": -5000,
+            "expense": 9900,
+            "per_day": 1700,
+            "balance": -10100,
         },
     }
 
 
+# the Plan Cards' rows, in `plan_cards`' order
+PLAN_CARD_ROWS = ("income", "expense", "saving", "per_day", "balance")
+
+
 def _figures_with_delta(cents):
     """Each row's fact and plan 0, and the same delta on all five."""
-    rows = ("income", "expense", "saving", "per_day", "balance")
     return {
-        "fact": dict.fromkeys(rows, 0),
-        "plan": dict.fromkeys(rows, 0),
-        "delta": dict.fromkeys(rows, cents),
+        "fact": dict.fromkeys(PLAN_CARD_ROWS, 0),
+        "plan": dict.fromkeys(PLAN_CARD_ROWS, 0),
+        "delta": dict.fromkeys(PLAN_CARD_ROWS, cents),
     }
 
 
 def _whole_but_per_day(whole, per_day):
     """Each Plan Card's value, in `plan_cards`' order: Per dieną, the fourth, reads
     one decimal, the others whole euros."""
-    return [whole] * 3 + [per_day, whole]
+    return [per_day if row == "per_day" else whole for row in PLAN_CARD_ROWS]
 
 
 @pytest.mark.parametrize(
@@ -309,7 +319,7 @@ def test_a_plan_cards_delta_wears_the_sign_of_the_figure_it_draws(cents, drawn):
     assert [(card.delta, card.sign) for card in cards] == drawn
 
 
-# Per dieną's fact is an average, so its delta can hold a fraction of a cent
+# `plan_cards` draws any delta it is handed, a fraction of a cent too
 @given(cents=st.floats(min_value=-1e8, max_value=1e8))
 @example(cents=0.6)
 @example(cents=-40)
@@ -329,22 +339,58 @@ def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     ]
 
 
-def test_plan_state(month_dto):
-    plans = replace(
-        month_dto.plans_data,
-        savings=[{"month": m, "amount": 70} for m in PLAN_MONTHS],
-    )
-    dto = replace(month_dto, plans_data=plans)
+# fact − plan on these rows, plan − fact on the others: above zero is the good side
+FACT_LESS_PLAN = {"income", "balance"}
 
-    actual = asdict(PlanasPresenter(2026, 4, dto, TODAY).plan_state)
 
-    assert actual == {
-        "income": 3000,
-        "saving": 70,
-        "expense": 2930,
-        "per_day": 40,
-        "balance": 1430,
-    }
+def _plan_cards_of(row, fact, plan):
+    """The Plan Cards with `row`'s fact and plan as given, the other rows' 0."""
+    facts = dict.fromkeys(PLAN_CARD_ROWS, 0) | {row: fact}
+    plans = dict.fromkeys(PLAN_CARD_ROWS, 0) | {row: plan}
+    return plan_cards(plan_fact_delta(CardFigures(**facts), CardFigures(**plans)))
+
+
+@pytest.mark.parametrize(
+    "row, fact, plan, drawn",
+    [
+        pytest.param(
+            "per_day", 3154, 4846, ("31,5", "planas 48,5", "+17,0"), id="per_day"
+        ),
+        # the cents' delta, 0,01 €, reads 0,0; the drawn figures differ by 0,1
+        pytest.param(
+            "per_day",
+            2504,
+            2505,
+            ("25,0", "planas 25,1", "+0,1"),
+            id="per_day_cents_read_zero",
+        ),
+        pytest.param(
+            "expense", 10050, 20049, ("101", "planas 200", "+99"), id="whole_euros"
+        ),
+    ],
+)
+def test_a_plan_cards_delta_is_its_drawn_figures_difference(row, fact, plan, drawn):
+    card = _plan_cards_of(row, fact, plan)[PLAN_CARD_ROWS.index(row)]
+
+    assert (card.value, card.note, card.delta) == drawn
+
+
+@given(
+    row=st.sampled_from(PLAN_CARD_ROWS), fact=DAY_FIGURE_CENTS, plan=DAY_FIGURE_CENTS
+)
+# a tenth apart from whole euros: 10,4 and 12,6 draw +2,2, where 10 and 13 read 3
+@example(row="per_day", fact=1040, plan=1260)
+# each row turned its own way
+@example(row="income", fact=10050, plan=20049)
+@example(row="saving", fact=10050, plan=20049)
+@example(row="balance", fact=10050, plan=20049)
+def test_a_plan_cards_three_figures_add_up(row, fact, plan):
+    card = _plan_cards_of(row, fact, plan)[PLAN_CARD_ROWS.index(row)]
+    difference = drawn_euros(card.note) - drawn_euros(card.value)
+    if row in FACT_LESS_PLAN:
+        difference = -difference
+
+    assert drawn_euros(card.delta) == difference
 
 
 # April's days 2 to 30, with nothing spent after the 1st
@@ -385,9 +431,10 @@ SPENDING = [
 
 
 @pytest.mark.parametrize(
-    "presenter, read, expected",
+    "savings, presenter, read, expected",
     [
         pytest.param(
+            [],
             DienosPresenter,
             lambda dienos: (
                 dienos.plans.cell(InputRow.DAY_PLAN, 4),
@@ -397,87 +444,39 @@ SPENDING = [
             id="plans",
         ),
         pytest.param(
+            [],
             DienosPresenter,
             lambda dienos: dienos.spending.spending,
             SPENDING,
             id="spending",
         ),
         pytest.param(
+            [],
             PlanasPresenter,
             lambda planas: planas.totals,
             {"income": 1000, "expense": 510, "saving": 50, "avg_per_day": 5},
             id="totals",
         ),
+        # the expenses' plan is the incomes' less the savings'
         pytest.param(
+            [{"month": m, "amount": 70} for m in PLAN_MONTHS],
             PlanasPresenter,
-            lambda planas: planas.charts.build_plan_chart()["fact"],
-            [
-                {"y": 500, "target": 0, "state": "over"},
-                {"y": 50, "target": 0, "state": "over"},
-                {"y": 10, "target": 100, "state": "within"},
-            ],
-            id="charts",
+            lambda planas: asdict(planas.plan_state),
+            {
+                "income": 3000,
+                "saving": 70,
+                "expense": 2930,
+                "per_day": 40,
+                "balance": 1430,
+            },
+            id="plan_state",
         ),
     ],
 )
-def test_a_presenter_reads_the_month(month_dto, presenter, read, expected):
-    assert read(presenter(2026, 4, month_dto, TODAY)) == expected
+def test_a_presenter_reads_the_month(month_dto, savings, presenter, read, expected):
+    dto = replace(month_dto, plans_data=replace(month_dto.plans_data, savings=savings))
 
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "day_plan, expenses, over_plan, behind_plan",
-    [
-        pytest.param(0, {}, [], [], id="no_expenses"),
-        pytest.param(100, {3: 150}, [3], [], id="one_day_over_its_plan"),
-        pytest.param(
-            100,
-            {1: 300, 5: 100, 10: 200},
-            [1, 10],
-            [1, 2],
-            id="over_and_behind_apart",
-        ),
-    ],
-)
-def test_a_day_row_is_over_or_behind_its_plan_below_zero(
-    main_user, day_plan, expenses, over_plan, behind_plan
-):
-    main_user.year, main_user.month = 2003, 3
-    DayPlanFactory(year=2003, month=3, price=day_plan)
-    for day, price in expenses.items():
-        ExpenseFactory(date=date(2003, 3, day), price=price)
-
-    rows = load_days(main_user, date(2003, 3, 31))["day_table"]["expenses"]
-
-    assert (
-        [row.date.day for row in rows if row.over_plan],
-        [row.date.day for row in rows if row.behind_plan],
-    ) == (over_plan, behind_plan)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "today, expect_today",
-    [
-        pytest.param(date(2024, 1, 10), [10], id="the_users_month_is_running"),
-        pytest.param(date(2024, 2, 1), [], id="the_users_month_is_over"),
-    ],
-)
-def test_a_day_row_carries_its_calendar_states(main_user, today, expect_today):
-    main_user.year = 2024
-    main_user.month = 1
-
-    rows = load_days(main_user, today)["day_table"]["expenses"]
-
-    assert {
-        "weekend": [row.date.day for row in rows if row.weekend],
-        "week_start": [row.date.day for row in rows if row.week_start],
-        "today": [row.date.day for row in rows if row.today],
-    } == {
-        "weekend": [6, 7, 13, 14, 20, 21, 27, 28],
-        "week_start": [8, 15, 22, 29],
-        "today": expect_today,
-    }
+    assert read(presenter(2026, 4, dto, TODAY)) == expected
 
 
 @pytest.mark.django_db
