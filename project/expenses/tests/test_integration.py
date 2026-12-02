@@ -4,14 +4,9 @@ import pytest
 import time_machine
 from django.urls import reverse
 from parameterized import parameterized
-from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support import expected_conditions as ec
-from selenium.webdriver.support.ui import Select, WebDriverWait
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.test_integration_browser import CHART_ARRIVALS, Browser
+from ...core.tests.browser import CHART_ARRIVALS, Browser
 from ...journals.models import Journal
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
@@ -50,26 +45,19 @@ class Expenses(Browser):
         self._press_add_expense()
 
     def _press_add_expense(self):
-        self.browser.find_element(
-            By.CSS_SELECTOR, f'.quick-add__pill[hx-get="{reverse("expenses:new")}"]'
+        self.page.locator(
+            f'.quick-add__pill[hx-get="{reverse("expenses:new")}"]'
         ).click()
         self.wait_until_idle()
 
     def _select(self, expense_type, expense_name, account):
         self._select_by_pk("expense_type", expense_type)
-        # the type's names arrive over htmx
-        WebDriverWait(self.browser, 10).until(
-            ec.presence_of_element_located(
-                (By.CSS_SELECTOR, f'#id_expense_name option[value="{expense_name.pk}"]')
-            )
-        )
+        # the type's names arrive over htmx: select_option waits for the name's option
         self._select_by_pk("expense_name", expense_name)
         self._select_by_pk("account", account)
 
     def _select_by_pk(self, field, instance):
-        Select(self.browser.find_element(By.ID, f"id_{field}")).select_by_value(
-            f"{instance.pk}"
-        )
+        self.page.locator(f"#id_{field}").select_option(value=f"{instance.pk}")
 
     def _fill_selects(self):
         account = AccountFactory()
@@ -84,22 +72,22 @@ class Expenses(Browser):
         self._press_edit()
 
     def _press_edit(self):
-        self.browser.find_element(By.CSS_SELECTOR, "a.edit").click()
+        # the first row's
+        self.page.locator("a.edit").first.click()
         self.wait_until_idle()
 
     def _press_close_submit(self):
-        self.browser.find_element(By.ID, "_close").click()
+        self.page.locator("#_close").click()
         self.wait_until_idle()
 
     def test_add_one_expense_and_hit_enter_key(self):
         self._fill_selects()
 
-        price = self.browser.find_element(By.ID, "id_total_sum")
-        price.send_keys("123.45")
-        price.send_keys(Keys.RETURN)
+        price = self.page.locator("#id_total_sum")
+        price.fill("123.45")
+        price.press("Enter")
 
-        qty = self.browser.find_element(By.ID, "id_quantity")
-        qty.send_keys(Keys.RETURN)
+        self.page.locator("#id_quantity").press("Enter")
         self.wait_until_idle()
 
         self._press_escape()
@@ -126,9 +114,9 @@ class Expenses(Browser):
             (second, "65.78", "_close"),
         ]:
             self._select(name.parent, name, account)
-            self.browser.find_element(By.ID, "id_total_sum").send_keys(total)
-            self.browser.find_element(By.ID, "add_price").click()
-            self.browser.find_element(By.ID, submit).click()
+            self.page.locator("#id_total_sum").fill(total)
+            self.page.locator("#add_price").click()
+            self.page.locator(f"#{submit}").click()
             self.wait_until_idle()
 
         expenses = sorted(
@@ -148,10 +136,9 @@ class Expenses(Browser):
 
         feedback = "div[@class='invalid-feedback']"
         errors = {
-            field: self.browser.find_element(
-                By.XPATH,
-                f"//*[@id='id_{field}']/ancestor::div[{feedback}][1]/{feedback}",
-            ).text
+            field: self.page.locator(
+                f"xpath=//*[@id='id_{field}']/ancestor::div[{feedback}][1]/{feedback}"
+            ).inner_text()
             for field in ("expense_type", "expense_name", "price")
         }
         assert errors == {
@@ -168,12 +155,10 @@ class Expenses(Browser):
         Journal.objects.update(lang=lang)
         self._open_add_expense(self._index_path())
 
-        self.browser.find_element(By.ID, "id_date").click()
+        self.page.locator("#id_date").click()
 
-        picker = self.browser.find_element(
-            By.CSS_SELECTOR, ".litepicker .month-item-name"
-        )
-        assert picker.text == month
+        picker = self.page.locator(".litepicker .month-item-name")
+        assert picker.inner_text() == month
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
@@ -181,12 +166,12 @@ class Expenses(Browser):
         self._press_the_close_button()
         self._press_add_expense()
 
-        self.browser.find_element(By.ID, "id_date").click()
+        self.page.locator("#id_date").click()
 
-        pickers = self.browser.find_elements(By.CSS_SELECTOR, ".litepicker")
-        assert [
-            p.find_element(By.CLASS_NAME, "month-item-name").text for p in pickers
-        ] == ["sausis"]
+        pickers = self.page.locator(".litepicker").all()
+        assert [p.locator(".month-item-name").inner_text() for p in pickers] == [
+            "sausis"
+        ]
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_update_one_expense_price(self):
@@ -194,19 +179,14 @@ class Expenses(Browser):
 
         self._open_update_form()
 
-        assert (
-            self.browser.find_element(By.ID, "id_price").get_attribute("value")
-            == "1.12"
-        )
+        assert self.page.locator("#id_price").input_value() == "1.12"
 
-        self.browser.find_element(By.ID, "id_total_sum").send_keys("5.36")
-        self.browser.find_element(By.ID, "add_price").click()
+        self.page.locator("#id_total_sum").fill("5.36")
+        self.page.locator("#add_price").click()
 
         self._press_close_submit()
 
-        assert not self.browser.find_elements(
-            By.CSS_SELECTOR, "#mainModal .invalid-feedback"
-        )
+        assert not self.page.locator("#mainModal .invalid-feedback").count()
         assert [expense["price"] for expense in self.listed_rows(COLUMNS)] == ["6,48"]
 
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
@@ -233,19 +213,18 @@ class Expenses(Browser):
         ExpenseFactory(remark="yyyy")
 
         self._search("xxxx")
-        pushed = self.browser.current_url
+        pushed = self.page.url
 
         self._save_the_first_row()
         after_save = [expense["remark"] for expense in self.listed_rows(COLUMNS)]
 
-        self.browser.refresh()
+        self.page.reload()
         self.wait_until_idle()
 
         assert pushed.endswith("/expenses/data/1/?search=xxxx")
         assert after_save == ["xxxx"]
         assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["xxxx"]
-        search = self.browser.find_element(By.ID, "id_search")
-        assert search.get_attribute("value") == "xxxx"
+        assert self.page.locator("#id_search").input_value() == "xxxx"
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_save_on_a_later_search_page_stays_on_it(self):
@@ -253,39 +232,33 @@ class Expenses(Browser):
             ExpenseFactory(remark="xxxx", price=cents)
 
         self._search("xxxx")
-        page_link = self.browser.find_element(
-            By.CSS_SELECTOR, ".pagination a[hx-get*='page=2']"
-        )
+        # the page's number, before the next-page arrow to the same page
+        page_link = self.page.locator(".pagination a[hx-get*='page=2']").first
         # the quick-add bar is fixed over the page's foot, where the pager sits
-        self.browser.execute_script(
-            "arguments[0].scrollIntoView({block: 'center'})", page_link
-        )
+        page_link.evaluate("link => link.scrollIntoView({block: 'center'})")
         page_link.click()
         self.wait_until_idle()
         page_two = [expense["price"] for expense in self.listed_rows(COLUMNS)]
 
         self._save_the_first_row()
 
-        active = self.browser.find_element(By.CSS_SELECTOR, ".pagination .active").text
+        active = self.page.locator(".pagination .active").inner_text()
         assert active == "2"
         assert [expense["price"] for expense in self.listed_rows(COLUMNS)] == page_two
 
     def _search(self, text):
         self.open(self._data_path())
-        search = self.browser.find_element(By.ID, "id_search")
-        search.send_keys(text)
-        search.send_keys(Keys.RETURN)
+        search = self.page.locator("#id_search")
+        search.fill(text)
+        search.press("Enter")
         self.wait_until_idle()
 
     def _save_the_first_row(self):
         self._press_edit()
         self._press_close_submit()
 
-    def _modal_container(self):
-        return self.browser.find_element(By.ID, "mainModalContainer")
-
     def _modal_display(self):
-        return self._modal_container().value_of_css_property("display")
+        return self.style_of("#mainModalContainer", "display")
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_delete_closes_the_modal_and_refreshes_the_table(self):
@@ -294,7 +267,8 @@ class Expenses(Browser):
 
         self.open(self._data_path())
 
-        self.browser.find_element(By.CSS_SELECTOR, ".delete-col a").click()
+        # the first row's
+        self.page.locator(".delete-col a").first.click()
         self.wait_until_idle()
         assert self._modal_display() == "block"
 
@@ -304,18 +278,15 @@ class Expenses(Browser):
         assert len(self.listed_rows(COLUMNS)) == 1
 
     def _click_the_backdrop(self):
-        container = self._modal_container()
         # the dialog covers the container's centre, so press near its corner
-        x, y = 5 - container.size["width"] // 2, 5 - container.size["height"] // 2
-        ActionChains(self.browser).move_to_element_with_offset(
-            container, x, y
-        ).click().perform()
+        self.page.locator("#mainModalContainer").click(position={"x": 5, "y": 5})
 
     def _press_the_close_button(self):
-        self.browser.find_element(By.CSS_SELECTOR, "#mainModal .modal-close").click()
+        # the header's, before the footer's Close
+        self.page.locator("#mainModal .modal-close").first.click()
 
     def _press_escape(self):
-        ActionChains(self.browser).send_keys(Keys.ESCAPE).perform()
+        self.page.keyboard.press("Escape")
 
     @parameterized.expand(
         [
@@ -335,46 +306,37 @@ class Expenses(Browser):
         self.wait_until_idle()
 
         assert self._modal_display() == "none"
-        assert not self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .modal-form")
+        assert not self.page.locator("#mainModal .modal-form").count()
 
     def _submit_new(self):
-        self.browser.find_element(By.ID, "_new").click()
+        self.page.locator("#_new").click()
         self.wait_until_idle()
 
     def _fill_and_insert(self):
-        self.browser.find_element(By.ID, "id_total_sum").send_keys("123.45")
-        self.browser.find_element(By.ID, "add_price").click()
-        self.browser.find_element(By.ID, "id_remark").send_keys("AAAA")
-        self.browser.find_element(By.ID, "id_exception").click()
+        self.page.locator("#id_total_sum").fill("123.45")
+        self.page.locator("#add_price").click()
+        self.page.locator("#id_remark").fill("AAAA")
+        self.page.locator("#id_exception").click()
         self._submit_new()
 
     def _insert_form_state(self):
         def weight(field):
-            element = self.browser.find_element(By.ID, f"id_{field}")
-            return int(element.value_of_css_property("font-weight"))
+            return int(self.style_of(f"#id_{field}", "font-weight"))
 
         return {
             **{
-                field: self.browser.find_element(By.ID, f"id_{field}").get_attribute(
-                    "value"
-                )
+                field: self.page.locator(f"#id_{field}").input_value()
                 for field in ("price", "quantity", "remark")
             },
-            "exception": self.browser.find_element(By.ID, "id_exception").is_selected(),
+            "exception": self.page.locator("#id_exception").is_checked(),
             # the price reads bolder than the fields beside it
             "price bolder than quantity": weight("price") > weight("quantity"),
-            "invalid": [
-                element.get_attribute("id")
-                for element in self.browser.find_elements(
-                    By.CSS_SELECTOR, "#mainModal .is-invalid"
-                )
-            ],
-            "feedback": [
-                element.text
-                for element in self.browser.find_elements(
-                    By.CSS_SELECTOR, "#mainModal .invalid-feedback"
-                )
-            ],
+            "invalid": self.page.locator("#mainModal .is-invalid").evaluate_all(
+                "elements => elements.map(element => element.id)"
+            ),
+            "feedback": self.page.locator(
+                "#mainModal .invalid-feedback"
+            ).all_inner_texts(),
         }
 
     @parameterized.expand(
@@ -418,24 +380,20 @@ class Expenses(Browser):
         assert self._insert_form_state() == expected
 
     def _press_image(self):
-        self.browser.find_element(
-            By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
-        ).click()
+        self.page.locator('button[hx-target="#imgModal"]').click()
         self.wait_until_idle()
 
     def _close_image(self):
-        self.browser.find_element(By.CSS_SELECTOR, "#imgModal .modal-close").click()
+        self.page.locator("#imgModal .modal-close").click()
         self.wait_until_idle()
 
     def _image_modal_state(self):
-        images = self.browser.find_elements(By.CSS_SELECTOR, "#imgModal img")
+        sources = self.page.locator("#imgModal img").evaluate_all(
+            "images => images.map(image => image.src)"
+        )
         return {
-            "image": [
-                image.get_attribute("src").rsplit("/", 1)[-1] for image in images
-            ],
-            "shown": self.browser.find_element(
-                By.ID, "imgModalContainer"
-            ).is_displayed(),
+            "image": [source.rsplit("/", 1)[-1] for source in sources],
+            "shown": self.page.locator("#imgModalContainer").is_visible(),
         }
 
     # the second open is the second swap into the same modal
@@ -470,43 +428,38 @@ class Expenses(Browser):
         ExpenseFactory(attachment="receipt.jpg")
         self.open(self._index_path())
         self.click_tab("data")
-        self.browser.find_element(
-            By.CSS_SELECTOR, 'button[hx-target="#imgModal"]'
-        ).click()
+        self.page.locator('button[hx-target="#imgModal"]').click()
         self.wait_until_idle()
 
-        box = self.browser.execute_script(
-            "const rect = id => document.getElementById(id).getBoundingClientRect();"
+        box = self.page.evaluate(
+            "() => { const rect = id => document.getElementById(id)"
+            ".getBoundingClientRect();"
             "const shade = rect('imgModalContainer'), dialog = rect('imgModal');"
             "return {"
             "  covers: [shade.left, shade.top, shade.width - window.innerWidth,"
             "    shade.height - window.innerHeight].every(gap => Math.abs(gap) <= 2),"
             "  centred: Math.abs(dialog.left - (window.innerWidth - dialog.right)) <= 2,"
             "  narrower: dialog.width < window.innerWidth,"
-            "};"
+            "}; }"
         )
 
         assert box == {"covers": True, "centred": True, "narrower": True}
 
     def _type_price(self, line, value):
-        price = self.browser.find_element(By.NAME, f"form-{line}-price")
-        price.send_keys(Keys.CONTROL, "a")
-        price.send_keys(value)
+        self.page.locator(f'[name="form-{line}-price"]').fill(value)
 
     def _review_totals(self):
-        lines_total = self.browser.find_element(By.CSS_SELECTOR, "#review tfoot span")
-        notice = self.browser.find_element(
-            By.XPATH, "//form[@id='review']/p[contains(., 'Sumos nesutampa')]"
+        lines_total = self.page.locator("#review tfoot span")
+        notice = self.page.locator(
+            "xpath=//form[@id='review']/p[contains(., 'Sumos nesutampa')]"
         )
-        return lines_total.text, notice.is_displayed()
+        return lines_total.inner_text(), notice.is_visible()
 
     def test_the_import_review_lines_total_follows_a_typed_price(self):
         AccountFactory()
         self.open(reverse("expenses:import"))
-        self.browser.find_element(By.ID, "id_pdf").send_keys(
-            str(FIXTURES / "barbora.pdf")
-        )
-        self.browser.find_element(By.CSS_SELECTOR, "#upload button").click()
+        self.page.locator("#id_pdf").set_input_files(FIXTURES / "barbora.pdf")
+        self.page.locator("#upload button").click()
         self.wait_until_idle()
 
         # line 2 reads 2,80 of the receipt's 71,35
