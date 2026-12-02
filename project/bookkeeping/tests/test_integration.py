@@ -23,7 +23,12 @@ from ...expenses.tests.factories import (
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
 from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
-from ...plans.tests.factories import DayPlanFactory, ExpensePlanFactory
+from ...plans.tests.factories import (
+    DayPlanFactory,
+    ExpensePlanFactory,
+    IncomePlanFactory,
+    SavingPlanFactory,
+)
 from ...savings.tests.factories import SavingFactory, SavingTypeFactory
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
@@ -36,7 +41,18 @@ CHART_ROOTS = (
     " #chart-expenses-container .highcharts-root,"
     " #chart-incomes-expenses-container .highcharts-root"
 )
-MONTH_CHART_ROOTS = "#chart-plan-container .highcharts-root"
+PLAN_CHART = "chart-plan-container"
+FREE_MONEY_CHART = "chart-free-money-container"
+# `read_chart` expressions: the plot's top edge on the page, and the Free money
+# chart's points that print a figure
+PLOT_TOP = "c.container.getBoundingClientRect().top + c.plotTop"
+FREE_MONEY_FIGURES = (
+    "c.series.flatMap(s => s.points.filter(p => p.dataLabel"
+    " && p.dataLabel.visibility !== 'hidden'))"
+)
+MONTH_CHART_ROOTS = (
+    f"#{PLAN_CHART} .highcharts-root, #{FREE_MONEY_CHART} .highcharts-root"
+)
 # a type at its plan, one at exactly 110 % of it and one a cent past that
 PLAN_STATES = (("Within", 1000, 1000), ("Near", 1000, 1100), ("Over", 1000, 1101))
 # (type, plan, spent): a fact over 110 %, up to it, at its plan, short of it, with no plan,
@@ -204,6 +220,7 @@ def test_chart_scripts_hold_no_colour_literal():
         "chart_index_months.js",
         "chart_index_expenses.js",
         "chart_month_plan.js",
+        "chart_month_free_money.js",
         "chart_paper.js",
     )
     literal = re.compile(
@@ -257,14 +274,18 @@ LOOK = (
 )
 
 
-PLAN_CHART = "chart-plan-container"
-
 # a day table's figures not in ink: its behind-plan figures
 BEHIND = "figures.filter(([, , s]) => s.color !== ink)"
 
 
+def _zero_part(key: str) -> str:
+    """A `read_chart` expression: the y axis' part at 0, its band (`to`) or its rule
+    (`value`)."""
+    return f"c.yAxis[0].plotLinesAndBands.find(part => part.options.{key} === 0)"
+
+
 def _one_key(read: str, key: str) -> str:
-    """A `_read_plan` script: the object `read` returns, its `key` alone."""
+    """A chart script: the object `read` returns, its `key` alone."""
     return f"return (() => {{ {read} }})()[{json.dumps(key)}];"
 
 
@@ -276,10 +297,12 @@ def bars_painted(prop: str) -> str:
     )
 
 
-def swatches_painted(prop: str) -> str:
-    """A `_read_plan` script: each legend swatch's computed `prop`, by its state."""
+def swatches_painted(prop: str, chart: str) -> str:
+    """A chart script: each swatch's computed `prop` in the legend of `chart`'s
+    Panel, by its state."""
     return (
-        "return Object.fromEntries([...document.querySelectorAll("
+        "return Object.fromEntries([...document.getElementById("
+        f"'{chart}').closest('.panel').querySelectorAll("
         "'.chart-legend__swatch')].map(swatch =>"
         f" [swatch.dataset.state, getComputedStyle(swatch).{prop}]));"
     )
@@ -2141,7 +2164,7 @@ class BookkeepingChartTabs(TestCase, Browser):
     @parameterized.expand(
         [
             ("index", INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
-            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 1),
+            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 2),
         ]
     )
     def test_a_charts_tab_draws_its_charts_by_click(self, _, url, tab, roots, drawn):
@@ -2181,7 +2204,7 @@ class BookkeepingChartTabs(TestCase, Browser):
                 MONTH_TABS["plan"].url,
                 MONTH_CHART_ROOTS,
                 _draws,
-                [1, ["redrawn"], 1],
+                [2, ["redrawn"] * 2, 2],
             ),
             (
                 "index_overview_errors",
@@ -2230,7 +2253,7 @@ PLAN_PAINTS = (
     ),
     (
         "swatch_fill",
-        swatches_painted("backgroundColor"),
+        swatches_painted("backgroundColor", PLAN_CHART),
         {"within": "data-tint", "near": "harm-pale", "over": "harm-soft"},
     ),
     (
@@ -2240,6 +2263,91 @@ PLAN_PAINTS = (
         " return {fact: ink(chart.series[0]), plan: ink(chart.series[1])};",
         {"fact": "ink", "plan": "ink-muted"},
     ),
+)
+
+
+# PLAN_PAINTS' tokens by key; the legend in the theme's legend type, each swatch a
+# square edged by its state; the month by the title, quieter, half its own size off
+PLAN_PANEL_LOOKS = [
+    *(
+        (
+            f"{part}_{key.lower()}",
+            _one_key(read, key),
+            _token(token),
+        )
+        for part, read, tokens in PLAN_PAINTS
+        for key, token in tokens.items()
+    ),
+    (
+        "legend_face",
+        "return s(legend).fontFamily;",
+        _token("display", "fontFamily"),
+    ),
+    ("legend_ink", "return s(legend).color;", _token("ink-muted")),
+    (
+        "legend_size",
+        "return s(legend).fontSize === chart.options.legend.itemStyle.fontSize;",
+        _is(True),
+    ),
+    (
+        "swatches_square",
+        "return swatches.map(swatch => { const box ="
+        " swatch.getBoundingClientRect();"
+        " return box.width > 2 && box.width === box.height; });",
+        _is([True] * 3),
+    ),
+    *(
+        (
+            f"swatch_edged_{state}",
+            "const edge = s(legend.querySelector("
+            f"'.chart-legend__swatch[data-state=\"{state}\"]'));"
+            " return [edge.borderTopStyle, edge.borderTopColor];",
+            _solid_edge(token),
+        )
+        for state, token in (
+            ("within", "year-0"),
+            ("near", "harm-soft"),
+            ("over", "harm"),
+        )
+    ),
+    # the legend is the HTML one, which names the states
+    (
+        "no_chart_legend",
+        "return Boolean(chart.legend.display);",
+        _is(False),
+    ),
+    ("month_ink", "return s(aside).color;", _token("ink-muted")),
+    (
+        "month_weight",
+        "return parseInt(s(aside).fontWeight)"
+        " < parseInt(s(aside.parentElement).fontWeight);",
+        _is(True),
+    ),
+    (
+        "month_gap",
+        "return parseFloat(s(aside).marginLeft) === parseFloat(s(aside).fontSize) / 2;",
+        _is(True),
+    ),
+]
+# the Plan Panel's parts a look row reads, inside its own Panel
+PLAN_PANEL_PARTS = (
+    "const s = getComputedStyle;"
+    f" const panel = document.getElementById('{PLAN_CHART}').closest('.panel');"
+    " const legend = panel.querySelector('.chart-legend');"
+    " const swatches = [...legend.querySelectorAll('.chart-legend__swatch')];"
+    " const aside = panel.querySelector('.panel__aside');"
+)
+# up to 110 % is a step short of over: paler than its fill, darker than the paper
+# (Q82); a colour's lightness its channels' sum
+PLAN_NEAR_PALER = (
+    "const light = colour => colour.match(/\\d+/g).slice(0, 3)"
+    ".reduce((sum, channel) => sum + Number(channel), 0);"
+    " const fill = Object.fromEntries(chart.series[0].points.map(point =>"
+    " [point.category, getComputedStyle(point.graphic.element).fill]));"
+    " const probe = document.body.appendChild(document.createElement('i'));"
+    " probe.style.color = 'var(--skin-paper)';"
+    " const paper = getComputedStyle(probe).color; probe.remove();"
+    " return light(fill.Over) < light(fill.Near) && light(fill.Near) < light(paper);"
 )
 
 
@@ -2334,22 +2442,6 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert {"shown": shown, "errors": errors}[role] == expected
 
-    # up to 110 % is a step short of over: paler than its fill, darker than the paper
-    # (Q82)
-    def test_the_plan_chart_draws_up_to_110_percent_paler_than_over(self):
-        self._open_plan(PLAN_STATES)
-
-        fills = self._read_plan(bars_painted("fill"))
-
-        def lightness(colour: str) -> int:
-            return sum(int(channel) for channel in re.findall(r"\d+", colour)[:3])
-
-        assert (
-            lightness(fills["Over"])
-            < lightness(fills["Near"])
-            < lightness(self.skin("paper"))
-        )
-
     # the plan's figure is a label, not a point: under the pointer it opens no tooltip
     def test_the_plan_chart_opens_no_tooltip_on_a_plan_figure(self):
         self._open_plan(PLAN_STATES)
@@ -2367,112 +2459,43 @@ class BookkeepingMonth(TestCase, Browser):
             == "shut"
         )
 
-    # PLAN_PAINTS' tokens by key; the legend in the theme's legend type, each swatch a
-    # square edged by its state; the month by the title, quieter, half its own size off
-    @parameterized.expand(
-        [
-            *(
-                (
-                    f"{part}_{key.lower()}",
-                    _one_key(read, key),
-                    _token(token),
-                )
-                for part, read, tokens in PLAN_PAINTS
-                for key, token in tokens.items()
-            ),
-            (
-                "legend_face",
-                "return s(legend).fontFamily;",
-                _token("display", "fontFamily"),
-            ),
-            ("legend_ink", "return s(legend).color;", _token("ink-muted")),
-            (
-                "legend_size",
-                "return s(legend).fontSize === chart.options.legend.itemStyle.fontSize;",
-                _is(True),
-            ),
-            (
-                "swatches_square",
-                "return swatches.map(swatch => { const box ="
-                " swatch.getBoundingClientRect();"
-                " return box.width > 2 && box.width === box.height; });",
-                _is([True] * 3),
-            ),
-            *(
-                (
-                    f"swatch_edged_{state}",
-                    "const edge = s(legend.querySelector("
-                    f"'.chart-legend__swatch[data-state=\"{state}\"]'));"
-                    " return [edge.borderTopStyle, edge.borderTopColor];",
-                    _solid_edge(token),
-                )
-                for state, token in (
-                    ("within", "year-0"),
-                    ("near", "harm-soft"),
-                    ("over", "harm"),
-                )
-            ),
-            # the legend is the HTML one, which names the states
-            (
-                "no_chart_legend",
-                "return Boolean(chart.legend.display);",
-                _is(False),
-            ),
-            ("month_ink", "return s(aside).color;", _token("ink-muted")),
-            (
-                "month_weight",
-                "return parseInt(s(aside).fontWeight)"
-                " < parseInt(s(aside.parentElement).fontWeight);",
-                _is(True),
-            ),
-            (
-                "month_gap",
-                "return parseFloat(s(aside).marginLeft)"
-                " === parseFloat(s(aside).fontSize) / 2;",
-                _is(True),
-            ),
-        ]
-    )
-    def test_each_part_of_the_plan_panel_wears_its_look(self, _, read, expected):
-        self._open_plan(PLAN_STATES)
-
-        assert self._read_plan(
-            "const s = getComputedStyle;"
-            " const legend = document.querySelector('.chart-legend');"
-            " const swatches = [...legend.querySelectorAll('.chart-legend__swatch')];"
-            " const aside = document.querySelector('.panel__aside');" + read
-        ) == expected(self)
-
     # each fact inside its bar's end, past its bar, or past a mark its bar is short of,
     # on its middle, a gap off; each plan above its mark, none for 0 (Q77-Q86)
     @parameterized.expand(
         [
+            *(
+                (name, PLAN_PANEL_PARTS + read, expected, (PLAN_STATES,))
+                for name, read, expected in PLAN_PANEL_LOOKS
+            ),
+            ("near_paler_than_over", PLAN_NEAR_PALER, _is(True), (PLAN_STATES,)),
             (
                 "figures",
                 "return chart.series.map(series => Object.fromEntries(series.points"
                 ".filter(point => point.dataLabel)"
                 ".map(point => [point.category, point.dataLabel.textStr])));",
-                [
-                    {
-                        "Over": "400",
-                        "Near": "310",
-                        "Even": "300",
-                        "Short": "100",
-                        "Unplanned": "35",
-                        "Tiny": "1",
-                        "Snug": "25",
-                        "Unspent": "0",
-                    },
-                    {
-                        "Over": "300",
-                        "Near": "300",
-                        "Even": "300",
-                        "Short": "300",
-                        "Tiny": "300",
-                        "Snug": "300",
-                        "Unspent": "300",
-                    },
-                ],
+                _is(
+                    [
+                        {
+                            "Over": "400",
+                            "Near": "310",
+                            "Even": "300",
+                            "Short": "100",
+                            "Unplanned": "35",
+                            "Tiny": "1",
+                            "Snug": "25",
+                            "Unspent": "0",
+                        },
+                        {
+                            "Over": "300",
+                            "Near": "300",
+                            "Even": "300",
+                            "Short": "300",
+                            "Tiny": "300",
+                            "Snug": "300",
+                            "Unspent": "300",
+                        },
+                    ]
+                ),
             ),
             (
                 "places",
@@ -2484,16 +2507,18 @@ class BookkeepingMonth(TestCase, Browser):
                 " if (fact.left > Math.max(bar.right, mark.right))"
                 "  return bar.right >= mark.right ? 'past its bar' : 'past its mark';"
                 " return 'touching'; });",
-                {
-                    "Over": "past its bar",
-                    "Near": "past its bar",
-                    "Even": "inside its bar",
-                    "Short": "inside its bar",
-                    "Unplanned": "past its bar",
-                    "Tiny": "past its mark",
-                    "Snug": "inside its bar",
-                    "Unspent": "past its mark",
-                },
+                _is(
+                    {
+                        "Over": "past its bar",
+                        "Near": "past its bar",
+                        "Even": "inside its bar",
+                        "Short": "inside its bar",
+                        "Unplanned": "past its bar",
+                        "Tiny": "past its mark",
+                        "Snug": "inside its bar",
+                        "Unspent": "past its mark",
+                    }
+                ),
             ),
             (
                 "plans_above_their_marks",
@@ -2502,7 +2527,7 @@ class BookkeepingMonth(TestCase, Browser):
                 " return plan"
                 "  ? box(plan.dataLabel).bottom <= box(point.targetGraphic).top"
                 "  : 'no plan'; });",
-                {**ALL_PLAN_ROWS, "Unplanned": "no plan"},
+                _is({**ALL_PLAN_ROWS, "Unplanned": "no plan"}),
             ),
             (
                 "middles",
@@ -2512,9 +2537,9 @@ class BookkeepingMonth(TestCase, Browser):
                 " return Object.fromEntries(chart.series[0].points.map(point =>"
                 " [point.category, Math.abs(middle(point.dataLabel.element"
                 ".querySelector('text')) - middle(point.graphic.element)) <= 2]));",
-                ALL_PLAN_ROWS,
+                _is(ALL_PLAN_ROWS),
             ),
-            # the label's box, its padding in, 6px (the script's PLAN_LABEL_GAP_PX)
+            # the label's box, its padding in, the shared figure gap
             # from its bar's end or its reach
             (
                 "gaps",
@@ -2524,18 +2549,20 @@ class BookkeepingMonth(TestCase, Browser):
                 " let gap = label.x"
                 "  - axis.toPixels(Math.max(point.y, point.target), true);"
                 " if (label.x < end) gap = end - label.x - label.getBBox().width;"
-                " return [point.category, Math.abs(gap - 6) <= 1]; }));",
-                ALL_PLAN_ROWS,
+                " return [point.category, Math.abs(gap - PAPER_LABEL_GAP_PX) <= 1]; }));",
+                _is(ALL_PLAN_ROWS),
             ),
             (
                 "tooltip",
                 tooltip_at(0) + " return tip;",
-                ["Over", "Faktas: 400€", "Planas: 300€"],
+                _is(
+                    ["Over", "Faktas: 400€", "Planas: 300€"],
+                ),
             ),
             (
                 "plan_marks",
                 "return chart.series[1].points.some(point => point.graphic);",
-                False,
+                _is(False),
             ),
             # on a phone a plan near 0 keeps its figure whole inside the plot, where
             # its mark sits, never cut by the plot's left edge
@@ -2546,17 +2573,17 @@ class BookkeepingMonth(TestCase, Browser):
                 " return Object.fromEntries(chart.series[1].points.map(point =>"
                 " [point.category,"
                 "  point.dataLabel.element.getBoundingClientRect().left >= plot]));",
-                {"Big": True, "Small": True},
+                _is({"Big": True, "Small": True}),
                 ((("Big", 100000, 100000), ("Small", 2000, 2000)), 360),
             ),
         ]
     )
-    def test_the_plan_chart_draws_its_fact_and_its_plan_apart(
-        self, _, read, drawn, opened=(PLAN_PLACES,)
+    def test_each_part_of_the_plan_panel_draws_its_place_and_look(
+        self, _, read, expected, opened=(PLAN_PLACES,)
     ):
         self._open_plan(*opened)
 
-        assert self._read_plan(read) == drawn
+        assert self._read_plan(read) == expected(self)
 
     def _open_plan(self, rows: tuple[tuple[str, int, int], ...], width: int = 1280):
         """Each (type, plan, spent) in January 1999, Planas opened on it at `width`."""
@@ -2569,12 +2596,16 @@ class BookkeepingMonth(TestCase, Browser):
                 expense_name=ExpenseNameFactory(parent=expense_type),
                 price=spent,
             )
-        # Dienos remembers January, the month Planas then reads
+        self._open_planas(PLAN_CHART, width)
+
+    def _open_planas(self, chart: str, width: int):
+        """January's Planas at `width`, once `chart`'s series have drawn: Dienos
+        remembers January, the month Planas then reads."""
         self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
         self.click_tab("plan")
-        # a bar grows into place: its box is read once the series have drawn
+        # a bar or a line grows into place: its box is read once it has drawn
         self.wait_for_chart(
-            PLAN_CHART, "return c.series.every(series => series.finishedAnimating);"
+            chart, "return c.series.every(series => series.finishedAnimating);"
         )
 
     def _read_plan(self, read: str):
@@ -2584,6 +2615,421 @@ class BookkeepingMonth(TestCase, Browser):
     def _plan_element(self, read: str):
         """The element `read` returns, run on `chart`, the Plan chart."""
         return self.chart_element(PLAN_CHART, "const chart = c;" + read)
+
+    # each part of the Free money chart, and its legend swatch, in the look the
+    # ticket names for it (A10, Q332); the figures muted, as any on a mark (Q349)
+    @parameterized.expand(
+        [
+            *(
+                (
+                    f"{part}_line",
+                    f"return getComputedStyle(c.series[{index}].graph.element).stroke;",
+                    _token(token),
+                )
+                for part, index, token in (
+                    ("fact", 0, "data"),
+                    ("plan", 1, "ink-faint"),
+                    ("projection", 2, "data"),
+                )
+            ),
+            # the plan thinner than the fact, its projection as thick as the fact
+            (
+                "lines_widths",
+                "const width = c.series.map(s =>"
+                " Number(s.graph.element.getAttribute('stroke-width')));"
+                " return [width[1] < width[0], width[2] === width[0]];",
+                _is([True, True]),
+            ),
+            (
+                "projection_dashed",
+                "return c.series.map(s => !['', 'none']"
+                ".includes(getComputedStyle(s.graph.element).strokeDasharray));",
+                _is([False, False, True]),
+            ),
+            # the fact and its projection painted over the plan where they cross
+            (
+                "fact_over_plan",
+                "const plan = c.series[1].group.element;"
+                " return [0, 2].map(i => Boolean(plan.compareDocumentPosition("
+                "c.series[i].group.element) & Node.DOCUMENT_POSITION_FOLLOWING));",
+                _is([True, True]),
+            ),
+            *(
+                (
+                    name,
+                    f"return getComputedStyle({_zero_part(key)}"
+                    f".svgElem.element).{prop};",
+                    _token(token),
+                )
+                for name, key, prop, token in (
+                    ("band_below_0", "to", "fill", "harm-tint"),
+                    ("rule_at_0", "value", "stroke", "ink"),
+                )
+            ),
+            # the band tints the whole plot below 0, down to its bottom edge
+            (
+                "band_reaches_the_plots_bottom",
+                f"const band = {_zero_part('to')}.svgElem.element"
+                ".getBoundingClientRect();"
+                f" const bottom = {PLOT_TOP} + c.plotHeight;"
+                " return Math.abs(band.bottom - bottom) <= 1;",
+                _is(True),
+            ),
+            (
+                "today_rule",
+                "return getComputedStyle(c.xAxis[0].plotLinesAndBands[0]"
+                ".svgElem.element).stroke;",
+                _token("hair"),
+            ),
+            (
+                "figures_muted",
+                f"return {FREE_MONEY_FIGURES}.map(p => getComputedStyle("
+                "p.dataLabel.element.querySelector('text')).fill);",
+                lambda test: [test.skin("ink-muted")] * 2,
+            ),
+            *(
+                (
+                    f"swatch_{state}_{part}",
+                    _one_key(swatches_painted(prop, FREE_MONEY_CHART), state),
+                    expected,
+                )
+                for state, part, prop, expected in (
+                    ("fact", "stroke", "borderTopColor", _token("data")),
+                    ("plan", "stroke", "borderTopColor", _token("ink-faint")),
+                    ("projection", "stroke", "borderTopColor", _token("data")),
+                    ("projection", "dashed", "borderTopStyle", _is("dashed")),
+                    ("below", "fill", "backgroundColor", _token("harm-tint")),
+                    ("below", "edge", "borderTopColor", _token("ink")),
+                )
+            ),
+            # the plan's swatch a thinner stroke than the fact's, as its line
+            (
+                "swatch_plan_thinner",
+                "const width = (() => { "
+                + swatches_painted("borderTopWidth", FREE_MONEY_CHART)
+                + " })(); return parseFloat(width.plan) < parseFloat(width.fact);",
+                _is(True),
+            ),
+            # a line's swatch a stroke: wider and lower than the band's square, on the
+            # legend text's middle
+            (
+                "line_swatches_strokes",
+                f"const panel = document.getElementById('{FREE_MONEY_CHART}')"
+                ".closest('.panel');"
+                " const box = state => panel.querySelector("
+                '`.chart-legend__swatch[data-state="${state}"]`)'
+                ".getBoundingClientRect();"
+                " const square = box('below');"
+                " return ['fact', 'plan', 'projection'].map(state =>"
+                " [box(state).width > square.width,"
+                " box(state).height < square.height]);",
+                _is([[True, True]] * 3),
+            ),
+            (
+                "line_swatches_middle",
+                "const align = (() => { "
+                + swatches_painted("verticalAlign", FREE_MONEY_CHART)
+                + " })(); return [align.fact, align.plan, align.projection];",
+                _is(["middle"] * 3),
+            ),
+            # the Panel's HTML legend muted as the Plan chart's, and no legend drawn
+            # in the chart
+            (
+                "legend_ink",
+                f"return getComputedStyle(document.getElementById('{FREE_MONEY_CHART}')"
+                ".closest('.panel').querySelector('.chart-legend__swatch')"
+                ".closest('p')).color;",
+                _token("ink-muted"),
+            ),
+            (
+                "no_chart_legend",
+                "return Boolean(c.container.querySelector('.highcharts-legend'));",
+                _is(False),
+            ),
+            # the lines bare: no point wears a marker, the two figures are labels
+            (
+                "no_markers",
+                "return c.series.some(s => s.points.some(p => p.graphic));",
+                _is(False),
+            ),
+            # the projection no point the tooltip names
+            (
+                "projection_untracked",
+                "return c.series.map(s => Boolean(s.tracker));",
+                _is([True, True, False]),
+            ),
+        ]
+    )
+    def test_each_part_of_the_free_money_chart_wears_its_look(self, _, read, expected):
+        self._open_free_money()
+
+        assert self.read_chart(FREE_MONEY_CHART, read) == expected(self)
+
+    # today the 26th: 26 spent on the 2nd, a euro a day, so the month ends 5 lower;
+    # the plan 10 a day from 0; the tooltip names the fact, then the plan
+    @parameterized.expand(
+        [
+            (
+                "points",
+                "return c.series.map(s => s.points.length);",
+                [26, 31, 2],
+            ),
+            (
+                "figures",
+                f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);",
+                [[26, "-26€"], [31, "-31€"]],
+            ),
+            (
+                "tooltip",
+                "c.tooltip.refresh([c.series[0].points[2], c.series[1].points[2]]);"
+                " return c.tooltip.label.text.element.innerText.split('\\n')"
+                ".filter(Boolean);",
+                ["3", "Faktas: -26€", "Planas: -30€"],
+            ),
+            (
+                "today_chip",
+                "return c.xAxis[0].plotLinesAndBands[0].label.element.textContent;",
+                "Šiandien",
+            ),
+            # the chip upright, across the plot's top edge: clear of the value axis'
+            # top label
+            *(
+                (
+                    f"today_chip_{place}",
+                    "const rule = c.xAxis[0].plotLinesAndBands[0];"
+                    " const chip = rule.label.element.getBoundingClientRect();"
+                    f" return {read};",
+                    True,
+                )
+                for place, read in (
+                    ("upright", "chip.width > chip.height"),
+                    (
+                        "across_the_plots_top",
+                        f"chip.top <= {PLOT_TOP} && chip.bottom >= {PLOT_TOP}",
+                    ),
+                )
+            ),
+        ]
+    )
+    def test_the_free_money_chart_draws_todays_month(self, _, read, expected):
+        self._open_free_money()
+
+        assert self.read_chart(FREE_MONEY_CHART, read) == expected
+
+    # the today chip faces the month's middle: right of its rule up to it, left past
+    # it (Q353), so it stays whole in the chart on the month's last days on a phone
+    @parameterized.expand(
+        [
+            ("the_15th", date(1999, 1, 15), 1280, ["right", True]),
+            ("the_16th", date(1999, 1, 16), 1280, ["left", True]),
+            ("the_30th_on_a_phone", date(1999, 1, 30), 360, ["left", True]),
+        ]
+    )
+    def test_the_free_money_charts_today_chip_faces_the_months_middle(
+        self, _, today, width, expected
+    ):
+        self._open_free_money(today=today, width=width)
+
+        assert (
+            self.read_chart(
+                FREE_MONEY_CHART,
+                "const rule = c.xAxis[0].plotLinesAndBands[0];"
+                " const line = rule.svgElem.element.getBoundingClientRect();"
+                " const chip = rule.label.element.getBoundingClientRect();"
+                " const chart = c.container.getBoundingClientRect();"
+                " return [chip.left >= line.right ? 'right'"
+                " : chip.right <= line.left ? 'left' : 'on',"
+                " chip.left >= chart.left && chip.right <= chart.right];",
+            )
+            == expected
+        )
+
+    # room above today's fact keeps its figure a gap under the today chip: a month spent
+    # short of its plan draws today's fact at the axis' top, or just under it (A12)
+    @parameterized.expand(
+        [
+            ("the_2nd_nothing_spent", date(1999, 1, 2), 0, 1280),
+            ("the_16th_nothing_spent", date(1999, 1, 16), 0, 1280),
+            ("the_26th", date(1999, 1, 26), 2600, 1280),
+            ("the_26th_on_a_phone", date(1999, 1, 26), 2600, 360),
+            ("the_26th_just_below_the_top", date(1999, 1, 26), 3000, 1280),
+            ("the_26th_spent_down_to_0", date(1999, 1, 26), 3500, 1280),
+        ]
+    )
+    def test_the_free_money_charts_today_figure_clears_the_plots_top_and_chip(
+        self, _, today, spent, width
+    ):
+        self._open_free_money(spent=spent, today=today, width=width)
+
+        assert self.read_chart(
+            FREE_MONEY_CHART,
+            "const chip = c.xAxis[0].plotLinesAndBands[0].label.element"
+            ".getBoundingClientRect();"
+            f" const box = {FREE_MONEY_FIGURES}[0].dataLabel.element"
+            ".getBoundingClientRect();"
+            f" return [box.top >= {PLOT_TOP},"
+            " box.top >= chip.bottom + PAPER_LABEL_GAP_PX - 0.5"
+            " || box.right <= chip.left || box.left >= chip.right];",
+        ) == [True, True]
+
+    # today's fact above its point, left of it, right of it on the month's 1st and 2nd
+    # (Q344); the projected end right of its point, past the plot, whole (Q354)
+    @parameterized.expand(
+        [
+            (
+                "today_the_26th",
+                date(1999, 1, 26),
+                1280,
+                ["above left", "on past_the_plot"],
+            ),
+            (
+                "today_the_2nd",
+                date(1999, 1, 2),
+                1280,
+                ["above right", "on past_the_plot"],
+            ),
+            (
+                "today_the_3rd",
+                date(1999, 1, 3),
+                1280,
+                ["above left", "on past_the_plot"],
+            ),
+            ("today_the_31st", date(1999, 1, 31), 1280, ["above left"]),
+            (
+                "today_the_30th_on_a_phone",
+                date(1999, 1, 30),
+                360,
+                ["above left", "on past_the_plot"],
+            ),
+        ]
+    )
+    def test_the_free_money_charts_figures_sit_beside_their_points(
+        self, _, today, width, expected
+    ):
+        self._open_free_money(today=today, width=width)
+
+        assert (
+            self.read_chart(
+                FREE_MONEY_CHART,
+                "const chart = c.container.getBoundingClientRect();"
+                " const edge = chart.left + c.plotLeft + c.plotWidth;"
+                f" return {FREE_MONEY_FIGURES}.map(p => {{"
+                " const box = p.dataLabel.element.getBoundingClientRect();"
+                " const x = chart.left + c.plotLeft + p.plotX,"
+                " y = chart.top + c.plotTop + p.plotY;"
+                " const whole = box.left >= chart.left"
+                " && box.right <= chart.right - c.spacing[1] + 1;"
+                " return (box.bottom <= y ? 'above' : box.top >= y ? 'below' : 'on')"
+                " + ' ' + (box.right <= x ? 'left' : box.left >= edge ? 'past_the_plot'"
+                " : box.left >= x ? 'right' : 'on') + (whole ? '' : ' cut');"
+                " });",
+            )
+            == expected
+        )
+
+    # each figure's label the shared figure gap off its point across, and up or down
+    # or centred on it
+    @parameterized.expand(
+        [("today_the_26th", date(1999, 1, 26)), ("today_the_2nd", date(1999, 1, 2))]
+    )
+    def test_the_free_money_charts_figures_keep_the_figure_gap(self, _, today):
+        self._open_free_money(today=today)
+
+        assert self.read_chart(
+            FREE_MONEY_CHART,
+            f"return {FREE_MONEY_FIGURES}.map(p => {{ const l = p.dataLabel;"
+            " const near = gap => Math.abs(gap - PAPER_LABEL_GAP_PX) <= 1;"
+            " const across = l.options.align === 'left'"
+            "  ? l.translateX - p.plotX : p.plotX - l.translateX - l.width;"
+            " const up = {top: l.translateY - p.plotY,"
+            "  bottom: p.plotY - l.translateY - l.height}[l.options.verticalAlign];"
+            " return [near(across), up === undefined"
+            "  ? Math.abs(l.translateY + l.height / 2 - p.plotY) <= 1 : near(up)]; });",
+        ) == [[True, True], [True, True]]
+
+    # every day labelled from 768 px up, every third day below it (Q333, Q355), no two
+    # labels touching in today's month, its plot narrowed by the end figure's margin
+    @parameterized.expand(
+        [
+            ("wide", 1280, [str(day) for day in range(1, 32)]),
+            ("phone", 360, [str(day) for day in range(1, 32, 3)]),
+        ]
+    )
+    def test_the_free_money_chart_labels_its_days_by_width(self, _, width, labels):
+        self._open_free_money(width=width)
+
+        assert self.read_chart(
+            FREE_MONEY_CHART,
+            "const shown = [...c.container.querySelectorAll("
+            "'.highcharts-xaxis-labels text')]"
+            ".filter(t => getComputedStyle(t).visibility !== 'hidden'"
+            " && t.getBBox().width > 0);"
+            " const box = shown.map(t => t.getBoundingClientRect());"
+            " return [shown.map(t => t.textContent),"
+            " box.slice(1).every((b, i) => b.left > box[i].right)];",
+        ) == [labels, True]
+
+    # a past month draws its whole fact and a coming month none, neither a projection
+    # nor a today rule; with no plans at all the chart is still drawn (A4, A5)
+    @parameterized.expand(
+        [
+            ("past", date(1999, 2, 10), 1000, [[31, 31], 0]),
+            ("coming", date(1998, 12, 10), 1000, [[0, 31], 0]),
+            ("no_plans_at_all", date(1999, 2, 10), 0, [[31, 31], 0]),
+        ]
+    )
+    def test_the_free_money_chart_draws_its_month(self, _, today, day_plan, expected):
+        self._open_free_money(spent=0, today=today, day_plan=day_plan)
+
+        assert (
+            self.read_chart(
+                FREE_MONEY_CHART,
+                "return [c.series.map(s => s.points.length),"
+                " c.xAxis[0].plotLinesAndBands.length];",
+            )
+            == expected
+        )
+
+    # 0 and its rule stay on the axis in a month wholly above it (A11) and far below it,
+    # its savings 30.000 past no income, so no tick of its own reaches 0 (Q350)
+    @parameterized.expand(
+        [
+            ("above", IncomePlanFactory, 1000, 0, "p.y > 0"),
+            ("below", SavingPlanFactory, 0, 2600, "p.y < 0"),
+        ]
+    )
+    def test_the_free_money_chart_draws_its_zero_rule_in_a_month_wholly_off_it(
+        self, _, plan_factory, day_plan, spent, side
+    ):
+        # a plan's income is the year's median, so every month plans it
+        for month in range(1, 13):
+            plan_factory(month=month, price=3000000)
+
+        self._open_free_money(spent=spent, day_plan=day_plan)
+
+        assert self.read_chart(
+            FREE_MONEY_CHART,
+            f"const rule = {_zero_part('value')};"
+            f" return [c.series.every(s => s.points.every(p => {side})),"
+            " c.yAxis[0].min <= 0, c.yAxis[0].max >= 0,"
+            " rule.svgElem.element.getBBox().width > 0];",
+        ) == [True, True, True, True]
+
+    def _open_free_money(
+        self,
+        spent: int = 2600,
+        today: date = date(1999, 1, 26),
+        width: int = 1280,
+        day_plan: int = 1000,
+    ):
+        """January 1999 on `today`, a Day plan of `day_plan` and `spent` on the 2nd,
+        Planas opened on it at `width`."""
+        if day_plan:
+            DayPlanFactory(year=1999, month=1, price=day_plan)
+        if spent:
+            ExpenseFactory(date=date(1999, 1, 2), price=spent)
+        with time_machine.travel(today):
+            self._open_planas(FREE_MONEY_CHART, width)
 
     # 1,00 planned a day, 2,50 spent on Saturday the 2nd: its Diena over plan, washed,
     # on a grey weekend row, no figure 0,00; behind plan bolder than an ink figure

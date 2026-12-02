@@ -174,7 +174,7 @@ Month's first Tab, opened by `/month/`: the Months line, then the Day table.
 _Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
 
 **Planas**:
-Month's second Tab: five Plan Cards, then the Plan chart.
+Month's second Tab: five Plan Cards, then the Plan chart, then the Free money chart.
 _Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the app),
 Index Tab
 
@@ -280,6 +280,24 @@ compared in whole cents, each named in its legend: **within plan** (*plano ribos
 fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
 (*virš 110 %*, above that, and any spending on a bullet with no plan).
 _Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, retired)
+
+**Free money chart**:
+Planas' third part, a Panel across the width under the Plan chart, titled *Laisvi
+pinigai* with the month's name beside it in muted ink: the month's free money left,
+day by day, both lines counting what Running left counts (the Day's free spending
+against Plans' *Laisvi pinigai*, `CalcRow.EXPENSES_FREE`). The **plan line** is that
+free money less the Day plan times the day (`teoretical`), from the free money less one
+Day plan on the 1st to Plans' *Residual* on the last day, flat in a month with no Day
+plan; the **fact line** is the same free money less the free spending summed to that
+day (`real`), so the gap between the two on a day is its Running left. Today's month
+draws the fact line to today, a dashed **projection** from today's fact to the month's
+end at *Per dieną*'s fact (`avg_per_day`), none on its last day, and a *Šiandien*
+rule; a past month draws
+its whole fact line, a coming month the plan line alone. An expense dated after today
+is on no line. Below 0 a harm-tinted band and an ink rule at 0; whole euros, figures
+only on today's fact and the projected end. The lines and today's day are
+`build_free_money_chart`'s; the drawing is `chart_month_free_money.js`'.
+_Avoid_: forecast, burn-down, budget chart, Running left chart (the Day table's column)
 
 ### Detailed
 

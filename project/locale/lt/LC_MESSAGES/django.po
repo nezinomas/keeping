@@ -2991,3 +2991,15 @@ msgstr "autoriaus varde, pavadinime ar pastaboje"
 #: .\project\books\templates\books\tab_data.html:3
 msgid "in author or title"
 msgstr "autoriaus varde ar pavadinime"
+
+msgid "fact"
+msgstr "faktas"
+
+msgid "plan"
+msgstr "planas"
+
+msgid "if it goes on like this"
+msgstr "jei taip toliau"
+
+msgid "below 0"
+msgstr "mažiau nei 0"

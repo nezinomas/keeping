@@ -113,22 +113,40 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
     ]
 
 
-def test_dienos_draws_the_months_line_of_the_viewed_year(main_user, client_logged):
+# Dienos draws the viewed year's months, Planas no months line at all
+@pytest.mark.parametrize(
+    "url, markup, drawn",
+    [
+        pytest.param(
+            reverse("bookkeeping:month"),
+            MONTHS_LINE_ITEM,
+            [
+                (
+                    ' aria-current="true"' if month == 3 else "",
+                    f"/month/days/{month}/",
+                    name,
+                )
+                for month, name in enumerate(MONTHS, start=1)
+            ],
+            id="dienos_the_viewed_years",
+        ),
+        pytest.param(
+            MONTH_TABS["plan"].url,
+            re.compile(element("[a-z]+", "filter-line")),
+            [],
+            id="planas_none",
+        ),
+    ],
+)
+def test_a_month_tab_draws_its_months_line(
+    main_user, client_logged, url, markup, drawn
+):
     main_user.month = 3
     main_user.save()
 
-    content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+    content = tab_fragment(client_logged, url)
 
-    assert MONTHS_LINE_ITEM.findall(content) == [
-        (' aria-current="true"' if month == 3 else "", f"/month/days/{month}/", name)
-        for month, name in enumerate(MONTHS, start=1)
-    ]
-
-
-def test_planas_draws_no_months_line(client_logged):
-    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-
-    assert re.findall(element("[a-z]+", "filter-line"), content) == []
+    assert markup.findall(content) == drawn
 
 
 def test_the_month_page_draws_no_legacy_add_buttons(client_logged):
@@ -369,12 +387,19 @@ def _day_plan_figures(text):
     }
 
 
+# (Day plan, spent on the 1st) in January 1999, by the 1st's plan state
+FIRST_DAY_SPENT = {
+    "within_plan": (1000000, 1),
+    "on_plan": (100, 100),
+    "over_plan": (0, 100),
+}
+
+
 @pytest.mark.parametrize(
-    "day_plan, price, figures, day_two",
+    "day_plan, price, figures",
     [
         pytest.param(
-            1000000,
-            1,
+            *FIRST_DAY_SPENT["within_plan"],
             [
                 (FIGURE_HOOKS, 'data-cell=""', "0,01"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "0,01"),
@@ -382,13 +407,11 @@ def _day_plan_figures(text):
                 (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
                 (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
             ],
-            ["10.000,00", "19.999,99"],
             id="within_plan",
         ),
         # spent as planned: nothing left is drawn, and is no state
         pytest.param(
-            100,
-            100,
+            *FIRST_DAY_SPENT["on_plan"],
             [
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
@@ -396,13 +419,11 @@ def _day_plan_figures(text):
                 (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
                 (FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
             ],
-            ["1,00", "1,00"],
             id="on_plan",
         ),
         # a bracketed figure sits in the highlighter
         pytest.param(
-            0,
-            100,
+            *FIRST_DAY_SPENT["over_plan"],
             [
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
@@ -410,45 +431,63 @@ def _day_plan_figures(text):
                 (GROUP_FIGURE_HOOKS, 'data-plan="over" data-cell=""', "[-1,00]"),
                 (FIGURE_HOOKS, 'data-plan="behind" data-cell=""', "-1,00"),
             ],
-            # the 2nd has 0,00 left for the day and the month still -1,00
-            ["0,00", "-1,00"],
             id="over_plan",
         ),
     ],
 )
 def test_view_month_day_rows_draw_each_days_cells(
-    client_logged, day_plan, price, figures, day_two
+    client_logged, day_plan, price, figures
 ):
     DayPlanFactory(year=1999, month=1, price=day_plan)
     ExpenseFactory(date=date(1999, 1, 1), price=price)
 
-    days = _january_days(client_logged)
-    row = re.search(r'id="row-1"(.*?)</tr>', days, re.S)[1]
+    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
 
-    (day_hooks, day_attrs, day_text), *drawn = _cells(
-        _bracketed(row, "day-table__highlight"), "td"
-    )
+    assert _cells(_bracketed(row, "day-table__highlight"), "td")[1:] == figures
+
+
+# a day's first cell names the day and opens it below its row, once
+def test_a_day_rows_day_cell_opens_its_day(client_logged):
+    ExpenseFactory(date=date(1999, 1, 1))
+
+    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
+    day_hooks, day_attrs, day_text = _cells(row, "td")[0]
     day = (
         rf"01<span {hook('day-table__weekday')}>Pn</span>"
         + element("i", "bi-chevron-right", "day-table__open")
         + r"[^>]*></i>"
     )
-    # the 2nd's figures: a day's left starts again from its plan; the month's carries on
-    assert (
-        day_hooks,
-        day_attrs,
-        bool(re.fullmatch(day, day_text)),
-        drawn,
-        _day_plan_figures(days)["2"],
-    ) == (
+
+    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text))) == (
         ("day-table__day",),
         '@click="open[1] = !open[1]"'
         f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
         ' hx-trigger="click once"',
         True,
-        figures,
-        day_two,
     )
+
+
+# the 2nd's left for the day (0) starts again from its plan, whatever the 1st spent;
+# its left for the month (1) carries the 1st's spending on
+@pytest.mark.parametrize(
+    "case, column, left",
+    [
+        pytest.param("within_plan", 0, "10.000,00", id="day_within_plan"),
+        pytest.param("on_plan", 0, "1,00", id="day_on_plan"),
+        pytest.param("over_plan", 0, "0,00", id="day_over_plan"),
+        pytest.param("within_plan", 1, "19.999,99", id="month_within_plan"),
+        pytest.param("on_plan", 1, "1,00", id="month_on_plan"),
+        pytest.param("over_plan", 1, "-1,00", id="month_over_plan"),
+    ],
+)
+def test_the_second_days_lefts_after_the_firsts_spending(
+    client_logged, case, column, left
+):
+    day_plan, price = FIRST_DAY_SPENT[case]
+    DayPlanFactory(year=1999, month=1, price=day_plan)
+    ExpenseFactory(date=date(1999, 1, 1), price=price)
+
+    assert _day_plan_figures(_january_days(client_logged))["2"][column] == left
 
 
 @pytest.mark.parametrize(
@@ -542,11 +581,32 @@ def test_planas_hands_its_chart_each_types_fact_plan_and_state(
     }
 
 
-PLAN_CHART_TITLE = re.compile(
+# the Free money chart's data under its own id: January 1999, past, no plans, nothing
+# spent, draws both lines at 0 all month, no projection; titles in a sentence's case
+def test_planas_hands_its_free_money_chart_its_lines_and_names(
+    main_user, client_logged
+):
+    main_user.month = 1
+    main_user.save()
+
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+
+    assert script_json(content, "chart-free-money-data") == {
+        "plan": [0] * 31,
+        "fact": [0] * 31,
+        "today": 0,
+        "projection": [],
+        "factTitle": "Faktas",
+        "planTitle": "Planas",
+        "todayTitle": "Šiandien",
+    }
+
+
+CHART_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
     rf"<span {hook('panel__aside')}>([^<]*)</span></h2>"
 )
-PLAN_CHART_LEGEND = re.compile(
+CHART_LEGEND = re.compile(
     rf'<i {hook("chart-legend__swatch")} data-state="(\w+)"></i>([^<]*)<'
 )
 
@@ -555,16 +615,27 @@ PLAN_CHART_LEGEND = re.compile(
     "markup, drawn",
     [
         pytest.param(
-            PLAN_CHART_TITLE, [("Planas ir faktas", "Kovas")], id="title_and_month"
+            CHART_TITLE,
+            [("Planas ir faktas", "Kovas"), ("Laisvi pinigai", "Kovas")],
+            id="title_and_month",
         ),
+        # the Plan chart's three states, then the Free money chart's four parts
         pytest.param(
-            PLAN_CHART_LEGEND,
-            [("within", "plano ribose"), ("near", "iki 110 %"), ("over", "virš 110 %")],
-            id="legend_of_the_three_states",
+            CHART_LEGEND,
+            [
+                ("within", "plano ribose"),
+                ("near", "iki 110 %"),
+                ("over", "virš 110 %"),
+                ("fact", "faktas"),
+                ("plan", "planas"),
+                ("projection", "jei taip toliau"),
+                ("below", "mažiau nei 0"),
+            ],
+            id="legends",
         ),
     ],
 )
-def test_planas_draws_its_plan_chart_title_month_and_legend(
+def test_planas_draws_each_charts_title_month_and_legend(
     main_user, client_logged, markup, drawn
 ):
     main_user.month = 3
