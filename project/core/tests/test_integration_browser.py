@@ -407,6 +407,15 @@ class SkinTokens(browser.Browser):
 
 
 @pytest.mark.webtest
+class ChartElement(browser.Browser):
+    def test_a_read_that_returns_no_element_raises(self):
+        self.open_at(INDEX_TABS["charts"].url, 1500)
+
+        with pytest.raises(ValueError, match="returns no element"):
+            self.chart_element("chart-balance-container", "return 0;")
+
+
+@pytest.mark.webtest
 class StatCardDelta(browser.Browser):
     # Planas' first Card, Pajamos, in the user's December 1999: its delta is the
     # month's incomes less their plan
