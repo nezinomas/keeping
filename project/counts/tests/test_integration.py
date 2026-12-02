@@ -31,7 +31,7 @@ def _click_menu_act(test, url_part):
     test.wait_until_idle()
 
     test.page.locator(
-        f".quick-add__bar button[hx-get*='/counts/type/{url_part}/']"
+        f"{COUNTER_MENU} button[hx-get*='/counts/type/{url_part}/']"
     ).click()
     test.wait_until_idle()
 
@@ -56,7 +56,6 @@ class CountsIntegrationTests(Browser):
 
         _click_menu_act(self, "delete")
 
-        # the delete button stays disabled until the title is typed
         self.page.locator("#delete-confirm").fill("-XXX-")
         self.page.locator("#_close").click()
         self.wait_until_idle()
@@ -68,6 +67,17 @@ class CountsIntegrationTests(Browser):
             _links(self, QUICK_ADD_MENU),
             _links(self, NAVBAR_MENU),
         ) == ("-AAA- | Apžvalga", [(url, "-AAA-")], [(url, "-AAA-")])
+
+    def test_the_delete_button_waits_for_the_counter_s_title(self):
+        CountTypeFactory(title="-XXX-")
+        self.open("/counts/")
+        _click_menu_act(self, "delete")
+        delete = self.page.locator("#_close")
+        untyped = delete.is_disabled()
+
+        self.page.locator("#delete-confirm").fill("-XXX-")
+
+        assert (untyped, delete.is_disabled()) == (True, False)
 
 
 @pytest.mark.webtest
