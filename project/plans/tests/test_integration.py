@@ -50,17 +50,17 @@ class Plans(Browser):
             "spans_its_title": spans,
         }
 
-    def test_the_hint_reads_muted_under_a_help_cursor(self):
+    @parameterized.expand(
+        [
+            ("colour", "color", lambda test: test.skin("ink-muted")),
+            ("cursor", "cursor", lambda test: "help"),
+        ]
+    )
+    def test_the_hint_reads_muted_under_a_help_cursor(self, _, prop, expected):
         self.open_at(reverse("plans:tab_expenses"), 1500)
 
-        look = [self.style_of(HINT, "color"), self.style_of(HINT, "cursor")]
-
-        assert look == [self.skin("ink-muted"), "help"]
+        assert self.style_of(HINT, prop) == expected(self)
 
     def _open_hint(self):
-        self.page.evaluate(
-            "(selector) => {" + FIND_TIP + " tip.scrollIntoView({block: 'center'});"
-            " tip.focus({preventScroll: true}); }",
-            HINT,
-        )
+        self.focus_tip(HINT)
         return self.page.evaluate(HINT_PLACED, HINT)
