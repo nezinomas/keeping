@@ -258,6 +258,10 @@ class Browser(StaticLiveServerTestCase):
             [selector, prop],
         )
 
+    def px_of(self, selector: str, prop: str) -> float:
+        """`style_of` for a length, in px: a keyword (`normal`, `auto`) raises."""
+        return float(self.style_of(selector, prop).removesuffix("px"))
+
     def read_chart(self, container: str, body: str, *args):
         return self.page.evaluate(_on_chart(body), [container, *args])
 
