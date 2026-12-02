@@ -249,8 +249,11 @@ so far)
 **Plan Card**:
 One of Planas' five Cards (the skin's `DeltaStatCard`), label in `$display`: *Pajamos*,
 *Išlaidos*, *Taupymas*, *Per dieną*, *Balansas*. The fact is its figure, in ink; the
-plan and the signed delta sit under it. Fact, plan and delta are `plan_fact_delta`'s,
-the figures of the old Planas / Faktas / Delta table: no new figure. *Per dieną*'s fact
+plan and the signed delta sit under it. Fact, plan and delta are `plan_fact_delta`'s:
+fact and plan the old Planas / Faktas table's, the delta the difference of the two as
+drawn, each rounded as its Card draws it and turned as below, so the three figures add
+up (*Išlaidos* with fact 100,50 € and plan 200,49 €: `101`, `planas 200`, `+99`, where
+the cents' difference reads `+100`; `drawn_cents`). *Per dieną*'s fact
 is the free spending up to today divided by today's day number in today's month, and
 in any other month, past or coming, the month's free spending divided by its number of
 days (`DaySpending.avg_per_day`); its plan is the Day plan. The
