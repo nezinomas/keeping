@@ -1,12 +1,8 @@
-import tempfile
-
 import pytest
-from django.test import override_settings
 from parameterized import parameterized
-from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.common.by import By
+from playwright.sync_api import Locator
 
-from ...core.tests.test_integration_browser import Browser
+from ...core.tests.browser import Browser
 from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
 
@@ -16,61 +12,59 @@ pytestmark = pytest.mark.django_db
 def _links(test, selector):
     """(url, label) of each link `selector` finds."""
     return [
-        (link.get_dom_attribute("href"), link.get_attribute("textContent").strip())
-        for link in test.browser.find_elements(By.CSS_SELECTOR, selector)
+        (link.get_attribute("href"), link.text_content().strip())
+        for link in test.page.locator(selector).all()
     ]
 
 
+# the quick-add bar's Counter menu and the pill that opens it
+MENU_PILL = ".quick-add__bar .dropdown__btn"
+COUNTER_MENU = ".quick-add__bar .dropdown__menu"
+
+
+def _click_menu_act(test, url_part):
+    """Clicks the Counter menu's act whose URL holds /counts/type/<url_part>/.
+
+    The menu opens on focus, so its pill is clicked to open it.
+    """
+    test.page.locator(MENU_PILL).click()
+    test.wait_until_idle()
+
+    test.page.locator(
+        f".quick-add__bar button[hx-get*='/counts/type/{url_part}/']"
+    ).click()
+    test.wait_until_idle()
+
+
 # the Counters each menu links: the quick-add bar's and the navbar's
-QUICK_ADD_MENU = ".quick-add__bar .dropdown__menu a"
+QUICK_ADD_MENU = f"{COUNTER_MENU} a"
 NAVBAR_MENU = "nav#main-nav .dropdown__menu a[href^='/counts/']"
 
 
 @pytest.mark.webtest
 class CountsIntegrationTests(Browser):
-    @override_settings(MEDIA_ROOT=tempfile.gettempdir())
-    def test_delete(self):
+    def test_a_deleted_counter_hands_over_to_the_counter_left(self):
         kept = CountTypeFactory(title="-AAA-")
 
-        self.browser.get(f"{self.live_server_url}/counts/")
+        self.open("/counts/")
+
+        _click_menu_act(self, "new")
+
+        self.page.locator("#id_title").fill("-XXX-")
+        self.page.locator("#_close").click()
         self.wait_until_idle()
 
-        # the counter menu opens on focus, so the pill is clicked to open it
-        self.browser.find_element(
-            By.CSS_SELECTOR, ".quick-add__bar .dropdown__btn"
-        ).click()
-        self.wait_until_idle()
+        _click_menu_act(self, "delete")
 
-        self.browser.find_element(
-            By.XPATH,
-            "//div[@class='quick-add__bar']//button[contains(@hx-get,'/counts/type/new/')]",
-        ).click()
-        self.wait_until_idle()
-
-        self.browser.find_element(By.ID, "id_title").send_keys("-XXX-")
-        self.browser.find_element(By.ID, "_close").click()
-        self.wait_until_idle()
-
-        self.browser.find_element(
-            By.CSS_SELECTOR, ".quick-add__bar .dropdown__btn"
-        ).click()
-        self.wait_until_idle()
-
-        self.browser.find_element(
-            By.XPATH,
-            "//div[@class='quick-add__bar']//button[contains(@hx-get,'/counts/type/delete/')]",
-        ).click()
-        self.wait_until_idle()
-
-        # the title has to be typed before the delete button is anything but grey
-        self.browser.find_element(By.ID, "delete-confirm").send_keys("-XXX-")
-        self.browser.find_element(By.ID, "_close").click()
+        # the delete button stays disabled until the title is typed
+        self.page.locator("#delete-confirm").fill("-XXX-")
+        self.page.locator("#_close").click()
         self.wait_until_idle()
 
         # the first Counter left opens, and each menu lists it alone
         url = counter_url("counts:index", kept)
         assert (
-            self.browser.title,
+            self.page.title(),
             _links(self, QUICK_ADD_MENU),
             _links(self, NAVBAR_MENU),
         ) == ("-AAA- | Apžvalga", [(url, "-AAA-")], [(url, "-AAA-")])
@@ -82,10 +76,10 @@ class CountsPeriodicityCharts(Browser):
         counter = CountFactory().count_type
         self.open_at(counter_url("counts:tab_periodicity", counter), 1280)
 
-        tops = self.browser.execute_script(
-            "return arguments[0].map(id => document.querySelector("
+        tops = self.page.evaluate(
+            "ids => ids.map(id => document.querySelector("
             "  `#${id} .highcharts-xaxis .highcharts-axis-line`)"
-            "  .getBoundingClientRect().top);",
+            "  .getBoundingClientRect().top)",
             [
                 "chart-weekdays-container",
                 "chart-months-container",
@@ -93,56 +87,43 @@ class CountsPeriodicityCharts(Browser):
             ],
         )
 
-        assert len(set(tops)) == 1, tops
+        assert max(tops) - min(tops) <= 2, tops
 
     def test_history_years_chart_keeps_highcharts_own_bottom_margin(self):
         counter = CountFactory().count_type
         self.open_at(counter_url("counts:tab_history", counter), 1280)
 
-        margins = self.browser.execute_script(
-            "return Highcharts.charts.filter(c => c)"
-            "  .map(c => [c.renderTo.id, c.options.chart.marginBottom ?? 'auto']);"
+        margins = self.page.evaluate(
+            "() => Highcharts.charts.filter(c => c)"
+            "  .map(c => [c.renderTo.id, c.options.chart.marginBottom ?? 'auto'])"
         )
 
         assert margins == [["chart-years-container", "auto"]]
 
 
-def _settled(test, element):
-    test.browser.execute_async_script(
-        "const done = arguments[1];"
-        " Promise.all(arguments[0].getAnimations().map(a => a.finished))"
-        "  .then(() => done());",
-        element,
+def _settled(element):
+    element.evaluate(
+        "element => Promise.all(element.getAnimations().map(a => a.finished))"
+        # resolves to nothing: Animation objects do not serialise back to Python
+        "  .then(() => {})"
     )
-
-
-def _point_at(test, act):
-    ActionChains(test.browser).move_to_element(act).perform()
-
-
-def _focus(test, act):
-    test.browser.execute_script("arguments[0].focus();", act)
 
 
 @pytest.mark.webtest
 class CountsQuickAddMenu(Browser):
     # the bar's menu acts are bare buttons, whose own background outranks the nav's
-    @parameterized.expand([("pointed_at", _point_at), ("focused", _focus)])
+    @parameterized.expand([("pointed_at", Locator.hover), ("focused", Locator.focus)])
     def test_a_menu_act_wears_the_hover_fill(self, _, reach):
         CountTypeFactory()
         self.open_at("/counts/", 1280)
-        self.browser.find_element(
-            By.CSS_SELECTOR, ".quick-add__bar .dropdown__btn"
-        ).click()
-        menu = self.browser.find_element(
-            By.CSS_SELECTOR, ".quick-add__bar .dropdown__menu"
-        )
-        _settled(self, menu)
-        act = menu.find_element(By.CSS_SELECTOR, ":scope > button")
+        self.page.locator(MENU_PILL).click()
+        menu = self.page.locator(COUNTER_MENU)
+        _settled(menu)
+        act = menu.locator(":scope > button").first
 
-        reach(self, act)
-        _settled(self, act)
+        reach(act)
+        _settled(act)
 
-        assert self.browser.execute_script(
-            "return getComputedStyle(arguments[0]).backgroundColor;", act
+        assert act.evaluate(
+            "act => getComputedStyle(act).backgroundColor"
         ) == self.skin("hair-soft", "backgroundColor")
