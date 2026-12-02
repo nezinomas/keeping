@@ -22,6 +22,27 @@ function paperRuleLabel(text, state = "muted") {
     };
 }
 
+// A day rule's chip, upright at the plot's top: right of the rule, clear of the value
+// axis' top label, or left of it when `leftOfRule`, clear of the plot's right edge.
+function paperDayRuleLabel(text, leftOfRule, state = "muted") {
+    return {
+        ...paperRuleLabel(text, state),
+        rotation: 0,
+        verticalAlign: "top",
+        align: leftOfRule ? "right" : "left",
+        x: leftOfRule ? -2 : 2,
+        y: 0,
+    };
+}
+
+// The 1px ink rule a value axis draws at 0.
+function paperZeroRule() {
+    return { value: 0, color: "var(--skin-ink)", width: 1, zIndex: 3 };
+}
+
+// A figure's gap from the mark or point it reads.
+var PAPER_LABEL_GAP_PX = 6;
+
 // A series' line, and a rule drawn as its line: 2px reads as drawn, not printed heavy.
 var PAPER_LINE_WIDTH = 2;
 

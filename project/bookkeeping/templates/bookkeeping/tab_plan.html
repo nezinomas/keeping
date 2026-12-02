@@ -11,3 +11,15 @@
         <span><i class="chart-legend__swatch" data-state="over"></i>{% translate 'over 110 %' %}</span>
     </p>
 </c-panel>
+
+<c-panel title="{% translate 'Free money' %}">
+    <c-slot name="title_control"><span class="panel__aside">{{ view.app_title }}</span></c-slot>
+    {{ free_money_chart|json_script:"chart-free-money-data" }}
+    <div id="chart-free-money-container"></div>
+    <p class="chart-legend">
+        <span><i class="chart-legend__swatch" data-state="fact"></i>{% translate 'fact' %}</span>
+        <span><i class="chart-legend__swatch" data-state="plan"></i>{% translate 'plan' %}</span>
+        <span><i class="chart-legend__swatch" data-state="projection"></i>{% translate 'if it goes on like this' %}</span>
+        <span><i class="chart-legend__swatch" data-state="below"></i>{% translate 'below 0' %}</span>
+    </p>
+</c-panel>
