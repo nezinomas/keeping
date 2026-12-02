@@ -60,7 +60,7 @@ Keeping follows a clean, modular Django architecture:
 - **Data Processing:** Polars (high-performance DataFrames)
 - **Frontend:** HTMX, AlpineJS, SASS (Vanilla CSS/SASS workflow)
 - **Database:** MySQL
-- **Testing:** Pytest (100% coverage), Selenium (integration tests)
+- **Testing:** Pytest (100% coverage), Playwright (integration tests)
 - **Configuration:** `.conf` for environment-specific settings
 
 ---
@@ -91,6 +91,7 @@ cp .conf___TEMPLATE .conf
 4. Install requirements:
 ```bash
 uv sync --all-extras
+uv run playwright install chromium --only-shell   # the webtests' browser; again after a Playwright upgrade
 ```
 
 5. Migrate the database:
