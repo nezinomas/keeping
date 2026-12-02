@@ -1976,8 +1976,8 @@ class BookkeepingIndex(TestCase, Browser):
                 for left, right in pairs
             ),
             "stacked": all(top["bottom"] <= below["top"] for top, below in pairs),
-            "one_to_one_three": abs(a["width"] - fr) <= 2
-            and abs(b["width"] - 1.3 * fr) <= 2,
+            "one_to_one_three": a["width"] == pytest.approx(fr, abs=2)
+            and b["width"] == pytest.approx(1.3 * fr, abs=2),
             "middle_widest": b["width"] > a["width"]
             and round(a["width"]) == round(columns[-1]["width"]),
             "panels_apart_as_the_tabs": round(forecast["top"] - year_strip["bottom"])
