@@ -119,10 +119,17 @@ def test_books_index_shows_its_heading_chart_theme_and_finished_panel(
 def test_books_adds_a_book_from_the_foot_of_the_page(client_logged):
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
 
+    # one quick-add, its other attributes none
     assert (
-        len(re.findall(rf"<div {hook('quick-add')}", content)),
+        [
+            attrs.strip()
+            for attrs in re.findall(rf"<div {hook('quick-add')}([^>]*)>", content)
+        ],
         quick_add_pills(content),
-    ) == (1, [("button", "", f'hx-get="{reverse("books:new")}"', "Pridėti knygą")])
+    ) == (
+        [""],
+        [("button", "", f'hx-get="{reverse("books:new")}"', "Pridėti knygą")],
+    )
 
 
 # the Index chart counts every year's finished books; the lists show 1999's alone
@@ -900,5 +907,6 @@ def test_list_draws_its_table_shell(client_logged):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    table = element("table", "main", "book-table", "striped", "hover", "sticky-table")
-    assert len(re.findall(table, actual)) == 1
+    hooks = ("book-table", "hover", "main", "sticky-table", "striped")
+    tables = re.findall(r"<table\b([^>]*)>", actual)
+    assert [split_class(attrs, *hooks) for attrs in tables] == [(hooks, "")]
