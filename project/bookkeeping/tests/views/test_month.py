@@ -493,7 +493,9 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
         exception=False,
     )
     buy(SavingTypeFactory(), 5000, when=date(1999, 1, 4))
-    DayPlanFactory(year=1999, month=1, price=4800)
+    # 48,46 draws 48,5: the delta is 48,5 less 31,4, where the cents' difference,
+    # 17,035…, reads 17,0
+    DayPlanFactory(year=1999, month=1, price=4846)
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
     # the Cards sit in their grid, above the chart
@@ -505,8 +507,8 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
         ("Išlaidos", "346", "planas 900", "gain", "+554"),
         # no plan: planas 0, and saved over it reads as a loss
         ("Taupymas", "50", "planas 0", "loss", "-50"),
-        ("Per dieną", "31,4", "planas 48,0", "gain", "+16,6"),
-        ("Balansas", "839", "planas -588", "gain", "+1.427"),
+        ("Per dieną", "31,4", "planas 48,5", "gain", "+17,1"),
+        ("Balansas", "839", "planas -602", "gain", "+1.441"),
     ]
 
 

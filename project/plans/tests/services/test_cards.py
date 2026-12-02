@@ -1,6 +1,9 @@
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from ....core.lib.stat_card import EMPTY, HIGH, NEUTRAL
+from ....core.tests.utils import drawn_euros
 from ...lib.calc_day_sum import DataDto, PlanCalculateDaySum
 from ...services.cards import DayCards, ExpenseCards, IncomeCards, SavingCards
 
@@ -284,34 +287,39 @@ def test_expense_cards_no_card_has_an_explanation():
     assert [card.explanation for card in cards] == [()] * 4
 
 
-@pytest.mark.parametrize(
-    "per_day, state",
-    [
-        pytest.param(2500, NEUTRAL, id="equal"),
-        pytest.param(2000, NEUTRAL, id="below"),
-        # 25,04 and 25,00 both draw 25,0: the Card reads them equal (Q200)
-        pytest.param(2504, NEUTRAL, id="draws-the-same-tenth"),
-        pytest.param(2505, HIGH, id="draws-the-next-tenth"),
-        # 25,40 draws 25,4, so the same euro is over at one decimal (Q203)
-        pytest.param(2540, HIGH, id="draws-the-same-euro"),
-    ],
-)
-def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
-    data = _data(incomes=INCOMES_FOR_25_PER_DAY, per_day=[per_day] * 12)
+@st.composite
+def a_day_plan_near_its_sum(draw):
+    """A month's incomes, its necessary expenses, which may leave a sum per day of
+    nothing or below it, and a Day plan within 60 cents of that sum (a 30-day month)."""
+    incomes = draw(st.integers(min_value=30, max_value=10**7))
+    necessary = draw(st.integers(min_value=0, max_value=2 * incomes))
+    per_day = (incomes - necessary) // 30 + draw(
+        st.integers(min_value=-60, max_value=60)
+    )
 
-    card = _card(_day_cards(data), "Dienos planas šį mėnesį")
-
-    assert card.state == state
+    return incomes, necessary, max(per_day, 1)
 
 
-# a sum per day of 25,31 € and a Day plan of 25,34 € both draw 25,3: the plan, over the
-# sum in cents, is not over it as drawn (Q200, Q328)
-def test_day_cards_a_day_plan_drawing_the_sum_per_days_figure_is_not_over_it():
-    data = _data(incomes=[75_930] * 12, per_day=[2534] * 12)
+# 25,04 and 25,00 both draw 25,0 (Q200); 25,40 draws 25,4 against 25,0 (Q203); a sum of
+# 25,31 and a plan of 25,34 both draw 25,3, compared through `drawn_cents` (Q328)
+@given(month=a_day_plan_near_its_sum())
+@example(month=(75_000, 0, 2500))
+@example(month=(75_000, 0, 2000))
+@example(month=(75_000, 0, 2504))
+@example(month=(75_000, 0, 2505))
+@example(month=(75_000, 0, 2540))
+@example(month=(75_930, 0, 2534))
+# a sum per day of -1,00 against a Day plan of 0,01
+@example(month=(75_000, 78_000, 1))
+def test_day_cards_a_day_plan_is_over_when_it_draws_above_the_sum_per_day(month):
+    incomes, necessary, per_day = month
+    data = _data(
+        incomes=[incomes] * 12,
+        expenses_necessary=[necessary] * 12,
+        per_day=[per_day] * 12,
+    )
 
-    cards = _day_cards(data)
+    sum_per_day, day_plan = _day_cards(data)
 
-    assert [(card.value, card.state) for card in cards] == [
-        ("25,3", NEUTRAL),
-        ("25,3", NEUTRAL),
-    ]
+    above = drawn_euros(day_plan.value) > drawn_euros(sum_per_day.value)
+    assert day_plan.state == (HIGH if above else NEUTRAL)
