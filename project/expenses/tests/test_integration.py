@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 import time_machine
@@ -254,8 +254,14 @@ class Expenses(Browser):
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_save_on_a_later_search_page_stays_on_it(self):
+        # a day apart, so the search's latest-first order is known: page 2 holds
+        # the five earliest
         for cents in range(100, 155):
-            ExpenseFactory(remark="xxxx", price=cents)
+            ExpenseFactory(
+                remark="xxxx",
+                price=cents,
+                date=date(1999, 1, 1) + timedelta(days=cents - 100),
+            )
 
         self._search("xxxx")
         # the page's number, before the next-page arrow to the same page
@@ -264,13 +270,13 @@ class Expenses(Browser):
         page_link.evaluate("link => link.scrollIntoView({block: 'center'})")
         page_link.click()
         self.wait_until_idle()
-        page_two = [expense["price"] for expense in self.listed_rows(COLUMNS)]
 
         self._save_the_first_row()
 
-        active = self.page.locator(".pagination .active").inner_text()
-        assert active == "2"
-        assert [expense["price"] for expense in self.listed_rows(COLUMNS)] == page_two
+        assert (
+            self.page.locator(".pagination .active").inner_text(),
+            [expense["price"] for expense in self.listed_rows(COLUMNS)],
+        ) == ("2", ["1,04", "1,03", "1,02", "1,01", "1,00"])
 
     def _modal_display(self):
         return self.style_of("#mainModalContainer", "display")
@@ -300,25 +306,32 @@ class Expenses(Browser):
     def _press_escape(self):
         self.page.keyboard.press("Escape")
 
+    def _take_no_way_out(self):
+        pass
+
+    # (the modal's display, its forms) once the update form is open and a way out
+    # is taken, or none
     @parameterized.expand(
         [
-            ("backdrop", _click_the_backdrop),
-            ("button", _press_the_close_button),
-            ("escape", _press_escape),
-            ("save", _press_close_submit),
+            ("backdrop", _click_the_backdrop, ("none", 0)),
+            ("button", _press_the_close_button, ("none", 0)),
+            ("escape", _press_escape, ("none", 0)),
+            ("save", _press_close_submit, ("none", 0)),
+            ("opened", _take_no_way_out, ("block", 1)),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_the_modal_closes_by_each_way_out(self, _, close):
+    def test_the_modal_stays_open_until_a_way_out_closes_it(self, _, act, expected):
         ExpenseFactory()
         self._open_update_form()
-        assert self._modal_display() == "block"
 
-        close(self)
+        act(self)
         self.wait_until_idle()
 
-        assert self._modal_display() == "none"
-        assert not self.page.locator("#mainModal .modal-form").count()
+        assert (
+            self._modal_display(),
+            self.page.locator("#mainModal .modal-form").count(),
+        ) == expected
 
     def _submit_new(self):
         self.page.locator("#_new").click()
