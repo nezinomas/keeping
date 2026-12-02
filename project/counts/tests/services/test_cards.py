@@ -102,6 +102,7 @@ def test_a_tabs_cards_explain_what_they_count(main_user, build, explanations):
     [
         pytest.param(_overview, 0, "1999 metais įrašų nėra.", id="this_year"),
         pytest.param(_history, 1, "Įrašų nėra", id="years"),
+        pytest.param(_overview, 2, "Įrašų nėra", id="gap"),
     ],
 )
 def test_an_empty_card_notes_what_it_lacks(main_user, build, index, note):
