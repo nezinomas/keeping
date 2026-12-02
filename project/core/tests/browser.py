@@ -93,7 +93,9 @@ def _browser():
     os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
     playwright = sync_playwright().start()
     try:
-        browser = playwright.chromium.launch()
+        # its scrollbar kept, as a desktop Chrome's: hidden, a page is 15px wider and
+        # the widths a webtest reads are not the user's
+        browser = playwright.chromium.launch(ignore_default_args=["--hide-scrollbars"])
     except Exception:
         # a driver left running fails the next class's start with a loop error,
         # which hides this one
@@ -103,6 +105,17 @@ def _browser():
     atexit.register(playwright.stop)
     atexit.register(browser.close)
     return browser
+
+
+def _on_chart(body: str) -> str:
+    """A function of `[container, ...args]` running `body` on `c`, the chart drawn in
+    `container`."""
+    return (
+        "([container, ...args]) => {"
+        " const c = Highcharts.charts.find(c => c"
+        "  && c.renderTo.id === container && c.renderTo.isConnected);"
+        f" {body} }}"
+    )
 
 
 class _Watched:
@@ -246,13 +259,20 @@ class Browser(StaticLiveServerTestCase):
         )
 
     def read_chart(self, container: str, body: str, *args):
-        # `body` reads `c`, the chart in `container`, and `args`, its own arguments
-        return self.page.evaluate(
-            "([container, ...args]) => {"
-            " const c = Highcharts.charts.find(c => c"
-            "  && c.renderTo.id === container && c.renderTo.isConnected);"
-            f" {body} }}",
-            [container, *args],
+        return self.page.evaluate(_on_chart(body), [container, *args])
+
+    def chart_element(self, container: str, body: str):
+        """The element `body` returns from the chart in `container`, as a handle: an
+        element is no value `read_chart` can hand back."""
+        element = self.page.evaluate_handle(_on_chart(body), [container]).as_element()
+        if not element:
+            raise ValueError(f"{body!r} returns no element from #{container}'s chart")
+        return element
+
+    def wait_for_chart(self, container: str, body: str, timeout=5):
+        """Until `body`, run on the chart in `container`, returns true."""
+        self.page.wait_for_function(
+            _on_chart(body), arg=[container], timeout=timeout * 1000
         )
 
     def overview_chart_drawn(self, path: str, container: str, tabs: tuple) -> bool:
