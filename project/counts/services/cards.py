@@ -44,7 +44,7 @@ class OverviewCards(CounterCards):
     def _card_year(self) -> Card:
         title = pgettext("counts card", "This year")
 
-        if not self.life.rhythm.year_records:
+        if self.life.boundary.year not in self.life.totals_by_year:
             note = _("No records in %(year)s.") % {"year": self.life.boundary.year}
             return EmptyStatCard(title, note)
 
