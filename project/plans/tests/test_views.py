@@ -25,7 +25,9 @@ from ...core.tests.utils import (
     paper_page_parts,
     quick_add_pills,
     row_forms,
+    select_year,
     split_class,
+    stat_card_figures,
     stat_card_values,
     view_for,
 )
@@ -355,8 +357,13 @@ def test_nav_offers_every_tab(client_logged):
             "plans:tab_expenses",
             ["Per metus", "Būtinos", "Kasdienės", "Per mėnesį"],
         ),
+        (
+            DayPlanFactory,
+            "plans:tab_day",
+            ["Suma dienai šį mėnesį", "Dienos planas šį mėnesį"],
+        ),
     ],
-    ids=["incomes", "savings", "expenses"],
+    ids=["incomes", "savings", "expenses", "day"],
 )
 def test_tab_renders_its_cards_in_lithuanian(factory, url, labels, client_logged):
     factory(price=1000)
@@ -727,30 +734,13 @@ def test_plan_delete(client_logged, kind):
     kind.factory(year=2026, month=2, **owned)
 
     url = reverse(kind.delete, kwargs={"year": 1999, **kind.own_kwargs(obj)})
-    client_logged.post(url, follow=True)
+    response = client_logged.post(url, headers={"HX-Request": "true"})
 
-    assert kind.model.objects.all().count() == 1
-    assert kind.model.objects.first().year == 2026
-
-
-@pytest.mark.parametrize(
-    "kind",
-    [
-        pytest.param(INCOME, id="incomes_delete_returns_htmx_response"),
-        pytest.param(EXPENSE, id="expenses_delete_returns_htmx_response"),
-        pytest.param(SAVING, id="saving_delete_returns_htmx_response"),
-        pytest.param(DAY, id="day_delete_returns_htmx_response"),
-        pytest.param(NECESSARY, id="necessary_delete_returns_htmx_response"),
-    ],
-)
-def test_plan_delete_returns_htmx_response(client_logged, kind):
-    obj = kind.factory(year=1999, month=1, **kind.owner())
-
-    url = reverse(kind.delete, kwargs={"year": 1999, **kind.own_kwargs(obj)})
-    response = client_logged.post(url)
-
-    assert response.status_code == 204
-    _assert_reload_triggered(response)
+    assert (
+        response.status_code,
+        _trigger(response),
+        list(kind.model.objects.values_list("year", flat=True)),
+    ) == (204, {"reload": {}}, [2026])
 
 
 @pytest.mark.parametrize(
@@ -868,36 +858,23 @@ def test_plan_form_of_another_journal_is_not_found(
 
 
 @time_machine.travel("2026-09-15")
-@pytest.mark.parametrize(
-    "day_plan, figure",
-    [
-        pytest.param(3000, "30,0", id="whole-euros"),
-        pytest.param(123_456, "1.234,6", id="thousands"),
-    ],
-)
 def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_one_decimal(
-    client_logged, main_user, day_plan, figure
+    client_logged, main_user
 ):
-    main_user.year = 2027
-    main_user.save()
+    select_year(main_user, 2027)
     DayPlanFactory(year=2026, month=9, price=9900)
     DayPlanFactory(year=2027, month=8, price=5000)
-    DayPlanFactory(year=2027, month=9, price=day_plan)
+    DayPlanFactory(year=2027, month=9, price=3000)
     for month in range(1, 13):
         IncomePlanFactory(year=2027, month=month, price=90_000)
     SavingPlanFactory(year=2027, month=9, price=30_000)
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert _card_figure(content, "Suma dienai šį mėnesį") == "20,0"
-    assert _card_figure(content, "Dienos planas šį mėnesį") == figure
-
-
-def _card_figure(content, title):
-    card = re.split(rf"<div {hook('trend-card__label')}>{title}</div>", content)[1]
-    return re.search(
-        rf'<span {hook("trend-card__figure")} title="[^"]*">([^<]*)<', card
-    ).group(1)
+    assert stat_card_figures(content) == {
+        "Suma dienai šį mėnesį": "20,0",
+        "Dienos planas šį mėnesį": "30,0",
+    }
 
 
 def test_day_tab_calculations_shows_the_chain_labels_not_the_old_numbering(

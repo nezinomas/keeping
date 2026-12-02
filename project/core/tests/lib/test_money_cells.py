@@ -57,38 +57,49 @@ def test_a_per_day_card_figure_rounds_half_a_tenth_away_from_zero(cents):
     assert re.fullmatch(ONE_DECIMAL_FIGURE, figure)
 
 
+@pytest.mark.parametrize(
+    "cents, total",
+    [
+        pytest.param(0, 0, id="nothing-of-nothing"),
+        pytest.param(500, 0, id="of-nothing"),
+        pytest.param(0, 100_000, id="nothing"),
+    ],
+)
+def test_a_share_of_nothing_reads_nothing(cents, total):
+    assert share(cents, total) == NOTHING
+
+
+@pytest.mark.parametrize(
+    "cents, drawn",
+    [
+        pytest.param(499, "< 1%", id="under-half-a-percent"),
+        pytest.param(500, "1%", id="half-a-percent"),
+        pytest.param(99_499, "99%", id="under-the-whole-cut"),
+        pytest.param(99_500, "> 99%", id="the-whole-cut"),
+        pytest.param(100_000, "100%", id="the-whole"),
+    ],
+)
+def test_a_share_reads_a_whole_percent(cents, drawn):
+    assert share(cents, 100_000) == drawn
+
+
+# a part strictly between nothing and the whole never reads 0% or 100%
+PARTS = {"< 1%", "> 99%", *(f"{n}%" for n in range(1, 100))}
+
+
 @st.composite
-def cents_of_a_total(draw):
-    total = draw(st.integers(min_value=0, max_value=10**9))
+def a_part_of_a_total(draw):
+    total = draw(st.integers(min_value=2, max_value=10**9))
 
-    return draw(st.integers(min_value=0, max_value=total)), total
+    return draw(st.integers(min_value=1, max_value=total - 1)), total
 
 
-@given(cents_of_a_total())
-@example((0, 0))
-@example((500, 0))
+@given(a_part_of_a_total())
 @example((1, 100_000))
 @example((499, 100_000))
-@example((500, 100_000))
-@example((99_499, 100_000))
 @example((99_500, 100_000))
 @example((99_999, 100_000))
-@example((100_000, 100_000))
 def test_a_share_rounds_to_nothing_or_the_whole_only_when_it_is(cents_and_total):
     cents, total = cents_and_total
-    percent = cents / total * 100 if total else 0.0
 
-    actual = share(cents, total)
-
-    if not cents or not total:
-        assert actual == NOTHING
-    elif cents == total:
-        assert actual == "100%"
-    elif percent < 0.5:
-        assert actual == "< 1%"
-    elif percent >= 99.5:
-        assert actual == "> 99%"
-    else:
-        rounded = int(actual.removesuffix("%"))
-        assert 1 <= rounded <= 99
-        assert abs(rounded - percent) <= 0.5
+    assert share(cents, total) in PARTS

@@ -24,8 +24,10 @@ from ...core.tests.utils import (
     hooks_of,
     nav_tabs,
     page_headings,
+    panel_heads,
     paper_page_parts,
     row_forms,
+    select_year,
     stat_cards,
 )
 from ..models import Count, CountType
@@ -46,12 +48,12 @@ TITLE = "Kava"
 # (type, name, value) of each input a form draws
 INPUT = re.compile(r'<input type="([^"]*)" name="([^"]*)"(?: value="([^"]*)")?')
 ALERT = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
-PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
 CHART = re.compile(r'<div id="chart-([a-z-]+)-container">')
 TAB_NAMES = ["index", "periodicity", "history", "data"]
 MODAL_ACT = re.compile(
     r'<button type="button" hx-get="([^"]*)" hx-target="#mainModal">([^<]*)</button>'
 )
+DAYS_IN_1999 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 MONTH_NAMES = [
     "Sausis",
     "Vasaris",
@@ -112,6 +114,11 @@ def _posted_to_its_record(url_name, data):
         pytest.param(_new_opened_from("index"), "reloadIndex", id="new-index"),
         pytest.param(_new_opened_from("data"), "reloadData", id="new-data"),
         pytest.param(_new_opened_from("history"), "reloadHistory", id="new-history"),
+        pytest.param(
+            _new_opened_from("periodicity"),
+            "reloadPeriodicity",
+            id="new-periodicity",
+        ),
         pytest.param(_new_opened_from("xxx"), "reloadData", id="new-xxx"),
         pytest.param(
             _posted_to_its_record(
@@ -138,6 +145,7 @@ def test_a_record_form_reloads_the_tab_it_was_opened_from(
     "tab_sent, tab_actual",
     [
         ("index", "index"),
+        ("periodicity", "periodicity"),
         ("data", "data"),
         ("history", "history"),
         ("xxx", "index"),
@@ -145,8 +153,7 @@ def test_a_record_form_reloads_the_tab_it_was_opened_from(
 )
 @time_machine.travel(datetime(2000, 1, 1))
 def test_view_new_form_initial(client_logged, main_user, tab_sent, tab_actual):
-    main_user.year = 1997
-    main_user.save()
+    select_year(main_user, 1997)
     x = CountTypeFactory(title=TITLE)
 
     url = counter_url("counts:new", x, tab=tab_sent)
@@ -481,6 +488,7 @@ def test_index_heads_the_page_with_the_counter_where_only_a_reader_hears_it(
         pytest.param(
             "counts:tab_periodicity", "Xxx", "Periodiškumas", id="periodicity"
         ),
+        pytest.param("counts:tab_history", "Xxx", "Istorija", id="history"),
         pytest.param("counts:tab_data", "Xxx", "Duomenys", id="data"),
         # a Counter named like a route opens its own page
         *[
@@ -761,8 +769,7 @@ def test_index_draws_the_overview_cards(client_logged):
 def test_index_cards_read_the_selected_year_not_the_running_one(
     client_logged, main_user
 ):
-    main_user.year = 1998
-    main_user.save()
+    select_year(main_user, 1998)
     record = _count(date=date(1998, 5, 1), quantity=2)
     _count(date=date(1999, 7, 8), quantity=3)
 
@@ -877,8 +884,7 @@ def _gap_strip(content: str) -> str:
 def test_index_gap_strip_draws_one_tick_a_day_marking_the_days_with_records(
     client_logged, main_user, year, days, hits
 ):
-    main_user.year = year
-    main_user.save()
+    select_year(main_user, year)
     record = _count(date=date(year, 1, 2))
     _count(date=date(year, 3, 4))
 
@@ -911,13 +917,17 @@ def test_index_gap_strip_ruler_names_months_as_the_calendar_does(client_logged):
 
 
 @time_machine.travel(datetime(1999, 7, 1))
-def test_index_gap_strip_wraps_every_month(client_logged):
+def test_index_gap_strip_wraps_every_month(client_logged, main_user):
+    select_year(main_user, 1999)
     record = _count(date=date(1999, 1, 2))
 
     url = counter_url("counts:index", record.count_type)
     strip = _gap_strip(client_logged.get(url).content.decode("utf-8"))
 
-    assert len(re.findall(element("span", "gap-strip__month"), strip)) == 12
+    months = re.findall(
+        element("span", "gap-strip__month") + r"[^>]*>(.*?)</span>", strip, re.S
+    )
+    assert [month.count("<i") for month in months] == DAYS_IN_1999
 
 
 @time_machine.travel(datetime(1999, 7, 1))
@@ -942,7 +952,7 @@ def test_index_panels_are_titled(client_logged):
     url = counter_url("counts:index", record.count_type)
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert PANEL_TITLE.findall(content) == ["Tarpai", "Kalendorius"]
+    assert panel_heads(content) == [("Tarpai", ""), ("Kalendorius", "")]
 
 
 @time_machine.travel(datetime(1999, 1, 10))
@@ -987,8 +997,7 @@ def test_data_reads_the_counts_once(client_logged, day, records):
     ],
 )
 def test_an_empty_year_names_the_year(client_logged, main_user, url_name, records):
-    main_user.year = 2000
-    main_user.save()
+    select_year(main_user, 2000)
     counter = CountTypeFactory(title=TITLE)
     for day in records:
         _count(date=day)
@@ -1000,24 +1009,35 @@ def test_an_empty_year_names_the_year(client_logged, main_user, url_name, record
 
 
 @pytest.mark.parametrize(
-    "url_of",
+    "url_of, notices",
     [
-        pytest.param(lambda c: counter_url("counts:tab_data", c), id="data"),
-        pytest.param(lambda c: counter_url("counts:tab_history", c), id="history"),
-        pytest.param(lambda _c: reverse("counts:empty"), id="empty"),
+        pytest.param(
+            lambda c: counter_url("counts:tab_data", c),
+            ["2000 metais įrašų nėra."],
+            id="data",
+        ),
+        pytest.param(
+            lambda c: counter_url("counts:tab_history", c),
+            ["2000 metais įrašų nėra."],
+            id="history",
+        ),
+        pytest.param(
+            lambda _c: reverse("counts:empty"), ["Jūs neturite skaitiklių."], id="empty"
+        ),
     ],
 )
 def test_each_empty_counts_page_draws_the_paper_notice_not_the_legacy_alert(
-    client_logged, url_of
+    client_logged, main_user, url_of, notices
 ):
+    select_year(main_user, 2000)
     counter = CountTypeFactory(title=TITLE)
 
     actual = client_logged.get(url_of(counter)).content.decode()
 
     assert (
-        len(ALERT.findall(actual)),
+        ALERT.findall(actual),
         _marked(actual, "[a-z][a-z0-9]*", "alert-warning"),
-    ) == (1, [])
+    ) == (notices, [])
 
 
 def test_the_empty_page_offers_to_add_a_counter(client_logged):
@@ -1033,8 +1053,7 @@ def test_the_empty_page_offers_to_add_a_counter(client_logged):
 def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
     client_logged, main_user
 ):
-    main_user.year = 2000
-    main_user.save()
+    select_year(main_user, 2000)
     counter = CountTypeFactory(title=TITLE)
 
     url = counter_url("counts:tab_history", counter)
@@ -1095,14 +1114,7 @@ def test_a_lifetime_panel_is_titled_by_the_years_it_spans(
     url = counter_url(url_name, counter)
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert (
-        re.findall(
-            rf"<h2 {hook('panel__title')}>([^<]*)</h2>\s*"
-            rf"<p {hook('panel__subtitle')}>([^<]*)</p>",
-            content,
-        )
-        == panels
-    )
+    assert panel_heads(content) == panels
 
 
 def test_count_type_new_form_fields(client_logged):
@@ -1303,6 +1315,6 @@ def test_data_draws_its_table_shell(client_logged):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert (
-        len(_marked(actual, "table", "main", "striped", "hover", "sticky-table")) == 1
-    )
+    assert _marked(actual, "table", "main", "striped", "hover", "sticky-table") == [
+        "<table"
+    ]

@@ -43,42 +43,58 @@ def test_has_three_cards_in_order(main_user, build, titles):
     assert [card.title for card in build(main_user, YEAR, TODAY)] == titles
 
 
-def test_overview_states_the_year_the_total_and_the_current_gap(main_user):
+# this year's total, the total ever, the days since the last Record
+def test_overview_draws_each_cards_figure(main_user):
     CountFactory(date=date(1998, 5, 1), quantity=2)
     CountFactory(date=date(1999, 1, 1), quantity=3)
     CountFactory(date=date(1999, 7, 8), quantity=4)
 
-    year, total, gap = _overview(main_user, YEAR, TODAY)
+    cards = _overview(main_user, YEAR, TODAY)
 
-    assert year.value == "7"
-    assert total.value == "9"
-    assert gap.value == "4"
+    assert [card.value for card in cards] == ["7", "9", "4"]
 
 
-def test_overview_gap_notes_the_typical_gap(main_user):
+# the gap's note is the typical gap; this year's Card has none
+def test_overview_notes_each_card(main_user):
     CountFactory(date=date(1999, 1, 1))
     CountFactory(date=date(1999, 1, 11))
     CountFactory(date=date(1999, 1, 31))
 
-    assert _overview(main_user, YEAR, TODAY)[2].note == "įprastai 15 d."
+    cards = _overview(main_user, YEAR, TODAY)
+
+    assert [card.note for card in cards] == ["", "nuo 1999", "įprastai 15 d."]
 
 
-def test_overview_gap_explains_what_it_counts(main_user):
-    CountFactory()
+@pytest.mark.parametrize(
+    "build, explanations",
+    [
+        pytest.param(
+            _overview, [(), (), ("Dienos nuo paskutinio įrašo",)], id="overview"
+        ),
+        pytest.param(
+            _history,
+            [
+                (),
+                ("Metai, kuriais yra bent vienas įrašas",),
+                ("Metinių sumų mediana",),
+            ],
+            id="history",
+        ),
+        pytest.param(
+            _periodicity,
+            [("Įrašų per metus, šių metų tempu",), ("Visų tarpų mediana",), ()],
+            id="periodicity",
+        ),
+    ],
+)
+def test_a_tabs_cards_explain_what_they_count(main_user, build, explanations):
+    CountFactory(date=date(1998, 1, 1))
+    CountFactory(date=date(1999, 1, 1))
+    CountFactory(date=date(1999, 7, 8))
 
-    assert _overview(main_user, YEAR, TODAY)[2].explanation == (
-        "Dienos nuo paskutinio įrašo",
-    )
+    cards = build(main_user, YEAR, TODAY)
 
-
-def test_overview_year_and_total_carry_no_explanation(main_user):
-    CountFactory()
-
-    year, total, _gap = _overview(main_user, YEAR, TODAY)
-
-    assert year.explanation == ()
-    assert total.explanation == ()
-    assert year.note == ""
+    assert [card.explanation for card in cards] == explanations
 
 
 @pytest.mark.parametrize(
@@ -108,14 +124,12 @@ def test_a_counter_with_no_records_has_empty_cards(main_user, build):
     assert [card.state for card in build(main_user, YEAR, TODAY)] == [EMPTY] * 3
 
 
-def test_overview_year_is_empty_when_the_year_has_no_records(main_user):
+def test_overview_year_alone_is_empty_when_the_year_has_no_records(main_user):
     CountFactory(date=date(1998, 5, 1))
 
-    year, total, _gap = _overview(main_user, YEAR, TODAY)
+    cards = _overview(main_user, YEAR, TODAY)
 
-    assert year.state == EMPTY
-    assert total.state == NEUTRAL
-    assert total.value == "1"
+    assert [card.state for card in cards] == [EMPTY, NEUTRAL, NEUTRAL]
 
 
 def test_overview_gap_is_empty_on_a_finished_year(main_user):
@@ -133,16 +147,19 @@ def test_overview_gap_is_empty_on_a_finished_year(main_user):
     [
         pytest.param(_overview, id="overview"),
         pytest.param(_history, id="history"),
+        pytest.param(_periodicity, id="periodicity"),
     ],
 )
-def test_cards_carry_no_tone_no_unit_and_no_pencil(main_user, build):
-    CountFactory()
+def test_cards_wear_no_tone_unit_or_pencil(main_user, build):
+    CountFactory(date=date(1998, 1, 1))
+    CountFactory(date=date(1999, 1, 1))
+    CountFactory(date=date(1999, 7, 8))
 
-    for card in build(main_user, YEAR, TODAY):
-        assert card.state in (NEUTRAL, EMPTY)
-        assert card.unit == ""
-        assert card.edit_url == ""
-        assert not card.show_icon
+    cards = build(main_user, YEAR, TODAY)
+
+    assert [
+        (card.state, card.unit, card.edit_url, card.show_icon) for card in cards
+    ] == [(NEUTRAL, "", "", False)] * 3
 
 
 @pytest.mark.parametrize(
@@ -150,6 +167,7 @@ def test_cards_carry_no_tone_no_unit_and_no_pencil(main_user, build):
     [
         pytest.param(_overview, id="overview"),
         pytest.param(_history, id="history"),
+        pytest.param(_periodicity, id="periodicity"),
     ],
 )
 @pytest.mark.parametrize("records", [2, 6])
@@ -197,9 +215,7 @@ def test_history_years_counts_years_with_records_not_years_in_the_span(
 
     years = _history(main_user, YEAR, TODAY)[1]
 
-    assert years.value == value
-    assert years.note == note
-    assert years.explanation == ("Metai, kuriais yra bent vienas įrašas",)
+    assert (years.value, years.note) == (value, note)
 
 
 def test_history_median_year_takes_the_finished_years_median(main_user):
@@ -210,9 +226,7 @@ def test_history_median_year_takes_the_finished_years_median(main_user):
 
     median = _history(main_user, YEAR, TODAY)[2]
 
-    assert median.value == "3"
-    assert median.note == "nuo 1 iki 4"
-    assert median.explanation == ("Metinių sumų mediana",)
+    assert (median.value, median.note) == ("3", "nuo 1 iki 4")
 
 
 def test_history_median_year_is_empty_when_no_year_has_finished(main_user):

@@ -8,6 +8,7 @@ from django.conf import settings
 from ...core.tests.utils import (
     chart_data,
     count_queries,
+    select_year,
     stat_card_tooltips,
     stat_cards,
 )
@@ -22,11 +23,6 @@ def _content(client_logged):
     # the one Counter the factories seed
     url = counter_url("counts:tab_periodicity", CountType.objects.get())
     return client_logged.get(url).content.decode("utf-8")
-
-
-def _select_year(user, year):
-    user.year = year
-    user.save()
 
 
 def _script_keys() -> set[str]:
@@ -64,7 +60,7 @@ def _script_keys() -> set[str]:
 def test_periodicity_cards_read_this_years_pace_beside_the_lifetimes_gaps(
     client_logged, main_user, dates, read, expected
 ):
-    _select_year(main_user, 1999)
+    select_year(main_user, 1999)
     for day in dates:
         CountFactory(date=day)
 
@@ -111,7 +107,7 @@ NOV_24 = datetime(2026, 11, 24)
 def test_per_metus_reads_the_selected_years_pace(
     client_logged, main_user, dates, year, today, figure, note
 ):
-    _select_year(main_user, year)
+    select_year(main_user, year)
     for day in dates:
         CountFactory(date=day)
 

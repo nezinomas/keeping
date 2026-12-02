@@ -8,7 +8,7 @@ from django.db.models.signals import post_save
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from ....core.tests.utils import element, hook, split_class
+from ....core.tests.utils import element, hook, panel_heads, split_class
 from ....expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -22,7 +22,6 @@ pytestmark = pytest.mark.django_db
 
 HTMX = {"hx-request": "true"}
 PANEL = element("section", "panel", "panel--table")
-PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
 FIGURE_CELL = rf"<td {hook('main__figure')}"
 
 
@@ -170,7 +169,7 @@ def test_view_detailed_page_wears_the_paper_bundle(client_logged):
             "expenses",
             "Maistas",
             ["Alpha"],
-            ["Maistas"],
+            [("Maistas", "100% metų sumos")],
             id="expenses",
         ),
     ],
@@ -189,7 +188,7 @@ def test_view_detailed_tab_is_open_and_holds_only_its_own_table(
         re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
         re.findall(TITLE_COLUMN.format(title="([^<]*)"), content),
         re.findall(ROW_TITLE.format(title="([^<]*)"), content),
-        PANEL_TITLE.findall(content),
+        panel_heads(content),
         content.count("<table"),
     ) == ([tab], [title], [*rows, "Viso"], panels, 1)
 
