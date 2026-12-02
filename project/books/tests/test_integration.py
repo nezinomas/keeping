@@ -128,7 +128,8 @@ class Books(Browser):
 
         assert self.style_of(part, prop) == self.skin(token, prop)
 
-    # sass.md's Type roles, one a row (Q272); the count is the Panel title's aside (Q273)
+    # sass.md's Type roles, one a row (Q272);
+    # the count is the Panel title's aside (Q273)
     @parameterized.expand(
         [
             ("book_as_title", ".reading-shelf__book", "fontWeight", "title"),
@@ -154,6 +155,16 @@ class Books(Browser):
         self._open_the_shelf()
 
         assert self.style_of(SPINE, prop) == expected
+
+    # its frame and ink edge drawn: a border's style, its colour the skin test's row
+    @parameterized.expand(
+        [("hair_frame", "borderTopStyle"), ("ink_edge", "borderLeftStyle")]
+    )
+    @time_machine.travel("1999-1-1")
+    def test_a_spines_borders_are_drawn_solid(self, _, prop):
+        self._open_the_shelf()
+
+        assert self.style_of(SPINE, prop) == "solid"
 
     def _open_the_shelf(self):
         BookFactory(started=date(1998, 3, 14))
