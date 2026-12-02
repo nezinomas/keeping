@@ -20,7 +20,7 @@
         {% url 'books:delete' object.id as url_delete %}
 
         <c-edit-row :url="url_update">
-            <td class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ forloop.counter }}{% endif %}</td>
+            <td class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ object_list.start_index|add:forloop.counter0 }}{% endif %}</td>
             <td class="text-left">{{ object.author }}</td>
             <td class="text-left">„{{ object.title }}”</td>
             <td class="text-left">{{ object.remark }}</td>

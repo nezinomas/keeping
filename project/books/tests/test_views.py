@@ -7,11 +7,11 @@ from django.urls import reverse
 
 from ...core.tests.utils import (
     PAPER_PARTS,
+    at_least,
     count_queries,
     element,
     field_errors,
     field_value,
-    form_posts_to,
     hook,
     hooks_of,
     nav_tabs,
@@ -19,12 +19,12 @@ from ...core.tests.utils import (
     parts_in_order,
     quick_add_pills,
     row_forms,
+    select_year,
     split_class,
     stat_card_edit_urls,
     stat_cards,
     view_for,
 )
-from ...users.tests.factories import UserFactory
 from .. import models, views
 from ..forms import BookTargetForm
 from .factories import BookFactory, BookTargetFactory
@@ -64,8 +64,7 @@ def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
         f'<div hx-get="{reload_url}" hx-target="#tab_content" '
         'hx-trigger="reload from:body"></div>'
     )
-    assert listener in content
-    assert content.count("reload from:body") == 1
+    assert re.findall(r"<[^>]*reload from:body[^>]*>(?:</div>)?", content) == [listener]
 
 
 def test_nav_offers_every_tab(client_logged):
@@ -92,30 +91,38 @@ def test_browser_title_names_the_open_tab(client_logged):
 
 
 @pytest.mark.parametrize(
-    "pattern",
+    ("pattern", "expected"),
     [
-        pytest.param(rf"<h1 {hook('visually-hidden')}>Knygos</h1>", id="heading"),
-        pytest.param(r'<script[^>]*src="[^"]*js/chart_paper\.js"', id="chart_theme"),
         pytest.param(
-            rf"<h2 {hook('panel__title')}>Perskaitytos knygos</h2>", id="finished_panel"
+            rf"<h1 {hook('visually-hidden')}>([^<]*)</h1>", ["Knygos"], id="heading"
+        ),
+        pytest.param(
+            r'<script[^>]*src="([^"]*js/chart_paper\.js)"',
+            ["/static/js/chart_paper.js"],
+            id="chart_theme",
+        ),
+        pytest.param(
+            rf"<h2 {hook('panel__title')}>([^<]*)</h2>",
+            ["Perskaitytos knygos"],
+            id="finished_panel",
         ),
     ],
 )
 def test_books_index_shows_its_heading_chart_theme_and_finished_panel(
-    client_logged, pattern
+    client_logged, pattern, expected
 ):
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
 
-    assert re.search(pattern, content)
+    assert re.findall(pattern, content) == expected
 
 
 def test_books_adds_a_book_from_the_foot_of_the_page(client_logged):
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
 
-    assert re.search(rf"<div {hook('quick-add')}", content)
-    assert quick_add_pills(content) == [
-        ("button", "", f'hx-get="{reverse("books:new")}"', "Pridėti knygą")
-    ]
+    assert (
+        len(re.findall(rf"<div {hook('quick-add')}", content)),
+        quick_add_pills(content),
+    ) == (1, [("button", "", f'hx-get="{reverse("books:new")}"', "Pridėti knygą")])
 
 
 # the Index chart counts every year's finished books; the lists show 1999's alone
@@ -153,6 +160,9 @@ ROW = re.compile(
     rf"<td {hook('main__date')}>([^<]*)</td>\s*"
     rf"<td {hook('main__date')}>([^<]*)</td>"
 )
+# an Open book's passed-in names, and the row it draws (a page's rows alike)
+PAGED = {"author": "Ona", "title": "Pasaka", "remark": "Pastaba", "ended": None}
+PAGED_ROW = ("Ona", "Pasaka", "Pastaba", "1999-01-01", "skaitoma")
 THIS_YEAR = ("Ona", "This Year", "Pastaba", "1999-01-01", "skaitoma")
 OLD_BOOK = ("Jonas", "Old Book", "Senoji", "1974-01-01", "1974-01-31")
 # an Open book's marks, none of which its row may carry: the old one and the cell's
@@ -212,32 +222,54 @@ def test_overview_carries_the_chart_data(client_logged):
     }
 
 
+NO_FINISHED = ("Perskaitytos", "&mdash;", "Įrašų nėra")
+NO_OPEN = ("Skaitomos", "&mdash;", "Įrašų nėra")
+EMPTY_CARDS = [NO_FINISHED, NO_OPEN, ("Tikslas", "&mdash;", "Neįvestas tikslas")]
+
+
+# each row's books as (started, ended), and the years of its goals
 @pytest.mark.parametrize(
-    ("open_books", "finished_books", "goals", "expected"),
+    ("books", "goals", "expected"),
     [
         (
-            2,
-            1,
-            1,
+            [
+                (date(1999, 1, 1), None),
+                (date(1998, 1, 1), None),
+                (date(1999, 1, 1), date(1999, 2, 1)),
+            ],
+            [1999],
             [("Perskaitytos", "1", ""), ("Skaitomos", "2", ""), ("Tikslas", "5", "")],
         ),
+        ([], [], EMPTY_CARDS),
         (
-            0,
-            0,
-            0,
-            [
-                ("Perskaitytos", "0", ""),
-                ("Skaitomos", "0", ""),
-                ("Tikslas", "&mdash;", "Neįvestas tikslas"),
-            ],
+            [(date(1999, 1, 1), date(1999, 2, 1))],
+            [1999],
+            [("Perskaitytos", "1", ""), NO_OPEN, ("Tikslas", "5", "")],
+        ),
+        (
+            [(date(1999, 1, 1), None)],
+            [1999],
+            [NO_FINISHED, ("Skaitomos", "1", ""), ("Tikslas", "5", "")],
+        ),
+        (
+            [(date(2000, 1, 1), None), (date(1998, 1, 1), date(1998, 2, 1))],
+            [1998],
+            EMPTY_CARDS,
         ),
     ],
-    ids=["cards", "cards_no_data"],
+    ids=[
+        "cards",
+        "cards_no_data",
+        "none_open",
+        "none_finished",
+        "other_years_count_nowhere",
+    ],
 )
-def test_overview_cards(client_logged, open_books, finished_books, goals, expected):
-    BookFactory.create_batch(open_books)
-    BookFactory.create_batch(finished_books, ended=date(1999, 2, 1))
-    BookTargetFactory.create_batch(goals, quantity=5)
+def test_overview_cards(client_logged, books, goals, expected):
+    for started, ended in books:
+        BookFactory(started=started, ended=ended)
+    for year in goals:
+        BookTargetFactory(year=year, quantity=5)
 
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
 
@@ -249,7 +281,7 @@ def _new_goal_url():
 
 
 def _update_goal_url():
-    target = BookTargetFactory(year=1999)
+    target = BookTargetFactory(year=1999, quantity=12)
     return reverse("books:target_update", kwargs={"pk": target.pk})
 
 
@@ -269,32 +301,42 @@ def test_overview_goal_pencil_opens_the_goal_form(client_logged, make_url):
 
 # the shelf is the tab's alone: a listing swaps #data under it
 @pytest.mark.parametrize(
-    ("url_name", "ended", "parts"),
+    ("url_name", "ended", "parts", "end_cell"),
     [
-        ("books:tab_data", date(1999, 1, 31), ["search", "search input", "table"]),
-        ("books:tab_data", None, ["shelf", "search", "search input", "table"]),
-        ("books:list", None, []),
+        (
+            "books:tab_data",
+            date(1999, 1, 31),
+            ["search", "search input", "table"],
+            "1999-01-31",
+        ),
+        (
+            "books:tab_data",
+            None,
+            ["shelf", "search", "search input", "table"],
+            "skaitoma",
+        ),
+        ("books:list", None, [], "skaitoma"),
     ],
     ids=["no_open_book_no_shelf", "shelf_above_the_search", "listing_draws_no_shelf"],
 )
 def test_the_shelf_stands_above_the_search_on_the_tab_alone(
-    client_logged, url_name, ended, parts
+    client_logged, url_name, ended, parts, end_cell
 ):
-    BookFactory(ended=ended)
+    BookFactory(started=date(1999, 1, 1), **(PAGED | {"ended": ended}))
 
     url = reverse(url_name, kwargs={"scope": "year"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert (parts_in_order(content, PAGE_PARTS), len(ROW.findall(content))) == (
+    assert (parts_in_order(content, PAGE_PARTS), ROW.findall(content)) == (
         parts,
-        1,
+        [("Ona", "Pasaka", "Pastaba", "1999-01-01", end_cell)],
     )
 
 
 # All records widens the table, not the shelf
 @pytest.mark.parametrize("scope", ["year", "all"], ids=["year", "all_records"])
 def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
-    client_logged, scope
+    client_logged, second_user, scope
 ):
     older = BookFactory(
         started=date(1998, 3, 14), author="Tolstojus", title="Karas ir taika"
@@ -304,7 +346,7 @@ def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
     )
     BookFactory(started=date(1999, 1, 5), ended=date(1999, 2, 1), title="Finished")
     BookFactory(started=date(2000, 1, 1), title="Next Year")
-    BookFactory(user=UserFactory(username="XXX", email="x@x.x"), title="Theirs")
+    BookFactory(user=second_user, title="Theirs")
 
     url = reverse("books:tab_data", kwargs={"scope": scope})
     content = client_logged.get(url).content.decode("utf-8")
@@ -341,41 +383,32 @@ def test_the_old_spellings_are_gone(client_logged, url):
     assert response.status_code == 404
 
 
+# a page's links to the next: the page's number, then the arrow
+NEXT_LINKS = [("", "2"), ("Kitas puslapis", "")]
+LIST_ALL = ("books:list", {"scope": "all"})
+SEARCH = ("books:search", {})
+SEARCHED = "search=Pasaka%20%26%20Ona"
+
+
+def _link_row(url_name, kwargs, params, link, query="page=2", links=NEXT_LINKS):
+    return (url_name, kwargs, params, link, query, links)
+
+
 @pytest.mark.parametrize(
-    ("url_name", "kwargs", "params", "link_name", "link_kwargs", "query"),
+    ("url_name", "kwargs", "params", "link", "query", "links"),
     [
-        ("books:list", {"scope": "all"}, {}, "books:list", {"scope": "all"}, "page=2"),
-        (
-            "books:list",
-            {"scope": "bogus"},
-            {},
-            "books:list",
-            {"scope": "year"},
-            "page=2",
+        _link_row(*LIST_ALL, {}, LIST_ALL),
+        _link_row(
+            "books:list", {"scope": "bogus"}, {}, ("books:list", {"scope": "year"})
         ),
-        (
-            "books:tab_data",
-            {"scope": "all"},
-            {},
-            "books:list",
-            {"scope": "all"},
-            "page=2",
-        ),
-        (
-            "books:search",
-            {},
-            {"search": "title & author"},
-            "books:search",
-            {},
-            "page=2&search=title%20%26%20author",
-        ),
-        (
-            "books:search",
-            {},
-            {"search": "title & author", "page": 2},
-            "books:search",
-            {},
-            "page=1&search=title%20%26%20author",
+        _link_row("books:tab_data", {"scope": "all"}, {}, LIST_ALL),
+        _link_row(*SEARCH, {"search": "Pasaka & Ona"}, SEARCH, f"page=2&{SEARCHED}"),
+        _link_row(
+            *SEARCH,
+            {"search": "Pasaka & Ona", "page": 2},
+            SEARCH,
+            f"page=1&{SEARCHED}",
+            [("Ankstesnis puslapis", ""), ("", "1")],
         ),
     ],
     ids=[
@@ -387,20 +420,23 @@ def test_the_old_spellings_are_gone(client_logged, url):
     ],
 )
 def test_page_links_keep_their_query(
-    client_logged, url_name, kwargs, params, link_name, link_kwargs, query
+    client_logged, main_user, url_name, kwargs, params, link, query, links
 ):
-    models.Book.objects.bulk_create(BookFactory.build_batch(51, user=UserFactory()))
+    models.Book.objects.bulk_create(
+        BookFactory.build_batch(51, user=main_user, started=date(1999, 1, 1), **PAGED)
+    )
 
     url = reverse(url_name, kwargs=kwargs)
     content = client_logged.get(url, params).content.decode("utf-8")
 
-    link = reverse(link_name, kwargs=link_kwargs)
-    # the other page's number and the next or previous arrow
+    link_url = reverse(link[0], kwargs=link[1])
+    # the other page's number and the next or previous arrow, as (title, label)
     page_link = (
-        rf'<a role="button"[^>]*hx-get="{re.escape(f"{link}?{query}")}"'
-        r'[^>]* hx-target="#data"'
+        r'<a role="button"(?=(?:[^>]* title="([^"]*)")?)'
+        rf'[^>]* hx-get="{re.escape(f"{link_url}?{query}")}" hx-target="#data"'
+        r"[^>]*>([^<]*)<"
     )
-    assert len(re.findall(page_link, content)) == 2
+    assert re.findall(page_link, content) == links
 
 
 def test_the_list_heads_its_text_columns_left(client_logged):
@@ -515,8 +551,7 @@ def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell
     ids=["this_year_names_the_year", "all_books_names_no_year"],
 )
 def test_list_empty_state(client_logged, main_user, scope, notice):
-    main_user.year = 2001
-    main_user.save()
+    select_year(main_user, 2001)
 
     url = reverse("books:list", kwargs={"scope": scope})
     actual = client_logged.get(url).content.decode("utf-8")
@@ -569,34 +604,71 @@ def _delete_book_url():
         (
             _update_goal_url,
             "generic-form",
-            ['<input type="text" name="year" value="1999"'],
+            [
+                '<input type="text" name="year" value="1999"',
+                '<input type="number" name="quantity" value="12"',
+            ],
         ),
     ],
     ids=["new", "update", "delete", "goal_new", "goal_update"],
 )
 def test_books_load_form(client_logged, main_user, make_url, form_id, expected):
-    main_user.year = 2001
-    main_user.save()
+    select_year(main_user, 2001)
     url = make_url()
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert form_posts_to(actual, form_id, url)
-    assert [pattern for pattern in expected if not re.search(pattern, actual)] == []
+    posts_to = rf'<form method="POST" id="{form_id}"[^>]* hx-post="([^"]*)"'
+    assert (
+        re.findall(posts_to, actual),
+        [pattern for pattern in expected if not re.search(pattern, actual)],
+    ) == ([url], [])
 
 
-def test_save_book(client_logged):
-    data = {"started": "1999-01-01", "author": "AAA", "title": "TTT"}
+def _saved_goal_url():
+    pk = models.BookTarget.objects.get().pk
+    return reverse("books:target_update", kwargs={"pk": pk})
 
-    response = client_logged.post(reverse("books:new"), data, follow=True)
 
-    assert response.redirect_chain == [
-        (reverse("books:list", kwargs={"scope": "year"}), 302)
-    ]
+@pytest.mark.parametrize(
+    ("make_url", "data", "model", "fields", "saved", "lands"),
+    [
+        (
+            _new_book_url,
+            {"started": "1999-01-01", "author": "AAA", "title": "TTT"},
+            models.Book,
+            ("started", "author", "title"),
+            (date(1999, 1, 1), "AAA", "TTT"),
+            lambda: reverse("books:list", kwargs={"scope": "year"}),
+        ),
+        (
+            _new_goal_url,
+            {"year": 1999, "quantity": 66},
+            models.BookTarget,
+            ("year", "quantity"),
+            (1999, 66),
+            _saved_goal_url,
+        ),
+        (
+            _update_goal_url,
+            {"year": 1999, "quantity": 66},
+            models.BookTarget,
+            ("year", "quantity"),
+            (1999, 66),
+            _saved_goal_url,
+        ),
+    ],
+    ids=["book", "goal_new", "goal_update"],
+)
+def test_a_saved_form_lands_its_row(
+    client_logged, main_user, make_url, data, model, fields, saved, lands
+):
+    response = client_logged.post(make_url(), data, follow=True)
 
-    assert list(models.Book.objects.values_list("started", "author", "title")) == [
-        (date(1999, 1, 1), "AAA", "TTT")
-    ]
+    assert (
+        response.redirect_chain,
+        list(model.objects.values_list("user", *fields)),
+    ) == ([(lands(), 302)], [(main_user.pk, *saved)])
 
 
 @pytest.mark.parametrize(
@@ -624,7 +696,7 @@ def test_save_book(client_logged):
             _new_goal_url,
             {"year": -2, "quantity": 5},
             "year",
-            "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0.",
+            at_least(0),
         ),
     ],
     ids=["book", "book_update", "goal"],
@@ -743,15 +815,28 @@ def test_search_reset_returns_to_the_open_scope(client_logged, scope, reset):
     data = client_logged.get(url).content.decode("utf-8")
 
     reset_url = reverse("books:list", kwargs={"scope": reset})
-    assert re.search(rf'<button[^>]*hx-get="{reset_url}"', data)
+    reset_button = element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
+    assert re.findall(reset_button, data) == [reset_url]
 
 
 @pytest.mark.parametrize(
-    ("name", "kwargs", "params", "expected", "first_numbers"),
+    ("name", "kwargs", "params", "rows", "numbers"),
     [
-        ("books:search", {}, {"search": "title"}, 50, ["1"]),
-        ("books:search", {}, {"page": 2, "search": "author"}, 1, ["1"]),
-        ("books:list", {"scope": "all"}, {}, 50, ["51"]),
+        (
+            "books:search",
+            {},
+            {"search": "Pasaka"},
+            50,
+            [str(n) for n in range(1, 51)],
+        ),
+        ("books:search", {}, {"page": 2, "search": "Ona"}, 1, ["51"]),
+        (
+            "books:list",
+            {"scope": "all"},
+            {},
+            50,
+            [str(n) for n in range(51, 1, -1)],
+        ),
         ("books:list", {"scope": "all"}, {"page": 2}, 1, ["1"]),
         ("books:list", {"scope": "all"}, {"page": 10**30}, 0, []),
     ],
@@ -763,15 +848,18 @@ def test_search_reset_returns_to_the_open_scope(client_logged, scope, reset):
         "list_page_past_any_offset",
     ],
 )
-def test_pagination(client_logged, name, kwargs, params, expected, first_numbers):
-    models.Book.objects.bulk_create(BookFactory.build_batch(51, user=UserFactory()))
+def test_pagination(client_logged, main_user, name, kwargs, params, rows, numbers):
+    models.Book.objects.bulk_create(
+        BookFactory.build_batch(51, user=main_user, started=date(1999, 1, 1), **PAGED)
+    )
 
     response = client_logged.get(reverse(name, kwargs=kwargs), params)
     actual = response.content.decode("utf-8")
 
-    assert len(ROW.findall(actual)) == expected
-    numbers = re.findall(rf"<td {hook('main__figure')}>(\d+)</td>", actual)
-    assert numbers[:1] == first_numbers
+    assert (
+        ROW.findall(actual),
+        re.findall(rf"<td {hook('main__figure')}>(\d+)</td>", actual),
+    ) == ([PAGED_ROW] * rows, numbers)
 
 
 @pytest.mark.parametrize(
@@ -798,16 +886,6 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
 
 
 @GOAL_URL
-def test_goal_save(client_logged, main_user, make_url):
-    url = make_url()
-
-    client_logged.post(url, {"year": 1999, "quantity": 66})
-
-    saved = models.BookTarget.objects.values_list("user", "year", "quantity")
-    assert list(saved) == [(main_user.pk, 1999, 66)]
-
-
-@GOAL_URL
 def test_a_saved_goal_triggers_reload(client_logged, make_url):
     response = client_logged.post(
         make_url(), {"year": 1999, "quantity": 66}, headers={"HX-Request": "true"}
@@ -822,7 +900,5 @@ def test_list_draws_its_table_shell(client_logged):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.search(
-        element("table", "main", "book-table", "striped", "hover", "sticky-table"),
-        actual,
-    )
+    table = element("table", "main", "book-table", "striped", "hover", "sticky-table")
+    assert len(re.findall(table, actual)) == 1

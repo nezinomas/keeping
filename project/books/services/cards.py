@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
-from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
+from ...core.lib.stat_card import Card, EmptyStatCard, StatCard, no_records_card
 from ...users.models import User
 from ..models import BookTarget
 from .model_services import BookModelService, BookTargetModelService
@@ -11,14 +11,7 @@ from .model_services import BookModelService, BookTargetModelService
 
 @dataclass
 class Cards:
-    """The three figures a Reading year reports, as Cards.
-
-    Finished, Reading, Goal — the year's count is the headline. All three are
-    stated as recorded: no tone, no arrow, no comparison against last year, and
-    no note, because a note explains a figure against something else and these
-    stand on their own. Only the Goal has an empty form: a goal can be absent,
-    where a count of zero is still a count. See CONTEXT.md, "Card".
-    """
+    """The three figures a Reading year reports, as Cards: CONTEXT.md, "Card"."""
 
     user: User
     year: int
@@ -28,25 +21,23 @@ class Cards:
         return cls(user, year)._cards()
 
     def _cards(self) -> list[Card]:
-        return [self._finished(), self._reading(), self._goal()]
+        return [self._finished(), self._open(), self._goal()]
 
-    def _finished(self) -> StatCard:
-        qs = BookModelService(self.user).finished().filter(year=self.year)
-        count = qs[0]["cnt"] if qs.exists() else 0
+    def _finished(self) -> Card:
+        return _count_card(
+            _("Finished"), BookModelService(self.user).finished_in(self.year)
+        )
 
-        return StatCard(title=_("Finished"), value=str(count))
-
-    def _reading(self) -> StatCard:
-        qs = BookModelService(self.user).reading(self.year)
-        count = qs["reading"] if qs else 0
-
-        return StatCard(title=_("Reading"), value=str(count))
+    def _open(self) -> Card:
+        return _count_card(
+            _("Reading"), BookModelService(self.user).open_count(self.year)
+        )
 
     def _goal(self) -> Card:
         title = _("Goal")
 
         try:
-            target = BookTargetModelService(self.user).objects.get(year=self.year)
+            target = BookTargetModelService(self.user).year(self.year).get()
         except BookTarget.DoesNotExist:
             return EmptyStatCard(
                 title=title,
@@ -61,3 +52,10 @@ class Cards:
             edit_url=reverse("books:target_update", kwargs={"pk": target.pk}),
             edit_label=_("Update goal"),
         )
+
+
+def _count_card(title: str, count: int) -> Card:
+    if not count:
+        return no_records_card(title)
+
+    return StatCard(title=title, value=str(count))

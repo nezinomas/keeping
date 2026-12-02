@@ -5,12 +5,8 @@ from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
-from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
+from ...core.lib.stat_card import Card, EmptyStatCard, StatCard, no_records_card
 from .counter_life import CounterLife
-
-
-def no_records_card(title: str) -> EmptyStatCard:
-    return EmptyStatCard(title, _("No records"))
 
 
 def card_total_ever(life: CounterLife) -> Card:
@@ -62,7 +58,9 @@ class OverviewCards(CounterCards):
             }
 
         if not self.life.boundary.is_current or not self.life.records:
-            return EmptyStatCard(title, note or _("No records"))
+            if not note:
+                return no_records_card(title)
+            return EmptyStatCard(title, note)
 
         return StatCard(
             title=title,

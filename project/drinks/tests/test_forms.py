@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from ...core.tests.utils import at_least
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -18,7 +19,7 @@ pytestmark = pytest.mark.django_db
 TODAY = date(1999, 1, 1)
 REQUIRED = "Šis laukas yra privalomas."
 DIFFERENT = "Metai turi būti skirtingi"
-AT_LEAST = "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1974."
+AT_LEAST = at_least(1974)
 AT_MOST = "Įsitikinkite, kad reikšmė yra mažesnė arba lygi 2100."
 WHOLE = "Įveskite pilną skaičių."
 
