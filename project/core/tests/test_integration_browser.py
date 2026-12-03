@@ -56,6 +56,9 @@ class SkinTokens(browser.Browser):
         assert self.skin(name, skin_prop) == self.style_of(selector, worn_prop)
 
     def test_skin_of_a_token_not_on_root_raises(self):
+        # a skinned page: on a blank one every token is missing
+        self.open("/")
+
         with pytest.raises(KeyError, match="skin-no-such-token"):
             self.skin("no-such-token")
 
