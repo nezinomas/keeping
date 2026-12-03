@@ -514,50 +514,100 @@ def _free_money(dto, today, expenses=()):
     return PlanasPresenter(2026, 4, dto, today).free_money_chart
 
 
-# today's month draws its fact to today and a projection to the month's end, a past
-# month its whole fact, a coming month its plan alone; today is the day drawn, or 0
+# today's month draws its fact to today, a projection to the month's end and its day
 @pytest.mark.parametrize(
     "today, expenses, lines",
     [
         pytest.param(
             date(2026, 4, 26),
             [FOOD_ON_THE_3RD],
-            (
-                APRIL_PLAN,
-                [2690] * 2 + [2430] * 24,
-                [
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 2 + [2430] * 24,
+                "projection": [
                     {"x": 26, "y": 2430},
                     {"x": 30, "y": pytest.approx(2388.46, abs=0.01)},
                 ],
-                26,
-            ),
+                "state": "today",
+                "today": 26,
+            },
             id="todays_month",
         ),
         pytest.param(
             date(2026, 4, 26),
             [FOOD_AFTER_TODAY],
-            (APRIL_PLAN, [2690] * 26, APRIL_PROJECTION, 26),
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 26,
+                "projection": APRIL_PROJECTION,
+                "state": "today",
+                "today": 26,
+            },
             id="an_expense_after_today_is_not_drawn",
+        ),
+        # the month's 1st is today's month: 10 spent that day, 10 a day for the 29 left
+        pytest.param(
+            date(2026, 4, 1),
+            [],
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690],
+                "projection": [{"x": 1, "y": 2690}, {"x": 30, "y": 2400}],
+                "state": "today",
+                "today": 1,
+            },
+            id="the_months_first_day",
         ),
         # nothing is left to project on the month's last day
         pytest.param(
             date(2026, 4, 30),
             [],
-            (APRIL_PLAN, [2690] * 30, [], 30),
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 30,
+                "projection": [],
+                "state": "today",
+                "today": 30,
+            },
             id="the_months_last_day",
         ),
-        pytest.param(
-            date(2026, 5, 3), [], (APRIL_PLAN, [2690] * 30, [], 0), id="past_month"
-        ),
-        pytest.param(date(2026, 3, 31), [], (APRIL_PLAN, [], [], 0), id="coming_month"),
     ],
 )
-def test_planas_hands_the_free_money_chart_its_lines_by_month(
+def test_planas_hands_the_free_money_chart_todays_month(
     month_dto, today, expenses, lines
 ):
     chart = _free_money(month_dto, today, expenses=expenses)
 
-    assert tuple(map(chart.get, ("plan", "fact", "projection", "today"))) == lines
+    assert {key: chart[key] for key in chart if not key.endswith("Title")} == lines
+
+
+# a past month draws its whole fact, a coming month its plan alone; neither has a day
+@pytest.mark.parametrize(
+    "today, lines",
+    [
+        pytest.param(
+            date(2026, 5, 3),
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 30,
+                "projection": [],
+                "state": "past",
+            },
+            id="past_month",
+        ),
+        pytest.param(
+            date(2026, 3, 31),
+            {"plan": APRIL_PLAN, "fact": [], "projection": [], "state": "coming"},
+            id="coming_month",
+        ),
+    ],
+)
+def test_planas_hands_the_free_money_chart_a_past_or_coming_month(
+    month_dto, today, lines
+):
+    chart = _free_money(month_dto, today)
+
+    assert {key: chart[key] for key in chart if not key.endswith("Title")} == lines
 
 
 # the plan line falls by the Day plan a day, from the free money less one Day plan to

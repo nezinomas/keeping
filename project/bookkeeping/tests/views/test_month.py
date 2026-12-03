@@ -594,7 +594,7 @@ def test_planas_hands_its_free_money_chart_its_lines_and_names(
     assert script_json(content, "chart-free-money-data") == {
         "plan": [0] * 31,
         "fact": [0] * 31,
-        "today": 0,
+        "state": "past",
         "projection": [],
         "factTitle": "Faktas",
         "planTitle": "Planas",

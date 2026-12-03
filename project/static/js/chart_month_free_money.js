@@ -75,21 +75,43 @@ function freeMoneyKeepTodayFigure(chart) {
     }
 }
 
+// The fact line's points; in today's month, the one on today carries its figure
+function freeMoneyFactPoints(chartData) {
+    const fact = freeMoneyLine(chartData.fact);
+    if (chartData.state !== "today") {
+        return fact;
+    }
+    const today = chartData.today;
+    return freeMoneyPoints(fact, today, freeMoneyTodayFigure(today));
+}
+
+// Today's rule, in today's month alone; its chip faces the month's middle, so it
+// stays in the chart
+function freeMoneyTodayRules(chartData, days) {
+    if (chartData.state !== "today") {
+        return [];
+    }
+    return [{
+        value: chartData.today,
+        color: "var(--skin-hair)",
+        width: 1,
+        zIndex: 3,
+        label: paperDayRuleLabel(chartData.todayTitle, chartData.today > days / 2),
+    }];
+}
+
 function drawFreeMoneyChart() {
     const chartData = JSON.parse(
         document.getElementById("chart-free-money-data").textContent
     );
     const days = chartData.plan.length;
-    const today = chartData.today;
     const projection = chartData.projection.map((point) => [point.x, point.y / 100]);
 
     // the tooltip names the fact first, as the series' order; the fact and its
     // projection painted over the plan (zIndex)
     const series = [{
         name: chartData.factTitle,
-        data: freeMoneyPoints(
-            freeMoneyLine(chartData.fact), today, freeMoneyTodayFigure(today)
-        ),
+        data: freeMoneyFactPoints(chartData),
         color: "var(--skin-data)",
         zIndex: 1,
     }, {
@@ -129,14 +151,7 @@ function drawFreeMoneyChart() {
             // a phone labels every third day in every month: today's plot, narrowed by
             // the end figure's margin, holds no more
             labels: { step: PAPER_WIDE ? 1 : 3 },
-            plotLines: today ? [{
-                value: today,
-                color: "var(--skin-hair)",
-                width: 1,
-                zIndex: 3,
-                // the chip faces the month's middle, so it stays in the chart
-                label: paperDayRuleLabel(chartData.todayTitle, today > days / 2),
-            }] : [],
+            plotLines: freeMoneyTodayRules(chartData, days),
         },
         yAxis: Highcharts.merge(paperMoneyAxis(), {
             // 0 stays on the axis, so its rule is drawn in a month that never nears it
