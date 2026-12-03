@@ -82,15 +82,16 @@ msgstr "Nekeičiant išlaidų, mėn"
 msgid "After spending cuts, month"
 msgstr "Sumažinus išlaidas, mėn"
 
-#: .\project\bookkeeping\lib\no_incomes.py:114
+#: .\project\bookkeeping\lib\no_incomes.py:100
 #: .\project\bookkeeping\services\detailed\presenters.py:80
-#: .\project\bookkeeping\services\month\builders.py:69
+#: .\project\bookkeeping\services\month\builders.py:76
+#: .\project\bookkeeping\services\month\builders.py:168
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:59
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:18
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
-#: .\project\journals\forms.py:32 .\project\plans\templates\plans\index.html:37
-#: .\project\savings\views.py:46 .\project\savings\views.py:54
-#: .\project\templates\base.html:86 .\project\templates\base.html:96
+#: .\project\journals\forms.py:38 .\project\savings\views.py:25
+#: .\project\savings\views.py:41 .\project\savings\views.py:49
+#: .\project\templates\base.html:86 .\project\templates\base.html:57
 #: .\project\templates\base.html:87
 msgid "Savings"
 msgstr "Taupymas"
@@ -107,31 +108,28 @@ msgstr "Balansas per mėnesį"
 msgid "so far"
 msgstr "iki šiol"
 
-#: .\project\bookkeeping\services\chart_summary.py:53
-#: .\project\bookkeeping\services\chart_summary.py:71
-#: .\project\bookkeeping\services\chart_summary.py:94
+#: .\project\bookkeeping\services\chart_summary.py:51
+#: .\project\bookkeeping\services\chart_summary.py:68
+#: .\project\bookkeeping\services\chart_summary.py:91
 #: .\project\bookkeeping\services\detailed\presenters.py:76
-#: .\project\bookkeeping\services\index\presenters.py:160
+#: .\project\bookkeeping\services\index\presenters.py:161
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
-#: .\project\incomes\views.py:35 .\project\incomes\views.py:43
-#: .\project\plans\lib\calc_day_sum.py:123
-#: .\project\plans\templates\plans\index.html:13
-#: .\project\templates\base.html:85 .\project\templates\base.html:101
-#: .\project\templates\base.html:93
+#: .\project\incomes\views.py:31 .\project\incomes\views.py:93
+#: .\project\incomes\views.py:101 .\project\templates\base.html:85
+#: .\project\templates\base.html:51 .\project\templates\base.html:86
 msgid "Incomes"
 msgstr "Pajamos"
 
-#: .\project\bookkeeping\services\chart_summary.py:55
-#: .\project\bookkeeping\services\index\presenters.py:163
+#: .\project\bookkeeping\services\chart_summary.py:53
+#: .\project\bookkeeping\services\index\presenters.py:164
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
-#: .\project\expenses\views\expenses.py:77
-#: .\project\expenses\views\expenses.py:86
-#: .\project\plans\templates\plans\index.html:23
-#: .\project\templates\base.html:42 .\project\templates\base.html:103
-#: .\project\templates\base.html:102
+#: .\project\expenses\views\expenses.py:45
+#: .\project\expenses\views\expenses.py:125
+#: .\project\expenses\views\expenses.py:133 .\project\templates\base.html:42
+#: .\project\templates\base.html:85 .\project\templates\base.html:88
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:10
 msgid "Expenses"
 msgstr "Išlaidos"
@@ -233,15 +231,17 @@ msgstr "Pensijos"
 msgid "Funds"
 msgstr "Fondai"
 
-#: .\project\bookkeeping\services\summary_savings.py:28
+#: .\project\bookkeeping\services\summary_savings.py:37
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:30
-#: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:10 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:64
+#: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:10
+#: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:64
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:17
 #: .\project\bookkeeping\templates\bookkeeping\includes\summary_expenses_table.html:14
 #: .\project\bookkeeping\templates\bookkeeping\includes\summary_expenses_table.html:30
 #: .\project\bookkeeping\templates\cotton\detailed_table.html:36
 #: .\project\bookkeeping\templates\cotton\year_balance.html:37
-#: .\project\bookkeeping\templates\cotton\year_expenses.html:8 .\project\bookkeeping\templates\cotton\year_expenses.html:23
+#: .\project\bookkeeping\templates\cotton\year_expenses.html:8
+#: .\project\bookkeeping\templates\cotton\year_expenses.html:23
 #: .\project\drinks\templates\drinks\includes\tbl_std_av.html:12
 msgid "Total"
 msgstr "Viso"
@@ -419,28 +419,22 @@ msgstr "Pensijų faktas"
 msgid "Balances for all years will be updated."
 msgstr "Bus atnaujinti visų metų balansai."
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:43
-#: .\project\expenses\templates\expenses\index.html:32
-#: .\project\templates\base.html:147
+#: .\project\templates\base.html:94
 msgctxt "expenses button"
 msgid "Expenses"
 msgstr "Išlaidas"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:44
-#: .\project\incomes\templates\incomes\index.html:21
-#: .\project\templates\base.html:146
+#: .\project\templates\base.html:93
 msgctxt "incomes button"
 msgid "Incomes"
 msgstr "Pajamas"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:45
-#: .\project\templates\base.html:149
+#: .\project\templates\base.html:96
 msgctxt "savings button"
 msgid "Savings"
 msgstr "Taupymą"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:46
-#: .\project\templates\base.html:148
+#: .\project\templates\base.html:95
 msgctxt "transactions button"
 msgid "Transactions"
 msgstr "Pervedimą"
@@ -944,7 +938,7 @@ msgstr "Failas nepasirinktas"
 msgid "Clear"
 msgstr "Išvalyti"
 
-#: .\project\core\templates\cotton\input_sum_price.html:12
+#: .\project\core\templates\cotton\input_sum_price.html:11
 #: .\project\drinks\templates\drinks\includes\quick_add.html:71
 #: .\project\templates\base.html:91
 msgid "Add"
@@ -1147,7 +1141,7 @@ msgstr "Ištrinti skaitiklį"
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\counts\views.py:153 .\project\counts\views.py:133
+#: .\project\counts\views.py:132 .\project\counts\views.py:151
 #: .\project\templates\base.html:73
 msgid "Counter"
 msgstr "Kiek"
@@ -1839,19 +1833,16 @@ msgstr "Paveikslėlis"
 msgid "Pdf file"
 msgstr "Pdf failas"
 
-#: .\project\expenses\templates\expenses\index.html:58
 #: .\project\templates\base.html:69 .\project\templates\base.html:48
 msgid "All records"
 msgstr "Visi įrašai"
 
-#: .\project\expenses\templates\expenses\index.html:69
-#: .\project\templates\base.html:154
+#: .\project\templates\base.html:103
 msgctxt "expenses name button"
 msgid "Expenses name"
 msgstr "Išlaidų pavadinimą"
 
-#: .\project\expenses\templates\expenses\index.html:70
-#: .\project\templates\base.html:153
+#: .\project\templates\base.html:102
 msgctxt "expenses type button"
 msgid "Expenses type"
 msgstr "Išlaidų rūšį"
@@ -1901,8 +1892,7 @@ msgstr "Dividendai"
 msgid "Other"
 msgstr "Kita"
 
-#: .\project\incomes\templates\incomes\index.html:29
-#: .\project\templates\base.html:152
+#: .\project\templates\base.html:101
 msgctxt "income type button"
 msgid "Incomes type"
 msgstr "Pajamų rūšį"
@@ -2113,8 +2103,7 @@ msgstr "Pridėti įmoką"
 msgid "Add II stage fund"
 msgstr "Pridėti II pakopos fondą"
 
-#: .\project\savings\templates\savings\index.html:35
-#: .\project\templates\base.html:155
+#: .\project\templates\base.html:104
 msgctxt "fund button"
 msgid "Fund"
 msgstr "Fondą"
@@ -2148,7 +2137,7 @@ msgstr "Mėnuo"
 msgid "Detailed"
 msgstr "Detali"
 
-#: .\project\templates\base.html:95
+#: .\project\templates\base.html:52
 msgid "Transactions"
 msgstr "Pervedimai"
 
@@ -2168,8 +2157,7 @@ msgstr "Planai"
 msgid "Charts"
 msgstr "Grafikai"
 
-#: .\project\templates\base.html:151
-#: .\project\transactions\templates\transactions\index.html:43
+#: .\project\templates\base.html:100
 msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
@@ -2180,7 +2168,7 @@ msgstr "Išsiregistruoti"
 
 #: .\project\templates\base.html:111
 #: .\project\users\templates\users\password_reset_confirm.html:14
-#: .\project\users\views.py:155
+#: .\project\users\views.py:168
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 

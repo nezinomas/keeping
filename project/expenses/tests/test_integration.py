@@ -612,7 +612,7 @@ class Expenses(Browser):
             " }"
         ) == [True, True, True]
 
-    # Q382: htmx gives the focus back by id; the sticky head's floating copy keeps none
+    # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):
         ExpenseFactory()
         self.open(reverse("expenses:tab_types"))
