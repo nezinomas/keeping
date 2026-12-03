@@ -579,3 +579,52 @@ class Expenses(Browser):
             self._type_price(1, price)
 
         assert self._review_totals() == expected
+
+    # the sticky head's script overwrites the thead's class, so the arrow keys on the
+    # header's own button (ticket 14 start); Bootstrap Icons' chevron-up, the name's
+    def test_the_sorted_type_header_shows_its_arrow(self):
+        ExpenseFactory()
+        self.open(reverse("expenses:tab_types"))
+
+        assert self.page.evaluate(
+            "() => { const button = document.querySelector('th[aria-sort] > .sort-th');"
+            " if (!button) return null;"
+            " const arrow = getComputedStyle(button, '::before');"
+            " return [arrow.content, arrow.visibility]; }"
+        ) == [f'"{chr(0xF286)}"', "visible"]
+
+    # on a phone the type table scrolls inside its own box, which sits right under
+    # its Sort control, the page itself no wider than the window
+    def test_the_type_table_scrolls_in_its_box_under_its_control_on_a_phone(self):
+        ExpenseFactory()
+        self.open_at(reverse("expenses:tab_types"), 360)
+
+        assert self.page.evaluate(
+            "() => { const box = document.querySelector('#tab_content .table-responsive');"
+            " const control = document.querySelector('.sort-control');"
+            " if (!box || !control) return null;"
+            " const gap = box.getBoundingClientRect().top"
+            "  - control.getBoundingClientRect().bottom;"
+            " return [document.documentElement.scrollWidth"
+            "  <= document.documentElement.clientWidth,"
+            "  box.scrollWidth > box.clientWidth,"
+            "  Math.abs(gap - parseFloat(getComputedStyle(control).marginBottom)) <= 1];"
+            " }"
+        ) == [True, True, True]
+
+    # Q382: htmx gives the focus back by id; the sticky head's floating copy keeps none
+    def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):
+        ExpenseFactory()
+        self.open(reverse("expenses:tab_types"))
+        header = "#types-sort-this_year"
+        self.page.evaluate(
+            "(header) => document.querySelector(header)?.focus()", header
+        )
+        self.page.keyboard.press("Enter")
+        self.wait_until_idle()
+
+        assert self.page.evaluate(
+            "(header) => [document.activeElement.id,"
+            " document.querySelectorAll(header).length]",
+            header,
+        ) == [header[1:], 1]

@@ -30,16 +30,22 @@ def test_a_column_runs_in_the_direction_it_declares(order):
     assert _titles(order) == ["Alfa", "Beta", "Gama"]
 
 
-def test_an_absent_value_sorts_last_ascending_too():
-    assert _titles("date") == ["Alfa", "Beta", "Gama"]
+@pytest.mark.parametrize(
+    "order, rows, expected",
+    [
+        pytest.param("date", ROWS, ["Alfa", "Beta", "Gama"], id="ascending"),
+        pytest.param(
+            "sum",
+            [{"title": "Gama"}, {"title": "Beta", "sum": 5}],
+            ["Beta", "Gama"],
+            id="descending",
+        ),
+    ],
+)
+def test_an_absent_value_sorts_last(order, rows, expected):
+    ordered = ORDER.sort(order, rows, lambda row: row)
 
-
-def test_an_absent_value_sorts_last_descending():
-    rows = [{"title": "Gama"}, {"title": "Beta", "sum": 5}]
-
-    ordered = ORDER.sort("sum", rows, lambda row: row)
-
-    assert [row["title"] for row in ordered.rows] == ["Beta", "Gama"]
+    assert [row["title"] for row in ordered.rows] == expected
 
 
 def test_equal_values_keep_the_order_they_came_in():
@@ -54,9 +60,14 @@ def test_the_ordered_rows_name_the_active_column():
     assert ORDER.sort("sum", ROWS, lambda row: row).active == "sum"
 
 
-def test_an_unknown_or_missing_order_falls_back_to_the_default():
-    for order in ("price", ""):
-        ordered = ORDER.sort(order, ROWS, lambda row: row)
+@pytest.mark.parametrize(
+    "order",
+    [pytest.param("price", id="unknown"), pytest.param("", id="missing")],
+)
+def test_an_unknown_or_missing_order_falls_back_to_the_default(order):
+    ordered = ORDER.sort(order, ROWS, lambda row: row)
 
-        assert ordered.active == "title"
-        assert [row["title"] for row in ordered.rows] == ["Alfa", "Beta", "Gama"]
+    assert (ordered.active, [row["title"] for row in ordered.rows]) == (
+        "title",
+        ["Alfa", "Beta", "Gama"],
+    )

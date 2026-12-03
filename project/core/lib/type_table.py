@@ -4,6 +4,8 @@ from datetime import date
 from functools import cached_property
 from typing import Any
 
+from django.utils.translation import gettext_lazy as _
+
 from .money_cells import NOTHING, amount, day, share
 from .table_order import Column, Ordered, TableOrder
 
@@ -90,23 +92,26 @@ class Total:
 
 @dataclass(frozen=True)
 class TypeOrder:
+    title_label: str
     last_key: str
+    last_label: str
 
     @cached_property
-    def _columns(self) -> TableOrder:
-        return TableOrder(
-            columns=(
-                Column("title"),
-                Column("this_year", descending=True),
-                Column("last_year", descending=True),
-                Column("share", descending=True),
-                Column(self.last_key, descending=True),
-            ),
-            default="title",
+    def columns(self) -> tuple[Column, ...]:
+        return (
+            Column("title", label=self.title_label),
+            Column("this_year", descending=True, label=_("This year")),
+            Column("last_year", descending=True, label=_("Last year")),
+            Column("share", descending=True, label=_("Share")),
+            Column(self.last_key, descending=True, label=self.last_label),
         )
 
+    @cached_property
+    def _order(self) -> TableOrder:
+        return TableOrder(self.columns, default="title")
+
     def sort[T: Cells](self, order: str, rows: Sequence[T]) -> Ordered[T]:
-        return self._columns.sort(order, rows, self._values)
+        return self._order.sort(order, rows, self._values)
 
     def _values(self, row: Cells) -> Mapping[str, Any]:
         # share runs with this year's sum; a figure the row has not got sorts last

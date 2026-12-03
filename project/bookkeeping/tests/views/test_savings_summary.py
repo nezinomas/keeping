@@ -1,6 +1,7 @@
 import re
 
 import pytest
+import time_machine
 from django.urls import reverse
 
 from ....core.tests.utils import element
@@ -21,7 +22,16 @@ CHART_TITLES = {
 }
 
 
-def test_view_summary_savings_renders_its_charts(client_logged):
+# a year after the view's today is not drawn
+@pytest.mark.parametrize(
+    "today, years",
+    [
+        pytest.param("2000-06-01", [1999, 2000], id="both_years"),
+        pytest.param("1999-06-01", [1999], id="next_year_not_yet"),
+        pytest.param("2000-01-15", [1999, 2000], id="a_new_year_drawn_at_once"),
+    ],
+)
+def test_view_summary_savings_renders_its_charts(client_logged, today, years):
     PensionWorthFactory(pension_type=PensionFactory().pension_type)
     for title, kind in (("x", "shares"), ("y", "funds"), ("z", "pensions")):
         fund = SavingTypeFactory(title=title, type=kind)
@@ -29,7 +39,9 @@ def test_view_summary_savings_renders_its_charts(client_logged):
         SavingWorthFactory(saving_type=fund)
 
     url = reverse("bookkeeping:summary_savings")
-    content = client_logged.get(url).content.decode("utf-8")
+    # the travel stays behind the session's date, so the login holds
+    with time_machine.travel(today, tick=False):
+        content = client_logged.get(url).content.decode("utf-8")
 
     charts = {
         pointer: (
@@ -40,7 +52,7 @@ def test_view_summary_savings_renders_its_charts(client_logged):
         for pointer in CHART_TITLES
     }
     assert charts == {
-        pointer: (True, title, [1999, 2000]) for pointer, title in CHART_TITLES.items()
+        pointer: (True, title, years) for pointer, title in CHART_TITLES.items()
     }
 
 

@@ -204,3 +204,22 @@ class Incomes(Browser):
         self.wait_until_idle()
 
         assert search.input_value() == ""
+
+    # on a phone the type table scrolls inside its own box, which sits right under
+    # its Sort control, the page itself no wider than the window
+    def test_the_type_table_scrolls_in_its_box_under_its_control_on_a_phone(self):
+        IncomeFactory()
+        self.open_at(reverse("incomes:tab_types"), 360)
+
+        assert self.page.evaluate(
+            "() => { const box = document.querySelector('#tab_content .table-responsive');"
+            " const control = document.querySelector('.sort-control');"
+            " if (!box || !control) return null;"
+            " const gap = box.getBoundingClientRect().top"
+            "  - control.getBoundingClientRect().bottom;"
+            " return [document.documentElement.scrollWidth"
+            "  <= document.documentElement.clientWidth,"
+            "  box.scrollWidth > box.clientWidth,"
+            "  Math.abs(gap - parseFloat(getComputedStyle(control).marginBottom)) <= 1];"
+            " }"
+        ) == [True, True, True]

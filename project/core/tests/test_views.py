@@ -10,7 +10,15 @@ from project.drinks.models import Drink, DrinkTarget
 from project.expenses.models import Expense, ExpenseName
 from project.incomes.models import Income, IncomeType
 
-from .utils import at_least, field_errors, hook, switch_attributes, switches
+from .utils import (
+    SORT_PICK,
+    SORT_TH_BUTTON,
+    at_least,
+    field_errors,
+    hook,
+    switch_attributes,
+    switches,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -144,57 +152,97 @@ def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url
 
 TYPES_TABS = {
     ("expenses:tab_types", "/expenses/types/"): [
-        ("title", "Rūšis / pavadinimas"),
-        ("this_year", "Šiemet"),
-        ("last_year", "Pernai"),
-        ("share", "Dalis"),
-        ("last_expense", "Paskutinį kartą"),
+        ("title", "Rūšis / pavadinimas", "ascending"),
+        ("this_year", "Šiemet", "descending"),
+        ("last_year", "Pernai", "descending"),
+        ("share", "Dalis", "descending"),
+        ("last_expense", "Paskutinį kartą", "descending"),
     ],
     ("incomes:tab_types", "/incomes/types/"): [
-        ("title", "Pajamų rūšis"),
-        ("this_year", "Šiemet"),
-        ("last_year", "Pernai"),
-        ("share", "Dalis"),
-        ("last_income", "Paskutinį kartą"),
+        ("title", "Pajamų rūšis", "ascending"),
+        ("this_year", "Šiemet", "descending"),
+        ("last_year", "Pernai", "descending"),
+        ("share", "Dalis", "descending"),
+        ("last_income", "Paskutinį kartą", "descending"),
     ],
 }
 
 
 @pytest.mark.parametrize(
-    "tab, order",
+    "tab, order, sorted_as",
     [
-        pytest.param(tab, key, id=f"{tab[0]}-{key}")
+        pytest.param(tab, key, direction, id=f"{tab[0]}-{key}")
         for tab, columns in TYPES_TABS.items()
-        for key, _ in columns
+        for key, _, direction in columns
     ],
 )
-def test_a_types_tab_keeps_only_its_order_wherever_it_points(client_logged, tab, order):
+def test_a_types_tab_keeps_only_its_order_wherever_it_points(
+    client_logged, tab, order, sorted_as
+):
     url_name, path = tab
     content = client_logged.get(reverse(url_name), {"order": order}).content.decode()
 
     assert {
-        # pushed, so a reload keeps the sort
-        "pushed": bool(
-            re.search(
-                rf'<thead {hook("sortable-header-row")} hx-push-url:inherited="true">',
-                content,
+        # pushed from the head and the control, so a reload keeps the sort
+        "pushed": [
+            bool(re.search(rf"<{start} hx-push-url:inherited=\"true\">", content))
+            for start in ("thead", f"div {hook('sort-control')}")
+        ],
+        # every header a button; the sorted one states its order
+        "columns": [
+            header
+            for _, *header in re.findall(
+                r'<th( aria-sort="[^"]*")?>\s*' + SORT_TH_BUTTON, content
             )
-        ),
-        # the active column is a span, every other one a link
-        "columns": re.findall(
-            r"<th([^>]*)>\s*(?:<span>|<a role=\"button\" hx-get=\"([^\"]*)\""
-            r' hx-target="#tab_content">)([^<]*)</',
-            content,
-        ),
+        ],
+        "sorted": [
+            (header_id, sort)
+            for sort, header_id, *_ in re.findall(
+                r'<th( aria-sort="[^"]*")?>\s*' + SORT_TH_BUTTON, content
+            )
+            if sort
+        ],
+        # the control picks every column, in the headers' order and words
+        "picks": [
+            (pick_id, url, target, label)
+            for pick_id, _, url, target, label in SORT_PICK.findall(content)
+        ],
+        "pressed": [
+            pick_id
+            for pick_id, pressed, *_ in SORT_PICK.findall(content)
+            if pressed == "true"
+        ],
+        # the head and the foot keep the rows' edit column
+        "edit_column": [
+            bool(
+                re.search(rf"<th {hook('edit-col')}></th>\s*</tr>\s*</thead>", content)
+            ),
+            bool(
+                re.search(rf"<td {hook('edit-col')}></td>\s*</tr>\s*</tfoot>", content)
+            ),
+        ],
         # a save reloads the sort shown
         "reload": f'<div hx-get="{path}?order={order}" hx-target="#tab_content"'
         in content,
     } == {
-        "pushed": True,
+        "edit_column": [True, True],
+        "pushed": [True, True],
         "columns": [
-            ("", "" if key == order else f"{path}?order={key}", label)
-            for key, label in TYPES_TABS[tab]
+            [
+                f"types-sort-{key}",
+                direction,
+                f"{path}?order={key}",
+                "#tab_content",
+                label,
+            ]
+            for key, label, direction in TYPES_TABS[tab]
         ],
+        "sorted": [(f"types-sort-{order}", f' aria-sort="{sorted_as}"')],
+        "picks": [
+            (f"types-pick-{key}", f"{path}?order={key}", "#tab_content", label)
+            for key, label, _ in TYPES_TABS[tab]
+        ],
+        "pressed": [f"types-pick-{order}"],
         "reload": True,
     }
 

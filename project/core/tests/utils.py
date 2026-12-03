@@ -41,6 +41,20 @@ def hook(name):
     return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
 
 
+# a Sort control's pick: its id, aria-pressed, url, target and label
+SORT_PICK = re.compile(
+    rf'<button type="button" {hook("sort-control__pick")} id="([^"]*)"'
+    r' aria-pressed="([^"]*)" hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+)
+
+
+# a Sort header's button: its id, direction, url, target and label
+SORT_TH_BUTTON = (
+    rf'<button type="button" {hook("sort-th")} id="([^"]*)" data-sort="([^"]*)"'
+    r' hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+)
+
+
 def element(tag, *hooks):
     """The start of a `<tag` carrying each of `hooks` as one of its classes, in any
     order: the caller writes what follows, its other attributes and the `>`."""

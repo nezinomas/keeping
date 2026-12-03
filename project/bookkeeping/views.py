@@ -203,7 +203,18 @@ def _month_days_url(month: int) -> str:
     return reverse("bookkeeping:month_days", args=[month])
 
 
-class DetailedTabMixin(CoreTabViewMixin):
+def _detailed_context(
+    user, today: date, category: str, order: str, type_slug: str = ""
+) -> dict:
+    """What a Detailed tab and its sorted table both draw from."""
+    return {
+        "months": services.detailed.MONTHS,
+        "sort": services.detailed.SortControl.of(today.month),
+        "tables": services.detailed.load_service(user, category, order, type_slug),
+    }
+
+
+class DetailedTabMixin(TodayMixin, CoreTabViewMixin):
     tabs = DETAILED_TABS
     default_tab = DETAILED_TABS["incomes"]
     app_title = _("Detailed")
@@ -213,9 +224,11 @@ class DetailedTabMixin(CoreTabViewMixin):
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            "months": services.detailed.MONTHS,
-            "tables": services.detailed.load_service(
-                self.request.user, self.category, self.request.GET.get("order", "")
+            **_detailed_context(
+                self.request.user,
+                self.today,
+                self.category,
+                self.request.GET.get("order", ""),
             ),
         }
 
@@ -239,18 +252,19 @@ class TabExpenses(DetailedTabMixin, TemplateViewMixin):
         return context | {"tables": with_subtitles(context["tables"])}
 
 
-class DetailedTable(TemplateViewMixin):
+class DetailedTable(TodayMixin, TemplateViewMixin):
     template_name = "cotton/detailed_table.html"
 
     def get_context_data(self, **kwargs):
-        tables = services.detailed.load_service(
-            user=self.request.user,
-            category=self.kwargs["category"],
-            order=self.request.GET.get("order", ""),
-            type_slug=self.kwargs.get("type_slug", ""),
+        detailed = _detailed_context(
+            self.request.user,
+            self.today,
+            self.kwargs["category"],
+            self.request.GET.get("order", ""),
+            self.kwargs.get("type_slug", ""),
         )
-        context = super().get_context_data(**kwargs)
-        context["months"] = services.detailed.MONTHS
+        tables = detailed.pop("tables")
+        context = super().get_context_data(**kwargs) | detailed
 
         if tables:
             context |= tables[0]
@@ -258,28 +272,28 @@ class DetailedTable(TemplateViewMixin):
         return context
 
 
-class Summary(TemplateViewMixin):
+class Summary(TodayMixin, TemplateViewMixin):
     template_name = "bookkeeping/summary.html"
 
     def get_context_data(self, **kwargs):
-        context = services.chart_summary.load_service(self.request.user, date.today())
+        context = services.chart_summary.load_service(self.request.user, self.today)
         return super().get_context_data(**kwargs) | context
 
 
-class SummarySavings(TemplateViewMixin):
+class SummarySavings(TodayMixin, TemplateViewMixin):
     template_name = "bookkeeping/summary_savings.html"
 
     def get_context_data(self, **kwargs):
-        context = services.summary_savings.load(self.request.user, date.today())
+        context = services.summary_savings.load(self.request.user, self.today)
         return super().get_context_data(**kwargs) | context
 
 
-class SummarySavingsAndIncomes(TemplateViewMixin):
+class SummarySavingsAndIncomes(TodayMixin, TemplateViewMixin):
     template_name = "bookkeeping/summary_savings_and_incomes.html"
 
     def get_context_data(self, **kwargs):
         context = services.summary_savings_and_incomes.load_service(
-            self.request.user, date.today()
+            self.request.user, self.today
         )
         return super().get_context_data(**kwargs) | context
 
