@@ -4,11 +4,14 @@ import sys
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import time_machine
 from django.urls import reverse
 from parameterized import parameterized
+from playwright.sync_api import BrowserContext
+from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
 from ...expenses.tests.factories import ExpenseFactory
@@ -56,6 +59,9 @@ class SkinTokens(browser.Browser):
         assert self.skin(name, skin_prop) == self.style_of(selector, worn_prop)
 
     def test_skin_of_a_token_not_on_root_raises(self):
+        # a skinned page: on a blank one every token is missing
+        self.open("/")
+
         with pytest.raises(KeyError, match="skin-no-such-token"):
             self.skin("no-such-token")
 
@@ -141,7 +147,9 @@ class IdleWait(browser.Browser):
     }, 60)"""
 
     def test_the_wait_outlasts_a_60_ms_pause_before_a_follow_up_request(self):
-        self.open("/")
+        # quiet first: a blank page's first wait polls late, inside the follow-up,
+        # hiding the gap
+        self.wait_until_idle()
         self.page.evaluate(self.FOLLOW_UP)
         self.wait_until_idle()
 
@@ -177,13 +185,27 @@ class RedOrGreen(browser.Browser):
 
 class RaisesInSetUp(browser.Browser):
     __test__ = False
+    # the call that raises, after the context is made: only a cleanup added at once
+    # closes it
+    RAISES: tuple[type, str]
 
     def setUp(self):
-        super().setUp()
-        raise RuntimeError("setUp raises once its context is open")
+        error = RuntimeError("setUp raises once its context is open")
+        with mock.patch.object(*self.RAISES, side_effect=error):
+            super().setUp()
 
     def nothing(self):
         pass
+
+
+class RaisesInNewPage(RaisesInSetUp):
+    __test__ = False
+    RAISES = (BrowserContext, "new_page")
+
+
+class RaisesInTracingStart(RaisesInSetUp):
+    __test__ = False
+    RAISES = (Tracing, "start")
 
 
 def run_alone(test: unittest.TestCase) -> tuple[int, list[str], list[str]]:
@@ -213,8 +235,11 @@ class BrowserCleanup(browser.Browser):
 
         assert (run_alone(test), trace.exists()) == (outcome, saved)
 
-    def test_a_raise_in_setup_leaves_no_context_open(self):
-        test = RaisesInSetUp("nothing")
+    @parameterized.expand(
+        [("new_page", RaisesInNewPage), ("tracing_start", RaisesInTracingStart)]
+    )
+    def test_a_raise_in_setup_leaves_no_context_open(self, _, helper):
+        test = helper("nothing")
         self._no_trace_yet(test)
 
         assert (run_alone(test), len(self.playwright_browser.contexts)) == (
