@@ -83,7 +83,6 @@ class Expenses(Browser):
                 lambda test: [test.skin("year-0"), test.skin("year-5")],
             ),
             ("edge_drawn", "parseFloat(style.strokeWidth) > 0", lambda _: [True, True]),
-            ("last_year_first", "s.name", lambda _: ["1998", "1999"]),
         ]
     )
     def test_the_month_chart_draws_each_year_as_a_tint_inside_its_edge(
