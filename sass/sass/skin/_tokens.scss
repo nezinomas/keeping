@@ -136,6 +136,7 @@
 
     @each $step in $ramp {
         --skin-year-#{list.index($ramp, $step) - 1}: #{$step};
+        --skin-year-#{list.index($ramp, $step) - 1}-tint: #{rgba($step, $year-tint-alpha)};
     }
 
     --skin-display: #{$display};
