@@ -130,6 +130,25 @@ MISSING = "BrowserType.launch: Executable doesn't exist at"
 
 
 @pytest.mark.webtest
+class IdleWait(browser.Browser):
+    # a request that starts 60 ms after the page went quiet, as a swap's follow-up
+    # load does; the wait reads the page only once it has ended
+    FOLLOW_UP = """() => setTimeout(() => {
+        const request = document.createElement('i');
+        request.className = 'htmx-request';
+        document.body.append(request);
+        setTimeout(() => { request.remove(); window.followUpDone = true; }, 100);
+    }, 60)"""
+
+    def test_the_wait_outlasts_a_60_ms_pause_before_a_follow_up_request(self):
+        self.open("/")
+        self.page.evaluate(self.FOLLOW_UP)
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => window.followUpDone === true")
+
+
+@pytest.mark.webtest
 def test_a_failed_launch_raises_its_own_error_on_every_call(tmp_path):
     env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path)}
     run = subprocess.run(
@@ -159,7 +178,8 @@ class RedOrGreen(browser.Browser):
 class RaisesInSetUp(browser.Browser):
     __test__ = False
 
-    def open(self, path: str):
+    def setUp(self):
+        super().setUp()
         raise RuntimeError("setUp raises once its context is open")
 
     def nothing(self):

@@ -578,6 +578,7 @@ class BookkeepingIndex(TestCase, Browser):
         self, _, role, expected
     ):
         url = reverse("incomes:new")
+        self.open("/")
         act = self.page.locator(f"#main-nav button[hx-get='{url}']").first
         menu = act.locator("xpath=ancestor::div[@class='dropdown']").first
         menu.locator(".dropdown__btn").first.click()
