@@ -3731,6 +3731,7 @@ SORT_CONTROL_PARTS = ".sort-control > *"
 CONTROL_LABEL = ".sort-control__label"
 CHOSEN_PICK = '.sort-control__pick[aria-pressed="true"]'
 OTHER_PICK = '.sort-control__pick[aria-pressed="false"]'
+CHOSEN_MONTH = '.sort-control__month:has(option:checked:not([value=""]))'
 
 
 def _style(selector: str, prop: str) -> str:
@@ -3821,8 +3822,8 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
 
         assert self.page.evaluate(f"() => {{ return {read}; }}") == expected
 
-    # the sorted header alone keeps its arrow, in ink, and a heavier label; another
-    # header's arrow shows, faint, only while a pointer rests on it or a Tab reaches it
+    # the sorted header keeps an ink arrow and a heavier label, another's arrow shows
+    # on hover or Tab; the control's chosen pick or month is heavier on an ink line
     @parameterized.expand(
         [
             (
@@ -3877,9 +3878,91 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
                 f"(document.querySelector('{JANUARY_HEADER}'))",
                 lambda test: "solid",
             ),
+            (
+                "label_muted",
+                _as_loaded,
+                _style(CONTROL_LABEL, "color"),
+                lambda test: test.skin("ink-muted"),
+            ),
+            (
+                "pick_ink",
+                _as_loaded,
+                _style(OTHER_PICK, "color"),
+                lambda test: test.skin("ink"),
+            ),
+            (
+                "pick_display_face",
+                _as_loaded,
+                _style(OTHER_PICK, "fontFamily"),
+                lambda test: test.skin("display", "fontFamily"),
+            ),
+            (
+                "pick_pointer",
+                _as_loaded,
+                _style(OTHER_PICK, "cursor"),
+                lambda test: "pointer",
+            ),
+            (
+                "label_and_picks_on_one_baseline",
+                _as_loaded,
+                f"(parts => {{ const bottoms = parts.map(e => {{"
+                f" const text = document.createRange(); text.selectNodeContents(e);"
+                f" return text.getBoundingClientRect().bottom; }});"
+                f" return Math.abs(bottoms[0] - bottoms[1]) <= 1; }})"
+                f"([document.querySelector('{CONTROL_LABEL}'),"
+                f" document.querySelector('{OTHER_PICK}')])",
+                lambda test: True,
+            ),
+            (
+                "chosen_heavier",
+                _as_loaded,
+                f"[{_style(CHOSEN_PICK, 'fontWeight')}, {_style(OTHER_PICK, 'fontWeight')}]"
+                ".map(Number).reduce((chosen, other) => chosen > other)",
+                lambda test: True,
+            ),
+            (
+                "chosen_underline_ink",
+                _as_loaded,
+                f"[{_style(CHOSEN_PICK, 'borderBottomStyle')},"
+                f" {_style(CHOSEN_PICK, 'borderBottomColor')}]",
+                lambda test: ["solid", test.skin("ink")],
+            ),
+            (
+                "other_underline_clear",
+                _as_loaded,
+                f"[{_style(OTHER_PICK, 'borderBottomStyle')},"
+                f" {_style(OTHER_PICK, 'borderBottomColor')}]",
+                lambda test: ["solid", "rgba(0, 0, 0, 0)"],
+            ),
+            (
+                "starts_with_the_names",
+                _as_loaded,
+                "(([label, cell]) => Math.abs(label.getBoundingClientRect().left"
+                " - cell.getBoundingClientRect().left"
+                " - parseFloat(getComputedStyle(cell).paddingLeft)) <= 2)"
+                f"([document.querySelector('{CONTROL_LABEL}'),"
+                " document.querySelector('.month-table tbody td')])",
+                lambda test: True,
+            ),
+            # March is not this month on the travelled date, so it is in the list
+            (
+                "chosen_month_heavier",
+                _sorted_by_march,
+                f"[{_style(CHOSEN_MONTH, 'fontWeight')}, {_style(OTHER_PICK, 'fontWeight')}]"
+                ".map(Number).reduce((chosen, other) => chosen > other)",
+                lambda test: True,
+            ),
+            (
+                "chosen_month_underline_ink",
+                _sorted_by_march,
+                f"[{_style(CHOSEN_MONTH, 'borderBottomStyle')},"
+                f" {_style(CHOSEN_MONTH, 'borderBottomColor')}]",
+                lambda test: ["solid", test.skin("ink")],
+            ),
         ]
     )
-    def test_each_state_of_a_sort_header_wears_its_look(self, _, act, read, expected):
+    @time_machine.travel("1999-06-15")
+    def test_each_part_of_a_sort_wears_its_look(self, _, act, read, expected):
         self._open_detailed()
         act(self)
 
@@ -3930,66 +4013,6 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
             [[True, True]] * 5,
             [False, False, False, True],
         ]
-
-    # the Sort control: its label muted, its picks in the display face and ink, the
-    # chosen one heavier on an ink underline, the line starting where the names do
-    @parameterized.expand(
-        [
-            (
-                "label_muted",
-                _style(CONTROL_LABEL, "color"),
-                lambda t: t.skin("ink-muted"),
-            ),
-            ("pick_ink", _style(OTHER_PICK, "color"), lambda t: t.skin("ink")),
-            (
-                "pick_display_face",
-                _style(OTHER_PICK, "fontFamily"),
-                lambda t: t.skin("display", "fontFamily"),
-            ),
-            ("pick_pointer", _style(OTHER_PICK, "cursor"), lambda t: "pointer"),
-            (
-                "label_and_picks_on_one_baseline",
-                f"(parts => {{ const bottoms = parts.map(e => {{"
-                f" const text = document.createRange(); text.selectNodeContents(e);"
-                f" return text.getBoundingClientRect().bottom; }});"
-                f" return Math.abs(bottoms[0] - bottoms[1]) <= 1; }})"
-                f"([document.querySelector('{CONTROL_LABEL}'),"
-                f" document.querySelector('{OTHER_PICK}')])",
-                lambda t: True,
-            ),
-            (
-                "chosen_heavier",
-                f"[{_style(CHOSEN_PICK, 'fontWeight')}, {_style(OTHER_PICK, 'fontWeight')}]"
-                ".map(Number).reduce((chosen, other) => chosen > other)",
-                lambda t: True,
-            ),
-            (
-                "chosen_underline_ink",
-                f"[{_style(CHOSEN_PICK, 'borderBottomStyle')},"
-                f" {_style(CHOSEN_PICK, 'borderBottomColor')}]",
-                lambda t: ["solid", t.skin("ink")],
-            ),
-            (
-                "other_underline_clear",
-                f"[{_style(OTHER_PICK, 'borderBottomStyle')},"
-                f" {_style(OTHER_PICK, 'borderBottomColor')}]",
-                lambda t: ["solid", "rgba(0, 0, 0, 0)"],
-            ),
-            (
-                "starts_with_the_names",
-                "(([label, cell]) => Math.abs(label.getBoundingClientRect().left"
-                " - cell.getBoundingClientRect().left"
-                " - parseFloat(getComputedStyle(cell).paddingLeft)) <= 2)"
-                f"([document.querySelector('{CONTROL_LABEL}'),"
-                " document.querySelector('.month-table tbody td')])",
-                lambda t: True,
-            ),
-        ]
-    )
-    def test_each_part_of_the_sort_control_wears_its_look(self, _, read, expected):
-        self._open_detailed()
-
-        assert self.page.evaluate(f"() => {{ return {read}; }}") == expected(self)
 
     # a header's button takes its cell's text as it is, with no padding of its own
     @parameterized.expand(
@@ -4115,7 +4138,7 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         press(self)
         self.wait_until_idle()
 
-        # the sticky head's floating copy keeps no id, so the focus has one home
+        # the sticky head's placeholder copy keeps no id, so the focus has one home
         assert self.page.evaluate(
             "(part) => [document.activeElement.id,"
             " document.querySelectorAll(part).length]",

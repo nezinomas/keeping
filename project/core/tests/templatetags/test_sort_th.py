@@ -137,20 +137,26 @@ def test_a_sort_header_maps_its_state_to_a_class(source, expected):
     ] == [(expected, "")]
 
 
+def test_a_header_without_a_url_fails_loudly():
+    # the page's own url does not stand in for the header's
+    with pytest.raises(ValueError, match="the template value url is empty"):
+        render_cotton('<c-sort-th key="title">T</c-sort-th>', url="/puslapio/")
+
+
 @pytest.mark.parametrize(
     "source, emptied",
     [
         pytest.param(
-            "<c-sort-th>T</c-sort-th>",
-            '<c-sort-th key="" descending="" active="" url="" target="" column=""'
+            '<c-sort-th url="/t/">T</c-sort-th>',
+            '<c-sort-th key="" descending="" active="" url="/t/" target="" column=""'
             ' prefix="">T</c-sort-th>',
             id="sorted",
         ),
-        # a given key draws an unsorted header, where a leaked url, target, active,
-        # state or direction shows
+        # a given key draws an unsorted header, where a leaked target, active, state
+        # or direction shows
         pytest.param(
-            '<c-sort-th key="title">T</c-sort-th>',
-            '<c-sort-th key="title" descending="" active="" url="" target=""'
+            '<c-sort-th key="title" url="/t/">T</c-sort-th>',
+            '<c-sort-th key="title" descending="" active="" url="/t/" target=""'
             ' column="" prefix="">T</c-sort-th>',
             id="unsorted",
         ),
