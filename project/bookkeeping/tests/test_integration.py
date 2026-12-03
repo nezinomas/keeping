@@ -50,6 +50,15 @@ FREE_MONEY_FIGURES = (
     "c.series.flatMap(s => s.points.filter(p => p.dataLabel"
     " && p.dataLabel.visibility !== 'hidden'))"
 )
+FREE_MONEY_FIGURE_TEXTS = (
+    f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);"
+)
+# the tooltip's lines on the 3rd, the fact's and the plan's
+FREE_MONEY_TOOLTIP_ON_THE_3RD = (
+    "c.tooltip.refresh([c.series[0].points[2], c.series[1].points[2]]);"
+    " return c.tooltip.label.text.element.innerText.split('\\n').filter(Boolean);"
+)
+THE_26TH = date(1999, 1, 26)
 MONTH_CHART_ROOTS = (
     f"#{PLAN_CHART} .highcharts-root, #{FREE_MONEY_CHART} .highcharts-root"
 )
@@ -2765,29 +2774,28 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert self.read_chart(FREE_MONEY_CHART, read) == expected(self)
 
-    # today the 26th: 26 spent on the 2nd, a euro a day, so the month ends 5 lower;
-    # the plan 10 a day from 0; the tooltip names the fact, then the plan
+    # 26 spent on the 2nd. The 26th, 10 planned a day: the month ends 5 lower, the
+    # tooltip names the fact first. The 3rd at 10,33: -268,67, -30,99 in whole euros
     @parameterized.expand(
         [
             (
-                "points",
-                "return c.series.map(s => s.points.length);",
-                [26, 31, 2],
-            ),
-            (
                 "figures",
-                f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);",
+                THE_26TH,
+                1000,
+                FREE_MONEY_FIGURE_TEXTS,
                 [[26, "-26€"], [31, "-31€"]],
             ),
             (
                 "tooltip",
-                "c.tooltip.refresh([c.series[0].points[2], c.series[1].points[2]]);"
-                " return c.tooltip.label.text.element.innerText.split('\\n')"
-                ".filter(Boolean);",
+                THE_26TH,
+                1000,
+                FREE_MONEY_TOOLTIP_ON_THE_3RD,
                 ["3", "Faktas: -26€", "Planas: -30€"],
             ),
             (
                 "today_chip",
+                THE_26TH,
+                1000,
                 "return c.xAxis[0].plotLinesAndBands[0].label.element.textContent;",
                 "Šiandien",
             ),
@@ -2796,6 +2804,8 @@ class BookkeepingMonth(TestCase, Browser):
             *(
                 (
                     f"today_chip_{place}",
+                    THE_26TH,
+                    1000,
                     "const rule = c.xAxis[0].plotLinesAndBands[0];"
                     " const chip = rule.label.element.getBoundingClientRect();"
                     f" return {read};",
@@ -2809,10 +2819,26 @@ class BookkeepingMonth(TestCase, Browser):
                     ),
                 )
             ),
+            (
+                "whole_euro_figures",
+                date(1999, 1, 3),
+                1033,
+                FREE_MONEY_FIGURE_TEXTS,
+                [[3, "-26€"], [31, "-269€"]],
+            ),
+            (
+                "whole_euro_tooltip",
+                date(1999, 1, 3),
+                1033,
+                FREE_MONEY_TOOLTIP_ON_THE_3RD,
+                ["3", "Faktas: -26€", "Planas: -31€"],
+            ),
         ]
     )
-    def test_the_free_money_chart_draws_todays_month(self, _, read, expected):
-        self._open_free_money()
+    def test_the_free_money_chart_draws_todays_month(
+        self, _, today, day_plan, read, expected
+    ):
+        self._open_free_money(spent=2600, today=today, day_plan=day_plan)
 
         assert self.read_chart(FREE_MONEY_CHART, read) == expected
 
@@ -2969,10 +2995,11 @@ class BookkeepingMonth(TestCase, Browser):
             " box.slice(1).every((b, i) => b.left > box[i].right)];",
         ) == [labels, True]
 
-    # a past month draws its whole fact and a coming month none, neither a projection
-    # nor a today rule; with no plans at all the chart is still drawn (A4, A5)
+    # today's month draws its fact to today, a projection and a today rule; a past month
+    # its whole fact, a coming month none; with no plans it is still drawn (A4, A5)
     @parameterized.expand(
         [
+            ("today", date(1999, 1, 26), 1000, [[26, 31, 2], 1]),
             ("past", date(1999, 2, 10), 1000, [[31, 31], 0]),
             ("coming", date(1998, 12, 10), 1000, [[0, 31], 0]),
             ("no_plans_at_all", date(1999, 2, 10), 0, [[31, 31], 0]),
