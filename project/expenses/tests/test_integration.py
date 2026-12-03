@@ -31,9 +31,74 @@ COLUMNS = (
 class Expenses(Browser):
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):
-        assert self.overview_chart_drawn(
-            self._index_path(), "chart-months-container", tabs
+        assert (
+            self.overview_charts_drawn(
+                self._index_path(), "chart-months-container", tabs
+            )
+            == 1
         )
+
+    # the month chart's money axis reads from 100 in thousands, below it whole (L15)
+    @parameterized.expand(
+        [
+            ("thousands", 300000, ["0", "1,0k", "2,0k", "3,0k", "4,0k"]),
+            ("under_a_hundred", 8000, ["0", "50", "0,1k"]),
+            # Highcharts' step of 50 past 100 would print 150 and 200 alike (Q358)
+            ("past_a_hundred", 15000, ["0", "0,1k", "0,2k"]),
+        ]
+    )
+    def test_the_month_chart_axis_reads_thousands(self, _, price, expected):
+        ExpenseFactory(price=price)
+        self.open(self._index_path())
+
+        assert self.y_axis_labels("chart-months-container") == expected
+
+    # its tooltip keeps the cents (user, 2026-11-29), suffixed as paperEuros (Q367)
+    def test_the_month_chart_tooltip_reads_a_sum_in_cents(self):
+        ExpenseFactory(date=date(1999, 1, 1), price=123456)
+        self.open(self._index_path())
+
+        assert (
+            self.read_chart(
+                "chart-months-container",
+                "c.tooltip.refresh(c.series.map(s => s.points[0]));"
+                " return c.tooltip.label.text.element.innerText.split('\\n')"
+                ".filter(Boolean).at(-1);",
+            )
+            == "● 1999: 1.234,56€"
+        )
+
+    # each year's column a tint inside a drawn edge of its ramp step, last year the
+    # palest (Q359)
+    @parameterized.expand(
+        [
+            (
+                "fill",
+                "style.fill",
+                lambda test: [test.skin("year-0-tint"), test.skin("year-5-tint")],
+            ),
+            (
+                "edge",
+                "style.stroke",
+                lambda test: [test.skin("year-0"), test.skin("year-5")],
+            ),
+            ("edge_drawn", "parseFloat(style.strokeWidth) > 0", lambda _: [True, True]),
+            ("last_year_first", "s.name", lambda _: ["1998", "1999"]),
+        ]
+    )
+    def test_the_month_chart_draws_each_year_as_a_tint_inside_its_edge(
+        self, _, read, expected
+    ):
+        ExpenseFactory(date=date(1998, 1, 1), price=1000)
+        ExpenseFactory(date=date(1999, 1, 1), price=1000)
+        self.open(self._index_path())
+
+        assert self.read_chart(
+            "chart-months-container",
+            "return c.series.map(s => {"
+            " const style = getComputedStyle(s.points[0].graphic.element);"
+            f" return {read}; }});",
+        ) == expected(self)
 
     def _index_path(self):
         return reverse("expenses:index")
@@ -206,18 +271,24 @@ class Expenses(Browser):
 
     # the search re-renders the whole tab, the form with it, so the help comes back
     # folded (the design's call)
+    @parameterized.expand(
+        [
+            ("box", "-r dovana"),
+            ("rows", ["dovana"]),
+            ("switch", "false"),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_search_example_clicked_shows_its_search_under_a_refolded_help(self):
+    def test_a_search_example_clicked_shows_its_search_under_a_refolded_help(
+        self, part, expected
+    ):
         ExpenseFactory(remark="dovana")
         ExpenseFactory(remark="kita")
 
         box, switch = self.click_a_search_example(self._data_path(), "-r dovana")
+        rows = [expense["remark"] for expense in self.listed_rows(COLUMNS)]
 
-        assert (
-            box,
-            [expense["remark"] for expense in self.listed_rows(COLUMNS)],
-            switch,
-        ) == ("-r dovana", ["dovana"], "false")
+        assert {"box": box, "rows": rows, "switch": switch}[part] == expected
 
     def _search(self, text):
         self.open(self._data_path())
@@ -449,24 +520,32 @@ class Expenses(Browser):
 
         assert self._image_modal_state() == expected
 
+    # its shade covers the window; its dialog sits centred and narrower than it
+    @parameterized.expand(
+        [
+            (
+                "shade_covers_the_window",
+                "[shade.left, shade.top, shade.width - window.innerWidth,"
+                " shade.height - window.innerHeight].every(gap => Math.abs(gap) <= 2)",
+            ),
+            (
+                "dialog_centred",
+                "Math.abs(dialog.left - (window.innerWidth - dialog.right)) <= 2",
+            ),
+            ("dialog_narrower", "dialog.width < window.innerWidth"),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_the_image_modal_covers_the_window_with_its_dialog_centred(self):
+    def test_the_image_modal_lays_out_its_shade_and_dialog(self, _, relation):
         self._open_the_data_tab_with_a_receipt()
         self._press_image()
 
-        box = self.page.evaluate(
+        assert self.page.evaluate(
             "() => { const rect = id => document.getElementById(id)"
             ".getBoundingClientRect();"
-            "const shade = rect('imgModalContainer'), dialog = rect('imgModal');"
-            "return {"
-            "  covers: [shade.left, shade.top, shade.width - window.innerWidth,"
-            "    shade.height - window.innerHeight].every(gap => Math.abs(gap) <= 2),"
-            "  centred: Math.abs(dialog.left - (window.innerWidth - dialog.right)) <= 2,"
-            "  narrower: dialog.width < window.innerWidth,"
-            "}; }"
+            " const shade = rect('imgModalContainer'), dialog = rect('imgModal');"
+            f" return {relation}; }}"
         )
-
-        assert box == {"covers": True, "centred": True, "narrower": True}
 
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)

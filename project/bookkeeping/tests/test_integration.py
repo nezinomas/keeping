@@ -14,6 +14,7 @@ from PIL import Image
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import FIND_TIP, NO_ANCHORING, TIP_BOX, Browser
+from ...core.tests.utils import MONTH_NAMES
 from ...debts.tests.factories import LendFactory
 from ...expenses.tests.factories import (
     ExpenseFactory,
@@ -795,40 +796,39 @@ class BookkeepingIndex(TestCase, Browser):
             (
                 "expenses_money",
                 1500,
-                EXPENSE_AXIS,
+                lambda test: test.y_axis_labels("chart-expenses-container"),
                 ["0", "0,1k", "0,2k", "0,3k", "0,4k"],
             ),
             (
                 "balance_money",
                 1500,
-                "#chart-balance-container .highcharts-yaxis-labels text",
+                lambda test: test.y_axis_labels("chart-balance-container"),
                 ["-0,6k", "-0,4k", "-0,2k", "0"],
             ),
             (
                 "incomes_expenses_money",
                 1500,
-                "#chart-incomes-expenses-container .highcharts-yaxis-labels text",
+                lambda test: test.y_axis_labels("chart-incomes-expenses-container"),
                 ["0", "0,2k", "0,4k", "0,6k"],
             ),
             (
                 "months",
                 1500,
-                BALANCE_MONTHS,
-                ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis"]
-                + ["Liepa", "Rugpjūtis", "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"],
+                lambda test: test._texts(BALANCE_MONTHS),
+                MONTH_NAMES,
             ),
             (
                 "months_on_a_phone",
                 360,
-                BALANCE_MONTHS,
-                ["Sausis", "Kovas", "Gegužė", "Liepa", "Rugsėjis", "Lapkritis", ""],
+                lambda test: test._texts(BALANCE_MONTHS),
+                [*MONTH_NAMES[::2], ""],
             ),
         ]
     )
     def test_each_chart_axis_prints_its_labels(self, _, width, labels, expected):
         self._open_charts_with_two_types(width)
 
-        assert self._texts(labels) == expected
+        assert labels(self) == expected
 
     # March 1999: the current month drawn paler, the months after it gaps (December
     # already holds an expense, so it draws), its tooltip naming it so far
@@ -2087,6 +2087,7 @@ class BookkeepingIndex(TestCase, Browser):
         for title, price in (("Big", 30000), ("Small", 10000)):
             ExpenseFactory(expense_type=ExpenseTypeFactory(title=title), price=price)
         self.open_at(INDEX_TABS["charts"].url, width)
+        self.wait_for_charts_to_fit()
 
     def _each(self, selector: str, read: str) -> list:
         """`read`, an expression of `e`, for each element `selector` matches."""
@@ -2450,6 +2451,37 @@ class BookkeepingMonth(TestCase, Browser):
         errors = self.page.evaluate("() => { return errors; }")
 
         assert {"shown": shown, "errors": errors}[role] == expected
+
+    # Planas' money axes read from 100 in thousands (L15)
+    @parameterized.expand(
+        [
+            (
+                "plan",
+                lambda test: test._open_plan((("Maistas", 300000, 100000),)),
+                PLAN_CHART,
+                ["0", "0,5k", "1,0k", "1,5k", "2,0k", "2,5k", "3,0k", "3,5k"],
+            ),
+            (
+                "free_money",
+                lambda test: test._open_free_money(spent=30000, day_plan=10000),
+                FREE_MONEY_CHART,
+                ["-4,0k", "-2,0k", "0", "2,0k"],
+            ),
+            # nothing above 0, its step of 100s counted from the lowest point (Q358)
+            (
+                "free_money_below_0",
+                lambda test: test._open_free_money(spent=15000, day_plan=0),
+                FREE_MONEY_CHART,
+                ["-0,2k", "-0,1k", "0"],
+            ),
+        ]
+    )
+    def test_each_planas_chart_axis_reads_thousands(
+        self, _, open_planas, chart, labels
+    ):
+        open_planas(self)
+
+        assert self.y_axis_labels(chart) == labels
 
     # the plan's figure is a label, not a point: under the pointer it opens no tooltip
     def test_the_plan_chart_opens_no_tooltip_on_a_plan_figure(self):

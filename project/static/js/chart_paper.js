@@ -74,10 +74,13 @@ function paperFigure(decimals) {
 }
 
 // A bar's or a column's fill and edge: the data tint edged in the ramp's first step,
-// and the harm pair for a mark over its threshold.
+// the harm pair for a mark over its threshold, and a year's tint inside its own step's
+// edge, last year the palest (Q359).
 var PAPER_MARK_COLOURS = {
     data: { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" },
     harm: { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" },
+    lastYear: { color: "var(--skin-year-0-tint)", borderColor: "var(--skin-year-0)" },
+    thisYear: { color: "var(--skin-year-5-tint)", borderColor: "var(--skin-year-5)" },
 };
 
 // A figure in whole euros, as a chart's own reading prints it.
@@ -98,14 +101,30 @@ function paperMoney(value) {
     return paperWhole(value);
 }
 
-// A money axis, its ticks far enough apart that two never print alike in thousands,
-// as a step of 50 would ("0,2k" for both 150 and 200).
+// A money axis, its figures `paperMoney`'s.
 function paperMoneyAxis() {
     return {
         title: { text: "" },
         labels: { formatter() { return paperMoney(this.value); } },
         tickPixelInterval: 120,
+        tickPositioner: paperMoneyTicks,
     };
+}
+
+// Past 100 the step is of 100s: 250 would print "0,3k" and 50 print two ticks alike
+// (Q358). Nothing returned keeps Highcharts' ticks; a list skips its tick-amount pass.
+function paperMoneyTicks() {
+    const reach = Math.max(Math.abs(this.min), Math.abs(this.max));
+    if (reach < 100 || this.tickInterval % 100 === 0) {
+        return undefined;
+    }
+    // a step under 100, or Highcharts' 250
+    const step = this.tickInterval < 100 ? 100 : 500;
+    const ticks = [];
+    for (let tick = Math.floor(this.min / step) * step; tick < this.max + step; tick += step) {
+        ticks.push(tick);
+    }
+    return ticks;
 }
 
 // Two charts side by side keep one bottom margin, room for a month axis' tilted names,

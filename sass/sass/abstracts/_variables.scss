@@ -127,6 +127,9 @@ $attention-wash: rgba($attention, 0.3);
 // years and levels are ordered, so they take steps of one hue. Six is as many as
 // keeps neighbours apart, and the palest is 3.12:1 on paper so it stays findable
 $ramp: (#6e97b2, #5a85a0, #47728e, #33607b, #204d69, #0c3b57);
+// a year's column fill inside its step's edge: at $data-tint's 0.22 two years' fills
+// read alike (Q362)
+$year-tint-alpha: 0.5;
 
 // a day with nothing on it, drunk or not yet come round: one block, one colour,
 // so the calendar reads as the year it is rather than as two halves

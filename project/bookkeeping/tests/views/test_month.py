@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
+    MONTH_NAMES,
     delta_stat_cards,
     element,
     hook,
@@ -60,10 +61,13 @@ MONTHS_LINE_ITEM = re.compile(
     rf'<button type="button" {hook("filter-line__item")}( aria-current="true")?'
     r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content">([^<]*)</button>'
 )
-MONTHS = (
-    "Sausis Vasaris Kovas Balandis Gegužė Birželis"
-    " Liepa Rugpjūtis Rugsėjis Spalis Lapkritis Gruodis"
-).split()
+CHART_TITLE = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)"
+    rf"<span {hook('panel__aside')}>([^<]*)</span></h2>"
+)
+CHART_LEGEND = re.compile(
+    rf'<i {hook("chart-legend__swatch")} data-state="(\w+)"></i>([^<]*)<'
+)
 
 
 # a fragment names the month again outside #tab_content
@@ -72,34 +76,6 @@ SWAPPED = ' hx-swap-oob="outerHTML:h1.visually-hidden"'
 
 def _whole_page(client, url):
     return client.get(url).content.decode()
-
-
-# how a tab is fetched, and the swap its heading carries
-FRAGMENT = (tab_fragment, SWAPPED)
-WHOLE_PAGE = (_whole_page, "")
-
-
-@pytest.mark.parametrize(
-    "url, fetch, swap, shown",
-    [
-        pytest.param("/month/", *FRAGMENT, "Gegužė", id="days"),
-        pytest.param("/month/plan/", *FRAGMENT, "Gegužė", id="plan"),
-        pytest.param("/month/days/3/", *FRAGMENT, "Kovas", id="a_month_picked"),
-        pytest.param("/month/days/13/", *FRAGMENT, "Gegužė", id="past_december"),
-        pytest.param("/month/days/0/", *FRAGMENT, "Gegužė", id="before_january"),
-        pytest.param("/month/", *WHOLE_PAGE, "Gegužė", id="days_whole_page"),
-        pytest.param("/month/plan/", *WHOLE_PAGE, "Gegužė", id="plan_whole_page"),
-    ],
-)
-def test_a_month_tab_names_the_shown_month_in_the_pages_heading(
-    main_user, client_logged, url, fetch, swap, shown
-):
-    main_user.month = 5
-    main_user.save()
-
-    content = fetch(client_logged, url)
-
-    assert PAGE_NAME.findall(content) == [(swap, shown)]
 
 
 def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown(
@@ -113,12 +89,71 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
     ]
 
 
-# Dienos draws the viewed year's months, Planas no months line at all
+# a month tab's heading names the shown month (a fragment again, out of band); Dienos
+# draws the year's months line, Planas none but each chart's title, month and legend
 @pytest.mark.parametrize(
-    "url, markup, drawn",
+    "url, fetch, month, markup, drawn",
     [
         pytest.param(
+            "/month/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Gegužė")],
+            id="heading_days",
+        ),
+        pytest.param(
+            "/month/plan/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Gegužė")],
+            id="heading_plan",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Kovas")],
+            id="heading_a_month_picked",
+        ),
+        pytest.param(
+            "/month/days/13/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Gegužė")],
+            id="heading_past_december",
+        ),
+        pytest.param(
+            "/month/days/0/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Gegužė")],
+            id="heading_before_january",
+        ),
+        pytest.param(
+            "/month/",
+            _whole_page,
+            5,
+            PAGE_NAME,
+            [("", "Gegužė")],
+            id="heading_days_whole_page",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _whole_page,
+            5,
+            PAGE_NAME,
+            [("", "Gegužė")],
+            id="heading_plan_whole_page",
+        ),
+        pytest.param(
             reverse("bookkeeping:month"),
+            tab_fragment,
+            3,
             MONTHS_LINE_ITEM,
             [
                 (
@@ -126,25 +161,52 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
                     f"/month/days/{month}/",
                     name,
                 )
-                for month, name in enumerate(MONTHS, start=1)
+                for month, name in enumerate(MONTH_NAMES, start=1)
             ],
-            id="dienos_the_viewed_years",
+            id="dienos_the_viewed_years_months",
         ),
         pytest.param(
             MONTH_TABS["plan"].url,
+            tab_fragment,
+            3,
             re.compile(element("[a-z]+", "filter-line")),
             [],
-            id="planas_none",
+            id="planas_no_months_line",
+        ),
+        pytest.param(
+            MONTH_TABS["plan"].url,
+            tab_fragment,
+            3,
+            CHART_TITLE,
+            [("Planas ir faktas", "Kovas"), ("Laisvi pinigai", "Kovas")],
+            id="planas_chart_titles_and_month",
+        ),
+        # the Plan chart's three states, then the Free money chart's four parts
+        pytest.param(
+            MONTH_TABS["plan"].url,
+            tab_fragment,
+            3,
+            CHART_LEGEND,
+            [
+                ("within", "plano ribose"),
+                ("near", "iki 110 %"),
+                ("over", "virš 110 %"),
+                ("fact", "faktas"),
+                ("plan", "planas"),
+                ("projection", "jei taip toliau"),
+                ("below", "mažiau nei 0"),
+            ],
+            id="planas_chart_legends",
         ),
     ],
 )
-def test_a_month_tab_draws_its_months_line(
-    main_user, client_logged, url, markup, drawn
+def test_a_month_tab_draws_its_labels(
+    main_user, client_logged, url, fetch, month, markup, drawn
 ):
-    main_user.month = 3
+    main_user.month = month
     main_user.save()
 
-    content = tab_fragment(client_logged, url)
+    content = fetch(client_logged, url)
 
     assert markup.findall(content) == drawn
 
@@ -551,14 +613,49 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     ]
 
 
-# the chart's data under its own id: each type, biggest first, its fact beside its
-# plan and the state they make
-def test_planas_hands_its_chart_each_types_fact_plan_and_state(
-    main_user, client_logged
+# each Planas chart's data under its own id, its titles in a sentence's case
+@pytest.mark.parametrize(
+    "types, script, expected",
+    [
+        # each type, biggest first, its fact beside its plan and the state they make
+        pytest.param(
+            (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)),
+            "chart-plan-data",
+            {
+                "categories": ["Maistas", "Kuras"],
+                "target": [2000, 1000],
+                "targetTitle": "Planas",
+                "fact": [
+                    {"y": 1234, "target": 2000, "state": "within"},
+                    {"y": 1100, "target": 1000, "state": "near"},
+                ],
+                "factTitle": "Faktas",
+            },
+            id="plan",
+        ),
+        # January 1999, past: no plans, nothing spent, both lines at 0, no projection
+        pytest.param(
+            (),
+            "chart-free-money-data",
+            {
+                "plan": [0] * 31,
+                "fact": [0] * 31,
+                "state": "past",
+                "projection": [],
+                "factTitle": "Faktas",
+                "planTitle": "Planas",
+                "todayTitle": "Šiandien",
+            },
+            id="free_money",
+        ),
+    ],
+)
+def test_planas_hands_each_chart_its_data(
+    main_user, client_logged, types, script, expected
 ):
     main_user.month = 1
     main_user.save()
-    for title, plan, spent in (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)):
+    for title, plan, spent in types:
         expense_type = ExpenseTypeFactory(title=title)
         ExpensePlanFactory(expense_type=expense_type, price=plan)
         ExpenseFactory(
@@ -569,81 +666,8 @@ def test_planas_hands_its_chart_each_types_fact_plan_and_state(
         )
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-    assert script_json(content, "chart-plan-data") == {
-        "categories": ["Maistas", "Kuras"],
-        "target": [2000, 1000],
-        "targetTitle": "Planas",
-        "fact": [
-            {"y": 1234, "target": 2000, "state": "within"},
-            {"y": 1100, "target": 1000, "state": "near"},
-        ],
-        "factTitle": "Faktas",
-    }
 
-
-# the Free money chart's data under its own id: January 1999, past, no plans, nothing
-# spent, draws both lines at 0 all month, no projection; titles in a sentence's case
-def test_planas_hands_its_free_money_chart_its_lines_and_names(
-    main_user, client_logged
-):
-    main_user.month = 1
-    main_user.save()
-
-    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-
-    assert script_json(content, "chart-free-money-data") == {
-        "plan": [0] * 31,
-        "fact": [0] * 31,
-        "state": "past",
-        "projection": [],
-        "factTitle": "Faktas",
-        "planTitle": "Planas",
-        "todayTitle": "Šiandien",
-    }
-
-
-CHART_TITLE = re.compile(
-    rf"<h2 {hook('panel__title')}>([^<]*)"
-    rf"<span {hook('panel__aside')}>([^<]*)</span></h2>"
-)
-CHART_LEGEND = re.compile(
-    rf'<i {hook("chart-legend__swatch")} data-state="(\w+)"></i>([^<]*)<'
-)
-
-
-@pytest.mark.parametrize(
-    "markup, drawn",
-    [
-        pytest.param(
-            CHART_TITLE,
-            [("Planas ir faktas", "Kovas"), ("Laisvi pinigai", "Kovas")],
-            id="title_and_month",
-        ),
-        # the Plan chart's three states, then the Free money chart's four parts
-        pytest.param(
-            CHART_LEGEND,
-            [
-                ("within", "plano ribose"),
-                ("near", "iki 110 %"),
-                ("over", "virš 110 %"),
-                ("fact", "faktas"),
-                ("plan", "planas"),
-                ("projection", "jei taip toliau"),
-                ("below", "mažiau nei 0"),
-            ],
-            id="legends",
-        ),
-    ],
-)
-def test_planas_draws_each_charts_title_month_and_legend(
-    main_user, client_logged, markup, drawn
-):
-    main_user.month = 3
-    main_user.save()
-
-    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-
-    assert markup.findall(content) == drawn
+    assert script_json(content, script) == expected
 
 
 @pytest.mark.parametrize(

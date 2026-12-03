@@ -15,9 +15,25 @@ COLUMNS = ("date", "type", "account", "remark", "amount")
 class Incomes(Browser):
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):
-        assert self.overview_chart_drawn(
-            reverse("incomes:index"), "chart-months-container", tabs
+        assert (
+            self.overview_charts_drawn(
+                reverse("incomes:index"), "chart-months-container", tabs
+            )
+            == 1
         )
+
+    # the month chart's money axis reads from 100 in thousands (L15)
+    def test_the_month_chart_axis_reads_thousands(self):
+        IncomeFactory(price=300000)
+        self.open(reverse("incomes:index"))
+
+        assert self.y_axis_labels("chart-months-container") == [
+            "0",
+            "1,0k",
+            "2,0k",
+            "3,0k",
+            "4,0k",
+        ]
 
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
         assert self.search_help_on_load(reverse("incomes:tab_data")) == (
@@ -26,20 +42,26 @@ class Incomes(Browser):
         )
 
     # only #data swaps, so the form and its unfolded help stay as the user left them
+    @parameterized.expand(
+        [
+            ("box", "-r dovana"),
+            ("rows", ["dovana"]),
+            ("switch", "true"),
+        ]
+    )
     @time_machine.travel("1999-1-1")
-    def test_a_search_example_clicked_shows_its_search_under_the_open_help(self):
+    def test_a_search_example_clicked_shows_its_search_under_the_open_help(
+        self, part, expected
+    ):
         IncomeFactory(remark="dovana")
         IncomeFactory(remark="kita")
 
         box, switch = self.click_a_search_example(
             reverse("incomes:tab_data"), "-r dovana"
         )
+        rows = [income["remark"] for income in self.listed_rows(COLUMNS)]
 
-        assert (
-            box,
-            [income["remark"] for income in self.listed_rows(COLUMNS)],
-            switch,
-        ) == ("-r dovana", ["dovana"], "true")
+        assert {"box": box, "rows": rows, "switch": switch}[part] == expected
 
     # Alpine rethrows a handler's error from a timer, where window's error event sees it
     def test_a_click_on_the_search_helps_note_does_nothing(self):

@@ -106,13 +106,17 @@ def _browser():
     return browser
 
 
+# the charts on the page: Highcharts keeps an empty slot for a destroyed chart, and a
+# chart whose box an htmx swap took away
+LIVE_CHARTS = "Highcharts.charts.filter(c => c && c.renderTo.isConnected)"
+
+
 def _on_chart(body: str) -> str:
     """A function of `[container, ...args]` running `body` on `c`, the chart drawn in
     `container`."""
     return (
         "([container, ...args]) => {"
-        " const c = Highcharts.charts.find(c => c"
-        "  && c.renderTo.id === container && c.renderTo.isConnected);"
+        f" const c = {LIVE_CHARTS}.find(c => c.renderTo.id === container);"
         f" {body} }}"
     )
 
@@ -288,12 +292,31 @@ class Browser(StaticLiveServerTestCase):
             _on_chart(body), arg=[container], timeout=timeout * 1000
         )
 
-    def overview_chart_drawn(self, path: str, container: str, tabs: tuple) -> bool:
-        """Whether `container` holds a chart once `path` loads and `tabs` are clicked."""
+    def wait_for_charts_to_fit(self):
+        """Until every chart is as wide as its box: one drawn before the scrollbar
+        showed reflows 100 ms later, its axes until then the wider chart's."""
+        self.page.wait_for_function(
+            f"() => {LIVE_CHARTS}"
+            ".every(c => c.chartWidth === parseInt(getComputedStyle(c.renderTo).width))",
+            timeout=5000,
+        )
+
+    def y_axis_labels(self, container: str) -> list[str]:
+        """The y axis' labels of the chart in `container`, once every chart fits."""
+        self.wait_for_charts_to_fit()
+        return self.read_chart(
+            container,
+            "return [...c.container.querySelectorAll('.highcharts-yaxis-labels text')]"
+            ".map(t => t.textContent);",
+        )
+
+    def overview_charts_drawn(self, path: str, container: str, tabs: tuple) -> int:
+        """How many charts `container` holds once `path` loads and `tabs` are
+        clicked."""
         self.open(path)
         for tab in tabs:
             self.click_tab(tab)
-        return self._chart_drawn_in(container)
+        return self._charts_drawn_in(container)
 
     def search_help_on_load(self, path: str) -> tuple[str, list[bool]]:
         """(the Search help Switch's `aria-checked`, whether its fold and its note
@@ -346,5 +369,5 @@ class Browser(StaticLiveServerTestCase):
         )
         return [dict(zip(columns, row)) for row in cells]
 
-    def _chart_drawn_in(self, container: str) -> bool:
-        return self.page.locator(f"#{container} svg.highcharts-root").count() > 0
+    def _charts_drawn_in(self, container: str) -> int:
+        return self.page.locator(f"#{container} svg.highcharts-root").count()

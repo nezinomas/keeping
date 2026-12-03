@@ -21,6 +21,22 @@ ROLE = {
     "th": ".book-table th",
     "td": ".book-table td",
 }
+# the Goal's figure, a series of its own, and its rule, the bullet's target
+GOAL_FIGURE = "return c.series[1].visible;"
+GOAL_RULE = "return !!c.series[0].points[0].targetGraphic;"
+
+
+# a shelf row's expected look: a skin token, a Type role's own, or a value no theme sets
+def _token(name):
+    return lambda test, prop: test.skin(name, prop)
+
+
+def _role(key):
+    return lambda test, prop: test.style_of(ROLE[key], prop)
+
+
+def _value(value):
+    return lambda test, prop: value
 
 
 @pytest.mark.webtest
@@ -31,25 +47,40 @@ class Books(Browser):
         assert self.search_help_on_load(path) == ("false", [False, False])
 
     # only #data swaps, so the form and its unfolded help stay as the user left them
+    @parameterized.expand(
+        [
+            ("box", "-r dovana"),
+            ("rows", ["dovana"]),
+            ("switch", "true"),
+        ]
+    )
     @time_machine.travel("1999-1-1")
-    def test_a_search_example_clicked_shows_its_search_under_the_open_help(self):
+    def test_a_search_example_clicked_shows_its_search_under_the_open_help(
+        self, part, expected
+    ):
         BookFactory(remark="dovana")
         BookFactory(remark="kita")
         path = reverse("books:tab_data", kwargs={"scope": "year"})
 
         box, switch = self.click_a_search_example(path, "-r dovana")
+        rows = [book["remark"] for book in self.listed_rows(COLUMNS)]
 
-        assert (
-            box,
-            [book["remark"] for book in self.listed_rows(COLUMNS)],
-            switch,
-        ) == ("-r dovana", ["dovana"], "true")
+        assert {"box": box, "rows": rows, "switch": switch}[part] == expected
 
-    # one row's dates line up whatever its titles' lengths (Q264): each row of the
-    # shelf as (its spines, its date lines)
-    @parameterized.expand([("phone", 360, [(1, 1), (1, 1)]), ("wide", 1500, [(2, 1)])])
+    # every spine inside the page; one row's dates line up whatever its titles'
+    # lengths (Q264), each row of the shelf as (its spines, its date lines)
+    @parameterized.expand(
+        [
+            ("phone_inside_the_page", 360, "inside", [True, True]),
+            ("wide_inside_the_page", 1500, "inside", [True, True]),
+            ("phone_date_lines", 360, "rows", [(1, 1), (1, 1)]),
+            ("wide_date_lines", 1500, "rows", [(2, 1)]),
+        ]
+    )
     @time_machine.travel("1999-1-1")
-    def test_the_reading_shelf_lays_out_its_spines_on_the_page(self, _, width, rows):
+    def test_the_reading_shelf_lays_out_its_spines_on_the_page(
+        self, _, width, part, expected
+    ):
         self._shelve_two_books()
         self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
         spines = self._shelf_spines()
@@ -59,10 +90,12 @@ class Books(Browser):
         dates = {}
         for spine in spines:
             dates.setdefault(spine["top"], []).append(spine["date"])
-        assert (
-            [0 <= spine["left"] and spine["right"] <= page_width for spine in spines],
-            [(len(row), len(set(row))) for row in dates.values()],
-        ) == ([True, True], rows)
+        inside = [
+            0 <= spine["left"] and spine["right"] <= page_width for spine in spines
+        ]
+        rows = [(len(row), len(set(row))) for row in dates.values()]
+
+        assert {"inside": inside, "rows": rows}[part] == expected
 
     # the shelf sits above the search form, outside the #data a Search swaps; the
     # listed titles show the Search ran
@@ -107,62 +140,43 @@ class Books(Browser):
             "    top: Math.round(r.top + scrollY), date: Math.round(d.top + scrollY)}))"
         )
 
-    # the spine's ink and frame, the Open book's end cell, the shelf's faces and its
-    # muted lines
+    # the shelf's skin tokens (the spine's ink and frame, the Open book's end cell, the
+    # faces, the muted lines), sass.md's Type roles (Q272, Q273), a spine's button look
     @parameterized.expand(
         [
-            ("end_cell_muted", ".book-table .open-book", "color", "ink-muted"),
-            ("spine_on_paper", SPINE, "backgroundColor", "paper"),
-            ("spine_in_ink", SPINE, "color", "ink"),
-            ("spine_hair_frame", SPINE, "borderTopColor", "hair"),
-            ("spine_ink_edge", SPINE, "borderLeftColor", "ink"),
-            ("book_in_body", ".reading-shelf__book", "fontFamily", "body"),
-            ("author_muted", ".reading-shelf__author", "color", "ink-muted"),
-            ("since_in_display", ".reading-shelf__since", "fontFamily", "display"),
-            ("since_muted", ".reading-shelf__since", "color", "ink-muted"),
-            ("date_in_body", ".reading-shelf__date", "fontFamily", "body"),
-            ("count_muted", COUNT, "color", "ink-muted"),
+            ("end_cell_muted", ".book-table .open-book", "color", _token("ink-muted")),
+            ("spine_on_paper", SPINE, "backgroundColor", _token("paper")),
+            ("spine_in_ink", SPINE, "color", _token("ink")),
+            ("spine_hair_frame", SPINE, "borderTopColor", _token("hair")),
+            ("spine_ink_edge", SPINE, "borderLeftColor", _token("ink")),
+            ("book_in_body", ".reading-shelf__book", "fontFamily", _token("body")),
+            ("author_muted", ".reading-shelf__author", "color", _token("ink-muted")),
+            (
+                "since_in_display",
+                ".reading-shelf__since",
+                "fontFamily",
+                _token("display"),
+            ),
+            ("since_muted", ".reading-shelf__since", "color", _token("ink-muted")),
+            ("date_in_body", ".reading-shelf__date", "fontFamily", _token("body")),
+            ("count_muted", COUNT, "color", _token("ink-muted")),
+            ("book_as_title", ".reading-shelf__book", "fontWeight", _role("title")),
+            ("author_as_header", ".reading-shelf__author", "fontSize", _role("th")),
+            ("count_in_title_face", COUNT, "fontFamily", _role("title")),
+            ("count_at_title_size", COUNT, "fontSize", _role("title")),
+            ("count_as_a_cell", COUNT, "fontWeight", _role("td")),
+            # a button's text is centred by default
+            ("spine_from_the_left", SPINE, "textAlign", _value("left")),
+            ("spine_by_a_pointer", SPINE, "cursor", _value("pointer")),
+            ("spine_hair_frame_solid", SPINE, "borderTopStyle", _value("solid")),
+            ("spine_ink_edge_solid", SPINE, "borderLeftStyle", _value("solid")),
         ]
     )
     @time_machine.travel("1999-1-1")
-    def test_the_reading_shelf_wears_the_skin(self, _, part, prop, token):
+    def test_the_reading_shelf_wears_its_look(self, _, part, prop, expected):
         self._open_the_shelf()
 
-        assert self.style_of(part, prop) == self.skin(token, prop)
-
-    # sass.md's Type roles, one a row (Q272);
-    # the count is the Panel title's aside (Q273)
-    @parameterized.expand(
-        [
-            ("book_as_title", ".reading-shelf__book", "fontWeight", "title"),
-            ("author_as_header", ".reading-shelf__author", "fontSize", "th"),
-            ("count_in_title_face", COUNT, "fontFamily", "title"),
-            ("count_at_title_size", COUNT, "fontSize", "title"),
-            ("count_as_a_cell", COUNT, "fontWeight", "td"),
-        ]
-    )
-    @time_machine.travel("1999-1-1")
-    def test_the_reading_shelf_sets_its_type_roles(self, _, part, prop, role):
-        self._open_the_shelf()
-
-        assert self.style_of(part, prop) == self.style_of(ROLE[role], prop)
-
-    # a button's text is centred by default; a border's colour is the skin test's
-    @parameterized.expand(
-        [
-            ("from_the_left", "textAlign", "left"),
-            ("by_a_pointer", "cursor", "pointer"),
-            ("hair_frame", "borderTopStyle", "solid"),
-            ("ink_edge", "borderLeftStyle", "solid"),
-        ]
-    )
-    @time_machine.travel("1999-1-1")
-    def test_a_spine_reads_as_a_framed_button_set_from_the_left(
-        self, _, prop, expected
-    ):
-        self._open_the_shelf()
-
-        assert self.style_of(SPINE, prop) == expected
+        assert self.style_of(part, prop) == expected(self, prop)
 
     def _open_the_shelf(self):
         BookFactory(started=date(1998, 3, 14))
@@ -251,28 +265,27 @@ class Books(Browser):
 
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):
-        assert self.overview_chart_drawn(
-            reverse("books:index"), "chart-finished-container", tabs
-        )
-
-    @parameterized.expand([("wide", 1280, True), ("phone", 360, False)])
-    def test_goal_figure_is_printed_only_on_a_wide_chart(self, _, width, figure):
-        self._open_a_year_against_its_goal(width)
-
         assert (
-            self.read_chart("chart-finished-container", "return c.series[1].visible;")
-            == figure
+            self.overview_charts_drawn(
+                reverse("books:index"), "chart-finished-container", tabs
+            )
+            == 1
         )
 
-    # the Goal's rule is the bullet's own
-    @parameterized.expand([("wide", 1280), ("phone", 360)])
-    def test_goal_rule_is_drawn_at_every_width(self, _, width):
+    # the Goal's figure printed only on a wide chart, its rule, the bullet's own, at
+    # every width
+    @parameterized.expand(
+        [
+            ("figure_wide", 1280, GOAL_FIGURE, True),
+            ("figure_phone", 360, GOAL_FIGURE, False),
+            ("rule_wide", 1280, GOAL_RULE, True),
+            ("rule_phone", 360, GOAL_RULE, True),
+        ]
+    )
+    def test_the_goal_draws_at_each_width(self, _, width, read, expected):
         self._open_a_year_against_its_goal(width)
 
-        assert self.read_chart(
-            "chart-finished-container",
-            "return !!c.series[0].points[0].targetGraphic;",
-        )
+        assert self.read_chart("chart-finished-container", read) == expected
 
     def _open_a_year_against_its_goal(self, width):
         BookFactory(ended=date(1999, 1, 31))
