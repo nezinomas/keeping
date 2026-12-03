@@ -37,11 +37,26 @@ in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
 
 **Sort header**:
-A table's head cell that orders the table by its column: a link to the table's url
-with `order=<key>`, plain text when that order is the one shown. `<c-sort-th>` takes a
-state, never a class: `column="total"` for a Month table's last. A first column needs no
-state: the skin sets it left.
+A table's head cell that orders the table by its column: a button that loads the
+table's url with `order=<key>`, the shown order's header among them. Each column has one
+direction, its `Column`'s `descending` (the name ascends, a figure descends), which the
+header's arrow follows; the sorted header carries `aria-sort` and keeps its arrow, the
+others show theirs on hover or focus. `prefix` names the button
+`<prefix>-sort-<key>`, so a keyboard sort keeps the focus on it; the sticky head's
+floating copy keeps no id. `<c-sort-th>` takes a state, never a class:
+`column="total"` for a Month table's last. A first column needs no state: the skin sets
+it left.
 _Avoid_: sortable th, sort link, column header
+
+**Sort control**:
+The *Rūšiuoti:* line above a sortable table, `<c-sort-control>`: each pick a button
+that loads its order as its Sort header does, the shown one `aria-pressed`. On
+Išsamiau, *Pavadinimas*, *Viso*, *Šis mėnuo* (today's month, in the year shown) and a
+*Kitas mėnuo* list of the other eleven months; on *Rūšys*, every column by its header's
+label. It and the headers read one column list. `prefix` names each pick
+`<prefix>-pick-<key>` and the list `<prefix>-months`, as a Sort header's; `push` pushes
+the order to the address, as the *Rūšys* head does.
+_Avoid_: sort bar, sort chips, sort dropdown
 
 **Month figure**:
 A month's cell in a Month table: `<c-month-figure :value="…">`, the money with cents,
@@ -81,7 +96,8 @@ _Avoid_: dashboard, summary, Apžvalga in code
 A ledger app's Rūšys tab (Incomes, Expenses): one row per type, this year, last year,
 share of the year and last date, with a total row. [`core.lib.type_table`](lib/type_table.py)
 holds the columns, the pk-keyed figures, the cells and the total; `TypeOrder` takes the
-app's last-date key (`last_income`, `last_expense`), and the app adds its own rows.
+app's name-column label and its last-date key and label (`last_income`, `last_expense`)
+and gives the `columns` the headers and the Sort control read; the app adds its own rows.
 _Avoid_: category table, summary table
 
 **Owner table**:
