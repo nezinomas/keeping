@@ -1,4 +1,7 @@
+import shutil
+import tempfile
 from datetime import date
+from pathlib import Path
 
 import hypothesis
 import pytest
@@ -17,6 +20,20 @@ from .users.tests.factories import UserFactory
 hypothesis.settings.register_profile("dev", max_examples=20, deadline=None)
 hypothesis.settings.register_profile("gate", max_examples=100, deadline=None)
 hypothesis.settings.load_profile("dev")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    # pytest's shared temp root keeps a pytest-current link every run tidies at exit;
+    # on Windows a broken one fails every run after its last test, so each run owns one
+    if config.option.basetemp or hasattr(config, "workerinput"):
+        return
+
+    root = Path(tempfile.gettempdir()) / "keeping-pytest"
+    root.mkdir(exist_ok=True)
+    basetemp = tempfile.mkdtemp(dir=root)
+    config.option.basetemp = basetemp
+    config.add_cleanup(lambda: shutil.rmtree(basetemp, ignore_errors=True))
 
 
 def _user(request, **kwargs):
