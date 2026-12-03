@@ -141,6 +141,8 @@
             stickyThead.apply(swappedOut, 'destroy');
             pinnedTables = Array.from(document.querySelectorAll('.sticky-table'));
             if (pinnedTables.length) stickyThead.apply(pinnedTables);
+            {# the floating copy of a head would double its ids, and htmx gives the focus back by id #}
+            document.querySelectorAll('.tableFloatingHeader [id]').forEach(copy => copy.removeAttribute('id'));
         }
         document.addEventListener('DOMContentLoaded', pinTableHeads);
         document.addEventListener('htmx:after:swap', pinTableHeads);

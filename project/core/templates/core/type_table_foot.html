@@ -1,0 +1,9 @@
+{% load i18n %}
+<tr class="main__total">
+    <td>{% translate 'Total' %}</td>
+    <td class="main__figure">{{ table.total.this_year }}</td>
+    <td class="main__figure">{{ table.total.last_year }}</td>
+    <td class="main__figure">{{ table.total.share }}</td>
+    <td></td>
+    <td class="edit-col"></td>
+</tr>

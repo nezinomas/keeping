@@ -3715,11 +3715,59 @@ class BookkeepingMonth(TestCase, Browser):
         return tuple(int(part) for part in re.findall(r"\d+", self.skin(token)))
 
 
-# each sortable header's arrow, its ::before's computed style
+# each sort header's arrow, its ::before's computed style
 ARROWS = (
-    "[...document.querySelectorAll('.sortable-header-row th > a')]"
-    "  .map(a => getComputedStyle(a, '::before'))"
+    "[...document.querySelectorAll('.month-table th > .sort-th')]"
+    "  .map(button => getComputedStyle(button, '::before'))"
 )
+# Bootstrap Icons' chevron-up and chevron-down (Q190), as `content` computes them
+UP, DOWN = f'"{chr(0xF286)}"', f'"{chr(0xF282)}"'
+# the table opens by Viso; January's header is then unsorted
+SORTED_HEADER = ".month-table th[aria-sort] > .sort-th"
+JANUARY_HEADER = ".month-table thead tr:last-child > th:nth-child(2) > .sort-th"
+SORT_CONTROL_PARTS = ".sort-control > *"
+
+
+CONTROL_LABEL = ".sort-control__label"
+CHOSEN_PICK = '.sort-control__pick[aria-pressed="true"]'
+OTHER_PICK = '.sort-control__pick[aria-pressed="false"]'
+
+
+def _style(selector: str, prop: str) -> str:
+    """A read of the first element matching `selector`: its computed `prop`, or null."""
+    return (
+        f"(e => e && getComputedStyle(e).{prop})(document.querySelector('{selector}'))"
+    )
+
+
+def _sorted_by_march(test):
+    """A row's act: Detailed opened sorted by March, a month and no total."""
+    test.open_at(f"{reverse('bookkeeping:detailed')}?order=3", 1280)
+
+
+def _arrow(selector: str, prop: str) -> str:
+    """A read of a sort header's arrow: its ::before's computed `prop`, or null."""
+    return (
+        f"(e => e && getComputedStyle(e, '::before').{prop})"
+        f"(document.querySelector('{selector}'))"
+    )
+
+
+def _tab_to(selector: str):
+    """A row's act: the keyboard's Tab lands on `selector`."""
+
+    def act(test):
+        # a part that is no Tab stop is never reached, and the read says so
+        reachable = test.page.evaluate(
+            "(selector) => { const own = document.querySelector(selector);"
+            " return !!own && own.tabIndex >= 0; }",
+            selector,
+        )
+        if reachable:
+            test.page.evaluate(FOCUS_THE_STOP_BEFORE, selector)
+            test.page.keyboard.press("Tab")
+
+    return act
 
 
 @pytest.mark.webtest
@@ -3749,8 +3797,8 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
             [[paper, f"linear-gradient({stripe}, {stripe})"], [stripe, "none"]],
         ]
 
-    # the skin alone sets the name column left (its cells carry no class); Bootstrap
-    # Icons' chevron (Q190) on each sortable column but the sorted: 12 months, total
+    # the skin alone sets the name column left (its cells carry no class); of the 14
+    # headers the name's arrow points up, every figure's down
     @parameterized.expand(
         [
             (
@@ -3763,15 +3811,316 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
             (
                 "arrow_face",
                 ARROWS + ".map(s => s.fontFamily)",
-                ["bootstrap-icons"] * 13,
+                ["bootstrap-icons"] * 14,
             ),
-            ("arrow_glyph", ARROWS + ".map(s => s.content)", ['""'] * 13),
+            ("arrow_glyph", ARROWS + ".map(s => s.content)", [UP] + [DOWN] * 13),
         ]
     )
     def test_each_part_of_a_month_tables_head_wears_its_look(self, _, read, expected):
         self._open_detailed()
 
         assert self.page.evaluate(f"() => {{ return {read}; }}") == expected
+
+    # the sorted header alone keeps its arrow, in ink, and a heavier label; another
+    # header's arrow shows, faint, only while a pointer rests on it or a Tab reaches it
+    @parameterized.expand(
+        [
+            (
+                "sorted_label_heavier",
+                _sorted_by_march,
+                f"[document.querySelector('{SORTED_HEADER}'),"
+                f" document.querySelector('{JANUARY_HEADER}')]"
+                ".map(e => e && +getComputedStyle(e).fontWeight)"
+                ".reduce((sorted, other) => sorted > other)",
+                lambda test: True,
+            ),
+            (
+                "sorted_arrow_shows",
+                _as_loaded,
+                _arrow(SORTED_HEADER, "visibility"),
+                lambda test: "visible",
+            ),
+            (
+                "sorted_arrow_ink",
+                _as_loaded,
+                _arrow(SORTED_HEADER, "color"),
+                lambda test: test.skin("ink"),
+            ),
+            (
+                "other_arrow_hidden",
+                _as_loaded,
+                _arrow(JANUARY_HEADER, "visibility"),
+                lambda test: "hidden",
+            ),
+            (
+                "hovered_arrow_shows",
+                _hovering(JANUARY_HEADER),
+                _arrow(JANUARY_HEADER, "visibility"),
+                lambda test: "visible",
+            ),
+            (
+                "hovered_arrow_faint",
+                _hovering(JANUARY_HEADER),
+                _arrow(JANUARY_HEADER, "color"),
+                lambda test: test.skin("ink-faint"),
+            ),
+            (
+                "tabbed_arrow_shows",
+                _tab_to(JANUARY_HEADER),
+                _arrow(JANUARY_HEADER, "visibility"),
+                lambda test: "visible",
+            ),
+            (
+                "tabbed_header_ringed",
+                _tab_to(JANUARY_HEADER),
+                f"(e => e && getComputedStyle(e).outlineStyle)"
+                f"(document.querySelector('{JANUARY_HEADER}'))",
+                lambda test: "solid",
+            ),
+        ]
+    )
+    def test_each_state_of_a_sort_header_wears_its_look(self, _, act, read, expected):
+        self._open_detailed()
+        act(self)
+
+        assert self.page.evaluate(f"() => {{ return {read}; }}") == expected(self)
+
+    # A14: the widest sorted month labels, at their weight with their arrow, stay in
+    # their column at each desktop width the month table's fixed columns squeeze
+    @parameterized.expand(
+        [(width, order) for width in (768, 1280, 1700) for order in ("11", "12")]
+    )
+    def test_a_sorted_month_label_fits_its_column(self, width, order):
+        IncomeFactory()
+        self.open_at(f"{reverse('bookkeeping:detailed')}?order={order}", width)
+
+        fits = self.page.evaluate(
+            "(selector) => { const label = document.querySelector(selector);"
+            " if (!label) return null;"
+            " const [own, cell] = [label, label.parentElement]"
+            "  .map(e => e.getBoundingClientRect());"
+            " return [own.left >= cell.left, own.right <= cell.right]; }",
+            SORTED_HEADER,
+        )
+
+        assert fits == [True, True]
+
+    # A8: on a phone the control sits above the box that scrolls, each of its parts
+    # whole inside the tab; it wraps, the month list first to go down
+    def test_the_sort_control_fits_above_its_scroll_box_on_a_phone(self):
+        self._open_detailed(360)
+
+        fit = self.page.evaluate(
+            "(parts) => { const control = document.querySelector('.sort-control');"
+            " if (!control) return null;"
+            " const box = document.querySelector('.month-table').getBoundingClientRect();"
+            " const tab = document.querySelector('#tab_content').getBoundingClientRect();"
+            " const rects = [...document.querySelectorAll(parts)]"
+            "  .map(e => e.getBoundingClientRect());"
+            " const label = rects[0];"
+            " return [control.getBoundingClientRect().bottom <= box.top,"
+            "  rects.map(p => [p.left >= tab.left, p.right <= tab.right]),"
+            "  rects.slice(1).map(p => p.top >= label.bottom)]; }",
+            SORT_CONTROL_PARTS,
+        )
+
+        # each part inside the tab; the picks on the label's line, the month list below
+        assert fit == [
+            True,
+            [[True, True]] * 5,
+            [False, False, False, True],
+        ]
+
+    # the Sort control: its label muted, its picks in the display face and ink, the
+    # chosen one heavier on an ink underline, the line starting where the names do
+    @parameterized.expand(
+        [
+            (
+                "label_muted",
+                _style(CONTROL_LABEL, "color"),
+                lambda t: t.skin("ink-muted"),
+            ),
+            ("pick_ink", _style(OTHER_PICK, "color"), lambda t: t.skin("ink")),
+            (
+                "pick_display_face",
+                _style(OTHER_PICK, "fontFamily"),
+                lambda t: t.skin("display", "fontFamily"),
+            ),
+            ("pick_pointer", _style(OTHER_PICK, "cursor"), lambda t: "pointer"),
+            (
+                "label_and_picks_on_one_baseline",
+                f"(parts => {{ const bottoms = parts.map(e => {{"
+                f" const text = document.createRange(); text.selectNodeContents(e);"
+                f" return text.getBoundingClientRect().bottom; }});"
+                f" return Math.abs(bottoms[0] - bottoms[1]) <= 1; }})"
+                f"([document.querySelector('{CONTROL_LABEL}'),"
+                f" document.querySelector('{OTHER_PICK}')])",
+                lambda t: True,
+            ),
+            (
+                "chosen_heavier",
+                f"[{_style(CHOSEN_PICK, 'fontWeight')}, {_style(OTHER_PICK, 'fontWeight')}]"
+                ".map(Number).reduce((chosen, other) => chosen > other)",
+                lambda t: True,
+            ),
+            (
+                "chosen_underline_ink",
+                f"[{_style(CHOSEN_PICK, 'borderBottomStyle')},"
+                f" {_style(CHOSEN_PICK, 'borderBottomColor')}]",
+                lambda t: ["solid", t.skin("ink")],
+            ),
+            (
+                "other_underline_clear",
+                f"[{_style(OTHER_PICK, 'borderBottomStyle')},"
+                f" {_style(OTHER_PICK, 'borderBottomColor')}]",
+                lambda t: ["solid", "rgba(0, 0, 0, 0)"],
+            ),
+            (
+                "starts_with_the_names",
+                "(([label, cell]) => Math.abs(label.getBoundingClientRect().left"
+                " - cell.getBoundingClientRect().left"
+                " - parseFloat(getComputedStyle(cell).paddingLeft)) <= 2)"
+                f"([document.querySelector('{CONTROL_LABEL}'),"
+                " document.querySelector('.month-table tbody td')])",
+                lambda t: True,
+            ),
+        ]
+    )
+    def test_each_part_of_the_sort_control_wears_its_look(self, _, read, expected):
+        self._open_detailed()
+
+        assert self.page.evaluate(f"() => {{ return {read}; }}") == expected(self)
+
+    # a header's button takes its cell's text as it is, with no padding of its own
+    @parameterized.expand(
+        [(prop,) for prop in ("fontSize", "letterSpacing", "textTransform", "color")]
+        + [("no_padding_of_its_own",)]
+    )
+    def test_a_sort_header_s_button_wears_its_cell_s_text(self, prop):
+        self._open_detailed()
+
+        read = self.page.evaluate(
+            "(prop) => { const button = document.querySelector("
+            "'.month-table thead tr:last-child > th:first-child > .sort-th');"
+            " const cell = button.parentElement;"
+            " if (prop === 'no_padding_of_its_own')"
+            "  return getComputedStyle(button).padding === '0px';"
+            " return getComputedStyle(button)[prop] === getComputedStyle(cell)[prop]; }",
+            prop,
+        )
+
+        assert read is True
+
+    # Q376: an arrow hidden keeps its room, so a hover moves no header's label
+    def test_a_hovered_header_keeps_its_width(self):
+        self._open_detailed()
+        widths = (
+            "() => [...document.querySelectorAll('.month-table .sort-th')]"
+            ".map(button => button.getBoundingClientRect().width)"
+        )
+        unhovered = self.page.evaluate(widths)
+
+        self.force_hover(JANUARY_HEADER)
+
+        assert self.page.evaluate(widths) == unhovered
+
+    # A11: a pick, a header or the month list swaps the control with its table on
+    # Išlaidos, where each type's Panel is its own target
+    @parameterized.expand(
+        [
+            (
+                "pick",
+                lambda test: test.page.locator(
+                    "#detailed-maistas-table-pick-title"
+                ).click(),
+                ["Beta", "Zeta"],
+                "Pavadinimas",
+                "",
+            ),
+            (
+                "header",
+                lambda test: test.page.locator(
+                    ".month-table thead tr:last-child > th:nth-child(4) > .sort-th"
+                ).click(),
+                ["Beta", "Zeta"],
+                "",
+                "3",
+            ),
+            (
+                "month_list",
+                lambda test: test.page.select_option(
+                    "#detailed-maistas-table-months", "3"
+                ),
+                ["Beta", "Zeta"],
+                "",
+                "3",
+            ),
+        ]
+    )
+    # March is never this month, so the list holds it and no pick takes it
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_on_an_expense_panel_swaps_its_control_with_its_table(
+        self, _, act, rows, pressed, listed
+    ):
+        food = ExpenseTypeFactory(title="Maistas")
+        # Zeta's total is the larger, so the table opens Zeta first
+        for name, month, price in (("Zeta", 1, 9), ("Beta", 3, 5)):
+            ExpenseFactory(
+                date=date(1999, month, 1),
+                price=price,
+                expense_type=food,
+                expense_name=ExpenseNameFactory(title=name, parent=food),
+            )
+        self.open_at(reverse("bookkeeping:detailed_expenses"), 1500)
+
+        act(self)
+        self.wait_until_idle()
+
+        assert self.page.evaluate(
+            "() => [document.querySelectorAll('#detailed-maistas-table').length,"
+            " [...document.querySelectorAll('#detailed-maistas-table tbody tr')]"
+            "  .map(tr => tr.children[0].textContent),"
+            " [...document.querySelectorAll('[aria-pressed=\"true\"]')]"
+            "  .map(pick => pick.textContent).join(),"
+            " document.querySelector('#detailed-maistas-table-months').value]"
+        ) == [1, rows, pressed, listed]
+
+    # Q375: htmx gives focus back by id, so a keyboard sort stays on its control
+    @parameterized.expand(
+        [
+            (
+                "pick",
+                "#detailed-income-table-pick-title",
+                lambda test: test.page.keyboard.press("Enter"),
+            ),
+            (
+                "month_list",
+                "#detailed-income-table-months",
+                lambda test: test.page.select_option(
+                    "#detailed-income-table-months", "3"
+                ),
+            ),
+            (
+                "header",
+                "#detailed-income-table-sort-3",
+                lambda test: test.page.keyboard.press("Enter"),
+            ),
+        ]
+    )
+    # March is never this month, so the list holds it
+    @time_machine.travel("1999-06-15")
+    def test_a_keyboard_sort_keeps_the_focus_on_its_control(self, _, part, press):
+        self._open_detailed()
+        _tab_to(part)(self)
+        press(self)
+        self.wait_until_idle()
+
+        # the sticky head's floating copy keeps no id, so the focus has one home
+        assert self.page.evaluate(
+            "(part) => [document.activeElement.id,"
+            " document.querySelectorAll(part).length]",
+            part,
+        ) == [part[1:], 1]
 
     def test_a_sortable_header_s_arrow_is_the_day_chevron_s_size(self):
         IncomeFactory()
@@ -3789,7 +4138,7 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         )
 
         # an icon glyph is one size wherever it is drawn (sass.md *Type*, Q250)
-        assert arrows == [chevron] * 13
+        assert arrows == [chevron] * 14
 
     @parameterized.expand([(360, True), (1500, False)])
     def test_month_table_fades_its_edge_only_while_it_scrolls(self, width, fade):

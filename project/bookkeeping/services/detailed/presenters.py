@@ -1,7 +1,11 @@
+from dataclasses import dataclass, replace
+
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 from ....core.lib.table_order import Column, TableOrder
+from ....core.lib.translation import MONTH_ABBREVIATIONS, month_names
 from ....users.models import User
 from .builders import DetailedTableBuilder
 from .dtos import DetailedDto
@@ -11,12 +15,40 @@ MONTHS = tuple(str(month) for month in range(1, 13))
 
 ORDER = TableOrder(
     columns=(
-        Column("title"),
-        *(Column(month, descending=True) for month in MONTHS),
-        Column("total_col", descending=True),
+        Column("title", label=gettext_lazy("Title")),
+        *(
+            Column(key, descending=True, label=abbr)
+            for key, abbr in MONTH_ABBREVIATIONS
+        ),
+        Column("total_col", descending=True, label=gettext_lazy("Total")),
     ),
     default="total_col",
 )
+
+
+@dataclass(frozen=True)
+class SortControl:
+    """Išsamiau's Sort control: the name, Viso and today's month as picks, the other
+    eleven months in a list."""
+
+    picks: tuple[Column, ...]
+    months: tuple[Column, ...]
+
+    @classmethod
+    def of(cls, month_of_today: int) -> "SortControl":
+        title, *months, total = ORDER.columns
+        return cls(
+            picks=(
+                title,
+                total,
+                replace(months[month_of_today - 1], label=_("This month")),
+            ),
+            months=tuple(
+                replace(column, label=name)
+                for column, name in zip(months, month_names().values(), strict=True)
+                if column.key != str(month_of_today)
+            ),
+        )
 
 
 def build_context(
@@ -36,6 +68,7 @@ def build_context(
         "data": ordered.rows,
         "total": builder.total_row,
         "order": ordered.active,
+        "columns": ORDER.columns,
     }
 
 
@@ -98,7 +131,7 @@ def load_service(
             title=title,
             url_title=url_title,
             dto=dto,
-            year=user.selected_year(),
+            year=provider.year,
             order=order,
             url=url,
         ):

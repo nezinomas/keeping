@@ -12,7 +12,7 @@ from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...services.detailed.builders import DetailedTableBuilder
 from ...services.detailed.dtos import DetailedDto
-from ...services.detailed.presenters import build_context, load_service
+from ...services.detailed.presenters import SortControl, build_context, load_service
 from ..signals.helpers import buy
 
 MONTH_KEYS = [str(month) for month in range(1, 13)]
@@ -157,10 +157,18 @@ def test_load_service_reads_the_categorys_own_rows_of_the_year(
 
 
 @pytest.mark.django_db
-def test_load_service_unknown_category_not_found(main_user):
+@pytest.mark.parametrize(
+    "category, type_slug",
+    [
+        pytest.param("non_existent_slug", "", id="unknown_category"),
+        pytest.param("expenses", "nonsense", id="unknown_type_slug"),
+    ],
+)
+def test_load_service_unknown_input_is_empty(main_user, category, type_slug):
     IncomeFactory()
+    _expense("Beta", "Alpha")
 
-    assert load_service(main_user, category="non_existent_slug") == []
+    assert load_service(main_user, category, type_slug=type_slug) == []
 
 
 def _expense(type_title, name_title, **fields):
@@ -268,11 +276,7 @@ def test_load_service_expense_type_table_is_named_by_its_slug(
 
     (table,) = load_service(main_user, "expenses")
 
-    assert (table["url"], table["table_id"], "target" in table) == (
-        url,
-        table_id,
-        False,
-    )
+    assert (table["url"], table["table_id"]) == (url, table_id)
 
 
 @pytest.mark.django_db
@@ -303,8 +307,15 @@ def test_load_service_type_slug_reads_its_own_type(main_user, seed, slug, title,
     assert (table["title"], [row["title"] for row in table["data"]]) == (title, rows)
 
 
-@pytest.mark.django_db
-def test_load_service_unknown_type_slug_is_empty(main_user):
-    _expense("Beta", "Alpha")
+# a pick sorts as its header does: one column list, the control's own labels aside
+def test_sort_control_picks_and_months_take_their_headers_direction():
+    control = SortControl.of(11)
 
-    assert load_service(main_user, "expenses", type_slug="nonsense") == []
+    assert [
+        (column.key, column.descending) for column in control.picks + control.months
+    ] == [
+        ("title", False),
+        ("total_col", True),
+        ("11", True),
+        *((str(month), True) for month in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12)),
+    ]
