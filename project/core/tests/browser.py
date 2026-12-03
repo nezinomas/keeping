@@ -168,8 +168,7 @@ class Browser(StaticLiveServerTestCase):
         context.add_cookies(
             [{"name": "sessionid", "value": cookie.value, "url": self.live_server_url}]
         )
-        # each test starts logged in on the index
-        self.open("/")
+        # no page here: the test's own open() is its first load
 
     def run(self, result=None):
         self.watched = _Watched(result or self.defaultTestResult())
@@ -184,10 +183,10 @@ class Browser(StaticLiveServerTestCase):
         context.close()
 
     def wait_until_idle(self, timeout=10):
-        # no query here mid-request: the test and the live server share one sqlite
-        # connection; a streak, since a swap starts the next load-triggered requests
+        # no query mid-request: the test and live server share one sqlite connection
+        # 3 quiet 50 ms polls (~100 ms) outlast a swap's follow-up request; 2 do not
         self.page.wait_for_function(
-            IDLE, arg=[next(_waits), 3], polling=100, timeout=timeout * 1000
+            IDLE, arg=[next(_waits), 3], polling=50, timeout=timeout * 1000
         )
 
     def wait_two_frames(self):
