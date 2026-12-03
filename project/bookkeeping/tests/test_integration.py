@@ -799,6 +799,14 @@ class BookkeepingIndex(TestCase, Browser):
                 lambda test: test.y_axis_labels("chart-expenses-container"),
                 ["0", "0,1k", "0,2k", "0,3k", "0,4k"],
             ),
+            # a step already of 100s keeps Highcharts' own tick count: the phone's
+            # axis prints its two ends, not five ticks, four of them blank (Q358)
+            (
+                "expenses_money_on_a_phone",
+                360,
+                lambda test: test._expense_axis_with(600000),
+                ["0", "8,0k"],
+            ),
             (
                 "balance_money",
                 1500,
@@ -2082,6 +2090,13 @@ class BookkeepingIndex(TestCase, Browser):
             " })); }",
             cells,
         )
+
+    def _expense_axis_with(self, price: int) -> list[str]:
+        """The expense chart's axis labels once a third type, after the test's two,
+        spends `price`."""
+        ExpenseFactory(expense_type=ExpenseTypeFactory(title="Huge"), price=price)
+        self.open(INDEX_TABS["charts"].url)
+        return self.y_axis_labels("chart-expenses-container")
 
     def _open_charts_with_two_types(self, width: int):
         for title, price in (("Big", 30000), ("Small", 10000)):
