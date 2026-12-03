@@ -4,11 +4,13 @@ import sys
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 import pytest
 import time_machine
 from django.urls import reverse
 from parameterized import parameterized
+from playwright.sync_api import BrowserContext
 
 from ...bookkeeping.tabs import INDEX_TABS
 from ...expenses.tests.factories import ExpenseFactory
@@ -182,8 +184,10 @@ class RaisesInSetUp(browser.Browser):
     __test__ = False
 
     def setUp(self):
-        super().setUp()
-        raise RuntimeError("setUp raises once its context is open")
+        # new_page raises: only the cleanup added at once closes the context
+        error = RuntimeError("setUp raises once its context is open")
+        with mock.patch.object(BrowserContext, "new_page", side_effect=error):
+            super().setUp()
 
     def nothing(self):
         pass
