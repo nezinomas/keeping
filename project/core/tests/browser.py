@@ -159,8 +159,11 @@ class Browser(StaticLiveServerTestCase):
             viewport={"width": WIDTH, "height": HEIGHT}
         )
         # at once, so a raise later in setUp leaves no context open
-        self.addCleanup(self._close, context)
+        self.addCleanup(context.close)
         context.tracing.start(screenshots=True, snapshots=True)
+        # after start, so a failed start leaves no stop to raise; cleanups run last
+        # first, so the trace stops before its context closes
+        self.addCleanup(self._stop_tracing, context)
         self.page = context.new_page()
         self.cdp = context.new_cdp_session(self.page)
         # the emulation keeps the page focused, which :focus-within needs
@@ -174,13 +177,12 @@ class Browser(StaticLiveServerTestCase):
         self.watched = _Watched(result or self.defaultTestResult())
         return super().run(self.watched)
 
-    def _close(self, context):
+    def _stop_tracing(self, context):
         # a trace only of a red, which the result hears of before the cleanups run
         if self.watched.red:
             context.tracing.stop(path=TRACES / f"{self.id()}.zip")
         else:
             context.tracing.stop()
-        context.close()
 
     def wait_until_idle(self, timeout=10):
         # no query mid-request: the test and live server share one sqlite connection
