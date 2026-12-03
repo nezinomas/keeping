@@ -42,9 +42,9 @@ table's url with `order=<key>`, the shown order's header among them. Each column
 direction, its `Column`'s `descending` (the name ascends, a figure descends), which the
 header's arrow follows; the sorted header carries `aria-sort` and keeps its arrow, the
 others show theirs on hover or focus. `prefix` names the button
-`<prefix>-sort-<key>`, so a keyboard sort keeps the focus on it; the sticky head's
-floating copy keeps no id. `<c-sort-th>` takes a state, never a class:
-`column="total"` for a Month table's last. A first column needs no state: the skin sets
+`<prefix>-sort-<key>`, so a keyboard sort keeps the focus on it; the placeholder copy
+the sticky head leaves in its place keeps no id. `<c-sort-th>` takes a state, never a
+class: `column="total"` for a Month table's last. A first column needs no state: the skin sets
 it left.
 _Avoid_: sortable th, sort link, column header
 
