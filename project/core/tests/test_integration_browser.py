@@ -146,7 +146,9 @@ class IdleWait(browser.Browser):
     }, 60)"""
 
     def test_the_wait_outlasts_a_60_ms_pause_before_a_follow_up_request(self):
-        self.open("/")
+        # quiet first: a blank page's first wait polls late, inside the follow-up,
+        # hiding the gap
+        self.wait_until_idle()
         self.page.evaluate(self.FOLLOW_UP)
         self.wait_until_idle()
 
