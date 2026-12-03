@@ -92,23 +92,33 @@ def plan_chart_state(fact: int, plan: int) -> str:
     return "over"
 
 
+def free_money_month_state(first: date, last: date, today: date) -> str:
+    """The month from `first` to `last` against today: "today", "past" or "coming"."""
+    if today < first:
+        return "coming"
+    if today > last:
+        return "past"
+    return "today"
+
+
 def build_free_money_chart(
     spending: list[dict], avg_per_day: float, today: date
 ) -> dict:
     """The month's free money left, day by day: the plan line, the fact line up to
-    today and, in today's month, today's day and the projection to the month's end
-    at the pace so far, none on its last day; outside it today is 0."""
+    today and the month's state; today's month alone carries today's day and the
+    projection to the month's end at the pace so far, none on its last day."""
     fact = [row["real"] for row in spending if row["date"] <= today]
+    state = free_money_month_state(spending[0]["date"], spending[-1]["date"], today)
     chart = {
         "plan": [row["teoretical"] for row in spending],
         "fact": fact,
-        "today": 0,
+        "state": state,
         "projection": [],
         "factTitle": _("Fact"),
         "planTitle": _("Plan"),
         "todayTitle": _("Today"),
     }
-    if today not in [row["date"] for row in spending]:
+    if state != "today":
         return chart
 
     chart["today"] = today.day
