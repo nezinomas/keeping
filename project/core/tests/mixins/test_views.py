@@ -12,6 +12,7 @@ pytestmark = pytest.mark.django_db
 OPTION = re.compile(r'<option value="\d+">([^<]*)</option>')
 
 
+@pytest.mark.usefixtures("quiet_syncs")
 @pytest.mark.parametrize(
     "url_name, factory",
     [

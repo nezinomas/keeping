@@ -23,12 +23,7 @@ def base_qs():
 
 
 @pytest.fixture
-def populate_data():
-    """
-    Creates a specific dataset using factories to test groupings and sums.
-    1999: Total 55 (across 2 rows)
-    2000: Total 150 (across 2 rows)
-    """
+def populate_data(quiet_syncs):
     IncomeFactory(date=date(1999, 1, 15), price=25)
     IncomeFactory(date=date(1999, 1, 20), price=30)
 
