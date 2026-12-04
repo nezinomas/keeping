@@ -47,6 +47,17 @@ def test_set_year_saves_only_a_year_the_year_menu_offers(
     assert main_user.year == expect
 
 
+def test_set_year_returns_to_the_page_it_was_picked_on(client_logged):
+    page = reverse("core:modal_image")
+
+    response = client_logged.get(
+        reverse("core:set_year", kwargs={"year": 2010}),
+        HTTP_REFERER=f"http://testserver{page}",
+    )
+
+    assert (response.status_code, response.headers.get("Location")) == (302, page)
+
+
 def test_base_reads_the_htmx_config_before_htmx(client_logged):
     content = client_logged.get(reverse("bookkeeping:index")).content.decode()
 
