@@ -48,17 +48,30 @@ def run(args):
             id="served",
         ),
         pytest.param(
-            ["--date", "2025-12-15", "--port", "8125", "--noreload"],
+            ["--date", "2025-12-15", "--port", "8125"],
             "",
             [
                 {
                     "today": date(2025, 12, 15),
                     "clock": datetime(2025, 12, 15, tzinfo=UTC),
                     "addrport": "127.0.0.1:8125",
-                    "use_reloader": False,
+                    "use_reloader": True,
                 }
             ],
             id="port",
+        ),
+        pytest.param(
+            ["--date", "2025-12-15", "--noreload"],
+            "",
+            [
+                {
+                    "today": date(2025, 12, 15),
+                    "clock": datetime(2025, 12, 15, tzinfo=UTC),
+                    "addrport": "127.0.0.1:8000",
+                    "use_reloader": False,
+                }
+            ],
+            id="noreload",
         ),
         pytest.param(
             [],
