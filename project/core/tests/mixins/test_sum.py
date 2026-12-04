@@ -17,6 +17,7 @@ class DummySumService(SumMixin):
 INCOMES = [
     {"date": date(1999, 1, 15), "price": 25},
     {"date": date(1999, 1, 15), "price": 30},
+    {"date": date(1999, 1, 20), "price": 10},
     {"date": date(2000, 5, 10), "price": 100},
     {"date": date(2000, 6, 15), "price": 50},
 ]
@@ -50,8 +51,8 @@ def populate_data(quiet_syncs):
 @pytest.mark.parametrize(
     "rows, filters, expected",
     [
-        (INCOMES, {}, [{"year": 1999, "sum": 55}, {"year": 2000, "sum": 150}]),
-        (INCOMES, {"year": 1999}, [{"year": 1999, "sum": 55}]),
+        (INCOMES, {}, [{"year": 1999, "sum": 65}, {"year": 2000, "sum": 150}]),
+        (INCOMES, {"year": 1999}, [{"year": 1999, "sum": 65}]),
         ([], {}, []),
         (ZERO_INCOMES, {}, [{"year": 2026, "sum": 0}]),
     ],
@@ -72,7 +73,7 @@ def test_year_sum_sums_the_years_asked_oldest_first(
         (
             SumMixin.month_sum,
             {"year": 1999},
-            [{"date": date(1999, 1, 1), "sum": 55}],
+            [{"date": date(1999, 1, 1), "sum": 65}],
         ),
         (
             SumMixin.month_sum,
@@ -90,7 +91,10 @@ def test_year_sum_sums_the_years_asked_oldest_first(
         (
             SumMixin.day_sum,
             {"year": 1999},
-            [{"date": date(1999, 1, 15), "sum": 55}],
+            [
+                {"date": date(1999, 1, 15), "sum": 55},
+                {"date": date(1999, 1, 20), "sum": 10},
+            ],
         ),
         (
             SumMixin.day_sum,
@@ -107,10 +111,10 @@ def test_year_sum_sums_the_years_asked_oldest_first(
         ),
     ],
     ids=[
-        "month_sum-two_rows_in_a_month",
+        "month_sum-rows_on_two_days_of_a_month",
         "month_sum-every_month",
         "month_sum-one_month",
-        "day_sum-two_rows_in_a_day",
+        "day_sum-two_rows_on_one_day_one_on_another",
         "day_sum-every_day",
         "day_sum-one_month",
     ],
