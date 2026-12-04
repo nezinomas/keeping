@@ -30,17 +30,21 @@ HTMX_CONFIG = "<meta name=\"htmx-config\" content='[^']*"
     [
         pytest.param(2010, 2010, id="in_range"),
         pytest.param(1000, 2005, id="before_first_record"),
-        pytest.param(3000, 2005, id="after_this_year"),
+        pytest.param(2021, 2021, id="coming_year"),
+        pytest.param(2022, 2005, id="after_the_coming_year"),
+        pytest.param(3000, 2005, id="far_ahead"),
     ],
 )
 @time_machine.travel("2020-01-01")
-def test_set_year(year, expect, main_user, client_logged):
+def test_set_year_saves_only_a_year_the_year_menu_offers(
+    year, expect, main_user, client_logged
+):
     main_user.year = 2005
     main_user.save()
-    url = reverse("core:set_year", kwargs={"year": year})
-    response = client_logged.get(url, follow=True)
+    client_logged.get(reverse("core:set_year", kwargs={"year": year}))
+    main_user.refresh_from_db()
 
-    assert response.wsgi_request.user.year == expect
+    assert main_user.year == expect
 
 
 def test_base_reads_the_htmx_config_before_htmx(client_logged):
