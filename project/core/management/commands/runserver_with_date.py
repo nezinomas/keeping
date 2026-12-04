@@ -1,4 +1,3 @@
-import os
 from datetime import datetime
 
 from django.core.management import call_command
@@ -15,7 +14,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             "--date",
-            default=None,
+            required=True,
             help="Set a custom date (YYYY-MM-DD) for the application.",
         )
         parser.add_argument(
@@ -30,24 +29,14 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        freezer = None
-        if custom_date := options.get("date"):
-            try:
-                parsed_date = datetime.strptime(custom_date, "%Y-%m-%d")
-                os.environ["DJANGO_CUSTOM_DATE"] = custom_date
-                freezer = travel(parsed_date, tick=False)
-                freezer.start()
-            except ValueError as e:
-                raise CommandError("Invalid date format. Use YYYY-MM-DD.") from e
-
-        port = options.get("port")
-        addrport = f"127.0.0.1:{port}"
-        runserver_options = {
-            "addrport": addrport,
-            "use_reloader": not options.get("noreload"),
-        }
         try:
+            day = datetime.strptime(options["date"], "%Y-%m-%d")
+        except ValueError as e:
+            raise CommandError("Invalid date format. Use YYYY-MM-DD.") from e
+
+        runserver_options = {
+            "addrport": f"127.0.0.1:{options['port']}",
+            "use_reloader": not options["noreload"],
+        }
+        with travel(day, tick=False):
             call_command("runserver", **runserver_options)
-        finally:
-            if freezer:
-                freezer.stop()
