@@ -11,6 +11,8 @@ from ....expenses.tests.factories import (
 from ....incomes.services.model_services import IncomeModelService
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
+
 
 def _income_group(title):
     return IncomeTypeFactory(title=title)
@@ -39,7 +41,6 @@ models = pytest.mark.parametrize(
 )
 
 
-@pytest.mark.django_db
 @models
 def test_sum_by_between_sums_each_group_largest_first(
     main_user, service, field, make_group, make_row
@@ -63,7 +64,6 @@ def test_sum_by_between_sums_each_group_largest_first(
     ]
 
 
-@pytest.mark.django_db
 def test_sum_by_month_between_sums_each_month_in_order(main_user):
     IncomeFactory(date=date(1999, 3, 5), price=200)
     IncomeFactory(date=date(1999, 1, 5), price=100)
@@ -81,7 +81,6 @@ def test_sum_by_month_between_sums_each_month_in_order(main_user):
     ]
 
 
-@pytest.mark.django_db
 @models
 def test_last_date_by_gives_each_group_its_latest_row(
     main_user, service, field, make_group, make_row
@@ -100,7 +99,6 @@ def test_last_date_by_gives_each_group_its_latest_row(
     ]
 
 
-@pytest.mark.django_db
 @models
 def test_last_date_by_stops_at_the_given_day(
     main_user, service, field, make_group, make_row
