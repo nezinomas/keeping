@@ -149,14 +149,18 @@ def test_a_sum_reads_the_column_it_is_given(service, populate_data, method, expe
     "method, span, expected",
     [
         (SumMixin.year_filter, 1999, 3),
+        (SumMixin.year_filter, 2000, 2),
         (SumMixin.year_filter, 0, 5),
         (SumMixin.month_filter, 1, 3),
+        (SumMixin.month_filter, 6, 1),
         (SumMixin.month_filter, 0, 5),
     ],
     ids=[
         "year_filter-one_year",
+        "year_filter-the_last_year",
         "year_filter-no_year",
         "month_filter-one_month",
+        "month_filter-the_last_month",
         "month_filter-no_month",
     ],
 )
