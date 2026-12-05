@@ -94,7 +94,7 @@ def _browser():
     asks Windows nothing, so a run fails no sign-in), closed when the process
     exits."""
     # Playwright's loop runs in the test thread, where every ORM call (a factory,
-    # client.login) would otherwise raise SynchronousOnlyOperation
+    # client.force_login) would otherwise raise SynchronousOnlyOperation
     os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
     playwright = sync_playwright().start()
     try:
