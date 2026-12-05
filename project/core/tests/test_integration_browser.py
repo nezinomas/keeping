@@ -270,16 +270,24 @@ def _serves(body: str):
 
 class LoadsAProbeJs(browser.Browser):
     __test__ = False
+    SCRIPTS = {"js/probe.js": PROBE_JS, "vendor/v.js": "var v = 1;\n"}
 
     def loaded(self):
         # beside it a vendor script, outside static/js/, which coverage leaves out
-        scripts = {"js/probe.js": PROBE_JS, "vendor/v.js": "var v = 1;\n"}
-        for path, body in scripts.items():
-            self.page.route(f"**/static/{path}", _serves(body))
+        self._load(["js/probe.js", "vendor/v.js"])
+
+    def loaded_twice(self):
+        # Chrome compiles a URL once however often a page names it: a query gives
+        # the second load its own, on the same path
+        self._load(["js/probe.js", "js/probe.js?again"])
+
+    def _load(self, sources: list[str]):
+        for path in {source.partition("?")[0] for source in sources}:
+            self.page.route(f"**/static/{path}*", _serves(self.SCRIPTS[path]))
         self.page.set_content(
             "".join(
-                f'<script src="{self.live_server_url}/static/{path}"></script>'
-                for path in scripts
+                f'<script src="{self.live_server_url}/static/{source}"></script>'
+                for source in sources
             )
         )
 
@@ -292,6 +300,11 @@ PROBE_RANGES = [
     [0, len(PROBE_JS), 1],
     [PROBE_JS.index("{"), PROBE_JS.index("}") + 1, 0],
 ]
+PROBE_LINE = {PROBE_ID: {"static:js/probe.js": [PROBE_RANGES]}}
+
+
+def _asked(folder):
+    return {COVERAGE_VARIABLE: folder}
 
 
 @pytest.mark.webtest
@@ -300,29 +313,38 @@ class JsCoverage(browser.Browser):
     # in the folder, so a file written under an empty name lands there too
     @parameterized.expand(
         [
+            ("asked", _asked, ["loaded"], [PROBE_LINE]),
+            ("named empty", lambda folder: {COVERAGE_VARIABLE: ""}, ["loaded"], []),
+            ("not named", lambda folder: {}, ["loaded"], []),
             (
-                "asked",
-                lambda folder: {COVERAGE_VARIABLE: folder},
-                [{PROBE_ID: {"static:js/probe.js": [PROBE_RANGES]}}],
+                "loaded twice in a test",
+                _asked,
+                ["loaded_twice"],
+                [{PROBE_ID: {"static:js/probe.js": [PROBE_RANGES, PROBE_RANGES]}}],
             ),
-            ("named empty", lambda folder: {COVERAGE_VARIABLE: ""}, []),
-            ("not named", lambda folder: {}, []),
+            # one process: both lines go to one file
+            ("two tests", _asked, ["loaded", "loaded"], [PROBE_LINE, PROBE_LINE]),
         ]
     )
-    def test_the_js_ranges_a_test_ran_are_written_only_when_asked(self, _, env, want):
-        probe = LoadsAProbeJs("loaded")
-        probe.pytest_id = PROBE_ID
+    def test_the_js_ranges_a_test_ran_are_written_only_when_asked(
+        self, _, env, methods, want
+    ):
         others = {k: v for k, v in os.environ.items() if k != COVERAGE_VARIABLE}
         with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
             with mock.patch.dict(os.environ, others | env(folder), clear=True):
-                outcome = run_alone(probe)
+                outcomes = [run_alone(self._probe(method)) for method in methods]
             written = [
                 json.loads(line)
                 for path in Path(folder).glob("*.jsonl")
                 for line in path.read_text(encoding="utf-8").splitlines()
             ]
 
-        assert (outcome, written) == ((1, [], []), want)
+        assert (outcomes, written) == ([(1, [], [])] * len(methods), want)
+
+    def _probe(self, method: str) -> LoadsAProbeJs:
+        probe = LoadsAProbeJs(method)
+        probe.pytest_id = PROBE_ID
+        return probe
 
     def test_a_webtest_knows_its_pytest_id(self):
         assert self.pytest_id == (
