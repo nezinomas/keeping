@@ -3,11 +3,11 @@ from django.db.models.functions import ExtractYear, TruncDay, TruncMonth, TruncY
 
 
 class SumMixin:
-    def year_filter(self, qs, year, field="date"):
-        return qs.filter(**{f"{field}__year": year}) if year else qs
+    def year_filter(self, qs, year):
+        return qs.filter(date__year=year) if year else qs
 
-    def month_filter(self, qs, month, field="date"):
-        return qs.filter(**{f"{field}__month": month}) if month else qs
+    def month_filter(self, qs, month):
+        return qs.filter(date__month=month) if month else qs
 
     def year_sum(
         self, qs, year=0, sum_annotation="sum", groupby="id", sum_column="price"
