@@ -1,7 +1,6 @@
 from datetime import date
 
 import pytest
-from django.core.exceptions import FieldError
 
 from ....incomes.models import Income
 from ....incomes.tests.factories import IncomeFactory
@@ -146,8 +145,24 @@ def test_a_sum_reads_the_column_it_is_given(service, populate_data, method, expe
 
 
 @pytest.mark.django_db
-def test_invalid_filter_kwarg_raises_field_error(service, base_qs):
-    with pytest.raises(
-        FieldError, match="Cannot resolve keyword 'fake_date_field' into field"
-    ):
-        list(service.year_filter(qs=base_qs, year=1999, field="fake_date_field"))
+@pytest.mark.parametrize(
+    "method, span, expected",
+    [
+        (SumMixin.year_filter, 1999, 3),
+        (SumMixin.year_filter, 0, 5),
+        (SumMixin.month_filter, 1, 3),
+        (SumMixin.month_filter, 0, 5),
+    ],
+    ids=[
+        "year_filter-one_year",
+        "year_filter-no_year",
+        "month_filter-one_month",
+        "month_filter-no_month",
+    ],
+)
+def test_a_filter_keeps_the_rows_of_the_span_asked(
+    service, base_qs, populate_data, method, span, expected
+):
+    populate_data(IncomeFactory, INCOMES)
+
+    assert method(service, base_qs, span).count() == expected
