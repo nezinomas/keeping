@@ -20,6 +20,7 @@ INCOMES = [
     {"date": date(2000, 5, 10), "price": 100},
     {"date": date(2000, 6, 15), "price": 50},
 ]
+EVERY_PRICE = [10, 25, 30, 50, 100]
 ZERO_INCOMES = [
     {"date": date(2026, 1, 1), "price": 0},
     {"date": date(2026, 1, 2), "price": 0},
@@ -148,12 +149,12 @@ def test_a_sum_reads_the_column_it_is_given(service, populate_data, method, expe
 @pytest.mark.parametrize(
     "method, span, expected",
     [
-        (SumMixin.year_filter, 1999, 3),
-        (SumMixin.year_filter, 2000, 2),
-        (SumMixin.year_filter, 0, 5),
-        (SumMixin.month_filter, 1, 3),
-        (SumMixin.month_filter, 6, 1),
-        (SumMixin.month_filter, 0, 5),
+        (SumMixin.year_filter, 1999, [10, 25, 30]),
+        (SumMixin.year_filter, 2000, [50, 100]),
+        (SumMixin.year_filter, 0, EVERY_PRICE),
+        (SumMixin.month_filter, 1, [10, 25, 30]),
+        (SumMixin.month_filter, 6, [50]),
+        (SumMixin.month_filter, 0, EVERY_PRICE),
     ],
     ids=[
         "year_filter-one_year",
@@ -169,4 +170,8 @@ def test_a_filter_keeps_the_rows_of_the_span_asked(
 ):
     populate_data(IncomeFactory, INCOMES)
 
-    assert method(service, base_qs, span).count() == expected
+    kept = method(service, base_qs, span)
+
+    # a model-less QuerySet crashes a list read but counts 1 (Q433)
+    assert kept.count() == len(expected)
+    assert sorted(kept.values_list("price", flat=True)) == expected
