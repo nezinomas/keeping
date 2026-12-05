@@ -1,6 +1,9 @@
+import contextlib
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
@@ -253,3 +256,76 @@ class BrowserCleanup(browser.Browser):
         trace.unlink(missing_ok=True)
         self.addCleanup(trace.unlink, missing_ok=True)
         return trace
+
+
+# a script of keeping's own whose top level runs and skips one block
+PROBE_JS = "if (window.never) {\n  never();\n}\n"
+
+
+def _serves(body: str):
+    """A route handler serving <body> as a script; Playwright reads its arity, so a
+    default argument would be handed the request."""
+    return lambda route: route.fulfill(body=body, content_type="application/javascript")
+
+
+class LoadsAProbeJs(browser.Browser):
+    __test__ = False
+
+    def loaded(self):
+        # beside it a vendor script, outside static/js/, which coverage leaves out
+        scripts = {"js/probe.js": PROBE_JS, "vendor/v.js": "var v = 1;\n"}
+        for path, body in scripts.items():
+            self.page.route(f"**/static/{path}", _serves(body))
+        self.page.set_content(
+            "".join(
+                f'<script src="{self.live_server_url}/static/{path}"></script>'
+                for path in scripts
+            )
+        )
+
+
+# the variable mutate.py sets, spelled out: browser.JS_COVERAGE must stay this name
+COVERAGE_VARIABLE = "MUTATE_JS_COVERAGE"
+PROBE_ID = "p/t.py::T::test_x[a b]"
+# its one load: the top level's range, then the block's, never run
+PROBE_RANGES = [
+    [0, len(PROBE_JS), 1],
+    [PROBE_JS.index("{"), PROBE_JS.index("}") + 1, 0],
+]
+
+
+@pytest.mark.webtest
+class JsCoverage(browser.Browser):
+    # every run under mutate.py's baseline inherits the folder's name; the probe runs
+    # in the folder, so a file written under an empty name lands there too
+    @parameterized.expand(
+        [
+            (
+                "asked",
+                lambda folder: {COVERAGE_VARIABLE: folder},
+                [{PROBE_ID: {"static:js/probe.js": [PROBE_RANGES]}}],
+            ),
+            ("named empty", lambda folder: {COVERAGE_VARIABLE: ""}, []),
+            ("not named", lambda folder: {}, []),
+        ]
+    )
+    def test_the_js_ranges_a_test_ran_are_written_only_when_asked(self, _, env, want):
+        probe = LoadsAProbeJs("loaded")
+        probe.pytest_id = PROBE_ID
+        others = {k: v for k, v in os.environ.items() if k != COVERAGE_VARIABLE}
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with mock.patch.dict(os.environ, others | env(folder), clear=True):
+                outcome = run_alone(probe)
+            written = [
+                json.loads(line)
+                for path in Path(folder).glob("*.jsonl")
+                for line in path.read_text(encoding="utf-8").splitlines()
+            ]
+
+        assert (outcome, written) == ((1, [], []), want)
+
+    def test_a_webtest_knows_its_pytest_id(self):
+        assert self.pytest_id == (
+            "project/core/tests/test_integration_browser.py"
+            "::JsCoverage::test_a_webtest_knows_its_pytest_id"
+        )
