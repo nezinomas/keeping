@@ -102,10 +102,12 @@ UNDER = [("none", "", "none", "5,00"), ("loss", "none", "none", "-5,00")]
         pytest.param([500], [UNDER] * 2, id="loss"),
         pytest.param([1000], [[HAVE, MATCH]] * 2, id="match"),
         pytest.param([None], [NOT_COUNTED] * 2, id="not_counted"),
-        # the Total reads the counted row alone: the other's -10,00 is no mismatch
+        # the Total reads the counted row alone, the other's -10,00 neither a mismatch
+        # nor a part of its sum
         pytest.param(
             [1000, None], [[HAVE, MATCH], NOT_COUNTED, [HAVE, MATCH]], id="one_counted"
         ),
+        pytest.param([1500, None], [OVER, NOT_COUNTED, OVER], id="one_counted_over"),
         # +5,00 and -5,00: the rows disagree, so the Total's 0 is drawn, in ink
         pytest.param(
             [1500, 500],
