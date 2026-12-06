@@ -58,12 +58,23 @@ label. It and the headers read one column list. `prefix` names each pick
 the order to the address, as the *Rūšys* head does.
 _Avoid_: sort bar, sort chips, sort dropdown
 
+**Empty mark**:
+The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that
+reads 0 or has no data, its `data-cell="empty"` fading it to `$ink-faint`.
+`cellformat` and `cell_state` judge a figure by its drawn cents; `{% empty_mark %}`
+draws it where a cell already knows it has no figure; `empty_mark_state` reads it
+back from text Python drew (the Type table). Not a blank cell, which is a cell with no
+meaning (an average's Balance), `data-cell="empty"` with no text. The legacy pages
+keep their "-" (`legacy_cell_state`).
+_Avoid_: dash, nothing, blank
+
 **Month figure**:
 A month's cell in a Month table: `<c-month-figure :value="…">`, the money with cents,
-`0,00` for a month with nothing, where bookkeeping's `<c-figure-cell>` draws `-`; its
-`data-cell` carries the value's state. `class` adds the caller's state class beside
+the empty mark for a month with nothing, as bookkeeping's `<c-figure-cell>` draws
+it; its `data-cell` carries the value's state. `class` adds the caller's state class beside
 `main__figure` (plans' `plans-table__over`, a month over its plan), as core names no
-app's class. Detailed's tables and Plans' plan and Calculations tables draw it.
+app's class. Detailed's tables (their Total column too) and Plans' plan and
+Calculations tables draw it.
 _Avoid_: month cell, figure td
 
 **Tip**:

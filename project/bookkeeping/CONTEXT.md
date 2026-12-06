@@ -57,8 +57,11 @@ _Avoid_: banner, tile, widget, KPI
 
 **Worth check**:
 An account's balance against its latest Worth, the Account balances table's *Delta*
-column: positive green, negative `$harm`, and "ok" at zero, also green, the one zero
-on paper that is not ink. The table's total row draws a dash at zero, not "ok".
+column: positive green, negative `$harm`, and a check mark at zero (*Sutampa* to a
+screen reader), also green. An account **not counted** (no Worth, `latest_check`
+empty) draws "–" in *Turiu* and *Delta*. The total row sums the counted rows' Deltas:
+the check mark when each matches, "–" in *Turiu* and *Delta* when none is counted,
+and an ink "0" when they disagree but cancel.
 _Avoid_: check alone (*Check* is the `latest_check` date; the Cash-flow check compares
 two totals, not an account to its Worth), difference, deviation
 
@@ -116,8 +119,10 @@ explains that header's letters, one line a letter (€ – money in accounts, F 
 stocks, P – pension funds), the header and its "?" on one line. Its first
 header cell reads *Nebūtinos išlaidos*, then the monthly sum those cuts save, muted,
 then a "?" whose tip lists the cuts. A journal that marks nothing unnecessary draws a
-muted "-" for the sum, the table's empty figure, and no "?"; one whose marked expenses
-cost nothing in the six months draws the "-" and the "?".
+muted "–" for the sum, the table's empty figure, and no "?"; one whose marked expenses
+cost nothing in the six months draws the "–" and the "?". A months row reads the
+months to one decimal, "–" when they read 0, and is blank over no spending left
+(none at all, or none once the cuts are taken off).
 _Avoid_: no_incomes (that is the module), survival table
 
 **Debts table**:
@@ -201,7 +206,8 @@ the types and *Viso*, *Taupymas*
 over its lone column (whose header cell names it for a screen reader alone), *Dienos
 planas* over *Diena* and *Likutis*. The cells under one band label are a block, and a
 gutter of paper parts each block from the next. Each row's day cell is the day
-number and Django's weekday (*01 K*), in `$body`; an empty cell is blank. A row carries
+number and Django's weekday (*01 K*), in `$body`; a zero cell is a faint "–", and
+the total row's *Diena* and *Likutis* are blank. A row carries
 its states from Python: weekend (Saturday, Sunday), week start (a Monday that is not
 the month's first row), today, Over plan, Behind plan. Not a Month table: its columns
 are expense types, not months.
