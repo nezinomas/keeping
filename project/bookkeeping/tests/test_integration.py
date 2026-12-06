@@ -44,10 +44,12 @@ FREE_MONEY_FIGURES = (
 FREE_MONEY_FIGURE_TEXTS = (
     f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);"
 )
-# the tooltip's lines on the 3rd, the fact's and the plan's
+# the tooltip's lines on the 3rd, the fact's and the plan's; none while it is hidden
 FREE_MONEY_TOOLTIP_ON_THE_3RD = (
     "c.tooltip.refresh([c.series[0].points[2], c.series[1].points[2]]);"
-    " return c.tooltip.label.text.element.innerText.split('\\n').filter(Boolean);"
+    " const label = c.tooltip.label;"
+    " return label.element.checkVisibility()"
+    "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
 )
 THE_26TH = date(1999, 1, 26)
 MONTH_CHART_ROOTS = (
@@ -82,7 +84,7 @@ CATCH_ERRORS = (
     " window.errors = []; addEventListener('error', e => errors.push(e.message));"
 )
 DEBTS_SWITCH = "#table-balance .switch"
-# visible cells span every column (Q168, Q175)
+# its state, and the columns its visible cells span: every column (Q168)
 DEBTS_OFF = {"checked": "false", "spans": [7]}
 DEBTS_ON = DEBTS_OFF | {"checked": "true", "spans": [11]}
 # focus the page's tab stop just before the one at `selector`
@@ -239,18 +241,30 @@ class BookkeepingIndex(TestCase, Browser):
         ) == ["Pajamos", "Išlaidos"]
 
     # a past year: 1.200€ and 2.400€ over twelve, nought ruled by nothing (Q122), each
-    # rule named
+    # rule named in its line's state
     @parameterized.expand(
         [
-            ("both", [240000], ["Vidurkis: 100€", "Vidurkis: 200€"]),
-            ("no_expenses", [], ["Vidurkis: 100€"]),
+            (
+                "both",
+                [240000],
+                [
+                    ["Vidurkis: 100€", "chart-rule-label--data"],
+                    ["Vidurkis: 200€", "chart-rule-label--harm"],
+                ],
+            ),
+            ("no_expenses", [], [["Vidurkis: 100€", "chart-rule-label--data"]]),
         ]
     )
     def test_the_lines_chart_rules_each_lines_average(self, _, spent, labels):
         self._open_the_lines_chart(spent)
 
         assert (
-            self._texts("#chart-incomes-expenses-container .chart-rule-label") == labels
+            self._each(
+                "#chart-incomes-expenses-container .chart-rule-label",
+                "[e.textContent,"
+                " [...e.classList].find(c => c.startsWith('chart-rule-label--'))]",
+            )
+            == labels
         )
 
     # a column a month; figures, none at nought nor below 768px; nought ruled; one
@@ -501,17 +515,19 @@ class BookkeepingIndex(TestCase, Browser):
     def test_tab_from_a_tip_cell_s_start_opens_its_trigger_s_tip(self, _, tip, trigger):
         _three_tips()
         self.open_at(INDEX_TABS["overview"].url, 1500)
+        shut = self._tip_opens(tip)
 
         self._tab_into(tip)
 
         assert {
+            "shut_before": shut,
             "focused": self.page.evaluate(
                 "(selector) => {"
                 " return document.activeElement === document.querySelector(selector); }",
                 trigger,
             ),
             "open": self._tip_opens(tip),
-        } == {"focused": True, "open": True}
+        } == {"shut_before": False, "focused": True, "open": True}
 
     # one POST, then the tab's GET, which drops the stale mark; no error, and the
     # focus back on the icon
@@ -984,8 +1000,8 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert self._read_plan(read) == expected(self)
 
-    def _open_plan(self, rows: tuple[tuple[str, int, int], ...], width: int = 1280):
-        """Each (type, plan, spent) in January 1999, Planas opened on it at `width`."""
+    def _open_plan(self, rows: tuple[tuple[str, int, int], ...]):
+        """Each (type, plan, spent) in January 1999, Planas opened on it."""
         for title, plan, spent in rows:
             expense_type = ExpenseTypeFactory(title=title)
             ExpensePlanFactory(expense_type=expense_type, price=plan)
@@ -995,14 +1011,14 @@ class BookkeepingMonth(TestCase, Browser):
                 expense_name=ExpenseNameFactory(parent=expense_type),
                 price=spent,
             )
-        self._open_planas(PLAN_CHART, width)
+        self._open_planas(PLAN_CHART, 1280)
 
     def _open_planas(self, chart: str, width: int):
         """January's Planas at `width`, once `chart`'s series have drawn: Dienos
         remembers January, the month Planas then reads."""
         self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
         self.click_tab("plan")
-        # a bar or a line grows into place: its box is read once it has drawn
+        # a bar or a line grows into place: the chart is read once it has drawn
         self.wait_for_chart(
             chart, "return c.series.every(series => series.finishedAnimating);"
         )
@@ -1039,6 +1055,14 @@ class BookkeepingMonth(TestCase, Browser):
                 1000,
                 "return c.xAxis[0].plotLinesAndBands[0].label.element.textContent;",
                 "Šiandien",
+            ),
+            # the projection is no point the tooltip names
+            (
+                "projection_untracked",
+                THE_26TH,
+                1000,
+                "return c.series.map(s => Boolean(s.tracker));",
+                [True, True, False],
             ),
             (
                 "whole_euro_figures",
@@ -1124,12 +1148,13 @@ class BookkeepingMonth(TestCase, Browser):
 
         self._open_free_money(spent=spent, day_plan=day_plan)
 
+        # a rule off its axis keeps its element but draws no path
         assert self.read_chart(
             FREE_MONEY_CHART,
             f"const rule = {_zero_part('value')};"
             f" return [c.series.every(s => s.points.every(p => {side})),"
             " c.yAxis[0].min <= 0, c.yAxis[0].max >= 0,"
-            " rule.svgElem.element.getBBox().width > 0];",
+            " !!rule?.svgElem?.element.getAttribute('d')];",
         ) == [True, True, True, True]
 
     def _open_free_money(
@@ -1147,6 +1172,11 @@ class BookkeepingMonth(TestCase, Browser):
             ExpenseFactory(date=date(1999, 1, 2), price=spent)
         with time_machine.travel(today):
             self._open_planas(FREE_MONEY_CHART, width)
+
+
+# the table opens by Viso; January's header is then unsorted
+SORTED_HEADER = ".month-table th[aria-sort] > .sort-th"
+JANUARY_HEADER = ".month-table thead tr:last-child > th:nth-child(2) > .sort-th"
 
 
 def _tab_to(selector: str):
@@ -1168,10 +1198,35 @@ def _tab_to(selector: str):
 
 @pytest.mark.webtest
 class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
-    def _open_detailed(self, width: int = 1280):
-        """Detailed at `width`, an income added."""
+    def _open_detailed(self):
+        """Detailed, an income added."""
         IncomeFactory()
-        self.open_at(reverse("bookkeeping:detailed"), width)
+        self.open_at(reverse("bookkeeping:detailed"), 1280)
+
+    # the sorted header keeps its arrow; another's shows on hover or Tab alone
+    @parameterized.expand(
+        [
+            ("sorted", _as_loaded, SORTED_HEADER, "visible"),
+            ("other", _as_loaded, JANUARY_HEADER, "hidden"),
+            ("hovered", _hovering(JANUARY_HEADER), JANUARY_HEADER, "visible"),
+            ("tabbed", _tab_to(JANUARY_HEADER), JANUARY_HEADER, "visible"),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_header_shows_its_arrow_sorted_hovered_or_tabbed(
+        self, _, act, header, shown
+    ):
+        self._open_detailed()
+        act(self)
+
+        assert (
+            self.page.evaluate(
+                "(header) => { const own = document.querySelector(header);"
+                " return own && getComputedStyle(own, '::before').visibility; }",
+                header,
+            )
+            == shown
+        )
 
     # A11: a pick, a header or the month list swaps the control with its table on
     # Išlaidos, where each type's Panel is its own target

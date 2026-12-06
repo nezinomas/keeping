@@ -309,7 +309,7 @@ class Browser(StaticLiveServerTestCase):
 
     def listed_rows(self, columns: tuple[str, ...]) -> list[dict[str, str]]:
         cells = self.page.locator("#data tbody tr").evaluate_all(
-            "rows => rows.map(tr =>"
+            "rows => rows.filter(tr => tr.checkVisibility()).map(tr =>"
             " [...tr.querySelectorAll('td')].map(td => td.innerText.trim()))"
         )
         return [dict(zip(columns, row)) for row in cells]

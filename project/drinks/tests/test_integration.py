@@ -65,7 +65,7 @@ class DrinksChartRuleLabel(Browser):
         labels = _rule_labels(self.page, scope, "s => s.textContent")
         assert labels == texts
 
-    def test_each_risk_rule_is_labelled(self):
+    def test_each_risk_rule_is_labelled_in_its_state(self):
         # a week past the high-risk threshold, or Highcharts drops both rules off
         # the axis
         DrinkFactory(stdav=30)
@@ -75,10 +75,14 @@ class DrinksChartRuleLabel(Browser):
         labels = _rule_labels(
             self.page,
             "#chart-weekly-container",
-            "s => s.textContent.split(':')[0]",
+            "s => [s.textContent.split(':')[0],"
+            " [...s.classList].find(c => c.startsWith('chart-rule-label--'))]",
         )
 
-        assert labels == ["Mažos rizikos riba", "Aukštos rizikos riba"]
+        assert labels == [
+            ["Mažos rizikos riba", "chart-rule-label--muted"],
+            ["Aukštos rizikos riba", "chart-rule-label--harm"],
+        ]
 
 
 @pytest.mark.webtest
@@ -197,3 +201,29 @@ class DrinksCalendarTooltip(Browser):
         )
 
         assert (lines, tags) == (["<b>1999-01-05</b>", "<img src=x>"], 0)
+
+    def test_tooltip_follows_its_day_when_the_calendar_scrolls_under_the_mouse(self):
+        DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
+        # a phone width, so the heat body scrolls sideways; the events are
+        # dispatched, so the scroll lands between the mouse's arrival and its move
+        self.open_at("/drinks/", 360)
+        day = self.page.locator(".mini i[data-label]:not(.l0)").first
+
+        # the move places the tooltip anew: its `left`, which the script sets
+        followed = day.evaluate(
+            """day => {
+            const body = document.querySelector('.heat-body');
+            const tooltip = document.getElementById('heat-tooltip');
+            day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
+            const before = tooltip.style.left;
+            body.scrollLeft = 60;
+            day.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));
+            return [
+                tooltip.checkVisibility(),
+                [...tooltip.children].map(line => line.textContent),
+                tooltip.style.left !== before,
+            ];
+            }"""
+        )
+
+        assert followed == [True, DAY_LABEL, True]

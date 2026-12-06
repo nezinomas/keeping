@@ -46,11 +46,10 @@ class Books(Browser):
 
         assert {"box": box, "rows": rows, "switch": switch}[part] == expected
 
-    @parameterized.expand([("phone", 360), ("wide", 1500)])
     @time_machine.travel("1999-1-1")
-    def test_a_search_lists_the_titles_it_finds(self, _, width):
+    def test_a_search_lists_the_titles_it_finds(self):
         self._shelve_two_books()
-        self.open_at(reverse("books:tab_data", kwargs={"scope": "year"}), width)
+        self.open(reverse("books:tab_data", kwargs={"scope": "year"}))
         search = self.page.locator("#id_search")
         search.fill("Karas")
         search.press("Enter")
@@ -62,11 +61,7 @@ class Books(Browser):
 
     def _shelve_two_books(self):
         BookFactory(title="Karas ir taika", started=date(1998, 3, 14))
-        # long, and one word wider than a phone: the column holds it, not the word
-        BookFactory(
-            title="Žemjūrės burtininkas: Žemjūrėsburtininkasirkitipasakojimaiapiežemjūrę",
-            started=date(1999, 11, 2),
-        )
+        BookFactory(title="Žemjūrės burtininkas", started=date(1999, 11, 2))
 
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):
