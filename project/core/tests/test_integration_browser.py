@@ -1,6 +1,9 @@
+import contextlib
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
@@ -253,3 +256,98 @@ class BrowserCleanup(browser.Browser):
         trace.unlink(missing_ok=True)
         self.addCleanup(trace.unlink, missing_ok=True)
         return trace
+
+
+# a script of keeping's own whose top level runs and skips one block
+PROBE_JS = "if (window.never) {\n  never();\n}\n"
+
+
+def _serves(body: str):
+    """A route handler serving <body> as a script; Playwright reads its arity, so a
+    default argument would be handed the request."""
+    return lambda route: route.fulfill(body=body, content_type="application/javascript")
+
+
+class LoadsAProbeJs(browser.Browser):
+    __test__ = False
+    SCRIPTS = {"js/probe.js": PROBE_JS, "vendor/v.js": "var v = 1;\n"}
+
+    def loaded(self):
+        # beside it a vendor script, outside static/js/, which coverage leaves out
+        self._load(["js/probe.js", "vendor/v.js"])
+
+    def loaded_twice(self):
+        # Chrome compiles a URL once however often a page names it: a query gives
+        # the second load its own, on the same path
+        self._load(["js/probe.js", "js/probe.js?again"])
+
+    def _load(self, sources: list[str]):
+        for path in {source.partition("?")[0] for source in sources}:
+            self.page.route(f"**/static/{path}*", _serves(self.SCRIPTS[path]))
+        self.page.set_content(
+            "".join(
+                f'<script src="{self.live_server_url}/static/{source}"></script>'
+                for source in sources
+            )
+        )
+
+
+# the variable mutate.py sets, spelled out: browser.JS_COVERAGE must stay this name
+COVERAGE_VARIABLE = "MUTATE_JS_COVERAGE"
+PROBE_ID = "p/t.py::T::test_x[a b]"
+# its one load: the top level's range, then the block's, never run
+PROBE_RANGES = [
+    [0, len(PROBE_JS), 1],
+    [PROBE_JS.index("{"), PROBE_JS.index("}") + 1, 0],
+]
+PROBE_LINE = {PROBE_ID: {"static:js/probe.js": [PROBE_RANGES]}}
+
+
+def _asked(folder):
+    return {COVERAGE_VARIABLE: folder}
+
+
+@pytest.mark.webtest
+class JsCoverage(browser.Browser):
+    # every run under mutate.py's baseline inherits the folder's name; the probe runs
+    # in the folder, so a file written under an empty name lands there too
+    @parameterized.expand(
+        [
+            ("asked", _asked, ["loaded"], [PROBE_LINE]),
+            ("named empty", lambda folder: {COVERAGE_VARIABLE: ""}, ["loaded"], []),
+            ("not named", lambda folder: {}, ["loaded"], []),
+            (
+                "loaded twice in a test",
+                _asked,
+                ["loaded_twice"],
+                [{PROBE_ID: {"static:js/probe.js": [PROBE_RANGES, PROBE_RANGES]}}],
+            ),
+            # one process: both lines go to one file
+            ("two tests", _asked, ["loaded", "loaded"], [PROBE_LINE, PROBE_LINE]),
+        ]
+    )
+    def test_the_js_ranges_a_test_ran_are_written_only_when_asked(
+        self, _, env, methods, want
+    ):
+        others = {k: v for k, v in os.environ.items() if k != COVERAGE_VARIABLE}
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with mock.patch.dict(os.environ, others | env(folder), clear=True):
+                outcomes = [run_alone(self._probe(method)) for method in methods]
+            written = [
+                json.loads(line)
+                for path in Path(folder).glob("*.jsonl")
+                for line in path.read_text(encoding="utf-8").splitlines()
+            ]
+
+        assert (outcomes, written) == ([(1, [], [])] * len(methods), want)
+
+    def _probe(self, method: str) -> LoadsAProbeJs:
+        probe = LoadsAProbeJs(method)
+        probe.pytest_id = PROBE_ID
+        return probe
+
+    def test_a_webtest_knows_its_pytest_id(self):
+        assert self.pytest_id == (
+            "project/core/tests/test_integration_browser.py"
+            "::JsCoverage::test_a_webtest_knows_its_pytest_id"
+        )
