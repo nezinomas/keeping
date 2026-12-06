@@ -12,7 +12,9 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
 
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    FIGURE_STATE,
     PAPER_PARTS,
     count_queries,
     delete_question,
@@ -703,7 +705,9 @@ def test_plan_update(
         pytest.param(
             DAY, "day-plans", 5, "0,05", id="day_tab_price_converted_in_template"
         ),
-        pytest.param(INCOME, "income-plans", 0, "0,00", id="a_zero_month_reads_cents"),
+        pytest.param(
+            INCOME, "income-plans", 0, NOTHING, id="a_zero_month_draws_the_empty_mark"
+        ),
     ],
 )
 def test_plan_tab_price_converted_in_template(client_logged, kind, panel, price, text):
@@ -937,12 +941,13 @@ def test_day_tab_calculations_renders_two_panels_each_with_its_own_header(
     assert (spend.count("<thead"), check.count("<thead")) == (1, 1)
 
 
-def test_day_tab_calculations_draw_an_empty_month_blank(client_logged):
+# with no plan, every month of the spending table reads 0
+def test_day_tab_calculations_draw_an_empty_month_as_the_empty_mark(client_logged):
     content = client_logged.get(reverse("plans:tab_day")).content.decode("utf-8")
 
     spend = _between(content, "calculations-spend", "calculations-check")
 
-    assert re.search(rf'<td {hook("main__figure")} data-cell="empty">', spend)
+    assert set(re.findall(FIGURE_STATE, spend)) == {("empty", NOTHING)}
 
 
 def _first_month_cell(content, label):

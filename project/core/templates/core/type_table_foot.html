@@ -1,9 +1,9 @@
-{% load i18n %}
+{% load i18n cell_format %}
 <tr class="main__total">
     <td>{% translate 'Total' %}</td>
-    <td class="main__figure">{{ table.total.this_year }}</td>
-    <td class="main__figure">{{ table.total.last_year }}</td>
-    <td class="main__figure">{{ table.total.share }}</td>
+    <td class="main__figure" data-cell="{{ table.total.this_year|empty_mark_state }}">{{ table.total.this_year }}</td>
+    <td class="main__figure" data-cell="{{ table.total.last_year|empty_mark_state }}">{{ table.total.last_year }}</td>
+    <td class="main__figure" data-cell="{{ table.total.share|empty_mark_state }}">{{ table.total.share }}</td>
     <td></td>
     <td class="edit-col"></td>
 </tr>

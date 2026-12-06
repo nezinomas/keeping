@@ -1,1 +1,1 @@
-{% load math %}<td class="main__figure">{% if price %}{{ value|price|floatformat:'2g' }}{% else %}{{ value|floatformat:'1g' }}{% endif %}</td>
+{% load math cell_format %}{% if unit == "blank" %}<td class="main__figure" data-cell="empty"></td>{% elif unit == "money" %}<td class="main__figure" data-cell="{{ value|price|cell_state }}">{{ value|price|cellformat }}</td>{% elif unit == "months" %}<td class="main__figure" data-cell="{{ value|cell_state }}">{% if value %}{{ value|floatformat:'1g' }}{% else %}{% empty_mark %}{% endif %}</td>{% endif %}

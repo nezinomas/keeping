@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n cell_format %}
 
 <div class="sorted-table">
 <c-sort-control :picks="table.columns" :active="table.order" :url="sort_url" target="#tab_content" prefix="types" push="true" />
@@ -18,20 +18,20 @@
         {% url 'expenses:type_update' row.pk as url_update %}
         <c-edit-row :url="url_update" class="main__group{% if not forloop.first %} table-group-divider{% endif %}">
             <td>{{ row.title }}{% if row.necessary %} <span class="main__mark">{% translate 'necessary' context 'expense type caption' %}</span>{% endif %}</td>
-            <td class="main__figure">{{ row.this_year }}</td>
-            <td class="main__figure">{{ row.last_year }}</td>
-            <td class="main__figure">{{ row.share }}</td>
-            <td>{{ row.last_date }}</td>
+            <td class="main__figure" data-cell="{{ row.this_year|empty_mark_state }}">{{ row.this_year }}</td>
+            <td class="main__figure" data-cell="{{ row.last_year|empty_mark_state }}">{{ row.last_year }}</td>
+            <td class="main__figure" data-cell="{{ row.share|empty_mark_state }}">{{ row.share }}</td>
+            <td data-cell="{{ row.last_date|empty_mark_state }}">{{ row.last_date }}</td>
             <c-td-edit :url="url_update" />
         </c-edit-row>
         {% for name in row.names %}
         {% url 'expenses:name_update' name.pk as name_update %}
         <c-edit-row :url="name_update">
             <td class="main__child">{{ name.title }}{% if name.year %} <span class="main__year">{{ name.year }}</span>{% endif %}</td>
-            <td class="main__figure">{{ name.this_year }}</td>
-            <td class="main__figure">{{ name.last_year }}</td>
-            <td class="main__figure main__share">{{ name.share }}</td>
-            <td>{{ name.last_date }}</td>
+            <td class="main__figure" data-cell="{{ name.this_year|empty_mark_state }}">{{ name.this_year }}</td>
+            <td class="main__figure" data-cell="{{ name.last_year|empty_mark_state }}">{{ name.last_year }}</td>
+            <td class="main__figure main__share" data-cell="{{ name.share|empty_mark_state }}">{{ name.share }}</td>
+            <td data-cell="{{ name.last_date|empty_mark_state }}">{{ name.last_date }}</td>
             <c-td-edit :url="name_update" />
         </c-edit-row>
         {% endfor %}

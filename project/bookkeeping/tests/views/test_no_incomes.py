@@ -7,12 +7,13 @@ import time_machine
 from django.template.loader import render_to_string
 from django.urls import reverse
 
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import element, hook, hooks_of, tab_fragment
 from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....journals.tests.factories import JournalFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ...lib import no_incomes
-from ..helper import PANEL_TITLE, quiet_build, row_cells
+from ..helper import PANEL_TITLE, quiet_build, row_tags
 from ..signals.helpers import buy, sell, worth
 
 pytestmark = pytest.mark.django_db
@@ -106,7 +107,8 @@ HINTED = [("bottom", "hint", "tip")]
 
 
 # label, muted figure, "?", one part a row; six months before today hold the cut
-# expense, 1.200,00 / 6; a cent over six rounds to a cut of 0, drawn "0", not "-" (Q193)
+# expense, 1.200,00 / 6; a cent over six rounds to a cut of 0, drawn "0", not the
+# empty mark (Q193)
 @time_machine.travel("1999-06-15")
 @pytest.mark.parametrize(
     "journal, part, expected",
@@ -127,9 +129,9 @@ HINTED = [("bottom", "hint", "tip")]
             "Nebūtinos išlaidos",
             id="label-a-cut-rounding-to-0",
         ),
-        pytest.param(_marks_nothing, _cut_figure, "-", id="cut-nothing-marked"),
+        pytest.param(_marks_nothing, _cut_figure, NOTHING, id="cut-nothing-marked"),
         pytest.param(
-            _marks_a_type_never_spent_on, _cut_figure, "-", id="cut-nothing-cut"
+            _marks_a_type_never_spent_on, _cut_figure, NOTHING, id="cut-nothing-cut"
         ),
         pytest.param(_cuts_an_expense, _cut_figure, "200", id="cut-a-cut"),
         pytest.param(_cuts_a_cent, _cut_figure, "0", id="cut-a-cut-rounding-to-0"),
@@ -244,23 +246,40 @@ def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessar
     ]
 
 
-# a money row reads euros, a months row one decimal
+# each cell a figure, by the shared hook, and its state
+FILLED = (("main__figure",), [""])
+EMPTY = (("main__figure",), ["empty"])
+
+
+# a money row reads euros, a months row one decimal; a zero is the empty mark, and a
+# months row over no spending is blank
 @pytest.mark.parametrize(
-    "price, cells",
+    "unit, money_fund, cells",
     [
-        pytest.param(True, ["0,11", "0,22"], id="money"),
-        pytest.param(False, ["11,0", "22,0"], id="months"),
+        pytest.param("money", 11, [(FILLED, "0,11"), (FILLED, "0,22")], id="money"),
+        pytest.param("months", 11, [(FILLED, "11,0"), (FILLED, "22,0")], id="months"),
+        pytest.param("money", 0, [(EMPTY, NOTHING), (FILLED, "0,22")], id="money-zero"),
+        pytest.param(
+            "months", 0.0, [(EMPTY, NOTHING), (FILLED, "22,0")], id="months-zero"
+        ),
+        pytest.param("blank", 11, [(EMPTY, ""), (EMPTY, "")], id="months-blank"),
     ],
 )
-def test_no_incomes_row_reads_its_unit(price, cells):
-    ctx = {
-        "no_incomes": [
-            {"title": "x", "money_fund": 11, "money_fund_pension": 22, "price": price}
-        ],
+def test_no_incomes_row_reads_its_unit(unit, money_fund, cells):
+    row = {
+        "title": "x",
+        "money_fund": money_fund,
+        "money_fund_pension": 22,
+        "unit": unit,
     }
-    actual = render_to_string("bookkeeping/includes/no_incomes.html", ctx)
+    actual = render_to_string(
+        "bookkeeping/includes/no_incomes.html", {"no_incomes": [row]}
+    )
 
-    assert row_cells(actual, "x") == cells
+    assert [
+        ((hooks, re.findall(r'data-cell="(\w*)"', rest)), text)
+        for (hooks, rest), text in row_tags(actual, "x")
+    ] == cells
 
 
 def _fresh(kind):

@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -57,3 +58,23 @@ def test_view_renders_its_chart_data(client_logged, incomes, savings, expected):
 
     assert {key: data[key] for key in expected} == expected
     assert "<th>1999</th>" in content
+
+
+# a legacy page, frozen: a year with nothing draws its "-", its state the raw figure's
+@time_machine.travel("2000-1-1")
+def test_a_year_with_nothing_draws_the_legacy_dash(client_logged):
+    IncomeFactory(date=date(1999, 1, 1), price=300_000)
+    buy(SavingTypeFactory(title="Fondas A"), 1, when=date(1999, 1, 1))
+
+    url = reverse("bookkeeping:summary_savings_and_incomes")
+    content = client_logged.get(url).content.decode()
+
+    # incomes, savings, then the percent saved: 0,0003 % draws "-" but is no "empty"
+    assert re.findall(r'<td data-cell="(\w*)">([^<]*)</td>', content) == [
+        ("", "3.000,00"),
+        ("empty", "-"),
+        ("", "0,01"),
+        ("empty", "-"),
+        ("", "-"),
+        ("empty", "-"),
+    ]

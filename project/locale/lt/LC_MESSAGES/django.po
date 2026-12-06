@@ -2998,3 +2998,7 @@ msgstr "jei taip toliau"
 
 msgid "below 0"
 msgstr "mažiau nei 0"
+
+#: bookkeeping/templates/cotton/figure_cell.html
+msgid "Matches"
+msgstr "Sutampa"

@@ -221,6 +221,7 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
                 "expense_type__title",
                 "expense_name__title",
                 "quantity",
+                "price",
                 "remark",
                 "attachment",
                 "exception",

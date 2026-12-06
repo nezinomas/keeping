@@ -7,7 +7,11 @@ from django.urls import reverse, reverse_lazy
 
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_syncs
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    EMPTY_FIGURE,
+    FIGURE_STATE,
+    FILLED_FIGURE,
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
@@ -37,7 +41,6 @@ from .factories import Income, IncomeFactory, IncomeTypeFactory
 pytestmark = pytest.mark.django_db
 
 DATE_CELL = rf"<td {hook('main__date')}>"
-FIGURE_CELL = rf"<td {hook('main__figure')}>"
 
 
 def _update_data(income, on="1999-12-31"):
@@ -150,7 +153,7 @@ def test_income_load_form(
             rf"{DATE_CELL}1999-01-01</td>\s*"
             r"<td\b[^>]*>Alga</td>\s*"
             r"<td\b[^>]*>Kasa</td>\s*"
-            rf"<td\b[^>]*></td>\s*{FIGURE_CELL}111,00</td>",
+            rf"<td\b[^>]*></td>\s*{FILLED_FIGURE}111,00</td>",
         ),
         (
             "incomes:type_new",
@@ -286,26 +289,29 @@ def test_income_update_stores_the_posted_row(client_logged, stored, posted, toda
     ) == [(date.fromisoformat(posted), 150 * 100, "Kasa", "Alga", "Pastaba")]
 
 
+# a price of 0 draws the empty mark, faint
 @pytest.mark.parametrize(
-    "url, query",
+    "url, query, price, figure",
     [
-        ("incomes:list", {}),
-        ("incomes:tab_data", {}),
-        ("incomes:search", {"search": "Alga"}),
+        ("incomes:list", {}, 1000, ("", "10,00")),
+        ("incomes:tab_data", {}, 1000, ("", "10,00")),
+        ("incomes:search", {"search": "Alga"}, 1000, ("", "10,00")),
+        ("incomes:list", {}, 0, ("empty", NOTHING)),
     ],
-    ids=["incomes:list", "incomes:tab_data", "incomes:search"],
+    ids=["incomes:list", "incomes:tab_data", "incomes:search", "zero"],
 )
-def test_a_listed_income_reads_its_cells_in_order(client_logged, url, query):
-    _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba", price=1000)
+def test_a_listed_income_reads_its_cells_in_order(
+    client_logged, url, query, price, figure
+):
+    _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba", price=price)
 
     content = client_logged.get(reverse(url), query).content.decode()
 
     cell = r"<td\b[^>]*>([^<]*)</td>\s*"
-    figure = rf"{FIGURE_CELL}([^<]*)</td>"
-    row = DATE_CELL + r"([^<]*)</td>\s*" + cell * 3 + figure
-    assert (re.findall(row, content), re.findall(figure, content)) == (
-        [("1999-01-03", "Alga", "Kasa", "Pastaba", "10,00")],
-        ["10,00"],
+    row = DATE_CELL + r"([^<]*)</td>\s*" + cell * 3 + FIGURE_STATE
+    assert (re.findall(row, content), re.findall(FIGURE_STATE, content)) == (
+        [("1999-01-03", "Alga", "Kasa", "Pastaba", *figure)],
+        [figure],
     )
 
 
@@ -519,19 +525,19 @@ def _types_tab_of_alga_and_kita(client):
     "row",
     [
         (
-            rf"<td>Alga</td>\s*{FIGURE_CELL}900</td>\s*"
-            rf"{FIGURE_CELL}700</td>\s*{FIGURE_CELL}100%</td>\s*"
-            r"<td>1999-02-05</td>"
+            rf"<td>Alga</td>\s*{FILLED_FIGURE}900</td>\s*"
+            rf"{FILLED_FIGURE}700</td>\s*{FILLED_FIGURE}100%</td>\s*"
+            r'<td data-cell="">1999-02-05</td>'
         ),
         (
-            rf"<td>Kita</td>\s*{FIGURE_CELL}–</td>\s*"
-            rf"{FIGURE_CELL}–</td>\s*{FIGURE_CELL}–</td>\s*"
-            r"<td>–</td>"
+            rf"<td>Kita</td>\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
+            rf"{EMPTY_FIGURE}{NOTHING}</td>\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
+            rf'<td data-cell="empty">{NOTHING}</td>'
         ),
         (
             rf"<tr {hook('main__total')}>\s*<td>Viso</td>\s*"
-            rf"{FIGURE_CELL}900</td>\s*{FIGURE_CELL}700</td>\s*"
-            rf"{FIGURE_CELL}100%</td>"
+            rf"{FILLED_FIGURE}900</td>\s*{FILLED_FIGURE}700</td>\s*"
+            rf"{FILLED_FIGURE}100%</td>"
         ),
     ],
     ids=["with_incomes", "no_incomes", "total"],
@@ -540,6 +546,17 @@ def test_types_tab_states_each_type_in_a_row(client_logged, row):
     content = _types_tab_of_alga_and_kita(client_logged)
 
     assert len(re.findall(row, content)) == 1
+
+
+# no type took any income: the Total is the empty mark
+@time_machine.travel("1999-09-15")
+def test_types_tab_total_of_nothing_draws_the_empty_mark(client_logged):
+    IncomeTypeFactory(title="Kita")
+
+    content = client_logged.get(reverse("incomes:tab_types")).content.decode()
+    foot = re.search(r"<tfoot>(.*?)</tfoot>", content, re.S)[1]
+
+    assert re.findall(FIGURE_STATE, foot) == [("empty", NOTHING)] * 3
 
 
 @time_machine.travel("2000-09-15")
@@ -552,7 +569,9 @@ def test_types_tab_of_a_past_year_shows_its_own_last_income(main_user, client_lo
 
     content = client_logged.get(reverse("incomes:tab_types")).content.decode()
 
-    assert re.findall(r"<td>(\d{4}-\d\d-\d\d)</td>", content) == ["1999-05-05"]
+    assert re.findall(r'<td data-cell="">(\d{4}-\d\d-\d\d)</td>', content) == [
+        "1999-05-05"
+    ]
 
 
 @time_machine.travel("1999-09-15")

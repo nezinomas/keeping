@@ -8,4 +8,4 @@
     {% endwith %}
 {% endfor %}
 
-<td class="main__figure month-table__total">{{ row.total_col|price|cellformat:"0,00" }}</td>
+<c-month-figure :value="row.total_col" class="month-table__total" />

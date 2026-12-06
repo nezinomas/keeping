@@ -8,9 +8,11 @@ from django.urls import reverse, reverse_lazy
 
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
+from ...core.lib.money_cells import NOTHING
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     ANY_URL,
+    FIGURE_STATE,
     MAIN_NAV,
     MONTH_NAMES,
     OPTIONS,
@@ -229,39 +231,51 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
+    # each cell as (its state, its text): the empty mark's cell is "empty"
+    empty = ("empty", NOTHING)
+
     def figures(*values):
         return r"\s*".join(
-            rf"<td {hook('main__figure')}>{value}</td>" for value in values
+            rf'<td {hook("main__figure")} data-cell="{state}">{text}</td>'
+            for state, text in values
         )
+
+    def date_cell(last_expense):
+        state, text = last_expense
+        return f'<td data-cell="{state}">{text}</td>'
 
     def cells(this_year, last_year, share, last_expense):
-        return rf"{figures(this_year, last_year, share)}\s*<td>{last_expense}</td>"
+        return rf"{figures(this_year, last_year, share)}\s*{date_cell(last_expense)}"
 
     def name_cells(this_year, last_year, share, last_expense):
+        state, text = share
         share_cell = (
-            element("td", "main__figure", "main__share") + rf"[^>]*>{share}</td>"
+            element("td", "main__figure", "main__share")
+            + rf' class="[^"]*" data-cell="{state}">{text}</td>'
         )
         return r"\s*".join(
-            (figures(this_year, last_year), share_cell, f"<td>{last_expense}</td>")
+            (figures(this_year, last_year), share_cell, date_cell(last_expense))
         )
 
     rows = [
         rf"<tbody>\s*<tr[^>]* {hook('main__group')}>\s*"
-        r"<td>Buitinės</td>\s*" + cells(100, "–", "10%", "1999-04-01"),
+        r"<td>Buitinės</td>\s*"
+        + cells(("", 100), empty, ("", "10%"), ("", "1999-04-01")),
         rf"<tr[^>]*>\s*<td {hook('main__child')}>Muilas</td>\s*"
-        + name_cells(100, "–", "100%", "1999-04-01"),
+        + name_cells(("", 100), empty, ("", "100%"), ("", "1999-04-01")),
         rf"</tbody>\s*<tbody>\s*<tr[^>]* {hook('main__group')}>\s*"
-        r"<td>Maistas</td>\s*" + cells(900, 200, "90%", "1999-03-07"),
+        r"<td>Maistas</td>\s*"
+        + cells(("", 900), ("", 200), ("", "90%"), ("", "1999-03-07")),
         rf"<tr[^>]*>\s*<td {hook('main__child')}>Duona</td>\s*"
-        + name_cells(300, "–", "33%", "1999-03-07"),
+        + name_cells(("", 300), empty, ("", "33%"), ("", "1999-03-07")),
         rf"<tr[^>]*>\s*<td {hook('main__child')}>Pienas</td>\s*"
-        + name_cells(600, 200, "67%", "1999-02-05"),
+        + name_cells(("", 600), ("", 200), ("", "67%"), ("", "1999-02-05")),
         rf"<tr[^>]*>\s*<td {hook('main__child')}>Sūris</td>\s*"
-        + name_cells("–", "–", "–", "–"),
+        + name_cells(empty, empty, empty, empty),
         rf"</tbody>\s*<tbody>\s*<tr[^>]* {hook('main__group')}>\s*"
-        r"<td>Tuščia</td>\s*" + cells("–", "–", "–", "–"),
+        r"<td>Tuščia</td>\s*" + cells(empty, empty, empty, empty),
         rf"</tbody>\s*<tfoot>\s*<tr {hook('main__total')}>\s*"
-        r"<td>Viso</td>\s*" + figures("1.000", 200, "100%"),
+        r"<td>Viso</td>\s*" + figures(("", "1.000"), ("", 200), ("", "100%")),
     ]
     assert re.search(r"[\s\S]*?".join(rows), content)
 
@@ -289,7 +303,7 @@ def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged):
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
-    assert "<td>1999-05-05</td>" in content
+    assert '<td data-cell="">1999-05-05</td>' in content
     assert "2000-02-02" not in content
 
 
@@ -1053,15 +1067,16 @@ def test_duomenys_search_lives_in_its_url(client_logged, query, data_url, tab_ur
     ) == ([data_url], [tab_url])
 
 
-# a row's or the totals' quantity and price cells
-QUANTITY_AND_PRICE = rf"<td {hook('main__figure')}>([^<]*)</td>\s*<td {hook('main__figure')}>([^<]*)</td>"
+# a row's or the totals' quantity and price cells, the price's state between
+QUANTITY_AND_PRICE = rf"<td {hook('main__figure')}>([^<]*)</td>\s*{FIGURE_STATE}"
 
 
 @pytest.mark.parametrize(
     "price, expected",
     [
-        pytest.param(7777, "77,77", id="converted"),
-        pytest.param(100_000, "1.000,00", id="with_thousands"),
+        pytest.param(7777, ("", "77,77"), id="converted"),
+        pytest.param(100_000, ("", "1.000,00"), id="with_thousands"),
+        pytest.param(0, ("empty", NOTHING), id="zero"),
     ],
 )
 def test_expenses_list_price_converted(client_logged, price, expected):
@@ -1081,7 +1096,7 @@ def test_expenses_list_price_converted(client_logged, price, expected):
         rf"<tr hx-get=[^>]*>\s*<td {hook('main__date')}>([^<]*)</td>\s*"
         r"<td\b[^>]*>([^<]*)</td>\s*<td\b[^>]*>([^<]*)</td>\s*" + QUANTITY_AND_PRICE,
         content,
-    ) == [("1999-01-03", "Maistas", "Duona", "13", expected)]
+    ) == [("1999-01-03", "Maistas", "Duona", "13", *expected)]
 
 
 def test_view_expenses_delete_load_form(client_logged):
@@ -1435,8 +1450,16 @@ CAPTION = re.compile(r"<caption>([^<]*)</caption>")
             reverse_lazy("expenses:search"),
             {"search": "xxx"},
             TOTALS_ROW.findall,
-            [("5", "5,00")],
+            [("5", "", "5,00")],
             id="search_totals",
+        ),
+        # rows summing to 0 still draw the total row, its price the empty mark
+        pytest.param(
+            reverse_lazy("expenses:search"),
+            {"search": "zero"},
+            TOTALS_ROW.findall,
+            [("1", "empty", NOTHING)],
+            id="search_zero_totals",
         ),
         pytest.param(
             reverse_lazy("expenses:search"),
@@ -1465,6 +1488,7 @@ def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected)
     ExpenseFactory(date=date(1999, 1, 3), price=100)
     ExpenseFactory(date=date(1999, 1, 3), price=200, quantity=2, remark="xxx")
     ExpenseFactory(date=date(1999, 1, 3), price=300, quantity=3, remark="xxx")
+    ExpenseFactory(date=date(1999, 1, 3), price=0, quantity=1, remark="zero")
 
     content = client_logged.get(url, query).content.decode("utf-8")
 
@@ -1552,9 +1576,30 @@ def _cell_hooks(cell):
             lambda expense: [reverse("expenses:update", kwargs={"pk": expense.pk})],
             id="row_opens_its_update_form",
         ),
+        # each act a button opening its form, named by its title
+        pytest.param(
+            lambda content: re.findall(
+                rf'<td {hook("(?:edit|delete)-col")}><a role="(\w+)"'
+                r' hx-get="([^"]*)"[^>]*\btitle="([^"]*)"',
+                content,
+            ),
+            lambda expense: [
+                (
+                    "button",
+                    reverse("expenses:update", kwargs={"pk": expense.pk}),
+                    "Redaguoti",
+                ),
+                (
+                    "button",
+                    reverse("expenses:delete", kwargs={"pk": expense.pk}),
+                    "Trinti",
+                ),
+            ],
+            id="row_acts",
+        ),
     ],
 )
-def test_a_month_list_aligns_its_columns_and_opens_a_row_to_update(
+def test_a_month_list_aligns_its_columns_and_opens_its_rows_acts(
     client_logged, read, expected_of
 ):
     expense = ExpenseFactory(date=date(1999, 1, 3))

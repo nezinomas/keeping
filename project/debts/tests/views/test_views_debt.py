@@ -5,6 +5,7 @@ import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
+from ....core.lib.money_cells import NOTHING
 from ...services.model_services import DebtModelService, DebtReturnModelService
 from ..helpers import (
     DEBT_FACTORIES,
@@ -27,13 +28,13 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
         pytest.param(
             0,
             False,
-            [(FOLDED_FIGURE, "empty", "-"), (FIGURE, "", "10,00")],
+            [(FOLDED_FIGURE, "empty", NOTHING), (FIGURE, "", "10,00")],
             id="nothing",
         ),
         pytest.param(
             10_00,
             True,
-            [(FOLDED_FIGURE, "", "10,00"), (FIGURE, "empty", "-")],
+            [(FOLDED_FIGURE, "", "10,00"), (FIGURE, "empty", NOTHING)],
             id="closed",
         ),
     ],

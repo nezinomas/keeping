@@ -9,6 +9,7 @@ from django.db.models.signals import post_save
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     SORT_PICK,
     SORT_TH_BUTTON,
@@ -267,8 +268,11 @@ def test_view_detailed_one_income_leaves_its_other_months_empty(client_logged):
 
     content = client_logged.get("/detailed/incomes/").content.decode()
 
-    # eleven empty months in its row and in the total row
-    assert len(re.findall(rf'{FIGURE_CELL} data-cell="empty">', content)) == 22
+    # eleven empty months in its row and in the total row, each the empty mark
+    assert (
+        len(re.findall(rf'{FIGURE_CELL} data-cell="empty">{NOTHING}</td>', content))
+        == 22
+    )
 
 
 def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):

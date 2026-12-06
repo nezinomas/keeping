@@ -31,7 +31,7 @@
                 <td class="text-left">{{ object.expense_type__title }}</td>
                 <td class="text-left">{{ object.expense_name__title }}</td>
                 <td class="main__figure">{{ object.quantity }}</td>
-                <td class="main__figure">{{ object.price_str }}</td>
+                <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{% if object.price %}{{ object.price_str }}{% else %}{% empty_mark %}{% endif %}</td>
                 <td class="text-left remark">{{ object.remark }}</td>
                 <td>
                     {% if object.attachment %}
@@ -47,13 +47,14 @@
                 <td class="delete-col"><a role="button" hx-get="{{ object.url_delete }}" hx-target="#mainModal" title="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></a></td>
             </tr>
             {% endfor %}
-        <c-slot name="foot">{% if sum_price %}
+        {# a search's totals carry its count; a month list has none #}
+        <c-slot name="foot">{% if count %}
             <tr class="main__total">
                 <td class="text-left">{% translate 'Total' %}</td>
                 <td></td>
                 <td></td>
                 <td class="main__figure">{{sum_quantity|floatformat:"0g"}}</td>
-                <td class="main__figure">{{sum_price|price|cellformat}}</td>
+                <td class="main__figure" data-cell="{{ sum_price|price|cell_state }}">{{sum_price|price|cellformat}}</td>
                 <td colspan="5"></td>
             </tr>
         {% endif %}</c-slot>

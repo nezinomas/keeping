@@ -7,7 +7,9 @@ import time_machine
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    FIGURE_STATE,
     FOLD_SWITCH,
     FOLDED,
     PAPER_PARTS,
@@ -216,6 +218,22 @@ def test_a_dated_tab_lists_the_years_rows_newest_first(
     content = tab_fragment(client_logged, tab_url)
 
     assert (head_cells(content), dated_rows(row, content)) == (head, rows)
+
+
+# a price of 0,05 pays a fee of 0: the fee is the empty mark beside the price
+@pytest.mark.parametrize(
+    "tab, build",
+    [
+        pytest.param("savings", _saving, id="savings"),
+        pytest.param("pensions", _pension, id="pensions"),
+    ],
+)
+def test_a_dated_tabs_zero_fee_draws_the_empty_mark(client_logged, tab, build):
+    build("1999-01-05", "A", 5)
+
+    content = tab_fragment(client_logged, DATED_TABS[tab][0])
+
+    assert re.findall(FIGURE_STATE, content) == [("", "0,05"), ("empty", NOTHING)]
 
 
 @time_machine.travel("2000-01-01")

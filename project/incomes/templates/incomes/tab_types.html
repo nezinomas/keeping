@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n cell_format %}
 
 <div class="sorted-table">
 <c-sort-control :picks="table.columns" :active="table.order" :url="sort_url" target="#tab_content" prefix="types" push="true" />
@@ -16,10 +16,10 @@
         {% url 'incomes:type_update' row.pk as url_update %}
         <c-edit-row :url="url_update">
             <td>{{ row.title }}</td>
-            <td class="main__figure">{{ row.this_year }}</td>
-            <td class="main__figure">{{ row.last_year }}</td>
-            <td class="main__figure">{{ row.share }}</td>
-            <td>{{ row.last_date }}</td>
+            <td class="main__figure" data-cell="{{ row.this_year|empty_mark_state }}">{{ row.this_year }}</td>
+            <td class="main__figure" data-cell="{{ row.last_year|empty_mark_state }}">{{ row.last_year }}</td>
+            <td class="main__figure" data-cell="{{ row.share|empty_mark_state }}">{{ row.share }}</td>
+            <td data-cell="{{ row.last_date|empty_mark_state }}">{{ row.last_date }}</td>
             <c-td-edit :url="url_update" />
         </c-edit-row>
         {% endfor %}

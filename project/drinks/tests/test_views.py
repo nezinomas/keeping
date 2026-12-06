@@ -7,8 +7,11 @@ import pytest
 from django.template.loader import render_to_string
 from django.urls import reverse
 
+from ...core.lib.money_cells import NOTHING
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    FIGURE_STATE,
+    FILLED_FIGURE,
     NOT_FOUND,
     PAGE_TITLE,
     PAPER_PARTS,
@@ -450,8 +453,8 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
             # the Converted table's rows exist only while the breakdown has data
             (
                 r"<tr>\s*<td\b[^>]*>Alus, 0.5L</td>\s*"
-                rf"<td {hook('main__figure')}>0,40</td>"
-                rf"(\s*<td {hook('main__figure')}>[^<]*</td>){{3}}\s*</tr>",
+                rf"{FILLED_FIGURE}0,40</td>"
+                rf"(?:\s*{FIGURE_STATE}){{3}}\s*</tr>",
                 rf"<tr {hook('main__total')}>\s*<td\b[^>]*>Std Av</td>",
             ),
             id="index",
@@ -527,6 +530,21 @@ def test_std_av_table_marks_the_total_row_by_its_state_not_its_title():
     assert [(hooks_of(classes, "main__total"), title) for classes, title in rows] == [
         ((), "x Av"),
         (("main__total",), "Std vnt"),
+    ]
+
+
+def test_std_av_table_draws_a_zero_as_the_empty_mark():
+    rows = [ConversionRowViewModel("x Av", 1.0, 0.0, 0.004, 0.5, is_total=False)]
+
+    html = render_to_string(
+        "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=rows)}
+    )
+
+    assert re.findall(FIGURE_STATE, html) == [
+        ("", "1,00"),
+        ("empty", NOTHING),
+        ("empty", NOTHING),
+        ("", "0,50"),
     ]
 
 

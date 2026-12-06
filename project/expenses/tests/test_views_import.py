@@ -7,6 +7,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import count_queries, hook
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
@@ -381,11 +382,19 @@ def _colspan(attrs):
 
 
 def _total_row(row):
-    """A Total row as (its label's colspan, the label, the figure cell's hook, the
-    trailing cell's colspan)."""
+    """A Total row as (its label's colspan, the label, the figure cell's hook, its
+    state and text, the trailing cell's colspan)."""
     cells = re.findall(r"<td([^>]*)>(.*?)</td>", row, re.DOTALL)
-    (head, label), (figure, _), (tail, _) = cells
-    return _colspan(head), label, "main__figure" in _classes(figure), _colspan(tail)
+    (head, label), (figure, text), (tail, _) = cells
+    state = re.search(r'(?<!:)data-cell="(\w*)"', figure)
+    return (
+        _colspan(head),
+        label,
+        "main__figure" in _classes(figure),
+        state[1] if state else "none",
+        re.sub(r"<[^>]+>", "", text),
+        _colspan(tail),
+    )
 
 
 @pytest.mark.parametrize(
@@ -393,17 +402,38 @@ def _total_row(row):
     [
         pytest.param(
             _receipt(total=500),
-            [("3", "Eilučių suma", True, "3"), ("3", "Čekio suma", True, "3")],
+            [
+                ("3", "Eilučių suma", True, "", "5,00", "3"),
+                ("3", "Čekio suma", True, "", "5,00", "3"),
+            ],
             id="without_shop_money",
         ),
         pytest.param(
             _shop_money_receipt(),
             [
-                ("3", "Eilučių suma", True, "4"),
-                ("3", "Čekio suma", True, "4"),
-                ("3", "Parduotuvės pinigai", True, "4"),
+                ("3", "Eilučių suma", True, "", "6,00", "4"),
+                ("3", "Čekio suma", True, "", "5,00", "4"),
+                ("3", "Parduotuvės pinigai", True, "", "1,00", "4"),
             ],
             id="with_shop_money",
+        ),
+        # a total of 0 draws the empty mark
+        pytest.param(
+            _receipt(total=0),
+            [
+                ("3", "Eilučių suma", True, "", "5,00", "3"),
+                ("3", "Čekio suma", True, "empty", NOTHING, "3"),
+            ],
+            id="zero_total",
+        ),
+        # lines of 0: their total is the empty mark too
+        pytest.param(
+            _receipt(lines=(("A", 0),), total=0),
+            [
+                ("3", "Eilučių suma", True, "empty", NOTHING, "3"),
+                ("3", "Čekio suma", True, "empty", NOTHING, "3"),
+            ],
+            id="zero_lines",
         ),
     ],
 )

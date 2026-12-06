@@ -60,6 +60,7 @@ def _fund_row(shows_profit, **values):
                 "profit_sum": 10000,
                 "profit_proc": 10.0,
                 "profit_proc_signed": True,
+                "shows_profit": True,
             },
             id="profit_of_the_shown_rows_the_rest_summed",
         ),
@@ -72,6 +73,7 @@ def _fund_row(shows_profit, **values):
                 "profit_sum": 0,
                 "profit_proc": 0.0,
                 "profit_proc_signed": False,
+                "shows_profit": False,
             },
             id="no_row_shows_a_profit",
         ),
@@ -109,4 +111,5 @@ def test_funds_total_row_takes_the_switched_money_off_the_shown_base(
         "profit_sum": 10000,
         "profit_proc": pytest.approx(percent),
         "profit_proc_signed": signed,
+        "shows_profit": True,
     }

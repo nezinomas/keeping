@@ -12,7 +12,7 @@
     </c-slot>
     <tr>
         {% for d in data %}
-        <td class="main__figure"{% if d and highlight|get_list_val:forloop.counter0 %} data-sign="{{d|sign}}"{% endif %}>{{d|price|cellformat}}</td>
+        <td class="main__figure" data-cell="{{ d|price|cell_state }}"{% if d and highlight|get_list_val:forloop.counter0 %} data-sign="{{d|sign}}"{% endif %}>{{d|price|cellformat}}</td>
         {% endfor %}
     </tr>
 </c-paper-table>

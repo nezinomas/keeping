@@ -241,6 +241,11 @@
 
         @include tokens.signed;
 
+        // the Worth check's mark; its glyph lives here, as the legacy bundle stays frozen
+        .bi-check-lg::before {
+            content: "\f633";
+        }
+
         // the Cash-flow check's two figures disagree: a highlighter stroke, not harm
         [data-check="mismatch"] {
             background-color: var(--skin-attention-wash);
@@ -250,7 +255,7 @@
             }
         }
 
-        // a zero is present, not read (the `cell_state` filter's "empty")
+        // a zero is present, not read: the empty mark and a blank cell (core CONTEXT)
         [data-cell="empty"] {
             color: $ink-faint;
         }

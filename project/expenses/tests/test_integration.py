@@ -6,6 +6,7 @@ from django.urls import reverse
 from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.browser import CHART_ARRIVALS, Browser
 from ...core.tests.utils import at_least
 from ...journals.models import Journal
@@ -489,15 +490,29 @@ class Expenses(Browser):
             "xpath=//form[@id='review']/p[contains(., 'Sumos nesutampa')]"
         )
         # one entry per notice found: is_visible would read a lost notice as hidden
-        return lines_total.inner_text(), notice.evaluate_all(
-            "notices => notices.map(notice => notice.checkVisibility())"
+        return (
+            lines_total.inner_text(),
+            lines_total.locator("xpath=..").get_attribute("data-cell"),
+            notice.evaluate_all(
+                "notices => notices.map(notice => notice.checkVisibility())"
+            ),
         )
 
-    # line 2 reads 2,80 of the receipt's 71,35
+    # line 2 reads 2,80 of the receipt's 71,35, over its 29 lines
     @parameterized.expand(
         [
-            ("off_the_receipt", ["12,80"], ("81,35", [True])),
-            ("back_to_the_receipt", ["12,80", "2,80"], ("71,35", [False])),
+            ("off_the_receipt", [(1, "12,80")], ("81,35", "", [True])),
+            (
+                "back_to_the_receipt",
+                [(1, "12,80"), (1, "2,80")],
+                ("71,35", "", [False]),
+            ),
+            # every line typed to 0: the total is the empty mark
+            (
+                "to_nothing",
+                [(line, "0") for line in range(29)],
+                (NOTHING, "empty", [True]),
+            ),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
@@ -509,8 +524,8 @@ class Expenses(Browser):
         self.page.locator("#upload button").click()
         self.wait_until_idle()
 
-        for price in prices:
-            self._type_price(1, price)
+        for line, price in prices:
+            self._type_price(line, price)
 
         assert self._review_totals() == expected
 

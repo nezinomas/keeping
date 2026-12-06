@@ -6,6 +6,7 @@ import pytest
 import pytz
 from django.urls import reverse
 
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import hook, tab_fragment
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import (
@@ -307,7 +308,7 @@ def test_closed_fund_with_a_sell_shows_its_signed_profit_but_no_worth(
     cells = row_tags(funds_table(client_logged, title), "Closed")
 
     assert ([text for _attrs, text in cells[8:10]], signed_cells(cells[10:12])) == (
-        ["-", "-"],
+        [NOTHING, NOTHING],
         profit,
     )
 
@@ -328,7 +329,7 @@ def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
     assert [
         (text, 'data-cell="empty"' in rest)
         for (_, rest), text in [cells[4], *cells[8:]]
-    ] == [("1.000,00", False), *[("-", True)] * 4]
+    ] == [("1.000,00", False), *[(NOTHING, True)] * 4]
 
 
 def _shape(table):
@@ -387,7 +388,7 @@ def _bought_sold_and_worth():
 
 PAID = ["1.000,00", "1,00", "200,00", "2,00", "1.200,00", "3,00", "300,00", "4,00"]
 PROFIT = ["1.200,00", "297,00", "24,75%"]
-PENSION_PAID = ["-", "-", "6,60", "-", "6,60", "-", "-", "-"]
+PENSION_PAID = [NOTHING, NOTHING, "6,60", NOTHING, "6,60", NOTHING, NOTHING, NOTHING]
 
 
 # each table's heads, its row and its total; the name column headed by what it lists
@@ -408,8 +409,9 @@ PENSION_PAID = ["-", "-", "6,60", "-", "6,60", "-", "-", "-"]
             ),
             "Pensijų fondas",
             [
-                ["Pensija A", *PENSION_PAID, "-", "-", "-", "-"],
-                ["Viso", *PENSION_PAID, "-", "-", "0%"],
+                ["Pensija A", *PENSION_PAID, *[NOTHING] * 4],
+                # no row shows a profit: the total's percent is blank
+                ["Viso", *PENSION_PAID, NOTHING, NOTHING, ""],
             ],
             id="pensions",
         ),
@@ -436,8 +438,8 @@ def test_funds_and_pensions_tables_draw_each_column(
     ]
 
 
-# the profit and its percent, row and total: two decimals and the sign; an even fund
-# a dash and an empty 0% (Q216); a percent rounding to 0, or with no cost, a shown 0%
+# the profit and its percent, row and total: two decimals and the sign; a percent
+# that reads 0 (an even fund, one rounding to 0, one with no cost) the empty mark
 @pytest.mark.parametrize(
     "bought, worth_of, profit",
     [
@@ -448,10 +450,14 @@ def test_funds_and_pensions_tables_draw_each_column(
             1000000, 1000400, [(GAIN_START, "4,00"), (GAIN, "0,04%")], id="0.04"
         ),
         pytest.param(
-            1000000, 999960, [(LOSS_START, "-0,40"), (SHOWN, "0%")], id="rounded"
+            1000000, 999960, [(LOSS_START, "-0,40"), (EMPTY, NOTHING)], id="rounded"
         ),
-        pytest.param(0, 50000, [(GAIN_START, "500,00"), (SHOWN, "0%")], id="no-cost"),
-        pytest.param(100000, 100000, [(EMPTY_START, "-"), (EMPTY, "0%")], id="even"),
+        pytest.param(
+            0, 50000, [(GAIN_START, "500,00"), (EMPTY, NOTHING)], id="no-cost"
+        ),
+        pytest.param(
+            100000, 100000, [(EMPTY_START, NOTHING), (EMPTY, NOTHING)], id="even"
+        ),
     ],
 )
 def test_a_profit_and_its_percent_read_signed_shown_or_empty(

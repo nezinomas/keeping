@@ -8,6 +8,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     MONTH_NAMES,
     delta_stat_cards,
@@ -51,7 +52,7 @@ FIGURE_HOOKS = ("main__figure",)
 GROUP_FIGURE_HOOKS = ("main__figure", "main__group-start")
 TOTAL_FIGURE_HOOKS = ("day-table__total", "main__figure")
 # a day row's and the total row's Taupymas cell with nothing saved
-BLANK_SAVINGS = (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "")
+NO_SAVINGS = (GROUP_FIGURE_HOOKS, 'data-cell="empty"', NOTHING)
 
 PAGE_NAME = re.compile(
     rf"<h1 {hook('visually-hidden')}"
@@ -454,6 +455,7 @@ FIRST_DAY_SPENT = {
     "within_plan": (1000000, 1),
     "on_plan": (100, 100),
     "over_plan": (0, 100),
+    "nothing_spent": (100, 0),
 }
 
 
@@ -465,23 +467,35 @@ FIRST_DAY_SPENT = {
             [
                 (FIGURE_HOOKS, 'data-cell=""', "0,01"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "0,01"),
-                BLANK_SAVINGS,
+                NO_SAVINGS,
                 (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
                 (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
             ],
             id="within_plan",
         ),
-        # spent as planned: nothing left is drawn, and is no state
+        # spent as planned: nothing left draws the empty mark, and is no state
         pytest.param(
             *FIRST_DAY_SPENT["on_plan"],
             [
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
-                BLANK_SAVINGS,
-                (GROUP_FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
-                (FIGURE_HOOKS, 'data-cell="empty"', "0,00"),
+                NO_SAVINGS,
+                (GROUP_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+                (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
             ],
             id="on_plan",
+        ),
+        # nothing spent: each expense cell draws the empty mark
+        pytest.param(
+            *FIRST_DAY_SPENT["nothing_spent"],
+            [
+                (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+                (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+                NO_SAVINGS,
+                (GROUP_FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                (FIGURE_HOOKS, 'data-cell=""', "1,00"),
+            ],
+            id="nothing_spent",
         ),
         # a bracketed figure sits in the highlighter
         pytest.param(
@@ -489,7 +503,7 @@ FIRST_DAY_SPENT = {
             [
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
-                BLANK_SAVINGS,
+                NO_SAVINGS,
                 (GROUP_FIGURE_HOOKS, 'data-plan="over" data-cell=""', "[-1,00]"),
                 (FIGURE_HOOKS, 'data-plan="behind" data-cell=""', "-1,00"),
             ],
@@ -536,7 +550,7 @@ def test_a_day_rows_day_cell_opens_its_day(client_logged):
     [
         pytest.param("within_plan", 0, "10.000,00", id="day_within_plan"),
         pytest.param("on_plan", 0, "1,00", id="day_on_plan"),
-        pytest.param("over_plan", 0, "0,00", id="day_over_plan"),
+        pytest.param("over_plan", 0, NOTHING, id="day_over_plan"),
         pytest.param("within_plan", 1, "19.999,99", id="month_within_plan"),
         pytest.param("on_plan", 1, "1,00", id="month_on_plan"),
         pytest.param("over_plan", 1, "-1,00", id="month_over_plan"),
@@ -561,18 +575,19 @@ def test_the_second_days_lefts_after_the_firsts_spending(
         ),
     ],
 )
-def test_the_day_tables_total_row_draws_a_zero_blank(client_logged, seed):
+def test_an_empty_months_day_table_total_row_draws_empty_cells(client_logged, seed):
     seed()
 
     foot = re.search(r"<tfoot>(.*?)</tfoot>", _january_days(client_logged), re.S)[1]
 
+    # Diena and Likutis have no total: blank
     assert _cells(foot, "t[dh]") == [
         ((), "", "Viso"),
-        (FIGURE_HOOKS, 'data-cell="empty"', ""),
-        (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', ""),
-        BLANK_SAVINGS,
-        (("main__group-start",), "", ""),
-        ((), "", ""),
+        (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+        (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+        NO_SAVINGS,
+        (("main__group-start",), 'data-cell="empty"', ""),
+        ((), 'data-cell="empty"', ""),
     ]
 
 
@@ -753,7 +768,7 @@ def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn)
     assert [_text(found) for found in re.findall(markup, actual, re.S)] == drawn
 
 
-@pytest.mark.parametrize("part", ["opened", "head", "rows", "image_modal"])
+@pytest.mark.parametrize("part", ["opened", "head", "rows", "foot", "image_modal"])
 def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
     food = ExpenseTypeFactory(title="Food")
     drinks = ExpenseTypeFactory(title="Drinks")
@@ -827,6 +842,8 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
                 ),
             )
         ],
+        # a day's list sums no rows: the Day table's row above holds its totals
+        "foot": [],
         # the Dienos tab holds the one image modal, so two opened days draw no second
         "image_modal": [],
     }
@@ -855,6 +872,7 @@ def _opened_day(content):
         ],
         "head": re.findall(r"<th[^>]*>([^<]*)</th>", html),
         "rows": [_expense_row(tr, row) for tr, row in EXPENSE_ROW.findall(html)],
+        "foot": re.findall(r"<tfoot\b", html),
         "image_modal": IMAGE_MODAL.findall(html),
     }
 

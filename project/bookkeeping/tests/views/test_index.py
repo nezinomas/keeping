@@ -8,6 +8,7 @@ from django_htmx.middleware import HtmxDetails
 
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     count_queries,
     hook,
@@ -162,10 +163,11 @@ FIGURES = {
     "accounts_total": _figure_cell(data_cell="", data_check=""),
     # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00
     "year_strip": (
-        rf"<tr>\s*<td{FIGURE}>-</td>\s*<td{FIGURE}>-16,50</td>\s*"
-        rf'<td{FIGURE} data-sign="loss">-16,50</td>'
+        rf'<tr>\s*<td{FIGURE} data-cell="empty">{NOTHING}</td>\s*'
+        rf'<td{FIGURE} data-cell="">-16,50</td>\s*'
+        rf'<td{FIGURE} (?=[^>]*data-cell="")(?=[^>]*data-sign="loss")[^>]*>-16,50</td>'
     ),
-    "no_incomes": rf"<td>Pinigai, €</td>\s*<td{FIGURE}>-16,50</td>",
+    "no_incomes": rf'<td>Pinigai, €</td>\s*<td{FIGURE} data-cell="">-16,50</td>',
     "money": CARD.format(label="Pinigai", figure="-17"),
     "wealth": CARD.format(label="Turtas", figure="-17"),
     # 6,00 in and 1,00 out over the twelve months of a year that is over
@@ -183,11 +185,11 @@ FIGURES = {
     "pension_profit": EMPTY_CARD.format(label="Pensijų pelnas"),
     # nothing before the year, then the year's transfer
     "funds": (
-        r"<td[^>]*>Fund A</td>\s*<td[^>]*>-</td>\s*<td[^>]*>-</td>\s*"
+        rf"<td[^>]*>Fund A</td>\s*<td[^>]*>{NOTHING}</td>\s*<td[^>]*>{NOTHING}</td>\s*"
         rf'<td{GROUP_FIGURE} data-cell="">1,50</td>'
     ),
     "pensions": (
-        r"<td[^>]*>Pension A</td>\s*<td[^>]*>-</td>\s*<td[^>]*>-</td>\s*"
+        rf"<td[^>]*>Pension A</td>\s*<td[^>]*>{NOTHING}</td>\s*<td[^>]*>{NOTHING}</td>\s*"
         rf'<td{GROUP_FIGURE} data-cell="">1,00</td>'
     ),
     "year_heads": r"<th>1999</th>",
@@ -285,11 +287,11 @@ def test_overview_draws_each_year_table_in_a_panel_of_its_own(client_logged, mai
     ]
     heads = ["2002 pradžioje", "2002 pabaigoje", "Balansas"]
 
-    # an empty journal: three dashes under each title; the forecast comes with the
+    # an empty journal: three empty marks under each title; the forecast comes with the
     # tab, unfolded; their skin: test_index_tables_wear_only_the_skins_classes
     assert panels == [
-        ("2002 metai", [], [heads, ["-", "-", "-"]]),
-        ("Prognozė", [], [heads, ["-", "-", "-"]]),
+        ("2002 metai", [], [heads, [NOTHING] * 3]),
+        ("Prognozė", [], [heads, [NOTHING] * 3]),
     ]
 
 
@@ -441,7 +443,7 @@ def test_expenses_by_type_average_divides_by_the_months_reached(
 
     # each figure cell with its state; each average divides by the months the year
     # has reached, while Viso keeps every month
-    none = ("empty", "-")
+    none = ("empty", NOTHING)
     assert [*rows[:2], *rows[-2:]] == [
         (["Sausis"], [("", "200,00"), ("", "400,00"), ("", "600,00")]),
         (["Vasaris"], [none, ("", "700,00"), ("", "700,00")]),
@@ -457,15 +459,15 @@ def _accounts_and_debts(content):
 @pytest.mark.parametrize(
     "tab, tables, dashes, figures",
     [
-        # Cash's five, the total's five, three for each kind of debt: Cash's and the
-        # total's start and worth a dash, as each debt's Grąžinta
-        pytest.param("overview", _accounts_and_debts, 2 + 2 + 2, 16 - 6, id="overview"),
-        # a dash: January's Sold and two returns, later months' all but Money flow,
-        # the average's three and Balance, the total's three, type and Total Feb–Dec
+        # Cash's six, the total's six, three per debt kind: Cash, never counted and the
+        # total draw the empty mark for start, Have and Delta, as each debt's Grąžinta
+        pytest.param("overview", _accounts_and_debts, 3 + 3 + 2, 18 - 8, id="overview"),
+        # empty: January's Sold and 2 returns, later months' all but Money flow, the
+        # average's 3 (its Balance blank), the total's 3, type and Total Feb–Dec
         pytest.param(
             "balance",
             lambda content: [content],
-            3 + 11 * 9 + 4 + 3 + 11 * 2,
+            3 + 11 * 9 + 3 + 3 + 11 * 2,
             6 + 11 + 5 + 5 + 3 * 2,
             id="balance",
         ),
@@ -478,13 +480,13 @@ def test_index_tables_unsigned_money_cells_carry_their_cell_state(
         (attrs, text)
         for table in tables(tab_contents[tab])
         for attrs, text in re.findall(
-            rf"<td{FIGURE}([^>]*)>([-\d.,]+)</td>",
+            rf"<td{FIGURE}([^>]*)>([-\d.,]+|{NOTHING})</td>",
             table,
         )
         if "data-sign" not in attrs
     ]
     states = Counter(
-        (text == "-", tuple(re.findall(r'data-cell="(\w*)"', attrs)))
+        (text == NOTHING, tuple(re.findall(r'data-cell="(\w*)"', attrs)))
         for attrs, text in cells
     )
 
@@ -759,9 +761,9 @@ def _signed_year():
             r"<td([^>]*)>",
             [
                 (
-                    (("main__figure",), {}),
-                    (("main__figure",), {}),
-                    (("main__figure",), {"data-sign": "loss"}),
+                    (("main__figure",), {"data-cell": "empty"}),
+                    (("main__figure",), {"data-cell": ""}),
+                    (("main__figure",), {"data-cell": "", "data-sign": "loss"}),
                 )
             ],
             id="forecast",
@@ -824,7 +826,8 @@ def test_balance_table_draws_each_column(client_logged, main_user, fee_source, f
     ]
     figures = [*moves[:2], "800,00", *moves[2:]]
     # each move over the twelve months of a year that is over
-    averages = ["83,33", "16,67", "-", "25,00", "4,17", "5,83", "1,67", "7,50", "2,50"]
+    # its Balance is blank: an average of balances means nothing
+    averages = ["83,33", "16,67", "", "25,00", "4,17", "5,83", "1,67", "7,50", "2,50"]
     # January, then the average and total rows; the average's last cell is its label:
     # test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure
     assert [rows[2], rows[-2][:-1], rows[-1]] == [

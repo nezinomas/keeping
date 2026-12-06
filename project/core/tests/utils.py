@@ -55,6 +55,14 @@ SORT_TH_BUTTON = (
 )
 
 
+# a figure cell's state and text: (data-cell, the figure drawn)
+FIGURE_STATE = rf'<td {hook("main__figure")} data-cell="(\w*)">([^<]*)</td>'
+# a figure cell that draws a figure, up to its text
+FILLED_FIGURE = rf'<td {hook("main__figure")} data-cell="">'
+# a figure cell in the empty state, up to its text: the caller appends the text
+EMPTY_FIGURE = rf'<td {hook("main__figure")} data-cell="empty">'
+
+
 def element(tag, *hooks):
     """The start of a `<tag` carrying each of `hooks` as one of its classes, in any
     order: the caller writes what follows, its other attributes and the `>`."""

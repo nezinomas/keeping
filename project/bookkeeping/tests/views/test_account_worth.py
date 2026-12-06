@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import element
 from ..factories import AccountWorthFactory
 from ..helper import tab_table
@@ -34,7 +35,8 @@ def _no_check():
     "seed, tip, have",
     [
         pytest.param(_two_checks, "1999 m. vasario 2 d., 00:00", "5,55", id="checked"),
-        pytest.param(_no_check, "Nėra įrašo apie sąskaitos lėšas", "0,20", id="none"),
+        # never counted: a Have the row holds is no Worth, so it is not drawn
+        pytest.param(_no_check, "Nėra įrašo apie sąskaitos lėšas", NOTHING, id="none"),
     ],
 )
 def test_accounts_row_tips_its_latest_check_and_reads_its_worth(

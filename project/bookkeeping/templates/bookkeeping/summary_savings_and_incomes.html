@@ -28,19 +28,19 @@
                 <tr>
                     <td class="text-left">{{chart_data.text.incomes}}</td>
                     {% for obj in chart_data.incomes %}
-                    <td data-cell="{{obj|cell_state}}">{{obj|price|cellformat}}</td>
+                    <td data-cell="{{ obj|legacy_cell_state }}">{{obj|price|cellformat:"-"}}</td>
                     {% endfor %}
                 </tr>
                 <tr>
                     <td class="text-left">{{chart_data.text.savings}}</td>
                     {% for obj in chart_data.savings %}
-                    <td data-cell="{{obj|cell_state}}">{{obj|price|cellformat}}</td>
+                    <td data-cell="{{ obj|legacy_cell_state }}">{{obj|price|cellformat:"-"}}</td>
                     {% endfor %}
                 </tr>
                 <tr>
                     <td class="text-left">{{chart_data.text.percents}}</td>
                     {% for obj in chart_data.percents %}
-                    <td data-cell="{{obj|cell_state}}">{{obj|cellformat}}</td>
+                    <td data-cell="{{ obj|legacy_cell_state }}">{{obj|cellformat:"-"}}</td>
                     {% endfor %}
                 </tr>
             </tbody>

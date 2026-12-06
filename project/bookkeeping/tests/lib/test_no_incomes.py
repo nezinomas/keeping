@@ -71,17 +71,17 @@ def test_no_incomes_summary(no_incomes_data):
     assert actual[0]["title"] == "Pinigai, €"
     assert actual[0]["money_fund"] == 6
     assert actual[0]["money_fund_pension"] == 7
-    assert actual[0]["price"] is True
+    assert actual[0]["unit"] == "money"
 
     assert actual[1]["title"] == "Nekeičiant išlaidų, mėn"
-    assert round(actual[1]["money_fund"], 2) == 4
-    assert round(actual[1]["money_fund_pension"], 2) == 4.67
-    assert actual[1]["price"] is False
+    assert actual[1]["money_fund"] == 4
+    assert actual[1]["money_fund_pension"] == 4.7
+    assert actual[1]["unit"] == "months"
 
     assert actual[2]["title"] == "Sumažinus išlaidas, mėn"
-    assert round(actual[2]["money_fund"], 2) == 12
-    assert round(actual[2]["money_fund_pension"], 2) == 14
-    assert actual[2]["price"] is False
+    assert actual[2]["money_fund"] == 12
+    assert actual[2]["money_fund_pension"] == 14
+    assert actual[2]["unit"] == "months"
 
 
 @pytest.mark.parametrize(
@@ -138,23 +138,45 @@ def test_no_incomes_avg_and_cut_of_other_expenses(
     assert obj.cut_sum == expect_cut
 
 
+def _months_rows(data, money, expenses_sum, unnecessary):
+    data.account_sum = money
+    data.fund_sum = 0
+    data.pension_sum = 0
+    data.expenses = [{"title": "X", "sum": expenses_sum}]
+    data.unnecessary = unnecessary
+
+    return [(row["money_fund"], row["unit"]) for row in NoIncomes(data, 1).summary[1:]]
+
+
+# a months row reads the tenth it draws, a tie rounded up as the cell rounds
 @pytest.mark.parametrize(
-    "expenses_sum, expect",
+    "money, expenses_sum, figure",
     [
-        pytest.param(2, 5, id="normal"),
-        pytest.param(0, 0, id="zero_division"),
-        pytest.param(-2, -5, id="negative"),
+        pytest.param(10, 2, 5, id="normal"),
+        pytest.param(10, 40, 0.3, id="a_tie"),
+        # 0.35 is 0.34999… as a float: the tie is read off the figure's digits
+        pytest.param(7, 20, 0.4, id="a_float_tie"),
+        pytest.param(10, 300, 0, id="under_a_tenth"),
+        pytest.param(10, -2, -5, id="negative"),
     ],
 )
-def test_summary_divides_money_by_the_monthly_expenses(
-    no_incomes_data, expenses_sum, expect
+def test_a_months_row_divides_money_by_the_monthly_expenses_to_a_tenth(
+    no_incomes_data, money, expenses_sum, figure
 ):
-    no_incomes_data.account_sum = 10
-    no_incomes_data.fund_sum = 0
-    no_incomes_data.pension_sum = 0
-    no_incomes_data.expenses = [{"title": "X", "sum": expenses_sum}]
+    rows = _months_rows(no_incomes_data, money, expenses_sum, [])
 
-    actual = NoIncomes(no_incomes_data, 1).summary
+    assert rows == [(figure, "months"), (figure, "months")]
 
-    assert actual[1]["money_fund"] == expect
-    assert actual[2]["money_fund"] == expect
+
+# no spending left has nothing to divide, so its months row is blank
+@pytest.mark.parametrize(
+    "expenses_sum, unnecessary, rows",
+    [
+        pytest.param(0, [], [(0, "blank"), (0, "blank")], id="zero_division"),
+        pytest.param(2, ["X"], [(5, "months"), (0, "blank")], id="cut_to_nothing"),
+    ],
+)
+def test_a_months_row_over_no_spending_is_blank(
+    no_incomes_data, expenses_sum, unnecessary, rows
+):
+    assert _months_rows(no_incomes_data, 10, expenses_sum, unnecessary) == rows

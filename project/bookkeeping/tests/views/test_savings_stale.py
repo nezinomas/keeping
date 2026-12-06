@@ -1,5 +1,6 @@
 import pytest
 
+from ....core.lib.money_cells import NOTHING
 from ....savings.tests.factories import SavingTypeFactory
 from ....users.models import User
 from ..helper import (
@@ -19,12 +20,24 @@ pytestmark = pytest.mark.django_db
 @pytest.mark.parametrize(
     "title, kind, year, later_worths, cells",
     [
-        pytest.param("Fondai", "funds", YEAR, [], ["1.000,00", "-", "-"], id="funds"),
         pytest.param(
-            "Pensijos", "pensions", YEAR, [], ["1.000,00", "-", "-"], id="pensions"
+            "Fondai", "funds", YEAR, [], ["1.000,00", NOTHING, NOTHING], id="funds"
         ),
         pytest.param(
-            "Fondai", "funds", YEAR + 1, [], ["1.000,00", "-", "-"], id="next-year"
+            "Pensijos",
+            "pensions",
+            YEAR,
+            [],
+            ["1.000,00", NOTHING, NOTHING],
+            id="pensions",
+        ),
+        pytest.param(
+            "Fondai",
+            "funds",
+            YEAR + 1,
+            [],
+            ["1.000,00", NOTHING, NOTHING],
+            id="next-year",
         ),
         pytest.param(
             "Fondai",

@@ -11,7 +11,9 @@ from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    FILLED_FIGURE,
     FOLD_SWITCH,
     FOLDED,
     OPTIONS,
@@ -149,7 +151,7 @@ MOVE_ROW = (
     rf"\s*<td {hook('main__date')}>([^<]*)</td>"
     rf"\s*<td {hook('main__name')}>(.*?)</td>"
     rf"\s*<td {hook('main__name')}>(.*?)</td>"
-    rf'\s*<td {hook("main__figure")} data-cell="">([^<]*)</td>'
+    rf"\s*{FILLED_FIGURE}([^<]*)</td>"
 )
 FUND_MOVE_ROW = (
     MOVE_ROW
@@ -212,7 +214,7 @@ def _head(from_header, to_header, fees=()):
                 ("table-group-divider", "1999-03-01", f"Tied{CLOSED}", "Bank")
                 + ("1.000.000,00", "", "1.000,00"),
                 ("table-group-divider", "1999-01-01", "Early", "Bank")
-                + ("1.000.000,00", "empty", "-"),
+                + ("1.000.000,00", "empty", NOTHING),
             ],
             id="sales",
         ),
@@ -226,7 +228,7 @@ def _head(from_header, to_header, fees=()):
                 ("table-group-divider", "1999-03-01", f"Tied{CLOSED}", "Other")
                 + ("0,10", "", "0,02"),
                 ("table-group-divider", "1999-02-01", f"Early{CLOSED}", "Other")
-                + ("0,10", "empty", "-"),
+                + ("0,10", "empty", NOTHING),
             ],
             id="switches",
         ),
