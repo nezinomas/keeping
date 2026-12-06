@@ -84,7 +84,7 @@ def cellformat_cases(draw):
 
 # a legacy page passes its own "-" for the empty mark
 @pytest.mark.parametrize(
-    "nothing, draw",
+    "mark, draw",
     [
         pytest.param(NOTHING, cellformat, id="default"),
         pytest.param("-", lambda value: cellformat(value, "-"), id="legacy"),
@@ -114,10 +114,10 @@ def cellformat_cases(draw):
 @example(("", NOTHING))
 @example((1000, "1.000,00"))
 @example(("1000", "1.000,00"))
-def test_cellformat(nothing, draw, case):
+def test_cellformat(mark, draw, case):
     value, expect = case
 
-    assert draw(value) == expect.replace(NOTHING, nothing)
+    assert draw(value) == expect.replace(NOTHING, mark)
 
 
 @pytest.mark.parametrize("read", [cellformat, cell_state])

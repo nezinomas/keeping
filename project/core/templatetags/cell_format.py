@@ -16,18 +16,18 @@ def _figure(value):
 
 
 @register.filter
-def cellformat(value, nothing: str = NOTHING):
-    """A figure that reads 0 draws `nothing`: a legacy page passes its "-"."""
+def cellformat(value, mark: str = NOTHING):
+    """A figure that reads 0 draws `mark`: the empty mark, or a legacy page's "-"."""
     figure = _figure(value)
     if rounds_to_zero(figure):
-        return nothing
+        return mark
 
     return floatformat(figure, "2g")
 
 
 @register.filter
 def cell_state(value):
-    """The state "empty" for a figure `cellformat` draws as nothing."""
+    """The state "empty" for a figure `cellformat` draws as the empty mark."""
     state = ""
     if rounds_to_zero(_figure(value)):
         state = "empty"
