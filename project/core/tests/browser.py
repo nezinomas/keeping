@@ -15,64 +15,8 @@ from ...users.tests.factories import UserFactory
 
 # an overview chart's rows: on load, and back on its tab after another
 CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
-# a tip's bubble is a ::before, with no rect: a point in it answers with its .tip, every
-# 4th pixel to find it, then each around its edge; the bodies read `selector`
+# the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
-TIP_BOX = (
-    FIND_TIP
-    + """
-    const own = tip.getBoundingClientRect();
-    const drawn = (x, y) => document.elementFromPoint(x, y) === tip
-        && !(x >= own.left - 1 && x <= own.right + 1
-            && y >= own.top - 1 && y <= own.bottom + 1);
-    let at = null;
-    const grow = (x, y) => {
-        at ??= {left: x, top: y, right: x + 1, bottom: y + 1};
-        at.left = Math.min(at.left, x); at.right = Math.max(at.right, x + 1);
-        at.top = Math.min(at.top, y); at.bottom = Math.max(at.bottom, y + 1);
-    };
-    for (let y = 0; y < innerHeight; y += 4) {
-        for (let x = 0; x < innerWidth; x += 4) if (drawn(x, y)) grow(x, y);
-    }
-    const found = {...at};
-    for (let y = found.top - 4; at && y < found.bottom + 4; y++) {
-        for (let x = found.left - 4; x < found.right + 4; x++) {
-            const inside = x > found.left && x < found.right - 1
-                && y > found.top && y < found.bottom - 1;
-            if (!inside && drawn(x, y)) grow(x, y);
-        }
-    }
-    const bubble = getComputedStyle(tip, '::before');
-    const [width, height] = [bubble.width, bubble.height].map(parseFloat);
-    const lines = (height - parseFloat(bubble.paddingTop)
-        - parseFloat(bubble.paddingBottom)) / parseFloat(bubble.lineHeight);
-"""
-)
-# the bundle as a browser without anchor positioning reads it: the anchored rules
-# gone, the `@supports not` ones lifted out of their query. Returns the queries met
-NO_ANCHORING = """() => {
-    let met = 0;
-    const unanchor = (parent) => {
-        for (let i = parent.cssRules.length - 1; i >= 0; i--) {
-            const rule = parent.cssRules[i];
-            const query = rule instanceof CSSSupportsRule ? rule.conditionText : '';
-            if (!query.includes('anchor-scope')) {
-                if (rule.cssRules) unanchor(rule);
-                continue;
-            }
-            const lifted = [...rule.cssRules].map(inner => inner.cssText).reverse();
-            parent.deleteRule(i);
-            if (query.startsWith('not')) {
-                lifted.forEach(text => parent.insertRule(text, i));
-            }
-            met++;
-        }
-    };
-    [...document.styleSheets]
-        .filter(sheet => (sheet.href || '').includes('paper.min.css'))
-        .forEach(unanchor);
-    return met;
-}"""
 # a streak of quiet polls, counted afresh for each wait (its token) and after a load
 IDLE = """([token, needed]) => {
     const idle = document.readyState === 'complete'
@@ -264,16 +208,6 @@ class Browser(StaticLiveServerTestCase):
         self.page.locator(f"#tab-{name}").click()
         self.wait_until_idle()
 
-    def focus_tip(self, selector: str, inline: str = "nearest"):
-        """The tip centred in the window and focused, as a Tab to it opens it."""
-        self.page.evaluate(
-            "([selector, inline]) => {"
-            + FIND_TIP
-            + " tip.scrollIntoView({block: 'center', inline: inline});"
-            " tip.focus({preventScroll: true}); }",
-            [selector, inline],
-        )
-
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
         root = self.cdp.send("DOM.getDocument", {})["root"]["nodeId"]
@@ -286,32 +220,6 @@ class Browser(StaticLiveServerTestCase):
             {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
         )
 
-    def skin(self, name: str, prop: str = "color") -> str:
-        # `getPropertyValue("--skin-ink")` is the declared `#16222b`, which no computed
-        # colour equals: a probe wearing the token gives Chrome's computed form
-        return self._probe(name, prop, "'var(--skin-' + name + ')'")
-
-    def faded(self, name: str) -> str:
-        # the page's own `paperFaded`, from chart_paper.js: a page that loads it
-        return self._probe(name, "color", "paperFaded('var(--skin-' + name + ')')")
-
-    def _probe(self, name: str, prop: str, paint: str) -> str:
-        read = self.page.evaluate(
-            "([name, prop]) => {"
-            " const root = getComputedStyle(document.documentElement);"
-            " if (!root.getPropertyValue('--skin-' + name).trim()) return null;"
-            " const probe = document.body.appendChild(document.createElement('span'));"
-            f" probe.style[prop] = {paint};"
-            " const read = getComputedStyle(probe)[prop];"
-            " probe.remove();"
-            " return read; }",
-            [name, prop],
-        )
-        # a typo must not compare equal to Chrome's fallback for an unset property
-        if read is None:
-            raise KeyError(f"--skin-{name} is not set on :root")
-        return read
-
     def style_of(self, selector: str, prop: str) -> str:
         """The computed `prop` of the first element `selector` finds."""
         return self.page.evaluate(
@@ -319,10 +227,6 @@ class Browser(StaticLiveServerTestCase):
             "[prop]",
             [selector, prop],
         )
-
-    def px_of(self, selector: str, prop: str) -> float:
-        """`style_of` for a length, in px: a keyword (`normal`, `auto`) raises."""
-        return float(self.style_of(selector, prop).removesuffix("px"))
 
     def read_chart(self, container: str, body: str, *args):
         return self.page.evaluate(_on_chart(body), [container, *args])
@@ -398,14 +302,6 @@ class Browser(StaticLiveServerTestCase):
         return (
             self.page.locator("#id_search").input_value(),
             self._search_switch().get_attribute("aria-checked"),
-        )
-
-    def rect_of(self, selector: str) -> dict[str, float]:
-        # a DOMRect's fields are getters, which no evaluate hands back: its toJSON
-        return self.page.evaluate(
-            "(selector) => document.querySelector(selector)"
-            ".getBoundingClientRect().toJSON()",
-            selector,
         )
 
     def _search_switch(self):

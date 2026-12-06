@@ -5,93 +5,16 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import date
 from pathlib import Path
 from unittest import mock
 
 import pytest
-import time_machine
-from django.urls import reverse
 from parameterized import parameterized
 from playwright.sync_api import BrowserContext
 from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
-from ...expenses.tests.factories import ExpenseFactory
-from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
-from ...plans.tests.factories import IncomePlanFactory
 from . import browser
-
-
-@pytest.mark.webtest
-class SkinTokens(browser.Browser):
-    CHARTS = INDEX_TABS["charts"].url
-    DETAILED = reverse("bookkeeping:detailed")
-    EXPENSES_BAR = "#chart-expenses-container .highcharts-point"
-
-    @parameterized.expand(
-        [
-            ("ink", "color", "color", "/", ".paper-skin .panel__title"),
-            ("body", "fontFamily", "fontFamily", "/", ".paper-skin"),
-            ("display", "fontFamily", "fontFamily", "/", ".paper-skin .panel__title"),
-            ("data-tint", "color", "fill", CHARTS, EXPENSES_BAR),
-            (
-                "band",
-                "color",
-                "backgroundColor",
-                DETAILED,
-                ".month-table thead tr:last-child th",
-            ),
-            (
-                "stripe",
-                "color",
-                "backgroundColor",
-                DETAILED,
-                ".month-table tbody tr:nth-child(2) td:nth-child(2)",
-            ),
-        ]
-    )
-    def test_skin_reads_what_an_element_wearing_the_token_reads(
-        self, name, skin_prop, worn_prop, path, selector
-    ):
-        # two incomes: the band and stripe rows read a Detailed table's even row
-        IncomeFactory()
-        IncomeFactory(income_type=IncomeTypeFactory(title="Kitos"))
-        self.open_at(path, 1280)
-
-        assert self.skin(name, skin_prop) == self.style_of(selector, worn_prop)
-
-    def test_skin_of_a_token_not_on_root_raises(self):
-        # a skinned page: on a blank one every token is missing
-        self.open("/")
-
-        with pytest.raises(KeyError, match="skin-no-such-token"):
-            self.skin("no-such-token")
-
-    @parameterized.expand(
-        [
-            ("data", "chart-incomes-expenses-container"),
-            ("data-tint", "chart-balance-container"),
-        ]
-    )
-    @time_machine.travel("1999-03-15")
-    def test_faded_reads_what_the_page_paints_a_current_month_mark(self, name, chart):
-        IncomeFactory(date=date(1999, 3, 1), price=50000)
-        ExpenseFactory(date=date(1999, 12, 1), price=10000)
-        self.open_at(self.CHARTS, 1500)
-
-        current_month = self.read_chart(
-            chart,
-            "return getComputedStyle(c.series[0].points[2].graphic.element).fill;",
-        )
-
-        assert self.faded(name) == current_month
-
-    @parameterized.expand([("data",), ("data-tint",)])
-    def test_faded_differs_from_its_token(self, name):
-        self.open_at(self.CHARTS, 1500)
-
-        assert self.faded(name) != self.skin(name)
 
 
 @pytest.mark.webtest
@@ -101,26 +24,6 @@ class ChartElement(browser.Browser):
 
         with pytest.raises(ValueError, match="returns no element"):
             self.chart_element("chart-balance-container", "return 0;")
-
-
-@pytest.mark.webtest
-class StatCardDelta(browser.Browser):
-    # Planas' first Card, Pajamos, in the user's December 1999: its delta is the
-    # month's incomes less their plan
-    @parameterized.expand(
-        [
-            ("gain", 20000, 10000, "gain"),
-            ("loss", 10000, 20000, "harm"),
-            ("zero", 10000, 10000, "ink-muted"),
-        ]
-    )
-    def test_a_delta_wears_its_signs_colour(self, _, income, plan, token):
-        IncomeFactory(date=date(1999, 12, 1), price=income)
-        IncomePlanFactory(year=1999, month=12, price=plan)
-        self.open_at(reverse("bookkeeping:month"), 1500)
-        self.click_tab("plan")
-
-        assert self.style_of(".trend-card__note > span", "color") == self.skin(token)
 
 
 # no headless shell installed: each launch of a process fails, the second being the

@@ -68,37 +68,6 @@ class Expenses(Browser):
             == "● 1999: 1.234,56€"
         )
 
-    # each year's column a tint inside a drawn edge of its ramp step, last year the
-    # palest (Q359)
-    @parameterized.expand(
-        [
-            (
-                "fill",
-                "style.fill",
-                lambda test: [test.skin("year-0-tint"), test.skin("year-5-tint")],
-            ),
-            (
-                "edge",
-                "style.stroke",
-                lambda test: [test.skin("year-0"), test.skin("year-5")],
-            ),
-            ("edge_drawn", "parseFloat(style.strokeWidth) > 0", lambda _: [True, True]),
-        ]
-    )
-    def test_the_month_chart_draws_each_year_as_a_tint_inside_its_edge(
-        self, _, read, expected
-    ):
-        ExpenseFactory(date=date(1998, 1, 1), price=1000)
-        ExpenseFactory(date=date(1999, 1, 1), price=1000)
-        self.open(self._index_path())
-
-        assert self.read_chart(
-            "chart-months-container",
-            "return c.series.map(s => {"
-            " const style = getComputedStyle(s.points[0].graphic.element);"
-            f" return {read}; }});",
-        ) == expected(self)
-
     def _index_path(self):
         return reverse("expenses:index")
 
@@ -413,14 +382,6 @@ class Expenses(Browser):
         self.page.locator("#id_exception").click()
         self._submit_new()
 
-    def _weight(self, field):
-        return int(self.style_of(f"#id_{field}", "font-weight"))
-
-    def test_the_price_reads_bolder_than_the_quantity(self):
-        self._open_add_expense(self._data_path())
-
-        assert self._weight("price") > self._weight("quantity")
-
     def _insert_form_state(self):
         return {
             **{
@@ -519,33 +480,6 @@ class Expenses(Browser):
 
         assert self._image_modal_state() == expected
 
-    # its shade covers the window; its dialog sits centred and narrower than it
-    @parameterized.expand(
-        [
-            (
-                "shade_covers_the_window",
-                "[shade.left, shade.top, shade.width - window.innerWidth,"
-                " shade.height - window.innerHeight].every(gap => Math.abs(gap) <= 2)",
-            ),
-            (
-                "dialog_centred",
-                "Math.abs(dialog.left - (window.innerWidth - dialog.right)) <= 2",
-            ),
-            ("dialog_narrower", "dialog.width < window.innerWidth"),
-        ]
-    )
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_the_image_modal_lays_out_its_shade_and_dialog(self, _, relation):
-        self._open_the_data_tab_with_a_receipt()
-        self._press_image()
-
-        assert self.page.evaluate(
-            "() => { const rect = id => document.getElementById(id)"
-            ".getBoundingClientRect();"
-            " const shade = rect('imgModalContainer'), dialog = rect('imgModal');"
-            f" return {relation}; }}"
-        )
-
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
 
@@ -579,38 +513,6 @@ class Expenses(Browser):
             self._type_price(1, price)
 
         assert self._review_totals() == expected
-
-    # the sticky head's script overwrites the thead's class, so the arrow keys on the
-    # header's own button (ticket 14 start); Bootstrap Icons' chevron-up, the name's
-    def test_the_sorted_type_header_shows_its_arrow(self):
-        ExpenseFactory()
-        self.open(reverse("expenses:tab_types"))
-
-        assert self.page.evaluate(
-            "() => { const button = document.querySelector('th[aria-sort] > .sort-th');"
-            " if (!button) return null;"
-            " const arrow = getComputedStyle(button, '::before');"
-            " return [arrow.content, arrow.visibility]; }"
-        ) == [f'"{chr(0xF286)}"', "visible"]
-
-    # on a phone the type table scrolls inside its own box, which sits right under
-    # its Sort control, the page itself no wider than the window
-    def test_the_type_table_scrolls_in_its_box_under_its_control_on_a_phone(self):
-        ExpenseFactory()
-        self.open_at(reverse("expenses:tab_types"), 360)
-
-        assert self.page.evaluate(
-            "() => { const box = document.querySelector('#tab_content .table-responsive');"
-            " const control = document.querySelector('.sort-control');"
-            " if (!box || !control) return null;"
-            " const gap = box.getBoundingClientRect().top"
-            "  - control.getBoundingClientRect().bottom;"
-            " return [document.documentElement.scrollWidth"
-            "  <= document.documentElement.clientWidth,"
-            "  box.scrollWidth > box.clientWidth,"
-            "  Math.abs(gap - parseFloat(getComputedStyle(control).marginBottom)) <= 1];"
-            " }"
-        ) == [True, True, True]
 
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):

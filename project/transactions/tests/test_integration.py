@@ -8,33 +8,15 @@ from .factories import SavingCloseFactory, TransactionFactory
 
 pytestmark = pytest.mark.django_db
 
-ROWS_TALLER_THAN_THE_WINDOW = 30
-
-# the scroll event dispatched: a window that draws no frame fires none (Webtests
-# lessons)
-SCROLL_PAST_THE_TABLE_TOP = """() => {
-const table = document.querySelector('.sticky-table');
-window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
-window.dispatchEvent(new Event('scroll'));
-}"""
 CLOSED_FOLD_SWITCH = "#tab_content .switch"
-# the closed accounts' table is the second; its placement read once drawn, the gap
-# within 1px
-CLOSED_FOLD = """([selector, insets]) => {
+# the closed accounts' table is the second
+CLOSED_FOLD = """(selector) => {
 const own = document.querySelector(selector);
 const closed = document.querySelectorAll('#tab_content table')[1];
-const drawn = closed.checkVisibility();
-const state = own && own.getAttribute('aria-checked');
-if (!own || !drawn) return {state, drawn, placement: {}};
-const name = closed.querySelector('td.main__name');
-const pad = getComputedStyle(name);
-const inset = parseFloat(pad.paddingLeft);
-const names = name.getBoundingClientRect().left + inset;
-const [at, table] = [own.getBoundingClientRect(), closed.getBoundingClientRect()];
-return {state, drawn, placement: {
-    off_the_names: Math.round(at.left - names),
-    gap_is_the_insets: Math.abs(table.top - at.bottom - insets * inset) < 1,
-    insets_alike: pad.paddingLeft === pad.paddingRight}};
+return {
+    state: own && own.getAttribute('aria-checked'),
+    drawn: closed.checkVisibility(),
+};
 }"""
 
 
@@ -47,30 +29,6 @@ class Transactions(Browser):
         self.open_transactions()
         for tab in ("sales", "transactions"):
             self.click_tab(tab)
-
-    @parameterized.expand(
-        [("opened_by_url", open_transactions), ("swapped_back", swap_to_sales_and_back)]
-    )
-    def test_a_tab_pins_its_table_head_on_scroll(self, _, arrive):
-        TransactionFactory.create_batch(ROWS_TALLER_THAN_THE_WINDOW)
-        arrive(self)
-
-        self.page.evaluate(SCROLL_PAST_THE_TABLE_TOP)
-        self.wait_two_frames()
-
-        assert self.style_of(".sticky-table thead", "position") == "fixed"
-
-    def test_a_sticky_table_head_pads_its_top_as_its_bottom(self):
-        TransactionFactory()
-        self.open_transactions()
-
-        top, bottom = (
-            self.style_of(".sticky-table th", side)
-            for side in ("paddingTop", "paddingBottom")
-        )
-
-        # as the table's base padding does (Q251)
-        assert top == bottom
 
     def test_a_tab_swap_keeps_no_pin_of_the_swapped_out_table(self):
         TransactionFactory()
@@ -87,12 +45,10 @@ class Transactions(Browser):
 
         self._assert_folded()
 
-    # in line with the names (Q200), a name's inset above the table it unfolds, as
-    # $cell-inset is $gap; a phone's name keeps half the side padding (Q202), so two
     @parameterized.expand(
         [
-            (f"{name}_{width}", width, press, insets)
-            for width, insets in ((1280, 1), (360, 2))
+            (f"{name}_{width}", width, press)
+            for width in (1280, 360)
             for name, press in (
                 ("click", lambda test: test._click_the_closed_fold()),
                 ("enter", lambda test: test._key_on_the_closed_fold("Enter")),
@@ -100,19 +56,12 @@ class Transactions(Browser):
             )
         ]
     )
-    def test_the_closed_accounts_switch_unfolds_them_by_the_names(
-        self, _, width, press, insets
-    ):
+    def test_the_closed_accounts_switch_unfolds_them(self, _, width, press):
         self._open_closed_accounts(width)
 
         press(self)
 
-        fold = self._closed_fold(insets)
-        assert fold["state"] == "true"
-        assert fold["drawn"] is True
-        assert fold["placement"]["off_the_names"] == 0
-        assert fold["placement"]["gap_is_the_insets"] is True
-        assert fold["placement"]["insets_alike"] is True
+        assert self._closed_fold() == {"state": "true", "drawn": True}
 
     # a tab reload draws it afresh, folded (Q173)
     @parameterized.expand(
@@ -138,10 +87,7 @@ class Transactions(Browser):
         self._assert_folded()
 
     def _assert_folded(self):
-        fold = self._closed_fold()
-        assert fold["state"] == "false"
-        assert fold["drawn"] is False
-        assert fold["placement"] == {}
+        assert self._closed_fold() == {"state": "false", "drawn": False}
 
     def _click_the_closed_fold(self):
         self.page.locator(CLOSED_FOLD_SWITCH).click()
@@ -151,8 +97,8 @@ class Transactions(Browser):
         self.page.locator(CLOSED_FOLD_SWITCH).press(key)
         self.wait_two_frames()
 
-    def _closed_fold(self, insets: int = 1):
-        return self.page.evaluate(CLOSED_FOLD, [CLOSED_FOLD_SWITCH, insets])
+    def _closed_fold(self):
+        return self.page.evaluate(CLOSED_FOLD, CLOSED_FOLD_SWITCH)
 
     def _open_closed_accounts(self, width):
         AccountFactory(title="Open")

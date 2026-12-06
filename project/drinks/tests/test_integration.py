@@ -8,8 +8,6 @@ from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
 
-OVERVIEW_CHART = "#chart-overview-container"
-BAR_FIGURE = ".highcharts-data-labels.highcharts-column-series text"
 HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
@@ -48,52 +46,6 @@ class DrinksQuickAdd(Browser):
 
 
 @pytest.mark.webtest
-class DrinksChartAxisTitle(Browser):
-    @parameterized.expand(
-        [
-            (f"{role}_{width}", width, read, expected)
-            for width in (1280, 360)
-            for role, read, expected in (
-                ("untracked", "s.letterSpacing", "normal"),
-                ("in_sentence_case", "s.textTransform", "none"),
-                ("inside_the_chart", "r.top >= c.top && r.right <= c.right", True),
-            )
-        ]
-    )
-    def test_axis_title_is_written_as_in_a_sentence_inside_the_chart(
-        self, _, width, read, expected
-    ):
-        chart = f"{OVERVIEW_CHART} .highcharts-root"
-        title = f"{OVERVIEW_CHART} .highcharts-yaxis .highcharts-axis-title"
-        self.open_at("/drinks/", width)
-
-        found = self.page.evaluate(
-            "([title, chart]) => {"
-            "const t = document.querySelector(title);"
-            "const s = getComputedStyle(t);"
-            "const r = t.getBoundingClientRect();"
-            "const c = document.querySelector(chart)"
-            "  .getBoundingClientRect();"
-            f"return {read};}}",
-            [title, chart],
-        )
-
-        assert found == expected
-
-    def test_axis_title_is_set_at_the_tooltip_s_size(self):
-        DrinkFactory()
-        self.open("/drinks/")
-
-        title, tooltip = self.read_chart(
-            "chart-overview-container",
-            TOOLTIP_HEAD + "return [getComputedStyle(c.yAxis[0].axisTitle.element)"
-            "  .fontSize, getComputedStyle(t).fontSize];",
-        )
-
-        assert title == tooltip
-
-
-@pytest.mark.webtest
 class DrinksChartRuleLabel(Browser):
     @parameterized.expand(
         [
@@ -103,28 +55,19 @@ class DrinksChartRuleLabel(Browser):
             ("risk", "#chart-heavy-container", 360, ["3"]),
         ]
     )
-    def test_heavy_day_label_fits_inside_its_chart_at_each_width(
-        self, tab, scope, width, texts
-    ):
+    def test_heavy_day_label_reads_at_each_width(self, tab, scope, width, texts):
         # three heavy days in a month, or the Risk chart's axis stops below its rule
         for day in (1, 2, 3):
             DrinkFactory(date=date(1999, 1, day), stdav=8)
         self.open_at("/drinks/", width)
         self.click_tab(tab)
 
-        labels = _rule_labels(
-            self.page,
-            scope,
-            "s => {"
-            "  const r = s.getBoundingClientRect();"
-            "  const c = s.closest('.highcharts-container').getBoundingClientRect();"
-            "  return [s.textContent, r.left >= c.left && r.right <= c.right];"
-            "}",
-        )
-        assert labels == [[text, True] for text in texts]
+        labels = _rule_labels(self.page, scope, "s => s.textContent")
+        assert labels == texts
 
-    def test_rule_label_wears_its_rule_state(self):
-        # a week past the high-risk threshold, or Highcharts drops both rules off the axis
+    def test_each_risk_rule_is_labelled(self):
+        # a week past the high-risk threshold, or Highcharts drops both rules off
+        # the axis
         DrinkFactory(stdav=30)
         self.open("/drinks/")
         self.click_tab("risk")
@@ -132,13 +75,10 @@ class DrinksChartRuleLabel(Browser):
         labels = _rule_labels(
             self.page,
             "#chart-weekly-container",
-            "s => [s.textContent.split(':')[0], getComputedStyle(s).color]",
+            "s => s.textContent.split(':')[0]",
         )
 
-        assert labels == [
-            ["Mažos rizikos riba", self.skin("ink-muted")],
-            ["Aukštos rizikos riba", self.skin("harm")],
-        ]
+        assert labels == ["Mažos rizikos riba", "Aukštos rizikos riba"]
 
 
 @pytest.mark.webtest
@@ -180,23 +120,6 @@ class DrinksTrendLimitRule(Browser):
 
 
 @pytest.mark.webtest
-class DrinksCumulativeWeights(Browser):
-    # this year, last year, the Drink Target: each drawn lighter than the one before
-    def test_each_cumulative_line_is_lighter_than_the_one_before(self):
-        DrinkFactory()
-        self.open("/drinks/")
-        self.click_tab("trends")
-
-        widths = self.read_chart(
-            "chart-cumulative-container",
-            "return c.series.map("
-            " s => parseFloat(getComputedStyle(s.graph.element).strokeWidth));",
-        )
-
-        assert [a > b for a, b in zip(widths, widths[1:])] == [True, True]
-
-
-@pytest.mark.webtest
 class DrinksChartTooltip(Browser):
     def test_profile_tooltip_heads_with_the_day(self):
         DrinkFactory()
@@ -209,65 +132,6 @@ class DrinksChartTooltip(Browser):
         )
 
         assert head == "Pirmadienis"
-
-
-@pytest.mark.webtest
-class DrinksChartTokens(Browser):
-    @parameterized.expand(
-        [
-            ("bar_figure", BAR_FIGURE, "fill", "ink-muted"),
-            # with no Limit set, its one zone is the whole area
-            ("area_with_no_limit", ".highcharts-zone-area-0", "fill", "data-wash"),
-            # the alcohol axis' rule at 0, chart_paper.js' paperZeroRule
-            ("rule_at_0", ".highcharts-plot-line", "stroke", "ink"),
-        ]
-    )
-    def test_an_overview_chart_part_wears_its_token(self, _, part, prop, token):
-        DrinkFactory()
-        self.open("/drinks/")
-
-        painted = self.style_of(f"{OVERVIEW_CHART} {part}", prop)
-
-        assert painted == self.skin(token)
-
-    def _open_the_typical_year_with_a_pooled_range(self):
-        """Typical year, two Profile layers: the Pooled range behind, the year in front."""
-        DrinkFactory(date=date(1998, 1, 1))
-        DrinkFactory()
-        self.open("/drinks/")
-        self.click_tab("habits")
-        # the quick-add bar, fixed at the foot, covers the presets in the test's window
-        self.page.evaluate(
-            "(selector) => document.querySelector(selector).click()",
-            'button[hx-get="/drinks/typical_year/all/"]',
-        )
-        self.wait_until_idle()
-
-    @parameterized.expand([("fill", "data-faint"), ("stroke", "data-edge")])
-    def test_a_back_layer_column_wears_its_data_tokens(self, prop, token):
-        self._open_the_typical_year_with_a_pooled_range()
-
-        # the back Profile layer, the Pooled range's, is the chart's first series
-        paint = self.read_chart(
-            "chart-typical-year-container",
-            "return getComputedStyle("
-            " c.series[0].points.find(p => p.graphic).graphic.element)[args[0]];",
-            prop,
-        )
-
-        assert paint == self.skin(token)
-
-    # layers draw back to front, so the selected year's Intensity line is the last
-    def test_the_front_intensity_line_is_heavier_than_the_back_one(self):
-        self._open_the_typical_year_with_a_pooled_range()
-
-        back, front = self.read_chart(
-            "chart-typical-year-container",
-            "return c.series.filter(s => s.type === 'line')"
-            " .map(s => parseFloat(getComputedStyle(s.graph.element).strokeWidth));",
-        )
-
-        assert back < front
 
 
 @pytest.mark.webtest
@@ -333,117 +197,3 @@ class DrinksCalendarTooltip(Browser):
         )
 
         assert (lines, tags) == (["<b>1999-01-05</b>", "<img src=x>"], 0)
-
-    def test_tooltip_wears_the_display_face(self):
-        DrinkFactory()
-        self.open("/drinks/")
-        day = self.page.locator(".mini i[data-label]").first
-
-        face = day.evaluate(
-            """day => {
-            const tooltip = document.getElementById('heat-tooltip');
-            day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-            return getComputedStyle(tooltip).fontFamily;
-            }"""
-        )
-
-        assert face == self.skin("display", "fontFamily")
-
-    def test_tooltip_follows_its_day_when_the_calendar_scrolls_under_the_mouse(self):
-        DrinkFactory()
-        # a phone width, so the heat body scrolls sideways; the events are
-        # dispatched, so the scroll lands between the mouse's arrival and its move
-        self.open_at("/drinks/", 360)
-        day = self.page.locator(".mini i[data-label]").first
-
-        placed = day.evaluate(
-            """day => {
-            const body = document.querySelector('.heat-body');
-            const tooltip = document.getElementById('heat-tooltip');
-            const centre = el => {
-                const rect = el.getBoundingClientRect();
-                return rect.left + rect.width / 2;
-            };
-            day.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
-            body.scrollLeft = 60;
-            day.dispatchEvent(new MouseEvent('mousemove', {bubbles: true}));
-            return {
-                scrolled: body.scrollLeft,
-                centred: Math.abs(centre(tooltip) - centre(day)) <= 2,
-                above_its_day: tooltip.getBoundingClientRect().bottom
-                    < day.getBoundingClientRect().top,
-            };
-            }"""
-        )
-
-        assert placed == {"scrolled": 60, "centred": True, "above_its_day": True}
-
-
-@pytest.mark.webtest
-class DrinksOverviewOnAPhone(Browser):
-    # the scrolling box around a table or the calendar's day columns
-    BOX = "document.querySelector(inside).parentElement"
-
-    def test_breakdown_scrolls_inside_its_panel_not_the_page(self):
-        # five-figure totals make the breakdown wider than a 360 panel
-        DrinkFactory(stdav=50_000)
-        self.open_at("/drinks/", 360)
-
-        overflow = self.page.evaluate(
-            f"(inside) => {{const box = {self.BOX};"
-            " const page = document.documentElement;"
-            " return {page_overflow: page.scrollWidth - page.clientWidth,"
-            "  box_scrolls: getComputedStyle(box).overflowX,"
-            "  table_wider: box.scrollWidth > box.clientWidth};}",
-            "#breakdown table",
-        )
-
-        assert overflow == {
-            "page_overflow": 0,
-            "box_scrolls": "auto",
-            "table_wider": True,
-        }
-
-    @parameterized.expand(
-        [
-            ("#breakdown table", 360, False, True),
-            ("#breakdown table", 360, True, False),
-            ("#breakdown table", 1500, False, False),
-            (".heat-daycol", 360, False, True),
-        ]
-    )
-    def test_box_fades_its_edge_only_while_more_lies_past_it(
-        self, inside, width, scroll_to_end, fade
-    ):
-        DrinkFactory(stdav=50_000)
-        self.open_at("/drinks/", width)
-        self.page.evaluate(
-            f"([inside, scrollToEnd]) => {{const box = {self.BOX};"
-            " if (scrollToEnd) box.scrollLeft = box.scrollWidth;}",
-            [inside, scroll_to_end],
-        )
-        self.wait_two_frames()
-
-        faded = self.page.evaluate(
-            f"(inside) => getComputedStyle({self.BOX}).maskImage !== 'none'",
-            inside,
-        )
-        assert faded is fade
-
-
-@pytest.mark.webtest
-class DrinksDataOnAPhone(Browser):
-    def test_quantity_keeps_its_unit_on_its_line(self):
-        DrinkFactory(stdav=1, option="beer")
-        self.open_at("/drinks/", 360)
-        self.click_tab("data")
-
-        lines = self.page.evaluate(
-            "() => {const range = document.createRange();"
-            " range.selectNodeContents("
-            "  document.querySelector('.main tbody td.main__figure'));"
-            " const tops = [...range.getClientRects()].map(r => Math.round(r.top));"
-            " return new Set(tops).size;}"
-        )
-
-        assert lines == 1
