@@ -6,8 +6,17 @@ from typing import Any
 
 from django.utils.translation import gettext_lazy as _
 
-from .money_cells import NOTHING, amount, day, share
+from .money_cells import CARD_PLACES, NOTHING, day, drawn_cents, euros, share
 from .table_order import Column, Ordered, TableOrder
+
+
+def _amount(cents: int) -> str:
+    """A row's or the total's figure in whole euros, judged by its drawn cents as
+    `cellformat` judges a cell; `money_cells.amount`, a Card's, by its cents."""
+    if not drawn_cents(cents, CARD_PLACES):
+        return NOTHING
+
+    return euros(cents, CARD_PLACES)
 
 
 @dataclass(frozen=True)
@@ -58,11 +67,11 @@ class Cells:
 
     @property
     def this_year(self) -> str:
-        return amount(self.figures.this_year)
+        return _amount(self.figures.this_year)
 
     @property
     def last_year(self) -> str:
-        return amount(self.figures.last_year)
+        return _amount(self.figures.last_year)
 
     @property
     def share(self) -> str:
@@ -84,8 +93,8 @@ class Total:
     @classmethod
     def of(cls, figures: Figures) -> "Total":
         return cls(
-            this_year=amount(figures.this_year),
-            last_year=amount(figures.last_year),
+            this_year=_amount(figures.this_year),
+            last_year=_amount(figures.last_year),
             share=share(figures.this_year, figures.this_year),
         )
 
