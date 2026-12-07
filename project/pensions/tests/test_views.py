@@ -11,6 +11,7 @@ from ...core.tests.utils import (
     field_errors,
     field_value,
     hook,
+    lead_link,
 )
 from .. import models
 from .factories import Pension, PensionFactory, PensionTypeFactory
@@ -126,16 +127,13 @@ def test_pensions_load_update_form_field_values(
     ) == ("1999-01-03", expected_price, expected_fee, True, True)
 
 
-@pytest.mark.parametrize(
-    "posted, listed",
-    [
-        pytest.param("1999-12-31", ["1999-12-31"], id="same_year"),
-        pytest.param("2010-12-31", [], id="to_another_year"),
-    ],
-)
-def test_pensions_update(client_logged, posted, listed):
-    pension = PensionFactory()
+# a listed row's date: its Lead cell's edit link
+LISTED_DATE = lead_link("main__date")
 
+
+def _update_pension(client, posted):
+    """A pension updated to `posted`: (its pk, the page the update answers)."""
+    pension = PensionFactory()
     data = {
         "price": "0.01",
         "fee": "0.02",
@@ -144,18 +142,29 @@ def test_pensions_update(client_logged, posted, listed):
         "pension_type": pension.pension_type.pk,
     }
     url = reverse("pensions:update", kwargs={"pk": pension.pk})
+    response = client.post(url, data, follow=True)
+    return pension.pk, response.content.decode()
 
-    response = client_logged.post(url, data, follow=True)
 
-    stored = Pension.objects.filter(pk=pension.pk).values_list(
-        "date", "price", "fee", "remark"
-    )
-    assert (
-        re.findall(
-            rf"<td {hook('main__date')}>([^<]*)</td>", response.content.decode()
-        ),
-        list(stored),
-    ) == (listed, [(date.fromisoformat(posted), 1, 2, "Pastaba")])
+@pytest.mark.parametrize("posted", ["1999-12-31", "2010-12-31"])
+def test_an_updated_pension_stores_what_was_posted(client_logged, posted):
+    pk, _ = _update_pension(client_logged, posted)
+
+    stored = Pension.objects.filter(pk=pk).values_list("date", "price", "fee", "remark")
+    assert list(stored) == [(date.fromisoformat(posted), 1, 2, "Pastaba")]
+
+
+@pytest.mark.parametrize(
+    "posted, listed",
+    [
+        pytest.param("1999-12-31", ["1999-12-31"], id="same_year"),
+        pytest.param("2010-12-31", [], id="to_another_year"),
+    ],
+)
+def test_an_updated_pension_is_listed_only_in_its_year(client_logged, posted, listed):
+    _, content = _update_pension(client_logged, posted)
+
+    assert re.findall(LISTED_DATE, content) == listed
 
 
 def test_view_pensions_delete_load_form(client_logged):

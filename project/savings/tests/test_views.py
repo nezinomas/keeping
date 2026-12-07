@@ -23,10 +23,10 @@ from ...core.tests.utils import (
     form_posts_to,
     head_cells,
     hook,
+    lead_link,
     paper_page_parts,
     quick_add_pills,
     row_acts,
-    row_forms,
     tab_fragment,
     view_for,
 )
@@ -98,7 +98,8 @@ def test_tab_query_count_does_not_grow_with_the_rows(client_logged, tab):
 
 
 ROW_START = r'<tr [^>]*class="([^"]*)">'
-DATE = rf"\s*<td {hook('main__date')}>([^<]*)</td>"
+# the date in a row's Lead cell, the edit link's text, up to the end of the cell
+DATE = r"\s*" + lead_link("main__date") + r"(?:(?!</td>)[\s\S])*</td>"
 NAME = rf"\s*<td {hook('main__name')}>([^<]*)</td>"
 FOLD = rf"\s*<td {hook('main__fold')}>([^<]*)</td>"
 PRICE = rf'\s*<td {hook("main__figure")} data-cell="[^"]*">([^<]*)</td>'
@@ -160,8 +161,6 @@ def _pension(on, name, price, **owner):
                 (("main__fold",), "Pastaba"),
                 ((), "Suma"),
                 (("main__fold",), "Mokesčiai"),
-                (("edit-col",), ""),
-                (("delete-col",), ""),
             ],
             [
                 ("", "1999-03-09", "Fund A", "Account A", "remark A", "1,00", "0,10"),
@@ -187,8 +186,6 @@ def _pension(on, name, price, **owner):
                 (("main__fold",), "Pastaba"),
                 ((), "Suma"),
                 (("main__fold",), "Mokesčiai"),
-                (("edit-col",), ""),
-                (("delete-col",), ""),
             ],
             [
                 ("", "1999-03-09", "Fund A", "remark A", "1,00", "0,10"),
@@ -737,71 +734,59 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-def _button_columns(update_name, delete_name):
-    """A row whose edit and delete columns open its forms."""
+def _lead_cell(update_name, delete_name=""):
+    """A row whose first cell opens its edit form, as its double click, and its
+    bin, when the row has a `delete_name`, the delete one."""
 
     def forms(pk):
         update = reverse(update_name, kwargs={"pk": pk})
-        delete = reverse(delete_name, kwargs={"pk": pk})
-        return [(update, [("edit-col", update), ("delete-col", delete)])]
+        acts = [(update, "Redaguoti")]
+        if delete_name:
+            acts.append((reverse(delete_name, kwargs={"pk": pk}), "Trinti"))
+        return [(update, acts)]
 
     return forms
 
 
-def _fund_link(update_name):
-    """A fund's row, whose first cell opens its edit form, as its double click."""
-
-    def forms(pk):
-        update = reverse(update_name, kwargs={"pk": pk})
-        return [(update, [(update, "Redaguoti")])]
-
-    return forms
-
-
-# each row's tab, what builds it, how its acts are read, and the forms they open
+# each row's tab, what builds it, and the forms its acts open
 ROW_FORMS = {
     "saving": (
         "savings:index",
         SavingFactory,
-        row_forms,
-        _button_columns("savings:update", "savings:delete"),
+        _lead_cell("savings:update", "savings:delete"),
     ),
     "fund": (
         "savings:tab_funds",
         SavingTypeFactory,
-        row_acts,
-        _fund_link("savings:type_update"),
+        _lead_cell("savings:type_update"),
     ),
     "closed_fund": (
         "savings:tab_funds",
         lambda: SavingTypeFactory(closed=1998),
-        row_acts,
-        _fund_link("savings:type_update"),
+        _lead_cell("savings:type_update"),
     ),
     "pension": (
         "savings:tab_pensions",
         PensionFactory,
-        row_forms,
-        _button_columns("pensions:update", "pensions:delete"),
+        _lead_cell("pensions:update", "pensions:delete"),
     ),
     "pension_fund": (
         "savings:tab_pension_funds",
         PensionTypeFactory,
-        row_acts,
-        _fund_link("pensions:type_update"),
+        _lead_cell("pensions:type_update"),
     ),
 }
 
 
 @pytest.mark.parametrize(
-    "tab_url, factory, read, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
+    "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, read, forms):
+def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
     record = factory()
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    assert read(content) == forms(record.pk)
+    assert row_acts(content) == forms(record.pk)
 
 
 def test_quick_add_offers_its_pill(client_logged):
