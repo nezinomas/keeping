@@ -3,7 +3,7 @@ import re
 from django.template.loader import render_to_string
 
 from ...tabs import Tab
-from ..utils import hooks_of
+from ..utils import hook, hooks_of
 
 TABS = [(Tab("index", "Apžvalga"), "/t/index/"), (Tab("data", "Duomenys"), "/t/")]
 BUTTON = re.compile(r"<button\b([^>]*)>\s*([^<]*?)\s*</button>")
@@ -54,7 +54,9 @@ def test_the_subnav_scrolls_its_open_tab_into_view():
     tabs = [(Tab("index", "Apžvalga"), "/t/index/"), (Tab("data", "Duomenys"), "/t/")]
     content = render_to_string("cotton/subnav.html", {"tabs": tabs, "active": "data"})
 
-    row = re.search(r'<div class="tabs" role="tablist"[^>]*>', content).group()
+    row = re.search(
+        rf'<div\b(?=[^>]*\s{hook("tabs")})(?=[^>]*\srole="tablist")[^>]*>', content
+    ).group()
     assert (
         "x-init=\"const open = $el.querySelector('[aria-selected=true]');"
         " $el.scrollLeft = open.offsetLeft - $el.offsetLeft"
