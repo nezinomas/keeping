@@ -96,7 +96,10 @@ class SummaryExpensesForm(UserTodayMixin, forms.Form):
         super().__init__(*args, **kwargs)
 
         choices = []
-        for expense_type in ExpenseTypeModelService(self.user).objects:
+        types = ExpenseTypeModelService(self.user).objects.prefetch_related(
+            "expensename_set"
+        )
+        for expense_type in types:
             choices.append((expense_type.id, expense_type.title))
 
             choices.extend(

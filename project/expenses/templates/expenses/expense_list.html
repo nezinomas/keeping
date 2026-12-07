@@ -30,9 +30,9 @@
                 <td class="text-left main__date{% if object.exception %} exception{% endif %}">{{ object.date|date:"Y-m-d" }}</td>
                 <td class="text-left">{{ object.expense_type__title }}</td>
                 <td class="text-left">{{ object.expense_name__title }}</td>
-                <td class="main__figure">{{ object.quantity }}</td>
+                <td class="main__figure" data-cell="{% if not object.quantity %}empty{% endif %}">{% if object.quantity %}{{ object.quantity }}{% else %}{% empty_mark %}{% endif %}</td>
                 <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{% if object.price %}{{ object.price_str }}{% else %}{% empty_mark %}{% endif %}</td>
-                <td class="text-left remark">{{ object.remark }}</td>
+                <td class="text-left">{{ object.remark }}</td>
                 <td>
                     {% if object.attachment %}
                     {% if not object.is_pdf %}
@@ -53,8 +53,8 @@
                 <td class="text-left">{% translate 'Total' %}</td>
                 <td></td>
                 <td></td>
-                <td class="main__figure">{{sum_quantity|floatformat:"0g"}}</td>
-                <td class="main__figure" data-cell="{{ sum_price|price|cell_state }}">{{sum_price|price|cellformat}}</td>
+                <td class="main__figure" data-cell="{% if not sum_quantity %}empty{% endif %}">{% if sum_quantity %}{{ sum_quantity|floatformat:"0g" }}{% else %}{% empty_mark %}{% endif %}</td>
+                <c-figure-cell :value="sum_price" />
                 <td colspan="5"></td>
             </tr>
         {% endif %}</c-slot>

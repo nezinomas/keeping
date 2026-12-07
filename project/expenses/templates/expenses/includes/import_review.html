@@ -1,7 +1,5 @@
 {% load i18n %}
-{% load cell_format %}
 {% load widget_tweaks %}
-{% load math %}
 
 <form id="review" method="post" novalidate
       hx-post="{% url 'expenses:import_save' %}"
@@ -38,9 +36,8 @@
     <c-field-errors :errors=formset.non_form_errors />
 
     <div class="table-responsive">
-    <table class="main">
-        <caption>{% translate 'Import receipt' %}</caption>
-        <thead>
+    <c-paper-table class="main" caption="{% translate 'Import receipt' %}">
+        <c-slot name="head">
             <tr>
                 <th class="text-center">{{ formset.empty_form.skip.label }}</th>
                 <th class="text-left">{{ formset.empty_form.title.label }}</th>
@@ -51,13 +48,12 @@
                 <th class="text-left">{{ formset.empty_form.keyword.label }}</th>
                 {% if shop_money > 0 %}<th class="text-center">{% translate 'Shop money' %}</th>{% endif %}
             </tr>
-        </thead>
-        <tbody>
+        </c-slot>
             {% with WIDGET_ERROR_CLASS="is-invalid" %}
             {% for form in formset %}
                 {% if form.non_field_errors %}
                     <tr>
-                        <td colspan="{% if shop_money > 0 %}8{% else %}7{% endif %}">
+                        <td colspan="{{ columns_after_price|add:4 }}">
                             <c-field-errors :errors=form.non_field_errors />
                         </td>
                     </tr>
@@ -99,27 +95,26 @@
                 </tr>
             {% endfor %}
             {% endwith %}
-        </tbody>
-        <tfoot>
+        <c-slot name="foot">
             <tr class="main__total">
                 <td colspan="3">{% translate 'Lines total' %}</td>
-                <td class="main__figure" :data-cell="linesTotal ? '' : 'empty'" data-cell="{{ lines_total|price|cell_state }}"><span x-text="linesTotal ? (linesTotal / 100).toFixed(2).replace('.', ',') : '{% empty_mark %}'">{{ lines_total|price|cellformat }}</span></td>
-                <td colspan="{% if shop_money > 0 %}4{% else %}3{% endif %}"></td>
+                <c-figure-cell :value="lines_total" live="linesTotal" />
+                <td colspan="{{ columns_after_price }}"></td>
             </tr>
             <tr class="main__total">
                 <td colspan="3">{% translate 'Receipt total' %}</td>
-                <td class="main__figure" data-cell="{{ receipt_total|price|cell_state }}">{{ receipt_total|price|cellformat }}</td>
-                <td colspan="{% if shop_money > 0 %}4{% else %}3{% endif %}"></td>
+                <c-figure-cell :value="receipt_total" />
+                <td colspan="{{ columns_after_price }}"></td>
             </tr>
             {% if shop_money > 0 %}
                 <tr class="main__total">
                     <td colspan="3">{% translate 'Shop money' %}</td>
-                    <td class="main__figure" data-cell="{{ shop_money|price|cell_state }}">{{ shop_money|price|cellformat }}</td>
-                    <td colspan="4"></td>
+                    <c-figure-cell :value="shop_money" />
+                    <td colspan="{{ columns_after_price }}"></td>
                 </tr>
             {% endif %}
-        </tfoot>
-    </table>
+        </c-slot>
+    </c-paper-table>
     </div>
 
     <p :hidden="!disagree"{% if not totals_disagree %} hidden{% endif %}>{% translate 'The totals differ — check the prices before saving.' %}</p>

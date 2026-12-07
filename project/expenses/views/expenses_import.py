@@ -20,10 +20,15 @@ REVIEW_TEMPLATE = "expenses/includes/import_review.html"
 def _review_context(
     receipt_form, formset, *, lines_total, receipt_total, shop_money, shop_money_line
 ):
+    columns_after_price = 3
+    if shop_money > 0:
+        columns_after_price = 4
+
     return {
         "receipt_form": receipt_form,
         "formset": formset,
         "shop_money": shop_money,
+        "columns_after_price": columns_after_price,
         "shop_money_line": shop_money_line,
         "lines_total": lines_total,
         "receipt_total": receipt_total,
