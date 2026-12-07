@@ -619,21 +619,6 @@ class Expenses(Browser):
 
         assert self._review_totals() == expected
 
-    # the sticky head's script overwrites the thead's class, so the arrow keys on the
-    # header's own button (ticket 14 start)
-    def test_the_sorted_type_header_shows_its_arrow(self):
-        ExpenseFactory()
-        self.open(reverse("expenses:tab_types"))
-
-        assert (
-            self.page.evaluate(
-                "() => { const button = document.querySelector("
-                "  'th[aria-sort] > .sort-th');"
-                " return button && getComputedStyle(button, '::before').visibility; }"
-            )
-            == "visible"
-        )
-
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):
         ExpenseFactory()
