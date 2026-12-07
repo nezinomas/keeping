@@ -1463,6 +1463,14 @@ CAPTION = re.compile(r"<caption>([^<]*)</caption>")
             [("", "1", "empty", NOTHING)],
             id="search_zero_totals",
         ),
+        # rows with no quantity draw the quantity's total as the empty mark
+        pytest.param(
+            reverse_lazy("expenses:search"),
+            {"search": "noqty"},
+            TOTALS_ROW.findall,
+            [("empty", NOTHING, "", "4,00")],
+            id="search_no_quantity_totals",
+        ),
         pytest.param(
             reverse_lazy("expenses:search"),
             {"search": "xxx"},
@@ -1491,6 +1499,7 @@ def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected)
     ExpenseFactory(date=date(1999, 1, 3), price=200, quantity=2, remark="xxx")
     ExpenseFactory(date=date(1999, 1, 3), price=300, quantity=3, remark="xxx")
     ExpenseFactory(date=date(1999, 1, 3), price=0, quantity=1, remark="zero")
+    ExpenseFactory(date=date(1999, 1, 3), price=400, quantity=0, remark="noqty")
 
     content = client_logged.get(url, query).content.decode("utf-8")
 
