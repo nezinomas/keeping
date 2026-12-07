@@ -1,6 +1,4 @@
 {% load get_item %}
-{% load math %}
-{% load cell_format %}
 
 <c-paper-table class="main striped hover">
     <c-slot name="head">
@@ -12,7 +10,7 @@
     </c-slot>
     <tr>
         {% for d in data %}
-        <td class="main__figure" data-cell="{{ d|price|cell_state }}"{% if d and highlight|get_list_val:forloop.counter0 %} data-sign="{{d|sign}}"{% endif %}>{{d|price|cellformat}}</td>
+        {% with signed=highlight|get_list_val:forloop.counter0 %}<c-figure-cell :value="d" :signed="signed" />{% endwith %}
         {% endfor %}
     </tr>
 </c-paper-table>
