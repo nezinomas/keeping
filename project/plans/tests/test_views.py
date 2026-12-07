@@ -26,7 +26,7 @@ from ...core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_forms,
+    row_acts,
     select_year,
     split_class,
     stat_card_figures,
@@ -201,7 +201,11 @@ def _panel(content, panel_id):
 
 
 def _row_titles(table):
-    return re.findall(r"<tr[^>]*>\s*<td>\s*(.*?)\s*</td>", table)
+    return re.findall(
+        rf"<tr[^>]*>\s*<td>\s*<span {hook('lead-cell')}[^>]*>\s*"
+        rf'<button type="button" {hook("lead-cell__link")}[^>]*>([^<]*)</button>',
+        table,
+    )
 
 
 def _month_cells(table, figure):
@@ -459,8 +463,8 @@ def test_a_plan_row_opens_its_own_forms(client_logged, kind, titles, url):
     for plan in plans:
         update = url.format(action="update", plan=plan)
         delete = url.format(action="delete", plan=plan)
-        expected.append((update, [("edit-col", update), ("delete-col", delete)]))
-    assert row_forms(content) == expected
+        expected.append((update, [(update, "Redaguoti"), (delete, "Trinti")]))
+    assert row_acts(content) == expected
 
 
 ALL_KINDS = [
@@ -979,7 +983,7 @@ QUARTERS = [
     (("month-table__quarter",), ' colspan="3"', quarter)
     for quarter in ["I ketv.", "II ketv.", "III ketv.", "IV ketv."]
 ]
-BAND_HOOKS = ("month-table__quarter", "edit-col", "delete-col")
+BAND_HOOKS = ("month-table__quarter",)
 
 
 def _band_cell(attrs, text):
@@ -987,27 +991,30 @@ def _band_cell(attrs, text):
     return (*split_class(attrs, *BAND_HOOKS), text)
 
 
-@pytest.mark.parametrize(
-    "panel, after",
-    [
-        pytest.param(
-            "day-plans",
-            [(("edit-col",), "", ""), (("delete-col",), "", "")],
-            id="plans",
-        ),
-        pytest.param("calculations-spend", [], id="calculations"),
-    ],
-)
-def test_day_tab_tables_head_their_months_with_the_quarter_band(
-    client_logged, panel, after
-):
+@pytest.mark.parametrize("panel", ["day-plans", "calculations-spend"])
+def test_day_tab_tables_head_their_months_with_the_quarter_band(client_logged, panel):
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
     head = _panel(content, panel).split("<thead>")[1].split("</thead>")[0]
     band = re.search(r"<tr[^>]*>(.*?)</tr>", head, re.S).group(1)
     actual = [_band_cell(*cell) for cell in re.findall(r"<th([^>]*)>(.*?)</th>", band)]
 
-    assert actual == [((), "", ""), *QUARTERS, *after]
+    assert actual == [((), "", ""), *QUARTERS]
+
+
+@pytest.mark.parametrize(
+    "panel", ["day-plans", "calculations-spend", "calculations-check"]
+)
+def test_day_tab_tables_each_draw_a_title_and_twelve_months(client_logged, panel):
+    DayPlanFactory(month=1, price=5_000)
+
+    content = client_logged.get(reverse("plans:tab_day")).content.decode()
+
+    table = _panel(content, panel)
+    head = table.split("<thead>")[1].split("</thead>")[0]
+    body = table.split("<tbody>")[1].split("</tbody>")[0]
+    rows = [head.split("<tr")[-1], *body.split("<tr")[1:]]
+    assert {len(re.findall(r"<t[hd]\b", row)) for row in rows} == {13}
 
 
 @pytest.mark.parametrize("panel", ["day-plans", "calculations-spend"])

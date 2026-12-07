@@ -237,6 +237,45 @@
             color: $harm;
         }
 
+        // a row's first cell opens its edit form, its bin at the cell's right end
+        // (sass.md *Row actions*)
+        .lead-cell {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .lead-cell__link,
+        .lead-cell__bin {
+            @include tokens.bare-button;
+
+            padding: 0;
+            font: inherit;
+            cursor: pointer;
+
+            &:focus-visible {
+                @include tokens.focus-ring;
+            }
+        }
+
+        .lead-cell__link {
+            min-width: 0;
+            color: $ink;
+            text-align: left;
+            text-decoration: underline dotted $ink-faint;
+            text-underline-offset: 3px;
+
+            &:hover {
+                text-decoration-style: solid;
+            }
+        }
+
+        .lead-cell__bin {
+            flex-shrink: 0;
+            color: $harm;
+        }
+
         @include tokens.signed;
 
         // the Worth check's mark; its glyph lives here, as the legacy bundle stays frozen

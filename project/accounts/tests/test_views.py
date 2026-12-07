@@ -12,7 +12,8 @@ pytestmark = pytest.mark.django_db
 
 SAVED_ROW = (
     r'<tr hx-get="[^"]*" hx-trigger="dblclick"[^>]*>\s*'
-    rf"<td {hook('main__name')}>Title</td>"
+    rf"<td {hook('main__name')}>\s*<span {hook('lead-cell')}[^>]*>\s*"
+    rf'<button type="button" {hook("lead-cell__link")}[^>]*>Title</button>'
 )
 
 

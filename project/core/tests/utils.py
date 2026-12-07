@@ -124,9 +124,29 @@ ROW_BUTTON = re.compile(
 )
 
 
+# an act in a row's Lead cell, its edit link or its bin: the url it opens, its title
+ROW_ACT = re.compile(
+    rf'<button type="button" {hook("lead-cell__(?:link|bin)")} hx-get="([^"]*)"'
+    r' hx-target="#mainModal" hx-sync="this:drop" title="([^"]*)"'
+)
+
+
+# each reader also lists the other's controls, so a row drawing both fails either
 def row_forms(content):
     """(the url a double click opens, [(column, url) of each button]) of each row."""
-    return [(url, ROW_BUTTON.findall(cells)) for url, cells in ROW.findall(content)]
+    return [
+        (url, ROW_BUTTON.findall(cells) + ROW_ACT.findall(cells))
+        for url, cells in ROW.findall(content)
+    ]
+
+
+def row_acts(content):
+    """(the url a double click opens, [(url, label) of each act in its Lead cell])
+    of each row."""
+    return [
+        (url, ROW_ACT.findall(cells) + ROW_BUTTON.findall(cells))
+        for url, cells in ROW.findall(content)
+    ]
 
 
 def clean_content(rendered):
@@ -276,8 +296,10 @@ FOLD_PART = re.compile(
 FOLDED = ' x-show="shown" x-cloak'
 # (struck, title, closed label) of an owner's name cell: a closed one is struck
 OWNER_NAME = re.compile(
-    edit_row_opening() + rf">\s*<td {hook('main__name')}>(<s>)?([^<]*)(?:</s>)?"
-    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</td>"
+    edit_row_opening()
+    + rf">\s*<td {hook('main__name')}>\s*<span {hook('lead-cell')}[^>]*>\s*"
+    rf'<button type="button" {hook("lead-cell__link")}[^>]*>(<s>)?([^<]*)(?:</s>)?'
+    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</button>\s*</span>\s*</td>"
 )
 FOLD_SWITCH = "the fold's switch"
 OTHER_FILTER_LINE = "another filter line"
