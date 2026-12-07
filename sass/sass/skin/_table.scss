@@ -10,7 +10,6 @@
     border-left: 1px solid $colour;
 }
 
-// a sort header's button and the Sort control's parts: no frame or fill of their own
 @mixin sort-button {
     @include tokens.bare-button;
 
@@ -49,7 +48,6 @@
             text-align: left;
         }
 
-        // a caption may carry a sentence as well as its title, read as prose
         caption .main__note {
             display: block;
             margin-top: 0.25rem;
@@ -311,7 +309,6 @@
         }
     }
 
-    // the Sort control: the open tab's mark on the chosen pick, as the filter line's
     .sort-control {
         display: flex;
         flex-wrap: wrap;
