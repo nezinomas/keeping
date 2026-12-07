@@ -5,6 +5,7 @@ import pytest
 import time_machine
 from django.urls import reverse
 
+from ....core.tests.utils import element
 from ....incomes.tests.factories import IncomeFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ..helper import script_json
@@ -78,3 +79,15 @@ def test_a_year_with_nothing_draws_the_legacy_dash(client_logged):
         ("", "-"),
         ("empty", "-"),
     ]
+
+
+# the page a webtest swaps a form beside: a pinned table, and no pin library to pin it
+# (test_a_swap_beside_a_table_with_no_pin_library_throws_nothing)
+def test_the_summary_draws_a_pinned_table_with_no_pin_library(client_logged):
+    url = reverse("bookkeeping:summary_savings_and_incomes")
+    content = client_logged.get(url).content.decode()
+
+    assert {
+        "pinned tables": len(re.findall(element("table", "sticky-table"), content)),
+        "pin library": "sticky-table-headers.js" in content,
+    } == {"pinned tables": 1, "pin library": False}
