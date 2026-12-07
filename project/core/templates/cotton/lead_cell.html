@@ -2,10 +2,10 @@
 <c-vars url="" delete_url="" class="" />
 
 <td{% if class %} class="{{ class }}"{% endif %}>
-    <span class="lead-cell" hx-on:dblclick="event.stopPropagation()">
-        <button type="button" class="lead-cell__link" hx-get="{{ url }}" hx-target="#mainModal" hx-sync="this:drop" title="{% translate 'Edit' %}">{{ slot }}</button>
+    <span class="lead-cell">
+        <button type="button" class="lead-cell__link" hx-get="{{ url }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Edit' %}">{{ slot }}</button>
         {% if delete_url %}
-        <button type="button" class="lead-cell__bin" hx-get="{{ delete_url }}" hx-target="#mainModal" hx-sync="this:drop" title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></button>
+        <button type="button" class="lead-cell__bin" hx-get="{{ delete_url }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></button>
         {% endif %}
     </span>
 </td>

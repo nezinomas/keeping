@@ -113,6 +113,39 @@ class Transactions(Browser):
 
         self._assert_folded()
 
+    # an account's Lead cell: its link, and its free area right of the link
+    @parameterized.expand(
+        [
+            ("link", lambda lead, box: lead.locator(".lead-cell__link").dblclick()),
+            (
+                "free_area",
+                lambda lead, box: lead.dblclick(
+                    position={"x": box["width"] - 5, "y": box["height"] / 2}
+                ),
+            ),
+        ]
+    )
+    def test_a_double_click_on_an_accounts_first_cell_asks_once_for_its_form(
+        self, _, double_click
+    ):
+        account = AccountFactory(title="Open")
+        self.open_at(reverse("transactions:tab_accounts"), 1280)
+        asked = []
+        self.page.on(
+            "request",
+            lambda request: (
+                asked.append(request.url.split("/", 3)[3])
+                if "/update/" in request.url
+                else None
+            ),
+        )
+        lead = self.page.locator("#tab_content .lead-cell").first
+
+        double_click(lead, lead.bounding_box())
+        self.wait_until_idle()
+
+        assert asked == [f"accounts/update/{account.pk}/"]
+
     def _assert_folded(self):
         assert self._closed_fold() == {"state": "false", "drawn": False}
 

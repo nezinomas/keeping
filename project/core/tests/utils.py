@@ -127,13 +127,15 @@ ROW_BUTTON = re.compile(
 # an act in a row's Lead cell, its edit link or its bin: the url it opens, its title
 ROW_ACT = re.compile(
     rf'<button type="button" {hook("lead-cell__(?:link|bin)")} hx-get="([^"]*)"'
-    r' hx-target="#mainModal" hx-sync="this:drop" title="([^"]*)"'
+    r' hx-target="#mainModal" hx-sync="this:drop"'
+    r' hx-on:dblclick="event.stopPropagation\(\)" title="([^"]*)"'
 )
 
 
 # each reader also lists the other's controls, so a row drawing both fails either
 def row_forms(content):
-    """(the url a double click opens, [(column, url) of each button]) of each row."""
+    """(the url a double click opens, [(column, url) of each button, then (url,
+    label) of each Lead cell act]) of each row."""
     return [
         (url, ROW_BUTTON.findall(cells) + ROW_ACT.findall(cells))
         for url, cells in ROW.findall(content)
