@@ -239,7 +239,7 @@ def test_a_pension_fund_save_lands_on_its_tab_drawing_it(client_logged, url_of):
 
     assert response.redirect_chain == [("/savings/pension-funds/", 302)]
     assert closed_fold(response.content.decode(), "Uždaryti fondai") == [
-        ("", [(("main__name",), "Fondas"), (("edit-col",), "")], [("TTT", False, "")])
+        ("", [(("main__name",), "Fondas")], [("TTT", False, "")])
     ]
 
 

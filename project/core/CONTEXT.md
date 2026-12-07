@@ -58,6 +58,15 @@ label. It and the headers read one column list. `prefix` names each pick
 the order to the address, as the *Rūšys* head does.
 _Avoid_: sort bar, sort chips, sort dropdown
 
+**Lead cell**:
+A row's first cell, whose text opens the row's edit form: `<c-lead-cell url="…"
+delete_url="…" class="…">text</c-lead-cell>`, its text a button in `$ink` on a dotted
+`$ink-faint` underline, with `title` *Redaguoti*. With a `delete_url` the bin, in
+`$harm`, sits at the cell's right end and opens the delete confirmation; a table that
+only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`) still
+opens the same form. Plans' tables and the Owner table draw it.
+_Avoid_: edit link, name cell, action cell, edit-col
+
 **Empty mark**:
 The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that
 reads 0 or has no data, its `data-cell="empty"` fading it to `$ink-faint`.

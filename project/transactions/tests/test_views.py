@@ -31,6 +31,7 @@ from ...core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
+    row_acts,
     row_forms,
     tab_fragment,
     view_for,
@@ -253,7 +254,7 @@ def test_a_move_tab_lists_the_years_moves_newest_first_marking_the_close(
 
 
 TAB_ACCOUNTS = "/transactions/accounts/"
-HEADER = [(("main__name",), "Sąskaita"), (("edit-col",), "")]
+HEADER = [(("main__name",), "Sąskaita")]
 
 
 def _open(*titles):
@@ -343,41 +344,48 @@ def test_the_accounts_tab_draws_the_open_or_the_notice_then_folds_the_closed(
     assert _accounts_tab(content) == parts
 
 
-# each row's tab, what builds it, and the forms its buttons open, in column order
+def _button_columns(kind):
+    """A row whose edit and delete columns open its forms."""
+
+    def forms(pk):
+        update = reverse(kind.update_url, args=[pk])
+        delete = reverse(kind.delete_url, args=[pk])
+        return [(update, [("edit-col", update), ("delete-col", delete)])]
+
+    return forms
+
+
+def _account_link(pk):
+    """An account's row, whose first cell opens its edit form, as its double click."""
+    update = reverse("accounts:update", args=[pk])
+    return [(update, [(update, "Redaguoti")])]
+
+
+# each row's tab, what builds it, how its acts are read, and the forms they open
 ROW_FORMS = {
     **{
-        name: (
-            kind.tab_url,
-            kind.factory,
-            [("edit-col", kind.update_url), ("delete-col", kind.delete_url)],
-        )
+        name: (kind.tab_url, kind.factory, row_forms, _button_columns(kind))
         for name, kind in KINDS.items()
     },
-    "account": (
-        "transactions:tab_accounts",
-        AccountFactory,
-        [("edit-col", "accounts:update")],
-    ),
+    "account": ("transactions:tab_accounts", AccountFactory, row_acts, _account_link),
     "closed_account": (
         "transactions:tab_accounts",
         partial(AccountFactory, closed=1998),
-        [("edit-col", "accounts:update")],
+        row_acts,
+        _account_link,
     ),
 }
 
 
 @pytest.mark.parametrize(
-    "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
+    "tab_url, factory, read, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
+def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, read, forms):
     record = factory()
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    rows = row_forms(content)
-    buttons = [(column, reverse(name, args=[record.pk])) for column, name in forms]
-    _, update = buttons[0]  # a double click opens what the edit button opens
-    assert rows == [(update, buttons)]
+    assert read(content) == forms(record.pk)
 
 
 @by_kind

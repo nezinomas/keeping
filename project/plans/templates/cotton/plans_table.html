@@ -7,29 +7,23 @@
         <tr>
             <th></th>
             <c-quarter-band />
-            <th class="edit-col"></th>
-            <th class="delete-col"></th>
         </tr>
         <tr>
             <th>{% translate 'Title' %}</th>
             <c-month-headers />
-            <th class="edit-col"></th>
-            <th class="delete-col"></th>
         </tr>
     </c-slot>
-        {% for row in rows %}
-        <c-edit-row :url="row.update_url">
-            <td>{{ row.title }}</td>
-            {% include "plans/includes/month_cells.html" with cells=row.cells %}
-            <c-td-edit :url="row.update_url" />
-            <c-td-delete :url="row.delete_url" />
-        </c-edit-row>
-        {% empty %}
-        <tr>
-            {# the title, edit and delete columns beside the months #}
-            {% month_abbreviations as months %}
-            <td colspan="{{ months|length|add:3 }}">{% include "core/no_records_in_year.html" with year=year %}</td>
-        </tr>
-        {% endfor %}
+    {% for row in rows %}
+    <c-edit-row :url="row.update_url">
+        <c-lead-cell :url="row.update_url" :delete_url="row.delete_url">{{ row.title }}</c-lead-cell>
+        {% include "plans/includes/month_cells.html" with cells=row.cells %}
+    </c-edit-row>
+    {% empty %}
+    <tr>
+        {# the title column beside the months #}
+        {% month_abbreviations as months %}
+        <td colspan="{{ months|length|add:1 }}">{% include "core/no_records_in_year.html" with year=year %}</td>
+    </tr>
+    {% endfor %}
 </c-paper-table>
 </div>
