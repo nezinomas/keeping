@@ -1,6 +1,4 @@
 {% load i18n %}
-{% load math %}
-{% load cell_format %}
 
 {% if object_list %}
 
@@ -10,7 +8,7 @@
             <th class="text-left">{% translate 'Date' %}</th>
             <th class="text-left main__name">{% translate 'From account' %}</th>
             <th class="text-left main__name">{% translate 'To account' %}</th>
-            <th class="price-col">{% translate 'Amount' %}</th>
+            <th>{% translate 'Amount' %}</th>
             <th class="edit-col"></th>
             <th class="delete-col"></th>
         </tr>
@@ -22,7 +20,7 @@
         <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
         <td class="text-left main__name">{{ object.from_account }}</td>
         <td class="text-left main__name">{{ object.to_account }}</td>
-        <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{{ object.price|price|cellformat }}</td>
+        <c-figure-cell :value="object.price" />
         <c-td-edit :url="url_update" />
         <c-td-delete :url="url_delete" />
     </c-edit-row>

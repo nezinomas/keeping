@@ -1,6 +1,4 @@
 {% load i18n %}
-{% load math %}
-{% load cell_format %}
 
 {% if moves %}
 
@@ -10,8 +8,8 @@
             <th class="text-left">{% translate 'Date' %}</th>
             <th class="text-left main__name">{% translate 'From fund' %}</th>
             <th class="text-left main__name">{{ to_header }}</th>
-            <th class="price-col">{% translate 'Amount' %}</th>
-            <th class="price-col main__fold">{% translate 'Fees' %}</th>
+            <th>{% translate 'Amount' %}</th>
+            <th class="main__fold">{% translate 'Fees' %}</th>
             <th class="edit-col"></th>
             <th class="delete-col"></th>
         </tr>
@@ -23,8 +21,8 @@
         <td class="text-left main__date">{{ move.date|date:"Y-m-d" }}</td>
         <td class="text-left main__name">{{ move.from_account }}{% if closes_fund %} <span class="main__mark">{% translate 'Closed' %}</span>{% endif %}</td>
         <td class="text-left main__name">{{ move.to_account }}</td>
-        <td class="main__figure" data-cell="{{ move.price|price|cell_state }}">{{ move.price|price|cellformat }}</td>
-        <td class="main__figure main__fold" data-cell="{{ move.fee|price|cell_state }}">{{ move.fee|price|cellformat }}</td>
+        <c-figure-cell :value="move.price" />
+        <c-figure-cell :value="move.fee" fold />
         <c-td-edit :url="url_update" />
         <c-td-delete :url="url_delete" />
     </c-edit-row>
