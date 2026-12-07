@@ -42,7 +42,59 @@ PAGE = {
 def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
     content = render_cotton(source, figure=1234, **PAGE)
 
-    assert [
+    assert _cells(content) == [cell]
+
+
+def _cells(content):
+    return [
         (*split_class(attrs, "main__figure"), text)
         for attrs, text in re.findall(r"<td\b([^>]*)>([^<]*)</td>", content)
-    ] == [cell]
+    ]
+
+
+# a fund's percent wears its profit's sign, unless the figure or the percent reads 0;
+# its own branch, ahead of `signed` and a Worth check's
+@pytest.mark.parametrize(
+    "source, figure, percent, cell",
+    [
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            -1234,
+            -2.5,
+            ' data-sign="loss" data-cell=""',
+            id="loss",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            -1234,
+            2.5,
+            ' data-sign="loss" data-cell=""',
+            id="the-figure-signs-it",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            0,
+            1.5,
+            ' data-cell=""',
+            id="the-figure-reads-0",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" signed />',
+            -40,
+            -0.004,
+            ' data-cell="empty"',
+            id="signed-reads-0",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" worth_check="mismatch" />',
+            -40,
+            -0.004,
+            "",
+            id="worth-check-reads-0",
+        ),
+    ],
+)
+def test_a_percent_cell_signs_itself(source, figure, percent, cell):
+    content = render_cotton(source, figure=figure, percent=percent)
+
+    assert [attrs for _, attrs, _ in _cells(content)] == [cell]

@@ -52,7 +52,7 @@
         {% endif %}
         {% if item.shows_profit %}
         <c-figure-cell :value="item.profit_sum" signed group />
-        <c-figure-cell :value="item.profit_sum" :percent="item.profit_proc" :signed="item.profit_proc_signed" />
+        <c-figure-cell :value="item.profit_sum" :percent="item.profit_proc" />
         {% else %}
         <c-figure-cell group />
         <c-figure-cell />
@@ -73,7 +73,7 @@
             <c-figure-cell :value="total_row.market_value" colspan="2" group />
             <c-figure-cell :value="total_row.profit_sum" signed group />
             {% if total_row.shows_profit %}
-            <c-figure-cell :value="total_row.profit_sum" :percent="total_row.profit_proc" :signed="total_row.profit_proc_signed" />
+            <c-figure-cell :value="total_row.profit_sum" :percent="total_row.profit_proc" />
             {% else %}
             <c-figure-cell empty />
             {% endif %}
