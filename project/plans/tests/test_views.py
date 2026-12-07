@@ -20,6 +20,7 @@ from ...core.tests.utils import (
     delete_question,
     element,
     field_errors,
+    flat_figure_cells,
     form_posts_to,
     hook,
     hooks_of,
@@ -210,7 +211,8 @@ def _row_titles(table):
 
 def _month_cells(table, figure):
     return re.findall(
-        rf'<td {hook("main__figure")} data-cell="[^"]*">{figure}</td>', table
+        rf'<td {hook("main__figure")} data-cell="[^"]*">{figure}</td>',
+        flat_figure_cells(table),
     )
 
 
@@ -951,12 +953,15 @@ def test_day_tab_calculations_draw_an_empty_month_as_the_empty_mark(client_logge
 
     spend = _between(content, "calculations-spend", "calculations-check")
 
-    assert set(re.findall(FIGURE_STATE, spend)) == {("empty", NOTHING)}
+    assert set(re.findall(FIGURE_STATE, flat_figure_cells(spend))) == {
+        ("empty", NOTHING)
+    }
 
 
 def _first_month_cell(content, label):
     row = rf"<tr[^>]*>\s*<td>{label}(?:<span[^>]*>.*?</span>)?</td>\s*"
-    return re.search(row + r"<td[^>]*>([^<]*)</td>", content).group(1)
+    cells = flat_figure_cells(content)
+    return re.search(row + r"<td[^>]*>([^<]*)</td>", cells).group(1)
 
 
 def test_day_tab_calculations_breakdown_rows_are_parts_that_read_the_plans(

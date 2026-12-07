@@ -19,6 +19,7 @@ PAGE = {
     "number": 7.5,
     "live": "pageTotal",
     "places": "whole",
+    "class": "page-class",
 }
 
 
@@ -52,16 +53,55 @@ PAGE = {
 def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
     content = _drawn(source, figure=1234, **PAGE)
 
-    assert _cells(content) == [cell]
+    assert _cells(content, PAGE["class"]) == [cell]
+
+
+# money in cents, drawn with its cents; a month with nothing the empty mark
+@pytest.mark.parametrize(
+    "figure, cell",
+    [
+        pytest.param(1234, (' data-cell=""', "12,34"), id="cents"),
+        pytest.param(0, (' data-cell="empty"', NOTHING), id="zero"),
+    ],
+)
+def test_a_value_draws_as_money(figure, cell):
+    content = _drawn('<c-figure-cell :value="figure" />', figure=figure)
+
+    assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
+
+
+# a caller's class beside `main__figure` (Detailed's Total column, plans' month over
+# its plan), as core names no app's class; an empty one adds none
+@pytest.mark.parametrize(
+    "source, cell",
+    [
+        pytest.param(
+            '<c-figure-cell :value="figure" class="month-table__total" />',
+            (("main__figure", "month-table__total"), ' data-cell=""', "12,34"),
+            id="its-class",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" class="" />',
+            (("main__figure",), ' data-cell=""', "12,34"),
+            id="no-class",
+        ),
+    ],
+)
+def test_a_figure_cell_wears_its_callers_class(source, cell):
+    content = _drawn(source, figure=1234)
+
+    assert _cells(content, "month-table__total") == [cell]
 
 
 def _drawn(source, **context):
     return flat_figure_cells(render_cotton(source, **context))
 
 
-def _cells(content):
+def _cells(content, *also):
+    """Each cell's (hooks of `main__figure` and `also` its class holds, its other
+    attributes, its text)."""
     return [
-        (*split_class(attrs, "main__figure"), text)
+        (*split_class(attrs, "main__figure", *also), text)
         for attrs, text in re.findall(r"<td\b([^>]*)>([^<]*)</td>", content)
     ]
 
@@ -140,10 +180,9 @@ def test_a_percent_cell_signs_itself(source, figure, percent, cell):
 def test_a_figure_cell_folds_when_told():
     content = _drawn('<c-figure-cell :value="figure" fold />', figure=1234)
 
-    assert [
-        (split_class(attrs, "main__figure", "main__fold")[0], text)
-        for attrs, text in re.findall(r"<td\b([^>]*)>([^<]*)</td>", content)
-    ] == [(("main__figure", "main__fold"), "12,34")]
+    assert [(hooks, text) for hooks, _, text in _cells(content, "main__fold")] == [
+        (("main__figure", "main__fold"), "12,34")
+    ]
 
 
 # a figure that is no money (Drinks' servings) in two decimals, read as it is

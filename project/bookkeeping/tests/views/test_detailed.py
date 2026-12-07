@@ -14,6 +14,7 @@ from ....core.tests.utils import (
     SORT_PICK,
     SORT_TH_BUTTON,
     element,
+    flat_figure_cells,
     hook,
     panel_heads,
     select_year,
@@ -255,7 +256,7 @@ def _two_expenses_of_one_type():
 def test_view_detailed_total_row_sums_its_rows(client_logged, url, add_rows):
     add_rows()
 
-    content = client_logged.get(url).content.decode()
+    content = flat_figure_cells(client_logged.get(url).content.decode())
 
     total_row = re.search(r"<tfoot>(.*?)</tfoot>", content, re.S).group(1)
     figures = re.findall(rf"{FIGURE_CELL}[^>]*>\s*(\S+)\s*</td>", total_row)
@@ -266,7 +267,9 @@ def test_view_detailed_total_row_sums_its_rows(client_logged, url, add_rows):
 def test_view_detailed_one_income_leaves_its_other_months_empty(client_logged):
     IncomeFactory()
 
-    content = client_logged.get("/detailed/incomes/").content.decode()
+    content = flat_figure_cells(
+        client_logged.get("/detailed/incomes/").content.decode()
+    )
 
     # eleven empty months in its row and in the total row, each the empty mark
     assert (
