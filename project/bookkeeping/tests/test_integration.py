@@ -184,6 +184,29 @@ def _is(value):
     return lambda _: value
 
 
+# the scroll event dispatched: a window that draws no frame fires none (Webtests
+# lessons)
+SCROLL_PAST_THE_OPENED_DAYS_LIST_TOP = """() => {
+const list = document.querySelector('.day-table__list .sticky-table');
+window.scrollTo(0, list.getBoundingClientRect().top + window.scrollY + 1);
+window.dispatchEvent(new Event('scroll'));
+}"""
+# the sticky-table-headers library's own state of each table
+PINNED_HEADS = """() => {
+const pinned = selector => {
+    const table = document.querySelector(selector);
+    const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
+    return Boolean(pin && pin.isSticky);
+};
+const list = document.querySelector('.day-table__list .sticky-table');
+return {
+    'past the list top': list.getBoundingClientRect().top < 0,
+    'day table': pinned('.day-table'),
+    'opened day': pinned('.day-table__list .sticky-table'),
+};
+}"""
+
+
 def _press_the_first_day(test):
     test.page.locator("#row-1 > td").first.click()
     test.wait_until_idle()
@@ -890,6 +913,32 @@ class BookkeepingMonth(TestCase, Browser):
         errors = self.page.evaluate("() => { return errors; }")
 
         assert {"shown": shown, "errors": errors}[role] == expected
+
+    # the opened day's list is read under the day table's head, its own in its row
+    @parameterized.expand([(1500,), (360,)])
+    def test_a_scroll_past_an_opened_day_pins_the_day_tables_head_alone(self, width):
+        # the month the test user views
+        ExpenseFactory(date=date(1999, 12, 1))
+        self.open_at(MONTH_TABS["days"].url, width)
+        _press_the_first_day(self)
+
+        self.page.evaluate(SCROLL_PAST_THE_OPENED_DAYS_LIST_TOP)
+        self.wait_two_frames()
+
+        assert self.page.evaluate(PINNED_HEADS) == {
+            "past the list top": True,
+            "day table": True,
+            "opened day": False,
+        }
+
+    def test_a_tab_swap_and_back_keeps_one_pin_of_the_day_table(self):
+        self.open(MONTH_TABS["days"].url)
+
+        for tab in ("plan", "days"):
+            self.click_tab(tab)
+
+        print_styles = self.page.locator("head style[media=print]").all()
+        assert len(print_styles) == 1
 
     # Planas' money axes read from 100 in thousands (L15)
     @parameterized.expand(

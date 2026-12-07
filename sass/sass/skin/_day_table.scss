@@ -180,8 +180,9 @@ $gutter: 1.25rem;
         background-color: $paper;
     }
 
-    // an opened day is read, not pressed: it keeps its paper under the pointer
-    .day-table__opened:hover > td {
+    // an opened day is read, not pressed: it keeps its paper under the pointer,
+    // outweighing `.main.sticky-table.hover`'s opaque ground
+    &.hover > tbody > .day-table__opened:hover > td {
         background-color: $paper;
     }
 
