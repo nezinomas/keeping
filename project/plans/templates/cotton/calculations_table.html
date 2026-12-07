@@ -1,6 +1,6 @@
 <div class="month-table">
-<table class="main striped hover calculations-table">
-    <thead>
+<c-paper-table class="main striped hover calculations-table">
+    <c-slot name="head">
         <tr>
             <th></th>
             <c-quarter-band />
@@ -9,16 +9,12 @@
             <th></th>
             <c-month-headers />
         </tr>
-    </thead>
-    <tbody>
+    </c-slot>
         {% for row in rows %}
         <tr{% if row.part %} class="calculations-table__part"{% endif %}>
             <td>{{ row.label }}{% if row.words %}<span class="calculations-table__words">{{ row.words }}</span>{% endif %}</td>
-            {% for value, state in row.cells %}
-            <c-month-figure :value="value" class="{% if state == 'over' %}plans-table__over{% endif %}" />
-            {% endfor %}
+            {% include "plans/includes/month_cells.html" with cells=row.cells %}
         </tr>
         {% endfor %}
-    </tbody>
-</table>
+</c-paper-table>
 </div>
