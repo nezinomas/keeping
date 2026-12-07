@@ -64,7 +64,9 @@ delete_url="…" class="…">text</c-lead-cell>`, its text a button in `$ink` on
 `$ink-faint` underline, with `title` *Redaguoti*. With a `delete_url` the bin, in
 `$harm`, sits at the cell's right end and opens the delete confirmation; a table that
 only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`) still
-opens the same form. Plans' tables and the Owner table draw it.
+opens the same form, the cell's free area beside the text included; a double-click on
+the text or the bin opens that button's form once and never reaches the row. Plans'
+tables and the Owner table draw it.
 _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:
