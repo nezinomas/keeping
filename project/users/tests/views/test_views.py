@@ -211,11 +211,10 @@ def test_password_reset_email_body(client):
     ids=["reset_done", "reset_complete"],
 )
 def test_reset_pages_link_back_to_login(client, url_name):
-    response = client.get(reverse(url_name))
-    content = response.content.decode("utf-8")
+    content = client.get(reverse(url_name)).content.decode("utf-8")
 
-    assert response.status_code == 200
-    assert f'href="{reverse("users:login")}"' in content
+    login = _link("users:login", "Grįžti į prisijungimo puslapį")
+    assert len(re.findall(login, content)) == 1
 
 
 def _confirm_url_of(user):
@@ -440,7 +439,15 @@ def test_invite_link_on_settings_page(main_user, client_logged, is_superuser):
     response = client_logged.get(reverse("users:settings_index"), follow=True)
     content = response.content.decode("utf-8")
 
-    assert (reverse("users:invite") in content) is is_superuser
+    # the button that opens the invite form, the superuser's alone: an ordinary user's
+    # page holds its url nowhere
+    url = reverse("users:invite")
+    invites = re.findall(
+        rf'<button\b[^>]*\shx-get="{re.escape(url)}"[^>]*>([^<]*)</button>', content
+    )
+    assert (invites, url in content) == (
+        (["Siųsti pakvietimo nuorodą"], True) if is_superuser else ([], False)
+    )
 
 
 @pytest.mark.parametrize("is_superuser", [True, False], ids=["super", "ordinary"])
