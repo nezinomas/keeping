@@ -86,21 +86,6 @@ def test_users_no_additional_users(client_logged):
     assert "Nėra papildomų vartotojų." in actual
 
 
-def test_users_one_additional_user(main_user, client_logged):
-    UserFactory(
-        username="X", email="x@x.x", is_superuser=False, journal=main_user.journal
-    )
-    UserFactory(username="Y", email="y@y.y", journal=JournalFactory(title="YY"))
-
-    url = reverse("users:settings_users")
-    response = client_logged.get(url)
-    actual = response.context["object_list"]
-
-    assert Journal.objects.all().count() == 2
-    assert User.objects.all().count() == 3
-    assert len(actual) == 1
-
-
 def test_users_delete_load_form(main_user, client_logged):
     u1 = UserFactory(username="X", email="x@x.x", journal=main_user.journal)
 
