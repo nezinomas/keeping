@@ -1,4 +1,6 @@
-from ..utils import render_cotton
+import re
+
+from ..utils import render_cotton, split_class
 
 # a page's own values under a tip's names, none of which the tip is given
 PAGE = {
@@ -16,3 +18,22 @@ def test_a_tip_draws_nothing_it_is_not_given():
     content = render_cotton("<c-tip>slot</c-tip>", **PAGE)
 
     assert content == '<span class="tip " tabindex="0" data-tip="">slot</span>'
+
+
+def test_a_tip_draws_each_attribute_it_is_given():
+    content = render_cotton(
+        '<c-tip class="hint" side="right" wide text="Why" label="Help"'
+        ' description="More" :focusable="False">slot</c-tip>'
+    )
+
+    actual = [
+        (*split_class(attrs, "hint", "tip", "right", "w100"), text)
+        for attrs, text in re.findall(r"<span\b([^>]*)>([^<]*)</span>", content)
+    ]
+    assert actual == [
+        (
+            ("hint", "right", "tip", "w100"),
+            ' data-tip="Why" aria-label="Help" aria-description="More"',
+            "slot",
+        )
+    ]

@@ -2,6 +2,7 @@ import re
 
 import pytest
 import time_machine
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from project.counts.models import Count, CountType
@@ -556,3 +557,82 @@ def test_an_invalid_new_post_saves_nothing_naming_each_error(
     actual = client_logged.post(url, data).content.decode("utf-8")
 
     assert (field_errors(actual), model.objects.exists()) == (errors, False)
+
+
+def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
+    content = client_logged.get(reverse("core:modal_image")).content.decode()
+
+    modal = (
+        rf"<div {hook('modal-content')}>\s*"
+        rf"<div {hook('modal-body')}>\s*<div></div>\s*</div>\s*"
+        rf"<div {hook('modal-footer')}>\s*"
+        rf'<button\b(?=[^>]*\stype="button")(?=[^>]*\s{hook("modal-close")})'
+        r'(?=[^>]*\saria-label="Uždaryti")'
+    )
+    assert len(re.findall(modal, content)) == 1
+
+
+@pytest.mark.parametrize(
+    "template, title, message",
+    [
+        pytest.param("403.html", "Priėjimas negalimas", "ERROR #403", id="403"),
+        pytest.param("404.html", "Nerasta", "ERROR #404", id="404"),
+        pytest.param("500.html", "Serverio klaida", "ERROR #500", id="500"),
+    ],
+)
+def test_an_error_page_names_its_error_with_a_link_home(template, title, message):
+    content = render_to_string(template)
+
+    actual = (
+        re.findall(r"<title>([^<]*)</title>", content),
+        re.findall(r'<a id="back_button" href="([^"]*)">([^<]*)</a>', content),
+        re.findall(r'<div id="error-message">([^<]*)</div>', content),
+    )
+    assert actual == ([title], [("/", "Grįžti į pagrindinį puslapį")], [message])
+
+
+HIGHCHARTS = ["highcharts/highcharts.js", "highcharts/themes/theme.js"]
+
+
+@pytest.mark.parametrize(
+    "flag, modules",
+    [
+        pytest.param("none", [], id="none"),
+        pytest.param("bullet", ["highcharts/modules/bullet.js"], id="bullet"),
+        pytest.param(
+            "annotations", ["highcharts/modules/annotations.js"], id="annotations"
+        ),
+        pytest.param("heatmap", ["highcharts/modules/heatmap.js"], id="heatmap"),
+        pytest.param(
+            "lollipop",
+            [
+                "highcharts/highcharts-more.js",
+                "highcharts/modules/dumbbell.js",
+                "highcharts/modules/lollipop.js",
+            ],
+            id="lollipop",
+        ),
+    ],
+)
+def test_highcharts_loads_the_modules_its_flag_asks_for(flag, modules):
+    content = render_to_string("highcharts.html", {flag: True, "csp_nonce": "n0"})
+
+    # every script's (nonce, src): one of another shape is still read
+    actual = re.findall(
+        r'<script\b(?=[^>]*\snonce="([^"]*)")?(?=[^>]*\ssrc="([^"]*)")?', content
+    )
+    assert actual == [("n0", f"/static/{path}") for path in HIGHCHARTS + modules]
+
+
+def test_base_holds_the_main_modal_in_its_hidden_container():
+    content = render_to_string("base.html")
+
+    modal = (
+        r'<div\b(?=[^>]*\sid="mainModalContainer")'
+        rf"(?=[^>]*\s{hook('modal')})(?=[^>]*\shidden\b)[^>]*>\s*"
+        r'<div\b(?=[^>]*\sid="mainModal")'
+        rf"(?=[^>]*\s{hook('modal-dialog')})"
+        r'(?=[^>]*\shx-target:inherited="#mainModal")'
+        r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</div>'
+    )
+    assert len(re.findall(modal, content)) == 1
