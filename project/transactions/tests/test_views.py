@@ -28,11 +28,12 @@ from ...core.tests.utils import (
     form_posts_to,
     head_cells,
     hook,
+    lead_cell_forms,
+    lead_text,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
     row_acts,
-    row_forms,
     tab_fragment,
     view_for,
 )
@@ -147,9 +148,11 @@ def _fund_moves(second_user):
 # a closed owner's mark, read beside its name as ` [mark]`
 CLOSED = " [Uždaryta]"
 MARK = re.compile(rf" <span {hook('main__mark')}>([^<]*)</span>")
+# the date in a row's Lead cell, the edit link's text, up to the end of the cell
+DATE = lead_text("main__date")
 MOVE_ROW = (
     r'<tr [^>]*class="([^"]*)">'
-    rf"\s*<td {hook('main__date')}>([^<]*)</td>"
+    rf"\s*{DATE}"
     rf"\s*<td {hook('main__name')}>(.*?)</td>"
     rf"\s*<td {hook('main__name')}>(.*?)</td>"
     rf"\s*{FILLED_FIGURE}([^<]*)</td>"
@@ -184,8 +187,6 @@ def _head(from_header, to_header, fees=()):
         (("main__name",), to_header),
         ((), "Suma"),
         *fees,
-        (("edit-col",), ""),
-        (("delete-col",), ""),
     ]
 
 
@@ -344,48 +345,38 @@ def test_the_accounts_tab_draws_the_open_or_the_notice_then_folds_the_closed(
     assert _accounts_tab(content) == parts
 
 
-def _button_columns(kind):
-    """A row whose edit and delete columns open its forms."""
-
-    def forms(pk):
-        update = reverse(kind.update_url, args=[pk])
-        delete = reverse(kind.delete_url, args=[pk])
-        return [(update, [("edit-col", update), ("delete-col", delete)])]
-
-    return forms
-
-
-def _account_link(pk):
-    """An account's row, whose first cell opens its edit form, as its double click."""
-    update = reverse("accounts:update", args=[pk])
-    return [(update, [(update, "Redaguoti")])]
-
-
-# each row's tab, what builds it, how its acts are read, and the forms they open
+# each row's tab, what builds it, and the forms its acts open
 ROW_FORMS = {
     **{
-        name: (kind.tab_url, kind.factory, row_forms, _button_columns(kind))
+        name: (
+            kind.tab_url,
+            kind.factory,
+            lead_cell_forms(kind.update_url, kind.delete_url),
+        )
         for name, kind in KINDS.items()
     },
-    "account": ("transactions:tab_accounts", AccountFactory, row_acts, _account_link),
+    "account": (
+        "transactions:tab_accounts",
+        AccountFactory,
+        lead_cell_forms("accounts:update"),
+    ),
     "closed_account": (
         "transactions:tab_accounts",
         partial(AccountFactory, closed=1998),
-        row_acts,
-        _account_link,
+        lead_cell_forms("accounts:update"),
     ),
 }
 
 
 @pytest.mark.parametrize(
-    "tab_url, factory, read, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
+    "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, read, forms):
+def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
     record = factory()
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    assert read(content) == forms(record.pk)
+    assert row_acts(content) == forms(record.pk)
 
 
 @by_kind
@@ -719,21 +710,14 @@ def test_delete(client_logged, kind):
 
 # the row the list it lands on draws: its date and both ends
 LISTED = re.compile(
-    rf"<td {hook('main__date')}>([^<]*)</td>\s*"
+    rf"{DATE}\s*"
     rf"<td {hook('main__name')}>([^<]*)</td>\s*"
     rf"<td {hook('main__name')}>([^<]*)</td>"
 )
 
 
-@by_fee
-@pytest.mark.parametrize(
-    "posted_date, listed",
-    [
-        pytest.param("1999-12-31", [("1999-12-31", "From", "To")], id="same_year"),
-        pytest.param("2010-12-31", [], id="to_another_year"),
-    ],
-)
-def test_update(client_logged, kind, posted, fee, posted_date, listed):
+def _post_update(client, kind, posted_date, **posted):
+    """A Move from From to To updated to `posted_date`, and the response."""
     obj = kind.factory(
         from_account=kind.from_factory(title="From"),
         to_account=kind.to_factory(title="To"),
@@ -741,20 +725,40 @@ def test_update(client_logged, kind, posted, fee, posted_date, listed):
     data = _post_data(obj.from_account, obj.to_account, date=posted_date, **posted)
 
     url = reverse(kind.update_url, kwargs={"pk": obj.pk})
-    response = client_logged.post(url, data, follow=True)
+    return client.post(url, data, follow=True)
+
+
+@by_fee
+@pytest.mark.parametrize("posted_date", ["1999-12-31", "2010-12-31"])
+def test_an_updated_move_stores_what_was_posted(
+    client_logged, kind, posted, fee, posted_date
+):
+    _post_update(client_logged, kind, posted_date, **posted)
 
     actual = kind.model.objects.get()
-    stored = (
+    assert (
         actual.date,
         actual.price,
         actual.from_account.title,
         actual.to_account.title,
         model_to_dict(actual, fields=fee),
-    )
-    assert (stored, LISTED.findall(response.content.decode("utf-8"))) == (
-        (date.fromisoformat(posted_date), 1, "From", "To", fee),
-        listed,
-    )
+    ) == (date.fromisoformat(posted_date), 1, "From", "To", fee)
+
+
+@by_kind
+@pytest.mark.parametrize(
+    "posted_date, listed",
+    [
+        pytest.param("1999-12-31", [("1999-12-31", "From", "To")], id="same_year"),
+        pytest.param("2010-12-31", [], id="to_another_year"),
+    ],
+)
+def test_an_updated_move_is_listed_only_in_its_year(
+    client_logged, kind, posted_date, listed
+):
+    response = _post_update(client_logged, kind, posted_date)
+
+    assert LISTED.findall(response.content.decode("utf-8")) == listed
 
 
 def _new_url(kind):
