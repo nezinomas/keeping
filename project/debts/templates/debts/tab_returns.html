@@ -19,7 +19,12 @@
     {% url 'debts:return_delete' debt_type object.id as url_delete %}
     {% endif %}
     <c-edit-row :url="url_update" class="{% ifchanged object.debt_id %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
+        {% if url_update %}
+        <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
+        {% else %}
+        {# a Lead cell's empty url would hx-get this page into the modal #}
         <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
+        {% endif %}
         {% include 'debts/includes/other_party_cell.html' with debt=object.debt %}
         <c-figure-cell :value="object.price" />
         {% include 'debts/includes/tail_cells.html' %}
