@@ -17,8 +17,9 @@ SOURCE = (
 
 
 def _list(options):
-    """The month list's id, url, aria-label and options, as the test reads them."""
-    return (["p-months"], ["/t/"], ["Kitas mėnuo"], options)
+    """The month list's id, url, aria-label, the query key it sends a month under
+    and its options, as the test reads them."""
+    return (["p-months"], ["/t/"], ["Kitas mėnuo"], ["order"], options)
 
 
 def _control(source=SOURCE, **context):
@@ -68,6 +69,7 @@ def test_the_other_months_list_its_label_then_each_month(active, months, expecte
             re.findall(r'id="([^"]*)"', select),
             re.findall(r'hx-get="([^"]*)" hx-trigger="change"', select),
             re.findall(r'aria-label="([^"]*)"', select),
+            re.findall(r'\bname="([^"]*)"', select),
             OPTION.findall(options),
         )
         for select, options in MONTH_LIST.findall(content)
