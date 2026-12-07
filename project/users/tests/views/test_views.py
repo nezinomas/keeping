@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from ....core.tests.utils import element
 from ....journals.models import Journal
 from ....users.models import User
 from ....users.tests.factories import UserFactory
@@ -217,8 +218,7 @@ def test_reset_pages_link_back_to_login(client, url_name):
     assert f'href="{reverse("users:login")}"' in content
 
 
-def _confirm_url():
-    user = UserFactory()
+def _confirm_url_of(user):
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = default_token_generator.make_token(user)
 
@@ -252,6 +252,102 @@ def test_password_reset_confirm_invalid_html(_invalid_confirm_response):
     assert "Prašyti naujos slaptažodžio atstatymo nuorodos" in content
 
 
+def _link(url_name, label):
+    return rf'<a href="{re.escape(reverse(url_name))}">{re.escape(label)}</a>'
+
+
+def _alert_success(text):
+    return rf"{element('div', 'alert-success')}[^>]*>\s*{text}\s*</div>"
+
+
+def _card_text(text):
+    return rf"<p>{re.escape(text)}</p>"
+
+
+@pytest.mark.parametrize(
+    "url, markup",
+    [
+        pytest.param(
+            lambda: reverse("users:password_change_done"),
+            lambda: _alert_success(r"<strong>Sėkmė!</strong> Slaptažodis pakeistas!"),
+            id="change_done_alert",
+        ),
+        pytest.param(
+            lambda: reverse("users:password_change_done"),
+            lambda: _link("bookkeeping:index", "Grįžti į pagrindinį puslapį"),
+            id="change_done_home_link",
+        ),
+        pytest.param(
+            lambda: reverse("users:password_reset_complete"),
+            lambda: r"<h3>Slaptažodis pakeistas!</h3>",
+            id="reset_complete_heading",
+        ),
+        pytest.param(
+            lambda: reverse("users:password_reset_complete"),
+            lambda: _alert_success(
+                re.escape("Sėkmingai pakeitėte slaptažodį! Dabar galite prisijungti.")
+            ),
+            id="reset_complete_alert",
+        ),
+        pytest.param(
+            lambda: reverse("users:password_reset_complete"),
+            lambda: _link("users:login", "Grįžti į prisijungimo puslapį"),
+            id="reset_complete_login_link",
+        ),
+        pytest.param(
+            lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
+            lambda: r"<h3>Keisti <b>ana</b> slaptažodį </h3>",
+            id="reset_confirm_heading",
+        ),
+        pytest.param(
+            lambda: reverse("users:password_reset"),
+            lambda: _card_text(
+                "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad "
+                "atstatytumėte slaptažodį."
+            ),
+            id="reset_card_text",
+        ),
+        pytest.param(
+            lambda: reverse("users:password_reset_done"),
+            lambda: _card_text(
+                "Patikrinkite el. pašto dėžutę, joje turi būti laiškas su "
+                "slaptažodžio atstatymo nuoroda. Jei laiško negausite per kelias "
+                "minutes, patikrinkite šlamšto aplanką."
+            ),
+            id="reset_done_card_text",
+        ),
+    ],
+)
+def test_a_password_page_draws_its_text(client_logged, url, markup):
+    content = client_logged.get(url(), follow=True).content.decode("utf-8")
+
+    assert len(re.findall(markup(), content)) == 1
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        lambda: (
+            rf'<form\b[^>]*\sid="invite-form"[^>]*\shx-post="{reverse("users:invite")}"'
+        ),
+        lambda: rf"{element('h5', 'modal-title')}[^>]*>Pakvietimas</h5>",
+        lambda: (
+            rf"{element('button', 'button-close', 'modal-close')}"
+            r'[^>]*\saria-label="Uždaryti"></button>'
+        ),
+        lambda: (
+            rf"{element('button', 'button-active', 'modal-close')}"
+            r"[^>]*>\s*Uždaryti\s*</button>"
+        ),
+    ],
+    ids=["posts_to_itself", "title", "close_mark", "close_button"],
+)
+def test_invite_modal_draws_its_parts(client_logged, markup):
+    content = client_logged.get(reverse("users:invite")).content.decode("utf-8")
+
+    assert len(re.findall(markup(), content)) == 1
+
+
 CSRF = 'type="hidden" name="csrfmiddlewaretoken"'
 NEXT = 'type="hidden" name="next"'
 
@@ -276,7 +372,7 @@ NEXT = 'type="hidden" name="next"'
             {"<input": 3, CSRF: 1, NEXT: 1, 'type="email"': 1},
         ),
         (
-            _confirm_url,
+            lambda: _confirm_url_of(UserFactory()),
             {"<input": 4, CSRF: 1, 'type="password"': 2},
         ),
         (

@@ -1029,6 +1029,29 @@ def test_day_tab_marks_the_day_plan_cell_above_the_sum_per_day(client_logged, pa
     )
 
 
+@pytest.mark.parametrize(
+    "kind, panel",
+    [
+        pytest.param(INCOME, "income-plans", id="incomes"),
+        pytest.param(EXPENSE, "everyday-expense-plans", id="expenses"),
+        pytest.param(SAVING, "saving-plans", id="savings"),
+    ],
+)
+def test_a_plans_table_beside_the_day_plans_marks_no_cell_over(
+    client_logged, kind, panel
+):
+    # a day plan over its sum per day: the day tab marks it, this tab does not
+    DayPlanFactory(month=1, price=5_000)
+    kind.factory(month=1, price=2, **kind.owner())
+
+    table = _panel(client_logged.get(reverse(kind.tab)).content.decode(), panel)
+
+    assert (
+        len(_month_cells(table, "0,02")),
+        len(re.findall(element("td", "plans-table__over"), table)),
+    ) == (1, 0)
+
+
 def test_necessary_new_not_load_other_journal(client_logged, second_user):
     ExpenseTypeFactory(title="AAA")
     ExpenseTypeFactory(journal=second_user.journal, title="XXX")
