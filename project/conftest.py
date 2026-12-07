@@ -13,7 +13,6 @@ from .accounts.tests.factories import AccountFactory
 from .bookkeeping.tests.helper import quiet_syncs
 from .expenses.tests.factories import ExpenseFactory
 from .incomes.tests.factories import IncomeFactory
-from .pensions.tests.factories import PensionFactory, PensionTypeFactory
 from .savings.tests.factories import SavingFactory, SavingTypeFactory
 from .users.tests.factories import UserFactory
 
@@ -195,36 +194,6 @@ def savings():
         fee=25,
         account=a2,
         saving_type=s2,
-    )
-
-
-@pytest.fixture()
-def pensions():
-    p = PensionTypeFactory(title="Pension1")
-
-    PensionFactory(
-        price=125,
-        fee=0,
-        date=date(1974, 1, 1),
-        pension_type=p,
-    )
-    PensionFactory(
-        price=225,
-        fee=25,
-        date=date(1974, 1, 1),
-        pension_type=p,
-    )
-    PensionFactory(
-        price=225,
-        fee=0,
-        date=date(1999, 1, 1),
-        pension_type=p,
-    )
-    PensionFactory(
-        price=225,
-        fee=5,
-        date=date(1999, 1, 1),
-        pension_type=p,
     )
 
 

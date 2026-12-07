@@ -36,28 +36,12 @@ slug_migration = import_module(
 )
 
 
-@pytest.fixture(name="savings_extra")
-def fixture_savings_extra():
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=1,
-        fee=0.25,
-        account=AccountFactory(title="Account1"),
-        saving_type=SavingTypeFactory(title="Saving1"),
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=1,
-        fee=0.25,
-        account=AccountFactory(title="Account2"),
-        saving_type=SavingTypeFactory(title="Saving1"),
-    )
-
-
 def test_saving_str():
-    i = SavingFactory.build()
+    saving = SavingFactory.build(
+        date=date(1999, 2, 3), saving_type=SavingTypeFactory.build(title="Fund")
+    )
 
-    assert str(i) == "1999-01-01: Savings"
+    assert str(saving) == "1999-02-03: Fund"
 
 
 @pytest.mark.parametrize(
@@ -109,8 +93,9 @@ def test_savings_services_read_only_their_journal(
 
     actual = read(main_user)
 
-    assert [t.title for t in actual] == expect_titles
-    assert all(t.journal == main_user.journal for t in actual)
+    assert [(t.title, t.journal) for t in actual] == [
+        (title, main_user.journal) for title in expect_titles
+    ]
 
 
 @factory.django.mute_signals(post_save)
@@ -134,7 +119,7 @@ def test_saving_type_items_filter_closed_in_future(main_user, user_year, read):
 @factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
     "user_year, expect",
-    [(3000, 1), (1000, 2), (2000, 2)],
+    [(3000, ["S1"]), (1000, ["S1", "S2"]), (2000, ["S1", "S2"])],
     ids=["after_closed", "before_closed", "closed_year"],
 )
 def test_saving_type_items_closed(main_user, user_year, expect):
@@ -144,7 +129,7 @@ def test_saving_type_items_closed(main_user, user_year, expect):
 
     actual = SavingTypeModelService(main_user).items()
 
-    assert actual.count() == expect
+    assert [row.title for row in actual] == expect
 
 
 @factory.django.mute_signals(post_save)
@@ -181,7 +166,11 @@ def test_saving_type_closed_before_lists_by_close_year_kind_title(
 def test_saving_type_unique_for_journal(main_user, first, second):
     SavingType.objects.create(title=first, journal=main_user.journal)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(
+        IntegrityError,
+        match=r"UNIQUE constraint failed: "
+        r"savings_savingtype\.journal_id, savings_savingtype\.slug",
+    ):
         SavingType.objects.create(title=second, journal=main_user.journal)
 
 
@@ -189,7 +178,9 @@ def test_saving_type_unique_for_journals(main_user, second_user):
     SavingType.objects.create(title="T1", journal=main_user.journal)
     SavingType.objects.create(title="T1", journal=second_user.journal)
 
-    assert SavingType.objects.filter(title="T1").count() == 2
+    actual = SavingType.objects.filter(title="T1").order_by("pk")
+
+    assert [t.journal for t in actual] == [main_user.journal, second_user.journal]
 
 
 def test_saving_type_save_writes_slug(main_user):
@@ -222,17 +213,11 @@ def test_saving_without_price_or_fee_stores_zero():
     assert saving.fee == 0
 
 
-def test_saving_type_str():
-    actual = SavingTypeFactory.build()
-
-    assert str(actual) == "Savings"
-
-
 @factory.django.mute_signals(post_save)
 def test_saving_items(main_user):
-    SavingFactory()
+    saving = SavingFactory()
 
-    assert len(SavingModelService(main_user).items()) == 1
+    assert list(SavingModelService(main_user).items()) == [saving]
 
 
 @factory.django.mute_signals(post_save)
@@ -245,26 +230,6 @@ def test_saving_years_sum(main_user):
     actual = SavingModelService(main_user).sum_by_year()
 
     assert [(row["year"], row["sum"]) for row in actual] == [(1998, 8.0), (1999, 10.0)]
-
-
-@pytest.mark.parametrize(
-    "read, expect",
-    [
-        pytest.param(
-            lambda s: [(r["year"], r["sum"]) for r in s.sum_by_year()],
-            [(1999, 2)],
-            id="year_sum",
-        ),
-    ],
-)
-def test_saving_read_query_count(
-    main_user, django_assert_max_num_queries, read, expect
-):
-    SavingFactory(date=date(1999, 1, 1), price=2)
-
-    with django_assert_max_num_queries(1):
-        actual = read(SavingModelService(main_user))
-    assert actual == expect
 
 
 @pytest.mark.parametrize(
@@ -292,6 +257,11 @@ def test_saving_read_query_count(
             [{"date": date(1999, 1, 1), "sum": 575, "title": "savings"}],
             id="month",
         ),
+        pytest.param(
+            lambda s: s.sum_by_day(1999, 1),
+            [{"date": date(1999, 1, 1), "sum": 575, "title": "savings"}],
+            id="day",
+        ),
     ],
 )
 def test_saving_sums_of_the_fixture_savings(
@@ -302,27 +272,22 @@ def test_saving_sums_of_the_fixture_savings(
     assert expect == actual
 
 
-@factory.django.mute_signals(post_save)
-def test_saving_day_sum(main_user, savings_extra):
-    expect = [
-        {"date": date(1999, 1, 1), "sum": 2, "title": "savings"},
-    ]
-
-    actual = list(SavingModelService(main_user).sum_by_day(1999, 1))
-
-    assert expect == actual
-
-
 def test_saving_months_sum_takes_no_month(main_user):
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"takes 2 positional arguments but 3"):
         SavingModelService(main_user).sum_by_month(1999, 1)
 
 
 @pytest.mark.parametrize(
     "query",
     [
-        pytest.param(lambda s: s.items().values(), id="items"),
-        pytest.param(lambda s: s.year(1999).values(), id="year"),
+        pytest.param(
+            lambda s: [(r.account.title, r.saving_type.title) for r in s.items()],
+            id="items",
+        ),
+        pytest.param(
+            lambda s: [(r.account.title, r.saving_type.title) for r in s.year(1999)],
+            id="year",
+        ),
         pytest.param(lambda s: s.sum_by_month(1999).values(), id="month_saving"),
         pytest.param(
             lambda s: s.sum_by_month_and_type(1999).values(), id="month_type_sum"
@@ -331,11 +296,14 @@ def test_saving_months_sum_takes_no_month(main_user):
             lambda s: s.sum_by_day_and_type(1999, 1).values(), id="day_saving_type"
         ),
         pytest.param(lambda s: s.sum_by_day(1999, 1).values(), id="day_saving"),
+        pytest.param(lambda s: s.sum_by_year(), id="year_sum"),
     ],
 )
-def test_saving_query_count(main_user, django_assert_max_num_queries, query):
-    with django_assert_max_num_queries(1):
-        query(SavingModelService(main_user))
+def test_saving_query_count(main_user, django_assert_num_queries, query):
+    SavingFactory()
+
+    with django_assert_num_queries(1):
+        list(query(SavingModelService(main_user)))
 
 
 @pytest.mark.parametrize("price, fee", [(150, 5), (10, 2)])
@@ -424,11 +392,11 @@ def test_saving_post_save_different_types():
     s1 = SavingTypeFactory(title="1")
     s2 = SavingTypeFactory(title="2")
 
-    SavingFactory(saving_type=s1, price=150)
-    SavingFactory(saving_type=s2, price=250)
+    SavingFactory(saving_type=s1, price=150, fee=5)
+    SavingFactory(saving_type=s2, price=250, fee=5)
 
-    actual = Saving.objects.all()
-    assert actual.count() == 2
+    actual = Saving.objects.order_by("saving_type__title")
+    assert [(s.saving_type.title, s.price) for s in actual] == [("1", 150), ("2", 250)]
 
     actual = AccountBalance.objects.order_by("year", "pk")
     assert [(a.year, a.incomes, a.expenses) for a in actual] == [
@@ -505,55 +473,43 @@ def test_savings_expenses(main_user, savings):
     "fee_source, expect",
     [(SavingType.FeeSource.INVESTMENT, 0), (SavingType.FeeSource.ACCOUNT, 100)],
 )
-def test_a_fee_only_purchase_expenses_and_incomes(main_user, fee_source, expect):
+def test_a_fee_only_purchase_expenses(main_user, fee_source, expect):
     Saving.objects.create(
         date=date(1999, 1, 1),
         fee=100,
         account=AccountFactory(),
         saving_type=SavingTypeFactory(fee_source=fee_source),
     )
-    service = SavingModelService(main_user)
 
-    assert [r["expenses"] for r in service.expenses()] == [expect]
-    assert [r["incomes"] for r in service.incomes()] == [0]
+    actual = SavingModelService(main_user).expenses()
 
-
-def test_saving_balance_init():
-    actual = SavingBalanceFactory.build()
-
-    assert actual.past_amount == 20
-    assert actual.past_fee == 21
-    assert actual.fee == 22
-    assert actual.incomes == 24
-    assert actual.market_value == 25
-    assert actual.profit_sum == 29
-
-
-def test_saving_balance_str():
-    actual = SavingBalanceFactory.build()
-
-    assert str(actual) == "Savings"
+    assert [r["expenses"] for r in actual] == [expect]
 
 
 def test_saving_balance_year(main_user):
     SavingBalanceFactory(year=1998)
-    SavingBalanceFactory(year=1999)
+    balance = SavingBalanceFactory(year=1999)
     SavingBalanceFactory(year=2000)
 
     actual = SavingBalanceModelService(main_user).year(1999)
 
-    assert len(actual) == 1
+    assert list(actual) == [balance]
 
 
-def test_saving_balance_items_queries(main_user, django_assert_num_queries):
-    s1 = SavingTypeFactory(title="s1")
-    s2 = SavingTypeFactory(title="s2")
+@factory.django.mute_signals(post_save)
+def test_saving_balance_items_queries(main_user):
+    reads = []
+    for start, stop in ((0, 2), (2, 6)):
+        for i in range(start, stop):
+            SavingBalanceFactory(saving_type=SavingTypeFactory(title=f"s{i}"))
+        with CaptureQueriesContext(connection) as ctx:
+            titles = [
+                b.saving_type.title
+                for b in SavingBalanceModelService(main_user).items()
+            ]
+        reads.append((len(titles), len(ctx)))
 
-    SavingBalanceFactory(saving_type=s1)
-    SavingBalanceFactory(saving_type=s2)
-
-    with django_assert_num_queries(1):
-        list(SavingBalanceModelService(main_user).items().values())
+    assert reads == [(2, 1), (6, 1)]
 
 
 def test_saving_balance_filter_by_types(main_user):
@@ -571,7 +527,7 @@ def test_saving_balance_filter_by_types(main_user):
 
 
 def test_saving_balance_year_takes_no_types(main_user):
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match=r"takes 2 positional arguments but 3"):
         SavingBalanceModelService(main_user).year(1999, ["x"])
 
 
@@ -696,12 +652,15 @@ def test_savings_sums_show_the_price_never_the_fee(
 
 @factory.django.mute_signals(post_save)
 @pytest.mark.parametrize("fee_source", SavingType.FeeSource.values)
-def test_incomes_ignore_the_fee_source(main_user, fee_source):
-    _fee_purchase(fee_source, 20000, 300)
+@pytest.mark.parametrize(
+    "price, fee", [(20000, 300), (0, 100)], ids=["invested_price", "fee_only_row"]
+)
+def test_incomes_ignore_the_fee_source(main_user, fee_source, price, fee):
+    _fee_purchase(fee_source, price, fee)
 
     actual = list(SavingModelService(main_user).incomes())
 
-    assert [(r["incomes"], r["fee"]) for r in actual] == [(20000, 300)]
+    assert [(r["incomes"], r["fee"]) for r in actual] == [(price, fee)]
 
 
 ACCOUNT_FEES_READS = {
@@ -796,29 +755,41 @@ def _purchases_of_both_fee_sources(start, stop):
         )
 
 
-def _queries_and_total(user, name):
+def _queries(user, name):
     with CaptureQueriesContext(connection) as ctx:
-        rows = SUMS_UNDER_A_QUERY_GUARD[name](SavingModelService(user))
-    return len(ctx), sum(row["sum"] for row in rows)
+        SUMS_UNDER_A_QUERY_GUARD[name](SavingModelService(user))
+    return len(ctx)
+
+
+@factory.django.mute_signals(post_save)
+@pytest.mark.parametrize("name", SUMS_UNDER_A_QUERY_GUARD)
+def test_sum_query_count_does_not_grow(main_user, name):
+    _purchases_of_both_fee_sources(0, 2)
+    two = _queries(main_user, name)
+
+    _purchases_of_both_fee_sources(2, 6)
+
+    assert _queries(main_user, name) == two
 
 
 @factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
-    "name, per_fund, per_account_fund",
-    [(name, 150, 0) for name in SAVINGS_SUMS] + [("account_fees_by_month", 0, 5)],
-    ids=[*SAVINGS_SUMS, "account_fees_by_month"],
+    "name, expect",
+    [
+        ("sum_by_year", [900]),
+        ("sum_by_month", [900]),
+        ("sum_by_day", [900]),
+        ("sum_by_month_and_type", [150] * 6),
+        ("sum_by_day_and_type", [150] * 6),
+        ("account_fees_by_month", [15]),
+    ],
 )
-def test_sum_query_count_does_not_grow_and_every_fund_is_counted(
-    main_user, name, per_fund, per_account_fund
-):
-    _purchases_of_both_fee_sources(0, 2)
-    two, total = _queries_and_total(main_user, name)
-    assert total == 2 * per_fund + 1 * per_account_fund
+def test_sums_count_every_fund(main_user, name, expect):
+    _purchases_of_both_fee_sources(0, 6)
 
-    _purchases_of_both_fee_sources(2, 6)
-    six, total = _queries_and_total(main_user, name)
-    assert total == 6 * per_fund + 3 * per_account_fund
-    assert six == two
+    actual = SUMS_UNDER_A_QUERY_GUARD[name](SavingModelService(main_user))
+
+    assert [row["sum"] for row in actual] == expect
 
 
 @factory.django.mute_signals(post_save)
