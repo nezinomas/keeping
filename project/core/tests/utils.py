@@ -69,6 +69,15 @@ def element(tag, *hooks):
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
 
 
+def lead_link(cell_hook):
+    """A Lead cell up to its edit link's text, captured: the cell a `<td>` carrying
+    `cell_hook`. The caller writes what follows the link."""
+    return (
+        rf"<td {hook(cell_hook)}>\s*<span {hook('lead-cell')}>\s*"
+        rf'<button type="button" {hook("lead-cell__link")}[^>]*>([^<]*)</button>'
+    )
+
+
 def hooks_of(classes, *meant):
     """The classes of a captured `class="…"` value a test means, sorted."""
     return tuple(sorted(set(classes.split()) & set(meant)))
