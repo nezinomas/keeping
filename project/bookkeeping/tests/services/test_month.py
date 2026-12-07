@@ -330,6 +330,9 @@ def test_a_plan_cards_delta_wears_the_sign_of_the_figure_it_draws(cents, drawn):
 @example(cents=-0.4)
 # one decimal reads 0,04 as 0,0, which wears no sign
 @example(cents=-4)
+# a float too small for floatformat to round is drawn as 0, with no sign
+@example(cents=1.925747028097564e-251)
+@example(cents=-1.925747028097564e-251)
 def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     cards = plan_cards(_figures_with_delta(cents))
     read = {"+": "gain", "-": "loss"}
