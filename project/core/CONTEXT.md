@@ -99,9 +99,9 @@ _Avoid_: money cell, number cell, figure td
 **Month figure**:
 A month's cell in a Month table, a Figure cell: `<c-figure-cell :value="…">`, the money
 with cents, the empty mark for a month with nothing; its `data-cell` carries the value's
-state. Its `class` is the caller's (Detailed's Total column `month-table__total`, plans'
-`plans-table__over`, a month over its plan). Detailed's tables (their Total column too)
-and Plans' plan and Calculations tables draw it.
+state. Detailed's Total column passes `column="total"`; plans' `class` marks a month
+over its plan (`plans-table__over`). Detailed's tables (their Total column too) and
+Plans' plan and Calculations tables draw it.
 _Avoid_: month cell, figure td, `<c-month-figure>` (merged into the Figure cell)
 
 **Tip**:

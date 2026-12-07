@@ -1,5 +1,5 @@
 <c-vars value="" colspan="" :signed="False" worth_check="" show="" :empty="False" :group="False" :fold="False"
-        live="" places="" class="" />
+        live="" places="" column="" class="" />
 {# check: a passed "" still draws data-check="" (the Cash-flow check's state); no check, no attribute #}
 {# percent: a fund's profit percent, drawn in place of the value, which signs it unless the percent reads 0 #}
 {# number: a figure that is no money (servings, a quantity, months) at the places cell_format's NUMBER_PLACES names #}
@@ -9,7 +9,7 @@
 {# a line break lands in the drawn markup: between attributes, in the live x-text, after a figure's text #}
 {% load i18n math cell_format %}<td
 {% if colspan %} colspan="{{ colspan }}"{% endif %}
- class="main__figure{% if group %} main__group-start{% endif %}{% if fold %} main__fold{% endif %}{% if class %} {{ class }}{% endif %}"
+ class="main__figure{% if group %} main__group-start{% endif %}{% if fold %} main__fold{% endif %}{% if column == "total" %} month-table__total{% endif %}{% if class %} {{ class }}{% endif %}"
 {% if worth_check == "match" %} data-sign="gain"
 {% elif "percent" in attrs %}{% if value and not percent|percent_state %} data-sign="{{ value|sign }}"{% endif %}
 {% elif signed and value or worth_check and value %} data-sign="{{ value|sign }}"

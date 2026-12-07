@@ -20,6 +20,7 @@ PAGE = {
     "live": "pageTotal",
     "places": "whole",
     "class": "page-class",
+    "column": "total",
 }
 
 
@@ -53,7 +54,7 @@ PAGE = {
 def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
     content = _drawn(source, figure=1234, **PAGE)
 
-    assert _cells(content, PAGE["class"]) == [cell]
+    assert _cells(content, PAGE["class"], "month-table__total") == [cell]
 
 
 # money in cents, drawn with its cents; a month with nothing the empty mark
@@ -70,14 +71,20 @@ def test_a_value_draws_as_money(figure, cell):
     assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
 
 
-# a caller's class beside `main__figure` (Detailed's Total column, plans' month over
-# its plan), as core names no app's class; an empty one adds none
+# a Month table's Total column by its state, as `<c-sort-th>` marks its header; an
+# app's own class (plans' month over its plan) beside `main__figure`, as core names no
+# app's class; an empty one adds none
 @pytest.mark.parametrize(
     "source, cell",
     [
         pytest.param(
-            '<c-figure-cell :value="figure" class="month-table__total" />',
+            '<c-figure-cell :value="figure" column="total" />',
             (("main__figure", "month-table__total"), ' data-cell=""', "12,34"),
+            id="total-column",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" class="plans-table__over" />',
+            (("main__figure", "plans-table__over"), ' data-cell=""', "12,34"),
             id="its-class",
         ),
         pytest.param(
@@ -87,10 +94,10 @@ def test_a_value_draws_as_money(figure, cell):
         ),
     ],
 )
-def test_a_figure_cell_wears_its_callers_class(source, cell):
+def test_a_figure_cell_wears_the_class_its_caller_names(source, cell):
     content = _drawn(source, figure=1234)
 
-    assert _cells(content, "month-table__total") == [cell]
+    assert _cells(content, "month-table__total", "plans-table__over") == [cell]
 
 
 def _drawn(source, **context):
