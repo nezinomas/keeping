@@ -276,8 +276,10 @@ def _head_rows(head):
     [
         pytest.param(
             r'<table class="([^"]*)"',
-            lambda classes: hooks_of(classes, "main", "hover", "day-table"),
-            [("day-table", "hover", "main")],
+            lambda classes: hooks_of(
+                classes, "main", "hover", "day-table", "sticky-table"
+            ),
+            [("day-table", "hover", "main", "sticky-table")],
             id="a_paper_table",
         ),
         pytest.param(

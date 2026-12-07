@@ -180,16 +180,17 @@ $gutter: 1.25rem;
         background-color: $paper;
     }
 
-    // an opened day is read, not pressed: it keeps its paper under the pointer
-    .day-table__opened:hover > td {
+    // an opened day is read, not pressed: it keeps its paper under the pointer,
+    // outweighing `.main.sticky-table.hover`'s opaque ground
+    &.hover > tbody > .day-table__opened:hover > td {
         background-color: $paper;
     }
 
-    // pinned to the box's left edge and no wider than it, so the list scrolls alone
+    // pinned to the box's left edge and as wide as it, so the list scrolls alone
     .day-table__list {
         position: sticky;
         left: 0;
-        width: min(64rem, 100cqw);
+        width: 100cqw;
         padding-left: 2.6rem;
         overflow-x: auto;
 
