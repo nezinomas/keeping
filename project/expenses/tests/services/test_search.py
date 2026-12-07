@@ -240,6 +240,37 @@ def test_search_totals(quantities, expect):
             id="a_past_year",
         ),
         pytest.param(
+            [
+                (date(1998, 1, 1), 1200),
+                (date(1998, 1, 20), 600),
+                (date(1998, 3, 1), 2400),
+            ],
+            date(1999, 6, 15),
+            {
+                "categories": list(MONTH_NAMES),
+                "data": [18.0, 0.0, 24.0] + [0.0] * 9,
+                "unfinished": [False] * 12,
+                "average": 3.5,
+            },
+            id="a_month_of_two_rows",
+        ),
+        pytest.param(
+            [
+                (date(1998, 1, 1), 1200),
+                (date(1998, 1, 20), 600),
+                (date(1998, 3, 1), 2400),
+                (date(1999, 1, 1), 600),
+            ],
+            date(1999, 6, 15),
+            {
+                "categories": ["1998", "1999"],
+                "data": [42.0, 6.0],
+                "unfinished": [False, True],
+                "average": 42.0,
+            },
+            id="a_year_of_two_months",
+        ),
+        pytest.param(
             [(date(1999, 1, 1), 1200), (date(1999, 3, 1), 2400)],
             date(1999, 3, 15),
             {
