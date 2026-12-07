@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
 from ..accounts.models import Account
@@ -75,7 +76,9 @@ class Saving(models.Model):
 
 class SavingBalance(ProfitBalance):
     owner_field = "saving_type"
-    owner_closed_lookup = "saving_type__closed"
+    # An open Fund's `closed` is empty, so without `isnull` its `closed = year` is
+    # NULL in SQL, and a row with a sale and a stale worth can read None, not False.
+    closed_in_year = Q(saving_type__closed__isnull=False, saving_type__closed=F("year"))
 
     saving_type = models.ForeignKey(
         SavingType, on_delete=models.CASCADE, related_name="savings_balance"

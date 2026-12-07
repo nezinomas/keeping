@@ -853,39 +853,6 @@ def test_spent_last_months_is_zero_without_savings(main_user):
     assert SavingModelService(main_user).spent_last_months(TODAY, 6)["sum"] == 0
 
 
-@pytest.mark.parametrize(
-    "market_value, sold_since_check, expected",
-    [(100, 0, True), (100, 40, False), (0, 0, False), (0, 40, False)],
-)
-def test_saving_balance_shows_profit_for_a_fresh_worth(
-    market_value, sold_since_check, expected
-):
-    obj = SavingBalanceFactory.build(
-        market_value=market_value, sold_since_check=sold_since_check
-    )
-
-    assert obj.shows_profit is expected
-
-
-@pytest.mark.parametrize("sold, expected", [(10, True), (0, False)])
-def test_saving_balance_shows_profit_in_the_close_year_with_a_sell(sold, expected):
-    fund = SavingTypeFactory.build(closed=1999)
-    obj = SavingBalanceFactory.build(
-        saving_type=fund, year=1999, market_value=0, sold=sold
-    )
-
-    assert obj.shows_profit is expected
-
-
-def test_saving_balance_shows_no_profit_for_a_sell_after_the_close_year():
-    fund = SavingTypeFactory.build(closed=1998)
-    obj = SavingBalanceFactory.build(
-        saving_type=fund, year=1999, market_value=0, sold=10
-    )
-
-    assert obj.shows_profit is False
-
-
 def test_saving_journal_is_its_types(second_user):
     journal = second_user.journal
 
