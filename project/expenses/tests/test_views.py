@@ -24,6 +24,7 @@ from ...core.tests.utils import (
     field_errors,
     hook,
     hooks_of,
+    nav_tabs,
     panel_heads,
     quick_add_pills,
     stat_card_tooltips,
@@ -210,6 +211,17 @@ def test_tab_query_count_does_not_grow_with_the_expenses(
     six = count_queries(lambda: client_logged.get(url, headers=fragment))
 
     assert six == two
+
+
+@time_machine.travel("1999-02-08")
+def test_nav_offers_every_tab(client_logged):
+    content = client_logged.get(reverse("expenses:index")).content.decode()
+
+    assert nav_tabs(content) == [
+        ("index", "/expenses/index/", "Apžvalga"),
+        ("data", "/expenses/data/2/", "Duomenys"),
+        ("types", "/expenses/types/", "Rūšys"),
+    ]
 
 
 def _spend(name, cents, when):
