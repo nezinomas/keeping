@@ -6,6 +6,7 @@ from operator import truediv
 from django.db import connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django_cotton.compiler_regex import CottonCompiler
 from hypothesis import strategies as st
 
@@ -76,6 +77,25 @@ def lead_link(cell_hook):
         rf"<td {hook(cell_hook)}>\s*<span {hook('lead-cell')}>\s*"
         rf'<button type="button" {hook("lead-cell__link")}[^>]*>([^<]*)</button>'
     )
+
+
+def lead_text(cell_hook):
+    """A Lead cell, its edit link's text captured, up to the end of the cell."""
+    return lead_link(cell_hook) + r"(?:(?!</td>)[\s\S])*</td>"
+
+
+def lead_cell_forms(update_name, delete_name=""):
+    """A row whose first cell opens its edit form, as its double click, and its
+    bin, when the row has a `delete_name`, the delete one: `row_acts`' reading."""
+
+    def forms(pk):
+        update = reverse(update_name, args=[pk])
+        acts = [(update, "Redaguoti")]
+        if delete_name:
+            acts.append((reverse(delete_name, args=[pk]), "Trinti"))
+        return [(update, acts)]
+
+    return forms
 
 
 def hooks_of(classes, *meant):

@@ -23,7 +23,8 @@ from ...core.tests.utils import (
     form_posts_to,
     head_cells,
     hook,
-    lead_link,
+    lead_cell_forms,
+    lead_text,
     paper_page_parts,
     quick_add_pills,
     row_acts,
@@ -99,7 +100,7 @@ def test_tab_query_count_does_not_grow_with_the_rows(client_logged, tab):
 
 ROW_START = r'<tr [^>]*class="([^"]*)">'
 # the date in a row's Lead cell, the edit link's text, up to the end of the cell
-DATE = r"\s*" + lead_link("main__date") + r"(?:(?!</td>)[\s\S])*</td>"
+DATE = r"\s*" + lead_text("main__date")
 NAME = rf"\s*<td {hook('main__name')}>([^<]*)</td>"
 FOLD = rf"\s*<td {hook('main__fold')}>([^<]*)</td>"
 PRICE = rf'\s*<td {hook("main__figure")} data-cell="[^"]*">([^<]*)</td>'
@@ -734,46 +735,32 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-def _lead_cell(update_name, delete_name=""):
-    """A row whose first cell opens its edit form, as its double click, and its
-    bin, when the row has a `delete_name`, the delete one."""
-
-    def forms(pk):
-        update = reverse(update_name, kwargs={"pk": pk})
-        acts = [(update, "Redaguoti")]
-        if delete_name:
-            acts.append((reverse(delete_name, kwargs={"pk": pk}), "Trinti"))
-        return [(update, acts)]
-
-    return forms
-
-
 # each row's tab, what builds it, and the forms its acts open
 ROW_FORMS = {
     "saving": (
         "savings:index",
         SavingFactory,
-        _lead_cell("savings:update", "savings:delete"),
+        lead_cell_forms("savings:update", "savings:delete"),
     ),
     "fund": (
         "savings:tab_funds",
         SavingTypeFactory,
-        _lead_cell("savings:type_update"),
+        lead_cell_forms("savings:type_update"),
     ),
     "closed_fund": (
         "savings:tab_funds",
         lambda: SavingTypeFactory(closed=1998),
-        _lead_cell("savings:type_update"),
+        lead_cell_forms("savings:type_update"),
     ),
     "pension": (
         "savings:tab_pensions",
         PensionFactory,
-        _lead_cell("pensions:update", "pensions:delete"),
+        lead_cell_forms("pensions:update", "pensions:delete"),
     ),
     "pension_fund": (
         "savings:tab_pension_funds",
         PensionTypeFactory,
-        _lead_cell("pensions:type_update"),
+        lead_cell_forms("pensions:type_update"),
     ),
 }
 
