@@ -17,10 +17,11 @@ PAGE = {
 def test_a_tip_draws_nothing_it_is_not_given():
     content = render_cotton("<c-tip>slot</c-tip>", **PAGE)
 
-    # the whole render is the one span
+    # the whole render is the one span, its classes the tip's alone
     attrs, text = re.fullmatch(r"<span\b([^>]*)>([^<]*)</span>", content).groups()
-    assert (*split_class(attrs, "page", "tip", "w100"), text) == (
-        ("tip",),
+    classes = re.search(r'\sclass="([^"]*)"', attrs)[1]
+    assert (set(classes.split()), split_class(attrs)[1], text) == (
+        {"tip"},
         ' tabindex="0" data-tip=""',
         "slot",
     )
