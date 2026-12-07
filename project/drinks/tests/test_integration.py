@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from parameterized import parameterized
 
-from ...core.tests.browser import Browser
+from ...core.tests.browser import TOOLTIP_ON_THE_FIRST, TOOLTIP_SPAN, Browser
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -13,10 +13,7 @@ HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # since the drink before
 DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
 # a `read_chart` script's start: the tooltip opened on the first day, its text `t`
-TOOLTIP_HEAD = (
-    "c.tooltip.refresh(c.series.map(s => s.points[0]));"
-    "const t = c.tooltip.container.querySelector('.highcharts-tooltip span');"
-)
+TOOLTIP_HEAD = f"{TOOLTIP_ON_THE_FIRST} const t = {TOOLTIP_SPAN};"
 
 
 def _rule_labels(page, scope, read):

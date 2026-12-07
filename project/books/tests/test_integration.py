@@ -5,7 +5,7 @@ import time_machine
 from django.urls import reverse
 from parameterized import parameterized
 
-from ...core.tests.browser import CHART_ARRIVALS, Browser
+from ...core.tests.browser import CHART_ARRIVALS, TOOLTIP_SPAN, Browser
 from .factories import BookFactory, BookTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -120,7 +120,7 @@ class Books(Browser):
             "args[0].dispatchEvent(new MouseEvent('mouseover', at));"
             "args[0].dispatchEvent(new MouseEvent('mousemove', at));"
             "return c.tooltip.isHidden === false"
-            "  ? c.tooltip.container.querySelector('.highcharts-tooltip span')"
+            f"  ? {TOOLTIP_SPAN}"
             "    .textContent : '';",
             bar,
         )

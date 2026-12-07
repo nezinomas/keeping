@@ -26,12 +26,7 @@ function indexMonthName(chartData, x) {
 
 // A mark's colours, paler in the current month.
 function indexMarkColours(chartData, x, colours) {
-    if (!chartData.current_month[x]) {
-        return colours;
-    }
-    return Object.fromEntries(
-        Object.entries(colours).map(([key, colour]) => [key, paperFaded(colour)]),
-    );
+    return chartData.current_month[x] ? paperFadedMarks(colours) : colours;
 }
 
 function drawIndexMonthBalance(chartData, months) {

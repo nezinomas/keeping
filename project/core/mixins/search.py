@@ -25,7 +25,7 @@ def keep_rows(rows: list) -> list:
 class SearchMixin:
     search_method: Callable[[User, str], QuerySet]
     per_page = PER_PAGE
-    search_totals = staticmethod(count_only)
+    search_figures = staticmethod(count_only)
     search_rows = staticmethod(keep_rows)
 
     def get_context_data(self, **kwargs):
@@ -35,7 +35,7 @@ class SearchMixin:
         search_str = self.request.GET.get("search", "")
 
         sql = self.search_method(self.request.user, search_str)
-        stats = self.search_totals(sql)
+        stats = self.search_figures(sql)
 
         paginator = CountlessPaginator(
             query=sql,

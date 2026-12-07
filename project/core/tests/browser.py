@@ -60,6 +60,11 @@ def _browser():
 # chart whose box an htmx swap took away
 LIVE_CHARTS = "Highcharts.charts.filter(c => c && c.renderTo.isConnected)"
 
+# the open tooltip's text, on `c`, the chart a `read_chart` script runs on
+TOOLTIP_SPAN = "c.tooltip.container.querySelector('.highcharts-tooltip span')"
+# opens `c`'s tooltip on the first point of every series
+TOOLTIP_ON_THE_FIRST = "c.tooltip.refresh(c.series.map(s => s.points[0]));"
+
 
 def _on_chart(body: str) -> str:
     """A function of `[container, ...args]` running `body` on `c`, the chart drawn in

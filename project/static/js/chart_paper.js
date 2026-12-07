@@ -131,12 +131,22 @@ function paperMoneyTicks() {
 // so both plots end on one line.
 var PAPER_PAIR_MARGIN_BOTTOM = 70;
 
+// The widest a column grows, however few its categories.
+var PAPER_MAX_POINT_WIDTH = 28;
+
 // What a series not hovered fades to, and a mark drawn paler takes too.
 var PAPER_INACTIVE_OPACITY = 0.35;
 
 // A colour at the inactive opacity: a mark that is not the whole reading yet.
 function paperFaded(colour) {
     return `color-mix(in srgb, ${colour} ${PAPER_INACTIVE_OPACITY * 100}%, transparent)`;
+}
+
+// A mark's fill and edge both faded: a mark that is not the whole reading yet.
+function paperFadedMarks(colours) {
+    return Object.fromEntries(
+        Object.entries(colours).map(([key, colour]) => [key, paperFaded(colour)]),
+    );
 }
 
 // A category axis for `paperFixEdges`, whose widened edges leave room for a tick past
@@ -227,7 +237,7 @@ function paperTwoPanes() {
             yAxis: 1,
             color: dataHue,
             grouping: false,
-            maxPointWidth: 28,
+            maxPointWidth: PAPER_MAX_POINT_WIDTH,
             showInLegend: false,
             dataLabels: {
                 enabled: true,
