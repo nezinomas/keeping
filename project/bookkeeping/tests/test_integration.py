@@ -186,20 +186,23 @@ def _is(value):
     return lambda _: value
 
 
-# the scroll event dispatched: a window that draws no frame fires none (Webtests
-# lessons)
-SCROLL_PAST_THE_OPENED_DAYS_LIST_TOP = """() => {
-const list = document.querySelector('.day-table__list .sticky-table');
-window.scrollTo(0, list.getBoundingClientRect().top + window.scrollY + 1);
+# one pixel past the top of the table `selector` names, the scroll event dispatched:
+# a window that draws no frame fires none (Webtests lessons)
+SCROLL_PAST_THE_TOP_OF = """(selector) => {
+const table = document.querySelector(selector);
+window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
 window.dispatchEvent(new Event('scroll'));
 }"""
 # the sticky-table-headers library's own state of each table
-PINNED_HEADS = """() => {
-const pinned = selector => {
+PINNED = """const pinned = selector => {
     const table = document.querySelector(selector);
     const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
     return Boolean(pin && pin.isSticky);
-};
+};"""
+PINNED_HEADS = (
+    "() => {"
+    + PINNED
+    + """
 const list = document.querySelector('.day-table__list .sticky-table');
 return {
     'past the list top': list.getBoundingClientRect().top < 0,
@@ -207,6 +210,7 @@ return {
     'opened day': pinned('.day-table__list .sticky-table'),
 };
 }"""
+)
 
 
 def _press_the_first_day(test):
@@ -959,7 +963,7 @@ class BookkeepingMonth(TestCase, Browser):
         self.open_at(MONTH_TABS["days"].url, width)
         _press_the_first_day(self)
 
-        self.page.evaluate(SCROLL_PAST_THE_OPENED_DAYS_LIST_TOP)
+        self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table__list .sticky-table")
         self.wait_two_frames()
 
         assert self.page.evaluate(PINNED_HEADS) == {
@@ -968,14 +972,25 @@ class BookkeepingMonth(TestCase, Browser):
             "opened day": False,
         }
 
-    def test_a_tab_swap_and_back_keeps_one_pin_of_the_day_table(self):
+    # the swapped-in day table is pinned once: its head pins on a scroll past it, and
+    # the swapped-out one's pin is gone with its print style
+    @parameterized.expand([("pinned", True), ("print_styles", 1)])
+    def test_a_tab_swap_and_back_keeps_one_pin_of_the_day_table(self, role, expected):
         self.open(MONTH_TABS["days"].url)
 
         for tab in ("plan", "days"):
             self.click_tab(tab)
+        self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table")
+        self.wait_two_frames()
 
-        print_styles = self.page.locator("head style[media=print]").all()
-        assert len(print_styles) == 1
+        assert (
+            self.page.evaluate(
+                "() => {" + PINNED + " return {pinned: pinned('.day-table'),"
+                " print_styles: document.querySelectorAll("
+                "  'head style[media=print]').length}; }"
+            )[role]
+            == expected
+        )
 
     # Planas' money axes read from 100 in thousands (L15)
     @parameterized.expand(
@@ -1376,56 +1391,43 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         ) == [1, rows, pressed, listed]
 
     # Q375: htmx gives focus back by id, so a keyboard sort stays on its control
-    # the sticky head's placeholder copy keeps no id, so the focus's id has one home
+    # (the id strip of a pinned head's copy: expenses'
+    # test_a_keyboard_sort_on_a_type_header_keeps_its_focus; Detailed pins no table)
     @parameterized.expand(
         [
-            (f"{name}_{role}", part, press, role, expected)
-            for name, part, press in (
-                (
-                    "pick",
-                    "#detailed-income-table-pick-title",
-                    lambda test: test.page.keyboard.press("Enter"),
+            (
+                "pick",
+                "#detailed-income-table-pick-title",
+                lambda test: test.page.keyboard.press("Enter"),
+            ),
+            (
+                "month_list",
+                "#detailed-income-table-months",
+                lambda test: test.page.select_option(
+                    "#detailed-income-table-months", "3"
                 ),
-                (
-                    "month_list",
-                    "#detailed-income-table-months",
-                    lambda test: test.page.select_option(
-                        "#detailed-income-table-months", "3"
-                    ),
-                ),
-                (
-                    "header",
-                    "#detailed-income-table-sort-3",
-                    lambda test: test.page.keyboard.press("Enter"),
-                ),
-            )
-            for role, expected in (("focused", part[1:]), ("homes", 1))
+            ),
+            (
+                "header",
+                "#detailed-income-table-sort-3",
+                lambda test: test.page.keyboard.press("Enter"),
+            ),
         ]
     )
     # March is never this month, so the list holds it
     @time_machine.travel("1999-06-15")
-    def test_a_keyboard_sort_keeps_the_focus_on_its_control(
-        self, _, part, press, role, expected
-    ):
+    def test_a_keyboard_sort_keeps_the_focus_on_its_control(self, _, part, press):
         self._open_detailed()
         _tab_to(part)(self)
         press(self)
         self.wait_until_idle()
 
-        # a focus left on the body has no id, and '#' alone throws
-        assert (
-            self.page.evaluate(
-                "() => ({focused: document.activeElement.id,"
-                " homes: document.querySelectorAll('#' + document.activeElement.id)"
-                "  .length})"
-            )[role]
-            == expected
-        )
+        assert self.page.evaluate("() => document.activeElement.id") == part[1:]
 
-    # the summary draws a .sticky-table and loads no sticky-table-headers.js
+    # the summary pins a table and loads no pin library
+    # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
     @parameterized.expand(
         [
-            ("tables", "tables", 1),
             ("form", "form", True),
             ("errors", "errors", []),
         ]
@@ -1445,8 +1447,7 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
 
         swap = self.page.evaluate(
             "() => {"
-            "return {tables: document.querySelectorAll('.sticky-table').length,"
-            " form: !!document.querySelector('#mainModal .modal-form'), errors};"
+            "return {form: !!document.querySelector('#mainModal .modal-form'), errors};"
             " }"
         )
         assert swap[role] == expected

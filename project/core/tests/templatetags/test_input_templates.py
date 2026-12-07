@@ -3,7 +3,7 @@ import re
 import pytest
 from django import forms
 
-from ..utils import hook, hooks_of, render_cotton
+from ..utils import hook, hooks_of, render_cotton, split_class
 
 
 class PageForm(forms.Form):
@@ -27,10 +27,16 @@ def test_an_input_given_no_field_draws_none_from_the_page(component):
 def test_a_file_input_reads_no_file_chosen_until_one_is():
     content = render_cotton('<c-input-file :field="field" />', field=PageForm()["file"])
 
-    assert (
-        '<span class="file-input__name" data-empty="Failas nepasirinktas" '
-        'x-text="name || $el.dataset.empty">Failas nepasirinktas</span>'
-    ) in content
+    actual = re.findall(
+        rf"<span\b(?=[^>]*\s{hook('file-input__name')})([^>]*)>([^<]*)</span>",
+        content,
+    )
+    assert [(split_class(attrs)[1], text) for attrs, text in actual] == [
+        (
+            ' data-empty="Failas nepasirinktas" x-text="name || $el.dataset.empty"',
+            "Failas nepasirinktas",
+        )
+    ]
 
 
 def test_a_select_input_sits_in_its_select_wrapper():

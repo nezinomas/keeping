@@ -16,7 +16,6 @@ from ....core.tests.utils import (
     form_posts_to,
     head_cells,
     hook,
-    lead_text,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
@@ -35,6 +34,8 @@ from ..helpers import (
     RETURN_TAB_PATHS,
     TAB_PATHS,
     figure_cells,
+    lead_cell_acts,
+    lead_dates,
     names,
 )
 
@@ -106,8 +107,6 @@ TAIL_HEADS = [
 TAIL_CELLS = re.compile(
     rf"<td {hook('main__fold')}>([^<]*)</td>\s*<td {hook('main__fold')}>([^<]*)</td>"
 )
-# the date in a row's Lead cell, the edit link's text
-DATE_CELL = re.compile(lead_text("main__date"))
 OTHER_PARTY = {LEND: "Paskolos gavėjas", BORROW: "Paskolos davėjas"}
 OTHER_TYPE = {LEND: BORROW, BORROW: LEND}
 
@@ -171,7 +170,7 @@ def test_a_tab_draws_its_own_records_under_its_columns(
 
     assert (
         head_cells(content),
-        DATE_CELL.findall(content),
+        lead_dates(content),
         names(content),
         figure_cells(content),
         TAIL_CELLS.findall(content),
@@ -304,6 +303,16 @@ def test_a_tab_with_no_records_of_its_own_says_so(
             "debts:delete",
             id="borrow",
         ),
+        # a Closed Debt's row opens its forms on the Debts tab; its Return's does not
+        # (test_a_closed_debts_return_row_opens_nothing)
+        pytest.param(
+            TAB_PATHS[LEND],
+            lambda: DEBT_FACTORIES[LEND](closed=True),
+            LEND,
+            "debts:update",
+            "debts:delete",
+            id="closed_lend",
+        ),
         pytest.param(
             RETURN_TAB_PATHS[BORROW],
             RETURN_FACTORIES[BORROW],
@@ -322,7 +331,7 @@ def test_a_tab_rows_first_cell_opens_its_edit_and_delete_forms(
     content = client_logged.get(path).content.decode("utf-8")
 
     kwargs = {"pk": obj.pk, "debt_type": debt_type}
-    assert row_acts(content) == [
+    rows = [
         (
             reverse(update, kwargs=kwargs),
             [
@@ -331,6 +340,11 @@ def test_a_tab_rows_first_cell_opens_its_edit_and_delete_forms(
             ],
         )
     ]
+    # the row's acts, every control it draws, all in its first cell
+    assert {"row": row_acts(content), "first cell": lead_cell_acts(content)} == {
+        "row": rows,
+        "first cell": rows,
+    }
 
 
 def test_quick_add_offers_a_pill_per_tab(client_logged):

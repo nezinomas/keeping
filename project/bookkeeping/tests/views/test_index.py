@@ -58,9 +58,19 @@ pytestmark = pytest.mark.django_db
 CASH_FLOW_CELL = rf'<td{FIGURE}([^>]*data-check="[^"]*")>'
 
 
+# an attribute's name, then its value double-, single- or unquoted, or none
+ATTRIBUTE = re.compile(
+    r"""([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?"""
+)
+
+
 def _attributes(attrs):
-    """An element's attributes by name: their order is not behaviour."""
-    return dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+    """An element's attributes by name, a valueless one's value "": their order is
+    not behaviour."""
+    return {
+        name: double or single or bare
+        for name, double, single, bare in ATTRIBUTE.findall(attrs)
+    }
 
 
 def _figure_cell(**attrs):
@@ -235,7 +245,12 @@ def _panels(content, title):
 
 def _expenses_by_type_average(content):
     """The Expenses-by-type table's average of every type."""
-    return cell_texts(_panels(content, "Išlaidų statistika")[0])[-2][-1]
+    return _expenses_by_type_average_row(content)[-1]
+
+
+def _expenses_by_type_average_row(content):
+    """The Expenses-by-type table's average row: its label, each type's, all types'."""
+    return cell_texts(_panels(content, "Išlaidų statistika")[0])[-2]
 
 
 def _debts_tables(content):
@@ -415,9 +430,9 @@ def test_expenses_by_type_head_cuts_a_long_type_with_its_tip_in_full(client_logg
     ]
 
 
-# the clock in February: March is drawn and counted in Viso, in no average (the
-# months each Index tab's average divides by:
-# test_an_index_tab_averages_over_the_months_its_views_today_reached)
+# the clock in February: March is drawn and counted in Viso; the average's figures
+# are test_an_index_tab_averages_over_the_months_its_views_today_reached's, its
+# cells' hooks and states this test's
 def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
     main_user.year = 1999
     main_user.save()
@@ -458,14 +473,23 @@ def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
 
     # each figure cell with its state, Food, Rent, then the row's total
     none = figure(NOTHING, "empty")
-    assert rows == [
-        [label(MONTH_NAMES[0]), figure("200,00"), figure("400,00"), figure("600,00")],
-        [label(MONTH_NAMES[1]), none, figure("700,00"), figure("700,00")],
-        [label(MONTH_NAMES[2]), none, figure("900,00"), figure("900,00")],
-        *([label(month), none, none, none] for month in MONTH_NAMES[3:]),
-        [label("Vidurkis"), figure("100,00"), figure("550,00"), figure("650,00")],
+    *months, (average_label, *average), total = rows
+    assert (months, average_label, [cell[:2] for cell in average], total) == (
+        [
+            [
+                label(MONTH_NAMES[0]),
+                figure("200,00"),
+                figure("400,00"),
+                figure("600,00"),
+            ],
+            [label(MONTH_NAMES[1]), none, figure("700,00"), figure("700,00")],
+            [label(MONTH_NAMES[2]), none, figure("900,00"), figure("900,00")],
+            *([label(month), none, none, none] for month in MONTH_NAMES[3:]),
+        ],
+        label("Vidurkis"),
+        [figure("")[:2]] * 3,
         [label("Viso"), figure("200,00"), figure("2.000,00"), figure("2.200,00")],
-    ]
+    )
 
 
 def _accounts_and_debts(content):
@@ -606,18 +630,20 @@ def test_view_index_draws_each_chart_data_script(
 # 600,00 spent in January: 150 a month over four, 100 over the last six, 50 over a
 # year that is over; the accounts' -600,00 at 100 a month reads -6,0 months
 @pytest.mark.parametrize(
-    ("view_class", "read", "today", "average"),
+    ("view_class", "read", "today", "later", "average"),
     [
         (
             TabOverview,
             lambda content: tab_cards(content)[3][1],
             date(1999, 4, 10),
+            (),
             "150",
         ),
         (
             TabOverview,
             lambda content: cell_texts(*_panels(content, "Be pajamų"))[2][1],
             date(1999, 4, 10),
+            (),
             "-6,0",
         ),
         (
@@ -626,16 +652,27 @@ def test_view_index_draws_each_chart_data_script(
                 "expenses_average"
             ],
             date(1999, 4, 10),
+            (),
             15000,
         ),
         (
             TabBalance,
             lambda content: cell_texts(_balance_table(content))[-2][2],
             date(1999, 4, 10),
+            (),
             "150,00",
         ),
-        (TabBalance, _expenses_by_type_average, date(1999, 4, 10), "150,00"),
-        (TabBalance, _expenses_by_type_average, date(2000, 6, 1), "50,00"),
+        (TabBalance, _expenses_by_type_average, date(1999, 4, 10), (), "150,00"),
+        (TabBalance, _expenses_by_type_average, date(2000, 6, 1), (), "50,00"),
+        # another type's 900,00 in March is drawn, after today's February: in no
+        # average, its own or the row's
+        (
+            TabBalance,
+            _expenses_by_type_average_row,
+            date(1999, 2, 15),
+            (date(1999, 3, 1),),
+            ["Vidurkis", "300,00", NOTHING, "300,00"],
+        ),
     ],
     ids=[
         "card-of-4-months",
@@ -644,14 +681,19 @@ def test_view_index_draws_each_chart_data_script(
         "balance-of-4-months",
         "expenses-by-type-of-4-months",
         "expenses-by-type-of-a-year-over",
+        "expenses-by-type-before-a-later-month",
     ],
 )
 def test_an_index_tab_averages_over_the_months_its_views_today_reached(
-    rf, main_user, view_class, read, today, average
+    rf, main_user, view_class, read, today, later, average
 ):
     main_user.year = 1999
     main_user.save()
     ExpenseFactory(price=60000, date=date(1999, 1, 6))
+    for day in later:
+        ExpenseFactory(
+            price=90000, date=day, expense_type=ExpenseTypeFactory(title="Transportas")
+        )
     view = view_for(rf, main_user, view_class)
     view.request.htmx = HtmxDetails(view.request)
     # apart from the clock, so a read of the clock shows

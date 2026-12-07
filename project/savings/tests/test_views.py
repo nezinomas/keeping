@@ -735,31 +735,31 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-# each row's tab, what builds it, and the forms its acts open
+# each row's tab, what builds it under a title of its own, and the forms its acts open
 ROW_FORMS = {
     "saving": (
         "savings:index",
-        SavingFactory,
+        lambda title: SavingFactory(saving_type=SavingTypeFactory(title=title)),
         lead_cell_forms("savings:update", "savings:delete"),
     ),
     "fund": (
         "savings:tab_funds",
-        SavingTypeFactory,
+        lambda title: SavingTypeFactory(title=title),
         lead_cell_forms("savings:type_update"),
     ),
     "closed_fund": (
         "savings:tab_funds",
-        lambda: SavingTypeFactory(closed=1998),
+        lambda title: SavingTypeFactory(title=title, closed=1998),
         lead_cell_forms("savings:type_update"),
     ),
     "pension": (
         "savings:tab_pensions",
-        PensionFactory,
+        lambda title: PensionFactory(pension_type=PensionTypeFactory(title=title)),
         lead_cell_forms("pensions:update", "pensions:delete"),
     ),
     "pension_fund": (
         "savings:tab_pension_funds",
-        PensionTypeFactory,
+        lambda title: PensionTypeFactory(title=title),
         lead_cell_forms("pensions:type_update"),
     ),
 }
@@ -769,11 +769,14 @@ ROW_FORMS = {
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
 def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
-    record = factory()
+    # two rows, so one url shared by every row shows; their order is not this test's
+    records = [factory(title) for title in ("Fondas A", "Fondas B")]
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    assert row_acts(content) == forms(record.pk)
+    assert sorted(row_acts(content)) == sorted(
+        acts for record in records for acts in forms(record.pk)
+    )
 
 
 def test_quick_add_offers_its_pill(client_logged):
