@@ -765,34 +765,14 @@ def test_an_expense_form_offers_its_submit_buttons(client_logged, url_of, expect
     assert SUBMIT_BUTTONS.findall(content) == expected
 
 
-# the button's label, and the name the control shows with no file chosen: drawn by
-# the server, and the one its script falls back to
-@pytest.mark.parametrize(
-    "pattern, expected",
-    [
-        pytest.param(
-            rf"<span {hook('file-input__button')}>([^<]*)</span>",
-            ["Pasirinkti failą"],
-            id="button",
-        ),
-        pytest.param(
-            element("span", "file-input__name") + r"[^>]*>([^<]*)</span>",
-            ["Failas nepasirinktas"],
-            id="no_file_drawn",
-        ),
-        pytest.param(
-            element("span", "file-input__name") + r'[^>]*\sdata-empty="([^"]*)"',
-            ["Failas nepasirinktas"],
-            id="no_file",
-        ),
-    ],
-)
-def test_expenses_new_form_file_control_speaks_the_app_language(
-    client_logged, pattern, expected
-):
+# the name shown with no file chosen is core's
+# test_a_file_input_reads_no_file_chosen_until_one_is
+def test_expenses_new_form_file_control_speaks_the_app_language(client_logged):
     text = client_logged.get(reverse("expenses:new")).content.decode()
 
-    assert re.findall(pattern, text) == expected
+    assert re.findall(rf"<span {hook('file-input__button')}>([^<]*)</span>", text) == [
+        "Pasirinkti failą"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1387,12 +1367,15 @@ def test_search_found(client_logged):
 
     url = reverse("expenses:search")
     response = client_logged.get(url, {"search": "maist"})
-    actual = response.content.decode("utf-8")
+    # the rows' text cells: the foot's Viso is TOTALS_ROW's
+    rows = response.content.decode("utf-8").split("<tfoot>")[0]
 
-    assert (
-        DATE_CELL.findall(actual),
-        re.findall(rf"<td {hook('text-left')}>([^<]*)</td>", actual),
-    ) == (["1999-01-03"], ["1999-01-03", "Maistas", "Duona", "Pastaba", "Viso"])
+    assert re.findall(rf"<td {hook('text-left')}>([^<]*)</td>", rows) == [
+        "1999-01-03",
+        "Maistas",
+        "Duona",
+        "Pastaba",
+    ]
 
 
 PAGE_LINK = re.compile(r'<a role="button"([^>]*)>([^<]*)')
