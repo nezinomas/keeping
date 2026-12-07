@@ -263,9 +263,12 @@ EMPTY = (("main__figure",), ["empty"])
             "months", 0.0, [(EMPTY, NOTHING), (FILLED, "22,0")], id="months-zero"
         ),
         pytest.param("blank", 11, [(EMPTY, ""), (EMPTY, "")], id="months-blank"),
-        # its state follows its text, a figure under a tenth included (Q44.8)
+        # a figure that reads 0,0 is the empty mark, as CONTEXT's "–" when they read 0
         pytest.param(
-            "months", 0.001, [(FILLED, "0,0"), (FILLED, "22,0")], id="months-tiny"
+            "months", 0.001, [(EMPTY, NOTHING), (FILLED, "22,0")], id="months-tiny"
+        ),
+        pytest.param(
+            "months", 0.05, [(FILLED, "0,1"), (FILLED, "22,0")], id="months-half"
         ),
     ],
 )

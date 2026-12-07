@@ -9,6 +9,8 @@ from ...templatetags.cell_format import (
     empty_mark_state,
     legacy_cell_state,
     sign,
+    tenths_state,
+    tenthsformat,
 )
 
 
@@ -148,6 +150,24 @@ def test_cell_state(case):
     assert (cell_state(value), cellformat(value) == NOTHING) == (
         ("empty", True) if cents == 0 else ("", False)
     )
+
+
+# a figure that is no money in one decimal; one that reads 0,0 is the empty mark
+@pytest.mark.parametrize(
+    "value, cell",
+    [
+        pytest.param(11, ("", "11,0"), id="whole"),
+        pytest.param(1234.56, ("", "1.234,6"), id="grouped"),
+        pytest.param(0.05, ("", "0,1"), id="half-up"),
+        pytest.param(-0.05, ("", "-0,1"), id="half-away"),
+        pytest.param(0.001, ("empty", NOTHING), id="reads-0"),
+        pytest.param(1e-253, ("empty", NOTHING), id="tiny"),
+        pytest.param(0, ("empty", NOTHING), id="zero"),
+        pytest.param(None, ("empty", NOTHING), id="none"),
+    ],
+)
+def test_tenths_draw_one_decimal_and_its_state(value, cell):
+    assert (tenths_state(value), tenthsformat(value)) == cell
 
 
 # text Python drew: only the empty mark is an empty cell

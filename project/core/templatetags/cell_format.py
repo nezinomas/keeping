@@ -65,6 +65,23 @@ def percent_state(value):
     return _state(value, PERCENT_PLACES)
 
 
+@register.filter
+def tenthsformat(value):
+    """A figure that is no money (No incomes' months) in one decimal; one that reads 0
+    draws the empty mark."""
+    figure = _figure(value)
+    if rounds_to_zero(figure, PERCENT_PLACES):
+        return NOTHING
+
+    return floatformat(figure, PERCENT_PLACES)
+
+
+@register.filter
+def tenths_state(value):
+    """The state "empty" for a figure `tenthsformat` draws as the empty mark."""
+    return _state(value, PERCENT_PLACES)
+
+
 @register.simple_tag
 def empty_mark():
     """The empty mark, for a cell that knows it has no figure to draw."""
