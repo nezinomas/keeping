@@ -267,6 +267,10 @@ EMPTY = (("main__figure",), ["empty"])
         pytest.param(
             "months", 0.001, [(EMPTY, NOTHING), (FILLED, "22,0")], id="months-tiny"
         ),
+        # its state read at one decimal too, where two would hold a figure
+        pytest.param(
+            "months", 0.04, [(EMPTY, NOTHING), (FILLED, "22,0")], id="months-tenths"
+        ),
         pytest.param(
             "months", 0.05, [(FILLED, "0,1"), (FILLED, "22,0")], id="months-half"
         ),

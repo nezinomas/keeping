@@ -18,6 +18,7 @@ PAGE = {
     "fold": True,
     "number": 7.5,
     "live": "pageTotal",
+    "places": "whole",
 }
 
 
@@ -28,6 +29,12 @@ PAGE = {
             '<c-figure-cell :value="figure" />',
             (("main__figure",), ' data-cell=""', "12,34"),
             id="its-value",
+        ),
+        # a figure that is no money at a table's two decimals, the page's places unread
+        pytest.param(
+            '<c-figure-cell :number="figure" />',
+            (("main__figure",), ' data-cell=""', "1.234,00"),
+            id="its-number",
         ),
         pytest.param(
             "<c-figure-cell />",
