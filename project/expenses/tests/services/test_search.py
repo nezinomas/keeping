@@ -152,10 +152,14 @@ def test_expense_search(main_user, _search, expect):
 
     q = search_expenses(main_user, _search)
 
-    for row, expected in zip(q, expect, strict=True):
-        assert row["expense_type__title"] == expected["type"]
-        assert row["expense_name__title"] == expected["name"]
-        assert row["remark"] == expected["remark"]
+    assert [
+        {
+            "type": row["expense_type__title"],
+            "name": row["expense_name__title"],
+            "remark": row["remark"],
+        }
+        for row in q
+    ] == expect
 
 
 @pytest.mark.django_db
@@ -166,15 +170,15 @@ def test_expense_search(main_user, _search, expect):
             [13, 13],
             {
                 "count": 2,
-                "sum_price": 224,
+                "sum_price": 226,
                 "sum_quantity": 26,
-                "average": pytest.approx(224 / 26),
+                "average": pytest.approx(226 / 26),
             },
             id="rows",
         ),
         pytest.param(
             [0, 0],
-            {"count": 2, "sum_price": 224, "sum_quantity": 0, "average": 0.0},
+            {"count": 2, "sum_price": 226, "sum_quantity": 0, "average": 0.0},
             id="zero_quantity",
         ),
         pytest.param(
@@ -186,7 +190,7 @@ def test_expense_search(main_user, _search, expect):
 )
 def test_search_totals(quantities, expect):
     for quantity in quantities:
-        ExpenseFactory(quantity=quantity)
+        ExpenseFactory(quantity=quantity, price=113)
 
     assert search_totals(Expense.objects.all()) == expect
 

@@ -453,27 +453,11 @@ OVERVIEW_CARDS = {
 }
 
 
-@pytest.mark.parametrize("case", OVERVIEW_YEARS)
-def test_overview_cards_state_the_years_figures(client_logged, case):
-    content = _overview_of(client_logged, case)
-
-    assert stat_cards(content) == OVERVIEW_CARDS[case]
-
-
 OVERVIEW_TIPS = {
     "a_running_year_to_its_boundary": CARD_TIPS,
     "a_past_year_reads_the_whole_year": CARD_TIPS,
     "an_empty_year_is_three_empty_cards": [],
 }
-
-
-@pytest.mark.parametrize("case", OVERVIEW_YEARS)
-def test_overview_tips_explain_two_cards_only_in_a_year_with_expenses(
-    client_logged, case
-):
-    content = _overview_of(client_logged, case)
-
-    assert stat_card_tooltips(content) == OVERVIEW_TIPS[case]
 
 
 OVERVIEW_EMPTY_CARDS = {
@@ -483,14 +467,26 @@ OVERVIEW_EMPTY_CARDS = {
 }
 
 
+def _empty_cards(content):
+    return len(re.findall(element("div", "trend-card__value--empty"), content))
+
+
+# one seed, three readers (Q340's split by read, a default, folded back into rows):
+# the figures, the tips of two Cards in a year with expenses, the empty marks of an
+# empty year
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(stat_cards, OVERVIEW_CARDS, id="cards"),
+        pytest.param(stat_card_tooltips, OVERVIEW_TIPS, id="tips"),
+        pytest.param(_empty_cards, OVERVIEW_EMPTY_CARDS, id="empty_marks"),
+    ],
+)
 @pytest.mark.parametrize("case", OVERVIEW_YEARS)
-def test_overview_marks_its_cards_empty_only_in_an_empty_year(client_logged, case):
+def test_overview_cards_read_their_year(client_logged, case, read, expected):
     content = _overview_of(client_logged, case)
 
-    assert (
-        len(re.findall(element("div", "trend-card__value--empty"), content))
-        == OVERVIEW_EMPTY_CARDS[case]
-    )
+    assert read(content) == expected[case]
 
 
 def _this_and_last_years_months(content):
@@ -685,9 +681,12 @@ def test_an_empty_list_draws_the_paper_notice(
 
     assert (
         bool(
-            re.search(rf"<div {hook('alert')}>{expected}</div>", clean_content(actual))
+            re.search(
+                rf"<div {hook('alert')}>{re.escape(expected)}</div>",
+                clean_content(actual),
+            )
         ),
-        "alert-warning" in actual,
+        bool(re.search(element(r"\w+", "alert-warning"), actual)),
     ) == (True, False)
 
 
@@ -766,15 +765,34 @@ def test_an_expense_form_offers_its_submit_buttons(client_logged, url_of, expect
     assert SUBMIT_BUTTONS.findall(content) == expected
 
 
-def test_expenses_new_form_file_control_speaks_the_app_language(client_logged):
-    url = reverse("expenses:new")
+# the button's label, and the name the control shows with no file chosen: drawn by
+# the server, and the one its script falls back to
+@pytest.mark.parametrize(
+    "pattern, expected",
+    [
+        pytest.param(
+            rf"<span {hook('file-input__button')}>([^<]*)</span>",
+            ["Pasirinkti failą"],
+            id="button",
+        ),
+        pytest.param(
+            element("span", "file-input__name") + r"[^>]*>([^<]*)</span>",
+            ["Failas nepasirinktas"],
+            id="no_file_drawn",
+        ),
+        pytest.param(
+            element("span", "file-input__name") + r'[^>]*\sdata-empty="([^"]*)"',
+            ["Failas nepasirinktas"],
+            id="no_file",
+        ),
+    ],
+)
+def test_expenses_new_form_file_control_speaks_the_app_language(
+    client_logged, pattern, expected
+):
+    text = client_logged.get(reverse("expenses:new")).content.decode()
 
-    text = client_logged.get(url).content.decode()
-
-    assert re.search(
-        rf"<span {hook('file-input__button')}>Pasirinkti failą</span>", text
-    )
-    assert 'data-empty="Failas nepasirinktas"' in text
+    assert re.findall(pattern, text) == expected
 
 
 @pytest.mark.parametrize(
