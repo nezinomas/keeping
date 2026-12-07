@@ -1091,6 +1091,8 @@ QUANTITY_AND_PRICE = FIGURE_STATE + r"\s*" + FIGURE_STATE
         pytest.param(0, 13, ("", "13", "empty", NOTHING), id="zero"),
         # a quantity of 0 is the empty mark too (Q44.10b)
         pytest.param(7777, 0, ("empty", NOTHING, "", "77,77"), id="no_quantity"),
+        # a quantity in whole numbers, grouped as the totals' (Q61.1)
+        pytest.param(7777, 1234, ("", "1.234", "", "77,77"), id="quantity_thousands"),
     ],
 )
 def test_expenses_list_price_converted(client_logged, price, quantity, expected):

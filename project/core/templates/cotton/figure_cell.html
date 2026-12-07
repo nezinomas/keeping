@@ -1,8 +1,8 @@
 <c-vars value="" colspan="" :signed="False" worth_check="" show="" :empty="False" :group="False" :fold="False"
-        live="" />
+        live="" places="" />
 {# check: a passed "" still draws data-check="" (the Cash-flow check's state); no check, no attribute #}
 {# percent: a fund's profit percent, drawn in place of the value, which signs it unless the percent reads 0 #}
-{# number: a figure that is no money (servings), drawn as it is in two decimals #}
+{# number: a figure that is no money (servings, a quantity, months) at the places cell_format's NUMBER_PLACES names #}
 {# live: the page's Alpine expression, in cents, that redraws the value (de-DE: the server's "." and ",") #}
 {# fold: hidden on a phone, as its header; empty: a cell with no meaning, blank #}
 {# worth_check: "match" (a check mark) or "mismatch" (the signed delta, an ink 0 when a Total's rows cancel) #}
@@ -18,13 +18,13 @@
 {% if worth_check %}
 {% elif empty %} data-cell="empty"
 {% elif "percent" in attrs %} data-cell="{{ percent|percent_state }}"
-{% elif "number" in attrs %} data-cell="{{ number|cell_state }}"
+{% elif "number" in attrs %} data-cell="{{ number|number_state:places }}"
 {% else %} data-cell="{{ value|price|cell_state }}"
 {% endif %}
 {% if "check" in attrs %} data-check="{{ check }}"{% endif %}
 {% if show %} x-show="{{ show }}"{% endif %}
 >{% if empty %}{% elif "percent" in attrs %}{{ percent|percentformat }}
-{% elif "number" in attrs %}{{ number|cellformat }}
+{% elif "number" in attrs %}{{ number|numberformat:places }}
 {% elif worth_check == "match" %}<i class="bi bi-check-lg" role="img" aria-label="{% translate 'Matches' %}"></i>
 {% elif worth_check and not value %}0
 {% elif live %}<span x-text="{{ live }} ? ({{ live }} / 100).toLocaleString('de-DE',

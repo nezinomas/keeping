@@ -13,6 +13,10 @@ from ..lib.money_cells import (
 
 register = template.Library()
 
+# the places a figure that is no money is drawn at, by the name its cell gives: a
+# table's two decimals when it names none (Drinks' servings)
+NUMBER_PLACES = {"": CELL_PLACES, "whole": "0g", "tenths": PERCENT_PLACES}
+
 
 def _figure(value):
     """The figure a cell draws: a number as it is, no value as 0, and text read as a
@@ -32,14 +36,19 @@ def _state(value, places: str) -> str:
     return state
 
 
+def _drawn(value, places: str, mark: str = NOTHING) -> str:
+    """The figure at `places`; one that reads 0 there draws `mark`."""
+    figure = _figure(value)
+    if rounds_to_zero(figure, places):
+        return mark
+
+    return floatformat(figure, places)
+
+
 @register.filter
 def cellformat(value, mark: str = NOTHING):
     """A figure that reads 0 draws `mark`: the empty mark, or a legacy page's "-"."""
-    figure = _figure(value)
-    if rounds_to_zero(figure, CELL_PLACES):
-        return mark
-
-    return floatformat(figure, CELL_PLACES)
+    return _drawn(value, CELL_PLACES, mark)
 
 
 @register.filter
@@ -66,20 +75,16 @@ def percent_state(value):
 
 
 @register.filter
-def tenthsformat(value):
-    """A figure that is no money (No incomes' months) in one decimal; one that reads 0
-    draws the empty mark."""
-    figure = _figure(value)
-    if rounds_to_zero(figure, PERCENT_PLACES):
-        return NOTHING
-
-    return floatformat(figure, PERCENT_PLACES)
+def numberformat(value, places: str = ""):
+    """A figure that is no money (servings, a quantity, No incomes' months) at the
+    places `NUMBER_PLACES` names; one that reads 0 draws the empty mark."""
+    return _drawn(value, NUMBER_PLACES[places])
 
 
 @register.filter
-def tenths_state(value):
-    """The state "empty" for a figure `tenthsformat` draws as the empty mark."""
-    return _state(value, PERCENT_PLACES)
+def number_state(value, places: str = ""):
+    """The state "empty" for a figure `numberformat` draws as the empty mark."""
+    return _state(value, NUMBER_PLACES[places])
 
 
 @register.simple_tag

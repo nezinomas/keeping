@@ -8,9 +8,9 @@ from ...templatetags.cell_format import (
     cellformat,
     empty_mark_state,
     legacy_cell_state,
+    number_state,
+    numberformat,
     sign,
-    tenths_state,
-    tenthsformat,
 )
 
 
@@ -152,22 +152,25 @@ def test_cell_state(case):
     )
 
 
-# a figure that is no money in one decimal; one that reads 0,0 is the empty mark
+# a figure that is no money at its places (No incomes' months in one decimal, a
+# quantity in whole numbers); one that reads 0 there is the empty mark
 @pytest.mark.parametrize(
-    "value, cell",
+    "value, places, cell",
     [
-        pytest.param(11, ("", "11,0"), id="whole"),
-        pytest.param(1234.56, ("", "1.234,6"), id="grouped"),
-        pytest.param(0.05, ("", "0,1"), id="half-up"),
-        pytest.param(-0.05, ("", "-0,1"), id="half-away"),
-        pytest.param(0.001, ("empty", NOTHING), id="reads-0"),
-        pytest.param(1e-253, ("empty", NOTHING), id="tiny"),
-        pytest.param(0, ("empty", NOTHING), id="zero"),
-        pytest.param(None, ("empty", NOTHING), id="none"),
+        pytest.param(11, "tenths", ("", "11,0"), id="whole"),
+        pytest.param(1234.56, "tenths", ("", "1.234,6"), id="grouped"),
+        pytest.param(0.05, "tenths", ("", "0,1"), id="half-up"),
+        pytest.param(-0.05, "tenths", ("", "-0,1"), id="half-away"),
+        pytest.param(0.001, "tenths", ("empty", NOTHING), id="reads-0"),
+        pytest.param(1e-253, "tenths", ("empty", NOTHING), id="tiny"),
+        pytest.param(0, "tenths", ("empty", NOTHING), id="zero"),
+        pytest.param(None, "tenths", ("empty", NOTHING), id="none"),
+        pytest.param(1234, "whole", ("", "1.234"), id="whole-grouped"),
+        pytest.param(0.4, "whole", ("empty", NOTHING), id="whole-reads-0"),
     ],
 )
-def test_tenths_draw_one_decimal_and_its_state(value, cell):
-    assert (tenths_state(value), tenthsformat(value)) == cell
+def test_a_number_draws_at_its_places_and_its_state(value, places, cell):
+    assert (number_state(value, places), numberformat(value, places)) == cell
 
 
 # text Python drew: only the empty mark is an empty cell
