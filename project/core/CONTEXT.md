@@ -92,8 +92,10 @@ delta, an ink 0 where a Total's rows cancel. `empty` is a cell with no meaning, 
 `signed` signs the value (`data-sign`), `check` carries the Cash-flow check's
 `data-check`, `live` an Alpine expression in cents that redraws the value on the page,
 `fold` hides it on a phone as its header, `group` opens a column group, `colspan` spans
-columns, `show` is its `x-show`, and `class` adds the caller's class beside
-`main__figure`, as core names no app's class. A Month figure is one.
+columns, `show` is its `x-show`, `column="total"` marks a Month table's Total column,
+as `<c-sort-th>` its header, and `class` adds an app's own state class beside
+`main__figure` (plans' `plans-table__over`), as core names no app's class. A Month
+figure is one.
 _Avoid_: money cell, number cell, figure td
 
 **Month figure**:
