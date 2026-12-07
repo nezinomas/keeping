@@ -81,6 +81,21 @@ meaning (an average's Balance), `data-cell="empty"` with no text. The legacy pag
 keep their "-" (`legacy_cell_state`).
 _Avoid_: dash, nothing, blank
 
+**Figure cell**:
+A paper table's cell for one figure, every app's: `<c-figure-cell :value="…">`, a `<td
+class="main__figure">` whose `data-cell` carries the figure's state (`empty` for the
+Empty mark). The value is money with cents. In its place, `number` draws a figure that is
+no money (servings, a quantity, months) at `places` (`whole`, `tenths`, or two decimals),
+`percent` a fund's percent in one decimal, signed by its profit, and `worth_check` a
+Worth check's verdict, with no `data-cell`: `match` a check mark, `mismatch` the signed
+delta, an ink 0 where a Total's rows cancel. `empty` is a cell with no meaning, blank.
+`signed` signs the value (`data-sign`), `check` carries the Cash-flow check's
+`data-check`, `live` an Alpine expression in cents that redraws the value on the page,
+`fold` hides it on a phone as its header, `group` opens a column group, `colspan` spans
+columns, `show` is its `x-show`, and `class` adds the caller's class beside
+`main__figure`, as core names no app's class. A Month figure is one.
+_Avoid_: money cell, number cell, figure td
+
 **Month figure**:
 A month's cell in a Month table, a Figure cell: `<c-figure-cell :value="…">`, the money
 with cents, the empty mark for a month with nothing; its `data-cell` carries the value's
