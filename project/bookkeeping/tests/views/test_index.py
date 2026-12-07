@@ -12,6 +12,7 @@ from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     MONTH_NAMES,
     count_queries,
+    flat_figure_cells,
     hook,
     hooks_of,
     split_class,
@@ -156,7 +157,10 @@ def fixture_tab_contents(client_logged, main_user):
         # the next year's money differs, so a figure read for the wrong year shows
         IncomeFactory(date=date(2000, 1, 1), price=5000, account=cash)
 
-    return {tab.name: tab_fragment(client_logged, tab.url) for tab in INDEX_TABS}
+    return {
+        tab.name: flat_figure_cells(tab_fragment(client_logged, tab.url))
+        for tab in INDEX_TABS
+    }
 
 
 CARD = (
@@ -452,7 +456,9 @@ def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
             )
 
     with time_machine.travel("1999-02-15", tick=False):
-        content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
+        content = flat_figure_cells(
+            tab_fragment(client_logged, INDEX_TABS["balance"].url)
+        )
     (panel,) = _panels(content, "Išlaidų statistika")
     rows = [
         [
@@ -781,8 +787,10 @@ def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
     for skew in skews:
         skew()
 
-    balance = tab_fragment(client_logged, INDEX_TABS["balance"].url)
-    overview = tab_fragment(client_logged, INDEX_TABS["overview"].url)
+    balance = flat_figure_cells(tab_fragment(client_logged, INDEX_TABS["balance"].url))
+    overview = flat_figure_cells(
+        tab_fragment(client_logged, INDEX_TABS["overview"].url)
+    )
     year_end = total_cells(_balance_table(balance))[-1]
     accounts_balance = total_cells(table_titled(overview, "Sąskaitos"))[4]
 
@@ -852,7 +860,7 @@ def test_view_a_signed_figure_carries_its_sign_unless_zero(
         for build in builds:
             build()
 
-    content = tab_fragment(client_logged, INDEX_TABS[tab].url)
+    content = flat_figure_cells(tab_fragment(client_logged, INDEX_TABS[tab].url))
 
     assert [
         tuple(

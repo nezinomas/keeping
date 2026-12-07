@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
-from ...core.tests.utils import count_queries, hook
+from ...core.tests.utils import count_queries, flat_figure_cells, hook
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
@@ -440,7 +440,8 @@ def _total_row(row):
 def test_import_review_tfoot_follows_shop_money(
     client_logged, account, tmp_path, receipt, rows
 ):
-    tfoot = _section(_post_review(client_logged, account, receipt, tmp_path), "tfoot")
+    review = _post_review(client_logged, account, receipt, tmp_path)
+    tfoot = _section(flat_figure_cells(review), "tfoot")
 
     total_rows = re.findall(
         _hook("tr", "main__total") + r">(.*?)</tr>", tfoot, re.DOTALL

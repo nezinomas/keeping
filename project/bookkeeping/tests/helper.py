@@ -11,7 +11,14 @@ from django.urls import reverse
 
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
-from ...core.tests.utils import element, hook, split_class, stat_cards, tab_fragment
+from ...core.tests.utils import (
+    element,
+    flat_figure_cells,
+    hook,
+    split_class,
+    stat_cards,
+    tab_fragment,
+)
 from ...savings.models import SavingType
 from ...savings.tests.factories import SavingTypeFactory
 from ...transactions.tests.factories import SavingChangeFactory
@@ -207,8 +214,11 @@ def table_titled(content, title):
 
 
 def tab_table(client, url_name, title):
-    """The table titled `title` on the tab at `url_name`, as its reload draws it."""
-    return table_titled(tab_fragment(client, reverse(url_name)), title)
+    """The table titled `title` on the tab at `url_name`, as its reload draws it, its
+    figure cells flat."""
+    return table_titled(
+        flat_figure_cells(tab_fragment(client, reverse(url_name))), title
+    )
 
 
 def row_titles(table):

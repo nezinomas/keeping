@@ -19,6 +19,7 @@ from ...core.tests.utils import (
     count_queries,
     divider,
     element,
+    flat_figure_cells,
     form_posts_to,
     head_cells,
     hook,
@@ -505,7 +506,7 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
 def test_tab_renders_its_charts(client_logged, tab, charts, markup):
     DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
 
-    page = client_logged.get(reverse(TABS[tab])).content.decode()
+    page = flat_figure_cells(client_logged.get(reverse(TABS[tab])).content.decode())
 
     assert (
         [series(chart_data(page, chart)) for chart, series, _ in charts],
@@ -556,7 +557,7 @@ def test_std_av_table_draws_each_period_under_its_column(figures, cells):
         "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=rows)}
     )
 
-    assert re.findall(FIGURE_STATE, html) == cells
+    assert re.findall(FIGURE_STATE, flat_figure_cells(html)) == cells
 
 
 # no rows when nothing was drunk or no day of the year has passed: "No data", true of

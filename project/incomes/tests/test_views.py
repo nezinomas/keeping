@@ -22,6 +22,7 @@ from ...core.tests.utils import (
     edit_row_opening,
     element,
     field_value,
+    flat_figure_cells,
     form_posts_to,
     hook,
     hooks_of,
@@ -180,7 +181,9 @@ def test_save_follows_to_the_list_showing_the_row(
     url = reverse(name, kwargs=kwargs_of(income_type))
     response = client_logged.post(url, posted, follow=True)
 
-    assert len(re.findall(row, response.content.decode("utf-8"))) == 1
+    content = flat_figure_cells(response.content.decode("utf-8"))
+
+    assert len(re.findall(row, content)) == 1
 
 
 @pytest.mark.parametrize(
@@ -305,7 +308,7 @@ def test_a_listed_income_reads_its_cells_in_order(
 ):
     _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba", price=price)
 
-    content = client_logged.get(reverse(url), query).content.decode()
+    content = flat_figure_cells(client_logged.get(reverse(url), query).content.decode())
 
     cell = r"<td\b[^>]*>([^<]*)</td>\s*"
     row = DATE_CELL + r"([^<]*)</td>\s*" + cell * 3 + FIGURE_STATE

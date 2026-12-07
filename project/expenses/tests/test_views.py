@@ -22,6 +22,7 @@ from ...core.tests.utils import (
     edit_row_opening,
     element,
     field_errors,
+    flat_figure_cells,
     hook,
     hooks_of,
     nav_tabs,
@@ -1103,7 +1104,7 @@ def test_expenses_list_price_converted(client_logged, price, quantity, expected)
     )
 
     url = reverse("expenses:list", kwargs={"month": 1})
-    content = client_logged.get(url).content.decode("utf-8")
+    content = flat_figure_cells(client_logged.get(url).content.decode("utf-8"))
 
     assert re.findall(
         rf"<tr hx-get=[^>]*>\s*<td {hook('main__date')}>([^<]*)</td>\s*"
@@ -1513,7 +1514,7 @@ def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected)
 
     content = client_logged.get(url, query).content.decode("utf-8")
 
-    assert read(content) == expected
+    assert read(flat_figure_cells(content)) == expected
 
 
 def _match(when, cents, quantity, **kwargs):

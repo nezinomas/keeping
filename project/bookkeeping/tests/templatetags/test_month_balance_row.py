@@ -1,6 +1,6 @@
 import re
 
-from ....core.tests.utils import render_cotton
+from ....core.tests.utils import flat_figure_cells, render_cotton
 
 # a month's row, each column its own figure in cents
 ROW = {
@@ -25,6 +25,7 @@ def test_a_month_row_draws_nothing_it_is_not_given():
         blank_balance=True,
         end_label="page",
     )
+    content = flat_figure_cells(content)
 
     assert re.findall(r"<td[^>]*>([^<]*)</td>", content) == [
         "1,00",

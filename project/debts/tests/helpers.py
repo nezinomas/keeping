@@ -3,7 +3,14 @@ import re
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from ...core.tests.utils import ROW, ROW_ACT, hook, hooks_of, lead_text
+from ...core.tests.utils import (
+    ROW,
+    ROW_ACT,
+    flat_figure_cells,
+    hook,
+    hooks_of,
+    lead_text,
+)
 from ..models import Debt
 from .factories import (
     BorrowFactory,
@@ -74,7 +81,7 @@ def figure_cells(content):
     """(hooks, data-cell, text) of each money cell, its hooks those it folds by."""
     return [
         (hooks_of(classes, *FOLDED_FIGURE), state, text)
-        for classes, state, text in CELL.findall(content)
+        for classes, state, text in CELL.findall(flat_figure_cells(content))
         if "main__figure" in classes.split()
     ]
 
