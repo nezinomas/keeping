@@ -70,6 +70,26 @@ def element(tag, *hooks):
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
 
 
+# a figure cell: its start tag, then its text up to the whitespace before its end tag
+FIGURE_CELL = re.compile(
+    "(" + element("td", "main__figure") + r"[^>]*>)(.*?)\s*</td>", re.S
+)
+# whitespace outside an attribute's quoted value: an even count of quotes follows it
+BETWEEN_ATTRIBUTES = re.compile(r'\s+(?=(?:[^"]*"[^"]*")*[^"]*$)')
+
+
+def flat_figure_cells(content):
+    """`content` with each figure cell on one line, as a pin reads it: the line breaks
+    `figure_cell.html` draws between its start tag's attributes and after its text
+    read away; each attribute's value and the text itself read as drawn."""
+
+    def flat(cell):
+        start = re.sub(" >$", ">", BETWEEN_ATTRIBUTES.sub(" ", cell[1]))
+        return f"{start}{cell[2]}</td>"
+
+    return FIGURE_CELL.sub(flat, content)
+
+
 def lead_link(cell_hook):
     """A Lead cell up to its edit link's text, captured: the cell a `<td>` carrying
     `cell_hook`. The caller writes what follows the link."""

@@ -1,1 +1,1 @@
-{% load cell_format %}{% if unit == "blank" %}<c-figure-cell empty />{% elif unit == "money" %}<c-figure-cell :value="value" />{% elif unit == "months" %}<td class="main__figure" data-cell="{{ value|tenths_state }}">{{ value|tenthsformat }}</td>{% endif %}
+{% if unit == "blank" %}<c-figure-cell empty />{% elif unit == "money" %}<c-figure-cell :value="value" />{% elif unit == "months" %}<c-figure-cell :number="value" places="tenths" />{% endif %}

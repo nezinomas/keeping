@@ -20,6 +20,7 @@ from ...core.tests.utils import (
     element,
     field_errors,
     field_value,
+    flat_figure_cells,
     form_posts_to,
     head_cells,
     hook,
@@ -125,7 +126,10 @@ DATED_TABS = {
 
 def dated_rows(row, content):
     """Each row's cells, its first the month divider it carries or ""."""
-    return [(divider(classes), *cells) for classes, *cells in row.findall(content)]
+    return [
+        (divider(classes), *cells)
+        for classes, *cells in row.findall(flat_figure_cells(content))
+    ]
 
 
 def _saving(on, name, price, **owner):
@@ -230,7 +234,7 @@ def test_a_dated_tab_lists_the_years_rows_newest_first(
 def test_a_dated_tabs_zero_fee_draws_the_empty_mark(client_logged, tab, build):
     build("1999-01-05", "A", 5)
 
-    content = tab_fragment(client_logged, DATED_TABS[tab][0])
+    content = flat_figure_cells(tab_fragment(client_logged, DATED_TABS[tab][0]))
 
     assert re.findall(FIGURE_STATE, content) == [("", "0,05"), ("empty", NOTHING)]
 

@@ -3,7 +3,7 @@ import re
 import pytest
 
 from ...lib.money_cells import NOTHING
-from ..utils import render_cotton, split_class
+from ..utils import flat_figure_cells, render_cotton, split_class
 
 # the page's own values under the names a cell's options read
 PAGE = {
@@ -43,9 +43,13 @@ PAGE = {
     ],
 )
 def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
-    content = render_cotton(source, figure=1234, **PAGE)
+    content = _drawn(source, figure=1234, **PAGE)
 
     assert _cells(content) == [cell]
+
+
+def _drawn(source, **context):
+    return flat_figure_cells(render_cotton(source, **context))
 
 
 def _cells(content):
@@ -120,14 +124,14 @@ def _cells(content):
     ],
 )
 def test_a_percent_cell_signs_itself(source, figure, percent, cell):
-    content = render_cotton(source, figure=figure, percent=percent)
+    content = _drawn(source, figure=figure, percent=percent)
 
     assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
 
 
 # a fee folds away on a phone (`main__fold`), as the column's header does
 def test_a_figure_cell_folds_when_told():
-    content = render_cotton('<c-figure-cell :value="figure" fold />', figure=1234)
+    content = _drawn('<c-figure-cell :value="figure" fold />', figure=1234)
 
     assert [
         (split_class(attrs, "main__figure", "main__fold")[0], text)
@@ -145,7 +149,7 @@ def test_a_figure_cell_folds_when_told():
     ],
 )
 def test_a_number_cell_draws_its_figure_as_it_is(number, cell):
-    content = render_cotton('<c-figure-cell :number="n" />', n=number)
+    content = _drawn('<c-figure-cell :number="n" />', n=number)
 
     assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
 
@@ -160,7 +164,7 @@ def test_a_number_cell_draws_its_figure_as_it_is(number, cell):
     ],
 )
 def test_a_live_cell_hands_its_figure_to_the_page(figure, text):
-    content = render_cotton(
+    content = _drawn(
         '<c-figure-cell :value="figure" live="linesTotal" />', figure=figure
     )
 
@@ -171,7 +175,8 @@ def test_a_live_cell_hands_its_figure_to_the_page(figure, text):
     ) == [
         (
             "linesTotal ? '' : 'empty'",
-            "linesTotal ? (linesTotal / 100).toLocaleString('de-DE', "
+            # the attribute's own line break, valid between the call's arguments
+            "linesTotal ? (linesTotal / 100).toLocaleString('de-DE',\n "
             "{minimumFractionDigits: 2, maximumFractionDigits: 2}) : "
             f"'{NOTHING}'",
             text,

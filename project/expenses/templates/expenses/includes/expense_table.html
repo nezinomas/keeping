@@ -27,7 +27,7 @@
             <td class="text-left main__date{% if object.exception %} exception{% endif %}">{{ object.date|date:"Y-m-d" }}</td>
             <td class="text-left">{{ object.expense_type__title }}</td>
             <td class="text-left">{{ object.expense_name__title }}</td>
-            <td class="main__figure" data-cell="{% if not object.quantity %}empty{% endif %}">{% if object.quantity %}{{ object.quantity }}{% else %}{% empty_mark %}{% endif %}</td>
+            <c-figure-cell :number="object.quantity" places="whole" />
             <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{% if object.price %}{{ object.price_str }}{% else %}{% empty_mark %}{% endif %}</td>
             <td class="text-left">{{ object.remark }}</td>
             <td>

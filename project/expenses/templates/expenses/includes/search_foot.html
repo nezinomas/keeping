@@ -1,12 +1,11 @@
 {% load i18n %}
-{% load cell_format %}
 
 {# a search's totals: its count, quantity and price #}
 <tr class="main__total">
     <td class="text-left">{% translate 'Total' %}</td>
     <td></td>
     <td></td>
-    <td class="main__figure" data-cell="{% if not sum_quantity %}empty{% endif %}">{% if sum_quantity %}{{ sum_quantity|floatformat:"0g" }}{% else %}{% empty_mark %}{% endif %}</td>
+    <c-figure-cell :number="sum_quantity" places="whole" />
     <c-figure-cell :value="sum_price" />
     <td colspan="5"></td>
 </tr>

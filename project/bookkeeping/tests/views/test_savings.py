@@ -7,7 +7,7 @@ import pytz
 from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
-from ....core.tests.utils import hook, tab_fragment
+from ....core.tests.utils import flat_figure_cells, hook, tab_fragment
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import (
     PensionFactory,
@@ -46,7 +46,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _fondai(client):
-    return tab_fragment(client, reverse(FUNDS_TAB))
+    return flat_figure_cells(tab_fragment(client, reverse(FUNDS_TAB)))
 
 
 @pytest.mark.parametrize(

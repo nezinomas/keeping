@@ -25,6 +25,7 @@ from ...core.tests.utils import (
     element,
     field_errors,
     field_value,
+    flat_figure_cells,
     form_posts_to,
     head_cells,
     hook,
@@ -176,7 +177,9 @@ def move_rows(row, content):
             MARK.sub(r" [\1]", to_name),
             *rest,
         )
-        for classes, day, from_name, to_name, *rest in re.findall(row, content)
+        for classes, day, from_name, to_name, *rest in re.findall(
+            row, flat_figure_cells(content)
+        )
     ]
 
 
