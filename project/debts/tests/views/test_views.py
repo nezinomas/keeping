@@ -16,10 +16,11 @@ from ....core.tests.utils import (
     form_posts_to,
     head_cells,
     hook,
+    lead_text,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_forms,
+    row_acts,
     tab_fragment,
 )
 from ...models import Debt
@@ -101,13 +102,12 @@ RETURN_HEADS = [((), "Suma")]
 TAIL_HEADS = [
     (FOLDED, "Sąskaita"),
     (FOLDED, "Pastaba"),
-    (("edit-col",), ""),
-    (("delete-col",), ""),
 ]
 TAIL_CELLS = re.compile(
     rf"<td {hook('main__fold')}>([^<]*)</td>\s*<td {hook('main__fold')}>([^<]*)</td>"
 )
-DATE_CELL = re.compile(rf"<td {hook('main__date')}>([^<]*)</td>")
+# the date in a row's Lead cell, the edit link's text
+DATE_CELL = re.compile(lead_text("main__date"))
 OTHER_PARTY = {LEND: "Paskolos gavėjas", BORROW: "Paskolos davėjas"}
 OTHER_TYPE = {LEND: BORROW, BORROW: LEND}
 
@@ -314,7 +314,7 @@ def test_a_tab_with_no_records_of_its_own_says_so(
         ),
     ],
 )
-def test_a_tab_row_offers_its_edit_and_delete_buttons(
+def test_a_tab_rows_first_cell_opens_its_edit_and_delete_forms(
     client_logged, path, factory, debt_type, update, delete
 ):
     obj = factory()
@@ -322,12 +322,12 @@ def test_a_tab_row_offers_its_edit_and_delete_buttons(
     content = client_logged.get(path).content.decode("utf-8")
 
     kwargs = {"pk": obj.pk, "debt_type": debt_type}
-    assert row_forms(content) == [
+    assert row_acts(content) == [
         (
             reverse(update, kwargs=kwargs),
             [
-                ("edit-col", reverse(update, kwargs=kwargs)),
-                ("delete-col", reverse(delete, kwargs=kwargs)),
+                (reverse(update, kwargs=kwargs), "Redaguoti"),
+                (reverse(delete, kwargs=kwargs), "Trinti"),
             ],
         )
     ]

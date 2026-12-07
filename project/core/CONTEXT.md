@@ -66,8 +66,9 @@ delete_url="…" class="…">text</c-lead-cell>`, its text a button in `$ink` on
 only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`) still
 opens the same form, the cell's free area beside the text included; a double-click on
 the text or the bin opens that button's form once and never reaches the row. Plans'
-tables, the Owner table, the Savings and Pensions tabs and the Transactions and Fund
-sale and Fund switch tabs (their date) draw it.
+tables, the Owner table, the Savings and Pensions tabs, the Transactions and Fund
+sale and Fund switch tabs and the Debts' four tabs (their date; a Closed Debt's Return
+keeps a plain date) draw it.
 _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:

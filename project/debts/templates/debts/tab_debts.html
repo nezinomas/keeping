@@ -17,7 +17,7 @@
     {% url 'debts:update' debt_type object.id as url_update %}
     {% url 'debts:delete' debt_type object.id as url_delete %}
     <c-edit-row :url="url_update">
-        <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
+        <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
         {% include 'debts/includes/other_party_cell.html' with debt=object %}
         <c-figure-cell :value="object.price" fold />
         <c-figure-cell :value="object.returned" fold />
