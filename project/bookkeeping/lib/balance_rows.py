@@ -2,6 +2,10 @@ import polars as pl
 
 from ...core.lib.balance_rows import KEYS, BalanceRows, BalanceSources
 
+# a percent with nothing to read reads 0: a fund row with nothing paid in, or none held
+# or sold; a funds Total or a savings chart's year with nothing paid in net of switches
+NO_BASE_PERCENT = 0.0
+
 
 class AccountBalanceRows(BalanceRows):
     def _join_sources(self, sources: BalanceSources) -> pl.LazyFrame:
@@ -129,7 +133,7 @@ class SavingBalanceRows(BalanceRows):
         ).with_columns(
             profit_proc=(
                 pl.when(nothing_paid_or_held)
-                .then(0)
+                .then(NO_BASE_PERCENT)
                 .otherwise(pl.col("profit_sum") / pl.col("incomes") * 100)
             ).round(2),
         )

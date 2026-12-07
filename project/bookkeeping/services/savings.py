@@ -23,8 +23,6 @@ FUNDS_TABLE_FIELDS = [
     "sold",
     "sold_fee",
     "market_value",
-    "profit_sum",
-    "profit_proc",
 ]
 
 

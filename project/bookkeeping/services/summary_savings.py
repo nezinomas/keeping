@@ -13,6 +13,7 @@ from ...pensions.services.model_services import PensionBalanceModelService
 from ...savings.models import SavingBalance, SavingType
 from ...savings.services.model_services import SavingBalanceModelService
 from ...transactions.services.model_services import SavingChangeModelService
+from ..lib.balance_rows import NO_BASE_PERCENT
 
 NO_SWITCHES = MappingProxyType({})
 # pensions II are a separate model with no switches
@@ -58,7 +59,7 @@ class Chart:
             .with_columns(
                 proc=pl.when(base > 0)
                 .then((pl.col.profit * 100) / base)
-                .otherwise(0.0)
+                .otherwise(NO_BASE_PERCENT)
                 .round(1)
             )
             .sort(pl.col.year)
