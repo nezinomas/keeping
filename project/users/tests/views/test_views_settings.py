@@ -1,6 +1,9 @@
+import re
+
 import pytest
 from django.urls import reverse
 
+from ....core.tests.utils import element, hooks_of
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ....journals.tests.factories import JournalFactory
@@ -17,6 +20,62 @@ def test_index_renders_its_three_sections(client_logged):
     assert f'hx-post="{reverse("users:settings_journal")}"' in content
     assert f'hx-post="{reverse("users:settings_unnecessary")}"' in content
     assert "Nėra papildomų vartotojų." in content
+
+
+@pytest.mark.parametrize(
+    "markup",
+    [
+        lambda: (
+            rf'<div hx-get="{reverse("users:settings_users")}"'
+            r' hx-trigger="delete_user from:body">'
+        ),
+        lambda: (
+            rf'{element("button", "js-invite")}[^>]*\shx-get="{reverse("users:invite")}"'
+            r' hx-target="#mainModal">Siųsti pakvietimo nuorodą</button>'
+        ),
+    ],
+    ids=["users_reload_on_delete", "invite_opens_in_the_modal"],
+)
+def test_index_wires_its_users_section(client_logged, markup):
+    content = client_logged.get(reverse("users:settings_index")).content.decode()
+
+    assert len(re.findall(markup(), content)) == 1
+
+
+USER_ROW = re.compile(
+    r"<tr>\s*<td[^>]*>([^<]*)</td>\s*<td[^>]*>([^<]*)</td>\s*"
+    r'<td[^>]*><i class="([^"]*)"></i></td>\s*'
+    rf"{element('td', 'delete-col')}[^>]*>\s*"
+    r'<a role="button" hx-get="([^"]*)" hx-target="#mainModal" title="([^"]*)">'
+)
+
+
+def _delete_url(user):
+    return reverse("users:settings_users_delete", kwargs={"pk": user.pk})
+
+
+def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
+    ana = UserFactory(
+        username="ana", email="ana@ana.lt", is_superuser=True, journal=main_user.journal
+    )
+    ben = UserFactory(
+        username="ben",
+        email="ben@ben.lt",
+        is_superuser=False,
+        journal=main_user.journal,
+    )
+    UserFactory(username="cid", email="cid@cid.lt", journal=JournalFactory(title="C"))
+
+    content = client_logged.get(reverse("users:settings_users")).content.decode()
+    actual = [
+        (name, email, hooks_of(mark, "superuser-yes", "superuser-no"), (url, label))
+        for name, email, mark, url, label in USER_ROW.findall(content)
+    ]
+
+    assert sorted(actual) == [
+        ("ana", "ana@ana.lt", ("superuser-yes",), (_delete_url(ana), "Trinti")),
+        ("ben", "ben@ben.lt", ("superuser-no",), (_delete_url(ben), "Trinti")),
+    ]
 
 
 def test_users_no_additional_users(client_logged):
