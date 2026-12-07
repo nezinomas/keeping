@@ -52,6 +52,8 @@ FREE_MONEY_TOOLTIP_ON_THE_3RD = (
     "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
 )
 THE_26TH = date(1999, 1, 26)
+# the lines chart's year, over by now: its averages divide by twelve
+A_PAST_YEAR = date(1999, 1, 1)
 MONTH_CHART_ROOTS = (
     f"#{PLAN_CHART} .highcharts-root, #{FREE_MONEY_CHART} .highcharts-root"
 )
@@ -500,13 +502,36 @@ class BookkeepingIndex(TestCase, Browser):
 
     @parameterized.expand(
         [
-            ("overview", "bookkeeping:accounts_worth_new", AccountFactory),
-            ("funds", "bookkeeping:savings_worth_new", SavingTypeFactory),
-            ("funds", "bookkeeping:pensions_worth_new", PensionTypeFactory),
+            (f"{name}_{role}", tab, url_name, owner_factory, role, expected)
+            for name, tab, url_name, owner_factory in (
+                (
+                    "accounts",
+                    "overview",
+                    "bookkeeping:accounts_worth_new",
+                    AccountFactory,
+                ),
+                (
+                    "savings",
+                    "funds",
+                    "bookkeeping:savings_worth_new",
+                    SavingTypeFactory,
+                ),
+                (
+                    "pensions",
+                    "funds",
+                    "bookkeeping:pensions_worth_new",
+                    PensionTypeFactory,
+                ),
+            )
+            for role, expected in (
+                ("tab_swaps", 1),
+                ("modal_hidden", True),
+                ("form", False),
+            )
         ]
     )
     def test_a_worth_saved_from_its_pill_reloads_the_tab_once_and_closes_the_modal(
-        self, tab, url_name, owner_factory
+        self, _, tab, url_name, owner_factory, role, expected
     ):
         owner_factory()
         self.open(INDEX_TABS[tab].url)
@@ -520,37 +545,49 @@ class BookkeepingIndex(TestCase, Browser):
         self.page.locator("#_close").click()
         self.wait_until_idle()
 
-        assert self.page.evaluate(
+        saved = self.page.evaluate(
             "() => { return {tab_swaps: tabSwaps,"
             " modal_hidden: document.getElementById('mainModalContainer').hidden,"
             " form: !!document.querySelector('#mainModal .modal-form')}; }"
-        ) == {"tab_swaps": 1, "modal_hidden": True, "form": False}
+        )
+        assert saved[role] == expected
 
     # a header's icon (its button takes the focus), a body cell's name, a header's
     # "?" after its label and sum: nothing before the trigger is a stop
     @parameterized.expand(
         [
-            ("refresh", TIPS[0], "#accounts th .tip button"),
-            ("check", TIPS[1], TIPS[1]),
-            ("unnecessary", TIPS[2], TIPS[2]),
+            (f"{name}_{role}", tip, trigger, role, expected)
+            for name, tip, trigger in (
+                ("refresh", TIPS[0], "#accounts th .tip button"),
+                ("check", TIPS[1], TIPS[1]),
+                ("unnecessary", TIPS[2], TIPS[2]),
+            )
+            for role, expected in (
+                ("shut_before", False),
+                ("focused", True),
+                ("open", True),
+            )
         ]
     )
-    def test_tab_from_a_tip_cell_s_start_opens_its_trigger_s_tip(self, _, tip, trigger):
+    def test_tab_from_a_tip_cell_s_start_opens_its_trigger_s_tip(
+        self, _, tip, trigger, role, expected
+    ):
         _three_tips()
         self.open_at(INDEX_TABS["overview"].url, 1500)
-        shut = self._tip_opens(tip)
+        shut_before = self._tip_opens(tip)
 
         self._tab_into(tip)
+        focused = self.page.evaluate(
+            "(selector) => {"
+            " return document.activeElement === document.querySelector(selector); }",
+            trigger,
+        )
 
         assert {
-            "shut_before": shut,
-            "focused": self.page.evaluate(
-                "(selector) => {"
-                " return document.activeElement === document.querySelector(selector); }",
-                trigger,
-            ),
+            "shut_before": shut_before,
+            "focused": focused,
             "open": self._tip_opens(tip),
-        } == {"shut_before": False, "focused": True, "open": True}
+        }[role] == expected
 
     # one POST, then the tab's GET, which drops the stale mark; no error, and the
     # focus back on the icon
@@ -668,10 +705,10 @@ class BookkeepingIndex(TestCase, Browser):
         return drawn
 
     def _open_the_lines_chart(self, spent: list[int]):
-        """A year's 1.200,00 income and `spent`, on the charts tab."""
-        IncomeFactory(price=120000)
+        """A past year's 1.200,00 income and `spent`, on the charts tab."""
+        IncomeFactory(date=A_PAST_YEAR, price=120000)
         for price in spent:
-            ExpenseFactory(price=price)
+            ExpenseFactory(date=A_PAST_YEAR, price=price)
         self.open_at(INDEX_TABS["charts"].url, 1500)
 
     def _tab_into(self, tip: str):
@@ -1339,44 +1376,63 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
         ) == [1, rows, pressed, listed]
 
     # Q375: htmx gives focus back by id, so a keyboard sort stays on its control
+    # the sticky head's placeholder copy keeps no id, so the focus's id has one home
     @parameterized.expand(
         [
-            (
-                "pick",
-                "#detailed-income-table-pick-title",
-                lambda test: test.page.keyboard.press("Enter"),
-            ),
-            (
-                "month_list",
-                "#detailed-income-table-months",
-                lambda test: test.page.select_option(
-                    "#detailed-income-table-months", "3"
+            (f"{name}_{role}", part, press, role, expected)
+            for name, part, press in (
+                (
+                    "pick",
+                    "#detailed-income-table-pick-title",
+                    lambda test: test.page.keyboard.press("Enter"),
                 ),
-            ),
-            (
-                "header",
-                "#detailed-income-table-sort-3",
-                lambda test: test.page.keyboard.press("Enter"),
-            ),
+                (
+                    "month_list",
+                    "#detailed-income-table-months",
+                    lambda test: test.page.select_option(
+                        "#detailed-income-table-months", "3"
+                    ),
+                ),
+                (
+                    "header",
+                    "#detailed-income-table-sort-3",
+                    lambda test: test.page.keyboard.press("Enter"),
+                ),
+            )
+            for role, expected in (("focused", part[1:]), ("homes", 1))
         ]
     )
     # March is never this month, so the list holds it
     @time_machine.travel("1999-06-15")
-    def test_a_keyboard_sort_keeps_the_focus_on_its_control(self, _, part, press):
+    def test_a_keyboard_sort_keeps_the_focus_on_its_control(
+        self, _, part, press, role, expected
+    ):
         self._open_detailed()
         _tab_to(part)(self)
         press(self)
         self.wait_until_idle()
 
-        # the sticky head's placeholder copy keeps no id, so the focus has one home
-        assert self.page.evaluate(
-            "(part) => [document.activeElement.id,"
-            " document.querySelectorAll(part).length]",
-            part,
-        ) == [part[1:], 1]
+        # a focus left on the body has no id, and '#' alone throws
+        assert (
+            self.page.evaluate(
+                "() => ({focused: document.activeElement.id,"
+                " homes: document.querySelectorAll('#' + document.activeElement.id)"
+                "  .length})"
+            )[role]
+            == expected
+        )
 
-    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
-        # the summary draws a .sticky-table and loads no sticky-table-headers.js
+    # the summary draws a .sticky-table and loads no sticky-table-headers.js
+    @parameterized.expand(
+        [
+            ("tables", "tables", 1),
+            ("form", "form", True),
+            ("errors", "errors", []),
+        ]
+    )
+    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(
+        self, _, role, expected
+    ):
         self.open(reverse("bookkeeping:summary_savings_and_incomes"))
         self.page.evaluate(
             "() => {"
@@ -1384,6 +1440,8 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
             + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal'); }}"
         )
         self.wait_until_idle()
+        # a swap that never lands throws nothing either: each row reads after it
+        self.page.locator("#mainModal .modal-form").wait_for(state="attached")
 
         swap = self.page.evaluate(
             "() => {"
@@ -1391,4 +1449,4 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
             " form: !!document.querySelector('#mainModal .modal-form'), errors};"
             " }"
         )
-        assert swap == {"tables": 1, "form": True, "errors": []}
+        assert swap[role] == expected
