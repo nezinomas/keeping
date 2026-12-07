@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 import time_machine
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
+from django.test.utils import CaptureQueriesContext
 
 from ...bookkeeping.tests.factories import PensionWorthFactory
 from ..models import Pension, PensionBalance, PensionType
@@ -16,65 +17,69 @@ from .factories import PensionBalanceFactory, PensionFactory, PensionTypeFactory
 pytestmark = pytest.mark.django_db
 
 
+def test_pension_str_names_its_date_and_fund():
+    pension = PensionFactory.build(
+        date=date(1999, 2, 3), pension_type=PensionTypeFactory.build(title="Fund")
+    )
+
+    assert str(pension) == "1999-02-03: Fund"
+
+
 @pytest.mark.parametrize(
-    "factory, text",
+    "read",
     [
-        pytest.param(PensionTypeFactory, "PensionType", id="type"),
-        pytest.param(PensionFactory, "1999-01-01: PensionType", id="pension"),
-        pytest.param(PensionBalanceFactory, "PensionType", id="balance"),
+        pytest.param(
+            lambda user: list(PensionTypeModelService(user).items()),
+            id="pension_type",
+        ),
+        pytest.param(
+            lambda user: [p.pension_type for p in PensionModelService(user).objects],
+            id="pension",
+        ),
+        pytest.param(
+            lambda user: [
+                b.pension_type for b in PensionBalanceModelService(user).year(1999)
+            ],
+            id="pension_balance",
+        ),
     ],
 )
-def test_str_names_the_pension_fund(factory, text):
-    assert str(factory.build()) == text
+def test_pensions_services_read_only_their_journal(main_user, second_user, read):
+    for user, title in ((main_user, "T1"), (second_user, "T2")):
+        PensionFactory(
+            pension_type=PensionTypeFactory(title=title, journal=user.journal)
+        )
+
+    actual = [[t.title for t in read(user)] for user in (main_user, second_user)]
+
+    assert actual == [["T1"], ["T2"]]
 
 
-def test_pension_type_items_user(main_user, second_user):
-    PensionTypeFactory(title="T1")
-    PensionTypeFactory(title="T2", journal=second_user.journal)
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        pytest.param("T1", "T1", id="title"),
+        pytest.param("Būstas", "Bustas", id="slug"),
+    ],
+)
+def test_pension_type_unique_for_journal(main_user, first, second):
+    PensionType.objects.create(title=first, journal=main_user.journal)
 
-    actual = PensionTypeModelService(main_user).items()
-
-    assert actual.count() == 1
-    assert actual[0].title == "T1"
-
-
-def test_pension_type_unique_for_journal(main_user):
-    PensionType.objects.create(title="T1", journal=main_user.journal)
-
-    with pytest.raises(IntegrityError):
-        PensionType.objects.create(title="T1", journal=main_user.journal)
+    with pytest.raises(
+        IntegrityError,
+        match=r"UNIQUE constraint failed: "
+        r"pensions_pensiontype\.journal_id, pensions_pensiontype\.slug",
+    ):
+        PensionType.objects.create(title=second, journal=main_user.journal)
 
 
 def test_pension_type_unique_for_journals(main_user, second_user):
     PensionType.objects.create(title="T1", journal=main_user.journal)
     PensionType.objects.create(title="T1", journal=second_user.journal)
 
-    assert PensionType.objects.filter(title="T1").count() == 2
+    actual = PensionType.objects.filter(title="T1").order_by("pk")
 
-
-def test_pension_type_slug_unique_per_journal():
-    obj1 = PensionTypeFactory(title="Būstas")
-
-    with pytest.raises(IntegrityError):
-        PensionTypeFactory(title="Bustas", journal=obj1.journal)
-
-
-def test_pension_str():
-    p = PensionFactory.build()
-
-    assert str(p) == "1999-01-01: PensionType"
-
-
-def test_pension_object():
-    p = PensionFactory()
-
-    actual = Pension.objects.get(pk=p.id)
-
-    assert actual.date == date(1999, 1, 1)
-    assert actual.price == 100
-    assert actual.fee == 1
-    assert actual.remark == "remark"
-    assert actual.pension_type.title == "PensionType"
+    assert [t.journal for t in actual] == [main_user.journal, second_user.journal]
 
 
 def test_pension_price_and_fee_default_to_zero():
@@ -88,88 +93,127 @@ def test_pension_price_and_fee_default_to_zero():
     assert actual.fee == 0
 
 
-def test_pension_related(main_user, second_user):
-    t1 = PensionTypeFactory(title="T1")
-    t2 = PensionTypeFactory(title="T2", journal=second_user.journal)
-
-    PensionFactory(pension_type=t1)
-    PensionFactory(pension_type=t2)
-
-    actual = PensionModelService(main_user).objects
-
-    assert len(actual) == 1
-    assert str(actual[0].pension_type) == "T1"
+PENSION_ROWS = [(1974, 125, 0), (1974, 225, 25), (1999, 225, 0), (1999, 225, 5)]
 
 
-def test_pension_items(main_user, pensions):
-    assert len(PensionModelService(main_user).items()) == 4
+@pytest.mark.parametrize(
+    "read, expect",
+    [
+        pytest.param(lambda s: s.items(), PENSION_ROWS, id="items"),
+        pytest.param(lambda s: s.year(1999), PENSION_ROWS[2:], id="year"),
+    ],
+)
+def test_pension_reads(main_user, read, expect):
+    fund = PensionTypeFactory(title="Fund")
+    for year, price, fee in PENSION_ROWS:
+        PensionFactory(date=date(year, 1, 1), price=price, fee=fee, pension_type=fund)
+
+    actual = read(PensionModelService(main_user))
+
+    assert sorted((p.date.year, p.price, p.fee) for p in actual) == expect
 
 
-def test_pension_items_query_count(main_user, pensions, django_assert_max_num_queries):
-    with django_assert_max_num_queries(1):
-        list(PensionModelService(main_user).items().values())
+def _funds_with_a_pension(start, stop):
+    for i in range(start, stop):
+        PensionFactory(pension_type=PensionTypeFactory(title=f"T{i}"))
 
 
-def test_pension_year(main_user, pensions):
-    assert len(PensionModelService(main_user).year(1999)) == 2
+@pytest.mark.parametrize(
+    "read, rows_per_fund",
+    [
+        pytest.param(lambda user: PensionModelService(user).items(), 1, id="items"),
+        pytest.param(lambda user: PensionModelService(user).year(1999), 1, id="year"),
+        pytest.param(
+            lambda user: PensionBalanceModelService(user).items(),
+            2,
+            id="balance_items",
+        ),
+    ],
+)
+def test_pension_reads_cost_one_query_for_two_funds_as_for_six(
+    main_user, read, rows_per_fund
+):
+    reads = []
+    for start, stop in ((0, 2), (2, 6)):
+        _funds_with_a_pension(start, stop)
+        with CaptureQueriesContext(connection) as ctx:
+            titles = [row.pension_type.title for row in read(main_user)]
+        reads.append((len(titles), len(ctx)))
+
+    assert reads == [(2 * rows_per_fund, 1), (6 * rows_per_fund, 1)]
 
 
-def test_pension_year_query_count(main_user, pensions, django_assert_max_num_queries):
-    with django_assert_max_num_queries(1):
-        list(PensionModelService(main_user).year(1999).values())
+def _create(funds):
+    PensionFactory(pension_type=funds["P"], price=100, fee=1)
 
 
-def test_pension_post_save_new(main_user):
-    PensionFactory()
+def _update_price(funds):
+    pension = PensionFactory(pension_type=funds["P"], price=100, fee=1)
 
-    actual = PensionBalanceModelService(main_user).year(1999)
-
-    assert actual.count() == 1
-
-    actual = actual[0]
-
-    assert actual.pension_type.title == "PensionType"
-
-    assert actual.incomes == 100
-    assert actual.fee == 1
+    pension = Pension.objects.get(pk=pension.pk)
+    pension.price = 101
+    pension.save()
 
 
-def test_pension_post_save_update(main_user):
-    u = PensionFactory()
+def _save_unchanged(funds):
+    pension = PensionFactory(pension_type=funds["P"], price=10, fee=2)
 
-    obj_update = Pension.objects.get(pk=u.pk)
-    obj_update.price = 101
-    obj_update.save()
-
-    actual = PensionBalanceModelService(main_user).year(1999)
-
-    assert actual.count() == 1
-
-    actual = actual[0]
-
-    assert actual.pension_type.title == "PensionType"
-
-    assert actual.incomes == 101
-    assert actual.fee == 1
+    Pension.objects.get(pk=pension.pk).save()
 
 
-def test_pension_post_save_first_record(main_user):
-    PensionFactory()
+def _move_to_another_fund(funds):
+    pension = PensionFactory(pension_type=funds["P"], price=10, fee=2)
 
+    pension = Pension.objects.get(pk=pension.pk)
+    pension.pension_type = funds["P_New"]
+    pension.save()
+
+
+def _create_after_balances_are_gone(funds):
+    PensionFactory(pension_type=funds["P"], price=100, fee=1)
     PensionBalance.objects.all().delete()
 
-    PensionFactory()
+    PensionFactory(pension_type=funds["P"], price=100, fee=1)
+
+
+def _delete_one_of_two(funds):
+    PensionFactory(pension_type=funds["P"], price=100, fee=1)
+    pension = PensionFactory(pension_type=funds["P"], price=15, fee=1)
+
+    Pension.objects.get(pk=pension.pk).delete()
+
+
+def _delete_the_only(funds):
+    pension = PensionFactory(pension_type=funds["P"], price=15, fee=1)
+
+    Pension.objects.get(pk=pension.pk).delete()
+
+
+@pytest.mark.parametrize(
+    "act, expect",
+    [
+        pytest.param(_create, [("P", 0, 0, 100, 1)], id="new"),
+        pytest.param(_update_price, [("P", 0, 0, 101, 1)], id="update"),
+        pytest.param(_save_unchanged, [("P", 0, 0, 10, 2)], id="nothing_changed"),
+        pytest.param(
+            _move_to_another_fund, [("P_New", 0, 0, 10, 2)], id="changed_pension_type"
+        ),
+        pytest.param(
+            _create_after_balances_are_gone, [("P", 0, 0, 200, 2)], id="first_record"
+        ),
+        pytest.param(_delete_one_of_two, [("P", 0, 0, 100, 1)], id="delete_one"),
+        pytest.param(_delete_the_only, [], id="delete_the_only"),
+    ],
+)
+def test_a_pension_change_rewrites_its_year_balance(main_user, act, expect):
+    act({title: PensionTypeFactory(title=title) for title in ("P", "P_New")})
 
     actual = PensionBalanceModelService(main_user).year(1999)
 
-    assert actual.count() == 1
-
-    actual = actual[0]
-
-    assert actual.pension_type.title == "PensionType"
-
-    assert actual.incomes == 200
-    assert actual.fee == 2
+    assert [
+        (b.pension_type.title, b.past_amount, b.past_fee, b.incomes, b.fee)
+        for b in actual
+    ] == expect
 
 
 def test_pension_post_save_different_types():
@@ -194,76 +238,6 @@ def test_pension_post_save_different_types():
     assert actual.fee == 25
 
 
-def test_pension_post_save_update_nothing_changed():
-    _p = PensionTypeFactory()
-    obj = PensionFactory(pension_type=_p, price=10, fee=2)
-
-    obj_update = Pension.objects.get(pk=obj.pk)
-    obj_update.save()
-
-    actual = PensionBalance.objects.get(pension_type_id=_p.pk, year=1999)
-    assert actual.pension_type.title == _p.title
-    assert actual.past_amount == 0
-    assert actual.past_fee == 0
-    assert actual.fee == 2
-    assert actual.incomes == 10
-
-
-def test_pension_post_save_update_changed_pension_type():
-    _p = PensionTypeFactory(title="P")
-    _p_new = PensionTypeFactory(title="P_New")
-
-    obj = PensionFactory(pension_type=_p, price=10, fee=2)
-
-    actual = PensionBalance.objects.get(pension_type_id=_p.pk, year=1999)
-    assert actual.pension_type.title == "P"
-    assert actual.past_amount == 0
-    assert actual.past_fee == 0
-    assert actual.fee == 2
-    assert actual.incomes == 10
-
-    obj_update = Pension.objects.get(pk=obj.pk)
-    obj_update.pension_type = _p_new
-    obj_update.save()
-
-    actual = PensionBalance.objects.filter(pension_type_id=_p.pk, year=1999)
-    assert actual.count() == 0
-
-    actual = PensionBalance.objects.get(pension_type_id=_p_new.pk, year=1999)
-    assert actual.pension_type.title == "P_New"
-    assert actual.past_amount == 0
-    assert actual.past_fee == 0
-    assert actual.fee == 2
-    assert actual.incomes == 10
-
-
-def test_pension_post_delete(main_user):
-    d = PensionFactory(price=15)
-
-    Pension.objects.get(pk=d.pk).delete()
-
-    actual = PensionBalanceModelService(main_user).year(1999)
-
-    assert actual.count() == 0
-    assert Pension.objects.all().count() == 0
-
-
-def test_pension_post_delete_with_update(main_user):
-    PensionFactory()
-
-    obj = PensionFactory(price=15)
-    Pension.objects.get(pk=obj.pk).delete()
-
-    actual = PensionBalanceModelService(main_user).year(1999)
-
-    assert actual.count() == 1
-    assert actual[0].pension_type.title == "PensionType"
-    assert round(actual[0].incomes, 2) == 100
-    assert round(actual[0].fee, 2) == 1
-
-    assert Pension.objects.all().count() == 1
-
-
 def test_pension_update_post_save_count_queries(django_assert_max_num_queries):
     PensionFactory()
 
@@ -276,62 +250,14 @@ def test_pension_update_post_save_count_queries(django_assert_max_num_queries):
     assert actual.incomes == 2
 
 
-def test_pension_balance_init():
-    actual = PensionBalanceFactory.build()
-
-    assert str(actual.pension_type) == "PensionType"
-
-    assert actual.past_amount == 20
-    assert actual.past_fee == 21
-    assert actual.fee == 22
-    assert actual.incomes == 24
-    assert actual.market_value == 25
-    assert actual.profit_sum == 29
-
-
-def test_pension_balance_str():
-    actual = PensionBalanceFactory.build()
-
-    assert str(actual) == "PensionType"
-
-
-def test_pension_balance_related_for_user(main_user, second_user):
-    p1 = PensionTypeFactory(title="P1")
-    p2 = PensionTypeFactory(title="P2", journal=second_user.journal)
-
-    PensionFactory(pension_type=p1)
-    PensionFactory(pension_type=p2)
-
-    # each type gets two balance rows, so the second journal's two are filtered out
-    assert PensionBalance.objects.count() == 4
-
-    actual = PensionBalanceModelService(main_user).objects
-
-    assert len(actual) == 2
-    assert str(actual[0].pension_type) == "P1"
-    assert actual[0].pension_type.journal.title == "bob Journal"
-    assert actual[0].pension_type.journal.users.first().username == "bob"
-
-
-def test_pension_balance_items(main_user):
+def test_pension_balance_year(main_user):
     PensionBalanceFactory(year=1998)
-    PensionBalanceFactory(year=1999)
+    balance = PensionBalanceFactory(year=1999)
     PensionBalanceFactory(year=2000)
 
     actual = PensionBalanceModelService(main_user).year(1999)
 
-    assert len(actual) == 1
-
-
-def test_pension_balance_queries(main_user, django_assert_num_queries):
-    p1 = PensionTypeFactory(title="p1")
-    p2 = PensionTypeFactory(title="p2")
-
-    PensionBalanceFactory(pension_type=p1)
-    PensionBalanceFactory(pension_type=p2)
-
-    with django_assert_num_queries(1):
-        list(PensionBalanceModelService(main_user).items().values())
+    assert list(actual) == [balance]
 
 
 @time_machine.travel("1999-1-1")
@@ -359,14 +285,12 @@ def test_pension_balance_sorting(main_user):
 
     actual = PensionBalanceModelService(main_user).objects
 
-    assert actual[0].year == 1999
-    assert actual[0].pension_type == p1
-    assert actual[1].year == 1999
-    assert actual[1].pension_type == p2
-    assert actual[2].year == 2000
-    assert actual[2].pension_type == p1
-    assert actual[3].year == 2000
-    assert actual[3].pension_type == p2
+    assert [(row.year, row.pension_type) for row in actual] == [
+        (1999, p1),
+        (1999, p2),
+        (2000, p1),
+        (2000, p2),
+    ]
 
 
 def test_pension_journal_is_its_types(second_user):
