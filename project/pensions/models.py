@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import F, Q
 
 from ..core.models import TitleAbstract
 from ..core.profit_balance import ProfitBalance
@@ -44,7 +45,11 @@ class Pension(models.Model):
 
 class PensionBalance(ProfitBalance):
     owner_field = "pension_type"
-    owner_closed_lookup = "pension_type__closed"
+    # A Pension fund's `closed` is empty (PEN-1), so without `isnull` its `closed =
+    # year` is NULL in SQL, and a row with a sale and a stale worth can read None.
+    closed_in_year = Q(
+        pension_type__closed__isnull=False, pension_type__closed=F("year")
+    )
 
     pension_type = models.ForeignKey(
         PensionType, on_delete=models.CASCADE, related_name="pensions_balance"

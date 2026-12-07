@@ -13,6 +13,7 @@ SHAPES = [
     (100, 0, 0, None, True),
     (100, 40, 0, None, False),
     (0, 0, 0, None, False),
+    (0, 40, 0, None, False),
     (0, 40, 5, None, False),
     (0, 0, 5, 1999, True),
     (0, 0, 0, 1999, False),
@@ -41,7 +42,7 @@ SHAPES = [
         ),
     ],
 )
-def test_shows_profit_picks_the_same_rows_in_python_as_in_sql(
+def test_shows_profit_follows_each_shape(
     owner_factory, balance_factory, owner_field, model
 ):
     for i, (market_value, sold_since_check, sold, closed, _is_shown) in enumerate(
@@ -58,6 +59,8 @@ def test_shows_profit_picks_the_same_rows_in_python_as_in_sql(
     hidden = {f"F{i}" for i in range(len(SHAPES))} - shown
     rows = model.objects.all()
 
-    assert {row.owner.title for row in rows if row.shows_profit} == shown
+    assert {row.owner.title: row.shows_profit for row in rows} == {
+        f"F{i}": is_shown for i, (*_, is_shown) in enumerate(SHAPES)
+    }
     assert {row.owner.title for row in rows.filter(model.shows_profit_q())} == shown
     assert {row.owner.title for row in rows.exclude(model.shows_profit_q())} == hidden

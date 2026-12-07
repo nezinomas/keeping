@@ -369,13 +369,6 @@ def test_pension_balance_sorting(main_user):
     assert actual[3].pension_type == p2
 
 
-@pytest.mark.parametrize("market_value, expected", [(100, True), (0, False)])
-def test_pension_balance_shows_profit_follows_the_market_value(market_value, expected):
-    obj = PensionBalanceFactory.build(market_value=market_value)
-
-    assert obj.shows_profit is expected
-
-
 def test_pension_journal_is_its_types(second_user):
     journal = second_user.journal
 
