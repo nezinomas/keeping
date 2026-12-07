@@ -7,7 +7,12 @@ from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
-from ...core.tests.browser import CHART_ARRIVALS, Browser
+from ...core.tests.browser import (
+    CHART_ARRIVALS,
+    TOOLTIP_ON_THE_FIRST,
+    TOOLTIP_SPAN,
+    Browser,
+)
 from ...core.tests.utils import at_least
 from ...journals.models import Journal
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
@@ -25,6 +30,13 @@ COLUMNS = (
     "remark",
     "attachment",
     "account",
+)
+
+
+# counts in `window.draws` each chart drawn from here on
+COUNT_CHART_LOADS = (
+    "window.draws = 0;"
+    " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++);"
 )
 
 
@@ -59,15 +71,13 @@ class Expenses(Browser):
         ExpenseFactory(date=date(1999, 1, 1), price=123456)
         self.open(self._index_path())
 
-        assert (
-            self.read_chart(
-                "chart-months-container",
-                "c.tooltip.refresh(c.series.map(s => s.points[0]));"
-                " return c.tooltip.label.text.element.innerText.split('\\n')"
-                ".filter(Boolean).at(-1);",
-            )
-            == "● 1999: 1.234,56€"
-        )
+        assert self.read_chart(
+            "chart-months-container",
+            f"{TOOLTIP_ON_THE_FIRST}"
+            " const text = c.tooltip.label.text.element;"
+            " return [text.checkVisibility(),"
+            " text.innerText.split('\\n').filter(Boolean).at(-1)];",
+        ) == [True, "● 1999: 1.234,56€"]
 
     def _index_path(self):
         return reverse("expenses:index")
@@ -261,10 +271,88 @@ class Expenses(Browser):
 
     def _search(self, text):
         self.open(self._data_path())
+        self._search_again(text)
+
+    def _search_again(self, text):
         search = self.page.locator("#id_search")
         search.fill(text)
         search.press("Enter")
         self.wait_until_idle()
+
+    # the chart draws once a search, on #data's swap (lessons/charts.md, the redraw
+    # item): never on a modal's swap, and a chartless result (one month) throws nothing
+    @time_machine.travel("1999-06-15 10:11:12")
+    def test_the_search_chart_draws_once_a_search_on_its_own_swap(self):
+        for year in (1997, 1998):
+            ExpenseFactory(date=date(year, 1, 1), remark="xxxx")
+        ExpenseFactory(date=date(1998, 3, 3), remark="yyyy")
+        errors = []
+        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        self._search("xxxx")
+        self.page.evaluate(
+            "() => { document.querySelectorAll('#chart-search-container"
+            " .highcharts-root').forEach(root => root.dataset.drawnBefore = '');"
+            f" {COUNT_CHART_LOADS} }}"
+        )
+
+        after_each = []
+        for _ in range(2):
+            self._search_again("xxxx")
+            after_each.append(
+                self.page.evaluate(
+                    "() => [[...document.querySelectorAll('#chart-search-container"
+                    " .highcharts-root')].map(root => 'drawnBefore' in root.dataset"
+                    " ? 'stale' : 'redrawn'), window.draws]"
+                )
+            )
+        self._press_edit()
+        draws_on_the_modal = self.page.evaluate("() => window.draws")
+        # the save reloads the result, which draws again
+        self._press_close_submit()
+        draws_before = self.page.evaluate("() => window.draws")
+        self._search_again("yyyy")
+        draws_on_a_chartless_result = (
+            self.page.evaluate("() => window.draws") - draws_before
+        )
+
+        assert (
+            after_each,
+            draws_on_the_modal,
+            draws_on_a_chartless_result,
+            errors,
+        ) == ([[["redrawn"], 1], [["redrawn"], 2]], 2, 0, [])
+
+    # the chart's euros are whole: a tooltip's sum and the average rule's chip, which
+    # keeps its "€" (Q18.14); a faded bar's tooltip says it is not averaged (Q18.3)
+    @time_machine.travel("1999-06-15 10:11:12")
+    def test_the_search_charts_words_read_whole_euros(self):
+        for year in (1998, 1999):
+            ExpenseFactory(date=date(year, 1, 1), price=1234, remark="xxxx")
+        self._search("xxxx")
+
+        tooltips = [
+            self.read_chart(
+                "chart-search-container",
+                "c.tooltip.refresh(c.series[0].points[args[0]]);"
+                f"const t = {TOOLTIP_SPAN};"
+                "return t.innerHTML.split('<br>');",
+                index,
+            )
+            for index in (0, 1)
+        ]
+        rule = self.read_chart(
+            "chart-search-container",
+            "return c.yAxis[0].plotLinesAndBands"
+            ".map(line => line.label.element.textContent);",
+        )
+
+        assert (tooltips, rule) == (
+            [
+                ["<b>1998</b>", "Suma: <b>12€</b>"],
+                ["<b>1999</b>", "Suma: <b>12€</b>", "neįskaičiuota į vidurkį"],
+            ],
+            ["Vidurkis per metus: 12€"],
+        )
 
     def _save_the_first_row(self):
         self._press_edit()

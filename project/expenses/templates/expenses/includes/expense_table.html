@@ -1,0 +1,49 @@
+{% load static %}
+{% load i18n %}
+{% load math %}
+{% load cell_format %}
+
+<c-paper-table class="main expenses-table striped hover sticky-table">
+    <c-slot name="head">
+        <tr>
+            <th class="text-left">{% translate 'Date' %}</th>
+            <th class="text-left">{% translate 'Expense type' %}</th>
+            <th class="text-left">{% translate 'Expense name' %}</th>
+            <th>{% translate 'How many' %}</th>
+            <th>{% translate 'Price' %}</th>
+            <th class="text-left">{% translate 'Remark' %}</th>
+            <th>{% translate 'Attachment' %}</th>
+            <th>{% translate 'Account' %}</th>
+            <th class="edit-col"></th>
+            <th class="delete-col"></th>
+        </tr>
+    </c-slot>
+        {% url 'core:modal_image' as modal_image_url %}
+        {% get_media_prefix as media_url %}
+
+        {% for object in object_list %}
+
+        <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
+            <td class="text-left main__date{% if object.exception %} exception{% endif %}">{{ object.date|date:"Y-m-d" }}</td>
+            <td class="text-left">{{ object.expense_type__title }}</td>
+            <td class="text-left">{{ object.expense_name__title }}</td>
+            <td class="main__figure" data-cell="{% if not object.quantity %}empty{% endif %}">{% if object.quantity %}{{ object.quantity }}{% else %}{% empty_mark %}{% endif %}</td>
+            <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{% if object.price %}{{ object.price_str }}{% else %}{% empty_mark %}{% endif %}</td>
+            <td class="text-left">{{ object.remark }}</td>
+            <td>
+                {% if object.attachment %}
+                {% if not object.is_pdf %}
+                <button type="button" class="button-secondary transparent button-xs" hx-get="{{ modal_image_url }}" hx-trigger="click" hx-target="#imgModal" data-url="{{ media_url }}{{ object.attachment }}">{% translate 'Image' %}</button>
+                {% else %}
+                <a role="button" class="button-secondary transparent button-xs" href="{{ media_url }}{{ object.attachment }}" target="_blank" rel="noopener noreferrer">{% translate 'Pdf file' %}</a>
+                {% endif %}
+                {% endif %}
+            </td>
+            <td>{{ object.account__title }}</td>
+            <td class="edit-col"><a role="button" hx-get="{{ object.url_update }}" hx-target="#mainModal" class="edit" title="{% translate 'Edit' %}"><i class="bi bi-pencil-fill"></i></a></td>
+            <td class="delete-col"><a role="button" hx-get="{{ object.url_delete }}" hx-target="#mainModal" title="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></a></td>
+        </tr>
+        {% endfor %}
+    {# the rows a caller adds under the table: the search's totals #}
+    <c-slot name="foot">{% if foot %}{% include foot %}{% endif %}</c-slot>
+</c-paper-table>

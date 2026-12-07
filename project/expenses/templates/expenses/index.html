@@ -8,6 +8,7 @@
     {% include 'highcharts.html' %}
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_paper.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_months.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_expenses_search.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/sticky-table-headers.js' %}"></script>
 {% endblock head_scripts %}
 
@@ -30,5 +31,9 @@
     onTabContent('chart-months-data', function () {
         chartMonths('chart-months-data', 'chart-months-container');
     });
+    // a search swaps its result into #data, which the swapped tab loads
+    onTabContent('chart-search-data', function () {
+        chartExpensesSearch('chart-search-data', 'chart-search-container');
+    }, 'data');
 </script>
 {% endblock tab_listeners %}

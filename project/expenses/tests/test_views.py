@@ -24,6 +24,7 @@ from ...core.tests.utils import (
     field_errors,
     hook,
     hooks_of,
+    panel_heads,
     quick_add_pills,
     stat_card_tooltips,
     stat_cards,
@@ -1387,42 +1388,7 @@ def _page_links(content):
     ]
 
 
-@pytest.mark.parametrize(
-    "query, read, expected",
-    [
-        pytest.param(
-            {"search": "maistas"},
-            lambda content: content.count("<tr hx-get="),
-            50,
-            id="first_page",
-        ),
-        pytest.param(
-            {"page": 2, "search": "maistas"},
-            lambda content: content.count("<tr hx-get="),
-            1,
-            id="second_page",
-        ),
-        pytest.param(
-            {"search": "maistas"},
-            _page_links,
-            [
-                ("?page=2&search=maistas", "2", "#tab_content"),
-                ("?page=2&search=maistas", "Kitas puslapis", "#tab_content"),
-            ],
-            id="page_links",
-        ),
-        pytest.param(
-            {"page": 2, "search": "maistas"},
-            _page_links,
-            [
-                ("?page=1&search=maistas", "Ankstesnis puslapis", "#tab_content"),
-                ("?page=1&search=maistas", "1", "#tab_content"),
-            ],
-            id="second_page_links",
-        ),
-    ],
-)
-def test_search_pagination(client_logged, query, read, expected):
+def _two_pages_of_maistas(_):
     account = AccountFactory()
     expense_type = ExpenseTypeFactory(title="Maistas")
     expense_name = ExpenseNameFactory(parent=expense_type)
@@ -1430,10 +1396,6 @@ def test_search_pagination(client_logged, query, read, expected):
         51, account=account, expense_type=expense_type, expense_name=expense_name
     )
     models.Expense.objects.bulk_create(expenses)
-
-    content = client_logged.get(reverse("expenses:search"), query).content.decode()
-
-    assert read(content) == expected
 
 
 # the search list's footer: Viso, two empty cells, the quantity and the price
@@ -1443,6 +1405,15 @@ TOTALS_ROW = re.compile(
     r'<td colspan="5"></td>'
 )
 CAPTION = re.compile(r"<caption>([^<]*)</caption>")
+SEARCH_CHART_DATA = re.compile(r'<script id="chart-search-data"[^>]*>(.*?)</script>')
+
+
+def _statistic(content):
+    """(how many Cards, how many chart data scripts) a list draws."""
+    return (
+        len(re.findall(element("div", "trend-card"), content)),
+        len(SEARCH_CHART_DATA.findall(content)),
+    )
 
 
 @pytest.mark.parametrize(
@@ -1471,12 +1442,38 @@ CAPTION = re.compile(r"<caption>([^<]*)</caption>")
             [("empty", NOTHING, "", "4,00")],
             id="search_no_quantity_totals",
         ),
+        # the Cards and the chart are a search's alone, beside the month list's and
+        # Month's opened day's absent ones, so a page that threw reads red too
         pytest.param(
             reverse_lazy("expenses:search"),
             {"search": "xxx"},
-            CAPTION.findall,
-            ["Vidutinė vieneto kaina: 1,00"],
-            id="search_average",
+            _statistic,
+            (3, 0),
+            id="search_cards",
+        ),
+        # a miss draws the notice alone (A5)
+        pytest.param(
+            reverse_lazy("expenses:search"),
+            {"search": "nothing"},
+            _statistic,
+            (0, 0),
+            id="miss_cards",
+        ),
+        pytest.param(
+            reverse_lazy("expenses:list", kwargs={"month": 1}),
+            {},
+            _statistic,
+            (0, 0),
+            id="month_cards",
+        ),
+        pytest.param(
+            reverse_lazy(
+                "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, 3)}
+            ),
+            {},
+            _statistic,
+            (0, 0),
+            id="opened_day_cards",
         ),
         pytest.param(
             reverse_lazy("expenses:list", kwargs={"month": 1}),
@@ -1504,6 +1501,297 @@ def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected)
     content = client_logged.get(url, query).content.decode("utf-8")
 
     assert read(content) == expected
+
+
+def _match(when, cents, quantity, **kwargs):
+    ExpenseFactory(date=when, price=cents, quantity=quantity, remark="xxx", **kwargs)
+
+
+def _over_years(second_user):
+    # 18600 cents over 100 units: 1,86 a unit
+    _match(date(1997, 3, 1), 10000, 60)
+    _match(date(1999, 2, 1), 8600, 40)
+    # another journal's match counts nowhere: 1998 would not be 0
+    journal = second_user.journal
+    _match(
+        date(1998, 5, 5),
+        99900,
+        1,
+        expense_type=ExpenseTypeFactory(title="yyy", journal=journal),
+        account=AccountFactory(title="a2", journal=journal),
+    )
+
+
+def _in_a_past_year(_):
+    _match(date(1998, 1, 1), 1200, 1)
+    _match(date(1998, 3, 1), 2400, 2)
+
+
+def _one_year_finished(_):
+    _match(date(1998, 1, 1), 1200, 1)
+    _match(date(1999, 1, 5), 600, 1)
+
+
+def _in_a_coming_year(_):
+    _match(date(2000, 1, 1), 1200, 1)
+    _match(date(2000, 2, 1), 600, 1)
+
+
+def _in_this_year(_):
+    _match(date(1999, 1, 3), 1200, 1)
+    _match(date(1999, 2, 5), 600, 1)
+
+
+def _twelve_in_a_month(_):
+    for _day in range(12):
+        _match(date(1999, 1, 3), 100, 1)
+
+
+def _with_no_quantity(_):
+    _match(date(1999, 1, 3), 500, 0)
+
+
+def _over_two_pages_of_one_month(_):
+    expense_type = ExpenseTypeFactory()
+    models.Expense.objects.bulk_create(
+        ExpenseFactory.build_batch(
+            51,
+            date=date(1999, 1, 3),
+            price=100,
+            quantity=1,
+            remark="xxx",
+            account=AccountFactory(),
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(parent=expense_type),
+        )
+    )
+
+
+def _search_chart(content):
+    """(the Panel titles, the chart's categories and texts) a search draws."""
+    data = SEARCH_CHART_DATA.findall(content)
+    chart = json.loads(data[0]) if data else {}
+    return (
+        panel_heads(content),
+        chart.get("categories", []),
+        chart.get("text", {}),
+    )
+
+
+@pytest.mark.parametrize(
+    "seed, query, read, expected",
+    [
+        pytest.param(
+            _two_pages_of_maistas,
+            {"search": "maistas"},
+            lambda content: content.count("<tr hx-get="),
+            50,
+            id="first_page",
+        ),
+        pytest.param(
+            _two_pages_of_maistas,
+            {"page": 2, "search": "maistas"},
+            lambda content: content.count("<tr hx-get="),
+            1,
+            id="second_page",
+        ),
+        pytest.param(
+            _two_pages_of_maistas,
+            {"search": "maistas"},
+            _page_links,
+            [
+                ("?page=2&search=maistas", "2", "#tab_content"),
+                ("?page=2&search=maistas", "Kitas puslapis", "#tab_content"),
+            ],
+            id="page_links",
+        ),
+        pytest.param(
+            _two_pages_of_maistas,
+            {"page": 2, "search": "maistas"},
+            _page_links,
+            [
+                ("?page=1&search=maistas", "Ankstesnis puslapis", "#tab_content"),
+                ("?page=1&search=maistas", "1", "#tab_content"),
+            ],
+            id="second_page_links",
+        ),
+        # the table's caption went; the Cards hold the unit price
+        pytest.param(
+            _over_years,
+            {"search": "xxx"},
+            CAPTION.findall,
+            [],
+            id="search_has_no_caption",
+        ),
+        # Q18.2: no money Card wears the unit
+        pytest.param(
+            _over_years,
+            {"search": "xxx"},
+            lambda content: content.count("trend-card__unit"),
+            0,
+            id="search_cards_unit",
+        ),
+        pytest.param(
+            _over_years,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", "100", "1997–1999"),
+                ("Suma", "186", "2 įrašai"),
+                ("Vidutinė vieneto kaina", "1,86", "suma / kiekis"),
+                ("Vidurkis per metus", "50", "1997–1998"),
+            ],
+            id="cards_over_years",
+        ),
+        pytest.param(
+            _in_a_past_year,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", "3", "1998"),
+                ("Suma", "36", "2 įrašai"),
+                ("Vidutinė vieneto kaina", "12,00", "suma / kiekis"),
+                ("Vidurkis per mėnesį", "3", "12 mėnesių"),
+            ],
+            id="cards_in_a_year",
+        ),
+        # today's year: the average reads the months reached, January and February
+        pytest.param(
+            _in_this_year,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", "2", "1999"),
+                ("Suma", "18", "2 įrašai"),
+                ("Vidutinė vieneto kaina", "9,00", "suma / kiekis"),
+                ("Vidurkis per mėnesį", "9", "2 mėnesiai"),
+            ],
+            id="cards_in_this_year",
+        ),
+        pytest.param(
+            _twelve_in_a_month,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", "12", "1999-01"),
+                ("Suma", "12", "12 įrašų"),
+                ("Vidutinė vieneto kaina", "1,00", "suma / kiekis"),
+            ],
+            id="cards_of_twelve_records",
+        ),
+        # page 2 shows one row; the Cards count all 51, and one month has no average
+        pytest.param(
+            _over_two_pages_of_one_month,
+            {"search": "xxx", "page": 2},
+            stat_cards,
+            [
+                ("Kiekis", "51", "1999-01"),
+                ("Suma", "51", "51 įrašas"),
+                ("Vidutinė vieneto kaina", "1,00", "suma / kiekis"),
+            ],
+            id="cards_on_page_2",
+        ),
+        # 1998 alone is finished: its own year is the note
+        pytest.param(
+            _one_year_finished,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", "2", "1998–1999"),
+                ("Suma", "18", "2 įrašai"),
+                ("Vidutinė vieneto kaina", "9,00", "suma / kiekis"),
+                ("Vidurkis per metus", "12", "1998"),
+            ],
+            id="cards_with_one_year_finished",
+        ),
+        # Q18.4: no month of a Coming year is reached, so it has no average
+        pytest.param(
+            _in_a_coming_year,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", "2", "2000"),
+                ("Suma", "18", "2 įrašai"),
+                ("Vidutinė vieneto kaina", "9,00", "suma / kiekis"),
+            ],
+            id="cards_in_a_coming_year",
+        ),
+        pytest.param(
+            _with_no_quantity,
+            {"search": "xxx"},
+            stat_cards,
+            [
+                ("Kiekis", NOTHING, "1999-01"),
+                ("Suma", "5", "1 įrašas"),
+                ("Vidutinė vieneto kaina", "&mdash;", ""),
+            ],
+            id="cards_with_no_quantity",
+        ),
+        pytest.param(
+            _over_years,
+            {"search": "xxx"},
+            _search_chart,
+            (
+                [("Suma per metus", "")],
+                ["1997", "1998", "1999"],
+                {
+                    "sum": "Suma",
+                    "average": "Vidurkis per metus",
+                    "unfinished": "neįskaičiuota į vidurkį",
+                },
+            ),
+            id="chart_over_years",
+        ),
+        pytest.param(
+            _in_a_past_year,
+            {"search": "xxx"},
+            _search_chart,
+            (
+                [("Suma per mėnesį", "")],
+                MONTH_NAMES,
+                {
+                    "sum": "Suma",
+                    "average": "Vidurkis per mėnesį",
+                    "unfinished": "neįskaičiuota į vidurkį",
+                },
+            ),
+            id="chart_in_a_year",
+        ),
+        pytest.param(
+            _over_two_pages_of_one_month,
+            {"search": "xxx"},
+            _search_chart,
+            ([], [], {}),
+            id="no_chart_in_a_month",
+        ),
+    ],
+)
+# early in 1999: a clock 40 days off reads 1998 as unfinished
+@time_machine.travel("1999-02-08")
+def test_a_search_draws_its_rows_cards_and_chart(
+    client_logged, second_user, seed, query, read, expected
+):
+    seed(second_user)
+
+    content = client_logged.get(reverse("expenses:search"), query).content.decode()
+
+    assert read(content) == expected
+
+
+def test_a_searchs_statistic_costs_the_same_queries_for_2_matches_as_for_6(
+    client_logged,
+):
+    def search():
+        client_logged.get(reverse("expenses:search"), {"search": "xxx"})
+
+    for year in (1997, 1998):
+        _match(date(year, 1, 1), 100, 1)
+    two = count_queries(search)
+
+    for year in (1999, 2000, 2001, 2002):
+        _match(date(year, 2, 1), 100, 1)
+
+    assert count_queries(search) == two
 
 
 def _get(view):

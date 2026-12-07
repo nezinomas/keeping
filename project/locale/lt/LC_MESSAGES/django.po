@@ -3002,3 +3002,36 @@ msgstr "mažiau nei 0"
 #: bookkeeping/templates/cotton/figure_cell.html
 msgid "Matches"
 msgstr "Sutampa"
+
+#: expenses/services/search.py
+msgid "Sum per year"
+msgstr "Suma per metus"
+
+#: expenses/services/search.py
+msgid "Sum per month"
+msgstr "Suma per mėnesį"
+
+#: expenses/services/search.py
+msgid "Average per year"
+msgstr "Vidurkis per metus"
+
+#: expenses/services/search.py
+msgid "Average per month"
+msgstr "Vidurkis per mėnesį"
+
+#: expenses/services/search.py
+msgid "sum / quantity"
+msgstr "suma / kiekis"
+
+#: expenses/services/search.py
+msgid "Not counted in the average"
+msgstr "neįskaičiuota į vidurkį"
+
+#: expenses/services/search.py
+#, python-format
+msgid "%(count)s record"
+msgid_plural "%(count)s records"
+msgstr[0] "%(count)s įrašas"
+msgstr[1] "%(count)s įrašai"
+msgstr[2] "%(count)s įrašo"
+msgstr[3] "%(count)s įrašų"

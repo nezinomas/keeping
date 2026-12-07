@@ -141,10 +141,21 @@ class Delete(SuccessUrlMixin, DeleteViewMixin):
 
 
 class Search(SearchViewMixin):
-    template_name = "expenses/expense_list.html"
+    template_name = "expenses/search_list.html"
     search_method = staticmethod(search.search_expenses)
-    search_totals = staticmethod(search.search_totals)
     search_rows = staticmethod(with_row_urls)
+
+    def search_figures(self, qs) -> dict:
+        """The foot's sums, and the Cards and chart over every match."""
+        totals = search.search_totals(qs)
+        series = search.SumSeries.build(qs, self.today)
+
+        return {
+            **totals,
+            "cards": search.search_cards(totals, series),
+            "chart_title": series.title,
+            "chart": series.chart,
+        }
 
     def get_context_data(self, **kwargs):
         # a page link of only a query lands on the Duomenys url the search was pushed to
