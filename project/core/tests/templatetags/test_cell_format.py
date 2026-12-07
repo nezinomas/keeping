@@ -14,10 +14,10 @@ from ...templatetags.cell_format import (
 
 @st.composite
 def values_and_signs(draw):
-    """Below zero is a loss, above it a gain, as a number or its text; a zero, and
-    anything that is no number, has no sign."""
+    """Below zero is a loss, above it a gain, as a number or its text; a zero, and no
+    figure at all, has no sign."""
     if draw(st.booleans()):
-        return draw(st.none() | st.text(alphabet="abcxyz ?!")), ""
+        return draw(st.sampled_from([None, ""])), ""
 
     below = st.integers(max_value=-1) | st.floats(max_value=-1e-9, min_value=-1e12)
     above = st.integers(min_value=1) | st.floats(min_value=1e-9, max_value=1e12)
@@ -39,7 +39,8 @@ def values_and_signs(draw):
 @example((12, "gain"))
 @example((12.2, "gain"))
 @example(("12.2", "gain"))
-@example(("abc", ""))
+@example(("1,5", "gain"))
+@example(("", ""))
 @example((None, ""))
 def test_sign(case):
     value, state = case
@@ -101,6 +102,7 @@ def cellformat_cases(draw):
 @example((-0.0001, NOTHING))
 @example(("-0.0001", NOTHING))
 @example((0.004, NOTHING))
+@example((8.587849652450524e-284, NOTHING))
 @example((1, "1,00"))
 @example((1.0, "1,00"))
 @example(("1.00", "1,00"))
@@ -120,7 +122,7 @@ def test_cellformat(mark, draw, case):
     assert draw(value) == expect.replace(NOTHING, mark)
 
 
-@pytest.mark.parametrize("read", [cellformat, cell_state])
+@pytest.mark.parametrize("read", [cellformat, cell_state, sign])
 @pytest.mark.parametrize("value", ["xx", "None", "1.234,56"])
 def test_a_cell_refuses_text_that_is_no_number(read, value):
     with pytest.raises(ValueError, match="could not convert string to float"):

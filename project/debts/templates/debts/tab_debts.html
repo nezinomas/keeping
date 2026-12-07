@@ -1,6 +1,4 @@
 {% load i18n %}
-{% load math %}
-{% load cell_format %}
 
 {% if object_list %}
 
@@ -21,9 +19,9 @@
     <c-edit-row :url="url_update">
         <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
         {% include 'debts/includes/other_party_cell.html' with debt=object %}
-        <td class="main__figure main__fold" data-cell="{{ object.price|price|cell_state }}">{{ object.price|price|cellformat }}</td>
-        <td class="main__figure main__fold" data-cell="{{ object.returned|price|cell_state }}">{{ object.returned|price|cellformat }}</td>
-        <td class="main__figure" data-cell="{{ object.remaining|price|cell_state }}">{{ object.remaining|price|cellformat }}</td>
+        <c-figure-cell :value="object.price" fold />
+        <c-figure-cell :value="object.returned" fold />
+        <c-figure-cell :value="object.remaining" />
         {% include 'debts/includes/tail_cells.html' %}
     </c-edit-row>
     {% endfor %}

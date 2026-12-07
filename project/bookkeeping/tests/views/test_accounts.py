@@ -1,5 +1,5 @@
 import re
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pytest
 from django.urls import reverse
@@ -19,12 +19,17 @@ pytestmark = pytest.mark.django_db
 OVERVIEW = "bookkeeping:tab_overview"
 
 
-def test_accounts_table_draws_each_column_under_a_left_title(client_logged):
+def test_accounts_table_draws_each_column_under_a_left_title(client_logged, main_user):
+    year = 2000
+    main_user.year = year
+    main_user.save()
     account = AccountFactory(title="Kasa")
-    IncomeFactory(account=account, date=date(1998, 1, 1), price=100000)
-    IncomeFactory(account=account, price=50000)
-    ExpenseFactory(account=account, price=20000)
-    factories.AccountWorthFactory(account=account, price=125000)
+    IncomeFactory(account=account, date=date(year - 1, 1, 1), price=100000)
+    IncomeFactory(account=account, date=date(year, 1, 1), price=50000)
+    ExpenseFactory(account=account, date=date(year, 1, 1), price=20000)
+    factories.AccountWorthFactory(
+        account=account, date=datetime(year, 1, 1, tzinfo=UTC), price=125000
+    )
 
     table = tab_table(client_logged, OVERVIEW, "Sąskaitos")
     first_cells = re.findall(r"<tr\b[^>]*>\s*<t[hd]([^>]*)>", table)
@@ -34,7 +39,7 @@ def test_accounts_table_draws_each_column_under_a_left_title(client_logged):
         [
             [
                 "Sąskaitos",
-                "1999 pradžioje",
+                f"{year} pradžioje",
                 "Pajamos",
                 "Išlaidos",
                 "Balansas",

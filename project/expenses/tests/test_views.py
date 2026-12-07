@@ -1068,23 +1068,25 @@ def test_duomenys_search_lives_in_its_url(client_logged, query, data_url, tab_ur
 
 
 # a row's or the totals' quantity and price cells, the price's state between
-QUANTITY_AND_PRICE = rf"<td {hook('main__figure')}>([^<]*)</td>\s*{FIGURE_STATE}"
+QUANTITY_AND_PRICE = FIGURE_STATE + r"\s*" + FIGURE_STATE
 
 
 @pytest.mark.parametrize(
-    "price, expected",
+    "price, quantity, expected",
     [
-        pytest.param(7777, ("", "77,77"), id="converted"),
-        pytest.param(100_000, ("", "1.000,00"), id="with_thousands"),
-        pytest.param(0, ("empty", NOTHING), id="zero"),
+        pytest.param(7777, 13, ("", "13", "", "77,77"), id="converted"),
+        pytest.param(100_000, 13, ("", "13", "", "1.000,00"), id="with_thousands"),
+        pytest.param(0, 13, ("", "13", "empty", NOTHING), id="zero"),
+        # a quantity of 0 is the empty mark too (Q44.10b)
+        pytest.param(7777, 0, ("empty", NOTHING, "", "77,77"), id="no_quantity"),
     ],
 )
-def test_expenses_list_price_converted(client_logged, price, expected):
+def test_expenses_list_price_converted(client_logged, price, quantity, expected):
     food = ExpenseTypeFactory(title="Maistas")
     ExpenseFactory(
         date=date(1999, 1, 3),
         price=price,
-        quantity=13,
+        quantity=quantity,
         expense_type=food,
         expense_name=ExpenseNameFactory(title="Duona", parent=food),
     )
@@ -1096,7 +1098,7 @@ def test_expenses_list_price_converted(client_logged, price, expected):
         rf"<tr hx-get=[^>]*>\s*<td {hook('main__date')}>([^<]*)</td>\s*"
         r"<td\b[^>]*>([^<]*)</td>\s*<td\b[^>]*>([^<]*)</td>\s*" + QUANTITY_AND_PRICE,
         content,
-    ) == [("1999-01-03", "Maistas", "Duona", "13", *expected)]
+    ) == [("1999-01-03", "Maistas", "Duona", *expected)]
 
 
 def test_view_expenses_delete_load_form(client_logged):
@@ -1358,8 +1360,8 @@ def test_search_found(client_logged):
 
     assert (
         DATE_CELL.findall(actual),
-        re.findall(rf"<td {hook('remark')}>([^<]*)</td>", actual),
-    ) == (["1999-01-03"], ["Pastaba"])
+        re.findall(rf"<td {hook('text-left')}>([^<]*)</td>", actual),
+    ) == (["1999-01-03"], ["1999-01-03", "Maistas", "Duona", "Pastaba", "Viso"])
 
 
 PAGE_LINK = re.compile(r'<a role="button"([^>]*)>([^<]*)')
@@ -1450,7 +1452,7 @@ CAPTION = re.compile(r"<caption>([^<]*)</caption>")
             reverse_lazy("expenses:search"),
             {"search": "xxx"},
             TOTALS_ROW.findall,
-            [("5", "", "5,00")],
+            [("", "5", "", "5,00")],
             id="search_totals",
         ),
         # rows summing to 0 still draw the total row, its price the empty mark
@@ -1458,7 +1460,7 @@ CAPTION = re.compile(r"<caption>([^<]*)</caption>")
             reverse_lazy("expenses:search"),
             {"search": "zero"},
             TOTALS_ROW.findall,
-            [("1", "empty", NOTHING)],
+            [("", "1", "empty", NOTHING)],
             id="search_zero_totals",
         ),
         pytest.param(

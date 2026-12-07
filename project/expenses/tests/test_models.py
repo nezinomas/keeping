@@ -87,12 +87,14 @@ def test_expense_type_items(main_user, second_user, t2_owner, expect):
     assert [a.title for a in actual] == expect
 
 
-def test_expense_type_related_qs_count(main_user, django_assert_max_num_queries):
-    ExpenseTypeFactory(title="T1")
-    ExpenseTypeFactory(title="T2")
-    ExpenseTypeFactory(title="T3")
+@pytest.mark.parametrize("types", [2, 6])
+def test_expense_types_are_read_in_one_query(
+    main_user, types, django_assert_num_queries
+):
+    for number in range(types):
+        ExpenseNameFactory(parent=ExpenseTypeFactory(title=f"T{number}"))
 
-    with django_assert_max_num_queries(2):
+    with django_assert_num_queries(1):
         list(item.title for item in ExpenseTypeModelService(main_user).items())
 
 

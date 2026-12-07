@@ -507,6 +507,8 @@ class Expenses(Browser):
                 [(1, "12,80"), (1, "2,80")],
                 ("71,35", "", [False]),
             ),
+            # past a thousand, the thousands dot the server draws (Q44.7)
+            ("past_a_thousand", [(1, "1002,80")], ("1.071,35", "", [True])),
             # every line typed to 0: the total is the empty mark
             (
                 "to_nothing",

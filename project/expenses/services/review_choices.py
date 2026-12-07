@@ -13,7 +13,7 @@ class ReviewChoices:
 
     @classmethod
     def load(cls, user, year: int) -> "ReviewChoices":
-        types = tuple(ExpenseTypeModelService(user).items().prefetch_related(None))
+        types = tuple(ExpenseTypeModelService(user).items())
         names = tuple(ExpenseNameModelService(user).year(year))
 
         return cls(types=types, names=names)

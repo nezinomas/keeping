@@ -1,12 +1,12 @@
 {% load i18n %}
-{% load cell_format %}
 
-<table class="main">
-    <caption class="visually-hidden">
+{% if ctx.items %}
+<c-paper-table class="main" caption_class="visually-hidden">
+    <c-slot name="caption">
         {% translate 'Converted' %}, {% translate 'pcs' %}
         <small class="main__note">{% translate 'The same amount of alcohol, converted to different drink types.' %}</small>
-    </caption>
-    <thead>
+    </c-slot>
+    <c-slot name="head">
         <tr>
             <th></th>
             <th>{% translate 'Total' %}</th>
@@ -14,18 +14,17 @@
             <th>{% translate 'Per week' %}</th>
             <th>{% translate 'Per month' %}</th>
         </tr>
-    </thead>
-    <tbody>
+    </c-slot>
         {% for item in ctx.items %}
         <tr{% if item.is_total %} class="main__total"{% endif %}>
             <td class="text-left">{{ item.title }}</td>
-            <td class="main__figure" data-cell="{{ item.total|cell_state }}">{{item.total|cellformat}}</td>
-            <td class="main__figure" data-cell="{{ item.per_day|cell_state }}">{{item.per_day|cellformat}}</td>
-            <td class="main__figure" data-cell="{{ item.per_week|cell_state }}">{{item.per_week|cellformat}}</td>
-            <td class="main__figure" data-cell="{{ item.per_month|cell_state }}">{{item.per_month|cellformat}}</td>
+            <c-figure-cell :number="item.total" />
+            <c-figure-cell :number="item.per_day" />
+            <c-figure-cell :number="item.per_week" />
+            <c-figure-cell :number="item.per_month" />
         </tr>
-        {% empty %}
-        <tr><td colspan="5">{% translate 'No data' %}</td></tr>
         {% endfor %}
-    </tbody>
-</table>
+</c-paper-table>
+{% else %}
+<c-notice>{% translate 'No data' %}</c-notice>
+{% endif %}

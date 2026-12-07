@@ -263,6 +263,10 @@ EMPTY = (("main__figure",), ["empty"])
             "months", 0.0, [(EMPTY, NOTHING), (FILLED, "22,0")], id="months-zero"
         ),
         pytest.param("blank", 11, [(EMPTY, ""), (EMPTY, "")], id="months-blank"),
+        # its state follows its text, a figure under a tenth included (Q44.8)
+        pytest.param(
+            "months", 0.001, [(FILLED, "0,0"), (FILLED, "22,0")], id="months-tiny"
+        ),
     ],
 )
 def test_no_incomes_row_reads_its_unit(unit, money_fund, cells):

@@ -1,0 +1,179 @@
+import re
+
+import pytest
+
+from ...lib.money_cells import NOTHING
+from ..utils import render_cotton, split_class
+
+# the page's own values under the names a cell's options read
+PAGE = {
+    "value": 5678,
+    "colspan": 3,
+    "signed": True,
+    "worth_check": "match",
+    "percent": 12.5,
+    "show": "open",
+    "empty": True,
+    "group": True,
+    "fold": True,
+    "number": 7.5,
+    "live": "pageTotal",
+}
+
+
+@pytest.mark.parametrize(
+    "source, cell",
+    [
+        pytest.param(
+            '<c-figure-cell :value="figure" />',
+            (("main__figure",), ' data-cell=""', "12,34"),
+            id="its-value",
+        ),
+        pytest.param(
+            "<c-figure-cell />",
+            (("main__figure",), ' data-cell="empty"', NOTHING),
+            id="no-value",
+        ),
+        # a cell with no meaning is blank, the page's value unread
+        pytest.param(
+            "<c-figure-cell empty />",
+            (("main__figure",), ' data-cell="empty"', ""),
+            id="not-applicable",
+        ),
+    ],
+)
+def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
+    content = render_cotton(source, figure=1234, **PAGE)
+
+    assert _cells(content) == [cell]
+
+
+def _cells(content):
+    return [
+        (*split_class(attrs, "main__figure"), text)
+        for attrs, text in re.findall(r"<td\b([^>]*)>([^<]*)</td>", content)
+    ]
+
+
+# a fund's percent in one decimal, as the Index Card draws it (Q44.1), wearing its
+# profit's sign, unless the figure or the percent reads 0, where 0,0 is the empty mark;
+# its own branch, ahead of `signed` and a Worth check's
+@pytest.mark.parametrize(
+    "source, figure, percent, cell",
+    [
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            -1234,
+            -2.5,
+            (' data-sign="loss" data-cell=""', "-2,5%"),
+            id="loss",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            -1234,
+            2.5,
+            (' data-sign="loss" data-cell=""', "2,5%"),
+            id="the-figure-signs-it",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            0,
+            1.5,
+            (' data-cell=""', "1,5%"),
+            id="the-figure-reads-0",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" signed />',
+            -40,
+            -0.004,
+            (' data-cell="empty"', NOTHING),
+            id="signed-reads-0",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" worth_check="mismatch" />',
+            -40,
+            -0.004,
+            ("", NOTHING),
+            id="worth-check-reads-0",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            1234,
+            12.46,
+            (' data-sign="gain" data-cell=""', "12,5%"),
+            id="rounded",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            -1234,
+            -0.05,
+            (' data-sign="loss" data-cell=""', "-0,1%"),
+            id="half-away",
+        ),
+        pytest.param(
+            '<c-figure-cell :value="figure" :percent="percent" />',
+            1234,
+            0.04,
+            (' data-cell="empty"', NOTHING),
+            id="reads-0",
+        ),
+    ],
+)
+def test_a_percent_cell_signs_itself(source, figure, percent, cell):
+    content = render_cotton(source, figure=figure, percent=percent)
+
+    assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
+
+
+# a fee folds away on a phone (`main__fold`), as the column's header does
+def test_a_figure_cell_folds_when_told():
+    content = render_cotton('<c-figure-cell :value="figure" fold />', figure=1234)
+
+    assert [
+        (split_class(attrs, "main__figure", "main__fold")[0], text)
+        for attrs, text in re.findall(r"<td\b([^>]*)>([^<]*)</td>", content)
+    ] == [(("main__figure", "main__fold"), "12,34")]
+
+
+# a figure that is no money (Drinks' servings) in two decimals, read as it is
+@pytest.mark.parametrize(
+    "number, cell",
+    [
+        pytest.param(1.0, (' data-cell=""', "1,00"), id="whole"),
+        pytest.param(1234.567, (' data-cell=""', "1.234,57"), id="rounded"),
+        pytest.param(0.004, (' data-cell="empty"', NOTHING), id="reads-0"),
+    ],
+)
+def test_a_number_cell_draws_its_figure_as_it_is(number, cell):
+    content = render_cotton('<c-figure-cell :number="n" />', n=number)
+
+    assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
+
+
+# a total the page's Alpine keeps (the import review's Lines total): drawn as the
+# server sums it, then as the expression, in cents, reads on the page
+@pytest.mark.parametrize(
+    "figure, text",
+    [
+        pytest.param(1234, "12,34", id="figure"),
+        pytest.param(0, NOTHING, id="reads-0"),
+    ],
+)
+def test_a_live_cell_hands_its_figure_to_the_page(figure, text):
+    content = render_cotton(
+        '<c-figure-cell :value="figure" live="linesTotal" />', figure=figure
+    )
+
+    assert re.findall(
+        r'<td\b[^>]* :data-cell="([^"]*)" data-cell="[^"]*">'
+        r'<span x-text="([^"]*)">([^<]*)</span></td>',
+        content,
+    ) == [
+        (
+            "linesTotal ? '' : 'empty'",
+            "linesTotal ? (linesTotal / 100).toLocaleString('de-DE', "
+            "{minimumFractionDigits: 2, maximumFractionDigits: 2}) : "
+            f"'{NOTHING}'",
+            text,
+        )
+    ]

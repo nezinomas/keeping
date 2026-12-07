@@ -1,6 +1,4 @@
 {% load i18n %}
-{% load math %}
-{% load cell_format%}
 
 {% if object_list %}
 
@@ -24,7 +22,7 @@
             <td class="text-left">{{ object.income_type__title }}</td>
             <td class="text-left">{{ object.account__title }}</td>
             <td class="text-left">{{ object.remark }}</td>
-            <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{{object.price|price|cellformat}}</td>
+            <c-figure-cell :value="object.price" />
             <c-td-edit :url="url_update" />
             <c-td-delete :url="url_delete" />
         </c-edit-row>

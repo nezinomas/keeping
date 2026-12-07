@@ -1,0 +1,3 @@
+{% for value, state in cells %}
+<c-month-figure :value="value" class="{% if state == 'over' %}plans-table__over{% endif %}" />
+{% endfor %}

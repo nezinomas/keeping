@@ -533,19 +533,43 @@ def test_std_av_table_marks_the_total_row_by_its_state_not_its_title():
     ]
 
 
-def test_std_av_table_draws_a_zero_as_the_empty_mark():
-    rows = [ConversionRowViewModel("x Av", 1.0, 0.0, 0.004, 0.5, is_total=False)]
+# each period under its column, and a figure that reads 0 as the empty mark
+@pytest.mark.parametrize(
+    "figures, cells",
+    [
+        pytest.param(
+            (1.0, 2.0, 3.0, 4.0),
+            [("", "1,00"), ("", "2,00"), ("", "3,00"), ("", "4,00")],
+            id="periods",
+        ),
+        pytest.param(
+            (1.0, 0.0, 0.004, 0.5),
+            [("", "1,00"), ("empty", NOTHING), ("empty", NOTHING), ("", "0,50")],
+            id="zeros",
+        ),
+    ],
+)
+def test_std_av_table_draws_each_period_under_its_column(figures, cells):
+    rows = [ConversionRowViewModel("x Av", *figures, is_total=False)]
 
     html = render_to_string(
         "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=rows)}
     )
 
-    assert re.findall(FIGURE_STATE, html) == [
-        ("", "1,00"),
-        ("empty", NOTHING),
-        ("empty", NOTHING),
-        ("", "0,50"),
-    ]
+    assert re.findall(FIGURE_STATE, html) == cells
+
+
+# no rows when nothing was drunk or no day of the year has passed: "No data", true of
+# both, not "no records", which a year still to come may hold
+def test_std_av_table_with_no_rows_gives_way_to_a_notice():
+    html = render_to_string(
+        "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=[])}
+    )
+
+    assert (
+        "<table" in html,
+        re.findall(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>", html),
+    ) == (False, ["Nėra duomenų"])
 
 
 @pytest.mark.parametrize(
@@ -669,6 +693,8 @@ def test_tab_index_titles_the_converted_panel(client_logged):
     ],
 )
 def test_tab_index_panels_carry_their_markup(client_logged, markup):
+    DrinkFactory()
+
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     assert re.search(markup, content)

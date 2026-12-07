@@ -1,6 +1,4 @@
 {% load i18n %}
-{% load math %}
-{% load cell_format %}
 
 {% if object_list %}
 
@@ -10,8 +8,8 @@
             <th class="text-left">{% translate 'Date' %}</th>
             <th class="text-left main__name">{% translate 'Fund' %}</th>
             <th class="text-left main__fold">{% translate 'Remark' %}</th>
-            <th class="price-col">{% translate 'Sum' %}</th>
-            <th class="price-col main__fold">{% translate 'Fees' %}</th>
+            <th>{% translate 'Sum' %}</th>
+            <th class="main__fold">{% translate 'Fees' %}</th>
             <th class="edit-col"></th>
             <th class="delete-col"></th>
         </tr>
@@ -23,8 +21,8 @@
         <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
         <td class="text-left main__name">{{ object.pension_type }}</td>
         <td class="text-left main__fold">{{ object.remark }}</td>
-        <td class="main__figure" data-cell="{{ object.price|price|cell_state }}">{{ object.price|price|cellformat }}</td>
-        <td class="main__figure main__fold" data-cell="{{ object.fee|price|cell_state }}">{{ object.fee|price|cellformat }}</td>
+        <c-figure-cell :value="object.price" />
+        <c-figure-cell :value="object.fee" fold />
         <c-td-edit :url="url_update" />
         <c-td-delete :url="url_delete" />
     </c-edit-row>
