@@ -88,7 +88,9 @@ Empty mark). The value is money with cents. In its place, `number` draws a figur
 no money (servings, a quantity, months) at `places` (`whole`, `tenths`, or two decimals),
 `percent` a fund's percent in one decimal, signed by its profit, and `worth_check` a
 Worth check's verdict, with no `data-cell`: `match` a check mark, `mismatch` the signed
-delta, an ink 0 where a Total's rows cancel. `empty` is a cell with no meaning, blank.
+delta, an ink 0 where a Total's rows cancel. `drawn` draws text Python already drew (a
+Type table's sums and shares); on the Empty mark its `data-cell` is `empty`. `empty` is
+a cell with no meaning, blank.
 `signed` signs the value (`data-sign`), `check` carries the Cash-flow check's
 `data-check`, `live` an Alpine expression in cents that redraws the value on the page,
 `fold` hides it on a phone as its header, `group` opens a column group, `colspan` spans

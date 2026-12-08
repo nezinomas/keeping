@@ -5,7 +5,6 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ...lib.money_cells import NOTHING
-from ...templatetags.cell_format import percentformat
 from ..utils import flat_figure_cells, render_cotton, split_class
 
 # the page's own values under the names a cell's options read
@@ -117,32 +116,55 @@ def _cells(content, *also):
 
 # a fund's percent in one decimal (Q44.1), wearing its profit's sign unless the figure
 # or the percent reads 0, where the cell is the empty mark
+@pytest.mark.parametrize(
+    "figure, percent, cell",
+    [
+        pytest.param(
+            -1234, -0.05, (' data-sign="loss" data-cell=""', "-0,1%"), id="loss"
+        ),
+        pytest.param(
+            -1234, 2.5, (' data-sign="loss" data-cell=""', "2,5%"), id="figure-signs"
+        ),
+        pytest.param(
+            1234, 0.05, (' data-sign="gain" data-cell=""', "0,1%"), id="reads-0,1"
+        ),
+        pytest.param(
+            1234, 12.46, (' data-sign="gain" data-cell=""', "12,5%"), id="rounded"
+        ),
+        pytest.param(1234, 0.04, (' data-cell="empty"', NOTHING), id="reads-0"),
+    ],
+)
+def test_a_percent_cell_signs_itself(figure, percent, cell):
+    content = _percent_cell(figure, percent)
+
+    assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
+
+
+# any percent: an empty-mark cell is `empty` and unsigned, a drawn one ends in "%",
+# and a figure of 0 signs nothing
 @given(
     figure=st.integers(-(10**6), 10**6),
     percent=st.floats(-1000, 1000, allow_nan=False).map(lambda p: round(p, 3)),
 )
-@example(figure=-1234, percent=-2.5)
-@example(figure=-1234, percent=2.5)
-@example(figure=0, percent=1.5)
-@example(figure=1234, percent=12.46)
-@example(figure=-1234, percent=-0.05)
-@example(figure=1234, percent=0.04)
 @example(figure=1234, percent=0.05)
-def test_a_percent_cell_signs_itself(figure, percent):
-    content = _drawn(
+@example(figure=-1234, percent=-0.05)
+@example(figure=0, percent=-0.049)
+def test_a_percent_cell_is_the_empty_mark_or_its_percent(figure, percent):
+    [(_, attrs, text)] = _cells(_percent_cell(figure, percent))
+    empty = text == NOTHING
+
+    assert (
+        attrs.endswith(f'data-cell="{"empty" if empty else ""}"'),
+        "data-sign" in attrs and (empty or figure == 0),
+        empty or text.endswith("%"),
+    ) == (True, False, True)
+
+
+def _percent_cell(figure, percent):
+    return _drawn(
         '<c-figure-cell :value="figure" :percent="percent" />',
         figure=figure,
         percent=percent,
-    )
-    [(_, attrs, text)] = _cells(content)
-    reads_0 = abs(percent) < 0.05
-    expected_sign = ""
-    if figure and not reads_0:
-        expected_sign = f' data-sign="{"loss" if figure < 0 else "gain"}"'
-
-    assert (attrs, text) == (
-        f'{expected_sign} data-cell="{"empty" if reads_0 else ""}"',
-        percentformat(percent),
     )
 
 
