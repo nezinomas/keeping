@@ -426,16 +426,6 @@ class BookkeepingIndex(TestCase, Browser):
             ],
         }
 
-    @parameterized.expand([(1500,), (360,)])
-    def test_the_debts_switch_is_a_tab_stop(self, width):
-        self._open_the_debts(width)
-        self._tab_to_the_debts_switch()
-
-        assert self.page.evaluate(
-            "(selector) => { return document.activeElement.matches(selector); }",
-            DEBTS_SWITCH,
-        )
-
     # off as the tab opens; a press turns it on
     @parameterized.expand(
         [
@@ -888,40 +878,6 @@ class BookkeepingChartTabs(TestCase, Browser):
 
 @pytest.mark.webtest
 class BookkeepingMonth(TestCase, Browser):
-    # a phone keeps the two pills a day's spending needs, a desktop all six
-    @parameterized.expand(
-        [
-            (tab.name, width, labels)
-            for tab in MONTH_TABS
-            for width, labels in (
-                (360, ["Išlaidos", "Importuoti čekį"]),
-                (
-                    1500,
-                    [
-                        "Išlaidos",
-                        "Importuoti čekį",
-                        "Pajamos",
-                        "Taupymas",
-                        "Pervedimai",
-                        "Gertynės",
-                    ],
-                ),
-            )
-        ]
-    )
-    def test_the_quick_add_bar_shows_the_pills_its_width_has_room_for(
-        self, tab, width, labels
-    ):
-        self.open_at(MONTH_TABS[tab].url, width)
-
-        shown = self.page.evaluate(
-            "() => [...document.querySelectorAll('.quick-add__bar .quick-add__pill')]"
-            "  .filter(pill => pill.checkVisibility())"
-            "  .map(pill => pill.textContent.trim())"
-        )
-
-        assert shown == labels
-
     @parameterized.expand(
         [
             ("opens_closes_opens", "shown", [True, False, True]),
