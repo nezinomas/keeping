@@ -18,6 +18,8 @@ from ...core.tests.utils import (
     FOLDED,
     OPTIONS,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     closed_fold,
     count_queries,
     delete_question,
@@ -34,7 +36,6 @@ from ...core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_acts,
     tab_fragment,
     view_for,
 )
@@ -374,12 +375,12 @@ ROW_FORMS = {
 @pytest.mark.parametrize(
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
+def test_a_rows_first_cell_opens_its_own_forms(client_logged, tab_url, factory, forms):
     record = factory()
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    assert row_acts(content) == forms(record.pk)
+    assert acts_both_ways(content) == both_ways(forms(record.pk))
 
 
 @by_kind

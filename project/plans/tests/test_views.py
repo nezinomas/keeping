@@ -16,6 +16,8 @@ from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     FIGURE_STATE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     count_queries,
     delete_question,
     element,
@@ -27,7 +29,6 @@ from ...core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_acts,
     select_year,
     split_class,
     stat_card_figures,
@@ -455,7 +456,7 @@ def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_log
         ),
     ],
 )
-def test_a_plan_row_opens_its_own_forms(client_logged, kind, titles, url):
+def test_a_plan_rows_first_cell_opens_its_own_forms(client_logged, kind, titles, url):
     owners = [kind.owner(title=title) for title in titles] or [kind.owner()]
     plans = [kind.factory(year=1999, **owner) for owner in owners]
 
@@ -466,7 +467,7 @@ def test_a_plan_row_opens_its_own_forms(client_logged, kind, titles, url):
         update = url.format(action="update", plan=plan)
         delete = url.format(action="delete", plan=plan)
         expected.append((update, [(update, "Redaguoti"), (delete, "Trinti")]))
-    assert row_acts(content) == expected
+    assert acts_both_ways(content) == both_ways(expected)
 
 
 ALL_KINDS = [

@@ -141,6 +141,8 @@ def test_a_closed_debts_return_row_opens_nothing(client_logged, debt_type):
         (
             get,
             ROW_ACT.findall(cells) + ROW_BUTTON.findall(cells),
+            # the same acts, read from the Lead cell alone
+            ROW_ACT.findall(first_cell(cells)),
             LEAD_DATE.findall(first_cell(cells)),
             DATE_CELL.findall(cells),
             # an empty column cell too: ROW_BUTTON reads only one holding a button
@@ -151,17 +153,12 @@ def test_a_closed_debts_return_row_opens_nothing(client_logged, debt_type):
 
     kwargs = {"pk": open_return.pk, "debt_type": debt_type}
     update = reverse("debts:return_update", kwargs=kwargs)
+    acts = [
+        (update, "Redaguoti"),
+        (reverse("debts:return_delete", kwargs=kwargs), "Trinti"),
+    ]
     assert rows == [
-        (
-            update,
-            [
-                (update, "Redaguoti"),
-                (reverse("debts:return_delete", kwargs=kwargs), "Trinti"),
-            ],
-            [f"{open_return.date:%Y-%m-%d}"],
-            [],
-            [],
-        ),
+        (update, acts, acts, [f"{open_return.date:%Y-%m-%d}"], [], []),
         # a Closed Debt's Return: its date a plain cell, no link and no bin
-        ("", [], [], [f"{closed_return.date:%Y-%m-%d}"], []),
+        ("", [], [], [], [f"{closed_return.date:%Y-%m-%d}"], []),
     ]

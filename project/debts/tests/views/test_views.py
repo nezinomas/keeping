@@ -10,17 +10,17 @@ from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
     PAPER_PARTS,
+    acts_both_ways,
     at_least,
+    both_ways,
     count_queries,
     field_errors,
     form_posts_to,
     head_cells,
     hook,
-    lead_cell_acts,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_acts,
     tab_fragment,
 )
 from ...models import Debt
@@ -341,10 +341,7 @@ def test_a_tab_rows_first_cell_opens_its_edit_and_delete_forms(
         )
     ]
     # the row's acts, every control it draws, all in its first cell
-    assert {"row": row_acts(content), "first cell": lead_cell_acts(content)} == {
-        "row": rows,
-        "first cell": rows,
-    }
+    assert acts_both_ways(content) == both_ways(rows)
 
 
 def test_quick_add_offers_a_pill_per_tab(client_logged):
