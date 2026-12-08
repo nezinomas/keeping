@@ -232,19 +232,6 @@ class Expenses(Browser):
             (True, "sausis")
         ]
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_the_sum_adds_to_the_price_the_form_holds(self):
-        ExpenseFactory(price=112)
-
-        self._open_update_form()
-
-        self._add_to_the_price("5.36")
-
-        self._press_close_submit()
-
-        assert not self.page.locator("#mainModal .invalid-feedback").count()
-        assert [expense["price"] for expense in self.listed_rows(COLUMNS)] == ["6,48"]
-
     def test_the_search_help_is_folded_under_its_switch_on_load(self):
         assert self._search_help_on_load() == ("false", [False, False])
 
@@ -423,19 +410,36 @@ class Expenses(Browser):
     def _modal_display(self):
         return self.style_of("#mainModalContainer", "display")
 
-    @time_machine.travel("1999-1-2 10:11:12")
-    def test_a_delete_refreshes_the_table(self):
+    def _add_to_the_price_the_form_holds(self):
+        ExpenseFactory(price=112)
+        self._open_update_form()
+        self._add_to_the_price("5.36")
+
+    def _delete_the_latest_row(self):
         ExpenseFactory(remark="AAAA", date=date(1999, 1, 1))
         ExpenseFactory(remark="BBBB", date=date(1999, 1, 2))
-
         self.open(self._data_path())
-
         # the first row's, the latest
         self.page.locator(".lead-cell__bin").first.click()
         self.wait_until_idle()
+
+    # the sum adds to the price the form holds; a delete refreshes the table
+    @parameterized.expand(
+        [
+            ("sum", _add_to_the_price_the_form_holds, "price", ["6,48"]),
+            ("delete", _delete_the_latest_row, "remark", ["AAAA"]),
+        ]
+    )
+    @time_machine.travel("1999-1-2 10:11:12")
+    def test_a_closed_modal_refreshes_the_table(self, _, act, column, expected):
+        act(self)
+
         self._press_close_submit()
 
-        assert [expense["remark"] for expense in self.listed_rows(COLUMNS)] == ["AAAA"]
+        feedback = self.page.locator("#mainModal .invalid-feedback").count()
+        rows = [row[column] for row in self.listed_rows(COLUMNS)]
+
+        assert (feedback, rows) == (0, expected)
 
     def _click_the_backdrop(self):
         # the dialog covers the container's centre, so press near its corner
@@ -495,9 +499,10 @@ class Expenses(Browser):
             "invalid": self.page.locator("#mainModal .is-invalid").evaluate_all(
                 "elements => elements.map(element => element.id)"
             ),
-            "feedback": self.page.locator(
-                "#mainModal .invalid-feedback"
-            ).all_inner_texts(),
+            "feedback": [
+                (feedback.inner_text(), feedback.is_visible())
+                for feedback in self.page.locator("#mainModal .invalid-feedback").all()
+            ],
         }
 
     @parameterized.expand(
@@ -511,7 +516,7 @@ class Expenses(Browser):
                     "remark": "",
                     "exception": False,
                     "invalid": ["id_price"],
-                    "feedback": [at_least("0.01")],
+                    "feedback": [(at_least("0.01"), True)],
                 },
             ),
             (
