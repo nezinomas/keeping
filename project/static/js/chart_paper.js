@@ -9,9 +9,8 @@ var PAPER_CHART_TEXT = {
     fontSize: `${PAPER_CHART_TEXT_PX}px`,
 };
 
-// A rule's label, on the right, as the left corner holds the pane name; its chip is
-// `skin/_chart.scss`'s. `state` names the chip's colour: "muted" for a guide, "harm"
-// for a limit, a series' own hue ("data", "harm") for its average.
+// A rule's label, on the right, as the left corner holds the pane name. `state` names
+// its chip's colour: "muted" a guide, "harm" a limit, a series' hue its average.
 function paperRuleLabel(text, state = "muted") {
     return {
         useHTML: true,
@@ -73,9 +72,8 @@ function paperFigure(decimals) {
     };
 }
 
-// A bar's or a column's fill and edge: the data tint edged in the ramp's first step,
-// the harm pair for a mark over its threshold, and a year's tint inside its own step's
-// edge, last year the palest (Q359).
+// A mark's fill and edge: the data tint, the harm pair over its threshold, a year's
+// tint inside its own step's edge, last year the palest (Q359).
 var PAPER_MARK_COLOURS = {
     data: { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" },
     harm: { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" },
