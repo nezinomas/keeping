@@ -1057,9 +1057,10 @@ def test_tab_data_heads_its_columns(client_logged):
     ]
 
 
-# a Drink row's date, its Lead cell's edit link text, and its amount
+# a Drink row's three cells: its date (the Lead cell's edit link text), its drink
+# type and its amount
 DRINK_ROW = re.compile(
-    lead_text("main__date") + r"\s*<td\b[^>]*>[^<]*</td>\s*"
+    lead_text("main__date") + rf"\s*<td {hook('text-left')}>([^<]*)</td>\s*"
     rf"<td {hook('main__figure')}>([^<]*)</td>"
 )
 # a Drink row's double click and its Lead cell's acts
@@ -1085,31 +1086,32 @@ def _posted_update(client, drink):
 
 
 @pytest.mark.parametrize(
-    "act, drink, figure",
+    "act, drink, drink_type, figure",
     [
         pytest.param(
-            _listed, {"stdav": 47.5, "option": "beer"}, "19,0 vnt", id="count"
+            _listed, {"stdav": 47.5, "option": "beer"}, "Alus", "19,0 vnt", id="count"
         ),
         # the unit and rounding rules live in DrinkQuantity.display; this row
         # only pins the template to it
         pytest.param(
             _listed,
             {"stdav": 2.5, "option": "beer", "converted_from_ml": True},
+            "Alus",
             "500 ml",
             id="volume",
         ),
-        pytest.param(_posted_new, {"stdav": 19}, "19,0 vnt", id="new"),
-        pytest.param(_posted_update, {"stdav": 0.68}, "0,7 vnt", id="update"),
+        pytest.param(_posted_new, {"stdav": 19}, "Alus", "19,0 vnt", id="new"),
+        pytest.param(_posted_update, {"stdav": 0.68}, "Alus", "0,7 vnt", id="update"),
     ],
 )
 def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
-    client_logged, act, drink, figure
+    client_logged, act, drink, drink_type, figure
 ):
     actual = act(client_logged, drink).content.decode("utf-8")
 
     pk = models.Drink.objects.get().pk
     assert {"cells": DRINK_ROW.findall(actual), "acts": acts_both_ways(actual)} == {
-        "cells": [("1999-01-02", figure)],
+        "cells": [("1999-01-02", drink_type, figure)],
         "acts": both_ways(DRINK_ACTS(pk)),
     }
 
