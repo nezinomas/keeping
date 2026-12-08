@@ -8,7 +8,7 @@ from ....core.tests.utils import element
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ..factories import PensionWorthFactory, SavingWorthFactory
-from ..helper import script_json
+from ..helper import quiet_build, script_json
 
 pytestmark = pytest.mark.django_db
 
@@ -31,12 +31,15 @@ CHART_TITLES = {
         pytest.param("2000-01-15", [1999, 2000], id="a_new_year_drawn_at_once"),
     ],
 )
-def test_view_summary_savings_renders_its_charts(client_logged, today, years):
-    PensionWorthFactory(pension_type=PensionFactory().pension_type)
-    for title, kind in (("x", "shares"), ("y", "funds"), ("z", "pensions")):
-        fund = SavingTypeFactory(title=title, type=kind)
-        SavingFactory(saving_type=fund)
-        SavingWorthFactory(saving_type=fund)
+def test_view_summary_savings_renders_its_charts(
+    main_user, client_logged, today, years
+):
+    with quiet_build(main_user):
+        PensionWorthFactory(pension_type=PensionFactory().pension_type)
+        for title, kind in (("x", "shares"), ("y", "funds"), ("z", "pensions")):
+            fund = SavingTypeFactory(title=title, type=kind)
+            SavingFactory(saving_type=fund)
+            SavingWorthFactory(saving_type=fund)
 
     url = reverse("bookkeeping:summary_savings")
     # the travel stays behind the session's date, so the login holds
