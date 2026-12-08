@@ -1,0 +1,25 @@
+{% if object_list %}
+{# the table scrolls in its own box, so the Cards and the chart stay put at 360 #}
+<div class="grid-one-col">
+<div class="stat-cards">
+    <c-stat-cards :cards="cards" />
+</div>
+{% if chart %}
+<c-panel title="{{ chart_title }}">
+    <div id="chart-search-container"></div>
+</c-panel>
+{{ chart|json_script:"chart-search-data" }}
+{% endif %}
+<div class="table-responsive">
+{% include 'expenses/includes/expense_table.html' with foot='expenses/includes/search_foot.html' %}
+</div>
+</div>
+
+{% if paginator_object %}
+<div hx-push-url:inherited="true">
+    <c-paging :url=url :search=search :paginator_object=paginator_object :page_obj=object_list target="#tab_content"/>
+</div>
+{% endif %}
+{% else %}
+<c-notice>{{ notice }}</c-notice>
+{% endif %}

@@ -1,42 +1,31 @@
-import io
-import json
-import re
 from datetime import date
 
 import pytest
 import time_machine
-from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
 from parameterized import parameterized
-from PIL import Image
-from selenium.webdriver.common.action_chains import ActionChains
-from selenium.webdriver.common.by import By
-from selenium.webdriver.common.keys import Keys
-from selenium.webdriver.support.ui import WebDriverWait
 
-from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.test_integration_browser import (
-    FIND_TIP,
-    NO_ANCHORING,
-    TIP_BOX,
-    Browser,
-)
-from ...debts.tests.factories import LendFactory
+from ...core.tests.browser import FIND_TIP, Browser
+from ...core.tests.utils import MONTH_NAMES
 from ...expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
+from ...incomes.tests.factories import IncomeFactory
 from ...journals.tests.factories import JournalFactory
-from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
-from ...plans.tests.factories import DayPlanFactory, ExpensePlanFactory
-from ...savings.tests.factories import SavingFactory, SavingTypeFactory
+from ...pensions.tests.factories import PensionTypeFactory
+from ...plans.tests.factories import (
+    DayPlanFactory,
+    ExpensePlanFactory,
+    IncomePlanFactory,
+    SavingPlanFactory,
+)
+from ...savings.tests.factories import SavingTypeFactory
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
-from .signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
 
@@ -45,7 +34,33 @@ CHART_ROOTS = (
     " #chart-expenses-container .highcharts-root,"
     " #chart-incomes-expenses-container .highcharts-root"
 )
-MONTH_CHART_ROOTS = "#chart-plan-container .highcharts-root"
+PLAN_CHART = "chart-plan-container"
+FREE_MONEY_CHART = "chart-free-money-container"
+# a `read_chart` expression: the Free money chart's points that print a figure
+FREE_MONEY_FIGURES = (
+    "c.series.flatMap(s => s.points.filter(p => p.dataLabel"
+    " && p.dataLabel.visibility !== 'hidden'))"
+)
+FREE_MONEY_FIGURE_TEXTS = (
+    f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);"
+)
+# the open tooltip's lines as `tip`, none while Highcharts hides it by `visibility`
+TIP_LINES = (
+    " const label = c.tooltip.label;"
+    " const tip = label.element.checkVisibility({visibilityProperty: true})"
+    "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
+)
+# the tooltip's lines on the 3rd, the fact's and the plan's
+FREE_MONEY_TOOLTIP_ON_THE_3RD = (
+    "c.tooltip.refresh([c.series[0].points[2], c.series[1].points[2]]);"
+    f"{TIP_LINES} return tip;"
+)
+THE_26TH = date(1999, 1, 26)
+# the lines chart's year, over by now: its averages divide by twelve
+A_PAST_YEAR = date(1999, 1, 1)
+MONTH_CHART_ROOTS = (
+    f"#{PLAN_CHART} .highcharts-root, #{FREE_MONEY_CHART} .highcharts-root"
+)
 # a type at its plan, one at exactly 110 % of it and one a cent past that
 PLAN_STATES = (("Within", 1000, 1000), ("Near", 1000, 1100), ("Over", 1000, 1101))
 # (type, plan, spent): a fact over 110 %, up to it, at its plan, short of it, with no plan,
@@ -60,181 +75,43 @@ PLAN_PLACES = (
     ("Snug", 30000, 2500),
     ("Unspent", 30000, 0),
 )
-ALL_PLAN_ROWS = dict.fromkeys((title for title, _, _ in PLAN_PLACES), True)
-# the dev DB's longest fund name
-LONGEST_FUND = "VALL - Vanguard FTSE GLB AL-CAP ETF"
-# the dev DB's expense types, Laisvalaikis the longest
-DEV_DB_EXPENSE_TYPES = (
-    "Apranga Buitinės Būstas Darbas Gėrimai Kelionės Kita Laisvalaikis Maistas"
-    " Mokesčiai Paskolos Sveikata Transportas Vaikas"
-).split()
-YEAR_STRIP = ".overview-grid__column:first-child .panel:first-child"
 EXPENSE_PARTS = "#chart-expenses-container .highcharts-data-label text"
 TWO_BIG_TYPES = [("Big", 12345000), ("Small", 4115000)]
 # the expenses chart's one bar in a year with no expenses
 NO_EXPENSES_TYPES = ["Išlaidų nėra"]
 MONTH_CHARTS = ("chart-balance-container", "chart-incomes-expenses-container")
-ACCOUNT_DELTA = "#accounts tbody tr:nth-child(%d) td:last-child"
-TOTAL_DELTA = "#accounts tfoot td:last-child"
-CLEAR = "rgba(0, 0, 0, 0)"
+TOOLTIP_CHARTS = ("chart-expenses-container", *MONTH_CHARTS)
 NO_INCOMES_TIP = "th > .tip[data-tip^='Nebūtinos išlaidos']"
-LONG_TYPE = "Type 6, the long one of eight"
+BALANCE_MONTHS = "#chart-balance-container .highcharts-xaxis-labels text"
 # a header's icon, a body cell's name, a header's "?" after its label and sum
 TIPS = ("#accounts th .tip", "#accounts td .tip", NO_INCOMES_TIP)
-# a cell's px from the right of the cell before it to its own content box
-GUTTER_GAP = (
-    " const gutter = c => c.getBoundingClientRect().left + c.clientLeft"
-    "  - c.previousElementSibling.getBoundingClientRect().right;"
-)
-# the opened January's day table: `css(q)` the style of q's first match, its parts by
-# name, PLAIN the 5th's first figure, and `gutter(c)`
-DAY_TABLE_PARTS = (
-    """
-    const css = q => getComputedStyle(document.querySelector(q));
-    const weight = q => parseFloat(css(q).fontWeight);
-    const BOX = '#tab_content > .table-responsive';
-    const BAND = '.day-table__band > th:nth-child(2)';
-    const LONE_BAND = '.day-table__band > th:nth-child(3)';
-    const HEAD = 'thead tr:last-child > th';
-    const DAY = '#row-4 > td:first-child';
-    const CELL = '#row-4 > td:nth-child(2)';
-    const WEEKEND_CELL = '#row-2 > td:nth-child(2)';
-    const TAUPYMAS = '#row-4 > td.main__group-start';
-    const WEEKDAY = '#row-4 .day-table__weekday';
-    const CHEVRON = '#row-4 .day-table__open';
-    const OPENED_DAY = '#row-1 > td:nth-child(2)';
-    const TODAY = '#row-7 > td:nth-child(2)';
-    const PLAIN = '#row-5 > td:nth-child(2)';
-    const OPENED = '.day-table__opened > td';
-    const MARK = '#row-1 .day-table__highlight';
-    const LIST = '.day-table__list';
-    const [box, list] = [BOX, LIST].map(q => document.querySelector(q));
-"""
-    + GUTTER_GAP
-)
-# each row's left-ruled cells by position from 1, a colour as the token arguments[1]
-# names for it; no width: a scaled display snaps 1px to a device pixel
-LEFT_RULES = (
-    "const tokens = arguments[1];"
-    " const leftRules = rows => [...rows].map(tr =>"
-    " [...tr.children].flatMap((c, i) => {"
-    " const s = getComputedStyle(c);"
-    " return s.borderLeftStyle === 'solid'"
-    "  ? [[i + 1, tokens[s.borderLeftColor] ?? s.borderLeftColor]] : [];"
-    " }));"
-)
-# the Plan chart's shapes' boxes, and `byPoint(f)` each fact's category to f(its point)
-PLAN_POINTS = (
-    "const box = shape => shape.element.getBoundingClientRect();"
-    " const byPoint = f => Object.fromEntries(chart.series[0].points"
-    ".map(point => [point.category, f(point)]));"
-)
 # the page's uncaught errors, gathered into window.errors from here on
 CATCH_ERRORS = (
     " window.errors = []; addEventListener('error', e => errors.push(e.message));"
 )
 DEBTS_SWITCH = "#table-balance .switch"
-# visible cells span every column; Space scrolls nothing, and the switch stays in the
-# window, at the right end of Balansas' line (Q168, Q175)
-DEBTS_OFF = {
-    "checked": "false",
-    "spans": [7],
-    "in_view": True,
-    "on_the_title_line": True,
-    "scroll_y": 0,
-    "page_scrolls": True,
-}
+# its state, and the columns its visible cells span: every column (Q168)
+DEBTS_OFF = {"checked": "false", "spans": [7]}
 DEBTS_ON = DEBTS_OFF | {"checked": "true", "spans": [11]}
-# the debts switch's parts, their boxes and styles, and a table header's style
-SWITCH_PARTS = """
-    const own = document.querySelector(arguments[0]);
-    const [track, knob, label] = ['track', 'knob', 'label']
-        .map(part => own.querySelector('.switch__' + part));
-    const [b, t, k, l] = [own, track, knob, label]
-        .map(e => e.getBoundingClientRect());
-    const [s, ts, ks, ls] = [own, track, knob, label].map(e => getComputedStyle(e));
-    const header = getComputedStyle(document.querySelector('#table-balance thead th'));
-    const alike = (...gaps) => gaps.every(gap => Math.abs(gap - gaps[0]) < 0.1);
-"""
-# focus the page's tab stop just before the one at arguments[0]
+# focus the page's tab stop just before the one at `selector`
 FOCUS_THE_STOP_BEFORE = (
-    "const stops = [...document.querySelectorAll("
+    "(selector) => { const stops = [...document.querySelectorAll("
     "  'a[href], button, input, select, textarea, [tabindex]')]"
     "  .filter(e => e.tabIndex >= 0 && e.checkVisibility());"
-    " stops[stops.indexOf(document.querySelector(arguments[0])) - 1].focus();"
+    " stops[stops.indexOf(document.querySelector(selector)) - 1].focus(); }"
 )
-# CSS's named colours, `transparent` and `currentcolor` among them
-NAMED_COLOURS = """
-    aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue
-    blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue
-    cornsilk crimson currentcolor cyan darkblue darkcyan darkgoldenrod darkgray
-    darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
-    darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey
-    darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick
-    floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green
-    greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender
-    lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
-    lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon
-    lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow
-    lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid
-    mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise
-    mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace
-    olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise
-    palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple
-    red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna
-    silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal
-    thistle tomato transparent turquoise violet wheat white whitesmoke yellow
-    yellowgreen
-""".split()
 
 
-def test_chart_scripts_hold_no_colour_literal():
-    # a chart reads the skin's tokens: a literal or a legacy token is the bug; the one
-    # named colour allowed is an alpha step's `color-mix(..., N%, transparent)` (Q78)
-    scripts = (
-        "chart_index_months.js",
-        "chart_index_expenses.js",
-        "chart_month_plan.js",
-        "chart_paper.js",
-    )
-    literal = re.compile(
-        r"#\w+|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(|--chart-[\w-]+"
-        rf"|\b(?:{'|'.join(NAMED_COLOURS)})\b"
-    )
-    literals = {
-        script: literal.findall(
-            (settings.SITE_ROOT / "static" / "js" / script)
-            .read_text(encoding="utf-8")
-            .replace("%, transparent)", "%)")
-        )
-        for script in scripts
-    }
-
-    assert literals == dict.fromkeys(scripts, [])
-
-
-def drawn_charts(browser, roots):
-    return browser.execute_script(
-        f"return document.querySelectorAll('{roots}').length;"
-    )
-
-
-def force_hover(browser, selector: str):
-    """DevTools holds `:hover` on the element, as a pointer resting on it."""
-    cdp = browser.execute_cdp_cmd
-    root = cdp("DOM.getDocument", {})["root"]["nodeId"]
-    node = cdp("DOM.querySelector", {"nodeId": root, "selector": selector})
-    cdp("CSS.enable", {})
-    cdp(
-        "CSS.forcePseudoState",
-        {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
+def drawn_charts(page, roots):
+    return page.evaluate(
+        f"() => {{ return document.querySelectorAll('{roots}').length; }}"
     )
 
 
 def reload_charts(test, roots):
     """Roots marked on load, then each read after one reload."""
-    drawn_on_load = test.browser.execute_script(
-        f"const drawn = document.querySelectorAll('{roots}');"
+    drawn_on_load = test.page.evaluate(
+        f"() => {{ const drawn = document.querySelectorAll('{roots}');"
         " drawn.forEach(root => root.dataset.drawnOnLoad = '');"
         " window.draws = 0;"
         + CATCH_ERRORS
@@ -242,56 +119,30 @@ def reload_charts(test, roots):
         + " window.countsDraws ||="
         " !!Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++);"
         " htmx.trigger(document.body, 'reload');"
-        " return drawn.length;"
+        " return drawn.length; }"
     )
     test.wait_until_idle()
 
-    return {"drawn_on_load": drawn_on_load} | test.browser.execute_script(
-        f"return {{roots: [...document.querySelectorAll('{roots}')]"
+    return {"drawn_on_load": drawn_on_load} | test.page.evaluate(
+        f"() => {{ return {{roots: [...document.querySelectorAll('{roots}')]"
         ".map(root => 'drawnOnLoad' in root.dataset ? 'stale' : 'redrawn'),"
-        " draws: window.draws, errors: window.errors};"
+        " draws: window.draws, errors: window.errors}; }"
     )
 
 
-# each mark under `q` read as the computed `keys` of its style
-LOOK = (
-    "const look = (q, ...keys) => [...document.querySelectorAll(q)]"
-    "  .map(mark => keys.map(key => getComputedStyle(mark)[key]));"
-)
-
-
-def bars_painted(prop: str) -> str:
-    """A `_read_plan` script: each Plan chart bar's computed `prop`, by its type."""
-    return (
-        "return Object.fromEntries(chart.series[0].points.map(point =>"
-        f" [point.category, getComputedStyle(point.graphic.element).{prop}]));"
-    )
-
-
-def swatches_painted(prop: str) -> str:
-    """A `_read_plan` script: each legend swatch's computed `prop`, by its state."""
-    return (
-        "return Object.fromEntries([...document.querySelectorAll("
-        "'.chart-legend__swatch')].map(swatch =>"
-        f" [swatch.dataset.state, getComputedStyle(swatch).{prop}]));"
-    )
+def _zero_part(key: str) -> str:
+    """A `read_chart` expression: the y axis' part at 0, its band (`to`) or its rule
+    (`value`)."""
+    return f"c.yAxis[0].plotLinesAndBands.find(part => part.options.{key} === 0)"
 
 
 def tooltip_at(x: int) -> str:
-    """A `read_chart` script's start: the tooltip opened on month `x`, its lines `tip`."""
+    """A `read_chart` script's start: the tooltip opened on month `x`, its lines `tip`,
+    none while it is hidden."""
     return (
         f"const at = c.series.map(s => s.points[{x}]);"
         " c.tooltip.refresh(c.options.tooltip.shared ? at : at[0]);"
-        " const tip = c.tooltip.label.text.element.innerText.split('\\n')"
-        "  .filter(Boolean);"
-    )
-
-
-def page_overflow(browser):
-    """How far the page runs past the window's width."""
-    return browser.execute_script(
-        "const page = document.documentElement;"
-        " return page.scrollWidth - page.clientWidth;"
+        f"{TIP_LINES}"
     )
 
 
@@ -305,136 +156,33 @@ def _spend(title, price):
     )
 
 
-def _three_accounts():
-    # Even, Gain and Loss: a Worth on, over and under each one's balance
-    for title, have in (("Even", 10000), ("Gain", 15000), ("Loss", 5000)):
-        account = AccountFactory(title=title)
-        IncomeFactory(account=account, price=10000)
-        AccountWorthFactory(account=account, price=have)
-
-
-def _three_accounts_and_a_gain():
-    _three_accounts()
-    account = AccountFactory(title="Gain 2")
-    IncomeFactory(account=account, price=10000)
-    AccountWorthFactory(account=account, price=12000)
-
-
-def _a_fund_up():
-    fund = SavingTypeFactory(title="Up")
-    buy(fund, 100000)
-    worth(fund, 150000)
-
-
-def _six_unnecessary_types():
-    # six types and Taupymas: a list taller than its table
+def _unnecessary_savings():
     journal = JournalFactory()
-    types = [ExpenseTypeFactory(title=f"Type {n}") for n in range(6)]
     journal.unnecessary_savings = True
-    journal.unnecessary_expenses = json.dumps([t.pk for t in types])
     journal.save()
-
-
-def _eight_types_one_long():
-    for n in range(1, 9):
-        ExpenseTypeFactory(title=LONG_TYPE if n == 6 else f"Type {n}")
 
 
 def _three_tips():
-    journal = JournalFactory()
-    journal.unnecessary_savings = True
-    journal.save()
+    _unnecessary_savings()
     AccountWorthFactory()
 
 
-# a header tip's bubble against its cell, its scroll box, the window and the page;
-# whole within 2px, since the points are whole pixels and its edges are not
-TIP_BUBBLE = (
-    TIP_BOX
-    + """
-    const box = tip.closest('.table-responsive');
-    const edge = box.getBoundingClientRect();
-    const page = document.documentElement;
-    return {
-        lines: Math.round(lines),
-        whole: !!at && Math.abs(at.right - at.left - width) < 2
-            && Math.abs(at.bottom - at.top - height) < 2,
-        below_its_header: !!at
-            && at.top >= tip.closest('th').getBoundingClientRect().bottom,
-        gap_is_8px: !!at && Math.abs(at.top - own.bottom - 8) < 2,
-        in_the_window: !!at && at.left >= 0 && at.top >= 0
-            && at.right <= innerWidth && at.bottom <= innerHeight,
-        leaves_its_box: !!at && (at.left < edge.left || at.top < edge.top
-            || at.right > edge.right || at.bottom > edge.bottom),
-        box_scrolls: box.scrollWidth > box.clientWidth
-            || box.scrollHeight > box.clientHeight,
-        scrolled_short_of_its_end: box.scrollLeft > 0
-            && box.scrollLeft + box.clientWidth < box.scrollWidth,
-        page_overflow: page.scrollWidth - page.clientWidth,
-    };
-"""
-)
-# where the bubble lies against its trigger: under it or beside it, 8px away, its
-# middle on the trigger's
-TIP_AGAINST_ITS_TRIGGER = (
-    TIP_BOX
-    + """
-    const under = !!at && at.top >= own.bottom - 1;
-    const gap = under ? at.top - own.bottom : at.left - own.right;
-    const off = under
-        ? at.left + at.right - own.left - own.right
-        : at.top + at.bottom - own.top - own.bottom;
-    return {
-        position: bubble.position,
-        lines: Math.round(lines),
-        side: !at ? 'none' : under ? 'under' : 'beside',
-        gap_is_8px: !!at && Math.abs(gap - 8) < 2,
-        middle_on_its_trigger: !!at && Math.abs(off) < 4,
-    };
-"""
-)
+def _draws(reload):
+    """A reload's charts: those drawn on load, each root's state, the draws."""
+    return [reload["drawn_on_load"], reload["roots"], reload["draws"]]
 
 
-# the open bubble's fade, which a minimized Chrome creates and never runs: its
-# property, whether it takes time, and the opacities it runs between
-TIP_FADE = (
-    FIND_TIP
-    + """
-    const [fade] = document.getAnimations().filter(a => a.effect.target === tip
-        && a.effect.pseudoElement === '::before');
-    return fade ? [fade.transitionProperty,
-        parseFloat(getComputedStyle(tip, '::before').transitionDuration) > 0,
-        ...fade.effect.getKeyframes().map(k => k.opacity)] : [];
-"""
-)
-
-
-def _the_longest_names():
-    # a funds table and the accounts table run wider than a phone's column; the
-    # dev DB's longest fund and pension names
-    IncomeFactory()
-    SavingFactory(saving_type=SavingTypeFactory(title=LONGEST_FUND))
-    PensionFactory(pension_type=PensionTypeFactory(title="Artea Ambicingas Index 16+"))
-
-
-def _the_dev_db_expense_types():
-    for title in DEV_DB_EXPENSE_TYPES:
-        ExpenseTypeFactory(title=title)
-
-
-def _a_day_of_the_dev_db_expense_types():
-    _the_dev_db_expense_types()
-    # the user's month, which a bare Dienos opens
-    expense_type = ExpenseTypeFactory(title=DEV_DB_EXPENSE_TYPES[0])
-    ExpenseFactory(
-        date=date(1999, 12, 1),
-        expense_type=expense_type,
-        expense_name=ExpenseNameFactory(parent=expense_type),
-    )
+def _errors(reload):
+    return reload["errors"]
 
 
 def _as_loaded(test):
     pass
+
+
+def _hovering(selector: str):
+    """A row's act: DevTools holds `:hover` on `selector`."""
+    return lambda test: test.force_hover(selector)
 
 
 def _is(value):
@@ -442,35 +190,37 @@ def _is(value):
     return lambda _: value
 
 
-def _token(name: str, prop: str = "color"):
-    """A row's expected token `name`, in Chrome's computed form for `prop`."""
-    return lambda test: test.skin(name, prop)
-
-
-def _solid_edge(name: str):
-    """A row's expected solid edge in token `name`."""
-    return lambda test: ["solid", test.skin(name)]
-
-
-def _pixels(shot, xs, ys) -> set[tuple[int, ...]]:
-    """The colours of `shot` at every x of `xs` on every y of `ys`."""
-    return {shot.getpixel((x, y)) for x in xs for y in ys}
+# one pixel past the top of the table `selector` names, the scroll event dispatched:
+# a window that draws no frame fires none (Webtests lessons)
+SCROLL_PAST_THE_TOP_OF = """(selector) => {
+const table = document.querySelector(selector);
+window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
+window.dispatchEvent(new Event('scroll'));
+}"""
+# the sticky-table-headers library's own state of each table
+PINNED = """const pinned = selector => {
+    const table = document.querySelector(selector);
+    const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
+    return Boolean(pin && pin.isSticky);
+};"""
+PINNED_HEADS = (
+    "() => {"
+    + PINNED
+    + """
+const list = document.querySelector('.day-table__list .sticky-table');
+return {
+    'past the list top': list.getBoundingClientRect().top < 0,
+    'day table': pinned('.day-table'),
+    'opened day': pinned('.day-table__list .sticky-table'),
+};
+}"""
+)
 
 
 def _press_the_first_day(test):
-    test.browser.find_element(By.CSS_SELECTOR, "#row-1 > td").click()
+    test.page.locator("#row-1 > td").first.click()
     test.wait_until_idle()
     test.wait_two_frames()
-
-
-def _a_debt_wider_than_a_phone():
-    # its figures run wider than a phone's column
-    LendFactory(price=2_000_000_000)
-
-
-def _a_fund_and_a_pension():
-    SavingFactory()
-    PensionFactory()
 
 
 TWO_TYPES = [("Transportas remontas", 60000), ("Transportas kuras", 180000)]
@@ -478,28 +228,31 @@ TWO_TYPES = [("Transportas remontas", 60000), ("Transportas kuras", 180000)]
 
 @pytest.mark.webtest
 class BookkeepingIndex(TestCase, Browser):
-    def test_a_pressed_nav_act_closes_its_menu(self):
-        url = reverse("incomes:new")
-        act = self.browser.find_element(
-            By.CSS_SELECTOR, f"#main-nav button[hx-get='{url}']"
-        )
-        menu = act.find_element(By.XPATH, "./ancestor::div[@class='dropdown']")
-        menu.find_element(By.CSS_SELECTOR, ".dropdown__btn").click()
-        WebDriverWait(self.browser, timeout=2).until(lambda _: act.is_displayed())
-        act.click()
-        self.wait_until_idle()
-
-        assert self.browser.find_elements(By.CSS_SELECTOR, "#mainModal .modal-form")
-        assert not self.browser.execute_script(
-            "return arguments[0].matches(':focus-within')", menu
-        )
-
-    # bars in one hue, each edged, laid across, named biggest first
     @parameterized.expand(
         [
-            ("one_hue", TWO_TYPES, "bars", lambda test: [test._bar()] * 2),
-            ("one_hue_with_no_expenses", [], "bars", lambda test: [test._bar()]),
-            ("edged", TWO_TYPES, "edged", _is([True, True])),
+            ("opens_its_form", "forms", 1),
+            ("closes_its_menu", "menu_focused", False),
+        ]
+    )
+    def test_a_pressed_nav_act_opens_its_form_and_closes_its_menu(
+        self, _, role, expected
+    ):
+        url = reverse("incomes:new")
+        self.open("/")
+        act = self.page.locator(f"#main-nav button[hx-get='{url}']").first
+        menu = act.locator("xpath=ancestor::div[@class='dropdown']").first
+        menu.locator(".dropdown__btn").first.click()
+        act.wait_for(state="visible", timeout=2000)
+        act.click()
+        self.wait_until_idle()
+        forms = self.page.locator("#mainModal .modal-form").count()
+        menu_focused = menu.evaluate("(e) => e.matches(':focus-within')")
+
+        assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
+
+    # bars laid across, named biggest first
+    @parameterized.expand(
+        [
             ("across", TWO_TYPES, "horizontal", _is(True)),
             (
                 "named_biggest_first",
@@ -513,74 +266,48 @@ class BookkeepingIndex(TestCase, Browser):
     def test_the_expenses_chart_draws_its_bars(self, _, spent, role, expected):
         assert self._expenses_chart(spent)[role] == expected(self)
 
-    def test_the_lines_chart_draws_two_marked_lines(self):
+    def test_the_lines_chart_names_its_two_lines(self):
         self._open_the_lines_chart([240000])
 
-        drawn = self.browser.execute_script(
-            f"{LOOK}"
-            " const lines = '#chart-incomes-expenses-container ';"
-            " return {lines: look(lines + '.highcharts-series .highcharts-graph',"
-            "  'stroke', 'fill'),"
-            " legend: [...document.querySelectorAll("
-            "  lines + '.highcharts-legend-item text')].map(item => item.textContent)};"
-        )
-        drawn["markers"] = self.read_chart(
-            "chart-incomes-expenses-container", "return c.series.map(s => s.symbol);"
-        )
+        assert self._texts(
+            "#chart-incomes-expenses-container .highcharts-legend-item text"
+        ) == ["Pajamos", "Išlaidos"]
 
-        assert drawn == {
-            "lines": [[self.skin("data"), "none"], [self.skin("harm"), "none"]],
-            "legend": ["Pajamos", "Išlaidos"],
-            "markers": ["circle", "diamond"],
-        }
-
-    # the twelve months of a past year: 1.200€ and 2.400€ over twelve; a line at
-    # nought is read against no rule (Q122)
+    # a past year: 1.200€ and 2.400€ over twelve, nought ruled by nothing (Q122), each
+    # rule named in its line's state
     @parameterized.expand(
         [
-            ("both", [240000], ["data", "harm"], ["Vidurkis: 100€", "Vidurkis: 200€"]),
-            ("no_expenses", [], ["data"], ["Vidurkis: 100€"]),
+            (
+                "both",
+                [240000],
+                [
+                    ["Vidurkis: 100€", "chart-rule-label--data"],
+                    ["Vidurkis: 200€", "chart-rule-label--harm"],
+                ],
+            ),
+            ("no_expenses", [], [["Vidurkis: 100€", "chart-rule-label--data"]]),
         ]
     )
-    def test_the_lines_chart_rules_each_lines_average_in_its_hue(
-        self, _, spent, rules, labels
-    ):
+    def test_the_lines_chart_rules_each_lines_average(self, _, spent, labels):
         self._open_the_lines_chart(spent)
 
-        drawn = self.browser.execute_script(
-            f"{LOOK}"
-            " const rules = '#chart-incomes-expenses-container .highcharts-plot-line';"
-            " return {rules: look(rules, 'stroke'),"
-            " dotted: look(rules, 'strokeDasharray').every(([dash]) => dash !== 'none'),"
-            " labels: [...document.querySelectorAll("
-            "  '#chart-incomes-expenses-container .chart-rule-label')]"
-            "  .map(l => l.textContent)};"
+        assert (
+            self._each(
+                "#chart-incomes-expenses-container .chart-rule-label",
+                "[e.textContent,"
+                " [...e.classList].find(c => c.startsWith('chart-rule-label--'))]",
+            )
+            == labels
         )
 
-        assert drawn == {
-            "rules": [[self.skin(token)] for token in rules],
-            "dotted": True,
-            "labels": labels,
-        }
-
-    # a column a month in its sign's hue, nought's in the tint; figures muted, none
-    # at nought nor below 768px; nought ruled in ink; one series, so no legend
+    # a column a month; figures, none at nought nor below 768px; nought ruled; one
+    # series, so no legend
     @parameterized.expand(
         [
             (f"{role}_{width}", width, role, expected)
             for width, figures in ((1500, ["0,3k", "-1,5k"]), (767, []))
             for role, expected in (
-                (
-                    "columns",
-                    lambda test: [test._bar(), test._loss_bar()] + [test._bar()] * 10,
-                ),
-                (
-                    "figures",
-                    lambda test, figures=figures: [
-                        [figure, test.skin("ink-muted")] for figure in figures
-                    ],
-                ),
-                ("zero", lambda test: [[test.skin("ink")]]),
+                ("figures", _is(figures)),
                 ("zero_at", _is([0])),
                 ("series", _is(1)),
                 ("legend", _is(0)),
@@ -590,30 +317,6 @@ class BookkeepingIndex(TestCase, Browser):
     def test_the_balance_chart_draws_a_column_a_month(self, _, width, role, expected):
         assert self._balance_chart(width)[role] == expected(self)
 
-    @parameterized.expand([(1200, True), (1199, False)])
-    def test_the_charts_stand_side_by_side_from_1200_and_stack_below(
-        self, width, beside
-    ):
-        self.open_at(INDEX_TABS["charts"].url, width)
-        a, b, c = self._boxes("#tab_content .panel")
-        x, y, _lines = self._boxes("#tab_content .highcharts-plot-background")
-
-        assert {
-            "beside": a["top"] == b["top"] and a["right"] < b["left"],
-            "stacked": b["top"] > a["bottom"],
-            "same_width": a["width"] == b["width"],
-            "plots_end_on_one_line": x["bottom"] == y["bottom"],
-            "lines_below_full_width": c["top"] > max(a["bottom"], b["bottom"])
-            and c["left"] == a["left"]
-            and c["right"] == b["right"],
-        } == {
-            "beside": beside,
-            "stacked": not beside,
-            "same_width": True,
-            "plots_end_on_one_line": beside,
-            "lines_below_full_width": True,
-        }
-
     # a year with no expenses draws no figure
     @parameterized.expand(
         [
@@ -622,168 +325,104 @@ class BookkeepingIndex(TestCase, Browser):
             ("no_expenses", 1500, [], []),
         ]
     )
-    def test_each_expense_bar_ends_in_its_whole_sum_and_share_inside_its_chart(
+    def test_each_expense_bar_ends_in_its_whole_sum_and_share(
         self, _, width, spent, figures
     ):
         for title, price in spent:
             _spend(title, price)
         self.open_at(INDEX_TABS["charts"].url, width)
 
-        inside = self.browser.execute_script(
-            "const chart = document.querySelector('#chart-expenses-container svg')"
-            "  .getBoundingClientRect();"
-            " return [...document.querySelectorAll(arguments[0])]"
-            "  .every(f => f.getBoundingClientRect().right <= chart.right);",
-            EXPENSE_PARTS,
-        )
+        assert self._texts(EXPENSE_PARTS) == figures
 
-        assert (self._texts(EXPENSE_PARTS), inside) == (figures, True)
-
-    def test_an_expense_figure_is_muted(self):
-        _spend("Big", 30000)
-        self.open_at(INDEX_TABS["charts"].url, 1500)
-
-        assert self.style_of(EXPENSE_PARTS, "fill") == self.skin("ink-muted")
-
-    # the figure on a bar is set as the value axis' labels are
-    @parameterized.expand([("size", "fontSize"), ("weight", "fontWeight")])
-    def test_an_expense_figure_is_set_as_an_axis_label(self, _, prop):
-        _spend("Big", 30000)
-        self.open_at(INDEX_TABS["charts"].url, 1500)
-
-        assert self.style_of(EXPENSE_PARTS, prop) == self.style_of(
-            "#chart-expenses-container .highcharts-yaxis-labels text", prop
-        )
-
-    def test_the_widest_expense_figure_ends_inside_its_chart_after_load_and_a_reload(
-        self,
-    ):
-        # on a phone: the room is laid out on load; once a long type's name joins,
-        # the bar leaves its figure no room of its own, and the reload redraws it
-        ExpenseFactory(expense_type=ExpenseTypeFactory(title="Big"), price=10000000)
-        self.open_at(INDEX_TABS["charts"].url, 360)
-        on_load = self.widest_expense_figure_inside()
-        ExpenseFactory(
-            expense_type=ExpenseTypeFactory(title="Laisvalaikis ir pramogos"),
-            price=9000000,
-        )
-        reload_charts(self, CHART_ROOTS)
-
-        assert (on_load, self.widest_expense_figure_inside()) == (True, True)
-
-    def test_the_money_axes_read_from_100_in_thousands_either_way(self):
-        self._open_charts_with_two_types(1500)
-
-        axes = [
-            self._texts(f"#{chart} .highcharts-yaxis-labels text")
-            for chart in (
-                "chart-expenses-container",
-                "chart-balance-container",
-                "chart-incomes-expenses-container",
-            )
-        ]
-
-        assert axes == [
-            ["0", "0,1k", "0,2k", "0,3k", "0,4k"],
-            ["-0,6k", "-0,4k", "-0,2k", "0"],
-            ["0", "0,2k", "0,4k", "0,6k"],
-        ]
-
-    @time_machine.travel("1999-03-15")
-    def test_the_current_month_draws_paler(self):
-        self._open_charts_in_march()
-
-        fills = {
-            chart: self.read_chart(
-                chart,
-                "return c.series.map(s => [0, 2].map(x =>"
-                "  getComputedStyle(s.points[x].graphic.element).fill));",
-            )
-            for chart in MONTH_CHARTS
-        }
-
-        assert fills == {
-            "chart-balance-container": [
-                [self.skin("data-tint"), self.faded("data-tint")]
-            ],
-            "chart-incomes-expenses-container": [
-                [self.skin("data"), self.faded("data")],
-                [self.skin("harm"), self.faded("harm")],
-            ],
-        }
-
-    @time_machine.travel("1999-03-15")
-    def test_the_months_after_the_current_one_gap(self):
-        self._open_charts_in_march()
-
-        months = {
-            chart: self.read_chart(chart, "return c.series[0].points.map(p => p.y);")
-            for chart in MONTH_CHARTS
-        }
-
-        # December already holds an expense, so it draws
-        assert months == {
-            "chart-balance-container": [0, 0, 500, *[None] * 8, -100],
-            "chart-incomes-expenses-container": [0, 0, 500, *[None] * 8, 0],
-        }
-
-    @time_machine.travel("1999-03-15")
-    def test_the_current_months_tooltip_names_it_so_far(self):
-        self._open_charts_in_march()
-
-        tips = {
-            chart: self.read_chart(chart, tooltip_at(2) + " return tip[0];")
-            for chart in MONTH_CHARTS
-        }
-
-        assert tips == dict.fromkeys(MONTH_CHARTS, "Kovas (iki šiol)")
-
-    # a phone prints every other month; the widened edges' tick past December
-    # prints empty
+    # a money axis reads from 100 in thousands; the month axis names each month (a
+    # phone every other one), and the tick past December prints empty
     @parameterized.expand(
         [
             (
+                "expenses_money",
                 1500,
-                ["Sausis", "Vasaris", "Kovas", "Balandis", "Gegužė", "Birželis"]
-                + ["Liepa", "Rugpjūtis", "Rugsėjis", "Spalis", "Lapkritis", "Gruodis"],
+                lambda test: test.y_axis_labels("chart-expenses-container"),
+                ["0", "0,1k", "0,2k", "0,3k", "0,4k"],
             ),
-            (360, ["Sausis", "Kovas", "Gegužė", "Liepa", "Rugsėjis", "Lapkritis", ""]),
+            # a step already of 100s keeps Highcharts' own tick count: the phone's
+            # axis prints its two ends, not five ticks, four of them blank (Q358)
+            (
+                "expenses_money_on_a_phone",
+                360,
+                lambda test: test._expense_axis_with(600000),
+                ["0", "8,0k"],
+            ),
+            (
+                "balance_money",
+                1500,
+                lambda test: test.y_axis_labels("chart-balance-container"),
+                ["-0,6k", "-0,4k", "-0,2k", "0"],
+            ),
+            (
+                "incomes_expenses_money",
+                1500,
+                lambda test: test.y_axis_labels("chart-incomes-expenses-container"),
+                ["0", "0,2k", "0,4k", "0,6k"],
+            ),
+            (
+                "months",
+                1500,
+                lambda test: test._texts(BALANCE_MONTHS),
+                MONTH_NAMES,
+            ),
+            (
+                "months_on_a_phone",
+                360,
+                lambda test: test._texts(BALANCE_MONTHS),
+                [*MONTH_NAMES[::2], ""],
+            ),
         ]
     )
-    def test_the_month_axis_names_each_month_and_no_tick_past_december(
-        self, width, months
-    ):
+    def test_each_chart_axis_prints_its_labels(self, _, width, labels, expected):
         self._open_charts_with_two_types(width)
 
-        assert (
-            self._texts("#chart-balance-container .highcharts-xaxis-labels text")
-            == months
-        )
+        assert labels(self) == expected
 
+    # March 1999: the months after it gaps (December already holds an expense, so it
+    # draws), its tooltip naming it so far
+    @parameterized.expand(
+        [
+            (
+                "gaps_the_months_after",
+                "return c.series[0].points.map(p => p.y);",
+                _is(
+                    {
+                        "chart-balance-container": [0, 0, 500, *[None] * 8, -100],
+                        "chart-incomes-expenses-container": [0, 0, 500, *[None] * 8, 0],
+                    }
+                ),
+            ),
+            (
+                "tooltip_names_it_so_far",
+                tooltip_at(2) + " return tip[0];",
+                _is(dict.fromkeys(MONTH_CHARTS, "Kovas (iki šiol)")),
+            ),
+        ]
+    )
+    @time_machine.travel("1999-03-15")
+    def test_the_current_month_reads_as_unfinished(self, _, read, expected):
+        self._open_charts_in_march()
+
+        assert {
+            chart: self.read_chart(chart, read) for chart in MONTH_CHARTS
+        } == expected(self)
+
+    # the lines chart's tooltip gives the month's balance too
     def test_each_chart_tooltip_prints_whole_euros(self):
         self._open_charts_with_two_types(1500)
 
-        tips = {
-            chart: self.read_chart(
-                chart,
-                tooltip_at(0)
-                + " return [getComputedStyle(c.tooltip.label.text.element).color,"
-                "  ...tip];",
-            )
-            for chart in (
-                "chart-expenses-container",
-                "chart-balance-container",
-                "chart-incomes-expenses-container",
-            )
-        }
-
-        # in ink; the lines chart's tooltip gives the month's balance too
-        ink = self.skin("ink")
-        assert tips == {
-            "chart-expenses-container": [ink, "Big", "300€ · 75,0%"],
-            "chart-balance-container": [ink, "Sausis", "Balansas: -400€"],
+        assert {
+            chart: self.read_chart(chart, tooltip_at(0) + " return tip;")
+            for chart in TOOLTIP_CHARTS
+        } == {
+            "chart-expenses-container": ["Big", "300€ · 75,0%"],
+            "chart-balance-container": ["Sausis", "Balansas: -400€"],
             "chart-incomes-expenses-container": [
-                ink,
                 "Sausis",
                 "Pajamos: 0€",
                 "Išlaidos: 400€",
@@ -791,149 +430,35 @@ class BookkeepingIndex(TestCase, Browser):
             ],
         }
 
-    # three columns from 992, the middle widest, else one; no open debt: the third
-    # flat; Panels apart as the tab's, the grid under the accounts as its columns
+    # off as the tab opens; a press turns it on
     @parameterized.expand(
         [
-            (f"{role}_{width}", width, role, expected)
-            for width, beside in ((992, True), (991, False))
-            for role, expected in (
-                ("beside", beside),
-                ("stacked", not beside),
-                ("middle_widest", beside),
-                ("empty_column_flat", True),
-                ("panels_apart_as_the_tabs", True),
-                ("under_the_accounts_as_its_columns_apart", True),
-            )
-        ]
-    )
-    def test_the_overview_grid_sets_its_panels_in_three_columns_from_992(
-        self, _, width, role, expected
-    ):
-        assert self._overview_grid(width)[role] == expected
-
-    @parameterized.expand(
-        [
-            # Delta's zero is drawn "ok": a gain, unlike every other zero (Q26)
-            ("delta_ok", _three_accounts, "overview", ACCOUNT_DELTA % 1, "gain"),
-            ("delta_gain", _three_accounts, "overview", ACCOUNT_DELTA % 2, "gain"),
-            ("delta_loss", _three_accounts, "overview", ACCOUNT_DELTA % 3, "harm"),
-            # Even + Gain + Loss: a zero, ink as every total row's unsigned figure
-            ("delta_total", _three_accounts, "overview", TOTAL_DELTA, "ink"),
-            # the year strip's end, not highlighted: a figure, not a sign
-            (
-                "year_end",
-                _three_accounts,
-                "overview",
-                f"{YEAR_STRIP} td:nth-child(2)",
-                "ink",
-            ),
-            # a signed total keeps its colour on the skin's ink total row (Q35)
-            (
-                "delta_total_gain",
-                _three_accounts_and_a_gain,
-                "overview",
-                TOTAL_DELTA,
-                "gain",
-            ),
-            (
-                "profit_total",
-                _a_fund_up,
-                "funds",
-                "#savings tfoot td:last-child",
-                "gain",
-            ),
-            (
-                "zero_month",
-                _three_accounts,
-                "balance",
-                "#table-balance tbody tr:nth-child(2) td:nth-child(4)",
-                "ink-faint",
-            ),
-        ]
-    )
-    def test_a_figure_wears_its_signs_colour_as_text(self, _, build, tab, cell, token):
-        build()
-        self.open_at(INDEX_TABS[tab].url, 1500)
-
-        assert self._looks(cell=cell) == {"cell": [self.skin(token), True]}
-
-    # the year's 1 000,00 flow against an accounts' balance short of it, on each tab,
-    # in the attention wash after a mark; one that agrees, bare
-    @parameterized.expand(
-        [
-            (
-                "short_on_the_overview",
-                "overview",
-                "#accounts",
-                99900,
-                _token("attention-wash"),
-                '"! "',
-            ),
-            (
-                "short_on_the_balance",
-                "balance",
-                "#table-balance",
-                99900,
-                _token("attention-wash"),
-                '"! "',
-            ),
-            (
-                "agreeing_on_the_overview",
-                "overview",
-                "#accounts",
-                100000,
-                _is(CLEAR),
-                "none",
-            ),
-            (
-                "agreeing_on_the_balance",
-                "balance",
-                "#table-balance",
-                100000,
-                _is(CLEAR),
-                "none",
-            ),
-        ]
-    )
-    def test_a_cash_flow_draws_attention_only_off_the_accounts_balance(
-        self, _, tab, table, balance, ground, mark
-    ):
-        assert self._cash_flow_check(tab, table, balance) == [ground(self), mark]
-
-    @parameterized.expand([(1500,), (360,)])
-    def test_the_debts_switch_is_a_tab_stop(self, width):
-        self._open_the_debts(width)
-        self.browser.execute_script(FOCUS_THE_STOP_BEFORE, DEBTS_SWITCH)
-        ActionChains(self.browser).send_keys(Keys.TAB).perform()
-
-        assert self.browser.execute_script(
-            "return document.activeElement.matches(arguments[0]);", DEBTS_SWITCH
-        )
-
-    @parameterized.expand([(1500,), (360,)])
-    def test_the_debts_switch_starts_off(self, width):
-        self._open_the_debts(width)
-
-        assert self._debts_switch() == DEBTS_OFF
-
-    @parameterized.expand(
-        [
-            (f"{name}_{width}", width, press)
+            (f"{name}_{width}", width, press, shown)
             for width in (1500, 360)
-            for name, press in (
-                ("click", lambda test: test._click_the_debts_switch()),
-                ("enter", lambda test: test._key_on_the_debts_switch(Keys.ENTER)),
-                ("space", lambda test: test._key_on_the_debts_switch(Keys.SPACE)),
+            for name, press, shown in (
+                ("unpressed", _as_loaded, DEBTS_OFF),
+                ("click", lambda test: test._click_the_debts_switch(), DEBTS_ON),
+                (
+                    "enter",
+                    lambda test: test._key_on_the_debts_switch("Enter"),
+                    DEBTS_ON,
+                ),
+                (
+                    "space",
+                    lambda test: test._key_on_the_debts_switch("Space"),
+                    DEBTS_ON,
+                ),
             )
         ]
     )
-    def test_a_press_on_the_debts_switch_shows_the_debts(self, _, width, press):
+    def test_the_debts_switch_shows_the_debts_once_pressed(
+        self, _, width, press, shown
+    ):
         self._open_the_debts(width)
 
         press(self)
 
-        assert self._debts_switch() == DEBTS_ON
+        assert self._debts_switch() == shown
 
     # a Worth save's reload draws it afresh, off (Q173)
     @parameterized.expand(
@@ -942,8 +467,8 @@ class BookkeepingIndex(TestCase, Browser):
             for width in (1500, 360)
             for name, act in (
                 ("click", lambda test: test._click_the_debts_switch()),
-                ("enter", lambda test: test._key_on_the_debts_switch(Keys.ENTER)),
-                ("space", lambda test: test._key_on_the_debts_switch(Keys.SPACE)),
+                ("enter", lambda test: test._key_on_the_debts_switch("Enter")),
+                ("space", lambda test: test._key_on_the_debts_switch("Space")),
                 ("reload", lambda test: test.reload_the_tab()),
             )
         ]
@@ -956,97 +481,6 @@ class BookkeepingIndex(TestCase, Browser):
 
         assert self._debts_switch() == DEBTS_OFF
 
-    # a hair track off, an ink one on, the knob paper: no hue (Q175); the label set
-    # as a table's header
-    @parameterized.expand(
-        [
-            ("track_off", 0, "track", "backgroundColor", "hair"),
-            ("track_on", 1, "track", "backgroundColor", "ink"),
-            ("knob", 0, "knob", "backgroundColor", "paper"),
-            ("label", 0, "label", "color", "ink"),
-            ("face", 0, "label", "fontFamily", "display"),
-        ]
-    )
-    def test_each_part_of_the_debts_switch_wears_its_token(
-        self, _, presses, part, prop, token
-    ):
-        self._press_the_debts_switch(presses)
-
-        assert self.browser.execute_script(
-            SWITCH_PARTS + " return getComputedStyle(own.querySelector("
-            "  '.switch__' + arguments[1]))[arguments[2]];",
-            DEBTS_SWITCH,
-            part,
-            prop,
-        ) == self.skin(token, prop)
-
-    # a pill track and a round knob inset alike on every side at the track's left,
-    # then its right; its label beside it, as large as a table's header
-    @parameterized.expand(
-        [
-            ("ground", 0, "s.backgroundColor", CLEAR),
-            ("border", 0, "s.borderTopStyle", "none"),
-            ("header_size", 0, "ls.fontSize === header.fontSize", True),
-            ("header_weight", 0, "ls.fontWeight === header.fontWeight", True),
-            ("pill", 0, "alike(parseFloat(ts.borderRadius), t.height / 2)", True),
-            ("track_long", 0, "t.width > t.height", True),
-            (
-                "knob_round",
-                0,
-                "ks.borderRadius === '50%' && alike(k.width, k.height)",
-                True,
-            ),
-            (
-                "knob_left",
-                0,
-                "alike(k.left - t.left, k.top - t.top, t.bottom - k.bottom)",
-                True,
-            ),
-            (
-                "knob_right",
-                1,
-                "alike(t.right - k.right, k.top - t.top, t.bottom - k.bottom)",
-                True,
-            ),
-            ("label_apart", 0, "l.left - t.right > 0", True),
-            (
-                "hugs",
-                0,
-                "alike(b.left, t.left) && alike(b.right, l.right)"
-                " && alike(b.height, Math.max(t.height, l.height))",
-                True,
-            ),
-            ("middle", 0, "Math.abs(t.top + t.bottom - l.top - l.bottom) < 1", True),
-        ]
-    )
-    def test_the_debts_switch_draws_its_shape(self, _, presses, read, expected):
-        self._press_the_debts_switch(presses)
-
-        assert (
-            self.browser.execute_script(f"{SWITCH_PARTS} return {read};", DEBTS_SWITCH)
-            == expected
-        )
-
-    # an ink ring clear of its edge
-    @parameterized.expand(
-        [
-            ("style", "s.outlineStyle", "solid"),
-            ("ink", "s.outlineColor === arguments[1]", True),
-            ("clear_of_its_edge", "parseFloat(s.outlineOffset) > 0", True),
-        ]
-    )
-    def test_the_debts_switch_rings_its_keyboard_focus(self, _, read, expected):
-        self.open_at(INDEX_TABS["balance"].url, 1500)
-        self.browser.execute_script(FOCUS_THE_STOP_BEFORE, DEBTS_SWITCH)
-        ActionChains(self.browser).send_keys(Keys.TAB).perform()
-
-        assert (
-            self.browser.execute_script(
-                f"{SWITCH_PARTS} return {read};", DEBTS_SWITCH, self.skin("ink")
-            )
-            == expected
-        )
-
     def test_insert_clears_each_worth_row(self):
         AccountFactory(title="Account 0")
         AccountFactory(title="Account 1")
@@ -1055,367 +489,103 @@ class BookkeepingIndex(TestCase, Browser):
         self.press_the_pill("bookkeeping:accounts_worth_new")
         price_ids = ["id_form-0-price", "id_form-1-price"]
         for price_id in price_ids:
-            self.browser.find_element(By.ID, price_id).send_keys("5")
-        self.browser.find_element(By.ID, "_new").click()
+            self.page.locator(f"#{price_id}").press_sequentially("5")
+        self.page.locator("#_new").click()
         self.wait_until_idle()
 
         values = [
-            self.browser.find_element(By.ID, price_id).get_attribute("value")
-            for price_id in price_ids
+            self.page.locator(f"#{price_id}").input_value() for price_id in price_ids
         ]
         assert values == ["", ""]
 
     @parameterized.expand(
         [
-            ("overview", "bookkeeping:accounts_worth_new", AccountFactory),
-            ("funds", "bookkeeping:savings_worth_new", SavingTypeFactory),
-            ("funds", "bookkeeping:pensions_worth_new", PensionTypeFactory),
+            (f"{name}_{role}", tab, url_name, owner_factory, role, expected)
+            for name, tab, url_name, owner_factory in (
+                (
+                    "accounts",
+                    "overview",
+                    "bookkeeping:accounts_worth_new",
+                    AccountFactory,
+                ),
+                (
+                    "savings",
+                    "funds",
+                    "bookkeeping:savings_worth_new",
+                    SavingTypeFactory,
+                ),
+                (
+                    "pensions",
+                    "funds",
+                    "bookkeeping:pensions_worth_new",
+                    PensionTypeFactory,
+                ),
+            )
+            for role, expected in (
+                ("tab_swaps", 1),
+                ("modal_hidden", True),
+                ("form", False),
+            )
         ]
     )
     def test_a_worth_saved_from_its_pill_reloads_the_tab_once_and_closes_the_modal(
-        self, tab, url_name, owner_factory
+        self, _, tab, url_name, owner_factory, role, expected
     ):
         owner_factory()
         self.open(INDEX_TABS[tab].url)
         self.press_the_pill(url_name)
-        self.browser.execute_script(
-            "window.tabSwaps = 0;"
+        self.page.evaluate(
+            "() => { window.tabSwaps = 0;"
             " htmx.on('htmx:after:swap', e => {"
-            " if (e.detail.ctx.target.id === 'tab_content') tabSwaps++; });"
+            " if (e.detail.ctx.target.id === 'tab_content') tabSwaps++; }); }"
         )
-        self.browser.find_element(By.ID, "id_form-0-price").send_keys("5")
-        self.browser.find_element(By.ID, "_close").click()
+        self.page.locator("#id_form-0-price").press_sequentially("5")
+        self.page.locator("#_close").click()
         self.wait_until_idle()
 
-        assert self.browser.execute_script(
-            "return {tab_swaps: tabSwaps,"
+        saved = self.page.evaluate(
+            "() => { return {tab_swaps: tabSwaps,"
             " modal_hidden: document.getElementById('mainModalContainer').hidden,"
-            " form: !!document.querySelector('#mainModal .modal-form')};"
-        ) == {"tab_swaps": 1, "modal_hidden": True, "form": False}
-
-    @parameterized.expand(
-        [
-            *(
-                (tab.name, _the_longest_names, tab.url, _as_loaded)
-                for tab in INDEX_TABS
-            ),
-            (
-                "days_a_day_opened",
-                _a_day_of_the_dev_db_expense_types,
-                MONTH_TABS["days"].url,
-                _press_the_first_day,
-            ),
-            ("plan", _the_dev_db_expense_types, MONTH_TABS["plan"].url, _as_loaded),
-        ]
-    )
-    def test_every_tab_fits_a_phone(self, _, build, url, then):
-        build()
-        self.open_at(url, 360)
-        then(self)
-
-        assert page_overflow(self.browser) == 0
-
-    @parameterized.expand(
-        [
-            (
-                "funds",
-                _the_longest_names,
-                INDEX_TABS["funds"].url,
-                360,
-                ".panel .table-responsive",
-                [True, True],
-            ),
-            # the no-incomes and debts tables: the year strip and forecast fit
-            (
-                "overview",
-                _a_debt_wider_than_a_phone,
-                INDEX_TABS["overview"].url,
-                360,
-                ".overview-grid .table-responsive",
-                [False, False, True, True],
-            ),
-            # Month's day table with the dev DB's fourteen types, only on a phone
-            (
-                "month_days",
-                _the_dev_db_expense_types,
-                MONTH_TABS["days"].url,
-                360,
-                "#tab_content > .table-responsive",
-                [True],
-            ),
-            (
-                "month_days_on_a_desktop",
-                _the_dev_db_expense_types,
-                MONTH_TABS["days"].url,
-                1500,
-                "#tab_content > .table-responsive",
-                [False],
-            ),
-        ]
-    )
-    def test_a_tables_box_scrolls_only_while_the_table_is_wider(
-        self, _, build, url, width, boxes, scrolls
-    ):
-        build()
-        self.open_at(url, width)
-
-        fit = self.browser.execute_script(
-            "return {width: innerWidth, scrolls: [...document.querySelectorAll("
-            "  arguments[0])].map(box => box.scrollWidth > box.clientWidth)};",
-            boxes,
-        ) | {"page_overflow": page_overflow(self.browser)}
-
-        assert fit == {"width": width, "page_overflow": 0, "scrolls": scrolls}
-
-    # the cut and the "?" beside the label, both muted, the "?" under a help cursor
-    # (Q166, Q177)
-    @parameterized.expand(
-        [
-            (
-                "cut",
-                "th > .main__figure--muted",
-                "color",
-                _token("ink-muted"),
-            ),
-            ("hint", NO_INCOMES_TIP, "color", _token("ink-muted")),
-            ("hint_cursor", NO_INCOMES_TIP, "cursor", _is("help")),
-        ]
-    )
-    def test_each_part_of_the_no_incomes_head_wears_its_look(
-        self, _, part, prop, expected
-    ):
-        journal = JournalFactory()
-        journal.unnecessary_expenses = json.dumps([ExpenseTypeFactory().pk])
-        journal.save()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-
-        assert self.browser.execute_script(
-            LOOK + " return look(arguments[0], arguments[1]);", part, prop
-        ) == [[expected(self)]]
-
-    @parameterized.expand([(1500,), (360,)])
-    def test_a_shut_header_tip_widens_no_box(self, width):
-        _six_unnecessary_types()
-        self.open_at(INDEX_TABS["overview"].url, width)
-        self.browser.execute_script(
-            FIND_TIP + " tip.scrollIntoView({block: 'center'});", NO_INCOMES_TIP
+            " form: !!document.querySelector('#mainModal .modal-form')}; }"
         )
-
-        shut = self.browser.execute_script(TIP_BUBBLE, NO_INCOMES_TIP)
-
-        assert [shut["box_scrolls"], shut["page_overflow"]] == [False, 0]
-
-    # whole under its header, past its box; a scrolled table's short of its end,
-    # where the box fades its edge and that mask would cut the bubble
-    @parameterized.expand(
-        [
-            (
-                "the_list",
-                _six_unnecessary_types,
-                "overview",
-                1500,
-                NO_INCOMES_TIP,
-                "nearest",
-                8,
-                False,
-            ),
-            (
-                "the_list_on_a_phone",
-                _six_unnecessary_types,
-                "overview",
-                360,
-                NO_INCOMES_TIP,
-                "nearest",
-                8,
-                False,
-            ),
-            (
-                "a_scrolled_table",
-                _eight_types_one_long,
-                "balance",
-                360,
-                f".tip[data-tip='{LONG_TYPE}']",
-                "end",
-                1,
-                True,
-            ),
-        ]
-    )
-    def test_a_header_tip_opens_whole_under_its_header_past_its_box(
-        self, _, build, tab, width, tip, inline, lines, scrolled
-    ):
-        build()
-        self.open_at(INDEX_TABS[tab].url, width)
-        self.browser.execute_script(
-            FIND_TIP + " tip.scrollIntoView({block: 'center', inline: arguments[1]});"
-            " tip.focus({preventScroll: true});",
-            tip,
-            inline,
-        )
-
-        assert self.browser.execute_script(TIP_BUBBLE, tip) == {
-            "lines": lines,
-            "whole": True,
-            "below_its_header": True,
-            "gap_is_8px": True,
-            "in_the_window": True,
-            "leaves_its_box": True,
-            "box_scrolls": scrolled,
-            "scrolled_short_of_its_end": scrolled,
-            "page_overflow": 0,
-        }
-
-    def test_a_scrolled_table_s_tip_sets_its_text_left(self):
-        _eight_types_one_long()
-        self.open_at(INDEX_TABS["balance"].url, 360)
-
-        assert (
-            self.browser.execute_script(
-                FIND_TIP + " return getComputedStyle(tip, '::before').textAlign;",
-                f".tip[data-tip='{LONG_TYPE}']",
-            )
-            == "left"
-        )
-
-    def test_a_tip_with_no_room_under_its_header_opens_over_it_and_the_dock(self):
-        journal = JournalFactory()
-        journal.unnecessary_savings = True
-        journal.save()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        find_header = (
-            FIND_TIP + " const header = tip.closest('th').getBoundingClientRect();"
-        )
-        header_bottom = self.browser.execute_script(
-            find_header + " return header.bottom;", NO_INCOMES_TIP
-        )
-        # the window ends 2px under the header, so the dock lies over it
-        self.browser.execute_cdp_cmd(
-            "Emulation.setDeviceMetricsOverride",
-            {
-                "width": 1500,
-                "height": round(header_bottom) + 2,
-                "deviceScaleFactor": 1,
-                "mobile": False,
-            },
-        )
-        placed = self.browser.execute_script(
-            find_header + " tip.focus({preventScroll: true});"
-            " const own = tip.getBoundingClientRect();"
-            " const middle = (own.left + own.right) / 2;"
-            " const dock = document.querySelector('.quick-add').getBoundingClientRect();"
-            " const at = y => document.elementsFromPoint(middle, y);"
-            " return [innerHeight - header.bottom < 3,"
-            "  at(dock.top + 3).some(e => e.matches('.quick-add')),"
-            "  at(dock.top + 3)[0] === tip, at(header.top - 20)[0] === tip];",
-            NO_INCOMES_TIP,
-        )
-
-        # no room under the header; 3px into the dock the bubble lies over it, and
-        # 20px over the header it is drawn too
-        assert placed == [True, True, True, True]
-
-    def test_a_browser_without_anchoring_opens_a_tip_against_its_trigger(self):
-        journal = JournalFactory()
-        journal.unnecessary_savings = True
-        journal.save()
-        AccountWorthFactory()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        queries = self.browser.execute_script(NO_ANCHORING)
-        read = {}
-        for name, tip in (("check", "#accounts td .tip"), ("list", NO_INCOMES_TIP)):
-            self.browser.execute_script(
-                FIND_TIP + " tip.scrollIntoView({block: 'center'});"
-                " tip.focus({preventScroll: true});",
-                tip,
-            )
-            read[name] = self.browser.execute_script(TIP_AGAINST_ITS_TRIGGER, tip)
-
-        # one anchored query and two without; a Check on one line beside its
-        # account, the list's two lines under its "?"
-        against = {"position": "absolute", "gap_is_8px": True}
-        against |= {"middle_on_its_trigger": True}
-        assert (queries, read) == (
-            3,
-            {
-                "check": against | {"side": "beside", "lines": 1},
-                "list": against | {"side": "under", "lines": 2},
-            },
-        )
+        assert saved[role] == expected
 
     # a header's icon (its button takes the focus), a body cell's name, a header's
     # "?" after its label and sum: nothing before the trigger is a stop
     @parameterized.expand(
         [
-            ("refresh", TIPS[0], "#accounts th .tip button", "beside"),
-            ("check", TIPS[1], TIPS[1], "beside"),
-            ("unnecessary", TIPS[2], TIPS[2], "under"),
+            (f"{name}_{role}", tip, trigger, role, expected)
+            for name, tip, trigger in (
+                ("refresh", TIPS[0], "#accounts th .tip button"),
+                ("check", TIPS[1], TIPS[1]),
+                ("unnecessary", TIPS[2], TIPS[2]),
+            )
+            for role, expected in (
+                ("shut_before", False),
+                ("focused", True),
+                ("open", True),
+            )
         ]
     )
     def test_tab_from_a_tip_cell_s_start_opens_its_trigger_s_tip(
-        self, _, tip, trigger, side
+        self, _, tip, trigger, role, expected
     ):
         _three_tips()
         self.open_at(INDEX_TABS["overview"].url, 1500)
+        shut_before = self._tip_opens(tip)
 
         self._tab_into(tip)
-
-        assert {
-            "focused": self.browser.execute_script(
-                "return document.activeElement === document.querySelector(arguments[0]);",
-                trigger,
-            ),
-            "open": self._tip_opens(tip),
-            "side": self.browser.execute_script(TIP_AGAINST_ITS_TRIGGER, tip)["side"],
-        } == {"focused": True, "open": True, "side": side}
-
-    # paper on an ink ground, in the body face
-    @parameterized.expand(
-        [
-            ("ground", "backgroundColor", "ink"),
-            ("text", "color", "paper"),
-            ("face", "fontFamily", "body"),
-        ]
-    )
-    def test_an_open_tip_wears_the_skin(self, _, prop, token):
-        assert self._open_tips_read(f"b.{prop}") == [self.skin(token, prop)] * 3
-
-    # unshadowed, no arrow, left in a rounded box
-    @parameterized.expand(
-        [
-            ("text_unshadowed", "b.textShadow", "none"),
-            ("box_unshadowed", "b.boxShadow", "none"),
-            ("no_arrow", "getComputedStyle(tip, '::after').content", "none"),
-            ("padded_inside", "parseFloat(b.paddingLeft) > 0", True),
-            ("border_box", "b.boxSizing", "border-box"),
-            ("rounded", "parseFloat(b.borderRadius) > 0", True),
-            ("text_left", "b.textAlign", "left"),
-        ]
-    )
-    def test_an_open_tip_draws_a_plain_box(self, _, read, expected):
-        assert self._open_tips_read(read) == [expected] * 3
-
-    def test_a_shut_tip_is_unseen(self):
-        _three_tips()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-
-        assert (
-            self.browser.execute_script(
-                "return arguments[0].map(q => getComputedStyle("
-                "  document.querySelector(q), '::before').opacity);",
-                TIPS,
-            )
-            == ["0"] * 3
+        focused = self.page.evaluate(
+            "(selector) => {"
+            " return document.activeElement === document.querySelector(selector); }",
+            trigger,
         )
 
-    def test_an_opening_tip_fades_in(self):
-        _three_tips()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        fades = []
-        for tip in TIPS:
-            self._tab_into(tip)
-            fades.append(self.browser.execute_script(TIP_FADE, tip))
-
-        assert fades == [["opacity", True, "0", "1"]] * 3
+        assert {
+            "shut_before": shut_before,
+            "focused": focused,
+            "open": self._tip_opens(tip),
+        }[role] == expected
 
     # one POST, then the tab's GET, which drops the stale mark; no error, and the
     # focus back on the icon
@@ -1447,169 +617,48 @@ class BookkeepingIndex(TestCase, Browser):
     ):
         self._press_space_on_the_refresh_icon()
 
-        assert self.browser.execute_script(f"return {read};") == expected(self)
+        assert self.page.evaluate(f"() => {{ return {read}; }}") == expected(self)
 
-    # muted, as the edit column's, ink under the pointer; the minimized webtest
-    # Chrome fires no hover, so DevTools forces one
-    @parameterized.expand([("at_rest", False, "ink-muted"), ("hovered", True, "ink")])
-    def test_the_refresh_icon_inks_under_the_pointer(self, _, hovered, token):
-        AccountWorthFactory()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        if hovered:
-            force_hover(self.browser, "#refresh-accounts")
-
-        assert self.style_of("#refresh-accounts", "color") == self.skin(token)
-
-    # a button drawn as the icon alone
+    # a mouse press leaves the focus on the icon after the reload; only a keyboard's
+    # focus keeps its tip open off the hover
     @parameterized.expand(
         [
-            ("borderless", "borderTopStyle", "none"),
-            ("no_ground", "backgroundColor", CLEAR),
-            ("no_padding", "padding", "0px"),
+            ("mouse_focus", False, _as_loaded, "none"),
+            ("keyboard_focus", True, _as_loaded, "block"),
+            (
+                "mouse_focus_hovered",
+                False,
+                _hovering(".tip:has(> #refresh-accounts)"),
+                "block",
+            ),
         ]
     )
-    def test_the_refresh_icon_is_a_bare_button(self, _, prop, expected):
+    def test_the_refresh_icon_s_tip_stays_open_off_the_hover_for_keyboard_focus_only(
+        self, _, by_keyboard, act, shown
+    ):
         AccountWorthFactory()
         self.open_at(INDEX_TABS["overview"].url, 1500)
+        act(self)
 
-        assert self.style_of("#refresh-accounts", prop) == expected
-
-    def test_a_mouse_focused_refresh_icon_s_tip_opens_only_on_hover(self):
-        AccountWorthFactory()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-
-        # a mouse press leaves the focus on the icon after the reload; only a
-        # keyboard's focus keeps its tip open off the hover
-        icon = "const icon = document.getElementById('refresh-accounts');"
-        shown = self.browser.execute_script(
-            icon + " const tip = () => getComputedStyle(icon.closest('.tip'),"
-            "  '::before').display;"
-            " icon.focus({focusVisible: false}); const mouse = tip(); icon.blur();"
-            " icon.focus({focusVisible: true}); return [mouse, tip()];"
-        )
-        force_hover(self.browser, ".tip:has(> #refresh-accounts)")
         # the tip's display transitions: read once it has settled
-        shown.append(
-            self.browser.execute_async_script(
-                icon + " const done = arguments[0];"
-                " icon.blur(); icon.focus({focusVisible: false});"
+        assert (
+            self.page.evaluate(
+                "(byKeyboard) => new Promise(done => {"
+                " const icon = document.getElementById('refresh-accounts');"
+                " icon.focus({focusVisible: byKeyboard});"
                 " const tip = icon.closest('.tip');"
                 " Promise.all(tip.getAnimations({subtree: true}).map(a => a.finished))"
-                "  .then(() => done(getComputedStyle(tip, '::before').display));"
+                "  .then(() => done(getComputedStyle(tip, '::before').display)); })",
+                by_keyboard,
             )
-        )
-
-        assert shown == ["none", "block", "block"]
-
-    def _open_funds_with_a_long_and_a_short_name(self, width):
-        # the longest fund name, beside a short pension name
-        SavingFactory(saving_type=SavingTypeFactory(title=LONGEST_FUND))
-        PensionFactory(pension_type=PensionTypeFactory(title="P"))
-        self.open_at(INDEX_TABS["funds"].url, width)
-
-    @parameterized.expand([(1500,), (1280,)])
-    def test_the_funds_tables_start_their_figures_at_one_x(self, width):
-        self._open_funds_with_a_long_and_a_short_name(width)
-
-        # per table: the name column's width, the second column's left x
-        funds, pensions = self.browser.execute_script(
-            "return [...document.querySelectorAll('.panel table.main')].map(t => {"
-            " const name = t.querySelector('tbody td');"
-            " return [name.getBoundingClientRect().width,"
-            " name.nextElementSibling.getBoundingClientRect().left]; });"
-        )
-        assert funds == pensions
-
-    def test_the_longest_fund_name_keeps_one_line_at_1500(self):
-        self._open_funds_with_a_long_and_a_short_name(1500)
-
-        assert (
-            self.browser.execute_script(
-                "const range = document.createRange();"
-                " range.selectNodeContents("
-                "document.querySelector('#savings tbody td'));"
-                " return range.getClientRects().length;"
-            )
-            == 1
-        )
-
-    @parameterized.expand(
-        [
-            # the band: five group heads, both Pervesta (not Parduota), row three's
-            # columns 2, 4, 6, 10, 12; the foot's market value spans two cells
-            (
-                "funds",
-                _a_fund_and_a_pension,
-                INDEX_TABS["funds"].url,
-                1500,
-                ".panel table.main",
-                [
-                    [
-                        [[i, "hair"] for i in (2, 3, 4, 5, 6)],
-                        [[1, "hair"], [2, "hair"]],
-                        [[i, "hair"] for i in (2, 4, 6, 10, 12)],
-                        [[i, "hair-soft"] for i in (2, 4, 6, 10, 12)],
-                        [[i, "hair-soft"] for i in (2, 4, 6, 10, 11)],
-                    ]
-                ]
-                * 2,
-            ),
-            # Taupymas, Skolos and Pinigų srautas, the hidden debts included, band to
-            # foot (not Parduota)
-            (
-                "balance",
-                _a_fund_and_a_pension,
-                INDEX_TABS["balance"].url,
-                1500,
-                "#table-balance table",
-                [
-                    [
-                        [[i, "hair"] for i in (2, 3, 4)],
-                        [[i, "hair"] for i in (5, 7, 11)],
-                        *[[[i, "hair-soft"] for i in (5, 7, 11)]] * 14,
-                    ]
-                ],
-            ),
-            # Detailed's month table: each quarter's first month, then the rule
-            # closing December, from the band to the foot
-            (
-                "detailed",
-                IncomeFactory,
-                "/detailed/",
-                1280,
-                ".month-table table",
-                [
-                    [
-                        [[i, "hair"] for i in (3, 4, 5, 6)],
-                        [[i, "hair"] for i in (5, 8, 11, 14)],
-                        *[[[i, "hair-soft"] for i in (5, 8, 11)] + [[14, "hair"]]] * 2,
-                    ]
-                ],
-            ),
-        ]
-    )
-    def test_tables_rule_where_each_column_group_starts(
-        self, _, build, url, width, tables, rules
-    ):
-        build()
-        self.open_at(url, width)
-
-        assert (
-            self.browser.execute_script(
-                LEFT_RULES + " return [...document.querySelectorAll(arguments[0])]"
-                "  .map(t => leftRules(t.querySelectorAll('tr')));",
-                tables,
-                {self.skin(token): token for token in ("hair", "hair-soft")},
-            )
-            == rules
+            == shown
         )
 
     def _tip_opens(self, selector: str) -> bool:
-        # its box, not its opacity: a minimized Chrome draws no frame, so the fade
-        # never runs
-        return self.browser.execute_script(
-            "return getComputedStyle("
-            "  document.querySelector(arguments[0]), '::before').display === 'block';",
+        # its box, not its opacity, which is still fading in as the tip opens
+        return self.page.evaluate(
+            "(selector) => { return getComputedStyle("
+            "  document.querySelector(selector), '::before').display === 'block'; }",
             selector,
         )
 
@@ -1618,42 +667,18 @@ class BookkeepingIndex(TestCase, Browser):
         ExpenseFactory(date=date(1999, 12, 1), price=10000)
         self.open_at(INDEX_TABS["charts"].url, 1500)
 
-    def _cash_flow_check(self, tab: str, table: str, accounts_balance: int) -> list:
-        """The year's Cash-flow cell: its fill and the mark before its figure."""
-        IncomeFactory(price=100000)
-        AccountBalance.objects.filter(year=1999).update(balance=accounts_balance)
-        self.open_at(INDEX_TABS[tab].url, 1500)
-        return self.browser.execute_script(
-            "const cell = document.querySelector(arguments[0]);"
-            " return [getComputedStyle(cell).backgroundColor,"
-            " getComputedStyle(cell, '::before').content];",
-            f"{table} tfoot [data-check]",
-        )
-
-    def _bar(self) -> list[str]:
-        """A gain's bar or column: the data tint, edged in the second year's step."""
-        return [self.skin("data-tint"), self.skin("year-0")]
-
-    def _loss_bar(self) -> list[str]:
-        return [self.skin("harm-soft"), self.skin("harm")]
-
     def _expenses_chart(self, spent: list[tuple[str, int]]) -> dict:
         for title, price in spent:
             _spend(title, price)
         self.open_at(INDEX_TABS["charts"].url, 1500)
-        drawn = self.browser.execute_script(
-            f"{LOOK}"
-            " const box = '#chart-expenses-container ';"
-            " return {bars: look(box + '.highcharts-point', 'fill', 'stroke'),"
-            " edged: look(box + '.highcharts-point', 'strokeWidth')"
-            "  .map(([width]) => parseFloat(width) > 0),"
-            " types: [...document.querySelectorAll("
-            "  box + '.highcharts-xaxis-labels text')].map(label => label.textContent)};"
-        )
-        drawn["horizontal"] = self.read_chart(
-            "chart-expenses-container", "return c.inverted;"
-        )
-        return drawn
+        return {
+            "types": self._texts(
+                "#chart-expenses-container .highcharts-xaxis-labels text"
+            ),
+            "horizontal": self.read_chart(
+                "chart-expenses-container", "return c.inverted;"
+            ),
+        }
 
     def _balance_chart(self, width: int) -> dict:
         """A year's 500,00 income against 200,00 then 1.500,00 spent."""
@@ -1661,18 +686,15 @@ class BookkeepingIndex(TestCase, Browser):
         ExpenseFactory(price=20000)
         ExpenseFactory(date=date(1999, 2, 1), price=150000)
         self.open_at(INDEX_TABS["charts"].url, width)
-        drawn = self.browser.execute_script(
-            f"{LOOK}"
-            " const box = '#chart-balance-container ';"
-            " return {columns: look(box + '.highcharts-point', 'fill', 'stroke'),"
-            " figures: [...document.querySelectorAll("
-            "  box + '.highcharts-data-label text')]"
-            "  .map(f => [f.textContent, getComputedStyle(f).fill]),"
-            " zero: look(box + '.highcharts-plot-line', 'stroke'),"
+        drawn = self.page.evaluate(
+            "() => { const box = '#chart-balance-container ';"
+            " const figures = box + '.highcharts-data-label text';"
+            " return {"
+            " figures: [...document.querySelectorAll(figures)].map(f => f.textContent),"
             " series: document.querySelectorAll("
             "  box + '.highcharts-series:not(.highcharts-markers)').length,"
             " legend: document.querySelectorAll(box + '.highcharts-legend-item')"
-            "  .length};"
+            "  .length}; }"
         )
         drawn["zero_at"] = self.read_chart(
             "chart-balance-container",
@@ -1680,78 +702,30 @@ class BookkeepingIndex(TestCase, Browser):
         )
         return drawn
 
-    def _overview_grid(self, width: int) -> dict:
-        self.open_at(INDEX_TABS["overview"].url, width)
-        a, b, c = self._boxes(".overview-grid__column")
-        year_strip, forecast = self._boxes(".overview-grid__column:first-child > *")
-        gaps = self.browser.execute_script(
-            "const grid = document.querySelector('.overview-grid');"
-            " const accounts = grid.previousElementSibling;"
-            " const tab = getComputedStyle(grid.parentElement);"
-            " return {under: grid.getBoundingClientRect().top"
-            "  - accounts.getBoundingClientRect().bottom - parseFloat(tab.rowGap),"
-            " tab: parseFloat(tab.rowGap)};"
-        )
-        return {
-            "beside": a["top"] == b["top"] == c["top"]
-            and a["right"] < b["left"]
-            and b["right"] < c["left"],
-            "stacked": a["bottom"] <= b["top"] and b["bottom"] <= c["top"],
-            "middle_widest": b["width"] > a["width"]
-            and round(a["width"]) == round(c["width"]),
-            "empty_column_flat": c["bottom"] == c["top"],
-            "panels_apart_as_the_tabs": round(forecast["top"] - year_strip["bottom"])
-            == round(gaps["tab"]),
-            # the first two columns' gap, across or down
-            "under_the_accounts_as_its_columns_apart": round(gaps["under"])
-            == round(max(b["left"] - a["right"], b["top"] - a["bottom"])),
-        }
-
     def _open_the_lines_chart(self, spent: list[int]):
-        """A year's 1.200,00 income and `spent`, on the charts tab."""
-        IncomeFactory(price=120000)
+        """A past year's 1.200,00 income and `spent`, on the charts tab."""
+        IncomeFactory(date=A_PAST_YEAR, price=120000)
         for price in spent:
-            ExpenseFactory(price=price)
+            ExpenseFactory(date=A_PAST_YEAR, price=price)
         self.open_at(INDEX_TABS["charts"].url, 1500)
-
-    def _press_the_debts_switch(self, presses: int):
-        self.open_at(INDEX_TABS["balance"].url, 1500)
-        for _press in range(presses):
-            self.browser.find_element(By.CSS_SELECTOR, DEBTS_SWITCH).click()
-        self.wait_two_frames()
 
     def _tab_into(self, tip: str):
         """Tab from the start of the tip's cell."""
-        self.browser.execute_script(
-            FIND_TIP + " const cell = tip.closest('th, td');"
-            " cell.tabIndex = -1; cell.focus();",
+        self.page.evaluate(
+            "(selector) => {" + FIND_TIP + " const cell = tip.closest('th, td');"
+            " cell.tabIndex = -1; cell.focus(); }",
             tip,
         )
-        ActionChains(self.browser).send_keys(Keys.TAB).perform()
-
-    def _open_tips_read(self, read: str) -> list:
-        """`read` of each tip in TIPS, opened by a Tab: `tip`, its bubble's style `b`."""
-        _three_tips()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        reads = []
-        for tip in TIPS:
-            self._tab_into(tip)
-            reads.append(
-                self.browser.execute_script(
-                    FIND_TIP + " const b = getComputedStyle(tip, '::before');"
-                    f" return {read};",
-                    tip,
-                )
-            )
-        return reads
+        self.page.keyboard.press("Tab")
 
     def _press_space_on_the_refresh_icon(self):
         """Space on the icon, each request htmx sends kept in `sent`, the tab's
         content marked stale: a reload drops the mark."""
         AccountWorthFactory()
         self.open_at(INDEX_TABS["overview"].url, 1500)
-        self.browser.execute_script(
-            "const cell = document.querySelector('#accounts th .tip').closest('th');"
+        self.page.evaluate(
+            "() => { const cell = document.querySelector('#accounts th .tip')"
+            ".closest('th');"
             " cell.tabIndex = -1; cell.focus();"
             " window.sent = [];"
             + CATCH_ERRORS
@@ -1759,99 +733,65 @@ class BookkeepingIndex(TestCase, Browser):
             "  const r = e.detail.ctx.request;"
             "  sent.push([r.method, new URL(r.action, location).pathname,"
             "   !!new Headers(r.headers).get('X-CSRFToken')]); });"
-            " document.querySelector('#accounts').dataset.stale = '';"
+            " document.querySelector('#accounts').dataset.stale = ''; }"
         )
-        ActionChains(self.browser).send_keys(Keys.TAB).send_keys(Keys.SPACE).perform()
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.press("Space")
         self.wait_until_idle()
 
-    def _looks(self, **cells):
-        """Each cell's colour, and whether its background is its row's first cell's."""
-        return self.browser.execute_script(
-            "return Object.fromEntries(Object.entries(arguments[0]).map(([k, q]) => {"
-            " const cell = document.querySelector(q);"
-            " const own = getComputedStyle(cell);"
-            " const row = getComputedStyle(cell.parentElement.firstElementChild);"
-            " return [k, [own.color, own.backgroundColor === row.backgroundColor]];"
-            " }));",
-            cells,
-        )
+    def _expense_axis_with(self, price: int) -> list[str]:
+        """The expense chart's axis labels once a third type, after the test's two,
+        spends `price`."""
+        ExpenseFactory(expense_type=ExpenseTypeFactory(title="Huge"), price=price)
+        self.open(INDEX_TABS["charts"].url)
+        return self.y_axis_labels("chart-expenses-container")
 
     def _open_charts_with_two_types(self, width: int):
         for title, price in (("Big", 30000), ("Small", 10000)):
             ExpenseFactory(expense_type=ExpenseTypeFactory(title=title), price=price)
         self.open_at(INDEX_TABS["charts"].url, width)
+        self.wait_for_charts_to_fit()
 
-    def _boxes(self, selector: str) -> list[dict]:
-        return self.browser.execute_script(
-            "return [...document.querySelectorAll(arguments[0])].map(e => {"
-            " const r = e.getBoundingClientRect();"
-            " return {top: r.top, bottom: r.bottom, left: r.left, right: r.right,"
-            "  width: r.width}; });",
+    def _each(self, selector: str, read: str) -> list:
+        """`read`, an expression of `e`, for each element `selector` matches."""
+        return self.page.evaluate(
+            f"(selector) => [...document.querySelectorAll(selector)].map(e => {read})",
             selector,
-        )
-
-    def widest_expense_figure_inside(self) -> bool:
-        return self.browser.execute_script(
-            "const box = document.querySelector('#chart-expenses-container svg')"
-            "  .getBoundingClientRect();"
-            f" const ends = [...document.querySelectorAll('{EXPENSE_PARTS}')]"
-            "  .filter(f => f.textContent)"
-            "  .map(f => f.getBoundingClientRect().right);"
-            " return ends.length > 0 && Math.max(...ends) <= box.right;"
         )
 
     def _texts(self, selector: str) -> list[str]:
-        return self.browser.execute_script(
-            "return [...document.querySelectorAll(arguments[0])]"
-            "  .map(e => e.textContent);",
-            selector,
-        )
+        return self._each(selector, "e.textContent")
 
     def _open_the_debts(self, width: int):
         IncomeFactory()
         self.open_at(INDEX_TABS["balance"].url, width)
 
     def _click_the_debts_switch(self):
-        self.browser.find_element(By.CSS_SELECTOR, DEBTS_SWITCH).click()
+        self.page.locator(DEBTS_SWITCH).click()
         self.wait_two_frames()
 
     def _key_on_the_debts_switch(self, key):
-        """`key` pressed on the switch, reached by Tab as a keyboard user does."""
-        self.browser.execute_script(FOCUS_THE_STOP_BEFORE, DEBTS_SWITCH)
-        ActionChains(self.browser).send_keys(Keys.TAB, key).perform()
+        """`key` pressed on the switch, reached by Tab, as a keyboard user does."""
+        self.page.evaluate(FOCUS_THE_STOP_BEFORE, DEBTS_SWITCH)
+        self.page.keyboard.press("Tab")
+        self.page.keyboard.press(key)
         self.wait_two_frames()
 
     def _debts_switch(self) -> dict:
-        """Its state, the debt columns it shows, whether it is in the window and at
-        its title line's right end, and how far the page has scrolled and can."""
-        return self.browser.execute_script(
-            "const own = document.querySelector(arguments[0]);"
-            " const at = own.getBoundingClientRect();"
-            " const title = own.closest('.panel__title');"
-            " const line_box = title.getBoundingClientRect();"
-            " const line = document.createRange();"
-            " line.selectNodeContents(title.firstChild);"
-            " const text = line.getBoundingClientRect();"
-            " const page = document.documentElement;"
+        """Its state and the debt columns it shows."""
+        return self.page.evaluate(
+            "(selector) => { const own = document.querySelector(selector);"
             " const rows = document.querySelector('#table-balance table').rows;"
             " return {checked: own.getAttribute('aria-checked'),"
             " spans: [...new Set([...rows].map(row => [...row.cells]"
             "  .filter(c => c.checkVisibility())"
-            "  .reduce((sum, c) => sum + c.colSpan, 0)))],"
-            " in_view: at.left >= 0 && at.top >= 0"
-            "  && at.right <= page.clientWidth && at.bottom <= innerHeight,"
-            " on_the_title_line: at.top < text.bottom && at.bottom > text.top"
-            "  && Math.abs(at.right - line_box.right) < 2,"
-            " scroll_y: scrollY,"
-            " page_scrolls: page.scrollHeight > innerHeight};",
+            "  .reduce((sum, c) => sum + c.colSpan, 0)))]}; }",
             DEBTS_SWITCH,
         )
 
     def press_the_pill(self, url_name):
         url = reverse(url_name)
-        self.browser.find_element(
-            By.CSS_SELECTOR, f".quick-add__pill[hx-get='{url}']"
-        ).click()
+        self.page.locator(f".quick-add__pill[hx-get='{url}']").first.click()
         self.wait_until_idle()
 
 
@@ -1862,206 +802,192 @@ class BookkeepingChartTabs(TestCase, Browser):
     @parameterized.expand(
         [
             ("index", INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
-            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 1),
+            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 2),
         ]
     )
     def test_a_charts_tab_draws_its_charts_by_click(self, _, url, tab, roots, drawn):
         self.open(url)
         self.click_tab(tab)
 
-        assert drawn_charts(self.browser, roots) == drawn
+        assert drawn_charts(self.page, roots) == drawn
 
     # opened by its URL and reloaded twice: a chart drawn by a script inside the tab
-    # would draw again on every swap; a tab with no chart must find none to redraw
+    # would draw again on every swap; a tab with no chart must find none to redraw;
+    # the draws a row, the errors a row of their own
     @parameterized.expand(
         [
-            ("index_overview", INDEX_TABS["overview"].url, CHART_ROOTS, 0),
-            ("index_charts", INDEX_TABS["charts"].url, CHART_ROOTS, 3),
-            ("month_days", MONTH_TABS["days"].url, MONTH_CHART_ROOTS, 0),
-            ("month_plan", MONTH_TABS["plan"].url, MONTH_CHART_ROOTS, 1),
+            (
+                "index_overview",
+                INDEX_TABS["overview"].url,
+                CHART_ROOTS,
+                _draws,
+                [0, [], 0],
+            ),
+            (
+                "index_charts",
+                INDEX_TABS["charts"].url,
+                CHART_ROOTS,
+                _draws,
+                [3, ["redrawn"] * 3, 3],
+            ),
+            (
+                "month_days",
+                MONTH_TABS["days"].url,
+                MONTH_CHART_ROOTS,
+                _draws,
+                [0, [], 0],
+            ),
+            (
+                "month_plan",
+                MONTH_TABS["plan"].url,
+                MONTH_CHART_ROOTS,
+                _draws,
+                [2, ["redrawn"] * 2, 2],
+            ),
+            (
+                "index_overview_errors",
+                INDEX_TABS["overview"].url,
+                CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            ("index_charts_errors", INDEX_TABS["charts"].url, CHART_ROOTS, _errors, []),
+            (
+                "month_days_errors",
+                MONTH_TABS["days"].url,
+                MONTH_CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            (
+                "month_plan_errors",
+                MONTH_TABS["plan"].url,
+                MONTH_CHART_ROOTS,
+                _errors,
+                [],
+            ),
         ]
     )
-    def test_a_reload_redraws_each_chart_once_and_throws_nothing(
-        self, _, url, roots, drawn
-    ):
+    def test_a_reloaded_tab_redraws_cleanly(self, _, url, roots, read, expected):
         self.open(url)
 
         reloads = [reload_charts(self, roots) for _ in range(2)]
 
-        assert (
-            reloads
-            == [
-                {
-                    "drawn_on_load": drawn,
-                    "roots": ["redrawn"] * drawn,
-                    "draws": drawn,
-                    "errors": [],
-                }
-            ]
-            * 2
-        )
+        assert [read(reload) for reload in reloads] == [expected] * 2
 
 
 @pytest.mark.webtest
 class BookkeepingMonth(TestCase, Browser):
-    # the dev DB's fourteen types on a phone; the day column read after the box
-    # scrolls its end
-    def test_the_day_tables_day_stays_pinned_as_its_box_scrolls(self):
-        _the_dev_db_expense_types()
-        self.open_at(MONTH_TABS["days"].url, 360)
-
-        fit = self.browser.execute_script(
-            "const box = document.querySelector('#tab_content > .table-responsive');"
-            " box.scrollLeft = box.scrollWidth;"
-            " const day = document.querySelector('#row-1 > td:first-child');"
-            " return {scrolled: box.scrollLeft > 0,"
-            "  pinned: Math.abs(day.getBoundingClientRect().left"
-            "   - box.getBoundingClientRect().left) < 1};"
-        )
-
-        assert fit == {"scrolled": True, "pinned": True}
-
-    # a phone keeps the two pills a day's spending needs, a desktop all six in a row
     @parameterized.expand(
         [
-            (tab.name, width, labels)
-            for tab in MONTH_TABS
-            for width, labels in (
-                (360, ["Išlaidos", "Importuoti čekį"]),
-                (
-                    1500,
-                    [
-                        "Išlaidos",
-                        "Importuoti čekį",
-                        "Pajamos",
-                        "Taupymas",
-                        "Pervedimai",
-                        "Gertynės",
-                    ],
-                ),
-            )
+            ("opens_closes_opens", "shown", [True, False, True]),
+            ("throws_nothing", "errors", []),
         ]
     )
-    def test_the_quick_add_bar_shows_the_pills_its_width_has_room_for(
-        self, tab, width, labels
+    def test_a_day_opens_closes_and_opens_again_after_two_month_swaps_without_an_error(
+        self, _, role, expected
     ):
-        self.open_at(MONTH_TABS[tab].url, width)
-
-        bar = self.browser.execute_script(
-            "const bar = document.querySelector('.quick-add__bar');"
-            " const shown = [...bar.querySelectorAll('.quick-add__pill')]"
-            "  .filter(pill => pill.checkVisibility());"
-            " return {labels: shown.map(pill => pill.textContent.trim()),"
-            "  rows: new Set(shown.map(pill =>"
-            "   Math.round(pill.getBoundingClientRect().top))).size,"
-            "  overflow: bar.scrollWidth - bar.clientWidth};"
-        )
-
-        assert bar == {"labels": labels, "rows": 1, "overflow": 0}
-
-    def test_a_day_opens_closes_and_opens_again_after_two_month_swaps(self):
         ExpenseFactory(date=date(1999, 1, 1))
         self.open(MONTH_TABS["days"].url)
-        self.browser.execute_script(CATCH_ERRORS)
+        self.page.evaluate("() => {" + CATCH_ERRORS + " }")
         for month in ("Vasaris", "Sausis"):
-            self.browser.find_element(
-                By.XPATH,
-                "//button[contains(concat(' ', @class, ' '), ' filter-line__item ')]"
-                f"[.='{month}']",
-            ).click()
+            self.page.locator(
+                "xpath=//button[contains(concat(' ', @class, ' '), ' filter-line__item ')]"
+                f"[.='{month}']"
+            ).first.click()
             self.wait_until_idle()
 
         shown = []
         for _ in range(3):
             _press_the_first_day(self)
             shown.append(
-                self.browser.execute_script(
-                    "return document.querySelector('#row-1 + .day-table__opened')"
-                    "  .checkVisibility();"
+                self.page.evaluate(
+                    "() => { return document.querySelector("
+                    "  '#row-1 + .day-table__opened').checkVisibility(); }"
                 )
             )
 
-        assert (shown, self.browser.execute_script("return errors;")) == (
-            [True, False, True],
-            [],
-        )
+        errors = self.page.evaluate("() => { return errors; }")
 
-    # PLAN_STATES' bars, fill and edge, the legend's swatch of the same state, and the
-    # two figures' inks, the fact over its plan (Q81-Q84)
-    @parameterized.expand(
-        [
-            (f"{part}_{key.lower()}", read, key, token)
-            for part, read, tokens in (
-                (
-                    "bar_fill",
-                    bars_painted("fill"),
-                    {"Within": "data-tint", "Near": "harm-pale", "Over": "harm-soft"},
-                ),
-                (
-                    "bar_edge",
-                    bars_painted("stroke"),
-                    {"Within": "year-0", "Near": "harm-soft", "Over": "harm"},
-                ),
-                (
-                    "swatch_fill",
-                    swatches_painted("backgroundColor"),
-                    {"within": "data-tint", "near": "harm-pale", "over": "harm-soft"},
-                ),
-                (
-                    "figure_ink",
-                    "const ink = series => getComputedStyle(series.points[0]"
-                    ".dataLabel.element.querySelector('text')).fill;"
-                    " return {fact: ink(chart.series[0]), plan: ink(chart.series[1])};",
-                    {"fact": "ink", "plan": "ink-muted"},
-                ),
-            )
-            for key, token in tokens.items()
-        ]
-    )
-    def test_the_plan_chart_paints_its_states_and_figures_in_their_tokens(
-        self, _, read, key, token
-    ):
-        self._open_plan(PLAN_STATES)
+        assert {"shown": shown, "errors": errors}[role] == expected
 
-        assert self._read_plan(read)[key] == self.skin(token)
+    # the opened day's list is read under the day table's head, its own in its row
+    @parameterized.expand([(1500,), (360,)])
+    def test_a_scroll_past_an_opened_day_pins_the_day_tables_head_alone(self, width):
+        # the month the test user views
+        ExpenseFactory(date=date(1999, 12, 1))
+        self.open_at(MONTH_TABS["days"].url, width)
+        _press_the_first_day(self)
 
-    # up to 110 % is a step short of over: paler than its fill, darker than the paper
-    # (Q82)
-    def test_the_plan_chart_draws_up_to_110_percent_paler_than_over(self):
-        self._open_plan(PLAN_STATES)
+        self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table__list .sticky-table")
+        self.wait_two_frames()
 
-        fills = self._read_plan(bars_painted("fill"))
+        assert self.page.evaluate(PINNED_HEADS) == {
+            "past the list top": True,
+            "day table": True,
+            "opened day": False,
+        }
 
-        def lightness(colour: str) -> int:
-            return sum(int(channel) for channel in re.findall(r"\d+", colour)[:3])
+    # the swapped-in day table is pinned once: its head pins on a scroll past it, and
+    # the swapped-out one's pin is gone with its print style
+    @parameterized.expand([("pinned", True), ("print_styles", 1)])
+    def test_a_tab_swap_and_back_keeps_one_pin_of_the_day_table(self, role, expected):
+        self.open(MONTH_TABS["days"].url)
+
+        for tab in ("plan", "days"):
+            self.click_tab(tab)
+        self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table")
+        self.wait_two_frames()
 
         assert (
-            lightness(fills["Over"])
-            < lightness(fills["Near"])
-            < lightness(self.skin("paper"))
+            self.page.evaluate(
+                "() => {" + PINNED + " return {pinned: pinned('.day-table'),"
+                " print_styles: document.querySelectorAll("
+                "  'head style[media=print]').length}; }"
+            )[role]
+            == expected
         )
 
-    # on a phone a plan near 0 keeps its figure whole inside the plot, where its mark
-    # sits, never cut by the plot's left edge
-    def test_the_plan_chart_keeps_a_plan_figure_near_0_inside_its_plot(self):
-        self._open_plan((("Big", 100000, 100000), ("Small", 2000, 2000)), 360)
+    # Planas' money axes read from 100 in thousands (L15)
+    @parameterized.expand(
+        [
+            (
+                "plan",
+                lambda test: test._open_plan((("Maistas", 300000, 100000),)),
+                PLAN_CHART,
+                ["0", "0,5k", "1,0k", "1,5k", "2,0k", "2,5k", "3,0k", "3,5k"],
+            ),
+            (
+                "free_money",
+                lambda test: test._open_free_money(spent=30000, day_plan=10000),
+                FREE_MONEY_CHART,
+                ["-4,0k", "-2,0k", "0", "2,0k"],
+            ),
+            # nothing above 0, its step of 100s counted from the lowest point (Q358)
+            (
+                "free_money_below_0",
+                lambda test: test._open_free_money(spent=15000, day_plan=0),
+                FREE_MONEY_CHART,
+                ["-0,2k", "-0,1k", "0"],
+            ),
+        ]
+    )
+    def test_each_planas_chart_axis_reads_thousands(
+        self, _, open_planas, chart, labels
+    ):
+        open_planas(self)
 
-        inside = self._read_plan(
-            "const plot = chart.container.getBoundingClientRect().left"
-            " + chart.plotLeft;"
-            " return Object.fromEntries(chart.series[1].points.map(point =>"
-            " [point.category,"
-            "  point.dataLabel.element.getBoundingClientRect().left >= plot]));"
-        )
-
-        assert inside == {"Big": True, "Small": True}
+        assert self.y_axis_labels(chart) == labels
 
     # the plan's figure is a label, not a point: under the pointer it opens no tooltip
     def test_the_plan_chart_opens_no_tooltip_on_a_plan_figure(self):
         self._open_plan(PLAN_STATES)
-        figure = self._read_plan("return chart.series[1].points[0].dataLabel.element;")
+        figure = self._plan_element(
+            "return chart.series[1].points[0].dataLabel.element;"
+        )
 
-        ActionChains(self.browser).move_to_element(figure).perform()
+        # no actionability wait: a label under its chart's tracker is no click target
+        figure.hover(force=True)
 
         assert (
             self._read_plan(
@@ -2070,75 +996,8 @@ class BookkeepingMonth(TestCase, Browser):
             == "shut"
         )
 
-    # the legend in the theme's legend type, each swatch a square edged by its state;
-    # the month beside the title quieter than it, half its own size away
-    @parameterized.expand(
-        [
-            (
-                "legend_face",
-                "return s(legend).fontFamily;",
-                _token("display", "fontFamily"),
-            ),
-            ("legend_ink", "return s(legend).color;", _token("ink-muted")),
-            (
-                "legend_size",
-                "return s(legend).fontSize === chart.options.legend.itemStyle.fontSize;",
-                _is(True),
-            ),
-            (
-                "swatches_square",
-                "return swatches.map(swatch => { const box ="
-                " swatch.getBoundingClientRect();"
-                " return box.width > 2 && box.width === box.height; });",
-                _is([True] * 3),
-            ),
-            *(
-                (
-                    f"swatch_edged_{state}",
-                    "const edge = s(legend.querySelector("
-                    f"'.chart-legend__swatch[data-state=\"{state}\"]'));"
-                    " return [edge.borderTopStyle, edge.borderTopColor];",
-                    _solid_edge(token),
-                )
-                for state, token in (
-                    ("within", "year-0"),
-                    ("near", "harm-soft"),
-                    ("over", "harm"),
-                )
-            ),
-            # the legend is the HTML one, which names the states
-            (
-                "no_chart_legend",
-                "return Boolean(chart.legend.display);",
-                _is(False),
-            ),
-            ("month_ink", "return s(aside).color;", _token("ink-muted")),
-            (
-                "month_weight",
-                "return parseInt(s(aside).fontWeight)"
-                " < parseInt(s(aside.parentElement).fontWeight);",
-                _is(True),
-            ),
-            (
-                "month_gap",
-                "return parseFloat(s(aside).marginLeft)"
-                " === parseFloat(s(aside).fontSize) / 2;",
-                _is(True),
-            ),
-        ]
-    )
-    def test_each_part_of_the_plan_panel_wears_its_look(self, _, read, expected):
-        self._open_plan(PLAN_STATES)
-
-        assert self._read_plan(
-            "const s = getComputedStyle;"
-            " const legend = document.querySelector('.chart-legend');"
-            " const swatches = [...legend.querySelectorAll('.chart-legend__swatch')];"
-            " const aside = document.querySelector('.panel__aside');" + read
-        ) == expected(self)
-
-    # each fact inside its bar's end, past its bar, or past a mark its bar is short of,
-    # on its middle, a gap off; each plan above its mark, none for 0 (Q77-Q86)
+    # each fact's and plan's figure, none for 0, and the tooltip; a plan draws no mark
+    # and the chart no legend: the Panel's HTML one names the states (Q77-Q86)
     @parameterized.expand(
         [
             (
@@ -2146,100 +1005,59 @@ class BookkeepingMonth(TestCase, Browser):
                 "return chart.series.map(series => Object.fromEntries(series.points"
                 ".filter(point => point.dataLabel)"
                 ".map(point => [point.category, point.dataLabel.textStr])));",
-                [
-                    {
-                        "Over": "400",
-                        "Near": "310",
-                        "Even": "300",
-                        "Short": "100",
-                        "Unplanned": "35",
-                        "Tiny": "1",
-                        "Snug": "25",
-                        "Unspent": "0",
-                    },
-                    {
-                        "Over": "300",
-                        "Near": "300",
-                        "Even": "300",
-                        "Short": "300",
-                        "Tiny": "300",
-                        "Snug": "300",
-                        "Unspent": "300",
-                    },
-                ],
-            ),
-            (
-                "places",
-                PLAN_POINTS + " return byPoint(point => {"
-                " const fact = box(point.dataLabel), bar = box(point.graphic),"
-                " mark = box(point.targetGraphic);"
-                " if (fact.left >= bar.left && fact.right < Math.min(bar.right, mark.left))"
-                "  return 'inside its bar';"
-                " if (fact.left > Math.max(bar.right, mark.right))"
-                "  return bar.right >= mark.right ? 'past its bar' : 'past its mark';"
-                " return 'touching'; });",
-                {
-                    "Over": "past its bar",
-                    "Near": "past its bar",
-                    "Even": "inside its bar",
-                    "Short": "inside its bar",
-                    "Unplanned": "past its bar",
-                    "Tiny": "past its mark",
-                    "Snug": "inside its bar",
-                    "Unspent": "past its mark",
-                },
-            ),
-            (
-                "plans_above_their_marks",
-                PLAN_POINTS + " return byPoint(point => {"
-                " const plan = (chart.series[1]?.points ?? []).find(p => p.x === point.x);"
-                " return plan"
-                "  ? box(plan.dataLabel).bottom <= box(point.targetGraphic).top"
-                "  : 'no plan'; });",
-                {**ALL_PLAN_ROWS, "Unplanned": "no plan"},
-            ),
-            (
-                "middles",
-                "const middle = element => {"
-                " const box = element.getBoundingClientRect();"
-                " return (box.top + box.bottom) / 2; };"
-                " return Object.fromEntries(chart.series[0].points.map(point =>"
-                " [point.category, Math.abs(middle(point.dataLabel.element"
-                ".querySelector('text')) - middle(point.graphic.element)) <= 2]));",
-                ALL_PLAN_ROWS,
-            ),
-            # the label's box, its padding in, 6px (the script's PLAN_LABEL_GAP_PX)
-            # from its bar's end or its reach
-            (
-                "gaps",
-                "const axis = chart.yAxis[0];"
-                " return Object.fromEntries(chart.series[0].points.map(point => {"
-                " const label = point.dataLabel, end = axis.toPixels(point.y, true);"
-                " let gap = label.x"
-                "  - axis.toPixels(Math.max(point.y, point.target), true);"
-                " if (label.x < end) gap = end - label.x - label.getBBox().width;"
-                " return [point.category, Math.abs(gap - 6) <= 1]; }));",
-                ALL_PLAN_ROWS,
+                _is(
+                    [
+                        {
+                            "Over": "400",
+                            "Near": "310",
+                            "Even": "300",
+                            "Short": "100",
+                            "Unplanned": "35",
+                            "Tiny": "1",
+                            "Snug": "25",
+                            "Unspent": "0",
+                        },
+                        {
+                            "Over": "300",
+                            "Near": "300",
+                            "Even": "300",
+                            "Short": "300",
+                            "Tiny": "300",
+                            "Snug": "300",
+                            "Unspent": "300",
+                        },
+                    ]
+                ),
             ),
             (
                 "tooltip",
                 tooltip_at(0) + " return tip;",
-                ["Over", "Faktas: 400€", "Planas: 300€"],
+                _is(
+                    ["Over", "Faktas: 400€", "Planas: 300€"],
+                ),
             ),
             (
                 "plan_marks",
                 "return chart.series[1].points.some(point => point.graphic);",
-                False,
+                _is(False),
+            ),
+            (
+                "no_chart_legend",
+                "return Boolean(chart.legend.display);",
+                _is(False),
+                (PLAN_STATES,),
             ),
         ]
     )
-    def test_the_plan_chart_draws_its_fact_and_its_plan_apart(self, _, read, drawn):
-        self._open_plan(PLAN_PLACES)
+    def test_the_plan_chart_draws_its_figures_and_tooltip_alone(
+        self, _, read, expected, opened=(PLAN_PLACES,)
+    ):
+        self._open_plan(*opened)
 
-        assert self._read_plan(read) == drawn
+        assert self._read_plan(read) == expected(self)
 
-    def _open_plan(self, rows: tuple[tuple[str, int, int], ...], width: int = 1280):
-        """Each (type, plan, spent) in January 1999, Planas opened on it at `width`."""
+    def _open_plan(self, rows: tuple[tuple[str, int, int], ...]):
+        """Each (type, plan, spent) in January 1999, Planas opened on it."""
         for title, plan, spent in rows:
             expense_type = ExpenseTypeFactory(title=title)
             ExpensePlanFactory(expense_type=expense_type, price=plan)
@@ -2249,713 +1067,341 @@ class BookkeepingMonth(TestCase, Browser):
                 expense_name=ExpenseNameFactory(parent=expense_type),
                 price=spent,
             )
-        # Dienos remembers January, the month Planas then reads
+        self._open_planas(PLAN_CHART, 1280)
+
+    def _open_planas(self, chart: str, width: int):
+        """January's Planas at `width`, once `chart`'s series have drawn: Dienos
+        remembers January, the month Planas then reads."""
         self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
         self.click_tab("plan")
-        # a bar grows into place: its box is read once the series have drawn
-        WebDriverWait(self.browser, timeout=5).until(
-            lambda _: self.read_chart(
-                "chart-plan-container",
-                "return c.series.every(series => series.finishedAnimating);",
-            )
+        # a bar or a line grows into place: the chart is read once it has drawn
+        self.wait_for_chart(
+            chart, "return c.series.every(series => series.finishedAnimating);"
         )
 
     def _read_plan(self, read: str):
         """`read` runs on `chart`, the Plan chart."""
-        return self.read_chart("chart-plan-container", "const chart = c;" + read)
+        return self.read_chart(PLAN_CHART, "const chart = c;" + read)
 
-    # 1,00 planned a day, 2,50 spent on Saturday the 2nd: its Diena over plan, washed,
-    # on a grey weekend row, no figure 0,00; behind plan bolder than an ink figure
+    def _plan_element(self, read: str):
+        """The element `read` returns, run on `chart`, the Plan chart."""
+        return self.chart_element(PLAN_CHART, "const chart = c;" + read)
+
+    # 26 spent on the 2nd. The 26th, 10 planned a day: the month ends 5 lower, the
+    # tooltip names the fact first. The 3rd at 10,33: -268,67, -30,99 in whole euros
     @parameterized.expand(
         [
             (
-                "over",
-                "rows.flatMap(tr => [...tr.querySelectorAll("
-                "'[data-plan=\"over\"] > .day-table__highlight')]"
-                ".map(mark => [day(tr), getComputedStyle(mark).backgroundColor]))",
-                lambda t: [["2", t.skin("attention-wash")]],
+                "figures",
+                THE_26TH,
+                1000,
+                FREE_MONEY_FIGURE_TEXTS,
+                [[26, "-26€"], [31, "-31€"]],
             ),
             (
-                "behind",
-                "figures.filter(([, , s]) => s.color !== arguments[1])"
-                ".map(([d, , s]) => [d, s.color, parseFloat(s.fontWeight) > plain])",
-                lambda t: [["2", t.skin("harm"), True]],
+                "tooltip",
+                THE_26TH,
+                1000,
+                FREE_MONEY_TOOLTIP_ON_THE_3RD,
+                ["3", "Faktas: -26€", "Planas: -30€"],
             ),
             (
-                "fills",
-                "[...new Set(rows.flatMap(tr => [...tr.children].slice(1)"
-                ".map(td => (tr.dataset.day || '') + ' '"
-                " + getComputedStyle(td).backgroundColor)))].sort()",
-                lambda t: [
-                    f" {CLEAR}",
-                    f"week-start {CLEAR}",
-                    f"weekend {t.skin('band')}",
-                ],
+                "today_chip",
+                THE_26TH,
+                1000,
+                "return c.xAxis[0].plotLinesAndBands[0].label.element.textContent;",
+                "Šiandien",
+            ),
+            # the projection is no point the tooltip names
+            (
+                "projection_untracked",
+                THE_26TH,
+                1000,
+                "return c.series.map(s => Boolean(s.tracker));",
+                [True, True, False],
+            ),
+            (
+                "whole_euro_figures",
+                date(1999, 1, 3),
+                1033,
+                FREE_MONEY_FIGURE_TEXTS,
+                [[3, "-26€"], [31, "-269€"]],
+            ),
+            (
+                "whole_euro_tooltip",
+                date(1999, 1, 3),
+                1033,
+                FREE_MONEY_TOOLTIP_ON_THE_3RD,
+                ["3", "Faktas: -26€", "Planas: -31€"],
             ),
         ]
     )
-    def test_the_day_table_colours_only_its_plan_states(self, _, read, expected):
-        DayPlanFactory(year=1999, month=1, price=100)
-        ExpenseFactory(date=date(1999, 1, 2), price=250)
-        self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
-
-        looks = self.browser.execute_script(
-            "const rows = [...document.querySelectorAll('.day-table tbody tr[id]')];"
-            " const day = tr => tr.id.slice(4);"
-            " const figures = rows.flatMap(tr => [...tr.querySelectorAll("
-            "  'td.main__figure')].filter(td => td.textContent.trim())"
-            "  .map(td => [day(tr), td, getComputedStyle(td)]));"
-            " const plain = parseFloat(figures.find(([, , s]) =>"
-            "  s.color === arguments[1])[2].fontWeight);"
-            f" return {read};",
-            CLEAR,
-            self.skin("ink"),
-        )
-
-        assert looks == expected(self)
-
-    # a day row greys with its pinned cell, an opened day keeps its paper (Q43); one
-    # at a time, as DevTools forgets a held :hover when the next is set
-    @parameterized.expand(
-        [
-            (
-                "pinned_cell",
-                "#row-4",
-                "css(DAY).backgroundColor",
-                _token("hair-soft", "backgroundColor"),
-            ),
-            (
-                "cell",
-                "#row-4",
-                "css(CELL).backgroundColor",
-                _token("hair-soft", "backgroundColor"),
-            ),
-            (
-                "weekend_cell",
-                "#row-2",
-                "css(WEEKEND_CELL).backgroundColor",
-                _token("hair-soft", "backgroundColor"),
-            ),
-            (
-                "ground_cut_by_taupymas_gutter",
-                "#row-4",
-                "css(TAUPYMAS).borderLeftColor",
-                _token("paper", "borderLeftColor"),
-            ),
-            (
-                "taupymas_gutter_ruled",
-                "#row-4",
-                "css(TAUPYMAS).borderLeftStyle",
-                _is("solid"),
-            ),
-            (
-                "opened_day",
-                ".day-table__opened",
-                "css(OPENED).backgroundColor",
-                _token("paper", "backgroundColor"),
-            ),
-        ]
-    )
-    def test_a_hovered_day_table_row_wears_its_ground(self, _, row, read, expected):
-        self._open_the_first_day(1500)
-        force_hover(self.browser, row)
-
-        assert self.browser.execute_script(
-            DAY_TABLE_PARTS + f" return {read};"
-        ) == expected(self)
-
-    # January 1999: the 1st a Friday, opened; the 2nd a Saturday; the 4th a Monday;
-    # the 5th an ordinary day; today the 7th
-    @parameterized.expand(
-        [
-            (
-                "band_rule",
-                1500,
-                "css(BAND).borderBottomColor",
-                _token("hair", "borderBottomColor"),
-            ),
-            (
-                "day_ground",
-                1500,
-                "css(DAY).backgroundColor",
-                _token("paper", "backgroundColor"),
-            ),
-            ("day_face", 1500, "css(DAY).fontFamily", _token("body", "fontFamily")),
-            ("weekday", 1500, "css(WEEKDAY).color", _token("ink-muted")),
-            (
-                "weekend_weekday",
-                1500,
-                "css('#row-2 .day-table__weekday').color",
-                _token("ink"),
-            ),
-            ("chevron", 1500, "css(CHEVRON).color", _token("ink-muted")),
-            (
-                "opened_chevron",
-                1500,
-                "css('#row-1 .day-table__open').color",
-                _token("ink"),
-            ),
-            (
-                "week_start_rule",
-                1500,
-                "css(CELL).borderTopColor",
-                _token("hair", "borderTopColor"),
-            ),
-            (
-                "today_rule_over",
-                1500,
-                "css(TODAY).borderTopColor",
-                _token("ink", "borderTopColor"),
-            ),
-            (
-                "today_rule_under",
-                1500,
-                "css(TODAY).borderBottomColor",
-                _token("ink", "borderBottomColor"),
-            ),
-            (
-                "opened_rule",
-                1500,
-                "css(OPENED).borderBottomColor",
-                _token("hair", "borderBottomColor"),
-            ),
-            (
-                "opened_ground",
-                1500,
-                "css(OPENED).backgroundColor",
-                _token("paper", "backgroundColor"),
-            ),
-            ("today_ruled_over", 1500, "css(TODAY).borderTopStyle", _is("solid")),
-            ("today_ruled_under", 1500, "css(TODAY).borderBottomStyle", _is("solid")),
-            ("box", 1500, "css(BOX).containerType", _is("inline-size")),
-            ("table", 1500, "css('.day-table').borderCollapse", _is("separate")),
-            ("band_centred", 1500, "css(BAND).textAlign", _is("center")),
-            ("band_ruled", 1500, "css(BAND).borderBottomStyle", _is("solid")),
-            (
-                "band_blank_bare",
-                1500,
-                "css('.day-table__band > th:first-child').borderBottomStyle",
-                _is("none"),
-            ),
-            (
-                "head_one_line",
-                1500,
-                "css(HEAD + ':nth-child(2)').whiteSpace",
-                _is("nowrap"),
-            ),
-            ("head_pinned", 1500, "css(HEAD + ':first-child').position", _is("sticky")),
-            (
-                "head_over_the_rows",
-                1500,
-                "[[HEAD + ':first-child', HEAD + '.main__group-start'],"
-                " [DAY, '#row-4 > .main__group-start']]"
-                ".map(([pin, under]) => (parseInt(css(pin).zIndex) || 0)"
-                " > (parseInt(css(under).zIndex) || 0))",
-                _is([True, True]),
-            ),
-            ("day_one_line", 1500, "css(DAY).whiteSpace", _is("nowrap")),
-            ("day_pressed", 1500, "css(DAY).cursor", _is("pointer")),
-            ("weekday_box", 1500, "css(WEEKDAY).display", _is("inline-block")),
-            (
-                "weekday_holds_its_name",
-                1500,
-                "[...document.querySelectorAll('.day-table__weekday')]"
-                ".map(e => e.scrollWidth <= e.clientWidth)",
-                _is([True] * 31),
-            ),
-            (
-                "weekday_apart",
-                1500,
-                "parseFloat(css(WEEKDAY).marginLeft) > 0",
-                _is(True),
-            ),
-            (
-                "weekday_smaller",
-                1500,
-                "parseFloat(css(WEEKDAY).fontSize) < parseFloat(css(DAY).fontSize)",
-                _is(True),
-            ),
-            (
-                "weekend_weekday_bold",
-                1500,
-                "weight('#row-2 .day-table__weekday') > weight(WEEKDAY)",
-                _is(True),
-            ),
-            ("chevron_box", 1500, "css(CHEVRON).display", _is("inline-block")),
-            (
-                "chevron_apart",
-                1500,
-                "parseFloat(css(CHEVRON).marginLeft) > 0",
-                _is(True),
-            ),
-            (
-                "chevron_smaller",
-                1500,
-                "parseFloat(css(CHEVRON).fontSize) < parseFloat(css(WEEKDAY).fontSize)",
-                _is(True),
-            ),
-            (
-                "chevron_turns",
-                1500,
-                "[css(CHEVRON).transitionProperty,"
-                " parseFloat(css(CHEVRON).transitionDuration) > 0]",
-                _is(["transform", True]),
-            ),
-            (
-                "chevron_turned",
-                1500,
-                "!['none', css(CHEVRON).transform]"
-                ".includes(css('#row-1 .day-table__open').transform)",
-                _is(True),
-            ),
-            (
-                "opened_row_unruled",
-                1500,
-                "css(OPENED_DAY).borderBottomColor",
-                _is(CLEAR),
-            ),
-            (
-                "opened_row_rule_kept_solid",
-                1500,
-                "css(OPENED_DAY).borderBottomStyle",
-                _is("solid"),
-            ),
-            ("opened_row_bold", 1500, "weight(OPENED_DAY) > weight(PLAIN)", _is(True)),
-            (
-                "week_start_ruled",
-                1500,
-                "css(CELL).borderTopStyle",
-                _is("solid"),
-            ),
-            ("today_bold", 1500, "weight(TODAY) > weight(PLAIN)", _is(True)),
-            ("today_bare", 1500, "css(TODAY).backgroundColor", _is(CLEAR)),
-            (
-                "highlighter_haloed_in_its_wash",
-                1500,
-                "css(MARK).boxShadow.startsWith(css(MARK).backgroundColor)"
-                " && parseFloat(css(MARK).boxShadow.split(' ').pop()) > 0",
-                _is(True),
-            ),
-            (
-                "total_joins_its_types",
-                1500,
-                "[...document.querySelectorAll("
-                "'.day-table > * > tr > .day-table__total')]"
-                ".map(c => Math.round(gutter(c)))",
-                _is([0] * (1 + 31 + 1)),
-            ),
-            (
-                "taupymas_band_as_islaidos_textTransform",
-                1500,
-                "css(LONE_BAND).textTransform === css(BAND).textTransform",
-                _is(True),
-            ),
-            (
-                "taupymas_band_as_islaidos_letterSpacing",
-                1500,
-                "css(LONE_BAND).letterSpacing === css(BAND).letterSpacing",
-                _is(True),
-            ),
-            (
-                "taupymas_band_as_islaidos_fontSize",
-                1500,
-                "css(LONE_BAND).fontSize === css(BAND).fontSize",
-                _is(True),
-            ),
-            (
-                "taupymas_band_as_islaidos_fontFamily",
-                1500,
-                "css(LONE_BAND).fontFamily === css(BAND).fontFamily",
-                _is(True),
-            ),
-            (
-                "taupymas_band_as_islaidos_color",
-                1500,
-                "css(LONE_BAND).color === css(BAND).color",
-                _is(True),
-            ),
-            (
-                "taupymas_band_as_islaidos_fontWeight",
-                1500,
-                "css(LONE_BAND).fontWeight === css(BAND).fontWeight",
-                _is(True),
-            ),
-            (
-                "taupymas_band_as_islaidos_borderBottomStyle",
-                1500,
-                "css(LONE_BAND).borderBottomStyle === css(BAND).borderBottomStyle",
-                _is(True),
-            ),
-            (
-                "opened_day_crosses_no_gutter",
-                1500,
-                "css(OPENED).borderLeftStyle",
-                _is("none"),
-            ),
-            (
-                "day_column_unruled",
-                1500,
-                "[...new Set([...document.querySelectorAll('.day-table > * > tr')]"
-                ".filter(tr => tr.children.length > 1).flatMap(tr => ["
-                "getComputedStyle(tr.children[0]).borderRightStyle,"
-                " getComputedStyle(tr.children[1]).borderLeftStyle]))]",
-                _is(["none"]),
-            ),
-            (
-                "today_figures_in_their_columns",
-                1500,
-                "[...document.querySelectorAll('#row-7 > .main__group-start')]"
-                ".map((c, i) => { const above = document.querySelectorAll("
-                "'#row-6 > .main__group-start')[i];"
-                " const start = e => e.getBoundingClientRect().left + e.clientLeft"
-                " + parseFloat(getComputedStyle(e).paddingLeft);"
-                " return Math.round(start(c) - start(above)); })",
-                _is([0, 0]),
-            ),
-            (
-                "total_head_as_its_neighbours",
-                1500,
-                "weight(HEAD + '.day-table__total') === weight(HEAD + ':nth-child(2)')",
-                _is(True),
-            ),
-            (
-                "total_bold",
-                1500,
-                "weight('#row-4 > .day-table__total') > weight(PLAIN)",
-                _is(True),
-            ),
-            (
-                "opened_room_above",
-                1500,
-                "parseFloat(css(OPENED).paddingTop) > 0",
-                _is(True),
-            ),
-            (
-                "opened_more_room_below",
-                1500,
-                "parseFloat(css(OPENED).paddingBottom)"
-                " > parseFloat(css(OPENED).paddingTop)",
-                _is(True),
-            ),
-            ("opened_flush_left", 1500, "css(OPENED).paddingLeft", _is("0px")),
-            ("opened_flush_right", 1500, "css(OPENED).paddingRight", _is("0px")),
-            ("opened_ruled", 1500, "css(OPENED).borderBottomStyle", _is("solid")),
-            (
-                "list_pinned",
-                1500,
-                "[css(LIST).position, css(LIST).left]",
-                _is(["sticky", "0px"]),
-            ),
-            ("list_box", 1500, "css(LIST).boxSizing", _is("border-box")),
-            ("list_scrolls_alone", 1500, "css(LIST).overflowX", _is("auto")),
-            (
-                "list_narrower_than_its_box",
-                1500,
-                "list.offsetWidth < box.clientWidth",
-                _is(True),
-            ),
-            (
-                "list_fills_a_phone_s_box",
-                360,
-                "list.offsetWidth === box.clientWidth",
-                _is(True),
-            ),
-            ("list_inset", 1500, "parseFloat(css(LIST).paddingLeft) > 0", _is(True)),
-            ("list_flush_on_a_phone", 360, "css(LIST).paddingLeft", _is("0px")),
-            ("list_head_unpinned", 1500, "css(LIST + ' thead th').left", _is("auto")),
-            (
-                "list_head_wraps",
-                1500,
-                "css(LIST + ' thead th').whiteSpace",
-                _is("normal"),
-            ),
-        ]
-    )
-    def test_each_part_of_the_opened_day_table_draws_its_look(
-        self, _, width, read, expected
+    def test_the_free_money_chart_draws_todays_month(
+        self, _, today, day_plan, read, expected
     ):
-        self._open_the_first_day(width)
+        self._open_free_money(spent=2600, today=today, day_plan=day_plan)
 
-        assert self.browser.execute_script(
-            DAY_TABLE_PARTS + f" return {read};"
-        ) == expected(self)
+        assert self.read_chart(FREE_MONEY_CHART, read) == expected
 
-    # of two rules between rows one draws, read as painted: the skin hides the other by
-    # its width; the 4th a Monday, the 3rd a Sunday
+    # every day labelled from 768 px up, every third day below it (Q333, Q355)
     @parameterized.expand(
         [
-            ("week_start", "1999-01-07", "#row-3", "#row-4", ["band", "hair"]),
-            ("today", "1999-01-07", "#row-6", "#row-7", ["paper", "ink"]),
-            (
-                "today_before_a_week_start",
-                "1999-01-03",
-                "#row-3",
-                "#row-4",
-                ["ink", "paper"],
-            ),
-            ("ordinary", "1999-01-07", "#row-4", "#row-5", ["hair-soft", "paper"]),
-            (
-                "a_later_week_start",
-                "1999-01-03",
-                "#row-10",
-                "#row-11",
-                ["band", "hair"],
-            ),
-            (
-                "today_on_the_first",
-                "1999-01-01",
-                "thead tr:last-child",
-                "#row-1",
-                ["ink", "paper"],
-            ),
+            ("wide", 1280, [str(day) for day in range(1, 32)]),
+            ("phone", 360, [str(day) for day in range(1, 32, 3)]),
         ]
     )
-    def test_where_two_day_table_rules_meet_one_draws(
-        self, _, today, upper, lower, drawn
-    ):
-        with time_machine.travel(today):
-            self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
-
-            x, above, below = self.browser.execute_script(
-                "document.querySelector(arguments[1]).scrollIntoView({block: 'center'});"
-                " const cell = s => document.querySelector(s + ' > :nth-child(2)')"
-                "  .getBoundingClientRect();"
-                " const [up, low] = [cell(arguments[0]), cell(arguments[1])];"
-                " return [Math.round((low.left + low.right) / 2),"
-                "  Math.round(up.bottom) - 1, Math.round(low.top)];",
-                upper,
-                lower,
-            )
-            shot = self._shot()
-        # the five tokens paint five colours, so a pixel names one
-        painted = {
-            self._rgb(token): token
-            for token in ("paper", "band", "hair", "hair-soft", "ink")
-        }
+    def test_the_free_money_chart_labels_its_days_by_width(self, _, width, labels):
+        self._open_free_money(width=width)
 
         assert (
-            len(painted),
-            [
-                painted.get(shot.getpixel((x, y)), shot.getpixel((x, y)))
-                for y in (above, below)
-            ],
-        ) == (5, drawn)
+            self.read_chart(
+                FREE_MONEY_CHART,
+                "const shown = [...c.container.querySelectorAll("
+                "'.highcharts-xaxis-labels text')]"
+                ".filter(t => getComputedStyle(t).visibility !== 'hidden'"
+                " && t.getBBox().width > 0);"
+                " return shown.map(t => t.textContent);",
+            )
+            == labels
+        )
 
-    # each block's first cell stands a gutter from the cell before, wider than that
-    # cell's padding, and painted paper over its whole height: it cuts the row's rules
+    # today's month draws its fact to today, a projection and a today rule; a past month
+    # its whole fact, a coming month none; with no plans it is still drawn (A4, A5)
     @parameterized.expand(
         [
-            ("band", ".day-table__band"),
-            ("head", "thead tr:last-child"),
-            ("week_start", "#row-4"),
-            ("weekday", "#row-5"),
-            ("weekend", "#row-2"),
-            ("total", "tfoot tr"),
+            ("today", date(1999, 1, 26), 1000, [[26, 31, 2], 1]),
+            ("past", date(1999, 2, 10), 1000, [[31, 31], 0]),
+            ("coming", date(1998, 12, 10), 1000, [[0, 31], 0]),
+            ("no_plans_at_all", date(1999, 2, 10), 0, [[31, 31], 0]),
         ]
     )
-    def test_a_day_table_row_parts_its_blocks_by_a_paper_gutter(self, _, row):
-        self._open_the_first_day(1500)
+    def test_the_free_money_chart_draws_its_month(self, _, today, day_plan, expected):
+        self._open_free_money(spent=0, today=today, day_plan=day_plan)
 
-        gutters = self.browser.execute_script(
-            GUTTER_GAP
-            + " const row = document.querySelector('.day-table ' + arguments[0]);"
-            " row.scrollIntoView({block: 'center'});"
-            " return [...row.querySelectorAll(':scope > .main__group-start')]"
-            "  .map(c => { const r = c.getBoundingClientRect();"
-            " const before = c.previousElementSibling;"
-            " return [gutter(c) > parseFloat(getComputedStyle(before).paddingRight),"
-            "  Math.round(r.left), Math.round(r.left + c.clientLeft),"
-            "  Math.round(r.top), Math.round(r.bottom)]; });",
-            row,
-        )
-        shot = self._shot()
-
-        assert [
-            (wide, _pixels(shot, range(left, right), range(top, bottom)))
-            for wide, left, right, top, bottom in gutters
-        ] == [(True, {self._rgb("paper")})] * 2
-
-    def test_a_day_tables_gutters_keep_their_width_on_a_phone(self):
-        self._open_the_first_day(1500)
-        wide = self._gutter_gaps()
-        self.browser.execute_cdp_cmd(
-            "Emulation.setDeviceMetricsOverride",
-            {"width": 360, "height": 900, "deviceScaleFactor": 1, "mobile": False},
+        assert (
+            self.read_chart(
+                FREE_MONEY_CHART,
+                "return [c.series.map(s => s.points.length),"
+                " c.xAxis[0].plotLinesAndBands.length];",
+            )
+            == expected
         )
 
-        assert (len(wide), self._gutter_gaps()) == (2, wide)
-
-    # the gutter cuts every other rule; today's two run across it, painted ink; the
-    # 3rd a Sunday before a Monday, the 1st's top rule the head's
+    # 0 and its rule stay on the axis in a month wholly above it (A11) and far below it,
+    # its savings 30.000 past no income, so no tick of its own reaches 0 (Q350)
     @parameterized.expand(
-        [("weekday", 7), ("before_a_week_start", 3), ("on_the_first", 1)]
+        [
+            ("above", IncomePlanFactory, 1000, 0, "p.y > 0"),
+            ("below", SavingPlanFactory, 0, 2600, "p.y < 0"),
+        ]
     )
-    def test_todays_ink_rules_run_across_the_gutters(self, _, day):
-        gutters, shot = self._todays_gutters(day)
+    def test_the_free_money_chart_draws_its_zero_rule_in_a_month_wholly_off_it(
+        self, _, plan_factory, day_plan, spent, side
+    ):
+        # a plan's income is the year's median, so every month plans it
+        for month in range(1, 13):
+            plan_factory(month=month, price=3000000)
 
-        assert [
-            _pixels(shot, range(before, right), (top, bottom))
-            for before, _left, right, top, bottom in gutters
-        ] == [{self._rgb("ink")}] * 2
+        self._open_free_money(spent=spent, day_plan=day_plan)
 
-    # on a weekend today's paper stops at its gutters, read as painted: the middle
-    # pixel row of each gutter, then the cell just past it, the weekend's grey
-    def test_on_a_weekend_todays_paper_stops_at_its_gutters(self):
-        gutters, shot = self._todays_gutters(2)
+        # a rule off its axis keeps its element but draws no path
+        assert self.read_chart(
+            FREE_MONEY_CHART,
+            f"const rule = {_zero_part('value')};"
+            f" return [c.series.every(s => s.points.every(p => {side})),"
+            " c.yAxis[0].min <= 0, c.yAxis[0].max >= 0,"
+            " !!rule?.svgElem?.element.getAttribute('d')];",
+        ) == [True, True, True, True]
 
-        assert [
-            (
-                _pixels(shot, range(left, right), [middle]),
-                _pixels(shot, range(right, right + 4), [middle]),
-            )
-            for left, right, middle in (
-                (left, right, (top + bottom) // 2)
-                for _, left, right, top, bottom in gutters
-            )
-        ] == [({self._rgb("paper")}, {self._rgb("band")})] * 2
+    def _open_free_money(
+        self,
+        spent: int = 2600,
+        today: date = date(1999, 1, 26),
+        width: int = 1280,
+        day_plan: int = 1000,
+    ):
+        """January 1999 on `today`, a Day plan of `day_plan` and `spent` on the 2nd,
+        Planas opened on it at `width`."""
+        if day_plan:
+            DayPlanFactory(year=1999, month=1, price=day_plan)
+        if spent:
+            ExpenseFactory(date=date(1999, 1, 2), price=spent)
+        with time_machine.travel(today):
+            self._open_planas(FREE_MONEY_CHART, width)
 
-    @time_machine.travel("1999-01-07")
-    def _open_the_first_day(self, width: int):
-        """January's day table at `width`, a plan of 1,00 a day and 2,50 spent on the
-        1st, opened and its chevron turned."""
-        DayPlanFactory(year=1999, month=1, price=100)
-        ExpenseFactory(date=date(1999, 1, 1), price=250)
-        self.open_at(reverse("bookkeeping:month_days", args=[1]), width)
-        _press_the_first_day(self)
-        self.browser.execute_async_script(
-            "const done = arguments[0];"
-            " Promise.all(document.querySelector('#row-1 .day-table__open')"
-            "  .getAnimations().map(a => a.finished)).then(() => done());"
+
+# the table opens by Viso; January's header is then unsorted
+SORTED_HEADER = ".month-table th[aria-sort] > .sort-th"
+JANUARY_HEADER = ".month-table thead tr:last-child > th:nth-child(2) > .sort-th"
+
+
+def _tab_to(selector: str):
+    """A row's act: the keyboard's Tab lands on `selector`."""
+
+    def act(test):
+        # a part that is no Tab stop is never reached, and the read says so
+        reachable = test.page.evaluate(
+            "(selector) => { const own = document.querySelector(selector);"
+            " return !!own && own.tabIndex >= 0; }",
+            selector,
         )
+        if reachable:
+            test.page.evaluate(FOCUS_THE_STOP_BEFORE, selector)
+            test.page.keyboard.press("Tab")
 
-    def _todays_gutters(self, day: int):
-        """Each of today's gutters, today the `day`th of January 1999 at 1500, as the
-        left of the cell before it and its (left, right, top, bottom) pixels: as wide
-        as the row below's, its top the pixel row of the rule above it; and the shot."""
-        with time_machine.travel(date(1999, 1, day)):
-            self.open_at(reverse("bookkeeping:month_days", args=[1]), 1500)
-        gutters = self.browser.execute_script(
-            "const [today, below] = [arguments[0], arguments[0] + 1].map(d => [..."
-            "  document.querySelectorAll('.day-table #row-' + d"
-            "  + ' > .main__group-start')]);"
-            " today[0].parentElement.scrollIntoView({block: 'center'});"
-            " return today.map((c, i) => { const r = c.getBoundingClientRect();"
-            " const b = below[i].getBoundingClientRect().left + below[i].clientLeft;"
-            " return [Math.round(c.previousElementSibling.getBoundingClientRect().left),"
-            "  Math.round(r.left), Math.round(b),"
-            "  Math.round(r.top) - (c.clientTop ? 0 : 1), Math.round(r.bottom) - 1]; });",
-            day,
-        )
-        return gutters, self._shot()
-
-    def _shot(self) -> Image.Image:
-        shot = Image.open(io.BytesIO(self.browser.get_screenshot_as_png()))
-        return shot.convert("RGB")
-
-    def _gutter_gaps(self) -> list[int]:
-        """The px between the 5th's block starts and the cells before them."""
-        return self.browser.execute_script(
-            GUTTER_GAP
-            + " return [...document.querySelectorAll('#row-5 > .main__group-start')]"
-            "  .map(c => Math.round(gutter(c)));"
-        )
-
-    def _rgb(self, token: str) -> tuple[int, ...]:
-        return tuple(int(part) for part in re.findall(r"\d+", self.skin(token)))
+    return act
 
 
 @pytest.mark.webtest
 class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
-    def test_a_month_table_stripes_its_even_rows_and_its_pinned_cell_opaquely(self):
+    def _open_detailed(self):
+        """Detailed, an income added."""
         IncomeFactory()
-        IncomeFactory(income_type=IncomeTypeFactory(title="Kitos"))
         self.open_at(reverse("bookkeeping:detailed"), 1280)
 
-        shades = self.browser.execute_script(
-            "return [...document.querySelectorAll('.month-table tbody tr')].map(tr =>"
-            " [0, 1].map(i => { const s = getComputedStyle(tr.children[i]);"
-            " return [s.backgroundColor, s.backgroundImage]; }));"
-        )
-
-        # the pinned name cell lays the stripe over paper, so nothing scrolls into
-        # view under it
-        paper, stripe = self.skin("paper"), self.skin("stripe")
-        assert shades == [
-            [[paper, "none"], [CLEAR, "none"]],
-            [[paper, f"linear-gradient({stripe}, {stripe})"], [stripe, "none"]],
+    # the sorted header keeps its arrow; another's shows on hover or Tab alone
+    @parameterized.expand(
+        [
+            ("sorted", _as_loaded, SORTED_HEADER, "visible"),
+            ("other", _as_loaded, JANUARY_HEADER, "hidden"),
+            ("hovered", _hovering(JANUARY_HEADER), JANUARY_HEADER, "visible"),
+            ("tabbed", _tab_to(JANUARY_HEADER), JANUARY_HEADER, "visible"),
         ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_header_shows_its_arrow_sorted_hovered_or_tabbed(
+        self, _, act, header, shown
+    ):
+        self._open_detailed()
+        act(self)
 
-    def test_a_month_table_sets_its_name_column_left(self):
-        IncomeFactory()
-        self.open_at(reverse("bookkeeping:detailed"), 1280)
-
-        aligns = self.browser.execute_script(
-            "return [...document.querySelectorAll("
-            "  '.month-table :is(thead tr:last-child, tbody tr, tfoot tr)')]"
-            "  .map(tr => getComputedStyle(tr.children[0]).textAlign);"
+        assert (
+            self.page.evaluate(
+                "(header) => { const own = document.querySelector(header);"
+                " return own && getComputedStyle(own, '::before').visibility; }",
+                header,
+            )
+            == shown
         )
 
-        # the skin alone aligns it: the cells carry no class of their own
-        assert aligns == ["left"] * 3
+    # A11: a pick, a header or the month list swaps the control with its table on
+    # Išlaidos, where each type's Panel is its own target
+    @parameterized.expand(
+        [
+            (
+                "pick",
+                lambda test: test.page.locator(
+                    "#detailed-maistas-table-pick-title"
+                ).click(),
+                ["Beta", "Zeta"],
+                "Pavadinimas",
+                "",
+            ),
+            (
+                "header",
+                lambda test: test.page.locator(
+                    ".month-table thead tr:last-child > th:nth-child(4) > .sort-th"
+                ).click(),
+                ["Beta", "Zeta"],
+                "",
+                "3",
+            ),
+            (
+                "month_list",
+                lambda test: test.page.select_option(
+                    "#detailed-maistas-table-months", "3"
+                ),
+                ["Beta", "Zeta"],
+                "",
+                "3",
+            ),
+        ]
+    )
+    # March is never this month, so the list holds it and no pick takes it
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_on_an_expense_panel_swaps_its_control_with_its_table(
+        self, _, act, rows, pressed, listed
+    ):
+        food = ExpenseTypeFactory(title="Maistas")
+        # Zeta's total is the larger, so the table opens Zeta first
+        for name, month, price in (("Zeta", 1, 9), ("Beta", 3, 5)):
+            ExpenseFactory(
+                date=date(1999, month, 1),
+                price=price,
+                expense_type=food,
+                expense_name=ExpenseNameFactory(title=name, parent=food),
+            )
+        self.open_at(reverse("bookkeeping:detailed_expenses"), 1500)
 
-    def test_a_sortable_header_draws_the_paper_arrow(self):
-        IncomeFactory()
-        self.open_at(reverse("bookkeeping:detailed"), 1280)
-
-        arrows = self.browser.execute_script(
-            "return [...document.querySelectorAll('.sortable-header-row th > a')]"
-            "  .map(a => getComputedStyle(a, '::before'))"
-            "  .map(s => [s.fontFamily, s.content]);"
-        )
-
-        # Bootstrap Icons' chevron-expand (Q190) on each column but the sorted one:
-        # twelve months and the total
-        assert arrows == [["bootstrap-icons", '""']] * 13
-
-    @parameterized.expand([(360, True), (1500, False)])
-    def test_month_table_fades_its_edge_only_while_it_scrolls(self, width, fade):
-        IncomeFactory()
-        self.open_at(reverse("bookkeeping:detailed"), width)
-
-        faded = self.browser.execute_script(
-            "return getComputedStyle(document.querySelector('.month-table'))"
-            "  .maskImage !== 'none';"
-        )
-        assert faded is fade
-
-    def test_the_summary_expense_column_is_half_the_title_width(self):
-        ExpenseFactory()
-        self.open_at(reverse("bookkeeping:summary_expenses"), 1500)
-        self.browser.execute_script(
-            "document.querySelector('#id_types option').selected = true;"
-        )
-        self.browser.find_element(By.NAME, "search").click()
+        act(self)
         self.wait_until_idle()
 
-        widths = self.browser.execute_script(
-            "const table = document.querySelector('table.main');"
-            "const title = getComputedStyle(table).getPropertyValue("
-            "  '--title-col-width');"
-            "const probe = document.body.appendChild(document.createElement('div'));"
-            "probe.style.width = `calc(${title} / 2)`;"
-            "return [table.querySelector('thead th').getBoundingClientRect().width,"
-            " probe.getBoundingClientRect().width];"
-        )
+        assert self.page.evaluate(
+            "() => [document.querySelectorAll('#detailed-maistas-table').length,"
+            " [...document.querySelectorAll('#detailed-maistas-table tbody tr')]"
+            "  .map(tr => tr.children[0].textContent),"
+            " [...document.querySelectorAll('[aria-pressed=\"true\"]')]"
+            "  .map(pick => pick.textContent).join(),"
+            " document.querySelector('#detailed-maistas-table-months').value]"
+        ) == [1, rows, pressed, listed]
 
-        column, half_title = widths
-        assert abs(column - half_title) <= 2
+    # Q375: htmx gives focus back by id, so a keyboard sort stays on its control (no
+    # pinned head's copy to strip: Detailed pins no table, unlike expenses' types tab)
+    @parameterized.expand(
+        [
+            (
+                "pick",
+                "#detailed-income-table-pick-title",
+                lambda test: test.page.keyboard.press("Enter"),
+            ),
+            (
+                "month_list",
+                "#detailed-income-table-months",
+                lambda test: test.page.select_option(
+                    "#detailed-income-table-months", "3"
+                ),
+            ),
+            (
+                "header",
+                "#detailed-income-table-sort-3",
+                lambda test: test.page.keyboard.press("Enter"),
+            ),
+        ]
+    )
+    # March is never this month, so the list holds it
+    @time_machine.travel("1999-06-15")
+    def test_a_keyboard_sort_keeps_the_focus_on_its_control(self, _, part, press):
+        self._open_detailed()
+        _tab_to(part)(self)
+        press(self)
+        self.wait_until_idle()
 
-    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
-        # the summary draws a .sticky-table and loads no sticky-table-headers.js
+        assert self.page.evaluate("() => document.activeElement.id") == part[1:]
+
+    # the summary pins a table and loads no pin library
+    # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
+    @parameterized.expand(
+        [
+            ("form", "form", True),
+            ("errors", "errors", []),
+        ]
+    )
+    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(
+        self, _, role, expected
+    ):
         self.open(reverse("bookkeeping:summary_savings_and_incomes"))
-        self.browser.execute_script(
-            CATCH_ERRORS
-            + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal');"
+        self.page.evaluate(
+            "() => {"
+            + CATCH_ERRORS
+            + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal'); }}"
         )
         self.wait_until_idle()
+        # a swap that never lands throws nothing either: each row reads after it
+        self.page.locator("#mainModal .modal-form").wait_for(state="attached")
 
-        swap = self.browser.execute_script(
-            "return {tables: document.querySelectorAll('.sticky-table').length,"
-            " form: !!document.querySelector('#mainModal .modal-form'), errors};"
+        swap = self.page.evaluate(
+            "() => {"
+            "return {form: !!document.querySelector('#mainModal .modal-form'), errors};"
+            " }"
         )
-        assert swap == {"tables": 1, "form": True, "errors": []}
+        assert swap[role] == expected

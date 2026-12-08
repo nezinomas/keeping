@@ -1,0 +1,36 @@
+<c-vars value="" colspan="" :signed="False" worth_check="" show="" :empty="False" :group="False" :fold="False"
+        live="" places="" column="" class="" drawn="" />
+{# fold: hidden on a phone, as its header; empty: a cell with no meaning, blank #}
+{# drawn: a figure Python already drew as text, the empty mark or a figure #}
+{% load i18n math cell_format %}<td
+{% if colspan %} colspan="{{ colspan }}"{% endif %}
+ class="main__figure{% if group %} main__group-start{% endif %}{% if fold %} main__fold{% endif %}{% if column == "total" %} month-table__total{% endif %}{% if class %} {{ class }}{% endif %}"
+{# worth_check: "match" (a check mark) or "mismatch" (the signed delta, an ink 0 when a Total's rows cancel) #}
+{% if worth_check == "match" %} data-sign="gain"
+{# percent: a fund's profit percent, drawn in place of the value, which signs it unless the percent reads 0 #}
+{% elif "percent" in attrs %}{% if value and not percent|percent_state %} data-sign="{{ value|sign }}"{% endif %}
+{% elif signed and value or worth_check and value %} data-sign="{{ value|sign }}"
+{% endif %}
+{# live: the page's Alpine expression, in cents, that redraws the value (de-DE: the server's "." and ",") #}
+{% if live %} :data-cell="{{ live }} ? '' : 'empty'"{% endif %}
+{% if worth_check %}
+{% elif empty %} data-cell="empty"
+{% elif "percent" in attrs %} data-cell="{{ percent|percent_state }}"
+{# number: a figure that is no money (servings, a quantity, months) at the places cell_format's NUMBER_PLACES names #}
+{% elif "number" in attrs %} data-cell="{{ number|number_state:places }}"
+{% elif drawn %} data-cell="{{ drawn|empty_mark_state }}"
+{% else %} data-cell="{{ value|price|cell_state }}"
+{% endif %}
+{# check: a passed "" still draws data-check="" (the Cash-flow check's state); no check, no attribute #}
+{% if "check" in attrs %} data-check="{{ check }}"{% endif %}
+{% if show %} x-show="{{ show }}"{% endif %}
+{# a line break lands in the drawn markup: between attributes, in the live x-text, after a figure's text #}
+>{% if empty %}{% elif "percent" in attrs %}{{ percent|percentformat }}
+{% elif "number" in attrs %}{{ number|numberformat:places }}
+{% elif drawn %}{{ drawn }}
+{% elif worth_check == "match" %}<i class="bi bi-check-lg" role="img" aria-label="{% translate 'Matches' %}"></i>
+{% elif worth_check and not value %}0
+{% elif live %}<span x-text="{{ live }} ? ({{ live }} / 100).toLocaleString('de-DE',
+ {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '{% empty_mark %}'">{{ value|price|cellformat }}</span>
+{% else %}{{ value|price|cellformat }}
+{% endif %}</td>

@@ -1,22 +1,30 @@
 {% load i18n %}
-{% load math %}
+{% load math cell_format %}
 {% translate 'Unnecessary expenses that can be avoided' as cuts %}
+{% translate '€ + F' as money_fund_head %}
+{% translate '€ + F + P' as money_fund_pension_head %}
+{% translate 'Money in accounts' as money %}
+{% translate 'Funds/Stocks' as funds %}
+{% translate 'Pension funds' as pensions %}
 
 <c-paper-table class="main striped hover">
     <c-slot name="head">
         <tr>
-            <th>{% translate 'Unnecessary expenses' %} <span class="main__figure main__figure--muted">{% if save_sum %}{{ save_sum|price|floatformat:'0g' }}{% else %}-{% endif %}</span>{% if not_use %} <c-tip class="hint" side="bottom" text="{{ cuts }}:
+            <th>{% translate 'Unnecessary expenses' %} <span class="main__figure main__figure--muted">{% if save_sum %}{{ save_sum|price|floatformat:'0g' }}{% else %}{% empty_mark %}{% endif %}</span>{% if not_use %} <c-tip class="hint" side="bottom" text="{{ cuts }}:
 {% for i in not_use %}- {{ i }}
 {% endfor %}" label="{{ cuts }}" description="{{ cuts }}: {{ not_use|join:', ' }}"><i class="bi bi-question-circle"></i></c-tip>{% endif %}</th>
-            <th>{% translate '€ + F' %}</th>
-            <th>{% translate '€ + F + P' %}</th>
+            <th class="main__unbroken">{{ money_fund_head }} <c-tip class="hint" side="bottom" text="€ – {{ money }}
+F – {{ funds }}" label="{{ money_fund_head }}" description="€ – {{ money }}, F – {{ funds }}"><i class="bi bi-question-circle"></i></c-tip></th>
+            <th class="main__unbroken">{{ money_fund_pension_head }} <c-tip class="hint" side="bottom" text="€ – {{ money }}
+F – {{ funds }}
+P – {{ pensions }}" label="{{ money_fund_pension_head }}" description="€ – {{ money }}, F – {{ funds }}, P – {{ pensions }}"><i class="bi bi-question-circle"></i></c-tip></th>
         </tr>
     </c-slot>
     {% for obj in no_incomes %}
     <tr>
         <td>{{obj.title}}</td>
-        {% include 'bookkeeping/includes/no_incomes_figure.html' with value=obj.money_fund price=obj.price %}
-        {% include 'bookkeeping/includes/no_incomes_figure.html' with value=obj.money_fund_pension price=obj.price %}
+        {% include 'bookkeeping/includes/no_incomes_figure.html' with value=obj.money_fund unit=obj.unit %}
+        {% include 'bookkeeping/includes/no_incomes_figure.html' with value=obj.money_fund_pension unit=obj.unit %}
     </tr>
     {% endfor %}
 </c-paper-table>

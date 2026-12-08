@@ -1,5 +1,6 @@
 import json
 import re
+from contextlib import nullcontext
 from datetime import date
 
 import pytest
@@ -7,10 +8,15 @@ import time_machine
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
+from ...bookkeeping.tests.helper import quiet_build
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    FIGURE_STATE,
     FOLD_SWITCH,
     FOLDED,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     clean_content,
     closed_fold,
     count_queries,
@@ -18,12 +24,14 @@ from ...core.tests.utils import (
     element,
     field_errors,
     field_value,
+    flat_figure_cells,
     form_posts_to,
     head_cells,
     hook,
+    lead_cell_forms,
+    lead_text,
     paper_page_parts,
     quick_add_pills,
-    row_forms,
     tab_fragment,
     view_for,
 )
@@ -74,28 +82,53 @@ A_ROW_OF_ITS_OWN = {
     ),
     "pension_funds": lambda i: PensionTypeFactory(title=f"P{i}"),
 }
+# the titles a row of each tab draws, in the order it is built
+TITLES_OF_ITS_OWN = {
+    "savings": lambda i: [f"F{i}"],
+    "funds": lambda i: [f"Open{i}", f"Closed{i}"],
+    "pensions": lambda i: [f"P{i}"],
+    "pension_funds": lambda i: [f"P{i}"],
+}
+# a Pension fund's save syncs its pensions alone, six over the seed: two quiet builds
+# close on as many syncs, accounts and savings among them (a Fund's save syncs two)
+QUIET_SEED = frozenset({"savings", "funds", "pensions"})
 
 
 @pytest.mark.parametrize("tab", TABS, ids=lambda tab: tab.name)
-def test_tab_query_count_does_not_grow_with_the_rows(client_logged, tab):
+def test_tab_query_count_does_not_grow_with_the_rows(main_user, client_logged, tab):
     a_row_of_its_own = A_ROW_OF_ITS_OWN[tab.name]
 
-    def tab_queries():
-        return count_queries(lambda: tab_fragment(client_logged, tab.url))
+    drawn = []
 
-    for i in range(2):
-        a_row_of_its_own(i)
+    def tab_queries():
+        def draw():
+            drawn.append(tab_fragment(client_logged, tab.url))
+
+        return count_queries(draw)
+
+    def build(numbers):
+        with quiet_build(main_user) if tab.name in QUIET_SEED else nullcontext():
+            for i in numbers:
+                a_row_of_its_own(i)
+
+    build(range(2))
     two = tab_queries()
 
-    for i in range(2, 6):
-        a_row_of_its_own(i)
+    build(range(2, 6))
     six = tab_queries()
 
-    assert six == two
+    seeded = [title for i in range(6) for title in TITLES_OF_ITS_OWN[tab.name](i)]
+    drawn_titles = [
+        title
+        for title in seeded
+        if re.search(rf">(?:<s>)?{title}</(?:td|button|s)>", drawn[-1])
+    ]
+    assert (six, drawn_titles) == (two, seeded)
 
 
 ROW_START = r'<tr [^>]*class="([^"]*)">'
-DATE = rf"\s*<td {hook('main__date')}>([^<]*)</td>"
+# the date in a row's Lead cell, the edit link's text, up to the end of the cell
+DATE = r"\s*" + lead_text("main__date")
 NAME = rf"\s*<td {hook('main__name')}>([^<]*)</td>"
 FOLD = rf"\s*<td {hook('main__fold')}>([^<]*)</td>"
 PRICE = rf'\s*<td {hook("main__figure")} data-cell="[^"]*">([^<]*)</td>'
@@ -120,7 +153,10 @@ DATED_TABS = {
 
 def dated_rows(row, content):
     """Each row's cells, its first the month divider it carries or ""."""
-    return [(divider(classes), *cells) for classes, *cells in row.findall(content)]
+    return [
+        (divider(classes), *cells)
+        for classes, *cells in row.findall(flat_figure_cells(content))
+    ]
 
 
 def _saving(on, name, price, **owner):
@@ -157,8 +193,6 @@ def _pension(on, name, price, **owner):
                 (("main__fold",), "Pastaba"),
                 ((), "Suma"),
                 (("main__fold",), "Mokesčiai"),
-                (("edit-col",), ""),
-                (("delete-col",), ""),
             ],
             [
                 ("", "1999-03-09", "Fund A", "Account A", "remark A", "1,00", "0,10"),
@@ -184,8 +218,6 @@ def _pension(on, name, price, **owner):
                 (("main__fold",), "Pastaba"),
                 ((), "Suma"),
                 (("main__fold",), "Mokesčiai"),
-                (("edit-col",), ""),
-                (("delete-col",), ""),
             ],
             [
                 ("", "1999-03-09", "Fund A", "remark A", "1,00", "0,10"),
@@ -216,6 +248,22 @@ def test_a_dated_tab_lists_the_years_rows_newest_first(
     content = tab_fragment(client_logged, tab_url)
 
     assert (head_cells(content), dated_rows(row, content)) == (head, rows)
+
+
+# a price of 0,05 pays a fee of 0: the fee is the empty mark beside the price
+@pytest.mark.parametrize(
+    "tab, build",
+    [
+        pytest.param("savings", _saving, id="savings"),
+        pytest.param("pensions", _pension, id="pensions"),
+    ],
+)
+def test_a_dated_tabs_zero_fee_draws_the_empty_mark(client_logged, tab, build):
+    build("1999-01-05", "A", 5)
+
+    content = flat_figure_cells(tab_fragment(client_logged, DATED_TABS[tab][0]))
+
+    assert re.findall(FIGURE_STATE, content) == [("", "0,05"), ("empty", NOTHING)]
 
 
 @time_machine.travel("2000-01-01")
@@ -515,7 +563,7 @@ def test_savings_delete_other_journal_post_form(client_logged, second_user):
 
 
 TAB_FUNDS = "/savings/funds/"
-FUND_HEADER = [(("main__name",), "Fondas"), (("edit-col",), "")]
+FUND_HEADER = [(("main__name",), "Fondas")]
 
 
 def _funds_tab(content):
@@ -718,32 +766,32 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-# each row's tab, what builds it, and the forms its buttons open, in column order
+# each row's tab, what builds it under a title of its own, and the forms its acts open
 ROW_FORMS = {
     "saving": (
         "savings:index",
-        SavingFactory,
-        [("edit-col", "savings:update"), ("delete-col", "savings:delete")],
+        lambda title: SavingFactory(saving_type=SavingTypeFactory(title=title)),
+        lead_cell_forms("savings:update", "savings:delete"),
     ),
     "fund": (
         "savings:tab_funds",
-        SavingTypeFactory,
-        [("edit-col", "savings:type_update")],
+        lambda title: SavingTypeFactory(title=title),
+        lead_cell_forms("savings:type_update"),
     ),
     "closed_fund": (
         "savings:tab_funds",
-        lambda: SavingTypeFactory(closed=1998),
-        [("edit-col", "savings:type_update")],
+        lambda title: SavingTypeFactory(title=title, closed=1998),
+        lead_cell_forms("savings:type_update"),
     ),
     "pension": (
         "savings:tab_pensions",
-        PensionFactory,
-        [("edit-col", "pensions:update"), ("delete-col", "pensions:delete")],
+        lambda title: PensionFactory(pension_type=PensionTypeFactory(title=title)),
+        lead_cell_forms("pensions:update", "pensions:delete"),
     ),
     "pension_fund": (
         "savings:tab_pension_funds",
-        PensionTypeFactory,
-        [("edit-col", "pensions:type_update")],
+        lambda title: PensionTypeFactory(title=title),
+        lead_cell_forms("pensions:type_update"),
     ),
 }
 
@@ -751,13 +799,15 @@ ROW_FORMS = {
 @pytest.mark.parametrize(
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
-    record = factory()
+def test_a_rows_first_cell_opens_its_own_forms(client_logged, tab_url, factory, forms):
+    # two rows, so one url shared by every row shows; their order is not this test's
+    records = [factory(title) for title in ("Fondas A", "Fondas B")]
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    urls = [(col, reverse(name, kwargs={"pk": record.pk})) for col, name in forms]
-    assert row_forms(content) == [(urls[0][1], urls)]
+    assert acts_both_ways(content, sorted) == both_ways(
+        sorted(acts for record in records for acts in forms(record.pk))
+    )
 
 
 def test_quick_add_offers_its_pill(client_logged):

@@ -9,30 +9,22 @@ class CountModelService(SumMixin, DatedModelService):
     def get_queryset(self):
         return models.Count.objects.filter(user=self.user).order_by("-date")
 
-    def year(self, year, count_type=None):
-        qs = self.objects
+    def year(self, year, slug=""):
+        return self.items(slug).filter(date__year=year)
 
-        if count_type:
-            qs = qs.filter(count_type__slug=count_type)
+    def items(self, slug=""):
+        if not slug:
+            return self.objects
 
-        return qs.filter(date__year=year)
+        return self.objects.filter(count_type__slug=slug)
 
-    def items(self, count_type=None):
-        qs = self.objects
-
-        if count_type:
-            qs = qs.filter(count_type__slug=count_type)
-
-        return qs
-
-    def sum_by_day(self, year, count_type=None, month=None) -> QuerySet:
-        qs = self.objects
-
-        if count_type:
-            qs = qs.filter(count_type__slug=count_type)
-
+    def sum_by_day(self, year, slug="", month=0) -> QuerySet:
         return self.day_sum(
-            qs, year=year, month=month, sum_annotation="qty", sum_column="quantity"
+            self.items(slug),
+            year=year,
+            month=month,
+            sum_annotation="qty",
+            sum_column="quantity",
         ).order_by("date")
 
 

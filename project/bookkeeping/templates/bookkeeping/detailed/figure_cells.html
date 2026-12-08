@@ -1,11 +1,9 @@
 {% load get_item %}
-{% load math %}
-{% load cell_format %}
 
 {% for num in months %}
     {% with cell_value=row|get_item:num %}
-        <c-month-figure :value="cell_value" />
+        <c-figure-cell :value="cell_value" />
     {% endwith %}
 {% endfor %}
 
-<td class="main__figure month-table__total">{{ row.total_col|price|cellformat:"0,00" }}</td>
+<c-figure-cell :value="row.total_col" column="total" />

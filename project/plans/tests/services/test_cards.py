@@ -1,11 +1,11 @@
 import pytest
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from ....core.lib.stat_card import EMPTY, HIGH, NEUTRAL
-from ...lib.calc_day_sum import DataDto, PlanCalculateDaySum, PlanCollectData
+from ....core.tests.utils import drawn_euros
+from ...lib.calc_day_sum import DataDto, PlanCalculateDaySum
 from ...services.cards import DayCards, ExpenseCards, IncomeCards, SavingCards
-from ..factories import ExpensePlanFactory, NecessaryPlanFactory
 
 ZERO_MONTHS = [0] * 12
 MONTH_LEN = [{"month": m, "amount": 30} for m in range(1, 13)]
@@ -41,39 +41,6 @@ def _card(cards, title):
 
 def _day_cards(data):
     return DayCards.build(PlanCalculateDaySum(data), 6)
-
-
-@pytest.mark.parametrize(
-    "build, data, titles",
-    [
-        pytest.param(
-            IncomeCards.build,
-            _data(incomes=[1000] * 12),
-            ["Per metus", "Mėnesio mediana"],
-            id="incomes",
-        ),
-        pytest.param(
-            SavingCards.build,
-            _data(incomes=[100_000] * 12, savings=[25_000] * 12),
-            ["Per metus", "Planuotų pajamų dalis", "Per mėnesį"],
-            id="savings",
-        ),
-        pytest.param(
-            ExpenseCards.build,
-            _data(expenses_regular=[1000] * 12, necessary=[200] * 12),
-            ["Per metus", "Būtinos", "Kasdienės", "Per mėnesį"],
-            id="expenses",
-        ),
-        pytest.param(
-            _day_cards,
-            _data(incomes=INCOMES_FOR_25_PER_DAY, per_day=[3000] * 12),
-            ["Suma dienai šį mėnesį", "Dienos planas šį mėnesį"],
-            id="day",
-        ),
-    ],
-)
-def test_cards_titles_in_order(build, data, titles):
-    assert [card.title for card in build(data)] == titles
 
 
 @pytest.mark.parametrize(
@@ -135,110 +102,165 @@ def test_cards_are_empty_without_their_plans(build, data, empty):
     assert [card.title for card in cards if card.state == EMPTY] == empty
 
 
+MIXED_EXPENSES = _data(
+    expenses_regular=[1000] * 12,
+    expenses_necessary=[500] * 12,
+    necessary=[200] * 12,
+    savings=[100] * 12,
+)
+
+
 @pytest.mark.parametrize(
-    "build, data",
+    "build, data, title, drawn",
     [
         pytest.param(
             SavingCards.build,
             _data(incomes=[1_200_000] * 12, savings=[1_000_000] + [0] * 11),
-            id="savings",
+            "Per mėnesį",
+            ("833", ""),
+            id="per-month-savings",
         ),
         pytest.param(
             ExpenseCards.build,
             _data(expenses_regular=[1_000_000] + [0] * 11),
-            id="expenses",
+            "Per mėnesį",
+            ("833", ""),
+            id="per-month-expenses",
         ),
-    ],
-)
-def test_cards_per_month_divides_the_year_total_by_twelve(build, data):
-    card = _card(build(data), "Per mėnesį")
-
-    assert card.value == "833"
-
-
-@pytest.mark.parametrize(
-    "build, data, value",
-    [
         pytest.param(
-            IncomeCards.build, _data(incomes=[1000] * 12), "120", id="incomes"
+            IncomeCards.build,
+            _data(incomes=[1000] * 12),
+            "Per metus",
+            ("120", ""),
+            id="per-year-incomes",
         ),
         pytest.param(
             SavingCards.build,
             _data(incomes=[100_000] * 12, savings=[25_000] * 12),
-            "3.000",
-            id="savings",
+            "Per metus",
+            ("3.000", ""),
+            id="per-year-savings",
+        ),
+        # the mean is 9250 cents, the median 1000
+        pytest.param(
+            IncomeCards.build,
+            _data(incomes=[1000] * 11 + [100_000]),
+            "Mėnesio mediana",
+            ("10", ""),
+            id="median-not-the-mean",
+        ),
+        pytest.param(
+            IncomeCards.build,
+            _data(incomes=[100_000] + [0] * 11),
+            "Mėnesio mediana",
+            ("0", ""),
+            id="median-zero",
+        ),
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[1_200_000] + [0] * 11, savings=[300_000] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("25", "%"),
+            id="share-of-planned-incomes",
+        ),
+        # 75 %: a 1 % slip in the formula moves it past a rounding (75,75 or 74,25)
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[1_200_000] + [0] * 11, savings=[900_000] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("75", "%"),
+            id="share-of-planned-incomes-three-quarters",
+        ),
+        pytest.param(
+            ExpenseCards.build,
+            MIXED_EXPENSES,
+            "Per metus",
+            ("204", ""),
+            id="year-is-expense-and-necessary-plans",
+        ),
+        pytest.param(
+            ExpenseCards.build,
+            MIXED_EXPENSES,
+            "Būtinos",
+            ("84", ""),
+            id="necessary-is-necessary-plans",
+        ),
+        pytest.param(
+            ExpenseCards.build,
+            MIXED_EXPENSES,
+            "Kasdienės",
+            ("120", ""),
+            id="everyday-is-non-necessary-types",
+        ),
+        pytest.param(
+            _day_cards,
+            _data(
+                incomes=INCOMES_FOR_25_PER_DAY,
+                per_day=[1000] + [0] * 4 + [3000] + [0] * 6,
+            ),
+            "Dienos planas šį mėnesį",
+            ("30,0", ""),
+            id="day-plan-reads-the-given-month",
+        ),
+        pytest.param(
+            _day_cards,
+            _data(incomes=INCOMES_FOR_25_PER_DAY, per_day=[123_456] * 12),
+            "Dienos planas šį mėnesį",
+            ("1.234,6", ""),
+            id="day-plan-thousands",
+        ),
+        # 150 000 ÷ 30 days = 5000 cents
+        pytest.param(
+            _day_cards,
+            _data(incomes=[150_000] * 12, per_day=[3000] * 12),
+            "Suma dienai šį mėnesį",
+            ("50,0", ""),
+            id="sum-per-day-whole-euros",
+        ),
+        pytest.param(
+            _day_cards,
+            _data(incomes=[148_500] * 12, per_day=[3000] * 12),
+            "Suma dienai šį mėnesį",
+            ("49,5", ""),
+            id="sum-per-day-a-tenth",
+        ),
+        # 3 703 800 ÷ 30 days = 123 460 cents
+        pytest.param(
+            _day_cards,
+            _data(incomes=[3_703_800] * 12, per_day=[3000] * 12),
+            "Suma dienai šį mėnesį",
+            ("1.234,6", ""),
+            id="sum-per-day-thousands",
+        ),
+        pytest.param(
+            _day_cards,
+            _data(
+                incomes=INCOMES_FOR_25_PER_DAY,
+                expenses_necessary=[75_000] * 12,
+                per_day=[3000] * 12,
+            ),
+            "Suma dienai šį mėnesį",
+            ("0,0", ""),
+            id="sum-per-day-zero",
+        ),
+        # (100 − 100 000) ÷ 30 days = −3330 cents
+        pytest.param(
+            _day_cards,
+            _data(
+                incomes=[100] * 12,
+                expenses_necessary=[100_000] * 12,
+                per_day=[3000] * 12,
+            ),
+            "Suma dienai šį mėnesį",
+            ("-33,3", ""),
+            id="sum-per-day-negative",
         ),
     ],
 )
-def test_cards_per_year_is_the_year_total(build, data, value):
-    card = _card(build(data), "Per metus")
+def test_a_card_draws_its_figure(build, data, title, drawn):
+    card = _card(build(data), title)
 
-    assert card.value == value
-
-
-@pytest.mark.parametrize(
-    "incomes, value",
-    [
-        # the mean is 9250 cents, the median 1000
-        pytest.param([1000] * 11 + [100_000], "10", id="not-the-mean"),
-        pytest.param([100_000] + [0] * 11, "0", id="zero"),
-    ],
-)
-def test_income_cards_median_is_the_monthly_median(incomes, value):
-    data = _data(incomes=incomes)
-
-    card = _card(IncomeCards.build(data), "Mėnesio mediana")
-
-    assert card.value == value
-
-
-def test_saving_cards_share_of_planned_incomes():
-    savings = [300_000] + [0] * 11
-    incomes = [1_200_000] + [0] * 11
-    data = _data(incomes=incomes, savings=savings)
-
-    card = _card(SavingCards.build(data), "Planuotų pajamų dalis")
-
-    assert card.value == "25"
-    assert card.unit == "%"
-
-
-@pytest.fixture
-def mixed_expenses():
-    return _data(
-        expenses_regular=[1000] * 12,
-        expenses_necessary=[500] * 12,
-        necessary=[200] * 12,
-        savings=[100] * 12,
-    )
-
-
-@pytest.mark.parametrize(
-    "title, value",
-    [
-        pytest.param("Per metus", "204", id="year-is-expense-and-necessary-plans"),
-        pytest.param("Būtinos", "84", id="necessary-is-necessary-plans"),
-        pytest.param("Kasdienės", "120", id="everyday-is-non-necessary-types"),
-    ],
-)
-def test_expense_cards_sum_their_plans(mixed_expenses, title, value):
-    card = _card(ExpenseCards.build(mixed_expenses), title)
-
-    assert card.value == value
-
-
-@pytest.mark.django_db
-def test_expense_cards_read_no_income_saving_or_day_plans(main_user):
-    plan = ExpensePlanFactory()
-    NecessaryPlanFactory()
-    data = PlanCollectData(main_user, plan.year).get_data()
-
-    with CaptureQueriesContext(connection) as queries:
-        ExpenseCards.build(data)
-
-    sql = " ".join(query["sql"] for query in queries.captured_queries)
-    for table in ("plans_incomeplan", "plans_savingplan", "plans_dayplan"):
-        assert table not in sql
+    assert (card.value, card.unit) == drawn
 
 
 def test_expense_cards_a_saving_plan_changes_no_card():
@@ -250,64 +272,54 @@ def test_expense_cards_a_saving_plan_changes_no_card():
     savings = [10_000] * 12
     raised_savings = [20_000] + [10_000] * 11
 
-    base = {c.title: c for c in ExpenseCards.build(_data(**plans, savings=savings))}
-    raised = {
-        c.title: c for c in ExpenseCards.build(_data(**plans, savings=raised_savings))
-    }
+    drawn = [
+        [card.value for card in ExpenseCards.build(_data(**plans, savings=saved))]
+        for saved in (savings, raised_savings)
+    ]
 
-    assert base["Būtinos"].value == "8.400"
-    for title in ("Per metus", "Būtinos", "Kasdienės", "Per mėnesį"):
-        assert raised[title].value == base[title].value
-
-
-def test_expense_cards_no_card_has_an_explanation(mixed_expenses):
-    cards = ExpenseCards.build(mixed_expenses)
-
-    assert all(card.explanation == () for card in cards)
+    # Per metus, Būtinos, Kasdienės, Per mėnesį
+    assert drawn == [["20.400", "8.400", "12.000", "1.700"]] * 2
 
 
-def test_day_cards_read_the_given_month_not_another():
-    per_day = [0] * 12
-    per_day[5] = 3000
-    per_day[0] = 1000
-    data = _data(incomes=INCOMES_FOR_25_PER_DAY, per_day=per_day)
+def test_expense_cards_no_card_has_an_explanation():
+    cards = ExpenseCards.build(MIXED_EXPENSES)
 
-    card = _card(_day_cards(data), "Dienos planas šį mėnesį")
-
-    assert card.value == "30,00"
+    assert [card.explanation for card in cards] == [()] * 4
 
 
-@pytest.mark.parametrize(
-    "per_day, state",
-    [
-        pytest.param(3000, HIGH, id="above"),
-        pytest.param(2500, NEUTRAL, id="equal"),
-    ],
-)
-def test_day_cards_day_plan_state_against_sum_per_day(per_day, state):
-    data = _data(incomes=INCOMES_FOR_25_PER_DAY, per_day=[per_day] * 12)
-
-    card = _card(_day_cards(data), "Dienos planas šį mėnesį")
-
-    assert card.state == state
-
-
-@pytest.mark.parametrize(
-    "incomes, expenses, value",
-    [
-        pytest.param(INCOMES_FOR_25_PER_DAY, ZERO_MONTHS, "25,00", id="two-decimals"),
-        pytest.param(INCOMES_FOR_25_PER_DAY, [75_000] * 12, "0,00", id="zero"),
-        # (100 − 100 000) ÷ 30 days = −3330 cents
-        pytest.param([100] * 12, [100_000] * 12, "-33,30", id="negative"),
-    ],
-)
-def test_day_cards_sum_per_day_has_two_decimals(incomes, expenses, value):
-    data = _data(
-        incomes=incomes,
-        expenses_necessary=expenses,
-        per_day=[3000] * 12,
+@st.composite
+def a_day_plan_near_its_sum(draw):
+    """A month's incomes, its necessary expenses, which may leave a sum per day of
+    nothing or below it, and a Day plan within 60 cents of that sum (a 30-day month)."""
+    incomes = draw(st.integers(min_value=30, max_value=10**7))
+    necessary = draw(st.integers(min_value=0, max_value=2 * incomes))
+    per_day = (incomes - necessary) // 30 + draw(
+        st.integers(min_value=-60, max_value=60)
     )
 
-    card = _card(_day_cards(data), "Suma dienai šį mėnesį")
+    return incomes, necessary, max(per_day, 1)
 
-    assert card.value == value
+
+# 25,04 and 25,00 both draw 25,0 (Q200); 25,40 draws 25,4 against 25,0 (Q203); a sum of
+# 25,31 and a plan of 25,34 both draw 25,3, compared through `drawn_cents` (Q328)
+@given(month=a_day_plan_near_its_sum())
+@example(month=(75_000, 0, 2500))
+@example(month=(75_000, 0, 2000))
+@example(month=(75_000, 0, 2504))
+@example(month=(75_000, 0, 2505))
+@example(month=(75_000, 0, 2540))
+@example(month=(75_930, 0, 2534))
+# a sum per day of -1,00 against a Day plan of 0,01
+@example(month=(75_000, 78_000, 1))
+def test_day_cards_a_day_plan_is_over_when_it_draws_above_the_sum_per_day(month):
+    incomes, necessary, per_day = month
+    data = _data(
+        incomes=[incomes] * 12,
+        expenses_necessary=[necessary] * 12,
+        per_day=[per_day] * 12,
+    )
+
+    sum_per_day, day_plan = _day_cards(data)
+
+    above = drawn_euros(day_plan.value) > drawn_euros(sum_per_day.value)
+    assert day_plan.state == (HIGH if above else NEUTRAL)

@@ -1,318 +1,256 @@
-from datetime import date
+import contextlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
 
 import pytest
-import time_machine
-from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from django.urls import reverse
 from parameterized import parameterized
-from selenium import webdriver
-from selenium.webdriver.chrome.options import Options as ChromeOptions
-from selenium.webdriver.chrome.service import Service as ChromeService
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from webdriver_manager.chrome import ChromeDriverManager
+from playwright.sync_api import BrowserContext
+from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
-from ...expenses.tests.factories import ExpenseFactory
-from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
-from ...users.tests.factories import UserFactory
+from . import browser
 
-# an overview chart's rows: on load, and back on its tab after another
-CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
-# a tip's bubble is a ::before, with no rect: a point in a drawn one answers with
-# its .tip, every fourth pixel to find it and each pixel of its rim for its edges
-FIND_TIP = "const tip = document.querySelector(arguments[0]);"
-TIP_BOX = (
-    FIND_TIP
-    + """
-    const own = tip.getBoundingClientRect();
-    const drawn = (x, y) => document.elementFromPoint(x, y) === tip
-        && !(x >= own.left - 1 && x <= own.right + 1
-            && y >= own.top - 1 && y <= own.bottom + 1);
-    let at = null;
-    const grow = (x, y) => {
-        at ??= {left: x, top: y, right: x + 1, bottom: y + 1};
-        at.left = Math.min(at.left, x); at.right = Math.max(at.right, x + 1);
-        at.top = Math.min(at.top, y); at.bottom = Math.max(at.bottom, y + 1);
-    };
-    for (let y = 0; y < innerHeight; y += 4) {
-        for (let x = 0; x < innerWidth; x += 4) if (drawn(x, y)) grow(x, y);
-    }
-    const found = {...at};
-    for (let y = found.top - 4; at && y < found.bottom + 4; y++) {
-        for (let x = found.left - 4; x < found.right + 4; x++) {
-            const inside = x > found.left && x < found.right - 1
-                && y > found.top && y < found.bottom - 1;
-            if (!inside && drawn(x, y)) grow(x, y);
-        }
-    }
-    const bubble = getComputedStyle(tip, '::before');
-    const [width, height] = [bubble.width, bubble.height].map(parseFloat);
-    const lines = (height - parseFloat(bubble.paddingTop)
-        - parseFloat(bubble.paddingBottom)) / parseFloat(bubble.lineHeight);
+
+@pytest.mark.webtest
+class ChartElement(browser.Browser):
+    def test_a_read_that_returns_no_element_raises(self):
+        self.open_at(INDEX_TABS["charts"].url, 1500)
+
+        with pytest.raises(ValueError, match="returns no element"):
+            self.chart_element("chart-balance-container", "return 0;")
+
+
+# no headless shell installed: each launch of a process fails, the second being the
+# next class's, and each must name the missing executable
+LAUNCH_TWICE = """
+import django
+django.setup()
+from project.core.tests.browser import Browser
+for _ in range(2):
+    try:
+        Browser.setUpClass()
+    except Exception as error:
+        print(str(error).splitlines()[0])
 """
-)
-# the bundle as a browser without anchor positioning reads it: the anchored rules
-# gone, the `@supports not` ones lifted out of their query. Returns the queries met
-NO_ANCHORING = """
-    let met = 0;
-    const unanchor = (parent) => {
-        for (let i = parent.cssRules.length - 1; i >= 0; i--) {
-            const rule = parent.cssRules[i];
-            const query = rule instanceof CSSSupportsRule ? rule.conditionText : '';
-            if (!query.includes('anchor-scope')) {
-                if (rule.cssRules) unanchor(rule);
-                continue;
-            }
-            const lifted = [...rule.cssRules].map(inner => inner.cssText).reverse();
-            parent.deleteRule(i);
-            if (query.startsWith('not')) {
-                lifted.forEach(text => parent.insertRule(text, i));
-            }
-            met++;
-        }
-    };
-    [...document.styleSheets]
-        .filter(sheet => (sheet.href || '').includes('paper.min.css'))
-        .forEach(unanchor);
-    return met;
-"""
+MISSING = "BrowserType.launch: Executable doesn't exist at"
 
 
-class Browser(StaticLiveServerTestCase):
-    @classmethod
-    def setUpClass(cls):
-        super().setUpClass()
+@pytest.mark.webtest
+class IdleWait(browser.Browser):
+    # a request that starts 60 ms after the page went quiet, as a swap's follow-up
+    # load does; the wait reads the page only once it has ended
+    FOLLOW_UP = """() => setTimeout(() => {
+        const request = document.createElement('i');
+        request.className = 'htmx-request';
+        document.body.append(request);
+        setTimeout(() => { request.remove(); window.followUpDone = true; }, 100);
+    }, 60)"""
 
-        chrome_options = ChromeOptions()
-        chrome_options.add_argument("--disable-search-engine-choice-screen")
-        # headless, so a run opens no window; a minimized one drew no animation frame
-        chrome_options.add_argument("--headless=new")
-        chrome_options.add_argument("--window-size=1280,900")
-        cls.browser = webdriver.Chrome(
-            options=chrome_options,
-            service=ChromeService(ChromeDriverManager().install()),
-        )
-        # a cleanup, not tearDownClass: it runs even when the lines below raise
-        cls.addClassCleanup(cls.browser.quit)
-        # the emulation keeps the page focused, which :focus-within needs
-        cls.browser.execute_cdp_cmd(
-            "Emulation.setFocusEmulationEnabled", {"enabled": True}
-        )
+    def test_the_wait_outlasts_a_60_ms_pause_before_a_follow_up_request(self):
+        # quiet first: a blank page's first wait polls late, inside the follow-up,
+        # hiding the gap
+        self.wait_until_idle()
+        self.page.evaluate(self.FOLLOW_UP)
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => window.followUpDone === true")
+
+
+@pytest.mark.webtest
+def test_a_failed_launch_raises_its_own_error_on_every_call(tmp_path):
+    env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path)}
+    run = subprocess.run(
+        [sys.executable, "-c", LAUNCH_TWICE],
+        cwd=browser.TRACES.parents[1],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+    first_lines = [line[: len(MISSING)] for line in run.stdout.splitlines()]
+    assert first_lines == [MISSING, MISSING], run.stderr
+
+
+# pytest collects neither: only BrowserCleanup's tests run their methods, each alone
+class RedOrGreen(browser.Browser):
+    __test__ = False
+
+    def red(self):
+        raise AssertionError("red")
+
+    def green(self):
+        pass
+
+
+class RaisesInSetUp(browser.Browser):
+    __test__ = False
+    # the call that raises, after the context is made: only a cleanup added at once
+    # closes it
+    RAISES: tuple[type, str]
 
     def setUp(self):
-        super().setUp()
+        error = RuntimeError("setUp raises once its context is open")
+        with mock.patch.object(*self.RAISES, side_effect=error):
+            super().setUp()
 
-        UserFactory()
-        self.client.login(username="bob", password="123")
-        cookie = self.client.cookies["sessionid"]
+    def nothing(self):
+        pass
 
-        self.browser.get(self.live_server_url)
-        self.browser.add_cookie(
-            {"name": "sessionid", "value": cookie.value, "secure": False, "path": "/"}
-        )
-        # each test starts logged in on the index; not refresh(), which reloads the
-        # login the first get was sent to before the cookie existed
-        self.browser.get(self.live_server_url)
-        self.wait_until_idle()
 
-    def wait_until_idle(self, timeout=10):
-        # no query here mid-request: the test and the live server share one sqlite
-        # connection; a streak, since a swap starts the next load-triggered requests
-        quiet = 0
+class RaisesInNewPage(RaisesInSetUp):
+    __test__ = False
+    RAISES = (BrowserContext, "new_page")
 
-        def settled(browser):
-            nonlocal quiet
-            idle = browser.execute_script(
-                "return document.readyState === 'complete'"
-                " && !document.querySelector('.htmx-request')"
-            )
-            quiet = quiet + 1 if idle else 0
-            return quiet == 3
 
-        WebDriverWait(self.browser, timeout, poll_frequency=0.1).until(settled)
+class RaisesInTracingStart(RaisesInSetUp):
+    __test__ = False
+    RAISES = (Tracing, "start")
 
-    def wait_two_frames(self):
-        # a scroll's fade or Alpine's x-show lands a frame after what set it off
-        self.browser.execute_async_script(
-            "requestAnimationFrame(() => requestAnimationFrame(arguments[0]));"
-        )
 
-    def open_at(self, path: str, width: int):
-        self.addCleanup(
-            self.browser.execute_cdp_cmd, "Emulation.clearDeviceMetricsOverride", {}
-        )
-        self.browser.execute_cdp_cmd(
-            "Emulation.setDeviceMetricsOverride",
-            {"width": width, "height": 900, "deviceScaleFactor": 1, "mobile": False},
-        )
-        self.open(path)
-
-    def open(self, path: str):
-        self.browser.get(f"{self.live_server_url}{path}")
-        self.wait_until_idle()
-
-    def reload_the_tab(self):
-        """What a save's `reload` event does to the open tab."""
-        self.browser.execute_script("htmx.trigger(document.body, 'reload');")
-        self.wait_until_idle()
-        self.wait_two_frames()
-
-    def click_tab(self, name: str):
-        self.browser.find_element(By.ID, f"tab-{name}").click()
-        self.wait_until_idle()
-
-    def skin(self, name: str, prop: str = "color") -> str:
-        # `getPropertyValue("--skin-ink")` is the declared `#16222b`, which no computed
-        # colour equals: a probe wearing the token gives Chrome's computed form
-        return self._probe(name, prop, "'var(--skin-' + name + ')'")
-
-    def faded(self, name: str) -> str:
-        # the page's own `paperFaded`, from chart_paper.js: a page that loads it
-        return self._probe(name, "color", "paperFaded('var(--skin-' + name + ')')")
-
-    def _probe(self, name: str, prop: str, paint: str) -> str:
-        read = self.browser.execute_script(
-            "const [name, prop] = arguments;"
-            " const root = getComputedStyle(document.documentElement);"
-            " if (!root.getPropertyValue('--skin-' + name).trim()) return null;"
-            " const probe = document.body.appendChild(document.createElement('span'));"
-            f" probe.style[prop] = {paint};"
-            " const read = getComputedStyle(probe)[prop];"
-            " probe.remove();"
-            " return read;",
-            name,
-            prop,
-        )
-        # a typo must not compare equal to Chrome's fallback for an unset property
-        if read is None:
-            raise KeyError(f"--skin-{name} is not set on :root")
-        return read
-
-    def style_of(self, selector: str, prop: str) -> str:
-        """The computed `prop` of the first element `selector` finds."""
-        return self.browser.execute_script(
-            "return getComputedStyle(document.querySelector(arguments[0]))"
-            "[arguments[1]];",
-            selector,
-            prop,
-        )
-
-    def read_chart(self, container: str, body: str, *args):
-        # `body` reads `c`, the chart in `container`; its own arguments start at [1]
-        return self.browser.execute_script(
-            "const c = Highcharts.charts.find(c => c"
-            "  && c.renderTo.id === arguments[0] && c.renderTo.isConnected);" + body,
-            container,
-            *args,
-        )
-
-    def overview_chart_drawn(self, path: str, container: str, tabs: tuple) -> bool:
-        """Whether `container` holds a chart once `path` loads and `tabs` are clicked."""
-        self.open(path)
-        for tab in tabs:
-            self.click_tab(tab)
-        return self._chart_drawn_in(container)
-
-    def listed_rows(self, columns: tuple[str, ...]) -> list[dict[str, str]]:
-        return [
-            dict(zip(columns, [td.text for td in tr.find_elements(By.TAG_NAME, "td")]))
-            for tr in self.browser.find_elements(By.CSS_SELECTOR, "#data tbody tr")
-        ]
-
-    def _chart_drawn_in(self, container: str) -> bool:
-        return bool(
-            self.browser.find_elements(
-                By.CSS_SELECTOR, f"#{container} svg.highcharts-root"
-            )
-        )
+def run_alone(test: unittest.TestCase) -> tuple[int, list[str], list[str]]:
+    """(tests run, each failure's and each error's last traceback line), so a class
+    that never set up reads as such."""
+    result = unittest.TestResult()
+    unittest.TestSuite([test]).run(result)
+    return (
+        result.testsRun,
+        [trace.splitlines()[-1] for _, trace in result.failures],
+        [trace.splitlines()[-1] for _, trace in result.errors],
+    )
 
 
 @pytest.mark.webtest
-class SkinTokens(Browser):
-    CHARTS = INDEX_TABS["charts"].url
-    DETAILED = reverse("bookkeeping:detailed")
-    EXPENSES_BAR = "#chart-expenses-container .highcharts-point"
-
+class BrowserCleanup(browser.Browser):
+    # each inner test flushes the database at its end; these read none after it
     @parameterized.expand(
         [
-            ("ink", "color", "color", "/", ".paper-skin .panel__title"),
-            ("body", "fontFamily", "fontFamily", "/", ".paper-skin"),
-            ("display", "fontFamily", "fontFamily", "/", ".paper-skin .panel__title"),
-            ("data-tint", "color", "fill", CHARTS, EXPENSES_BAR),
-            (
-                "band",
-                "color",
-                "backgroundColor",
-                DETAILED,
-                ".month-table thead tr:last-child th",
-            ),
-            (
-                "stripe",
-                "color",
-                "backgroundColor",
-                DETAILED,
-                ".month-table tbody tr:nth-child(2) td:nth-child(2)",
-            ),
+            ("red", "red", (1, ["AssertionError: red"], []), True),
+            ("green", "green", (1, [], []), False),
         ]
     )
-    def test_skin_reads_what_an_element_wearing_the_token_reads(
-        self, name, skin_prop, worn_prop, path, selector
+    def test_a_trace_is_saved_only_for_a_red(self, _, method, outcome, saved):
+        test = RedOrGreen(method)
+        trace = self._no_trace_yet(test)
+
+        assert (run_alone(test), trace.exists()) == (outcome, saved)
+
+    @parameterized.expand(
+        [("new_page", RaisesInNewPage), ("tracing_start", RaisesInTracingStart)]
+    )
+    def test_a_raise_in_setup_leaves_no_context_open(self, _, helper):
+        test = helper("nothing")
+        self._no_trace_yet(test)
+
+        assert (run_alone(test), len(self.playwright_browser.contexts)) == (
+            (1, [], ["RuntimeError: setUp raises once its context is open"]),
+            # this test's own
+            1,
+        )
+
+    def _no_trace_yet(self, test: unittest.TestCase) -> Path:
+        trace = browser.TRACES / f"{test.id()}.zip"
+        trace.unlink(missing_ok=True)
+        self.addCleanup(trace.unlink, missing_ok=True)
+        return trace
+
+
+# a script of keeping's own whose top level runs and skips one block
+PROBE_JS = "if (window.never) {\n  never();\n}\n"
+
+
+def _serves(body: str):
+    """A route handler serving <body> as a script; Playwright reads its arity, so a
+    default argument would be handed the request."""
+    return lambda route: route.fulfill(body=body, content_type="application/javascript")
+
+
+class LoadsAProbeJs(browser.Browser):
+    __test__ = False
+    SCRIPTS = {"js/probe.js": PROBE_JS, "vendor/v.js": "var v = 1;\n"}
+
+    def loaded(self):
+        # beside it a vendor script, outside static/js/, which coverage leaves out
+        self._load(["js/probe.js", "vendor/v.js"])
+
+    def loaded_twice(self):
+        # Chrome compiles a URL once however often a page names it: a query gives
+        # the second load its own, on the same path
+        self._load(["js/probe.js", "js/probe.js?again"])
+
+    def _load(self, sources: list[str]):
+        for path in {source.partition("?")[0] for source in sources}:
+            self.page.route(f"**/static/{path}*", _serves(self.SCRIPTS[path]))
+        self.page.set_content(
+            "".join(
+                f'<script src="{self.live_server_url}/static/{source}"></script>'
+                for source in sources
+            )
+        )
+
+
+# the variable mutate.py sets, spelled out: browser.JS_COVERAGE must stay this name
+COVERAGE_VARIABLE = "MUTATE_JS_COVERAGE"
+PROBE_ID = "p/t.py::T::test_x[a b]"
+# its one load: the top level's range, then the block's, never run
+PROBE_RANGES = [
+    [0, len(PROBE_JS), 1],
+    [PROBE_JS.index("{"), PROBE_JS.index("}") + 1, 0],
+]
+PROBE_LINE = {PROBE_ID: {"static:js/probe.js": [PROBE_RANGES]}}
+
+
+def _asked(folder):
+    return {COVERAGE_VARIABLE: folder}
+
+
+@pytest.mark.webtest
+class JsCoverage(browser.Browser):
+    # every run under mutate.py's baseline inherits the folder's name; the probe runs
+    # in the folder, so a file written under an empty name lands there too
+    @parameterized.expand(
+        [
+            ("asked", _asked, ["loaded"], [PROBE_LINE]),
+            ("named empty", lambda folder: {COVERAGE_VARIABLE: ""}, ["loaded"], []),
+            ("not named", lambda folder: {}, ["loaded"], []),
+            (
+                "loaded twice in a test",
+                _asked,
+                ["loaded_twice"],
+                [{PROBE_ID: {"static:js/probe.js": [PROBE_RANGES, PROBE_RANGES]}}],
+            ),
+            # one process: both lines go to one file
+            ("two tests", _asked, ["loaded", "loaded"], [PROBE_LINE, PROBE_LINE]),
+        ]
+    )
+    def test_the_js_ranges_a_test_ran_are_written_only_when_asked(
+        self, _, env, methods, want
     ):
-        # two incomes: the band and stripe rows read a Detailed table's even row
-        IncomeFactory()
-        IncomeFactory(income_type=IncomeTypeFactory(title="Kitos"))
-        self.open_at(path, 1280)
+        others = {k: v for k, v in os.environ.items() if k != COVERAGE_VARIABLE}
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with mock.patch.dict(os.environ, others | env(folder), clear=True):
+                outcomes = [run_alone(self._probe(method)) for method in methods]
+            written = [
+                json.loads(line)
+                for path in Path(folder).glob("*.jsonl")
+                for line in path.read_text(encoding="utf-8").splitlines()
+            ]
 
-        assert self.skin(name, skin_prop) == self.style_of(selector, worn_prop)
+        assert (outcomes, written) == ([(1, [], [])] * len(methods), want)
 
-    def test_skin_of_a_token_not_on_root_raises(self):
-        with pytest.raises(KeyError, match="skin-no-such-token"):
-            self.skin("no-such-token")
+    def _probe(self, method: str) -> LoadsAProbeJs:
+        probe = LoadsAProbeJs(method)
+        probe.pytest_id = PROBE_ID
+        return probe
 
-    @parameterized.expand(
-        [
-            ("data", "chart-incomes-expenses-container"),
-            ("data-tint", "chart-balance-container"),
-        ]
-    )
-    @time_machine.travel("1999-03-15")
-    def test_faded_reads_what_the_page_paints_a_current_month_mark(self, name, chart):
-        IncomeFactory(date=date(1999, 3, 1), price=50000)
-        ExpenseFactory(date=date(1999, 12, 1), price=10000)
-        self.open_at(self.CHARTS, 1500)
-
-        current_month = self.read_chart(
-            chart,
-            "return getComputedStyle(c.series[0].points[2].graphic.element).fill;",
+    def test_a_webtest_knows_its_pytest_id(self):
+        assert self.pytest_id == (
+            "project/core/tests/test_integration_browser.py"
+            "::JsCoverage::test_a_webtest_knows_its_pytest_id"
         )
-
-        assert self.faded(name) == current_month
-
-    @parameterized.expand([("data",), ("data-tint",)])
-    def test_faded_differs_from_its_token(self, name):
-        self.open_at(self.CHARTS, 1500)
-
-        assert self.faded(name) != self.skin(name)
-
-
-@pytest.mark.webtest
-class StatCardDelta(Browser):
-    # no page draws a delta Card before Planas does: the delta is faked into the
-    # first Card of a paper page, as the template draws it
-    FAKE_DELTA = """
-        const note = document.querySelector('.paper-skin .trend-card__note');
-        const delta = document.createElement('span');
-        if (arguments[0]) delta.dataset.sign = arguments[0];
-        delta.textContent = '+198';
-        note.append(document.createElement('br'), delta);
-    """
-
-    @parameterized.expand(
-        [("gain", "gain", "gain"), ("loss", "loss", "harm"), ("zero", "", "ink-muted")]
-    )
-    def test_a_delta_wears_its_signs_colour(self, _, sign, token):
-        self.open_at("/", 1500)
-        self.browser.execute_script(self.FAKE_DELTA, sign)
-
-        assert self.style_of(".trend-card__note > span", "color") == self.skin(token)

@@ -26,12 +26,7 @@ function indexMonthName(chartData, x) {
 
 // A mark's colours, paler in the current month.
 function indexMarkColours(chartData, x, colours) {
-    if (!chartData.current_month[x]) {
-        return colours;
-    }
-    return Object.fromEntries(
-        Object.entries(colours).map(([key, colour]) => [key, paperFaded(colour)]),
-    );
+    return chartData.current_month[x] ? paperFadedMarks(colours) : colours;
 }
 
 function drawIndexMonthBalance(chartData, months) {
@@ -57,7 +52,7 @@ function drawIndexMonthBalance(chartData, months) {
         xAxis: paperCategoryAxis(chartData.categories),
         yAxis: {
             ...paperMoneyAxis(),
-            plotLines: [{ value: 0, color: "var(--skin-ink)", width: 1, zIndex: 3 }],
+            plotLines: [paperZeroRule()],
         },
         tooltip: {
             formatter() {
@@ -79,23 +74,28 @@ function drawIndexMonthBalance(chartData, months) {
 }
 
 function drawIndexIncomesExpenses(chartData, months) {
-    const line = (name, values, colour, symbol) => ({
+    const incomesLook = { hue: "var(--skin-data)", state: "data" };
+    const expensesLook = { hue: "var(--skin-harm)", state: "harm" };
+    const line = (name, values, look, symbol) => ({
         type: "line",
         name: name,
-        color: colour,
+        color: look.hue,
         marker: { symbol: symbol, radius: 3 },
         data: values.map((y, x) => (
-            y === null ? null : { y: y, ...indexMarkColours(chartData, x, { color: colour }) }
+            y === null ? null : { y: y, ...indexMarkColours(chartData, x, { color: look.hue }) }
         )),
     });
     // the months so far, read against their average; a year not begun has no rule
-    const average = (cents, colour) => (cents ? [{
+    const average = (cents, look) => (cents ? [{
         value: cents / 100,
-        color: colour,
-        width: 1,
+        color: look.hue,
+        width: PAPER_LINE_WIDTH,
         dashStyle: "Dot",
         zIndex: 2,
-        label: paperRuleLabel(paperRuleText(chartData.average_title, paperEuros(cents / 100))),
+        label: paperRuleLabel(
+            paperRuleText(chartData.average_title, paperEuros(cents / 100)),
+            look.state,
+        ),
     }] : []);
 
     Highcharts.chart("chart-incomes-expenses-container", {
@@ -105,8 +105,8 @@ function drawIndexIncomesExpenses(chartData, months) {
         yAxis: {
             ...paperMoneyAxis(),
             plotLines: [
-                ...average(chartData.incomes_average, "var(--skin-data)"),
-                ...average(chartData.expenses_average, "var(--skin-harm)"),
+                ...average(chartData.incomes_average, incomesLook),
+                ...average(chartData.expenses_average, expensesLook),
             ],
         },
         tooltip: {
@@ -121,8 +121,8 @@ function drawIndexIncomesExpenses(chartData, months) {
             },
         },
         series: [
-            line(chartData.incomes_title, months.incomes, "var(--skin-data)", "circle"),
-            line(chartData.expenses_title, months.expenses, "var(--skin-harm)", "diamond"),
+            line(chartData.incomes_title, months.incomes, incomesLook, "circle"),
+            line(chartData.expenses_title, months.expenses, expensesLook, "diamond"),
         ],
     });
 }

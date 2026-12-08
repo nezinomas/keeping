@@ -34,10 +34,8 @@ def with_row_urls(rows: list[dict]) -> list[dict]:
 
 class ExpenseTypeModelService(BaseModelService):
     def get_queryset(self):
-        return (
-            models.ExpenseType.objects.select_related("journal")
-            .prefetch_related("expensename_set")
-            .filter(journal=self.user.journal)
+        return models.ExpenseType.objects.select_related("journal").filter(
+            journal=self.user.journal
         )
 
     def items(self):
@@ -221,6 +219,7 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
                 "expense_type__title",
                 "expense_name__title",
                 "quantity",
+                "price",
                 "remark",
                 "attachment",
                 "exception",

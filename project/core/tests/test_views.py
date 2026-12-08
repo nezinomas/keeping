@@ -2,11 +2,24 @@ import re
 
 import pytest
 import time_machine
+from django.template.loader import render_to_string
 from django.urls import reverse
 
+from project.counts.models import Count, CountType
 from project.counts.tests.factories import CountTypeFactory
+from project.drinks.models import Drink, DrinkTarget
+from project.expenses.models import Expense, ExpenseName
+from project.incomes.models import Income, IncomeType
 
-from .utils import hook
+from .utils import (
+    SORT_PICK,
+    SORT_TH_BUTTON,
+    at_least,
+    field_errors,
+    hook,
+    switch_attributes,
+    switches,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -18,17 +31,32 @@ HTMX_CONFIG = "<meta name=\"htmx-config\" content='[^']*"
     [
         pytest.param(2010, 2010, id="in_range"),
         pytest.param(1000, 2005, id="before_first_record"),
-        pytest.param(3000, 2005, id="after_this_year"),
+        pytest.param(2021, 2021, id="coming_year"),
+        pytest.param(2022, 2005, id="after_the_coming_year"),
+        pytest.param(3000, 2005, id="far_ahead"),
     ],
 )
 @time_machine.travel("2020-01-01")
-def test_set_year(year, expect, main_user, client_logged):
+def test_set_year_saves_only_a_year_the_year_menu_offers(
+    year, expect, main_user, client_logged
+):
     main_user.year = 2005
     main_user.save()
-    url = reverse("core:set_year", kwargs={"year": year})
-    response = client_logged.get(url, follow=True)
+    client_logged.get(reverse("core:set_year", kwargs={"year": year}))
+    main_user.refresh_from_db()
 
-    assert response.wsgi_request.user.year == expect
+    assert main_user.year == expect
+
+
+def test_set_year_returns_to_the_page_it_was_picked_on(client_logged):
+    page = reverse("core:modal_image")
+
+    response = client_logged.get(
+        reverse("core:set_year", kwargs={"year": 2010}),
+        HTTP_REFERER=f"http://testserver{page}",
+    )
+
+    assert (response.status_code, response.headers.get("Location")) == (302, page)
 
 
 def test_base_reads_the_htmx_config_before_htmx(client_logged):
@@ -110,15 +138,18 @@ def test_a_paper_page_draws_its_tab_panel(client_logged, url, grid):
         pytest.param("incomes:index", [], id="incomes"),
         pytest.param("books:index", [], id="books"),
         pytest.param("plans:index", [], id="plans"),
-        pytest.param("counts:index", ["count-type"], id="counts"),
+        # {counter} is the test's Counter's pk
+        pytest.param("counts:index", ["{counter}"], id="counts"),
         pytest.param("drinks:index", [], id="drinks"),
         pytest.param("bookkeeping:index", [], id="bookkeeping"),
         pytest.param("bookkeeping:month", [], id="month"),
     ],
 )
 def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url, args):
-    CountTypeFactory()
-    content = client_logged.get(reverse(url, args=args)).content.decode()
+    counter = CountTypeFactory()
+    args = [arg.format(counter=counter.pk) for arg in args]
+    response = client_logged.get(reverse(url, args=args))
+    content = response.content.decode()
 
     # a chart's json_script is data, which CSP never runs
     scripts = [
@@ -126,65 +157,486 @@ def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url
         for tag in re.findall(r"<script\b[^>]*>", content)
         if 'type="application/json"' not in tag
     ]
-    assert scripts
-    assert [tag for tag in scripts if "nonce=" not in tag] == []
-    nonces = {re.search(r'nonce="([^"]*)"', tag)[1] for tag in scripts}
-    assert len(nonces) == 1
-    assert nonces.isdisjoint({"", "None"})
+    nonces = [re.findall(r'nonce="([^"]*)"', tag) for tag in scripts]
+    request_nonce = str(response.context["csp_nonce"])
+    assert (scripts != [], request_nonce not in {"", "None"}, nonces) == (
+        True,
+        True,
+        [[request_nonce]] * len(scripts),
+    )
 
 
 TYPES_TABS = {
     ("expenses:tab_types", "/expenses/types/"): [
-        ("title", "Rūšis / pavadinimas"),
-        ("this_year", "Šiemet"),
-        ("last_year", "Pernai"),
-        ("share", "Dalis"),
-        ("last_expense", "Paskutinį kartą"),
+        ("title", "Rūšis / pavadinimas", "ascending"),
+        ("this_year", "Šiemet", "descending"),
+        ("last_year", "Pernai", "descending"),
+        ("share", "Dalis", "descending"),
+        ("last_expense", "Paskutinį kartą", "descending"),
     ],
     ("incomes:tab_types", "/incomes/types/"): [
-        ("title", "Pajamų rūšis"),
-        ("this_year", "Šiemet"),
-        ("last_year", "Pernai"),
-        ("share", "Dalis"),
-        ("last_income", "Paskutinį kartą"),
+        ("title", "Pajamų rūšis", "ascending"),
+        ("this_year", "Šiemet", "descending"),
+        ("last_year", "Pernai", "descending"),
+        ("share", "Dalis", "descending"),
+        ("last_income", "Paskutinį kartą", "descending"),
     ],
 }
 
 
 @pytest.mark.parametrize(
-    "tab, order",
+    "tab, order, sorted_as",
     [
-        pytest.param(tab, key, id=f"{tab[0]}-{key}")
+        pytest.param(tab, key, direction, id=f"{tab[0]}-{key}")
         for tab, columns in TYPES_TABS.items()
-        for key, _ in columns
+        for key, _, direction in columns
     ],
 )
-def test_a_types_tab_keeps_only_its_order_wherever_it_points(client_logged, tab, order):
+def test_a_types_tab_keeps_only_its_order_wherever_it_points(
+    client_logged, tab, order, sorted_as
+):
     url_name, path = tab
     content = client_logged.get(reverse(url_name), {"order": order}).content.decode()
 
     assert {
-        # pushed, so a reload keeps the sort
-        "pushed": bool(
-            re.search(
-                rf'<thead {hook("sortable-header-row")} hx-push-url:inherited="true">',
-                content,
+        # pushed from the head and the control, so a reload keeps the sort
+        "pushed": [
+            bool(re.search(rf"<{start} hx-push-url:inherited=\"true\">", content))
+            for start in ("thead", f"div {hook('sort-control')}")
+        ],
+        # every header a button; the sorted one states its order
+        "columns": [
+            header
+            for _, *header in re.findall(
+                r'<th( aria-sort="[^"]*")?>\s*' + SORT_TH_BUTTON, content
             )
-        ),
-        # the active column is a span, every other one a link
-        "columns": re.findall(
-            r"<th([^>]*)>\s*(?:<span>|<a role=\"button\" hx-get=\"([^\"]*)\""
-            r' hx-target="#tab_content">)([^<]*)</',
-            content,
-        ),
+        ],
+        "sorted": [
+            (header_id, sort)
+            for sort, header_id, *_ in re.findall(
+                r'<th( aria-sort="[^"]*")?>\s*' + SORT_TH_BUTTON, content
+            )
+            if sort
+        ],
+        # the control picks every column, in the headers' order and words
+        "picks": [
+            (pick_id, url, target, label)
+            for pick_id, _, url, target, label in SORT_PICK.findall(content)
+        ],
+        "pressed": [
+            pick_id
+            for pick_id, pressed, *_ in SORT_PICK.findall(content)
+            if pressed == "true"
+        ],
         # a save reloads the sort shown
         "reload": f'<div hx-get="{path}?order={order}" hx-target="#tab_content"'
         in content,
     } == {
-        "pushed": True,
+        "pushed": [True, True],
         "columns": [
-            ("", "" if key == order else f"{path}?order={key}", label)
-            for key, label in TYPES_TABS[tab]
+            [
+                f"types-sort-{key}",
+                direction,
+                f"{path}?order={key}",
+                "#tab_content",
+                label,
+            ]
+            for key, label, direction in TYPES_TABS[tab]
         ],
+        "sorted": [(f"types-sort-{order}", f' aria-sort="{sorted_as}"')],
+        "picks": [
+            (f"types-pick-{key}", f"{path}?order={key}", "#tab_content", label)
+            for key, label, _ in TYPES_TABS[tab]
+        ],
+        "pressed": [f"types-pick-{order}"],
         "reload": True,
     }
+
+
+@pytest.mark.parametrize("tab", [pytest.param(tab, id=tab[0]) for tab in TYPES_TABS])
+def test_a_types_tab_head_and_viso_draw_only_its_columns(client_logged, tab):
+    content = client_logged.get(reverse(tab[0])).content.decode()
+
+    # the rows open by their Lead cell: no edit column in the head or the shared foot
+    assert {
+        part: len(re.findall(rf"<{cell}\b", re.search(part_of, content, re.S)[0]))
+        for part, cell, part_of in (
+            ("head", "th", r"<thead\b.*?</thead>"),
+            ("foot", "td", r"<tfoot\b.*?</tfoot>"),
+        )
+    } == {"head": len(TYPES_TABS[tab]), "foot": len(TYPES_TABS[tab])}
+
+
+# the three pages that draw core's Search form, each with its own words; the help is
+# core's, so one test reads it on all three
+EXPENSES_DATA = ("expenses:tab_data", {"month": "1"})
+INCOMES_DATA = ("incomes:tab_data", {})
+BOOKS_DATA = ("books:tab_data", {"scope": "year"})
+SEARCH_PAGES = [
+    pytest.param(EXPENSES_DATA, id="expenses"),
+    pytest.param(INCOMES_DATA, id="incomes"),
+    pytest.param(BOOKS_DATA, id="books"),
+]
+SEARCH_FORM = re.compile(r'<form\b[^>]*\bid="search-form".*?</form>', re.S)
+SEARCH_HELP_ROW = re.compile(
+    rf'<td><button type="button" {hook("search-help__example")}>([^<]*)</button></td>'
+    r"\s*<td>([^<]*)</td>"
+)
+
+
+def _search_form(client, page):
+    name, kwargs = page
+    content = client.get(reverse(name, kwargs=kwargs)).content.decode("utf-8")
+    return SEARCH_FORM.search(content)[0]
+
+
+@pytest.mark.parametrize("page", SEARCH_PAGES)
+def test_the_search_help_folds_under_its_switch_off_on_load(client_logged, page):
+    form = _search_form(client_logged, page)
+
+    assert (
+        switches(form),
+        re.search(r'<form\b[^>]*\sx-data="([^"]*)"', form)[1],
+        re.findall(rf'<div {hook("search-help__fold")} x-show="([^"]*)"', form),
+    ) == (
+        [(switch_attributes("help"), "Kaip ieškoti?")],
+        "{ search_str: '', help: false }",
+        ["help"],
+    )
+
+
+def test_the_search_help_heads_its_columns(client_logged):
+    form = _search_form(client_logged, EXPENSES_DATA)
+
+    assert re.findall(r"<th>([^<]*)</th>", form) == ["Įrašyk", "Randa"]
+
+
+@time_machine.travel("1999-06-01")
+@pytest.mark.parametrize(
+    "page, rows",
+    [
+        pytest.param(
+            EXPENSES_DATA,
+            [
+                ("kuras", "žodį rūšyje, pavadinime ar pastaboje"),
+                ("kuras 1999-03", "tą patį, tik 1999 m. kovą (1999 – visus metus)"),
+                ("-c kuras -y 1999", "tik rūšyje ar pavadinime, tik 1999 m."),
+                ("-r dovana", "tik pastaboje"),
+                ("-y 1999 -m 3", "viską, kas 1999 m. kovą"),
+            ],
+            id="expenses",
+        ),
+        pytest.param(
+            INCOMES_DATA,
+            [
+                ("atlyginimas", "žodį rūšyje ar pastaboje"),
+                (
+                    "atlyginimas 1999-03",
+                    "tą patį, tik 1999 m. kovą (1999 – visus metus)",
+                ),
+                ("-c atlyginimas -y 1999", "tik rūšyje, tik 1999 m."),
+                ("-r dovana", "tik pastaboje"),
+                ("-y 1999 -m 3", "viską, kas 1999 m. kovą"),
+            ],
+            id="incomes",
+        ),
+        pytest.param(
+            BOOKS_DATA,
+            [
+                ("Tolkien", "žodį autoriaus varde, pavadinime ar pastaboje"),
+                (
+                    "Tolkien 1999-03",
+                    "tą patį, tik pradėta skaityti 1999 m. kovą (1999 – visus metus)",
+                ),
+                (
+                    "-c Tolkien -y 1999",
+                    "tik autoriaus varde ar pavadinime, tik pradėta skaityti 1999 m.",
+                ),
+                ("-r dovana", "tik pastaboje"),
+                ("-y 1999 -m 3", "viską, kas pradėta skaityti 1999 m. kovą"),
+            ],
+            id="books",
+        ),
+    ],
+)
+def test_the_search_help_pairs_each_example_with_what_it_finds_there(
+    client_logged, page, rows
+):
+    form = _search_form(client_logged, page)
+
+    assert SEARCH_HELP_ROW.findall(form) == rows
+
+
+@pytest.mark.parametrize("page", SEARCH_PAGES)
+def test_the_search_help_notes_how_words_and_flags_combine(client_logged, page):
+    form = _search_form(client_logged, page)
+
+    # each flag's hyphen does not break (‑), so a phone never splits "-c" (Q245)
+    assert re.findall(rf"<p {hook('search-help__note')}>([^<]*)</p>", form) == [
+        "Keli žodžiai be raktų – randa bet kurį iš jų; su raktais "
+        "‑c, ‑r, ‑y, ‑m – "
+        "visus kartu. Trumpesni nei 3 raidžių žodžiai neieškomi."
+    ]
+
+
+@pytest.mark.parametrize(
+    "control, name",
+    [
+        pytest.param(
+            r'<input type="search"[^>]*\saria-label="([^"]*)"', "Ieškoti", id="box"
+        ),
+        pytest.param(
+            r'<button type="submit"[^>]*>\s*([^<]*?)\s*</button>',
+            "Ieškoti",
+            id="submit",
+        ),
+        pytest.param(
+            r'<button type="button"[^>]*\shx-get="[^"]*"[^>]*>\s*([^<]*?)\s*</button>',
+            "Išvalyti",
+            id="reset",
+        ),
+    ],
+)
+def test_each_search_control_is_named(client_logged, control, name):
+    form = _search_form(client_logged, EXPENSES_DATA)
+
+    assert re.findall(control, form) == [name]
+
+
+def test_the_search_shows_the_pages_loader_while_it_runs(client_logged):
+    form = _search_form(client_logged, EXPENSES_DATA)
+
+    assert re.findall(r'<form\b[^>]*\shx-indicator:inherited="([^"]*)"', form) == [
+        "#indicator"
+    ]
+
+
+@time_machine.travel("1999-06-01")
+@pytest.mark.parametrize(
+    "page, placeholder",
+    [
+        pytest.param(EXPENSES_DATA, "pvz. kuras 1999-03", id="expenses"),
+        pytest.param(INCOMES_DATA, "pvz. atlyginimas 1999-03", id="incomes"),
+        pytest.param(BOOKS_DATA, "pvz. Tolkien 1999-03", id="books"),
+    ],
+)
+def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder):
+    form = _search_form(client_logged, page)
+
+    assert re.findall(r'<input type="search"[^>]*\splaceholder="([^"]*)"', form) == [
+        placeholder
+    ]
+
+
+# each app's new form, one row each: an invalid post names each field's error and
+# saves nothing (Core knows no app, permitted-deviations.md, core-live-fixes 25)
+@pytest.mark.parametrize(
+    "url_of, data, errors, model",
+    [
+        pytest.param(
+            lambda: reverse("drinks:new", kwargs={"tab": "data"}),
+            {"date": -2, "stdav": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("option", "Šis laukas yra privalomas."),
+                ("stdav", "Įveskite skaičių."),
+            ],
+            Drink,
+            id="drinks_new",
+        ),
+        pytest.param(
+            lambda: reverse("drinks:target_new", kwargs={"tab": "index"}),
+            {"year": -2, "quantity": "x"},
+            [
+                ("year", at_least(0)),
+                ("drink_type", "Šis laukas yra privalomas."),
+                ("quantity", "Įveskite skaičių."),
+            ],
+            DrinkTarget,
+            id="drinks_target_new",
+        ),
+        pytest.param(
+            lambda: reverse(
+                "counts:new", kwargs={"pk": CountTypeFactory().pk, "tab": "data"}
+            ),
+            {"date": -2, "quantity": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                ("count_type", "Šis laukas yra privalomas."),
+                ("quantity", "Įveskite skaičių."),
+            ],
+            Count,
+            id="counts_new",
+        ),
+        pytest.param(
+            lambda: reverse("counts:type_new"),
+            {"title": "X"},
+            [
+                (
+                    "title",
+                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
+                    "(dabartinis ilgis 1).",
+                )
+            ],
+            CountType,
+            id="counts_type_new",
+        ),
+        pytest.param(
+            lambda: reverse("expenses:new"),
+            {
+                "date": "x",
+                "price": "x",
+                "quantity": 0,
+                "account": "x",
+                "expense_type": "x",
+            },
+            [
+                ("date", "Įveskite tinkamą datą."),
+                (
+                    "account",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "expense_type",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                ("expense_name", "Šis laukas yra privalomas."),
+                ("quantity", at_least(1)),
+                ("price", "Įveskite skaičių."),
+            ],
+            Expense,
+            id="expenses_new",
+        ),
+        pytest.param(
+            lambda: reverse("expenses:name_new"),
+            {"title": "x", "parent": 0},
+            [
+                (
+                    "parent",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "title",
+                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
+                    "(dabartinis ilgis 1).",
+                ),
+            ],
+            ExpenseName,
+            id="expenses_name_new",
+        ),
+        pytest.param(
+            lambda: reverse("incomes:new"),
+            {"date": "x", "price": "x", "account": "x", "income_type": "x"},
+            [
+                ("date", "Įveskite tinkamą datą."),
+                (
+                    "account",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                (
+                    "income_type",
+                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
+                ),
+                ("price", "Įveskite skaičių."),
+            ],
+            Income,
+            id="incomes_new",
+        ),
+        pytest.param(
+            lambda: reverse("incomes:type_new"),
+            {"title": ""},
+            [
+                ("title", "Šis laukas yra privalomas."),
+                ("type", "Šis laukas yra privalomas."),
+            ],
+            IncomeType,
+            id="incomes_type_new",
+        ),
+    ],
+)
+def test_an_invalid_new_post_saves_nothing_naming_each_error(
+    client_logged, url_of, data, errors, model
+):
+    url = url_of()
+    actual = client_logged.post(url, data).content.decode("utf-8")
+
+    assert (field_errors(actual), model.objects.exists()) == (errors, False)
+
+
+def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
+    content = client_logged.get(reverse("core:modal_image")).content.decode()
+
+    modal = (
+        rf"<div {hook('modal-content')}>\s*"
+        rf"<div {hook('modal-body')}>\s*<div></div>\s*</div>\s*"
+        rf"<div {hook('modal-footer')}>\s*"
+        rf'<button\b(?=[^>]*\stype="button")(?=[^>]*\s{hook("modal-close")})'
+        r'(?=[^>]*\saria-label="Uždaryti")'
+    )
+    assert len(re.findall(modal, content)) == 1
+
+
+@pytest.mark.parametrize(
+    "template, title, message",
+    [
+        pytest.param("403.html", "Priėjimas negalimas", "ERROR #403", id="403"),
+        pytest.param("404.html", "Nerasta", "ERROR #404", id="404"),
+        pytest.param("500.html", "Serverio klaida", "ERROR #500", id="500"),
+    ],
+)
+def test_an_error_page_names_its_error_with_a_link_home(template, title, message):
+    content = render_to_string(template)
+
+    actual = (
+        re.findall(r"<title>([^<]*)</title>", content),
+        re.findall(r'<a id="back_button" href="([^"]*)">([^<]*)</a>', content),
+        re.findall(r'<div id="error-message">([^<]*)</div>', content),
+    )
+    assert actual == ([title], [("/", "Grįžti į pagrindinį puslapį")], [message])
+
+
+HIGHCHARTS = ["highcharts/highcharts.js", "highcharts/themes/theme.js"]
+
+
+@pytest.mark.parametrize(
+    "flag, modules",
+    [
+        pytest.param("none", [], id="none"),
+        pytest.param("bullet", ["highcharts/modules/bullet.js"], id="bullet"),
+        pytest.param(
+            "annotations", ["highcharts/modules/annotations.js"], id="annotations"
+        ),
+        pytest.param("heatmap", ["highcharts/modules/heatmap.js"], id="heatmap"),
+        pytest.param(
+            "lollipop",
+            [
+                "highcharts/highcharts-more.js",
+                "highcharts/modules/dumbbell.js",
+                "highcharts/modules/lollipop.js",
+            ],
+            id="lollipop",
+        ),
+    ],
+)
+def test_highcharts_loads_the_modules_its_flag_asks_for(flag, modules):
+    content = render_to_string("highcharts.html", {flag: True, "csp_nonce": "n0"})
+
+    # every script's (nonce, src): one of another shape is still read
+    actual = re.findall(
+        r'<script\b(?=[^>]*\snonce="([^"]*)")?(?=[^>]*\ssrc="([^"]*)")?', content
+    )
+    assert actual == [("n0", f"/static/{path}") for path in HIGHCHARTS + modules]
+
+
+def test_base_holds_the_main_modal_in_its_hidden_container():
+    content = render_to_string("base.html")
+
+    modal = (
+        r'<div\b(?=[^>]*\sid="mainModalContainer")'
+        rf"(?=[^>]*\s{hook('modal')})(?=[^>]*\shidden\b)[^>]*>\s*"
+        r'<div\b(?=[^>]*\sid="mainModal")'
+        rf"(?=[^>]*\s{hook('modal-dialog')})"
+        r'(?=[^>]*\shx-target:inherited="#mainModal")'
+        r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</div>'
+    )
+    assert len(re.findall(modal, content)) == 1

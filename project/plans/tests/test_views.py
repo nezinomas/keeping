@@ -12,20 +12,27 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
 
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    FIGURE_STATE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     count_queries,
     delete_question,
     element,
     field_errors,
+    flat_figure_cells,
     form_posts_to,
     hook,
     hooks_of,
+    lead_link,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_forms,
+    select_year,
     split_class,
+    stat_card_figures,
     stat_card_values,
     view_for,
 )
@@ -197,12 +204,13 @@ def _panel(content, panel_id):
 
 
 def _row_titles(table):
-    return re.findall(r"<tr[^>]*>\s*<td>\s*(.*?)\s*</td>", table)
+    return re.findall(rf"<tr[^>]*>\s*{lead_link('')}", table)
 
 
 def _month_cells(table, figure):
     return re.findall(
-        rf'<td {hook("main__figure")} data-cell="[^"]*">{figure}</td>', table
+        rf'<td {hook("main__figure")} data-cell="[^"]*">{figure}</td>',
+        flat_figure_cells(table),
     )
 
 
@@ -318,8 +326,7 @@ def test_a_tab_fragment_carries_only_its_own_table_panels(client_logged, tab):
 def test_an_empty_plans_table_names_the_plan_year(
     client_logged, main_user, tab_name, panel_id
 ):
-    main_user.year = 1998
-    main_user.save()
+    select_year(main_user, 1998)
     content = client_logged.get(
         TABS[tab_name].url, headers={"HX-Request": "true"}
     ).content.decode()
@@ -355,8 +362,13 @@ def test_nav_offers_every_tab(client_logged):
             "plans:tab_expenses",
             ["Per metus", "Būtinos", "Kasdienės", "Per mėnesį"],
         ),
+        (
+            DayPlanFactory,
+            "plans:tab_day",
+            ["Suma dienai šį mėnesį", "Dienos planas šį mėnesį"],
+        ),
     ],
-    ids=["incomes", "savings", "expenses"],
+    ids=["incomes", "savings", "expenses", "day"],
 )
 def test_tab_renders_its_cards_in_lithuanian(factory, url, labels, client_logged):
     factory(price=1000)
@@ -441,7 +453,7 @@ def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_log
         ),
     ],
 )
-def test_a_plan_row_opens_its_own_forms(client_logged, kind, titles, url):
+def test_a_plan_rows_first_cell_opens_its_own_forms(client_logged, kind, titles, url):
     owners = [kind.owner(title=title) for title in titles] or [kind.owner()]
     plans = [kind.factory(year=1999, **owner) for owner in owners]
 
@@ -451,8 +463,8 @@ def test_a_plan_row_opens_its_own_forms(client_logged, kind, titles, url):
     for plan in plans:
         update = url.format(action="update", plan=plan)
         delete = url.format(action="delete", plan=plan)
-        expected.append((update, [("edit-col", update), ("delete-col", delete)]))
-    assert row_forms(content) == expected
+        expected.append((update, [(update, "Redaguoti"), (delete, "Trinti")]))
+    assert acts_both_ways(content) == both_ways(expected)
 
 
 ALL_KINDS = [
@@ -484,8 +496,7 @@ def _update_url_of_a_saved_plan(kind):
 def test_plan_form_loads_posting_to_its_own_url(
     client_logged, main_user, kind, form_url
 ):
-    main_user.year = 1998
-    main_user.save()
+    select_year(main_user, 1998)
     url = form_url(kind)
     actual = client_logged.get(url).content.decode()
 
@@ -698,7 +709,9 @@ def test_plan_update(
         pytest.param(
             DAY, "day-plans", 5, "0,05", id="day_tab_price_converted_in_template"
         ),
-        pytest.param(INCOME, "income-plans", 0, "0,00", id="a_zero_month_reads_cents"),
+        pytest.param(
+            INCOME, "income-plans", 0, NOTHING, id="a_zero_month_draws_the_empty_mark"
+        ),
     ],
 )
 def test_plan_tab_price_converted_in_template(client_logged, kind, panel, price, text):
@@ -727,30 +740,13 @@ def test_plan_delete(client_logged, kind):
     kind.factory(year=2026, month=2, **owned)
 
     url = reverse(kind.delete, kwargs={"year": 1999, **kind.own_kwargs(obj)})
-    client_logged.post(url, follow=True)
+    response = client_logged.post(url, headers={"HX-Request": "true"})
 
-    assert kind.model.objects.all().count() == 1
-    assert kind.model.objects.first().year == 2026
-
-
-@pytest.mark.parametrize(
-    "kind",
-    [
-        pytest.param(INCOME, id="incomes_delete_returns_htmx_response"),
-        pytest.param(EXPENSE, id="expenses_delete_returns_htmx_response"),
-        pytest.param(SAVING, id="saving_delete_returns_htmx_response"),
-        pytest.param(DAY, id="day_delete_returns_htmx_response"),
-        pytest.param(NECESSARY, id="necessary_delete_returns_htmx_response"),
-    ],
-)
-def test_plan_delete_returns_htmx_response(client_logged, kind):
-    obj = kind.factory(year=1999, month=1, **kind.owner())
-
-    url = reverse(kind.delete, kwargs={"year": 1999, **kind.own_kwargs(obj)})
-    response = client_logged.post(url)
-
-    assert response.status_code == 204
-    _assert_reload_triggered(response)
+    assert (
+        response.status_code,
+        _trigger(response),
+        list(kind.model.objects.values_list("year", flat=True)),
+    ) == (204, {"reload": {}}, [2026])
 
 
 @pytest.mark.parametrize(
@@ -868,11 +864,10 @@ def test_plan_form_of_another_journal_is_not_found(
 
 
 @time_machine.travel("2026-09-15")
-def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year(
+def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_one_decimal(
     client_logged, main_user
 ):
-    main_user.year = 2027
-    main_user.save()
+    select_year(main_user, 2027)
     DayPlanFactory(year=2026, month=9, price=9900)
     DayPlanFactory(year=2027, month=8, price=5000)
     DayPlanFactory(year=2027, month=9, price=3000)
@@ -882,15 +877,10 @@ def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year(
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert _card_figure(content, "Suma dienai šį mėnesį") == "20,00"
-    assert _card_figure(content, "Dienos planas šį mėnesį") == "30,00"
-
-
-def _card_figure(content, title):
-    card = re.split(rf"<div {hook('trend-card__label')}>{title}</div>", content)[1]
-    return re.search(
-        rf'<span {hook("trend-card__figure")} title="[^"]*">([^<]*)<', card
-    ).group(1)
+    assert stat_card_figures(content) == {
+        "Suma dienai šį mėnesį": "20,0",
+        "Dienos planas šį mėnesį": "30,0",
+    }
 
 
 def test_day_tab_calculations_shows_the_chain_labels_not_the_old_numbering(
@@ -955,17 +945,21 @@ def test_day_tab_calculations_renders_two_panels_each_with_its_own_header(
     assert (spend.count("<thead"), check.count("<thead")) == (1, 1)
 
 
-def test_day_tab_calculations_draw_an_empty_month_blank(client_logged):
+# with no plan, every month of the spending table reads 0
+def test_day_tab_calculations_draw_an_empty_month_as_the_empty_mark(client_logged):
     content = client_logged.get(reverse("plans:tab_day")).content.decode("utf-8")
 
     spend = _between(content, "calculations-spend", "calculations-check")
 
-    assert re.search(rf'<td {hook("main__figure")} data-cell="empty">', spend)
+    assert set(re.findall(FIGURE_STATE, flat_figure_cells(spend))) == {
+        ("empty", NOTHING)
+    }
 
 
 def _first_month_cell(content, label):
     row = rf"<tr[^>]*>\s*<td>{label}(?:<span[^>]*>.*?</span>)?</td>\s*"
-    return re.search(row + r"<td[^>]*>([^<]*)</td>", content).group(1)
+    cells = flat_figure_cells(content)
+    return re.search(row + r"<td[^>]*>([^<]*)</td>", cells).group(1)
 
 
 def test_day_tab_calculations_breakdown_rows_are_parts_that_read_the_plans(
@@ -992,7 +986,7 @@ QUARTERS = [
     (("month-table__quarter",), ' colspan="3"', quarter)
     for quarter in ["I ketv.", "II ketv.", "III ketv.", "IV ketv."]
 ]
-BAND_HOOKS = ("month-table__quarter", "edit-col", "delete-col")
+BAND_HOOKS = ("month-table__quarter",)
 
 
 def _band_cell(attrs, text):
@@ -1000,27 +994,30 @@ def _band_cell(attrs, text):
     return (*split_class(attrs, *BAND_HOOKS), text)
 
 
-@pytest.mark.parametrize(
-    "panel, after",
-    [
-        pytest.param(
-            "day-plans",
-            [(("edit-col",), "", ""), (("delete-col",), "", "")],
-            id="plans",
-        ),
-        pytest.param("calculations-spend", [], id="calculations"),
-    ],
-)
-def test_day_tab_tables_head_their_months_with_the_quarter_band(
-    client_logged, panel, after
-):
+@pytest.mark.parametrize("panel", ["day-plans", "calculations-spend"])
+def test_day_tab_tables_head_their_months_with_the_quarter_band(client_logged, panel):
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
     head = _panel(content, panel).split("<thead>")[1].split("</thead>")[0]
     band = re.search(r"<tr[^>]*>(.*?)</tr>", head, re.S).group(1)
     actual = [_band_cell(*cell) for cell in re.findall(r"<th([^>]*)>(.*?)</th>", band)]
 
-    assert actual == [((), "", ""), *QUARTERS, *after]
+    assert actual == [((), "", ""), *QUARTERS]
+
+
+@pytest.mark.parametrize(
+    "panel", ["day-plans", "calculations-spend", "calculations-check"]
+)
+def test_day_tab_tables_each_draw_a_title_and_twelve_months(client_logged, panel):
+    DayPlanFactory(month=1, price=5_000)
+
+    content = client_logged.get(reverse("plans:tab_day")).content.decode()
+
+    table = _panel(content, panel)
+    head = table.split("<thead>")[1].split("</thead>")[0]
+    body = table.split("<tbody>")[1].split("</tbody>")[0]
+    rows = [head.split("<tr")[-1], *body.split("<tr")[1:]]
+    assert {len(re.findall(r"<t[hd]\b", row)) for row in rows} == {13}
 
 
 @pytest.mark.parametrize("panel", ["day-plans", "calculations-spend"])
@@ -1033,6 +1030,36 @@ def test_day_tab_marks_the_day_plan_cell_above_the_sum_per_day(client_logged, pa
     assert (
         len(re.findall(element("td", "plans-table__over"), _panel(content, panel))) == 1
     )
+
+
+@pytest.mark.parametrize(
+    "kind, panel",
+    [
+        pytest.param(INCOME, "income-plans", id="incomes"),
+        pytest.param(EXPENSE, "everyday-expense-plans", id="expenses"),
+        pytest.param(SAVING, "saving-plans", id="savings"),
+        pytest.param(NECESSARY, "necessary-plans", id="necessary"),
+    ],
+)
+def test_a_plans_table_beside_the_day_plans_marks_no_cell_over(
+    client_logged, kind, panel
+):
+    # a day plan over its sum per day: the day tab marks it, this tab draws its own
+    # plan's figure unmarked
+    DayPlanFactory(month=1, price=5_000)
+    kind.factory(month=1, price=2, **kind.owner())
+
+    day = _panel(
+        client_logged.get(reverse("plans:tab_day")).content.decode(), "day-plans"
+    )
+    table = _panel(client_logged.get(reverse(kind.tab)).content.decode(), panel)
+
+    over = element("td", "plans-table__over")
+    assert {
+        "day plans over": len(re.findall(over, day)),
+        "figure drawn": len(_month_cells(table, "0,02")),
+        "figures over": len(re.findall(over, table)),
+    } == {"day plans over": 1, "figure drawn": 1, "figures over": 0}
 
 
 def test_necessary_new_not_load_other_journal(client_logged, second_user):
@@ -1092,8 +1119,7 @@ def test_copy_fails(client_logged):
 def test_copy_year_to_same_as_user_year(main_user, client_logged):
     IncomePlanFactory(year=1999)
 
-    main_user.year = 2000
-    main_user.save()
+    select_year(main_user, 2000)
 
     data = {"year_from": "1999", "year_to": "2000", "income": True}
 

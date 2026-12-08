@@ -1,11 +1,15 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
-from ...core.lib.money_cells import euros
+from ...core.lib.money_cells import (
+    PER_DAY_PLACES,
+    drawn_cents,
+    euros,
+    whole_percent,
+)
 from ...core.lib.stat_card import (
     HIGH,
     NEUTRAL,
@@ -28,7 +32,7 @@ def _amount_card(title: str, cents: float) -> Card:
     if not cents:
         return EmptyStatCard(title)
 
-    return StatCard(title=title, value=euros(cents, "0g"))
+    return StatCard(title=title, value=euros(cents))
 
 
 def _year_card(total: int) -> Card:
@@ -61,7 +65,7 @@ class IncomeCards(PlanCards):
 
         cents = PlanCalculateDaySum(self.data).cell(CalcRow.INCOMES_AVG, 1)
 
-        return StatCard(title=title, value=euros(cents, "0g"))
+        return StatCard(title=title, value=euros(cents))
 
 
 class SavingCards(PlanCards):
@@ -77,7 +81,7 @@ class SavingCards(PlanCards):
             return EmptyStatCard(title)
 
         return StatCard(
-            title=title, value=floatformat(total / incomes * 100, "0"), unit="%"
+            title=title, value=whole_percent(total / incomes * 100), unit="%"
         )
 
 
@@ -105,23 +109,28 @@ class DayCards:
         return cls(calc, month)._cards()
 
     def _cards(self) -> list[Card]:
+        sum_per_day = self.calc.cell(CalcRow.SUM_PER_DAY, self.month)
         return [
-            self._sum_per_day(_("Sum per day this month")),
-            self._day_plan(_("Day plan this month")),
+            self._sum_per_day(_("Sum per day this month"), sum_per_day),
+            self._day_plan(_("Day plan this month"), sum_per_day),
         ]
 
-    def _sum_per_day(self, title: str) -> Card:
+    def _sum_per_day(self, title: str, sum_per_day: float) -> Card:
         if not sum(self.calc.row(InputRow.INCOMES).values()):
             return EmptyStatCard(title)
 
-        cents = self.calc.cell(CalcRow.SUM_PER_DAY, self.month)
-        return StatCard(title=title, value=euros(cents, "2g"))
+        return StatCard(title=title, value=euros(sum_per_day, PER_DAY_PLACES))
 
-    def _day_plan(self, title: str) -> Card:
+    def _day_plan(self, title: str, sum_per_day: float) -> Card:
         cents = self.calc.cell(InputRow.DAY_PLAN, self.month)
         if not cents:
             return EmptyStatCard(title)
 
-        over = self.calc.day_plan_states()[str(self.month)] == OVER
+        figure = euros(cents, PER_DAY_PLACES)
+        # a Day plan that draws the sum per day's figure is not over it (Q200)
+        over = self.calc.day_plan_states()[str(self.month)] == OVER and (
+            drawn_cents(cents, PER_DAY_PLACES)
+            != drawn_cents(sum_per_day, PER_DAY_PLACES)
+        )
         state = HIGH if over else NEUTRAL
-        return LevelStatCard(title=title, value=euros(cents, "2g"), state=state)
+        return LevelStatCard(title=title, value=figure, state=state)

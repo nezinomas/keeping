@@ -11,7 +11,14 @@ from django.urls import reverse
 
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
-from ...core.tests.utils import element, hook, split_class, stat_cards, tab_fragment
+from ...core.tests.utils import (
+    element,
+    flat_figure_cells,
+    hook,
+    split_class,
+    stat_cards,
+    tab_fragment,
+)
 from ...savings.models import SavingType
 from ...savings.tests.factories import SavingTypeFactory
 from ...transactions.tests.factories import SavingChangeFactory
@@ -207,8 +214,11 @@ def table_titled(content, title):
 
 
 def tab_table(client, url_name, title):
-    """The table titled `title` on the tab at `url_name`, as its reload draws it."""
-    return table_titled(tab_fragment(client, reverse(url_name)), title)
+    """The table titled `title` on the tab at `url_name`, as its reload draws it, its
+    figure cells flat."""
+    return table_titled(
+        flat_figure_cells(tab_fragment(client, reverse(url_name))), title
+    )
 
 
 def row_titles(table):
@@ -256,22 +266,25 @@ def _syncs() -> dict:
 
 @contextmanager
 def quiet_syncs():
-    """Saves inside the block sync no balance."""
-    with patch.multiple(balance_sources, **dict.fromkeys(_syncs(), DEFAULT)):
-        yield
+    """Saves inside the block sync no balance; yields each sync's stand-in by name."""
+    with patch.multiple(balance_sources, **dict.fromkeys(_syncs(), DEFAULT)) as stubs:
+        yield stubs
 
 
 @contextmanager
 def quiet_build(user):
-    """Builds rows without the per-save balance syncs, then syncs each balance once.
+    """Builds rows without the per-save balance syncs, then runs, once each, only the
+    syncs a save inside the block called, as a per-save build would.
 
-    Build balance rows after the block: the closing syncs overwrite any built inside.
+    Build balance rows after the block: a closing sync overwrites its kind's rows built
+    inside.
     """
-    syncs = _syncs().values()
-    with quiet_syncs():
+    syncs = _syncs()
+    with quiet_syncs() as stubs:
         yield
-    for sync in syncs:
-        sync(user)
+    for name, sync in syncs.items():
+        if stubs[name].called:
+            sync(user)
 
 
 def view_queries(client, user, name, build, count):

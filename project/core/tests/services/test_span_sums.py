@@ -1,4 +1,5 @@
 from datetime import date
+from operator import itemgetter
 
 import pytest
 
@@ -10,6 +11,8 @@ from ....expenses.tests.factories import (
 )
 from ....incomes.services.model_services import IncomeModelService
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 
 def _income_group(title):
@@ -28,8 +31,7 @@ def _expense_row(group, **kwargs):
     return ExpenseFactory(expense_name=group, expense_type=group.parent, **kwargs)
 
 
-# one case per model: its service, the grouping field, and how to make a group and a row
-models = pytest.mark.parametrize(
+incomes_and_expenses = pytest.mark.parametrize(
     "service, field, make_group, make_row",
     [
         (IncomeModelService, "income_type", _income_group, _income_row),
@@ -39,8 +41,7 @@ models = pytest.mark.parametrize(
 )
 
 
-@pytest.mark.django_db
-@models
+@incomes_and_expenses
 def test_sum_by_between_sums_each_group_largest_first(
     main_user, service, field, make_group, make_row
 ):
@@ -63,7 +64,6 @@ def test_sum_by_between_sums_each_group_largest_first(
     ]
 
 
-@pytest.mark.django_db
 def test_sum_by_month_between_sums_each_month_in_order(main_user):
     IncomeFactory(date=date(1999, 3, 5), price=200)
     IncomeFactory(date=date(1999, 1, 5), price=100)
@@ -81,36 +81,37 @@ def test_sum_by_month_between_sums_each_month_in_order(main_user):
     ]
 
 
-@pytest.mark.django_db
-@models
-def test_last_date_by_gives_each_group_its_latest_row(
-    main_user, service, field, make_group, make_row
+@incomes_and_expenses
+@pytest.mark.parametrize(
+    "rows, end, expected",
+    [
+        (
+            [
+                ("Alga", date(1999, 3, 5)),
+                ("Alga", date(1999, 1, 5)),
+                ("Kita", date(1998, 6, 1)),
+            ],
+            date(1999, 12, 31),
+            [("Alga", date(1999, 3, 5)), ("Kita", date(1998, 6, 1))],
+        ),
+        (
+            [("Alga", date(1999, 12, 31)), ("Alga", date(2000, 1, 5))],
+            date(1999, 12, 31),
+            [("Alga", date(1999, 12, 31))],
+        ),
+    ],
+    ids=["latest_row", "up_to_the_day_given"],
+)
+def test_last_date_by_gives_each_group_its_latest_row_up_to_the_day_given(
+    main_user, service, field, make_group, make_row, rows, end, expected
 ):
-    alga = make_group("Alga")
-    kita = make_group("Kita")
-    make_row(alga, date=date(1999, 3, 5))
-    make_row(alga, date=date(1999, 1, 5))
-    make_row(kita, date=date(1998, 6, 1))
+    titles = dict.fromkeys(title for title, _ in rows)
+    groups = {title: make_group(title) for title in titles}
+    for title, day in rows:
+        make_row(groups[title], date=day)
 
-    actual = service(main_user).last_date_by(field, date(1999, 12, 31))
+    actual = service(main_user).last_date_by(field, end)
 
-    assert sorted(actual, key=lambda row: row["title"]) == [
-        {"pk": alga.pk, "title": "Alga", "date": date(1999, 3, 5)},
-        {"pk": kita.pk, "title": "Kita", "date": date(1998, 6, 1)},
-    ]
-
-
-@pytest.mark.django_db
-@models
-def test_last_date_by_stops_at_the_given_day(
-    main_user, service, field, make_group, make_row
-):
-    alga = make_group("Alga")
-    make_row(alga, date=date(1999, 12, 31))
-    make_row(alga, date=date(2000, 1, 5))
-
-    actual = service(main_user).last_date_by(field, date(1999, 12, 31))
-
-    assert list(actual) == [
-        {"pk": alga.pk, "title": "Alga", "date": date(1999, 12, 31)}
+    assert sorted(actual, key=itemgetter("title")) == [
+        {"pk": groups[title].pk, "title": title, "date": day} for title, day in expected
     ]

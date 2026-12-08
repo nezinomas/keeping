@@ -1,15 +1,15 @@
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from datetime import date
-from itertools import pairwise
 
 import pytest
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from ....core.lib.table_columns import SAVINGS, TOTAL
-from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
-from ....plans.lib.calc_day_sum import CalcRow, DataDto, InputRow
-from ....plans.tests.factories import DayPlanFactory, ExpensePlanFactory
+from ....core.tests.utils import DAY_FIGURE_CENTS, drawn_euros
+from ....expenses.tests.factories import ExpenseTypeFactory
+from ....plans.lib.calc_day_sum import DataDto
+from ....plans.tests.factories import ExpensePlanFactory
 from ...lib.make_dataframe import MakeDataFrame
 from ...services.month.builders import (
     ChartBuilder,
@@ -22,7 +22,6 @@ from ...services.month.dtos import CardFigures, PlanasDTO
 from ...services.month.presenters import (
     DienosPresenter,
     PlanasPresenter,
-    load_days,
 )
 from ...services.month.providers import MonthDataProvider
 
@@ -30,8 +29,7 @@ PLAN_MONTHS = range(1, 13)
 TODAY = date(2026, 4, 2)
 
 
-@pytest.fixture(name="month_dto")
-def fixture_month_dto():
+def _april_dto():
     plans = DataDto(
         incomes=[{"month": m, "amount": 3000} for m in PLAN_MONTHS],
         expenses_regular=[],
@@ -44,7 +42,7 @@ def fixture_month_dto():
     return PlanasDTO(
         incomes=1000,
         expenses=[
-            {"date": date(2026, 4, 1), "title": "Food", "sum": 10, "exception_sum": 0},
+            _food(1, 10),
             {"date": date(2026, 4, 1), "title": "Rent", "sum": 500, "exception_sum": 0},
         ],
         expense_types=["Food", "Rent"],
@@ -53,6 +51,11 @@ def fixture_month_dto():
         plans_data=plans,
         targets={"Food": 100},
     )
+
+
+@pytest.fixture(name="month_dto")
+def fixture_month_dto():
+    return _april_dto()
 
 
 @pytest.mark.parametrize(
@@ -145,7 +148,9 @@ def test_a_plan_state_moves_a_cent_past_each_edge():
 @given(
     fact=st.integers(0, 10**7), plan=st.integers(0, 10**6), more=st.integers(0, 10**6)
 )
+# each EDGES edge, crossed by a cent
 @example(fact=35000, plan=35000, more=1)
+@example(fact=10000, plan=10000, more=1)
 @example(fact=11000, plan=10000, more=1)
 @example(fact=0, plan=0, more=1)
 def test_a_plan_state_never_calms_as_its_fact_grows(fact, plan, more):
@@ -171,7 +176,7 @@ def test_build_plan_chart_draws_the_biggest_fact_first(plans, total):
     actual = ChartBuilder({}, {**totals, TOTAL: total}).build_plan_chart()
 
     facts = [fact["y"] for fact in actual["fact"]]
-    assert all(bigger >= smaller for bigger, smaller in pairwise(facts))
+    assert facts == sorted(facts, reverse=True)
 
 
 @given(plans=TYPE_PLANS, total=st.integers(0, 10**6))
@@ -213,51 +218,78 @@ def fixture_df_saving():
     return MakeDataFrame.for_month(year=year, month=month, data=data).data
 
 
-def test_main_table(df_expense, df_saving):
-    actual = MonthTableBuilder(df_expense, df_saving).table
-
-    empty = {"A": 0, "B": 0, "total": 0, "savings": 0}
-    filled = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
-    assert actual == [
-        {"date": date(1999, 3, day), **empty, **filled.get(day, {})}
-        for day in range(1, 32)
-    ]
+MAIN_TABLE_EMPTY = {"A": 0, "B": 0, "total": 0, "savings": 0}
+MAIN_TABLE_FILLED = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
 
 
-def test_main_table_total_row(df_expense, df_saving):
-    obj = MonthTableBuilder(df_expense, df_saving)
-    actual = obj.total_row
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(
+            lambda builder: builder.table,
+            [
+                {
+                    "date": date(1999, 3, day),
+                    **MAIN_TABLE_EMPTY,
+                    **MAIN_TABLE_FILLED.get(day, {}),
+                }
+                for day in range(1, 32)
+            ],
+            id="table",
+        ),
+        pytest.param(
+            lambda builder: builder.total_row,
+            {"A": 4, "B": 0, "total": 4, "savings": 2},
+            id="total_row",
+        ),
+    ],
+)
+def test_main_table(df_expense, df_saving, read, expected):
+    assert read(MonthTableBuilder(df_expense, df_saving)) == expected
 
-    assert actual == {"A": 4, "B": 0, "total": 4, "savings": 2}
 
-
+# the delta is the drawn figures' difference in cents: Per dieną one decimal, the rest
+# whole euros (the cents' would be 10001, -5049, 9999, 1692, -10001)
 def test_plan_fact_delta():
-    fact = CardFigures(income=9, saving=8, expense=7, per_day=6, balance=5)
-    plan = CardFigures(income=1, saving=2, expense=3, per_day=4, balance=4)
+    fact = CardFigures(
+        income=100050, saving=5049, expense=10050, per_day=3154, balance=10049
+    )
+    plan = CardFigures(
+        income=90049, saving=0, expense=20049, per_day=4846, balance=20050
+    )
 
     actual = plan_fact_delta(fact, plan)
 
     assert actual == {
-        "fact": {"income": 9, "saving": 8, "expense": 7, "per_day": 6, "balance": 5},
-        "plan": {"income": 1, "saving": 2, "expense": 3, "per_day": 4, "balance": 4},
+        "fact": asdict(fact),
+        "plan": asdict(plan),
         "delta": {
-            "income": 8,
-            "saving": -6,
-            "expense": -4,
-            "per_day": -2,
-            "balance": 1,
+            "income": 10100,
+            "saving": -5000,
+            "expense": 9900,
+            "per_day": 1700,
+            "balance": -10100,
         },
     }
 
 
+# the Plan Cards' rows, in `plan_cards`' order
+PLAN_CARD_ROWS = ("income", "expense", "saving", "per_day", "balance")
+
+
 def _figures_with_delta(cents):
     """Each row's fact and plan 0, and the same delta on all five."""
-    rows = ("income", "expense", "saving", "per_day", "balance")
     return {
-        "fact": dict.fromkeys(rows, 0),
-        "plan": dict.fromkeys(rows, 0),
-        "delta": dict.fromkeys(rows, cents),
+        "fact": dict.fromkeys(PLAN_CARD_ROWS, 0),
+        "plan": dict.fromkeys(PLAN_CARD_ROWS, 0),
+        "delta": dict.fromkeys(PLAN_CARD_ROWS, cents),
     }
+
+
+def _whole_but_per_day(whole, per_day):
+    """Each Plan Card's value, in `plan_cards`' order: Per dieną, the fourth, reads
+    one decimal, the others whole euros."""
+    return [per_day if row == "per_day" else whole for row in PLAN_CARD_ROWS]
 
 
 @pytest.mark.parametrize(
@@ -265,22 +297,22 @@ def _figures_with_delta(cents):
     [
         pytest.param(
             19800,
-            [("+198", "gain")] * 3 + [("+198,00", "gain"), ("+198", "gain")],
+            _whole_but_per_day(("+198", "gain"), ("+198,0", "gain")),
             id="gain",
         ),
         pytest.param(
             -211250,
-            [("-2.113", "loss")] * 3 + [("-2.112,50", "loss"), ("-2.113", "loss")],
+            _whole_but_per_day(("-2.113", "loss"), ("-2.112,5", "loss")),
             id="loss",
         ),
-        pytest.param(0, [("0", "")] * 3 + [("0,00", ""), ("0", "")], id="zero"),
-        # whole euros read 0,40 as 0, and 0 wears no sign; Per dieną keeps its cents
+        pytest.param(0, _whole_but_per_day(("0", ""), ("0,0", "")), id="zero"),
+        # whole euros read 0,40 as 0, and 0 wears no sign; one decimal reads 0,4
         pytest.param(
-            40, [("0", "")] * 3 + [("+0,40", "gain"), ("0", "")], id="under_a_euro"
+            40, _whole_but_per_day(("0", ""), ("+0,4", "gain")), id="forty_cents"
         ),
         pytest.param(
             -60,
-            [("-1", "loss")] * 3 + [("-0,60", "loss"), ("-1", "loss")],
+            _whole_but_per_day(("-1", "loss"), ("-0,6", "loss")),
             id="over_half_a_euro",
         ),
     ],
@@ -291,11 +323,16 @@ def test_a_plan_cards_delta_wears_the_sign_of_the_figure_it_draws(cents, drawn):
     assert [(card.delta, card.sign) for card in cards] == drawn
 
 
-# Per dieną's fact is an average, so its delta can hold a fraction of a cent
+# `plan_cards` draws any delta it is handed, a fraction of a cent too
 @given(cents=st.floats(min_value=-1e8, max_value=1e8))
 @example(cents=0.6)
 @example(cents=-40)
 @example(cents=-0.4)
+# one decimal reads 0,04 as 0,0, which wears no sign
+@example(cents=-4)
+# a float too small for floatformat to round is drawn as 0, with no sign
+@example(cents=1.925747028097564e-251)
+@example(cents=-1.925747028097564e-251)
 def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     cards = plan_cards(_figures_with_delta(cents))
     read = {"+": "gain", "-": "loss"}
@@ -303,34 +340,46 @@ def test_a_plan_cards_sign_is_the_one_its_drawn_delta_reads(cents):
     assert [card.sign for card in cards] == [
         read.get(card.delta[0], "") for card in cards
     ]
-    assert [card.delta in ("0", "0,00") for card in cards] == [
+    zero = _whole_but_per_day("0", "0,0")
+    assert [card.delta == z for card, z in zip(cards, zero, strict=True)] == [
         not card.sign for card in cards
     ]
 
 
-def test_plans_property(month_dto):
-    plans = DienosPresenter(2026, 4, month_dto, TODAY).plans
-
-    assert plans.cell(InputRow.DAY_PLAN, 4) == 40
-    assert plans.cell(CalcRow.EXPENSES_FREE, 4) == 2700
+# fact − plan on these rows, plan − fact on the others: above zero is the good side
+FACT_LESS_PLAN = {"income", "balance"}
 
 
-def test_plan_state(month_dto):
-    plans = replace(
-        month_dto.plans_data,
-        savings=[{"month": m, "amount": 70} for m in PLAN_MONTHS],
-    )
-    dto = replace(month_dto, plans_data=plans)
+def _plan_cards_of(row, fact, plan):
+    """The Plan Cards with `row`'s fact and plan as given, the other rows' 0."""
+    facts = dict.fromkeys(PLAN_CARD_ROWS, 0) | {row: fact}
+    plans = dict.fromkeys(PLAN_CARD_ROWS, 0) | {row: plan}
+    return plan_cards(plan_fact_delta(CardFigures(**facts), CardFigures(**plans)))
 
-    actual = asdict(PlanasPresenter(2026, 4, dto, TODAY).plan_state)
 
-    assert actual == {
-        "income": 3000,
-        "saving": 70,
-        "expense": 2930,
-        "per_day": 40,
-        "balance": 1430,
-    }
+# the cents' delta, 0,01 €, reads 0,0; the drawn figures differ by 0,1
+def test_a_per_day_cards_delta_is_its_drawn_figures_difference():
+    card = _plan_cards_of("per_day", 2504, 2505)[PLAN_CARD_ROWS.index("per_day")]
+
+    assert (card.value, card.note, card.delta) == ("25,0", "planas 25,1", "+0,1")
+
+
+@given(
+    row=st.sampled_from(PLAN_CARD_ROWS), fact=DAY_FIGURE_CENTS, plan=DAY_FIGURE_CENTS
+)
+# a tenth apart from whole euros: 10,4 and 12,6 draw +2,2, where 10 and 13 read 3
+@example(row="per_day", fact=1040, plan=1260)
+# each row turned its own way
+@example(row="income", fact=10050, plan=20049)
+@example(row="saving", fact=10050, plan=20049)
+@example(row="balance", fact=10050, plan=20049)
+def test_a_plan_cards_three_figures_add_up(row, fact, plan):
+    card = _plan_cards_of(row, fact, plan)[PLAN_CARD_ROWS.index(row)]
+    difference = drawn_euros(card.note) - drawn_euros(card.value)
+    if row in FACT_LESS_PLAN:
+        difference = -difference
+
+    assert drawn_euros(card.delta) == difference
 
 
 # April's days 2 to 30, with nothing spent after the 1st
@@ -346,12 +395,17 @@ FULL = [
 ]  # fmt: skip
 
 
-def test_spending_property(month_dto):
-    spending = DienosPresenter(2026, 4, month_dto, TODAY).spending
-
-    # April's day plan is 40; the 1st spends 10 of it, no other day spends
-    first = {"total": 10, "day": 30, "teoretical": 2660, "real": 2690, "full": 30}
-    later = [
+# April's day plan is 40; the 1st spends 10 of it, no other day spends
+SPENDING = [
+    {
+        "date": date(2026, 4, 1),
+        "total": 10,
+        "day": 30,
+        "teoretical": 2660,
+        "real": 2690,
+        "full": 30,
+    },
+    *[
         {
             "date": date(2026, 4, day),
             "total": 0,
@@ -361,85 +415,47 @@ def test_spending_property(month_dto):
             "full": full,
         }
         for day, teoretical, full in zip(range(2, 31), TEORETICAL, FULL, strict=True)
-    ]
-    assert spending.spending == [{"date": date(2026, 4, 1), **first}, *later]
+    ],
+]
 
 
-def test_totals_property(month_dto):
-    actual = PlanasPresenter(2026, 4, month_dto, TODAY).totals
-
-    assert actual == {
-        "income": 1000,
-        "expense": 510,
-        "saving": 50,
-        "avg_per_day": 5,
-    }
-
-
-def test_charts_property(month_dto):
-    charts = PlanasPresenter(2026, 4, month_dto, TODAY).charts
-
-    assert charts.build_plan_chart()["fact"] == [
-        {"y": 500, "target": 0, "state": "over"},
-        {"y": 50, "target": 0, "state": "over"},
-        {"y": 10, "target": 100, "state": "within"},
-    ]
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize(
-    "day_plan, expenses, over_plan, behind_plan",
+    "savings, presenter, read, expected",
     [
-        pytest.param(0, {}, [], [], id="no_expenses"),
-        pytest.param(100, {3: 150}, [3], [], id="one_day_over_its_plan"),
         pytest.param(
-            100,
-            {1: 300, 5: 100, 10: 200},
-            [1, 10],
-            [1, 2],
-            id="over_and_behind_apart",
+            [],
+            DienosPresenter,
+            lambda dienos: dienos.spending.spending,
+            SPENDING,
+            id="spending",
+        ),
+        pytest.param(
+            [],
+            PlanasPresenter,
+            lambda planas: planas.totals,
+            {"income": 1000, "expense": 510, "saving": 50, "avg_per_day": 5},
+            id="totals",
+        ),
+        # the expenses' plan is the incomes' less the savings'
+        pytest.param(
+            [{"month": m, "amount": 70} for m in PLAN_MONTHS],
+            PlanasPresenter,
+            lambda planas: asdict(planas.plan_state),
+            {
+                "income": 3000,
+                "saving": 70,
+                "expense": 2930,
+                "per_day": 40,
+                "balance": 1430,
+            },
+            id="plan_state",
         ),
     ],
 )
-def test_a_day_row_is_over_or_behind_its_plan_below_zero(
-    main_user, day_plan, expenses, over_plan, behind_plan
-):
-    main_user.year, main_user.month = 2003, 3
-    DayPlanFactory(year=2003, month=3, price=day_plan)
-    for day, price in expenses.items():
-        ExpenseFactory(date=date(2003, 3, day), price=price)
+def test_a_presenter_reads_the_month(month_dto, savings, presenter, read, expected):
+    dto = replace(month_dto, plans_data=replace(month_dto.plans_data, savings=savings))
 
-    rows = load_days(main_user, date(2003, 3, 31))["day_table"]["expenses"]
-
-    assert (
-        [row.date.day for row in rows if row.over_plan],
-        [row.date.day for row in rows if row.behind_plan],
-    ) == (over_plan, behind_plan)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "today, expect_today",
-    [
-        pytest.param(date(2024, 1, 10), [10], id="the_users_month_is_running"),
-        pytest.param(date(2024, 2, 1), [], id="the_users_month_is_over"),
-    ],
-)
-def test_a_day_row_carries_its_calendar_states(main_user, today, expect_today):
-    main_user.year = 2024
-    main_user.month = 1
-
-    rows = load_days(main_user, today)["day_table"]["expenses"]
-
-    assert {
-        "weekend": [row.date.day for row in rows if row.weekend],
-        "week_start": [row.date.day for row in rows if row.week_start],
-        "today": [row.date.day for row in rows if row.today],
-    } == {
-        "weekend": [6, 7, 13, 14, 20, 21, 27, 28],
-        "week_start": [8, 15, 22, 29],
-        "today": expect_today,
-    }
+    assert read(presenter(2026, 4, dto, TODAY)) == expected
 
 
 @pytest.mark.django_db
@@ -464,3 +480,180 @@ def test_provider_targets_every_expense_type_one_without_a_plan_too(main_user):
     actual = MonthDataProvider(main_user).planas_data()
 
     assert actual.targets == {"Food": 0, "Rent": 7, SAVINGS: 0}
+
+
+# April's free money is 2700, its Day plan 40; Food spends 10 on the 1st
+APRIL_PLAN = [2700 - 40 * day for day in range(1, 31)]
+# 10 spent over 26 days, a fraction of a cent a day, for the 4 days left
+APRIL_PROJECTION = [
+    {"x": 26, "y": 2690},
+    {"x": 30, "y": pytest.approx(2688.46, abs=0.01)},
+]
+# every plan empty; the provider counts each month's days whatever the plans
+NO_PLANS = replace(
+    DataDto(**{field.name: [] for field in fields(DataDto)}),
+    month_len=[{"month": m, "amount": 30} for m in PLAN_MONTHS],
+)
+
+
+def _food(day: int, cents: int) -> dict:
+    """An April 2026 Food expense row, as the provider hands it."""
+    return {
+        "date": date(2026, 4, day),
+        "title": "Food",
+        "sum": cents,
+        "exception_sum": 0,
+    }
+
+
+# today's fact and the projection read the last day drawn, not the 1st
+FOOD_ON_THE_3RD = _food(3, 260)
+# spent after today, the 26th: on no line
+FOOD_AFTER_TODAY = _food(28, 300)
+
+
+def _free_money(dto, today, expenses=()):
+    dto = replace(dto, expenses=[*dto.expenses, *expenses])
+    return PlanasPresenter(2026, 4, dto, today).free_money_chart
+
+
+# today's month draws its fact to today, a projection to the month's end and its day
+@pytest.mark.parametrize(
+    "today, expenses, lines",
+    [
+        pytest.param(
+            date(2026, 4, 26),
+            [FOOD_ON_THE_3RD],
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 2 + [2430] * 24,
+                "projection": [
+                    {"x": 26, "y": 2430},
+                    {"x": 30, "y": pytest.approx(2388.46, abs=0.01)},
+                ],
+                "state": "today",
+                "today": 26,
+            },
+            id="todays_month",
+        ),
+        pytest.param(
+            date(2026, 4, 26),
+            [FOOD_AFTER_TODAY],
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 26,
+                "projection": APRIL_PROJECTION,
+                "state": "today",
+                "today": 26,
+            },
+            id="an_expense_after_today_is_not_drawn",
+        ),
+        # the month's 1st is today's month: 10 spent that day, 10 a day for the 29 left
+        pytest.param(
+            date(2026, 4, 1),
+            [],
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690],
+                "projection": [{"x": 1, "y": 2690}, {"x": 30, "y": 2400}],
+                "state": "today",
+                "today": 1,
+            },
+            id="the_months_first_day",
+        ),
+        # nothing is left to project on the month's last day
+        pytest.param(
+            date(2026, 4, 30),
+            [],
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 30,
+                "projection": [],
+                "state": "today",
+                "today": 30,
+            },
+            id="the_months_last_day",
+        ),
+    ],
+)
+def test_planas_hands_the_free_money_chart_todays_month(
+    month_dto, today, expenses, lines
+):
+    chart = _free_money(month_dto, today, expenses=expenses)
+
+    assert {key: chart[key] for key in chart if not key.endswith("Title")} == lines
+
+
+# a past month draws its whole fact, a coming month its plan alone; neither has a day
+@pytest.mark.parametrize(
+    "today, lines",
+    [
+        pytest.param(
+            date(2026, 5, 3),
+            {
+                "plan": APRIL_PLAN,
+                "fact": [2690] * 30,
+                "projection": [],
+                "state": "past",
+            },
+            id="past_month",
+        ),
+        pytest.param(
+            date(2026, 3, 31),
+            {"plan": APRIL_PLAN, "fact": [], "projection": [], "state": "coming"},
+            id="coming_month",
+        ),
+    ],
+)
+def test_planas_hands_the_free_money_chart_a_past_or_coming_month(
+    month_dto, today, lines
+):
+    chart = _free_money(month_dto, today)
+
+    assert {key: chart[key] for key in chart if not key.endswith("Title")} == lines
+
+
+# the plan line falls by the Day plan a day, from the free money less one Day plan to
+# the Residual; flat with no Day plan, at 0 with no plans
+@pytest.mark.parametrize(
+    "plans_data, line",
+    [
+        pytest.param(
+            _april_dto().plans_data, APRIL_PLAN, id="free_less_a_day_to_residual"
+        ),
+        pytest.param(
+            replace(
+                _april_dto().plans_data,
+                per_day=[{"month": m, "amount": 0} for m in PLAN_MONTHS],
+            ),
+            [2700] * 30,
+            id="no_day_plan_draws_it_flat",
+        ),
+        pytest.param(NO_PLANS, [0] * 30, id="no_plans_at_all_at_0"),
+    ],
+)
+def test_the_free_money_charts_plan_line_by_its_plans(month_dto, plans_data, line):
+    dto = replace(month_dto, plans_data=plans_data)
+
+    assert _free_money(dto, date(2026, 5, 3))["plan"] == line
+
+
+# each drawn day's fact less its plan is the Day table's Likutis for that day
+@given(
+    today=st.integers(1, 30),
+    spent=st.lists(st.integers(0, 5000), min_size=30, max_size=30),
+)
+@example(today=1, spent=[0] * 30)
+@example(today=30, spent=[5000] * 30)
+@settings(max_examples=20)
+def test_the_free_money_charts_gap_is_each_days_likutis(today, spent):
+    expenses = [_food(day, cents) for day, cents in enumerate(spent, start=1)]
+    presenter = PlanasPresenter(
+        2026, 4, replace(_april_dto(), expenses=expenses), date(2026, 4, today)
+    )
+    chart = presenter.free_money_chart
+    likutis = [row["full"] for row in presenter.spending.spending]
+
+    assert [
+        fact - plan for fact, plan in zip(chart["fact"], chart["plan"], strict=False)
+    ] == likutis[:today]

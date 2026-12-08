@@ -47,15 +47,15 @@
         <td class="main__date main__group-start">{{ item.latest_check|date:"Y-m-d" }}</td>
         <c-figure-cell :value="item.market_value" />
         {% else %}
-        <td class="main__date main__group-start" data-cell="empty">-</td>
-        <c-figure-cell empty />
+        <td class="main__date main__group-start" data-cell="empty">{% empty_mark %}</td>
+        <c-figure-cell />
         {% endif %}
         {% if item.shows_profit %}
         <c-figure-cell :value="item.profit_sum" signed group />
-        <c-figure-cell :value="item.profit_sum" :signed="item.profit_proc_signed">{{ item.profit_proc|cellformat:"0" }}%</c-figure-cell>
+        <c-figure-cell :value="item.profit_sum" :percent="item.profit_proc" />
         {% else %}
-        <c-figure-cell empty group />
-        <c-figure-cell empty />
+        <c-figure-cell group />
+        <c-figure-cell />
         {% endif %}
     </tr>
     {% endfor %}
@@ -72,7 +72,11 @@
             <c-figure-cell :value="total_row.sold_fee" />
             <c-figure-cell :value="total_row.market_value" colspan="2" group />
             <c-figure-cell :value="total_row.profit_sum" signed group />
-            <c-figure-cell :value="total_row.profit_sum" :signed="total_row.profit_proc_signed">{{ total_row.profit_proc|cellformat:"0" }}%</c-figure-cell>
+            {% if total_row.shows_profit %}
+            <c-figure-cell :value="total_row.profit_sum" :percent="total_row.profit_proc" />
+            {% else %}
+            <c-figure-cell empty />
+            {% endif %}
         </tr>
     </c-slot>
 </c-paper-table>

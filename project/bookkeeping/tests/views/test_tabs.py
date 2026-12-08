@@ -8,9 +8,8 @@ from ....core.tests.utils import (
     paper_page_parts,
     pills_a_phone_hides,
     quick_add_pills,
-    tab_fragment,
 )
-from ...tabs import INDEX_TABS, MONTH_TABS
+from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 
 pytestmark = pytest.mark.django_db
 
@@ -18,8 +17,9 @@ YEAR, MONTH = 2002, 7
 
 # the page each tab heads: the viewed year on the Index, the shown month on Month
 TABS = [
-    *(pytest.param(tab, str(YEAR), id=tab.name) for tab in INDEX_TABS),
-    *(pytest.param(tab, "Liepa", id=tab.name) for tab in MONTH_TABS),
+    *(pytest.param(tab, str(YEAR), False, id=tab.name) for tab in INDEX_TABS),
+    # Month's day table pins its head
+    *(pytest.param(tab, "Liepa", True, id=tab.name) for tab in MONTH_TABS),
 ]
 TAG = re.compile(r"<\w+\b[^>]*>")
 
@@ -30,7 +30,7 @@ def _viewed(main_user):
     main_user.save()
 
 
-@pytest.mark.parametrize("tab, page", TABS)
+@pytest.mark.parametrize("tab, page, pins", TABS)
 @pytest.mark.parametrize(
     "headers, whole",
     [
@@ -41,7 +41,7 @@ def _viewed(main_user):
     ids=["page", "fragment", "history-restore"],
 )
 def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
-    client_logged, tab, page, headers, whole
+    client_logged, tab, page, pins, headers, whole
 ):
     content = client_logged.get(tab.url, headers=headers).content.decode()
 
@@ -50,7 +50,7 @@ def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
         "bundle": whole,
         "subnav": whole,
         "quick-add": whole,
-        "sticky headers": False,
+        "sticky headers": whole and pins,
         "tab panel": whole,
     }
     assert ('<nav id="main-nav">' in content) is whole
@@ -61,11 +61,27 @@ def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
     )
 
 
-@pytest.mark.parametrize("tab", [*INDEX_TABS, *MONTH_TABS], ids=lambda tab: tab.name)
-def test_a_tab_sends_the_anonymous_to_the_login(client, tab):
-    response = client.get(tab.url)
+@pytest.mark.parametrize(
+    "url",
+    [
+        *(
+            pytest.param(tab.url, id=tab.name)
+            for tab in (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
+        ),
+        pytest.param(reverse("bookkeeping:detailed"), id="detailed"),
+        pytest.param(
+            reverse("bookkeeping:summary_savings_and_incomes"),
+            id="summary_savings_and_incomes",
+        ),
+    ],
+)
+def test_a_bookkeeping_page_sends_the_anonymous_to_the_login(client, url):
+    response = client.get(url)
 
-    assert response.url == f"{reverse('users:login')}?next={tab.url}"
+    assert (response.status_code, response.url) == (
+        302,
+        f"{reverse('users:login')}?next={url}",
+    )
 
 
 @pytest.mark.parametrize(
@@ -74,22 +90,27 @@ def test_a_tab_sends_the_anonymous_to_the_login(client, tab):
         *(pytest.param(tab, tab.url, id=tab.name) for tab in INDEX_TABS),
         pytest.param(MONTH_TABS["days"], f"/month/days/{MONTH}/", id="days"),
         pytest.param(MONTH_TABS["plan"], "/month/plan/", id="plan"),
+        *(
+            pytest.param(tab, tab.url, id=f"detailed_{tab.name}")
+            for tab in DETAILED_TABS
+        ),
     ],
 )
 def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, tab, url):
-    content = tab_fragment(client_logged, tab.url)
+    # the whole page: no listener outside the tab reloads on a save either
+    content = client_logged.get(tab.url).content.decode()
 
     tags = (
         dict(re.findall(r"""([\w-]+)=["']([^"']*)["']""", tag))
         for tag in TAG.findall(content)
     )
     listeners = [
-        (tag.get("hx-get", ""), tag["hx-trigger"])
+        (tag.get("hx-get", ""), tag.get("hx-target", ""), tag["hx-trigger"])
         for tag in tags
         if "from:body" in tag.get("hx-trigger", "")
     ]
 
-    assert listeners == [(url, "reload from:body")]
+    assert listeners == [(url, "#tab_content", "reload from:body")]
 
 
 def pill(name, label, tab="", args=()):

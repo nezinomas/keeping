@@ -32,23 +32,81 @@ A two-state control that shows or hides part of a page: a track and its label,
 `aria-checked` and press follow the caller's Alpine variable `model`. The caller owns
 the `x-data` and the `x-show`s; on a Panel title it sits in the `title_control` slot,
 wrapped in `.panel__control`, at the line's right end; in a Closed fold, above the
-closed table. Drawn in ink, off and on.
+closed table; under the Search row, *Kaip ieškoti?*, over the search's examples. Drawn
+in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
 
 **Sort header**:
-A table's head cell that orders the table by its column: a link to the table's url
-with `order=<key>`, plain text when that order is the one shown. `<c-sort-th>` takes a
-state, never a class: `column="total"` for a Month table's last. A first column needs no
-state: the skin sets it left.
+A table's head cell that orders the table by its column: a button that loads the
+table's url with `order=<key>`, the shown order's header among them. Each column has one
+direction, its `Column`'s `descending` (the name ascends, a figure descends), which the
+header's arrow follows; the sorted header carries `aria-sort` and keeps its arrow, the
+others show theirs on hover or focus. `prefix` names the button
+`<prefix>-sort-<key>`, so a keyboard sort keeps the focus on it; the placeholder copy
+the sticky head leaves in its place keeps no id. `<c-sort-th>` takes a state, never a
+class: `column="total"` for a Month table's last. A first column needs no state: the skin sets
+it left.
 _Avoid_: sortable th, sort link, column header
 
+**Sort control**:
+The *Rūšiuoti:* line above a sortable table, `<c-sort-control>`: each pick a button
+that loads its order as its Sort header does, the shown one `aria-pressed`. On
+Išsamiau, *Pavadinimas*, *Viso*, *Šis mėnuo* (today's month, in the year shown) and a
+*Kitas mėnuo* list of the other eleven months; on *Rūšys*, every column by its header's
+label. It and the headers read one column list. `prefix` names each pick
+`<prefix>-pick-<key>` and the list `<prefix>-months`, as a Sort header's; `push` pushes
+the order to the address, as the *Rūšys* head does.
+_Avoid_: sort bar, sort chips, sort dropdown
+
+**Lead cell**:
+A row's first cell, whose text opens the row's edit form: `<c-lead-cell url="…"
+delete_url="…" class="…">text</c-lead-cell>`, its text a button in `$ink` on a dotted
+`$ink-faint` underline, with `title` *Redaguoti*. With a `delete_url` the bin, in
+`$harm`, sits at the cell's right end and opens the delete confirmation; a table that
+only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`, written
+out by hand in the Expenses list) still
+opens the same form, the cell's free area beside the text included; a double-click on
+the text or the bin opens that button's form once and never reaches the row. Every
+paper table whose rows open a form draws it; a row that opens none (a Closed Debt's
+Return) keeps a plain cell.
+_Avoid_: edit link, name cell, action cell, edit-col
+
+**Empty mark**:
+The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that
+reads 0 or has no data, its `data-cell="empty"` fading it to `$ink-faint`.
+`cellformat` and `cell_state` judge a figure by its drawn cents; `{% empty_mark %}`
+draws it where a cell already knows it has no figure; `empty_mark_state` reads it
+back from text Python drew (the Type table). Not a blank cell, which is a cell with no
+meaning (an average's Balance), `data-cell="empty"` with no text. The legacy pages
+keep their "-" (`legacy_cell_state`).
+_Avoid_: dash, nothing, blank
+
+**Figure cell**:
+A paper table's cell for one figure, every app's: `<c-figure-cell :value="…">`, a `<td
+class="main__figure">` whose `data-cell` carries the figure's state (`empty` for the
+Empty mark). The value is money with cents. In its place, `number` draws a figure that is
+no money (servings, a quantity, months) at `places` (`whole`, `tenths`, or two decimals),
+`percent` a fund's percent in one decimal, signed by its profit, and `worth_check` a
+Worth check's verdict, with no `data-cell`: `match` a check mark, `mismatch` the signed
+delta, an ink 0 where a Total's rows cancel. `drawn` draws text Python already drew (a
+Type table's sums and shares); on the Empty mark its `data-cell` is `empty`. `empty` is
+a cell with no meaning, blank.
+`signed` signs the value (`data-sign`), `check` carries the Cash-flow check's
+`data-check`, `live` an Alpine expression in cents that redraws the value on the page,
+`fold` hides it on a phone as its header, `group` opens a column group, `colspan` spans
+columns, `show` is its `x-show`, `column="total"` marks a Month table's Total column,
+as `<c-sort-th>` its header, and `class` adds an app's own state class beside
+`main__figure` (plans' `plans-table__over`), as core names no app's class. A Month
+figure is one.
+_Avoid_: money cell, number cell, figure td
+
 **Month figure**:
-A month's cell in a Month table: `<c-month-figure :value="…">`, the money with cents,
-`0,00` for a month with nothing, where bookkeeping's `<c-figure-cell>` draws `-`; its
-`data-cell` carries the value's state. `class` adds the caller's state class beside
-`main__figure` (plans' `plans-table__over`, a month over its plan), as core names no
-app's class. Detailed's tables and Plans' plan and Calculations tables draw it.
-_Avoid_: month cell, figure td
+A month's cell in a Month table, a Figure cell: `<c-figure-cell :value="…">`, the money
+with cents, the empty mark for a month with nothing; its `data-cell` carries the value's
+state. Detailed's Total column passes `column="total"`; plans' `class` marks a month
+over its plan (`plans-table__over`). Detailed's tables (their Total column too) and
+Plans' plan and Calculations tables draw it.
+_Avoid_: month cell, figure td, `<c-month-figure>` (merged into the Figure cell)
 
 **Tip**:
 A bubble of text that opens over a trigger on hover or focus: `<c-tip side="bottom"
@@ -80,7 +138,8 @@ _Avoid_: dashboard, summary, Apžvalga in code
 A ledger app's Rūšys tab (Incomes, Expenses): one row per type, this year, last year,
 share of the year and last date, with a total row. [`core.lib.type_table`](lib/type_table.py)
 holds the columns, the pk-keyed figures, the cells and the total; `TypeOrder` takes the
-app's last-date key (`last_income`, `last_expense`), and the app adds its own rows.
+app's name-column label and its last-date key and label (`last_income`, `last_expense`)
+and gives the `columns` the headers and the Sort control read; the app adds its own rows.
 _Avoid_: category table, summary table
 
 **Owner table**:

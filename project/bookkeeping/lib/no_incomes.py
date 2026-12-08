@@ -6,6 +6,7 @@ from django.db.models import Sum
 from django.utils.translation import gettext_lazy as _
 
 from ...accounts.services.model_services import AccountBalanceModelService
+from ...core.lib.money_cells import TENTH_PLACES, rounded
 from ...core.mixins.shows_profit import FRESH_WORTH
 from ...expenses.services.model_services import (
     ExpenseModelService,
@@ -28,13 +29,37 @@ class Data:
     unnecessary: list
 
 
-def _row(title, money_fund, money_fund_pension, *, price) -> dict:
+# a row's unit: euros, months the money lasts (to the drawn tenth, which its state
+# reads), or blank: a months row over no spending has nothing to divide
+MONEY = "money"
+MONTHS = "months"
+BLANK = "blank"
+
+
+def _row(title, money_fund, money_fund_pension, *, unit) -> dict:
     return {
         "title": title,
         "money_fund": money_fund,
         "money_fund_pension": money_fund_pension,
-        "price": price,
+        "unit": unit,
     }
+
+
+def _months_row(title, money_fund, money_fund_pension, expenses) -> dict:
+    if not expenses:
+        return _row(title, 0.0, 0.0, unit=BLANK)
+
+    return _row(
+        title,
+        _tenths(money_fund / expenses),
+        _tenths(money_fund_pension / expenses),
+        unit=MONTHS,
+    )
+
+
+def _tenths(months: float) -> float:
+    """Months to the tenth, a tie rounded away from zero, as the cell draws them."""
+    return float(rounded(months, TENTH_PLACES))
 
 
 class NoIncomes:
@@ -54,18 +79,18 @@ class NoIncomes:
         reduced_expenses = self.avg_expenses - self.cut_sum
 
         return [
-            _row(f"{_('Money')}, €", money_fund, money_fund_pension, price=True),
-            _row(
+            _row(f"{_('Money')}, €", money_fund, money_fund_pension, unit=MONEY),
+            _months_row(
                 _("No change in spending, month"),
-                self._div(money_fund, self.avg_expenses),
-                self._div(money_fund_pension, self.avg_expenses),
-                price=False,
+                money_fund,
+                money_fund_pension,
+                self.avg_expenses,
             ),
-            _row(
+            _months_row(
                 _("After spending cuts, month"),
-                self._div(money_fund, reduced_expenses),
-                self._div(money_fund_pension, reduced_expenses),
-                price=False,
+                money_fund,
+                money_fund_pension,
+                reduced_expenses,
             ),
         ]
 
@@ -87,9 +112,6 @@ class NoIncomes:
             (expenses_sum + savings_val) / self.months,
             (cut_sum + savings_val) / self.months,
         )
-
-    def _div(self, incomes: float, expenses: float) -> float:
-        return incomes / expenses if expenses else 0.0
 
 
 def load_service(user: User, year: int, today: date, months: int = 6) -> dict:

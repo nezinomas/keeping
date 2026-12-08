@@ -26,9 +26,10 @@ _Avoid_: readed, read book, completed, done
 **Open book**:
 A Book with no end date: started and not finished, however long ago. The app
 does not judge how long that has been — nothing is called abandoned, stalled or
-overdue, because the record cannot tell a slow read from a forgotten one. Its row
-in the Book table is marked by its hair rules alone: being unfinished is a state,
-so it is drawn in ink, not in the Data hue. The UI
+overdue, because the record cannot tell a slow read from a forgotten one. It
+stands on the Reading shelf, and its row stays in the Book table, its end cell
+reading *skaitoma*: being unfinished is a state, so both are drawn in ink, not in
+the Data hue. The UI
 label is the plainer English `msgid` `Reading`, Lithuanian `Skaitomos`; the word
 in code, tests and prose is *open*, because *reading* names both the activity and
 the book.
@@ -53,7 +54,7 @@ _Avoid_: limit, quota, plan, max, target (in prose)
 ### Presentation
 
 **Tab**:
-One of the two Books views — Overview (`index`) and Data (`data`). Each is fetched
+One of the two Books views — Overview (`index`) and Book list (`data`). Each is fetched
 and reloaded on its own.
 _Avoid_: page, panel, screen
 
@@ -64,7 +65,9 @@ comparison against last year — because the three figures it shows are facts ab
 the Reading year, not judgements of it. A figure carries no note: a note explains a
 figure against something else, and these stand on their own. The order is
 Finished, Reading, Goal — the year's count is the headline. A card with nothing to
-show is an em dash and a note, never a zero.
+show is no figure: an em dash and a note, never a zero. A count of none notes
+English `msgid` `No records`, Lithuanian *Įrašų nėra* (core's `no_records_card`, as
+Counts' count cards do); the Goal card notes `No goal set`, *Neįvestas tikslas*.
 _Avoid_: widget, KPI, tile, trend card
 
 **Goal card**:
@@ -80,8 +83,18 @@ Every Book the Reading year touches: the Finished books that ended in it, and
 every Open book started on or before it. So a past year shows books that are
 still open today — an Open book has no year of its own to be filed under. Rows
 are ordered by the day they were started, newest first, not by the end date that
-put a finished row there.
+put a finished row there. The Tab that shows it is the Book list (`data`); the table
+itself is never called a list.
 _Avoid_: list, records, data
+
+**Reading shelf**:
+The Open books of the Reading year as spines above the search form on the Book list
+Tab: the title, the author and the day it was started (*nuo*), newest started
+first, under the title *Skaitomos* and their count. A spine opens the Book's edit
+form, so the end date is set from the shelf. With no Open book there is no shelf.
+It is drawn once with the Tab: a Search or a page swaps the Book table under it, and
+All records widens the table, not the shelf.
+_Avoid_: currently reading, now reading, list; card, for a spine (a Card is one number)
 
 **All records**:
 The Book table widened to every year, paginated. Reached from the *All records*
@@ -92,9 +105,11 @@ whichever endpoint drew the page.
 _Avoid_: scope, filter, tab, view, all-time
 
 **Search**:
-Finding a book by author or title. It spans every year, because the year of a
-book you are looking for by name is the thing you least reliably know. Reset is
-what ends a search; nothing else narrows it back to one year.
+Finding a book by its author, title or remark; flags narrow it to the author and
+title or to the remark, and flags or a year-month typed with the words narrow it
+to when the book was started. It spans every year, because the year of a book you
+are looking for by name is the thing you least reliably know. Reset is what ends
+a search; nothing else narrows it back to one year.
 _Avoid_: filter, query
 
 **Finished by year**:

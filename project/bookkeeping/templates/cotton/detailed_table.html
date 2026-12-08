@@ -1,22 +1,24 @@
 {% load i18n %}
-{% load months %}
 
 {% if data %}
 {% firstof target "#"|add:table_id as sort_target %}
+<c-sort-control :picks="sort.picks" :months="sort.months" :active="order" :url="url" :target="sort_target" :prefix="table_id" />
+<div class="month-table">
 <table class="main striped hover">
-    <thead class="sortable-header-row">
+    <thead>
         <tr>
             <th></th>
             <c-quarter-band />
             <th></th>
         </tr>
         <tr>
-            <c-sort-th key="title" :active="order" :url="url" :target="sort_target">{{ title }}</c-sort-th>
-            {% month_abbreviations as abbreviations %}
-            {% for key, label in abbreviations %}
-            <c-sort-th :key="key" :active="order" :url="url" :target="sort_target">{{ label }}</c-sort-th>
+            {% with name=columns|first total=columns|last %}
+            <c-sort-th :key="name.key" :descending="name.descending" :active="order" :url="url" :target="sort_target" :prefix="table_id">{{ title }}</c-sort-th>
+            {% for column in columns|slice:"1:-1" %}
+            <c-sort-th :key="column.key" :descending="column.descending" :active="order" :url="url" :target="sort_target" :prefix="table_id">{{ column.label }}</c-sort-th>
             {% endfor %}
-            <c-sort-th key="total_col" :active="order" :url="url" :target="sort_target" column="total">{% translate 'Total' %}</c-sort-th>
+            <c-sort-th :key="total.key" :descending="total.descending" :active="order" :url="url" :target="sort_target" :prefix="table_id" column="total">{{ total.label }}</c-sort-th>
+            {% endwith %}
         </tr>
     </thead>
 
@@ -36,4 +38,5 @@
         </tr>
     </tfoot>
 </table>
+</div>
 {% endif %}

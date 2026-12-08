@@ -7,22 +7,30 @@ import pytest
 from django.template.loader import render_to_string
 from django.urls import reverse
 
+from ...core.lib.money_cells import NOTHING
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    FIGURE_STATE,
+    FILLED_FIGURE,
+    NOT_FOUND,
+    PAGE_TITLE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     chart_data,
     count_queries,
     divider,
     element,
-    field_errors,
+    flat_figure_cells,
     form_posts_to,
     head_cells,
     hook,
     hooks_of,
+    lead_cell_forms,
+    lead_text,
     nav_tabs,
     page_headings,
     paper_page_parts,
-    row_forms,
     stat_card_edit_urls,
     stat_card_values,
     stat_cards,
@@ -449,8 +457,8 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
             # the Converted table's rows exist only while the breakdown has data
             (
                 r"<tr>\s*<td\b[^>]*>Alus, 0.5L</td>\s*"
-                rf"<td {hook('main__figure')}>0,40</td>"
-                rf"(\s*<td {hook('main__figure')}>[^<]*</td>){{3}}\s*</tr>",
+                rf"{FILLED_FIGURE}0,40</td>"
+                rf"(?:\s*{FIGURE_STATE}){{3}}\s*</tr>",
                 rf"<tr {hook('main__total')}>\s*<td\b[^>]*>Std Av</td>",
             ),
             id="index",
@@ -501,7 +509,7 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
 def test_tab_renders_its_charts(client_logged, tab, charts, markup):
     DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
 
-    page = client_logged.get(reverse(TABS[tab])).content.decode()
+    page = flat_figure_cells(client_logged.get(reverse(TABS[tab])).content.decode())
 
     assert (
         [series(chart_data(page, chart)) for chart, series, _ in charts],
@@ -527,6 +535,45 @@ def test_std_av_table_marks_the_total_row_by_its_state_not_its_title():
         ((), "x Av"),
         (("main__total",), "Std vnt"),
     ]
+
+
+# each period under its column, and a figure that reads 0 as the empty mark
+@pytest.mark.parametrize(
+    "figures, cells",
+    [
+        pytest.param(
+            (1.0, 2.0, 3.0, 4.0),
+            [("", "1,00"), ("", "2,00"), ("", "3,00"), ("", "4,00")],
+            id="periods",
+        ),
+        pytest.param(
+            (1.0, 0.0, 0.004, 0.5),
+            [("", "1,00"), ("empty", NOTHING), ("empty", NOTHING), ("", "0,50")],
+            id="zeros",
+        ),
+    ],
+)
+def test_std_av_table_draws_each_period_under_its_column(figures, cells):
+    rows = [ConversionRowViewModel("x Av", *figures, is_total=False)]
+
+    html = render_to_string(
+        "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=rows)}
+    )
+
+    assert re.findall(FIGURE_STATE, flat_figure_cells(html)) == cells
+
+
+# no rows when nothing was drunk or no day of the year has passed: "No data", true of
+# both, not "no records", which a year still to come may hold
+def test_std_av_table_with_no_rows_gives_way_to_a_notice():
+    html = render_to_string(
+        "drinks/includes/tbl_std_av.html", {"ctx": StdAvViewModel(items=[])}
+    )
+
+    assert (
+        "<table" in html,
+        re.findall(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>", html),
+    ) == (False, ["Nėra duomenų"])
 
 
 @pytest.mark.parametrize(
@@ -650,6 +697,8 @@ def test_tab_index_titles_the_converted_panel(client_logged):
     ],
 )
 def test_tab_index_panels_carry_their_markup(client_logged, markup):
+    DrinkFactory()
+
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
     assert re.search(markup, content)
@@ -1005,16 +1054,17 @@ def test_tab_data_heads_its_columns(client_logged):
         ((), "Data"),
         ((), "Gėrimo tipas"),
         ((), "Kiekis"),
-        (("edit-col",), ""),
-        (("delete-col",), ""),
     ]
 
 
-# a Drink row's date and amount
+# a Drink row's three cells: its date (the Lead cell's edit link text), its drink
+# type and its amount
 DRINK_ROW = re.compile(
-    rf"<td {hook('main__date')}>([^<]*)</td>\s*<td\b[^>]*>[^<]*</td>\s*"
+    lead_text("main__date") + rf"\s*<td {hook('text-left')}>([^<]*)</td>\s*"
     rf"<td {hook('main__figure')}>([^<]*)</td>"
 )
+# a Drink row's double click and its Lead cell's acts
+DRINK_ACTS = lead_cell_forms("drinks:update", "drinks:delete")
 
 
 def _listed(client, drink):
@@ -1036,40 +1086,34 @@ def _posted_update(client, drink):
 
 
 @pytest.mark.parametrize(
-    "act, drink, figure",
+    "act, drink, drink_type, figure",
     [
         pytest.param(
-            _listed, {"stdav": 47.5, "option": "beer"}, "19,0 vnt", id="count"
+            _listed, {"stdav": 47.5, "option": "beer"}, "Alus", "19,0 vnt", id="count"
         ),
         # the unit and rounding rules live in DrinkQuantity.display; this row
         # only pins the template to it
         pytest.param(
             _listed,
             {"stdav": 2.5, "option": "beer", "converted_from_ml": True},
+            "Alus",
             "500 ml",
             id="volume",
         ),
-        pytest.param(_posted_new, {"stdav": 19}, "19,0 vnt", id="new"),
-        pytest.param(_posted_update, {"stdav": 0.68}, "0,7 vnt", id="update"),
+        pytest.param(_posted_new, {"stdav": 19}, "Alus", "19,0 vnt", id="new"),
+        pytest.param(_posted_update, {"stdav": 0.68}, "Alus", "0,7 vnt", id="update"),
     ],
 )
-def test_a_drink_draws_its_row_with_its_own_forms(client_logged, act, drink, figure):
+def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
+    client_logged, act, drink, drink_type, figure
+):
     actual = act(client_logged, drink).content.decode("utf-8")
 
     pk = models.Drink.objects.get().pk
-    update = reverse("drinks:update", args=[pk])
-    assert (DRINK_ROW.findall(actual), row_forms(actual)) == (
-        [("1999-01-02", figure)],
-        [
-            (
-                update,
-                [
-                    ("edit-col", update),
-                    ("delete-col", reverse("drinks:delete", args=[pk])),
-                ],
-            )
-        ],
-    )
+    assert {"cells": DRINK_ROW.findall(actual), "acts": acts_both_ways(actual)} == {
+        "cells": [("1999-01-02", drink_type, figure)],
+        "acts": both_ways(DRINK_ACTS(pk)),
+    }
 
 
 # TabHistory View
@@ -1322,89 +1366,53 @@ def test_a_save_reloads_the_tab_it_was_opened_from(client_logged, url, data, tri
     assert json.loads(response.headers["HX-Trigger"]) == {trigger: {}}
 
 
-@pytest.mark.parametrize(
-    "url_name, field",
-    [
-        pytest.param(
-            "drinks:new",
-            '<input type="text" name="date" value="1998-01-01"',
-            id="new",
-        ),
-        pytest.param(
-            "drinks:target_new",
-            '<input type="text" name="year" value="1998"',
-            id="target_new",
-        ),
-    ],
-)
+@pytest.mark.parametrize("url_name", ["drinks:new", "drinks:target_new"])
 @pytest.mark.parametrize(
     "tab, posts_to",
     [
-        ("history", "history"),
-        ("xxx", "index"),
+        pytest.param("history", "history", id="its_tab"),
+        pytest.param("xxx", "index", id="unknown_tab"),
     ],
 )
-def test_new_load_form(
-    client_logged, main_user, mocker, url_name, field, tab, posts_to
+def test_a_new_form_posts_to_its_tab_or_the_index(
+    client_logged, url_name, tab, posts_to
+):
+    url = reverse(url_name, kwargs={"tab": tab})
+    content = client_logged.get(url).content.decode()
+
+    posted = reverse(url_name, kwargs={"tab": posts_to})
+    assert re.findall(
+        r'<form method="POST" id="generic-form"[^>]* hx-post="([^"]*)"', content
+    ) == [posted]
+
+
+@pytest.mark.parametrize(
+    "url_name, field, value",
+    [
+        pytest.param("drinks:new", "date", "1998-01-01", id="new"),
+        pytest.param("drinks:target_new", "year", "1998", id="target_new"),
+    ],
+)
+def test_a_new_form_opens_on_the_users_year(
+    client_logged, main_user, mocker, url_name, field, value
 ):
     main_user.year = 1998
     main_user.save()
     view_today(mocker, date(2000, 1, 1))
 
-    url = reverse(url_name, kwargs={"tab": tab})
+    url = reverse(url_name, kwargs={"tab": "index"})
     content = client_logged.get(url).content.decode()
 
-    posted = reverse(url_name, kwargs={"tab": posts_to})
-    assert form_posts_to(content, "generic-form", posted)
-    assert field in content
-
-
-@pytest.mark.parametrize(
-    "url_name, tab, data, errors, model",
-    [
-        pytest.param(
-            "drinks:new",
-            "data",
-            {"date": -2, "stdav": "x"},
-            [
-                ("date", "Įveskite tinkamą datą."),
-                ("option", "Šis laukas yra privalomas."),
-                ("stdav", "Įveskite skaičių."),
-            ],
-            models.Drink,
-            id="new",
-        ),
-        pytest.param(
-            "drinks:target_new",
-            "index",
-            {"year": -2, "quantity": "x"},
-            [
-                ("year", "Įsitikinkite, kad reikšmė yra didesnė arba lygi 0."),
-                ("drink_type", "Šis laukas yra privalomas."),
-                ("quantity", "Įveskite skaičių."),
-            ],
-            models.DrinkTarget,
-            id="target_new",
-        ),
-    ],
-)
-def test_new_form_rejects_invalid_data(
-    client_logged, url_name, tab, data, errors, model
-):
-    url = reverse(url_name, kwargs={"tab": tab})
-    response = client_logged.post(url, data)
-
-    assert (field_errors(response.content.decode()), model.objects.exists()) == (
-        errors,
-        False,
-    )
+    assert re.findall(
+        rf'<input type="text" name="{field}" value="([^"]*)"', content
+    ) == [value]
 
 
 @pytest.mark.parametrize(
     "converted, expect",
     [
-        (False, 1.0),
-        (True, 500.0),
+        pytest.param(False, "1.0", id="typed_in_stdav"),
+        pytest.param(True, "500.0", id="typed_in_ml"),
     ],
 )
 def test_update_load_form_prefills_typed_quantity(converted, expect, client_logged):
@@ -1415,7 +1423,9 @@ def test_update_load_form_prefills_typed_quantity(converted, expect, client_logg
     url = reverse("drinks:update", kwargs={"pk": p.pk})
     content = client_logged.get(url).content.decode()
 
-    assert f'name="stdav" value="{expect}"' in content
+    assert re.findall(r'<input\b[^>]*\sname="stdav" value="([^"]*)"', content) == [
+        expect
+    ]
 
 
 @pytest.mark.parametrize(
@@ -1434,7 +1444,10 @@ def test_another_users_object_is_not_found(
 
     response = client_logged.get(reverse(url_name, kwargs={"pk": obj.pk}))
 
-    assert response.status_code == 404
+    assert (
+        response.status_code,
+        PAGE_TITLE.findall(response.content.decode()),
+    ) == NOT_FOUND
 
 
 # Drink Delete

@@ -1,3 +1,4 @@
+@use "sass:list";
 @use "../abstracts/variables" as *;
 
 // A chart's own pieces are unscoped: Highcharts draws a tooltip outside `.paper-skin`.
@@ -10,6 +11,10 @@
     font-family: $display;
     font-size: 12px;
     white-space: nowrap;
+
+    &--data {
+        color: $data;
+    }
 
     &--harm {
         color: $harm;
@@ -62,17 +67,42 @@
     border: 1px solid;
 
     &[data-state="within"] {
-        background: var(--skin-data-tint);
-        border-color: var(--skin-year-0);
+        background: $data-tint;
+        border-color: list.nth($ramp, 1);
     }
 
     &[data-state="near"] {
-        background: var(--skin-harm-pale);
-        border-color: var(--skin-harm-soft);
+        background: $harm-pale;
+        border-color: $harm-soft;
     }
 
     &[data-state="over"] {
-        background: var(--skin-harm-soft);
-        border-color: var(--skin-harm);
+        background: $harm-soft;
+        border-color: $harm;
+    }
+
+    &[data-state="fact"],
+    &[data-state="plan"],
+    &[data-state="projection"] {
+        width: 14px;
+        height: 0;
+        border-width: 2px 0 0;
+        border-color: $data;
+        vertical-align: middle;
+    }
+
+    &[data-state="plan"] {
+        border-top-width: 1px;
+        border-color: $ink-faint;
+    }
+
+    &[data-state="projection"] {
+        border-top-style: dashed;
+    }
+
+    // the band's tint edged in the ink of its rule at 0
+    &[data-state="below"] {
+        background: $harm-tint;
+        border-color: $ink;
     }
 }

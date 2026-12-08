@@ -7,6 +7,7 @@ from typing import Any
 class Column:
     key: str
     descending: bool = False
+    label: str = ""
 
 
 @dataclass(frozen=True)
@@ -27,11 +28,16 @@ class TableOrder:
         values: Callable[[T], Mapping[str, Any]],
     ) -> Ordered[T]:
         column = self._column(order)
-        present = [row for row in rows if column.key in values(row)]
-        absent = [row for row in rows if column.key not in values(row)]
-        present.sort(key=lambda row: values(row)[column.key], reverse=column.descending)
+        present, absent = [], []
+        for row in rows:
+            row_values = values(row)
+            if column.key in row_values:
+                present.append((row, row_values))
+            else:
+                absent.append(row)
+        present.sort(key=lambda pair: pair[1][column.key], reverse=column.descending)
 
-        return Ordered(rows=present + absent, active=column.key)
+        return Ordered(rows=[row for row, _ in present] + absent, active=column.key)
 
     def _column(self, order: str) -> Column:
         columns = {column.key: column for column in self.columns}

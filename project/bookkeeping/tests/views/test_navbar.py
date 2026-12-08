@@ -3,6 +3,7 @@ import re
 import pytest
 from django.urls import reverse
 
+from ....core.tests.utils import element
 from ....counts.tests.factories import CountTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -11,7 +12,7 @@ pytestmark = pytest.mark.django_db
 def _active_links(client, path: str) -> list[str]:
     content = client.get(path).content.decode()
 
-    return re.findall(r'<div class="active">\s*<a href="([^"]+)"', content)
+    return re.findall(element("div", "active") + r'[^>]*>\s*<a href="([^"]+)"', content)
 
 
 def _nav(client, path: str) -> str:
@@ -35,15 +36,18 @@ def _nav(client, path: str) -> str:
         ("/debts/", "debts:index"),
         ("/books/", "books:index"),
         ("/drinks/", "drinks:index"),
-        ("/counts/c/count-type/", "counts:redirect"),
+        # {counter} is the test's Counter's pk
+        ("/counts/{counter}/", "counts:redirect"),
         ("/plans/", "plans:index"),
         ("/summary/", "bookkeeping:summary"),
     ],
 )
 def test_the_navbar_marks_each_section_on_its_page(client_logged, path, url_name):
-    CountTypeFactory()
+    counter = CountTypeFactory()
 
-    assert _active_links(client_logged, path) == [reverse(url_name)]
+    assert _active_links(client_logged, path.format(counter=counter.pk)) == [
+        reverse(url_name)
+    ]
 
 
 def test_the_navbar_marks_the_user_menu_on_settings(client_logged, main_user):
@@ -53,7 +57,8 @@ def test_the_navbar_marks_the_user_menu_on_settings(client_logged, main_user):
     content = client_logged.get("/settings/").content.decode()
 
     assert re.search(
-        rf'<div class="active">\s*<span>\s*{main_user.username}\s*</span>', content
+        element("div", "active") + rf"[^>]*>\s*<span>\s*{main_user.username}\s*</span>",
+        content,
     )
 
 
@@ -122,7 +127,7 @@ def test_the_navbar_names_the_selected_year(client_logged, main_user):
 def test_the_navbar_menus_without_a_page_stay_unlinked_where_a_page_has_a_url(
     client_logged, main_user
 ):
-    # Books' Duomenys passes its own `url` to the page's context
+    # Books' Knygų sąrašas passes its own `url` to the page's context
     nav = _nav(client_logged, reverse("books:tab_data", args=["all"]))
 
     assert re.findall(r"<div>\s*<span>\s*([^<]+?)\s*</span>", nav) == [

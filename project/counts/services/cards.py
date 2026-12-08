@@ -5,12 +5,8 @@ from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
-from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
+from ...core.lib.stat_card import Card, EmptyStatCard, StatCard, no_records_card
 from .counter_life import CounterLife
-
-
-def no_records_card(title: str) -> EmptyStatCard:
-    return EmptyStatCard(title, _("No records"))
 
 
 def card_total_ever(life: CounterLife) -> Card:
@@ -23,7 +19,7 @@ def card_total_ever(life: CounterLife) -> Card:
 
     return StatCard(
         title=title,
-        value=floatformat(life.rhythm.total_ever, "0g"),
+        value=floatformat(life.total_ever, "0g"),
         note=_("since %(year)s") % {"year": life.first_year},
     )
 
@@ -44,7 +40,7 @@ class OverviewCards(CounterCards):
     def _card_year(self) -> Card:
         title = pgettext("counts card", "This year")
 
-        if not self.life.rhythm.year_records:
+        if self.life.boundary.year not in self.life.totals_by_year:
             note = _("No records in %(year)s.") % {"year": self.life.boundary.year}
             return EmptyStatCard(title, note)
 
@@ -61,8 +57,13 @@ class OverviewCards(CounterCards):
                 "days": floatformat(typical.days, "0g")
             }
 
-        if not self.life.boundary.is_current or not self.life.records:
-            return EmptyStatCard(title, note or _("No records"))
+        has_figure = self.life.boundary.is_current and bool(self.life.records)
+
+        if not has_figure and not note:
+            return no_records_card(title)
+
+        if not has_figure:
+            return EmptyStatCard(title, note)
 
         return StatCard(
             title=title,
@@ -82,18 +83,16 @@ class HistoryCards(CounterCards):
 
     def _card_years(self) -> Card:
         title = pgettext("counts card", "Years")
-        years = list(self.life.totals_by_year)
+        years = self.life.totals_by_year
         explanation = (_("Years with at least one record"),)
 
         if not years:
             return no_records_card(title)
 
-        span = f"{years[0]}" if len(years) == 1 else f"{years[0]}–{years[-1]}"
-
         return StatCard(
             title=title,
             value=floatformat(len(years), "0g"),
-            note=span,
+            note=self.life.span,
             explanation=explanation,
         )
 
@@ -128,23 +127,23 @@ class PeriodicityCards(CounterCards):
 
     def _card_rate(self) -> Card:
         title = _("Per year")
-        rate = self.life.rhythm.rate
+        rhythm = self.life.rhythm
 
         if not self.life.records:
             return no_records_card(title)
 
-        # one Record spans no time, so it supports no rate — but it is a Record
-        if not rate:
-            return EmptyStatCard(
-                title, _("since %(year)s") % {"year": self.life.first_year}
-            )
+        note = _("this year: %(value)s") % {
+            "value": floatformat(rhythm.year_records, "0g")
+        }
+
+        if not rhythm.has_rate:
+            return EmptyStatCard(title, note)
 
         return StatCard(
             title=title,
-            value=floatformat(rate, "1g"),
-            note=_("this year: %(value)s")
-            % {"value": floatformat(self.life.rhythm.year_records, "0g")},
-            explanation=(_("Records a year, over the counter's whole life"),),
+            value=floatformat(rhythm.rate, "1g"),
+            note=note,
+            explanation=(_("Records a year, at this year's pace"),),
         )
 
     def _card_typical_gap(self) -> Card:

@@ -9,8 +9,8 @@ var PAPER_CHART_TEXT = {
     fontSize: `${PAPER_CHART_TEXT_PX}px`,
 };
 
-// A rule's label, on the right, as the left corner holds the pane name; its chip is
-// `skin/_chart.scss`'s. `state` is "muted" for a guide, "harm" for a limit.
+// A rule's label, on the right, as the left corner holds the pane name. `state` names
+// its chip's colour: "muted" a guide, "harm" a limit, a series' hue its average.
 function paperRuleLabel(text, state = "muted") {
     return {
         useHTML: true,
@@ -20,6 +20,30 @@ function paperRuleLabel(text, state = "muted") {
         text: `<span class="chart-rule-label chart-rule-label--${state}">${text}</span>`,
     };
 }
+
+// A day rule's chip, upright at the plot's top: right of the rule, clear of the value
+// axis' top label, or left of it when `leftOfRule`, clear of the plot's right edge.
+function paperDayRuleLabel(text, leftOfRule, state = "muted") {
+    return {
+        ...paperRuleLabel(text, state),
+        rotation: 0,
+        verticalAlign: "top",
+        align: leftOfRule ? "right" : "left",
+        x: leftOfRule ? -2 : 2,
+        y: 0,
+    };
+}
+
+// The 1px ink rule a value axis draws at 0.
+function paperZeroRule() {
+    return { value: 0, color: "var(--skin-ink)", width: 1, zIndex: 3 };
+}
+
+// A figure's gap from the mark or point it reads.
+var PAPER_LABEL_GAP_PX = 6;
+
+// A series' line, and a rule drawn as its line: 2px reads as drawn, not printed heavy.
+var PAPER_LINE_WIDTH = 2;
 
 // The two chart heights. Standard is the theme's; a chart with two panes asks for large.
 var PAPER_CHART_HEIGHT = { standard: 350, large: 420 };
@@ -48,11 +72,13 @@ function paperFigure(decimals) {
     };
 }
 
-// A bar's or a column's fill and edge: the data tint edged in the ramp's first step,
-// and the harm pair for a mark over its threshold.
+// A mark's fill and edge: the data tint, the harm pair over its threshold, a year's
+// tint inside its own step's edge, last year the palest (Q359).
 var PAPER_MARK_COLOURS = {
     data: { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" },
     harm: { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" },
+    lastYear: { color: "var(--skin-year-0-tint)", borderColor: "var(--skin-year-0)" },
+    thisYear: { color: "var(--skin-year-5-tint)", borderColor: "var(--skin-year-5)" },
 };
 
 // A figure in whole euros, as a chart's own reading prints it.
@@ -73,19 +99,38 @@ function paperMoney(value) {
     return paperWhole(value);
 }
 
-// A money axis, its ticks far enough apart that two never print alike in thousands,
-// as a step of 50 would ("0,2k" for both 150 and 200).
+// A money axis, its figures `paperMoney`'s.
 function paperMoneyAxis() {
     return {
         title: { text: "" },
         labels: { formatter() { return paperMoney(this.value); } },
         tickPixelInterval: 120,
+        tickPositioner: paperMoneyTicks,
     };
+}
+
+// Past 100 the step is of 100s: 250 would print "0,3k" and 50 print two ticks alike
+// (Q358). Nothing returned keeps Highcharts' ticks; a list skips its tick-amount pass.
+function paperMoneyTicks() {
+    const reach = Math.max(Math.abs(this.min), Math.abs(this.max));
+    if (reach < 100 || this.tickInterval % 100 === 0) {
+        return undefined;
+    }
+    // a step under 100, or Highcharts' 250
+    const step = this.tickInterval < 100 ? 100 : 500;
+    const ticks = [];
+    for (let tick = Math.floor(this.min / step) * step; tick < this.max + step; tick += step) {
+        ticks.push(tick);
+    }
+    return ticks;
 }
 
 // Two charts side by side keep one bottom margin, room for a month axis' tilted names,
 // so both plots end on one line.
 var PAPER_PAIR_MARGIN_BOTTOM = 70;
+
+// The widest a column grows, however few its categories.
+var PAPER_MAX_POINT_WIDTH = 28;
 
 // What a series not hovered fades to, and a mark drawn paler takes too.
 var PAPER_INACTIVE_OPACITY = 0.35;
@@ -93,6 +138,13 @@ var PAPER_INACTIVE_OPACITY = 0.35;
 // A colour at the inactive opacity: a mark that is not the whole reading yet.
 function paperFaded(colour) {
     return `color-mix(in srgb, ${colour} ${PAPER_INACTIVE_OPACITY * 100}%, transparent)`;
+}
+
+// A mark's fill and edge both faded: a mark that is not the whole reading yet.
+function paperFadedMarks(colours) {
+    return Object.fromEntries(
+        Object.entries(colours).map(([key, colour]) => [key, paperFaded(colour)]),
+    );
 }
 
 // A category axis for `paperFixEdges`, whose widened edges leave room for a tick past
@@ -183,7 +235,7 @@ function paperTwoPanes() {
             yAxis: 1,
             color: dataHue,
             grouping: false,
-            maxPointWidth: 28,
+            maxPointWidth: PAPER_MAX_POINT_WIDTH,
             showInLegend: false,
             dataLabels: {
                 enabled: true,
@@ -277,8 +329,7 @@ Highcharts.setOptions({
     },
     plotOptions: {
         series: {
-            // a 2px mark reads as drawn rather than printed heavy
-            lineWidth: 2,
+            lineWidth: PAPER_LINE_WIDTH,
             states: {
                 hover: {
                     lineWidthPlus: 0,

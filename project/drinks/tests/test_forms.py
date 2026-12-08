@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from ...core.tests.utils import at_least
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -18,7 +19,7 @@ pytestmark = pytest.mark.django_db
 TODAY = date(1999, 1, 1)
 REQUIRED = "Šis laukas yra privalomas."
 DIFFERENT = "Metai turi būti skirtingi"
-AT_LEAST = "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1974."
+AT_LEAST = at_least(1974)
 AT_MOST = "Įsitikinkite, kad reikšmė yra mažesnė arba lygi 2100."
 WHOLE = "Įveskite pilną skaičių."
 
@@ -92,19 +93,40 @@ def test_drink_quantity_accepts_every_shape_the_widget_allows(main_user, typed):
     assert form.is_valid(), form.errors
 
 
-def test_drink_help_text(main_user):
-    form = DrinkForm(user=main_user, today=TODAY).as_p()
+@pytest.mark.parametrize(
+    "form_class, field, expected",
+    [
+        pytest.param(
+            DrinkForm,
+            "stdav",
+            [
+                "1 Alus = 0.5L",
+                "1 Vynas = 0.75L",
+                "1 Degtinė = 1L",
+                "",
+                "Įvedus daugiau nei 20, bus manoma kad tai yra mililitrai.",
+            ],
+            id="drink_stdav",
+        ),
+        # the target's quantity reads in the unit its drink type counts
+        pytest.param(
+            DrinkTargetForm,
+            "quantity",
+            [
+                "<b>ml</b> - jei gėrimo tipas yra Alus / Vynas / Degtinė",
+                "<b>vnt</b> - jei gėrimo tipas yra Std Av",
+            ],
+            id="target_quantity",
+        ),
+    ],
+)
+def test_drink_help_text(main_user, form_class, field, expected):
+    form = form_class(user=main_user, today=TODAY).as_p()
 
     (help_text,) = re.findall(
-        r'<span\b[^>]*id="id_stdav_helptext"[^>]*>(.*?)</span>', form, re.S
+        rf'<span\b[^>]*id="id_{field}_helptext"[^>]*>(.*?)</span>', form, re.S
     )
-    assert [line.strip() for line in help_text.split("<br>")] == [
-        "1 Alus = 0.5L",
-        "1 Vynas = 0.75L",
-        "1 Degtinė = 1L",
-        "",
-        "Įvedus daugiau nei 20, bus manoma kad tai yra mililitrai.",
-    ]
+    assert [line.strip() for line in help_text.split("<br>")] == expected
 
 
 def test_drink_year_initial_value(main_user):

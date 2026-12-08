@@ -1,10 +1,14 @@
 import json
 import re
+from decimal import Decimal
+from operator import truediv
 
 from django.db import connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django_cotton.compiler_regex import CottonCompiler
+from hypothesis import strategies as st
 
 PICKER_SCRIPT = r'<script[^>]*src="[^"]*/js/([a-z]+-picker\.js)"'
 STICKY_HEADERS = r'<script nonce="[^"]*" src="/static/js/sticky-table-headers.js">'
@@ -21,7 +25,8 @@ ANY_URL = r'([^"]*)'
 ROW = re.compile(edit_row_opening(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
 # (class, text) of each header cell
 HEAD_CELL = re.compile(r'<th(?: class="([^"]*)")?>([^<]*)</th>')
-# the classes of a header cell the skin reads: its column's role
+# the classes of a header cell the skin reads: its column's role; the old columns'
+# only for their absence (core-live-fixes 58)
 HEAD_HOOKS = ("main__name", "main__fold", "edit-col", "delete-col")
 
 
@@ -38,10 +43,93 @@ def hook(name):
     return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
 
 
+# a Sort control's pick: its id, aria-pressed, url, target and label
+SORT_PICK = re.compile(
+    rf'<button type="button" {hook("sort-control__pick")} id="([^"]*)"'
+    r' aria-pressed="([^"]*)" hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+)
+
+
+# a Sort header's button: its id, direction, url, target and label
+SORT_TH_BUTTON = (
+    rf'<button type="button" {hook("sort-th")} id="([^"]*)" data-sort="([^"]*)"'
+    r' hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+)
+
+
+# a figure cell's state and text: (data-cell, the figure drawn)
+FIGURE_STATE = rf'<td {hook("main__figure")} data-cell="(\w*)">([^<]*)</td>'
+# a figure cell that draws a figure, up to its text
+FILLED_FIGURE = rf'<td {hook("main__figure")} data-cell="">'
+# a figure cell in the empty state, up to its text: the caller appends the text
+EMPTY_FIGURE = rf'<td {hook("main__figure")} data-cell="empty">'
+
+
 def element(tag, *hooks):
     """The start of a `<tag` carrying each of `hooks` as one of its classes, in any
     order: the caller writes what follows, its other attributes and the `>`."""
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
+
+
+# a figure cell: its start tag, then its text up to the whitespace before its end tag
+FIGURE_CELL = re.compile(
+    "(" + element("td", "main__figure") + r"[^>]*>)(.*?)\s*</td>", re.S
+)
+# whitespace outside an attribute's quoted value: an even count of quotes follows it
+BETWEEN_ATTRIBUTES = re.compile(r'\s+(?=(?:[^"]*"[^"]*")*[^"]*$)')
+
+
+def flat_figure_cells(content):
+    """`content` with each figure cell on one line, as a pin reads it: the line breaks
+    `figure_cell.html` draws between its start tag's attributes and after its text
+    read away; each attribute's value and the text itself read as drawn."""
+
+    def flat(cell):
+        start = re.sub(" >$", ">", BETWEEN_ATTRIBUTES.sub(" ", cell[1]))
+        return f"{start}{cell[2]}</td>"
+
+    return FIGURE_CELL.sub(flat, content)
+
+
+def lead_content(text=r"([^<]*)"):
+    """A Lead cell's content inside its `<td>`, up to its edit link's `text`, captured
+    by default. The caller writes what follows the link."""
+    return (
+        rf"<span {hook('lead-cell')}>\s*"
+        rf'<button type="button" {hook("lead-cell__link")}[^>]*>{text}</button>'
+    )
+
+
+def lead_link(cell_hook, text=r"([^<]*)"):
+    """A Lead cell up to its edit link's `text`, captured by default: the cell a
+    `<td>` whose one attribute, its class, holds `cell_hook`, or each hook of a tuple
+    of them, in any order; a bare `<td>` when it is "". The caller writes what follows
+    the link."""
+    hooks = (cell_hook,) if isinstance(cell_hook, str) else cell_hook
+    holds = "".join(rf'(?=(?:[^"]*\s)?{name}[\s"])' for name in hooks if name)
+    cell = f'<td class="{holds}[^"]*">' if holds else "<td>"
+    return rf"{cell}\s*{lead_content(text)}"
+
+
+def lead_text(cell_hook, text=r"([^<]*)"):
+    """A Lead cell, its edit link's `text` captured by default, up to the end of the
+    cell."""
+    return lead_link(cell_hook, text) + r"(?:(?!</td>)[\s\S])*</td>"
+
+
+def lead_cell_forms(update_name, delete_name=""):
+    """A row whose first cell opens its edit form, as its double click, and its
+    bin, when the row has a `delete_name`, the delete one: what `row_acts` and
+    `lead_cell_acts` read."""
+
+    def forms(pk):
+        update = reverse(update_name, args=[pk])
+        acts = [(update, "Redaguoti")]
+        if delete_name:
+            acts.append((reverse(delete_name, args=[pk]), "Trinti"))
+        return [(update, acts)]
+
+    return forms
 
 
 def hooks_of(classes, *meant):
@@ -56,25 +144,108 @@ def split_class(attrs, *meant):
     return hooks_of(classes, *meant), re.sub(r'\s+class="[^"]*"', "", attrs)
 
 
+def table_shells(*meant):
+    """A reader of each table's (hooks of `meant` its class holds, its other
+    attributes)."""
+
+    def read(content):
+        tables = re.findall(r"<table\b([^>]*)>", content)
+        return [split_class(attrs, *meant) for attrs in tables]
+
+    return read
+
+
+# the months as the app names them, January first
+MONTH_NAMES = [
+    "Sausis",
+    "Vasaris",
+    "Kovas",
+    "Balandis",
+    "Gegužė",
+    "Birželis",
+    "Liepa",
+    "Rugpjūtis",
+    "Rugsėjis",
+    "Spalis",
+    "Lapkritis",
+    "Gruodis",
+]
+
+
+# the navbar alone, for a test of its links the page's other links would muddle
+MAIN_NAV = re.compile(r'<nav id="main-nav">(.*?)</nav>', re.S)
+
+
 def divider(classes):
     """The month divider a row's class carries, "" on a row that starts no month."""
     return " ".join(hooks_of(classes, "table-group-divider"))
 
 
+# an old edit or delete column's button: read so a row drawing one fails
 ROW_BUTTON = re.compile(
     rf"<td {hook('(edit-col|delete-col)')}>\s*"
     r'<a role="button" hx-get="([^"]*)" hx-target="#mainModal"'
 )
 
 
-def row_forms(content):
-    """(the url a double click opens, [(column, url) of each button]) of each row."""
-    return [(url, ROW_BUTTON.findall(cells)) for url, cells in ROW.findall(content)]
+# an act in a row's Lead cell, its edit link or its bin: the url it opens, its title
+ROW_ACT = re.compile(
+    rf'<button type="button" {hook("lead-cell__(?:link|bin)")} hx-get="([^"]*)"'
+    r' hx-target="#mainModal" hx-sync="this:drop"'
+    r' hx-on:dblclick="event.stopPropagation\(\)" title="([^"]*)"'
+)
+
+
+# it also lists an old column's buttons, so a row drawing one fails
+def row_acts(content):
+    """(the url a double click opens, [(url, label) of each Lead cell act anywhere
+    in the row, then (column, url) of each button]) of each row: the whole `<tr>`,
+    so `lead_cell_acts` beside it pins the acts to the first cell."""
+    return [
+        (url, ROW_ACT.findall(cells) + ROW_BUTTON.findall(cells))
+        for url, cells in ROW.findall(content)
+    ]
+
+
+# a row's first cell, up to its end: a Lead cell holds no other cell
+FIRST_CELL = re.compile(r"\s*<td\b(?:(?!</td>)[\s\S])*</td>")
+
+
+def first_cell(cells):
+    """The first cell of a row's `cells`."""
+    return FIRST_CELL.match(cells)[0]
+
+
+def lead_cell_acts(content):
+    """(the url a row's double click opens, [(url, label) of each act in its first
+    cell]) of each row: `row_acts` anchored to the first cell, read beside it."""
+    return [
+        (url, ROW_ACT.findall(first_cell(cells))) for url, cells in ROW.findall(content)
+    ]
+
+
+def acts_both_ways(content, arrange=list):
+    """A page's rows' acts read across the whole row and from the first cell alone,
+    each put in order by `arrange`: a row drawing every act in its Lead cell, and no
+    other control, reads as `both_ways` of its acts."""
+    return {
+        "row": arrange(row_acts(content)),
+        "first cell": arrange(lead_cell_acts(content)),
+    }
+
+
+def both_ways(acts):
+    """What `acts_both_ways` reads of rows whose acts are `acts`."""
+    return {"row": acts, "first cell": acts}
 
 
 def clean_content(rendered):
     return str(rendered).replace("\n", "").replace("\t", "").replace("  ", "")
 
+
+PAGE_TITLE = re.compile(r"<title>([^<]*)</title>")
+# what a page the user may not open answers: its status and page title
+NOT_FOUND = (404, ["Nerasta"])
 
 # (value, " selected" or "", label) of each option
 OPTIONS = re.compile(r'<option value="([^"]*)"( selected)?>([^<]*)</option>')
@@ -215,8 +386,13 @@ FOLD_PART = re.compile(
 FOLDED = ' x-show="shown" x-cloak'
 # (struck, title, closed label) of an owner's name cell: a closed one is struck
 OWNER_NAME = re.compile(
-    edit_row_opening() + rf">\s*<td {hook('main__name')}>(<s>)?([^<]*)(?:</s>)?"
-    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</td>"
+    edit_row_opening()
+    + r">\s*"
+    + lead_link(
+        "main__name",
+        rf"(<s>)?([^<]*)(?:</s>)?(?: <span {hook('main__closed')}>([^<]*)</span>)?",
+    )
+    + r"\s*</span>\s*</td>"
 )
 FOLD_SWITCH = "the fold's switch"
 OTHER_FILTER_LINE = "another filter line"
@@ -296,12 +472,17 @@ def closed_fold(content, label):
 IN_CARD = r"(?:(?!trend-card__label).)*?"
 
 CARD_LABEL = rf"<div {hook('trend-card__label')}>([^<]*)</div>"
-CARD_TO_NOTE = (
+CARD_TO_FIGURE = (
     rf"{CARD_LABEL}{IN_CARD}"
     rf"(?:<span {hook('trend-card__figure')}[^>]*>"
     rf"|<div {hook('trend-card__value--empty')}>)"
-    rf"([^<]*){IN_CARD}"
-    rf"<div {hook('trend-card__note')}>([^<]*)"
+    r"([^<]*)"
+)
+CARD_FIGURE = re.compile(CARD_TO_FIGURE, re.S)
+CARD_TO_NOTE = CARD_TO_FIGURE + rf"{IN_CARD}<div {hook('trend-card__note')}>([^<]*)"
+PANEL_HEAD = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)</h2>"
+    rf"(?:\s*<p {hook('panel__subtitle')}>([^<]*)</p>)?"
 )
 CARD = re.compile(CARD_TO_NOTE + r"(?:<br><span[^>]*>[^<]*</span>)?</div>", re.S)
 # a zero delta draws no sign at all, so `data-sign=""` matches nothing
@@ -324,6 +505,21 @@ CARD_VALUE = re.compile(
 def stat_cards(content):
     """(label, figure, note) of each Card."""
     return CARD.findall(content)
+
+
+def panel_heads(content):
+    """(title, subtitle) of each Panel; "" for a Panel with no subtitle."""
+    return PANEL_HEAD.findall(content)
+
+
+def select_year(user, year):
+    user.year = year
+    user.save()
+
+
+def stat_card_figures(content):
+    """Each Card's figure by its label, a Card with no note too."""
+    return dict(CARD_FIGURE.findall(content))
 
 
 def delta_stat_cards(content):
@@ -372,3 +568,19 @@ def view_for(rf, user, view_class, path="/", **kwargs):
     request = rf.get(path)
     request.user = user
     return setup_view(view_class(), request, **kwargs)
+
+
+def at_least(limit):
+    """Django's `MinValueValidator` message, as the Lithuanian locale words it."""
+    return f"Įsitikinkite, kad reikšmė yra didesnė arba lygi {limit}."
+
+
+# a per-day figure is cents over a month's days, so it can hold a fraction of a cent
+DAY_FIGURE_CENTS = st.builds(
+    truediv, st.integers(min_value=-(10**8), max_value=10**8), st.integers(1, 31)
+)
+
+
+def drawn_euros(figure):
+    """A drawn money figure ("1.234,5", "+17", "planas -588") read back in euros."""
+    return Decimal(figure.split()[-1].replace(".", "").replace(",", "."))

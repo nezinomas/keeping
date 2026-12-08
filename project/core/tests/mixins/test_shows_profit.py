@@ -5,19 +5,21 @@ from ....pensions.tests.factories import PensionBalanceFactory, PensionTypeFacto
 from ....savings.models import SavingBalance
 from ....savings.tests.factories import SavingBalanceFactory, SavingTypeFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
-# (market_value, sold_since_check, sold, closed): every road to a shown row or not
+# (market_value, sold_since_check, sold, closed, shown in 1999):
+# every road to a shown row or not
 SHAPES = [
-    (100, 0, 0, None),
-    (100, 40, 0, None),
-    (0, 0, 0, None),
-    (0, 40, 5, None),
-    (0, 0, 5, 1999),
-    (0, 0, 0, 1999),
-    (0, 0, 5, 1998),
-    (100, 40, 5, 1999),
-    (100, 40, 5, 2000),
+    (100, 0, 0, None, True),
+    (100, 40, 0, None, False),
+    (0, 0, 0, None, False),
+    (0, 40, 0, None, False),
+    (0, 40, 5, None, False),
+    (0, 0, 5, 1999, True),
+    (0, 0, 0, 1999, False),
+    (0, 0, 5, 1998, False),
+    (100, 40, 5, 1999, True),
+    (100, 40, 5, 2000, False),
 ]
 
 
@@ -40,33 +42,25 @@ SHAPES = [
         ),
     ],
 )
-def test_balance_property_and_q_agree(
+def test_shows_profit_follows_each_shape(
     owner_factory, balance_factory, owner_field, model
 ):
-    # every owner first: saving one resyncs the balance rows already made
-    owners = [
-        owner_factory(title=f"F{i}", closed=closed)
-        for i, (*_, closed) in enumerate(SHAPES)
-    ]
-    for owner, (worth, since, sold, _closed) in zip(owners, SHAPES, strict=True):
+    for i, (market_value, sold_since_check, sold, closed, _is_shown) in enumerate(
+        SHAPES
+    ):
         balance_factory(
-            **{owner_field: owner},
+            **{owner_field: owner_factory(title=f"F{i}", closed=closed)},
             year=1999,
-            market_value=worth,
-            sold_since_check=since,
+            market_value=market_value,
+            sold_since_check=sold_since_check,
             sold=sold,
         )
-    rows = list(model.objects.all())
-    every = {row.pk for row in rows}
-    shown = {row.pk for row in rows if row.shows_profit}
+    shown = {f"F{i}" for i, (*_, is_shown) in enumerate(SHAPES) if is_shown}
+    hidden = {f"F{i}" for i in range(len(SHAPES))} - shown
+    rows = model.objects.all()
 
-    assert shown
-    assert every - shown
-    assert (
-        set(model.objects.filter(model.shows_profit_q()).values_list("pk", flat=True))
-        == shown
-    )
-    assert (
-        set(model.objects.exclude(model.shows_profit_q()).values_list("pk", flat=True))
-        == every - shown
-    )
+    assert {row.owner.title: row.shows_profit for row in rows} == {
+        f"F{i}": is_shown for i, (*_, is_shown) in enumerate(SHAPES)
+    }
+    assert {row.owner.title for row in rows.filter(model.shows_profit_q())} == shown
+    assert {row.owner.title for row in rows.exclude(model.shows_profit_q())} == hidden

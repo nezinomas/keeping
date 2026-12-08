@@ -2,7 +2,7 @@ from functools import cached_property
 
 from django.db.models import Min
 from django.shortcuts import redirect
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
 from ..core.mixins.kwargs import TodayMixin
@@ -29,7 +29,7 @@ from .tabs import TABS
 class Redirect(RedirectViewMixin):
     def get_redirect_url(self, *args, **kwargs):
         if counter := CountTypeModelService(self.request.user).objects.first():
-            return reverse("counts:index", kwargs={"slug": counter.slug})
+            return reverse("counts:index", kwargs={"pk": counter.pk})
 
         return reverse("counts:empty")
 
@@ -45,7 +45,7 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
 
     def get_object(self) -> CountType:
         return CountTypeModelService(self.request.user).objects.get(
-            slug=self.kwargs["slug"]
+            pk=self.kwargs["pk"]
         )
 
     def dispatch(self, request, *args, **kwargs):
@@ -56,9 +56,9 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
 
         return super().dispatch(request, *args, **kwargs)
 
-    # every counts route belongs to one Counter, so a tab's url needs its slug
+    # every counts route belongs to one Counter, so a tab's url needs its pk
     def tab_url_of(self, tab: Tab) -> str:
-        return reverse(tab.url_name, kwargs={"slug": self.kwargs["slug"]})
+        return reverse(tab.url_name, kwargs={"pk": self.object.pk})
 
     # core's page title names the app; a Counter's page names the Counter
     @property
@@ -110,9 +110,8 @@ class TabData(TabViewMixin, ListViewMixin):
 
     def get_queryset(self):
         year = self.request.user.selected_year()
-        slug = self.kwargs["slug"]
 
-        return self.service.year(year=year, count_type=slug)
+        return self.service.year(year=year, slug=self.object.slug)
 
 
 class TabHistory(TabViewMixin, TemplateViewMixin):
@@ -133,17 +132,16 @@ class New(CountUrlMixin, CreateViewMixin):
     modal_form_title = _("Counter")
 
     def get_form(self, data=None, files=None, **kwargs):
-        kwargs["counter_type"] = self.kwargs["slug"]
+        kwargs["counter_pk"] = self.kwargs["pk"]
         return super().get_form(data, files, **kwargs)
 
     def get_hx_trigger_django(self):
         return TABS.resolve(self.kwargs["tab"], "data").reload_trigger
 
     def url(self):
-        count_type = self.kwargs["slug"]
         tab = TABS.resolve(self.kwargs["tab"], "index").name
 
-        return reverse("counts:new", kwargs={"slug": count_type, "tab": tab})
+        return reverse("counts:new", kwargs={"pk": self.kwargs["pk"], "tab": tab})
 
 
 class Update(CountUrlMixin, UpdateViewMixin):
@@ -159,13 +157,15 @@ class Delete(CountUrlMixin, DeleteViewMixin):
     modal_form_title = _("Delete record")
 
 
-class TypeUrlMixin:
+# htmx is redirected to the view's success URL
+class HxSuccessRedirectMixin:
     def get_hx_redirect(self):
         return self.get_success_url()
 
+
+class TypeUrlMixin(HxSuccessRedirectMixin):
     def get_success_url(self):
-        slug = self.object.slug
-        return reverse("counts:index", kwargs={"slug": slug})
+        return reverse("counts:index", kwargs={"pk": self.object.pk})
 
 
 class TypeNew(TypeUrlMixin, CreateViewMixin):
@@ -183,11 +183,13 @@ class TypeUpdate(TypeUrlMixin, UpdateViewMixin):
     modal_form_title = _("Count type")
 
 
-class TypeDelete(TypeUrlMixin, DeleteViewMixin):
+class TypeDelete(HxSuccessRedirectMixin, DeleteViewMixin):
     service_class = CountTypeModelService
     url_name = "type_delete"
     hx_trigger_django = "afterType"
     modal_form_title = _("Delete count type")
+    # a deleted Counter has no address left: the first Counter left, or the empty page
+    success_url = reverse_lazy("counts:redirect")
 
     def get_context_data(self, **kwargs):
         return {
@@ -215,9 +217,7 @@ class TypeDelete(TypeUrlMixin, DeleteViewMixin):
         return super().post(*args, **kwargs)
 
     def _warning(self) -> str:
-        records = CountModelService(self.request.user).items(
-            count_type=self.object.slug
-        )
+        records = CountModelService(self.request.user).items(slug=self.object.slug)
         first = records.aggregate(first=Min("date"))["first"]
 
         if not first:

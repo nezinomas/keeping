@@ -1,0 +1,8 @@
+{% load i18n %}
+<tr class="main__total">
+    <td>{% translate 'Total' %}</td>
+    <c-figure-cell :drawn="table.total.this_year" />
+    <c-figure-cell :drawn="table.total.last_year" />
+    <c-figure-cell :drawn="table.total.share" />
+    <td></td>
+</tr>

@@ -38,6 +38,7 @@ class TestExpenseService:
                 "expense_type__title": "Expense Type",
                 "expense_name__title": "Expense Name",
                 "quantity": 10,
+                "price": 120050,
                 "remark": "Test Remark",
                 "attachment": "receipt.pdf",
                 "exception": True,

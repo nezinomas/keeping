@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from ....core.tests.utils import element, head_cells, render_cotton
+from ....core.tests.utils import element, head_cells, lead_link, render_cotton
 from ...services.plan_rows import PlanRow
 
 ALL_WITHIN = ["within"] * 12
@@ -36,7 +36,7 @@ def _row(title="Salary", states=ALL_WITHIN):
 def test_renders_a_row_with_its_title(table):
     actual = table([_row("Salary")])
 
-    assert "<td>Salary</td>" in actual
+    assert re.findall(lead_link(""), actual) == ["Salary"]
 
 
 def test_the_empty_row_spans_the_header_and_closes(table):
@@ -44,9 +44,9 @@ def test_the_empty_row_spans_the_header_and_closes(table):
 
     columns = actual.split("</thead>")[0].split("<tr>")[-1]
     body = actual.split("<tbody>")[1].split("</tbody>")[0]
-    assert len(re.findall(r"<th[ >]", columns)) == 15
+    assert len(re.findall(r"<th[ >]", columns)) == 13
     assert re.findall(r"<td([^>]*)>(.*?)</td>", body) == [
-        (' colspan="15"', "2026 metais įrašų nėra.")
+        (' colspan="13"', "2026 metais įrašų nėra.")
     ]
 
 
@@ -72,12 +72,11 @@ def test_draws_its_table_shell(table):
     assert re.search(element("table", "main", "striped", "hover"), actual)
 
 
-def test_heads_its_title_column_and_its_edit_and_delete_columns(table):
+def test_heads_a_title_column_then_the_twelve_months(table):
     head = table([_row()]).split("</thead>")[0].split("<tr>")[-1]
-    cells = head_cells(head)
+    months = "Saus. Vas. Kov. Bal. Geg. Birž. Liep. Rugp. Rugs. Spal. Lapkr. Gruod."
 
-    assert [cells[0], *cells[-2:]] == [
+    assert head_cells(head) == [
         ((), "Pavadinimas"),
-        (("edit-col",), ""),
-        (("delete-col",), ""),
+        *[((), month) for month in months.split()],
     ]

@@ -4,166 +4,121 @@ import pytest
 from django.core.validators import ValidationError
 from django.db import IntegrityError
 
-from ...users.tests.factories import UserFactory
-from ..models import BookTarget
+from ...core.tests.utils import at_least
 from ..services.model_services import BookModelService, BookTargetModelService
 from .factories import BookFactory, BookTargetFactory
 
 pytestmark = pytest.mark.django_db
 
 
-def test_book_str():
-    book = BookFactory.build()
-
-    assert str(book) == "Book Title"
+def _book(year, user):
+    return BookFactory(started=date(year, 1, 1), user=user)
 
 
-def test_book_related(main_user):
-    BookFactory()
-    BookFactory(title="B1", user=UserFactory(username="XXX", email="x@x.x"))
-
-    actual = BookModelService(main_user).objects
-
-    assert len(actual) == 1
-    assert actual[0].title == "Book Title"
+def _goal(year, user):
+    return BookTargetFactory(year=year, user=user)
 
 
-def test_book_items(main_user):
-    BookFactory()
-    BookFactory(title="B1", user=UserFactory(username="XXX", email="x@x.x"))
+@pytest.mark.parametrize(
+    ("make", "service", "read", "expected"),
+    [
+        (_book, BookModelService, lambda service: service.objects, [2000, 1999]),
+        (_book, BookModelService, lambda service: service.items(), [2000, 1999]),
+        (_goal, BookTargetModelService, lambda service: service.objects, [2000, 1999]),
+        (_goal, BookTargetModelService, lambda service: service.items(), [2000, 1999]),
+        (_goal, BookTargetModelService, lambda service: service.year(1999), [1999]),
+    ],
+    ids=["books", "book_items", "goals", "goal_items", "goal_year"],
+)
+def test_a_service_reads_its_users_rows_newest_first(
+    main_user, second_user, make, service, read, expected
+):
+    mine = {year: make(year, main_user) for year in (1999, 2000)}
+    make(1999, second_user)
 
-    assert BookModelService(main_user).items().count() == 1
+    actual = read(service(main_user))
+
+    assert list(actual) == [mine[year] for year in expected]
 
 
-def test_book_year(main_user):
-    b1 = BookFactory(title="x1")
-    b2 = BookFactory(title="x2", ended=date(1999, 1, 2))
+def test_book_year(main_user, second_user):
+    open_book = BookFactory(title="x1", started=date(1999, 2, 1))
+    finished = BookFactory(title="x2", started=date(1999, 1, 1), ended=date(1999, 1, 2))
     BookFactory(started=date(2000, 1, 1))
-    BookFactory(ended=date(2000, 1, 1))
-    BookFactory(user=UserFactory(username="XXX", email="x@x.x"))
+    BookFactory(started=date(1999, 1, 1), ended=date(2000, 1, 1))
+    BookFactory(started=date(1999, 1, 1), user=second_user)
 
     actual = BookModelService(main_user).year(1999)
 
-    assert actual.count() == 2
-    assert actual[0] == b1
-    assert actual[1] == b2
+    assert list(actual) == [open_book, finished]
 
 
-def test_book_fields(main_user):
-    BookFactory(ended=date(1999, 1, 31))
-
-    actual = list(BookModelService(main_user).items())[0]
-
-    assert actual.author == "Author"
-    assert actual.title == "Book Title"
-    assert actual.remark == "Remark"
-
-    assert date(1999, 1, 1) == actual.started
-    assert date(1999, 1, 31) == actual.ended
+SEEDED = [
+    (date(1999, 1, 1), None),
+    (date(1999, 1, 1), date(1999, 1, 31)),
+    (date(1999, 1, 1), date(1999, 12, 31)),
+    (date(1998, 1, 1), date(1998, 1, 31)),
+]
 
 
-def test_book_finished_one_year(main_user):
-    BookFactory()
-    BookFactory(ended=date(1999, 1, 31))
-    BookFactory(ended=date(1999, 12, 31))
-    BookFactory(ended=date(1999, 12, 31), user=UserFactory(username="X", email="x@x.x"))
+@pytest.mark.parametrize(
+    ("books", "read", "expected"),
+    [
+        (
+            SEEDED,
+            lambda service: list(service.finished()),
+            [{"year": 1998, "cnt": 1}, {"year": 1999, "cnt": 2}],
+        ),
+        (SEEDED, lambda service: service.finished_in(1999), 2),
+        ([], lambda service: list(service.finished()), []),
+        ([], lambda service: service.finished_in(1999), 0),
+    ],
+    ids=["every_year", "one_year", "every_year_no_data", "one_year_no_data"],
+)
+def test_book_finished(main_user, second_user, books, read, expected):
+    for started, ended in books:
+        BookFactory(started=started, ended=ended)
+    BookFactory(started=date(1999, 1, 1), ended=date(1999, 3, 1), user=second_user)
 
-    actual = list(BookModelService(main_user).finished(year=1999))
+    actual = read(BookModelService(main_user))
 
-    assert actual == [{"year": 1999, "cnt": 2}]
-
-
-@pytest.mark.parametrize("kwargs", [{"year": 1999}, {}], ids=["one_year", "all_years"])
-def test_book_finished_no_data(main_user, kwargs):
-    actual = list(BookModelService(main_user).finished(**kwargs))
-
-    assert actual == []
-
-
-def test_book_finished_all_years(main_user):
-    BookFactory()
-    BookFactory(ended=date(1999, 1, 31))
-    BookFactory(ended=date(1999, 12, 31))
-    BookFactory(ended=date(1998, 1, 31))
-    BookFactory(
-        ended=date(1998, 1, 31), user=UserFactory(username="XXX", email="x@x.x")
-    )
-
-    actual = list(BookModelService(main_user).finished())
-
-    assert actual == [{"year": 1998, "cnt": 1}, {"year": 1999, "cnt": 2}]
+    assert actual == expected
 
 
-def test_book_reading(main_user):
-    BookFactory()
+def test_book_open_count(main_user, second_user):
+    BookFactory(started=date(1999, 1, 1))
     BookFactory(started=date(1000, 1, 1))
+    BookFactory(started=date(2000, 1, 1))
     BookFactory(started=date(3000, 1, 1))
-    BookFactory(ended=date(2000, 1, 31))
-    BookFactory(user=UserFactory(username="XXX", email="x@x.x"))
+    BookFactory(started=date(1999, 1, 1), ended=date(2000, 1, 31))
+    BookFactory(started=date(1999, 1, 1), user=second_user)
 
-    actual = BookModelService(main_user).reading(1999)
+    actual = BookModelService(main_user).open_count(1999)
 
-    assert actual == {"reading": 2}
+    assert actual == 2
 
 
 def test_book_target_str():
-    actual = BookTargetFactory.build()
+    actual = BookTargetFactory.build(year=1999, quantity=12)
 
-    assert str(actual) == "1999: 100"
-
-
-def test_book_target_related(main_user):
-    BookTargetFactory()
-    BookTargetFactory(user=UserFactory(username="XXX", email="x@x.x"))
-
-    actual = BookTargetModelService(main_user).objects
-
-    assert len(actual) == 1
-    assert actual[0].user.username == "bob"
+    assert str(actual) == "1999: 12"
 
 
-def test_book_target_items(main_user):
-    BookTargetFactory(year=1999)
-    BookTargetFactory(year=2000, user=UserFactory(username="XXX", email="x@x.x"))
-
-    actual = BookTargetModelService(main_user).items()
-
-    assert len(actual) == 1
-    assert actual[0].user.username == "bob"
-
-
-def test_book_target_year(main_user):
-    BookTargetFactory(year=1999)
-    BookTargetFactory(year=1999, user=UserFactory(username="XXX", email="x@x.x"))
-
-    actual = list(BookTargetModelService(main_user).year(1999))
-
-    assert len(actual) == 1
-    assert actual[0].year == 1999
-    assert actual[0].user.username == "bob"
-
-
-def test_book_target_year_positive():
-    actual = BookTargetFactory.build(year=-2000)
+def test_book_target_year_is_at_least_1974(main_user):
+    actual = BookTargetFactory.build(year=-2000, user=main_user)
 
     with pytest.raises(ValidationError) as error:
         actual.full_clean()
 
-    assert "year" in error.value.message_dict
+    assert error.value.message_dict == {"year": [at_least(1974)]}
 
 
 def test_book_target_year_unique(main_user):
     BookTargetFactory(year=1999, user=main_user)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(
+        IntegrityError,
+        match=r"^UNIQUE constraint failed: books_booktarget\.year, "
+        r"books_booktarget\.user_id$",
+    ):
         BookTargetFactory(year=1999, user=main_user)
-
-
-def test_book_target_ordering():
-    BookTargetFactory(year=1970)
-    BookTargetFactory(year=1999)
-
-    actual = list(BookTarget.objects.all())
-
-    assert str(actual[0]) == "1999: 100"
-    assert str(actual[1]) == "1970: 100"

@@ -1,5 +1,6 @@
 import pytest
 
+from ....core.lib.money_cells import NOTHING
 from ....savings.tests.factories import SavingTypeFactory
 from ....users.models import User
 from ..helper import (
@@ -19,19 +20,31 @@ pytestmark = pytest.mark.django_db
 @pytest.mark.parametrize(
     "title, kind, year, later_worths, cells",
     [
-        pytest.param("Fondai", "funds", YEAR, [], ["1.000,00", "-", "-"], id="funds"),
         pytest.param(
-            "Pensijos", "pensions", YEAR, [], ["1.000,00", "-", "-"], id="pensions"
+            "Fondai", "funds", YEAR, [], ["1.000,00", NOTHING, NOTHING], id="funds"
         ),
         pytest.param(
-            "Fondai", "funds", YEAR + 1, [], ["1.000,00", "-", "-"], id="next-year"
+            "Pensijos",
+            "pensions",
+            YEAR,
+            [],
+            ["1.000,00", NOTHING, NOTHING],
+            id="pensions",
+        ),
+        pytest.param(
+            "Fondai",
+            "funds",
+            YEAR + 1,
+            [],
+            ["1.000,00", NOTHING, NOTHING],
+            id="next-year",
         ),
         pytest.param(
             "Fondai",
             "funds",
             YEAR,
             [70000],
-            ["700,00", "100,00", "10,00%"],
+            ["700,00", "100,00", "10,0%"],
             id="fresh",
         ),
     ],
@@ -63,7 +76,7 @@ def test_the_total_transferred_sums_every_row_its_profit_and_percent_only_the_sh
     cells = total_cells(funds_table(client_logged, title))
 
     assert cells[5] == "1.500,00"
-    assert cells[-2:] == ["100,00", "10,00%"]
+    assert cells[-2:] == ["100,00", "10,0%"]
 
 
 def test_a_switch_out_of_a_stale_fund_leaves_the_base_of_the_fund_that_shows(
@@ -75,4 +88,4 @@ def test_a_switch_out_of_a_stale_fund_leaves_the_base_of_the_fund_that_shows(
     cells = total_cells(funds_table(client_logged))
 
     assert cells[5] == "2.300,00"
-    assert cells[-2:] == ["100,00", "7,69%"]
+    assert cells[-2:] == ["100,00", "7,7%"]

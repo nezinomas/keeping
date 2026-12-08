@@ -1,5 +1,16 @@
 {% load i18n %}
-<c-vars search="" />
+<c-vars search="" example="" fields="" category_fields="" date_label="" />
+{# the examples are this year's, so a fresh journal's own rows answer them #}
+{# a page whose search reads another date than the entry's names it in date_label #}
+{% now "Y" as year %}
+{% translate "gift" as gift %}
+{% blocktranslate asvar in_month %}in March {{ year }}{% endblocktranslate %}
+{% blocktranslate asvar in_year %}in {{ year }}{% endblocktranslate %}
+{% if date_label %}
+{% blocktranslate asvar in_month %}{{ date_label }} in March {{ year }}{% endblocktranslate %}
+{% blocktranslate asvar in_year %}{{ date_label }} in {{ year }}{% endblocktranslate %}
+{% endif %}
+{% blocktranslate asvar placeholder %}e.g. {{ example }} {{ year }}-03{% endblocktranslate %}
 
 <form novalidate
     method="post"
@@ -8,12 +19,12 @@
     hx-target="{{ target }}"
     hx-swap:inherited="innerHTML"
     hx-indicator:inherited="#indicator"
-    x-data="{ search_str: '{{ search|escapejs }}' }">
+    x-data="{ search_str: '{{ search|escapejs }}', help: false }">
 
         <input type="search" name="search"
             id="id_search"
             class="form-control"
-            placeholder="{% translate 'Search' %}..."
+            placeholder="{{ placeholder }}"
             aria-label="{% translate 'Search' %}"
             x-model="search_str">
 
@@ -25,4 +36,38 @@
             @click="search_str = '';">
             {% translate 'Reset' %}
         </button>
+
+        <div class="search-help">
+            <c-switch model="help">{% translate 'How to search?' %}</c-switch>
+            {# an example's text is its search: a click on one types it and runs it #}
+            <div class="search-help__fold" x-show="help" x-cloak
+                @click="const example = $event.target.closest('.search-help__example'); if (example) { search_str = example.textContent; $nextTick(() => $root.requestSubmit()) }">
+                <c-paper-table class="main prose search-help__table">
+                    <c-slot name="head">
+                        <tr><th>{% translate 'You type' %}</th><th>{% translate 'It finds' %}</th></tr>
+                    </c-slot>
+                    <tr>
+                        <td><button type="button" class="search-help__example">{{ example }}</button></td>
+                        <td>{% blocktranslate %}the word {{ fields }}{% endblocktranslate %}</td>
+                    </tr>
+                    <tr>
+                        <td><button type="button" class="search-help__example">{{ example }} {{ year }}-03</button></td>
+                        <td>{% blocktranslate %}the same, only {{ in_month }} ({{ year }} for the whole year){% endblocktranslate %}</td>
+                    </tr>
+                    <tr>
+                        <td><button type="button" class="search-help__example">-c {{ example }} -y {{ year }}</button></td>
+                        <td>{% blocktranslate %}only {{ category_fields }}, only {{ in_year }}{% endblocktranslate %}</td>
+                    </tr>
+                    <tr>
+                        <td><button type="button" class="search-help__example">-r {{ gift }}</button></td>
+                        <td>{% translate 'only in the remark' %}</td>
+                    </tr>
+                    <tr>
+                        <td><button type="button" class="search-help__example">-y {{ year }} -m 3</button></td>
+                        <td>{% blocktranslate %}everything {{ in_month }}{% endblocktranslate %}</td>
+                    </tr>
+                </c-paper-table>
+                <p class="search-help__note">{% translate 'Several words without flags find any one of them; with the flags -c, -r, -y, -m, all of them together. Words shorter than 3 letters are not searched.' %}</p>
+            </div>
+        </div>
 </form>

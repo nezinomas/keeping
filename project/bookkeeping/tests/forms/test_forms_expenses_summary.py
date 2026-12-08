@@ -36,3 +36,14 @@ def test_form_empty_error(main_user):
 
     assert not form.is_valid()
     assert form.errors["__all__"] == ["Reikia pasirinkti bent vieną kategoriją."]
+
+
+@pytest.mark.parametrize("types", [2, 6])
+def test_form_reads_its_types_and_names_in_two_queries(
+    main_user, types, django_assert_num_queries
+):
+    for number in range(types):
+        ExpenseNameFactory(parent=ExpenseTypeFactory(title=f"T{number}"))
+
+    with django_assert_num_queries(2):
+        SummaryExpensesForm(user=main_user, today=TODAY)

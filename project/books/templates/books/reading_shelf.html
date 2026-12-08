@@ -1,0 +1,16 @@
+{% load i18n %}
+{# the Open books of the Reading year, above the #data a Search swaps #}
+{% if reading_shelf %}
+<section class="reading-shelf">
+    <h2 class="panel__title">{% translate 'Reading' %}<span class="panel__aside">{{ reading_shelf|length }}</span></h2>
+    <div class="reading-shelf__spines">
+        {% for book in reading_shelf %}
+        <button type="button" class="reading-shelf__spine" hx-get="{% url 'books:update' book.id %}" hx-target="#mainModal">
+            <span class="reading-shelf__book">„{{ book.title }}”</span>
+            <span class="reading-shelf__author">{{ book.author }}</span>
+            <span class="reading-shelf__since">{% translate 'since' %} <span class="reading-shelf__date">{{ book.started|date:"Y-m-d" }}</span></span>
+        </button>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

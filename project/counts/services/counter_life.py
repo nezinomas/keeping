@@ -18,18 +18,18 @@ class CounterLife:
     draws — the Cards and the charts read the same list or they disagree."""
 
     user: User
-    count_type: str
+    slug: str
     records: list[dict]
     boundary: YearBoundary
 
     @classmethod
-    def read(cls, user: User, count_type: str, year: int, today: date) -> "CounterLife":
+    def read(cls, user: User, slug: str, year: int, today: date) -> "CounterLife":
         return cls(
             user=user,
-            count_type=count_type,
+            slug=slug,
             records=list(
                 CountModelService(user)
-                .items(count_type=count_type)
+                .items(slug=slug)
                 .values("date", qty=F("quantity"))
             ),
             boundary=YearBoundary(year, today),
@@ -37,21 +37,19 @@ class CounterLife:
 
     @cached_property
     def rhythm(self) -> Rhythm:
-        return Rhythm(self.records, today=self.boundary.today, year=self.boundary.year)
+        return Rhythm(self.records, self.boundary)
 
     @cached_property
     def year_total(self) -> float:
-        return float(
-            sum(
-                record["qty"]
-                for record in self.records
-                if record["date"].year == self.boundary.year
-            )
-        )
+        return self.totals_by_year.get(self.boundary.year, 0.0)
+
+    @property
+    def total_ever(self) -> float:
+        return float(sum(self.totals_by_year.values()))
 
     @cached_property
     def totals_by_year(self) -> dict[int, float]:
-        totals = Counter()
+        totals: Counter[int] = Counter()
         for record in self.records:
             totals[record["date"].year] += record["qty"]
 

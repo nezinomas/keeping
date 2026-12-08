@@ -3,7 +3,14 @@ import re
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from ...core.tests.utils import hook, hooks_of
+from ...core.tests.utils import (
+    ROW,
+    first_cell,
+    flat_figure_cells,
+    hook,
+    hooks_of,
+    lead_text,
+)
 from ..models import Debt
 from .factories import (
     BorrowFactory,
@@ -37,6 +44,19 @@ NAME_AND_LABEL = re.compile(
 )
 
 
+# the date in a Lead cell, its edit link's text
+LEAD_DATE = re.compile(lead_text("main__date"))
+
+
+def lead_dates(content):
+    """The date each row's first cell draws as its Lead cell's edit link."""
+    return [
+        found
+        for _url, cells in ROW.findall(content)
+        for found in LEAD_DATE.findall(first_cell(cells))
+    ]
+
+
 def names(content):
     """The Other party's name of each row, without its Closed label."""
     return [name for name, _ in NAME_AND_LABEL.findall(content)]
@@ -46,7 +66,7 @@ def figure_cells(content):
     """(hooks, data-cell, text) of each money cell, its hooks those it folds by."""
     return [
         (hooks_of(classes, *FOLDED_FIGURE), state, text)
-        for classes, state, text in CELL.findall(content)
+        for classes, state, text in CELL.findall(flat_figure_cells(content))
         if "main__figure" in classes.split()
     ]
 

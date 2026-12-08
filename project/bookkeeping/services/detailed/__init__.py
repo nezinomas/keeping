@@ -1,3 +1,3 @@
-from .presenters import MONTHS, load_service
+from .presenters import MONTHS, SortControl, load_service
 
-__all__ = ["MONTHS", "load_service"]
+__all__ = ["MONTHS", "SortControl", "load_service"]

@@ -5,12 +5,13 @@ import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import ROW_BUTTON, divider, hook
+from ....core.tests.utils import ROW_ACT, ROW_BUTTON, divider, first_cell, hook
 from ... import models
 from ..helpers import (
     BORROW,
     DEBT_FACTORIES,
     DEBT_TYPES,
+    LEAD_DATE,
     RETURN_FACTORIES,
     RETURN_TAB_PATHS,
     names,
@@ -95,7 +96,9 @@ def test_a_return_tab_divides_its_debts(client_logged, debts, divided):
     ] == divided
 
 
+# a Closed Debt's Return's date, a plain cell; an open one's, its Lead cell
 DATE_CELL = re.compile(rf"<td {hook('main__date')}>([^<]*)</td>")
+OLD_COLUMN = re.compile(rf"<td {hook('(edit-col|delete-col)')}")
 
 
 def test_a_return_tab_orders_by_debt_then_its_latest_return(client_logged):
@@ -131,23 +134,31 @@ def test_a_closed_debts_return_row_opens_nothing(client_logged, debt_type):
     # the open row first: a Closed row must not keep the url the row above drew
     open_return = RETURN_FACTORIES[debt_type](debt__name="Open")
     closed = DEBT_FACTORIES[debt_type](name="Shut", closed=True)
-    RETURN_FACTORIES[debt_type](debt=closed)
+    closed_return = RETURN_FACTORIES[debt_type](debt=closed)
 
     content = client_logged.get(RETURN_TAB_PATHS[debt_type]).content.decode("utf-8")
     rows = [
-        (get, ROW_BUTTON.findall(cells))
+        (
+            get,
+            ROW_ACT.findall(cells) + ROW_BUTTON.findall(cells),
+            # the same acts, read from the Lead cell alone
+            ROW_ACT.findall(first_cell(cells)),
+            LEAD_DATE.findall(first_cell(cells)),
+            DATE_CELL.findall(cells),
+            # an empty column cell too: ROW_BUTTON reads only one holding a button
+            OLD_COLUMN.findall(cells),
+        )
         for get, _trigger, _target, _divider, cells in RETURN_ROW.findall(content)
     ]
 
     kwargs = {"pk": open_return.pk, "debt_type": debt_type}
     update = reverse("debts:return_update", kwargs=kwargs)
+    acts = [
+        (update, "Redaguoti"),
+        (reverse("debts:return_delete", kwargs=kwargs), "Trinti"),
+    ]
     assert rows == [
-        (
-            update,
-            [
-                ("edit-col", update),
-                ("delete-col", reverse("debts:return_delete", kwargs=kwargs)),
-            ],
-        ),
-        ("", []),
+        (update, acts, acts, [f"{open_return.date:%Y-%m-%d}"], [], []),
+        # a Closed Debt's Return: its date a plain cell, no link and no bin
+        ("", [], [], [], [f"{closed_return.date:%Y-%m-%d}"], []),
     ]

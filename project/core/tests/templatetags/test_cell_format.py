@@ -2,15 +2,25 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ...templatetags.cell_format import cell_state, cellformat, sign
+from ...lib.money_cells import NOTHING
+from ...templatetags.cell_format import (
+    cell_state,
+    cellformat,
+    empty_mark_state,
+    legacy_cell_state,
+    number_state,
+    numberformat,
+    percentformat,
+    sign,
+)
 
 
 @st.composite
 def values_and_signs(draw):
-    """Below zero is a loss, above it a gain, as a number or its text; a zero, and
-    anything that is no number, has no sign."""
+    """Below zero is a loss, above it a gain, as a number or its text; a zero, and no
+    figure at all, has no sign."""
     if draw(st.booleans()):
-        return draw(st.none() | st.text(alphabet="abcxyz ?!")), ""
+        return draw(st.sampled_from([None, ""])), ""
 
     below = st.integers(max_value=-1) | st.floats(max_value=-1e-9, min_value=-1e12)
     above = st.integers(min_value=1) | st.floats(min_value=1e-9, max_value=1e12)
@@ -32,18 +42,13 @@ def values_and_signs(draw):
 @example((12, "gain"))
 @example((12.2, "gain"))
 @example(("12.2", "gain"))
-@example(("abc", ""))
+@example(("1,5", "gain"))
+@example(("", ""))
 @example((None, ""))
 def test_sign(case):
     value, state = case
 
     assert sign(value) == state
-
-
-@pytest.mark.parametrize("value", [0, "0.00"])
-def test_sign_draws_a_zero_as_it_is_told(value):
-    # Delta's "ok": the one zero drawn as a gain
-    assert sign(value, "gain") == "gain"
 
 
 def lt_money(cents: int) -> str:
@@ -54,11 +59,8 @@ def lt_money(cents: int) -> str:
 
 
 @st.composite
-def cellformat_cases(draw):
-    default = draw(st.text(max_size=5))
-    if draw(st.booleans()):
-        return draw(st.none() | st.text(alphabet="xyzXYZ !?-")), default, default
-
+def numbers(draw):
+    """A figure in euros near a whole cent, as a number or as its text."""
     cents = draw(st.integers(-2, 2) | st.integers(-(10**11), 10**11))
     noise = draw(st.floats(min_value=-0.4, max_value=0.4))
     number = (cents + noise) / 100
@@ -70,68 +72,137 @@ def cellformat_cases(draw):
     if cents % 100 == 0:
         forms["int"] = cents // 100
 
-    expect = default if cents == 0 else lt_money(cents)
-
-    return forms[draw(st.sampled_from(sorted(forms)))], default, expect
-
-
-@given(cellformat_cases())
-@example((0, "-", "-"))
-@example((0.0, "-", "-"))
-@example(("0", "-", "-"))
-@example(("0.0", "-", "-"))
-@example(("0,0", "-", "-"))
-@example(("0.00", "-", "-"))
-@example(("0,00", "-", "-"))
-@example((-0.0001, "-", "-"))
-@example(("-0.0001", "-", "-"))
-@example((1, "-", "1,00"))
-@example((1.0, "-", "1,00"))
-@example(("1.00", "-", "1,00"))
-@example(("1,00", "-", "1,00"))
-@example((1.0111, "-", "1,01"))
-@example((1.049, "-", "1,05"))
-@example((-0.5, "-", "-0,50"))
-@example(("-0.5", "-", "-0,50"))
-@example(("-0,5", "-", "-0,50"))
-@example((None, "-", "-"))
-@example((None, "ok", "ok"))
-@example(("None", "ok", "ok"))
-@example(("xx", "-", "-"))
-@example((1000, "-", "1.000,00"))
-@example(("1000", "-", "1.000,00"))
-def test_cellformat(case):
-    value, default, expect = case
-
-    assert cellformat(value, default) == expect
+    return forms[draw(st.sampled_from(sorted(forms)))], cents
 
 
 @st.composite
-def values_and_cell_states(draw):
-    """An empty or zero value is an empty cell; any other is not."""
+def cellformat_cases(draw):
+    """A figure that reads 0, or no figure, draws the empty mark; any other its cents."""
     if draw(st.booleans()):
-        return draw(st.sampled_from([None, 0, 0.0, "", []])), "empty"
+        return draw(st.sampled_from([None, ""])), NOTHING
 
-    filled = (
-        st.integers().filter(bool)
-        | st.floats().filter(bool)
-        | st.text(min_size=1)
-        | st.lists(st.integers(), min_size=1)
-    )
-    return draw(filled), ""
+    number, cents = draw(numbers())
+
+    return number, NOTHING if cents == 0 else lt_money(cents)
 
 
-@given(values_and_cell_states())
-@example((None, "empty"))
-@example((0, "empty"))
-@example((0.0, "empty"))
-@example(("", "empty"))
-@example(([], "empty"))
-@example((1, ""))
-@example((-1, ""))
-@example((0.5, ""))
-@example(("abc", ""))
+# a legacy page passes its own "-" for the empty mark
+@pytest.mark.parametrize(
+    "mark, draw",
+    [
+        pytest.param(NOTHING, cellformat, id="default"),
+        pytest.param("-", lambda value: cellformat(value, "-"), id="legacy"),
+    ],
+)
+@given(cellformat_cases())
+@example((0, NOTHING))
+@example((0.0, NOTHING))
+@example(("0", NOTHING))
+@example(("0.0", NOTHING))
+@example(("0,0", NOTHING))
+@example(("0.00", NOTHING))
+@example(("0,00", NOTHING))
+@example((-0.0001, NOTHING))
+@example(("-0.0001", NOTHING))
+@example((0.004, NOTHING))
+@example((8.587849652450524e-284, NOTHING))
+@example((1, "1,00"))
+@example((1.0, "1,00"))
+@example(("1.00", "1,00"))
+@example(("1,00", "1,00"))
+@example((1.0111, "1,01"))
+@example((1.049, "1,05"))
+@example((-0.5, "-0,50"))
+@example(("-0.5", "-0,50"))
+@example(("-0,5", "-0,50"))
+@example((None, NOTHING))
+@example(("", NOTHING))
+@example((1000, "1.000,00"))
+@example(("1000", "1.000,00"))
+def test_cellformat(mark, draw, case):
+    value, expect = case
+
+    assert draw(value) == expect.replace(NOTHING, mark)
+
+
+@pytest.mark.parametrize("read", [cellformat, cell_state, sign])
+@pytest.mark.parametrize("value", ["xx", "None", "1.234,56"])
+def test_a_cell_refuses_text_that_is_no_number(read, value):
+    with pytest.raises(ValueError, match="could not convert string to float"):
+        read(value)
+
+
+@given(st.sampled_from([None, "", []]).map(lambda v: (v, 0)) | numbers())
+@example((None, 0))
+@example((0, 0))
+@example((0.0, 0))
+@example(("", 0))
+@example(([], 0))
+@example((0.004, 0))
+@example((-0.004, 0))
+@example((0.005, 1))
+@example((1, 100))
+@example((-1, -100))
+@example((0.5, 50))
 def test_cell_state(case):
-    value, state = case
+    """A cell is empty exactly when its figure reads 0 cents, as `cellformat` draws."""
+    value, cents = case
 
-    assert cell_state(value) == state
+    assert (cell_state(value), cellformat(value) == NOTHING) == (
+        ("empty", True) if cents == 0 else ("", False)
+    )
+
+
+# a figure that is no money at its places (No incomes' months in one decimal, a
+# quantity in whole numbers); one that reads 0 there is the empty mark
+@pytest.mark.parametrize(
+    "value, places, cell",
+    [
+        pytest.param(11, "tenths", ("", "11,0"), id="whole"),
+        pytest.param(1234.56, "tenths", ("", "1.234,6"), id="grouped"),
+        pytest.param(0.05, "tenths", ("", "0,1"), id="half-up"),
+        pytest.param(-0.05, "tenths", ("", "-0,1"), id="half-away"),
+        pytest.param(0.001, "tenths", ("empty", NOTHING), id="reads-0"),
+        pytest.param(1e-253, "tenths", ("empty", NOTHING), id="tiny"),
+        pytest.param(0, "tenths", ("empty", NOTHING), id="zero"),
+        pytest.param(None, "tenths", ("empty", NOTHING), id="none"),
+        pytest.param(1234, "whole", ("", "1.234"), id="whole-grouped"),
+        pytest.param(0.4, "whole", ("empty", NOTHING), id="whole-reads-0"),
+    ],
+)
+def test_a_number_draws_at_its_places_and_its_state(value, places, cell):
+    assert (number_state(value, places), numberformat(value, places)) == cell
+
+
+# text Python drew: only the empty mark is an empty cell
+@pytest.mark.parametrize(
+    "text, state",
+    [(NOTHING, "empty"), ("1.000", ""), ("10%", ""), ("1999-01-01", ""), ("-", "")],
+)
+def test_empty_mark_state_reads_the_empty_mark(text, state):
+    assert empty_mark_state(text) == state
+
+
+# the legacy pages' state reads a value's truth, not the cents it draws
+@pytest.mark.parametrize(
+    "value, state",
+    [(None, "empty"), (0, "empty"), ("", "empty"), (0.004, ""), (-1, "")],
+)
+def test_legacy_cell_state_reads_a_values_truth(value, state):
+    assert legacy_cell_state(value) == state
+
+
+# one decimal, a tie away from zero, read from the figure's text: 0.35 is stored just
+# under the tie, so a read of its binary value would draw 0,3
+@pytest.mark.parametrize(
+    "figure, drawn",
+    [
+        pytest.param(12.46, "12,5%", id="rounded"),
+        pytest.param(-2.5, "-2,5%", id="a-loss"),
+        pytest.param(-0.05, "-0,1%", id="half-away"),
+        pytest.param(0.35, "0,4%", id="a-tie-a-float-stores-low"),
+        pytest.param(0.04, NOTHING, id="reads-0"),
+    ],
+)
+def test_a_percent_draws_one_decimal_or_the_empty_mark(figure, drawn):
+    assert percentformat(figure) == drawn

@@ -1,69 +1,7 @@
-{% load static %}
 {% load i18n %}
-{% load math %}
-{% load cell_format %}
 
 {% if object_list %}
-
-    <c-paper-table class="main expenses-table striped hover sticky-table">
-        <c-slot name="caption">{% if sum_price %}{% translate "Average unit price" %}: {{average|price|floatformat:"2g"}}{% endif %}</c-slot>
-        <c-slot name="head">
-            <tr>
-                <th class="text-left">{% translate 'Date' %}</th>
-                <th class="text-left">{% translate 'Expense type' %}</th>
-                <th class="text-left">{% translate 'Expense name' %}</th>
-                <th>{% translate 'How many' %}</th>
-                <th>{% translate 'Price' %}</th>
-                <th class="text-left">{% translate 'Remark' %}</th>
-                <th>{% translate 'Attachment' %}</th>
-                <th>{% translate 'Account' %}</th>
-                <th class="edit-col"></th>
-                <th class="delete-col"></th>
-            </tr>
-        </c-slot>
-            {% url 'core:modal_image' as modal_image_url %}
-            {% get_media_prefix as media_url %}
-
-            {% for object in object_list %}
-
-            <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
-                <td class="text-left main__date{% if object.exception %} exception{% endif %}">{{ object.date|date:"Y-m-d" }}</td>
-                <td class="text-left">{{ object.expense_type__title }}</td>
-                <td class="text-left">{{ object.expense_name__title }}</td>
-                <td class="main__figure">{{ object.quantity }}</td>
-                <td class="main__figure">{{ object.price_str }}</td>
-                <td class="text-left remark">{{ object.remark }}</td>
-                <td>
-                    {% if object.attachment %}
-                    {% if not object.is_pdf %}
-                    <button type="button" class="button-secondary transparent button-xs" hx-get="{{ modal_image_url }}" hx-trigger="click" hx-target="#imgModal" data-url="{{ media_url }}{{ object.attachment }}">{% translate 'Image' %}</button>
-                    {% else %}
-                    <a role="button" class="button-secondary transparent button-xs" href="{{ media_url }}{{ object.attachment }}" target="_blank" rel="noopener noreferrer">{% translate 'Pdf file' %}</a>
-                    {% endif %}
-                    {% endif %}
-                </td>
-                <td>{{ object.account__title }}</td>
-                <td class="edit-col"><a role="button" hx-get="{{ object.url_update }}" hx-target="#mainModal" class="edit" title="{% translate 'Edit' %}"><i class="bi bi-pencil-fill"></i></a></td>
-                <td class="delete-col"><a role="button" hx-get="{{ object.url_delete }}" hx-target="#mainModal" title="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></a></td>
-            </tr>
-            {% endfor %}
-        <c-slot name="foot">{% if sum_price %}
-            <tr class="main__total">
-                <td class="text-left">{% translate 'Total' %}</td>
-                <td></td>
-                <td></td>
-                <td class="main__figure">{{sum_quantity|floatformat:"0g"}}</td>
-                <td class="main__figure">{{sum_price|price|cellformat}}</td>
-                <td colspan="5"></td>
-            </tr>
-        {% endif %}</c-slot>
-    </c-paper-table>
-
-{% if paginator_object %}
-<div hx-push-url:inherited="true">
-    <c-paging :url=url :search=search :paginator_object=paginator_object :page_obj=object_list target="#tab_content"/>
-</div>
-{% endif %}
+{% include 'expenses/includes/expense_table.html' %}
 
 {% elif notice %}
 <c-notice>{{ notice }}</c-notice>

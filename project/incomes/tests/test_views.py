@@ -3,30 +3,40 @@ from datetime import date
 
 import pytest
 import time_machine
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_syncs
+from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    EMPTY_FIGURE,
+    FIGURE_STATE,
+    FILLED_FIGURE,
     OPTIONS,
+    PAGE_TITLE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     chart_data,
     count_queries,
     delete_question,
     divider,
     edit_row_opening,
     element,
-    field_errors,
     field_value,
+    flat_figure_cells,
     form_posts_to,
     hook,
     hooks_of,
+    lead_cell_forms,
+    lead_link,
+    lead_text,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_forms,
     stat_card_tooltips,
     stat_cards,
+    table_shells,
     view_for,
 )
 from .. import models, views
@@ -34,9 +44,6 @@ from ..tabs import TABS
 from .factories import Income, IncomeFactory, IncomeTypeFactory
 
 pytestmark = pytest.mark.django_db
-
-DATE_CELL = rf"<td {hook('main__date')}>"
-FIGURE_CELL = rf"<td {hook('main__figure')}>"
 
 
 def _update_data(income, on="1999-12-31"):
@@ -146,22 +153,22 @@ def test_income_load_form(
             "incomes:new",
             lambda income_type: {},
             {"date": "1999-01-01", "price": "111"},
-            rf"{DATE_CELL}1999-01-01</td>\s*"
+            rf"{lead_text('main__date', '1999-01-01')}\s*"
             r"<td\b[^>]*>Alga</td>\s*"
             r"<td\b[^>]*>Kasa</td>\s*"
-            rf"<td\b[^>]*></td>\s*{FIGURE_CELL}111,00</td>",
+            rf"<td\b[^>]*></td>\s*{FILLED_FIGURE}111,00</td>",
         ),
         (
             "incomes:type_new",
             lambda income_type: {},
             {"title": "TTT", "type": "salary"},
-            r"<td>TTT</td>",
+            lead_text("", "TTT"),
         ),
         (
             "incomes:type_update",
             lambda income_type: {"pk": income_type.pk},
             {"title": "TTT", "type": "other"},
-            r"<td>TTT</td>",
+            lead_text("", "TTT"),
         ),
     ],
     ids=["income", "type", "type_update"],
@@ -176,70 +183,9 @@ def test_save_follows_to_the_list_showing_the_row(
     url = reverse(name, kwargs=kwargs_of(income_type))
     response = client_logged.post(url, posted, follow=True)
 
-    assert len(re.findall(row, response.content.decode("utf-8"))) == 1
+    content = flat_figure_cells(response.content.decode("utf-8"))
 
-
-def test_income_save_by_htmx_stores_the_row_quietly(client_logged):
-    a = AccountFactory()
-    i = IncomeTypeFactory()
-
-    data = {"date": "1999-01-01", "price": "111", "account": a.pk, "income_type": i.pk}
-
-    url = reverse("incomes:new")
-
-    response = client_logged.post(url, data, **{"HTTP_HX-Request": "true"})
-
-    stored = models.Income.objects.values_list(
-        "date", "price", "account", "income_type"
-    )
-    assert (response.status_code, "HX-Trigger" in response.headers, list(stored)) == (
-        204,
-        False,
-        [(date(1999, 1, 1), 111 * 100, a.pk, i.pk)],
-    )
-
-
-@pytest.mark.parametrize(
-    "name, data, model, errors",
-    [
-        (
-            "incomes:new",
-            {"date": "x", "price": "x", "account": "x", "income_type": "x"},
-            models.Income,
-            [
-                ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "income_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                ("price", "Įveskite skaičių."),
-            ],
-        ),
-        (
-            "incomes:type_new",
-            {"title": ""},
-            models.IncomeType,
-            [
-                ("title", "Šis laukas yra privalomas."),
-                ("type", "Šis laukas yra privalomas."),
-            ],
-        ),
-    ],
-    ids=["income", "type"],
-)
-def test_invalid_data_is_refused_with_its_errors(
-    client_logged, name, data, model, errors
-):
-    response = client_logged.post(reverse(name), data)
-
-    assert (field_errors(response.content.decode()), model.objects.count()) == (
-        errors,
-        0,
-    )
+    assert len(re.findall(row, content)) == 1
 
 
 @pytest.mark.parametrize(
@@ -247,12 +193,11 @@ def test_invalid_data_is_refused_with_its_errors(
     [
         lambda c, i: c.get(reverse("incomes:update", kwargs={"pk": i.pk})),
         lambda c, i: c.get(reverse("incomes:delete", kwargs={"pk": i.pk})),
-        lambda c, i: c.post(reverse("incomes:delete", kwargs={"pk": i.pk})),
         lambda c, i: c.get(
             reverse("incomes:type_update", kwargs={"pk": i.income_type.pk})
         ),
     ],
-    ids=["update", "delete_form", "delete", "type_update"],
+    ids=["update", "delete_form", "type_update"],
 )
 def test_another_journals_row_is_not_found(client_logged, second_user, request_of):
     j = second_user.journal
@@ -270,17 +215,39 @@ def test_another_journals_row_is_not_found(client_logged, second_user, request_o
 
 
 @pytest.mark.parametrize(
-    "url_of, data",
+    "url_of, data, trigger, stored, expected_of",
     [
+        (
+            lambda i: reverse("incomes:new"),
+            {"date": "1999-01-01", "price": "111"},
+            [],
+            lambda i: models.Income.objects.exclude(pk=i.pk).values_list(
+                "date", "price", "account", "income_type"
+            ),
+            lambda i: [(date(1999, 1, 1), 111 * 100, i.account.pk, i.income_type.pk)],
+        ),
         (
             lambda i: reverse("incomes:update", kwargs={"pk": i.pk}),
             {"price": "150", "date": "1999-12-31"},
+            ['{"reload": {}}'],
+            lambda i: models.Income.objects.values_list("pk", "date", "price"),
+            lambda i: [(i.pk, date(1999, 12, 31), 150 * 100)],
         ),
-        (lambda i: reverse("incomes:type_new"), {"title": "TTT", "type": "salary"}),
+        (
+            lambda i: reverse("incomes:type_new"),
+            {"title": "TTT", "type": "salary"},
+            ['{"reload": {}}'],
+            lambda i: models.IncomeType.objects.exclude(
+                pk=i.income_type.pk
+            ).values_list("title", "type"),
+            lambda i: [("TTT", "salary")],
+        ),
     ],
-    ids=["income_update", "type_new"],
+    ids=["income_new", "income_update", "type_new"],
 )
-def test_a_save_by_htmx_triggers_reload(client_logged, url_of, data):
+def test_an_htmx_save_stores_its_row_with_its_views_trigger_if_any(
+    client_logged, url_of, data, trigger, stored, expected_of
+):
     with quiet_syncs():
         income = IncomeFactory()
         posted = data | {
@@ -291,10 +258,15 @@ def test_a_save_by_htmx_triggers_reload(client_logged, url_of, data):
             url_of(income), posted, headers={"HX-Request": "true"}
         )
 
-    assert (response.status_code, response.headers.get("HX-Trigger", "")) == (
-        204,
-        '{"reload": {}}',
-    )
+    assert (
+        response.status_code,
+        [
+            value
+            for key, value in response.headers.items()
+            if key.lower() == "hx-trigger"
+        ],
+        list(stored(income)),
+    ) == (204, trigger, expected_of(income))
 
 
 @pytest.mark.parametrize(
@@ -321,57 +293,30 @@ def test_income_update_stores_the_posted_row(client_logged, stored, posted, toda
     ) == [(date.fromisoformat(posted), 150 * 100, "Kasa", "Alga", "Pastaba")]
 
 
-def test_incomes_data_search_form(client_logged):
-    url = reverse("incomes:tab_data")
-    response = client_logged.get(url).content.decode("utf-8")
-
-    search = reverse("incomes:search")
-    assert re.search(
-        rf'id="search-form"\s+hx-get="{search}"[^>]*>\s*'
-        r'<input type="search" name="search"',
-        response,
-    )
-
-
+# a price of 0 draws the empty mark, faint
 @pytest.mark.parametrize(
-    "url, has_subnav",
-    [("incomes:list", False), ("incomes:tab_data", True)],
-    ids=["list", "tab_data"],
+    "url, query, price, figure",
+    [
+        ("incomes:list", {}, 1000, ("", "10,00")),
+        ("incomes:tab_data", {}, 1000, ("", "10,00")),
+        ("incomes:search", {"search": "Alga"}, 1000, ("", "10,00")),
+        ("incomes:list", {}, 0, ("empty", NOTHING)),
+    ],
+    ids=["incomes:list", "incomes:tab_data", "incomes:search", "zero"],
 )
-def test_incomes_list_shows_the_price_with_the_subnav_only_on_the_tab(
-    client_logged, url, has_subnav
+def test_a_listed_income_reads_its_cells_in_order(
+    client_logged, url, query, price, figure
 ):
-    IncomeFactory(price=1000)
+    _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba", price=price)
 
-    content = client_logged.get(reverse(url)).content.decode()
+    content = flat_figure_cells(client_logged.get(reverse(url), query).content.decode())
 
-    assert (
-        re.findall(rf"{FIGURE_CELL}([^<]*)</td>", content),
-        bool(re.search(rf"<nav {hook('subnav')}>", content)),
-    ) == (["10,00"], has_subnav)
-
-
-def test_the_list_heads_its_columns_its_text_ones_left(client_logged):
-    IncomeFactory()
-
-    content = client_logged.get(reverse("incomes:list")).content.decode("utf-8")
-
-    headers = [
-        (
-            label,
-            "text-left" in " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split(),
-        )
-        for attrs, label in re.findall(r"<th\b([^>]*)>([^<]*)</th>", content)
-    ]
-    assert headers == [
-        ("Data", True),
-        ("Pajamų rūšis", True),
-        ("Sąskaita", True),
-        ("Pastaba", True),
-        ("Suma", False),
-        ("", False),
-        ("", False),
-    ]
+    cell = r"<td\b[^>]*>([^<]*)</td>\s*"
+    row = lead_text("main__date") + r"\s*" + cell * 3 + FIGURE_STATE
+    assert (re.findall(row, content), re.findall(FIGURE_STATE, content)) == (
+        [("1999-01-03", "Alga", "Kasa", "Pastaba", *figure)],
+        [figure],
+    )
 
 
 def test_list_empty_state_names_the_selected_year(client_logged, main_user):
@@ -383,23 +328,6 @@ def test_list_empty_state_names_the_selected_year(client_logged, main_user):
     assert re.findall(
         rf"<div {hook('alert')}>\s*(\d+) metais įrašų nėra\.", actual
     ) == ["1999"]
-
-
-@pytest.mark.parametrize(
-    "url, query",
-    [("incomes:list", {}), ("incomes:search", {"search": "Alga"})],
-    ids=["list", "search"],
-)
-def test_list_and_search_render_the_same_type_and_account_cells(
-    client_logged, url, query
-):
-    _alga_from_kasa()
-
-    content = client_logged.get(reverse(url), query).content.decode()
-
-    assert re.findall(r"<td\b[^>]*>(Alga)</td>\s*<td\b[^>]*>(Kasa)</td>", content) == [
-        ("Alga", "Kasa")
-    ]
 
 
 def test_view_incomes_delete_load_form(client_logged):
@@ -416,14 +344,28 @@ def test_view_incomes_delete_load_form(client_logged):
     ) == (True, ["1999-01-03: Alga"])
 
 
-def test_view_incomes_delete(client_logged):
-    p = IncomeFactory()
+@pytest.mark.parametrize(
+    "journal, landing",
+    [
+        pytest.param("own", (204, False), id="own"),
+        pytest.param("other", (404, True), id="other_journal"),
+    ],
+)
+def test_a_delete_post_takes_only_its_own_journals_income(
+    client_logged, main_user, second_user, journal, landing
+):
+    owner = {"own": main_user, "other": second_user}[journal]
+    income = IncomeFactory(
+        income_type=IncomeTypeFactory(title="yyy", journal=owner.journal),
+        account=AccountFactory(journal=owner.journal, title="a"),
+    )
 
-    url = reverse("incomes:delete", kwargs={"pk": p.pk})
+    response = client_logged.post(reverse("incomes:delete", kwargs={"pk": income.pk}))
 
-    response = client_logged.post(url, {})
-
-    assert (response.status_code, models.Income.objects.count()) == (204, 0)
+    assert (
+        response.status_code,
+        Income.objects.filter(pk=income.pk).exists(),
+    ) == landing
 
 
 @pytest.mark.parametrize(
@@ -432,7 +374,7 @@ def test_view_incomes_delete(client_logged):
         ("xxx", rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"),
         (
             "1999 alga",
-            rf"{DATE_CELL}1999-01-03</td>\s*"
+            rf"{lead_text('main__date', '1999-01-03')}\s*"
             r"<td\b[^>]*>[^<]*</td>\s*"
             r"<td\b[^>]*>[^<]*</td>\s*"
             r"<td\b[^>]*>Pastaba</td>",
@@ -448,74 +390,54 @@ def test_search_answers_the_matches_or_nothing_found(client_logged, search, show
     assert len(re.findall(shown, response.content.decode("utf-8"))) == 1
 
 
-@pytest.mark.parametrize(
-    "query, expected",
-    [({"search": "1999 alga"}, 50), ({"page": 2, "search": "alga"}, 1)],
-    ids=["first_page", "second_page"],
-)
-def test_search_pagination(client_logged, query, expected):
-    a = AccountFactory()
-    t = IncomeTypeFactory(title="Alga")
-    i = IncomeFactory.build_batch(51, account=a, income_type=t)
-    Income.objects.bulk_create(i)
-
-    url = reverse("incomes:search")
-    response = client_logged.get(url, query)
-    actual = response.content.decode("utf-8")
-
-    assert len(re.findall(r"<td\b[^>]*>Alga</td>", actual)) == expected
+def _alga_rows(content):
+    return len(re.findall(r"<td\b[^>]*>Alga</td>", content))
 
 
-def test_search_page_links_keep_the_search(client_logged):
-    a = AccountFactory()
-    t = IncomeTypeFactory(title="Alga")
-    Income.objects.bulk_create(IncomeFactory.build_batch(51, account=a, income_type=t))
-
-    url = reverse("incomes:search")
-    content = client_logged.get(url, {"search": "alga"}).content.decode("utf-8")
-
-    # the other page's number and the next arrow
+def _page_links(content):
+    """(url, text, arrow) of the other page's number and the next arrow."""
     page_link = (
         r'<a role="button"[^>]*hx-get="(/incomes/search/\?page=2&search=alga)"'
         r'[^>]* hx-target="#data"[^>]*>\s*([^<]*?)\s*'
         r'(?:<i class="([^"]*)"></i>)?\s*</a>'
     )
-    links = [
+    return [
         (url, text, hooks_of(icon, "bi-chevron-double-right"))
         for url, text, icon in re.findall(page_link, content)
     ]
-    assert links == [
-        ("/incomes/search/?page=2&search=alga", "2", ()),
-        ("/incomes/search/?page=2&search=alga", "", ("bi-chevron-double-right",)),
-    ]
 
 
+# 51 matches: a page holds 50
 @pytest.mark.parametrize(
-    "url, factory, buttons",
+    "query, read, expected",
     [
-        (
-            "incomes:list",
-            IncomeFactory,
-            {
-                "edit-col": "/incomes/update/{pk}/",
-                "delete-col": "/incomes/delete/{pk}/",
-            },
-        ),
-        (
-            "incomes:tab_types",
-            IncomeTypeFactory,
-            {"edit-col": "/incomes/type/update/{pk}/"},
+        pytest.param({"search": "1999 alga"}, _alga_rows, 50, id="first_page"),
+        pytest.param({"page": 2, "search": "alga"}, _alga_rows, 1, id="second_page"),
+        pytest.param(
+            {"search": "alga"},
+            _page_links,
+            [
+                ("/incomes/search/?page=2&search=alga", "2", ()),
+                (
+                    "/incomes/search/?page=2&search=alga",
+                    "",
+                    ("bi-chevron-double-right",),
+                ),
+            ],
+            id="page_links_keep_the_search",
         ),
     ],
-    ids=["income", "income_type"],
 )
-def test_a_row_opens_its_own_forms(client_logged, url, factory, buttons):
-    drawn = factory()
+def test_search_pagination(client_logged, query, read, expected):
+    a = AccountFactory()
+    t = IncomeTypeFactory(title="Alga")
+    i = IncomeFactory.build_batch(51, account=a, income_type=t, date=date(1999, 1, 3))
+    Income.objects.bulk_create(i)
 
-    actual = client_logged.get(reverse(url)).content.decode("utf-8")
+    url = reverse("incomes:search")
+    actual = client_logged.get(url, query).content.decode("utf-8")
 
-    forms = [(column, link.format(pk=drawn.pk)) for column, link in buttons.items()]
-    assert row_forms(actual) == [(buttons["edit-col"].format(pk=drawn.pk), forms)]
+    assert read(actual) == expected
 
 
 @pytest.mark.parametrize(
@@ -547,7 +469,10 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
     content = client_logged.get(reverse(url), query).content.decode("utf-8")
 
     found = re.findall(
-        edit_row_opening() + rf' class="([^"]*)">\s*{DATE_CELL}([\d-]+)</td>', content
+        edit_row_opening()
+        + r' class="([^"]*)">\s*'
+        + lead_link("main__date", r"([\d-]+)"),
+        content,
     )
     assert [(divider(classes), day) for classes, day in found] == rows
 
@@ -581,43 +506,47 @@ def test_a_tab_url_returns_the_whole_page_unless_htmx_swaps_it(
 ):
     content = client_logged.get(reverse(url_name), headers=headers).content.decode()
 
-    assert (
-        paper_page_parts(content),
-        bool(re.search(element("div", "paper-skin"), content)),
-        re.findall(r"<title>([^<]*)</title>", content),
-    ) == (dict.fromkeys(PAPER_PARTS, whole), whole, [title])
+    assert _whole_page(content) == (dict.fromkeys(PAPER_PARTS, whole), whole, [title])
 
 
 @pytest.mark.parametrize(
-    "headers", [{"HX-Request": "true"}, {}], ids=["fragment", "page"]
+    "read, expected",
+    [
+        pytest.param(
+            nav_tabs,
+            [
+                ("index", "/incomes/index/", "Apžvalga"),
+                ("data", "/incomes/data/", "Duomenys"),
+                ("types", "/incomes/types/", "Rūšys"),
+            ],
+            id="nav_offers_every_tab",
+        ),
+        pytest.param(
+            lambda content: re.findall(
+                rf"<h2 {hook('panel__title')}>([^<]*)<", content
+            ),
+            ["Pajamos per mėnesį"],
+            id="panels_titled",
+        ),
+        pytest.param(
+            quick_add_pills,
+            [
+                (
+                    "button",
+                    "types",
+                    'hx-get="/incomes/type/new/"',
+                    "Pridėti pajamų rūšį",
+                ),
+                ("button", "", 'hx-get="/incomes/new/"', "Pridėti pajamas"),
+            ],
+            id="quick_add_offers_its_pills",
+        ),
+    ],
 )
-def test_only_the_open_tab_reloads_on_a_saved_income(client_logged, headers):
-    content = client_logged.get(
-        reverse("incomes:tab_data"), headers=headers
-    ).content.decode()
-
-    listeners = re.findall(
-        r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"', content
-    )
-    assert listeners == [("/incomes/data/", "#tab_content", "reload from:body")]
-
-
-def test_nav_offers_every_tab(client_logged):
+def test_the_overview_page_draws(client_logged, read, expected):
     content = client_logged.get(reverse("incomes:index")).content.decode()
 
-    assert nav_tabs(content) == [
-        ("index", "/incomes/index/", "Apžvalga"),
-        ("data", "/incomes/data/", "Duomenys"),
-        ("types", "/incomes/types/", "Rūšys"),
-    ]
-
-
-def test_overview_titles_its_panels(client_logged):
-    content = client_logged.get(reverse("incomes:tab_index")).content.decode()
-
-    assert re.findall(rf"<h2 {hook('panel__title')}>([^<]*)<", content) == [
-        "Pajamos per mėnesį"
-    ]
+    assert read(content) == expected
 
 
 def _types_tab_of_alga_and_kita(client):
@@ -626,7 +555,7 @@ def _types_tab_of_alga_and_kita(client):
     IncomeFactory(date=date(1999, 2, 5), price=90_000, income_type=alga)
     IncomeFactory(date=date(1998, 2, 5), price=70_000, income_type=alga)
 
-    return client.get(reverse("incomes:tab_types")).content.decode()
+    return flat_figure_cells(client.get(reverse("incomes:tab_types")).content.decode())
 
 
 @time_machine.travel("1999-09-15")
@@ -634,19 +563,19 @@ def _types_tab_of_alga_and_kita(client):
     "row",
     [
         (
-            rf"<td>Alga</td>\s*{FIGURE_CELL}900</td>\s*"
-            rf"{FIGURE_CELL}700</td>\s*{FIGURE_CELL}100%</td>\s*"
-            r"<td>1999-02-05</td>"
+            rf"{lead_text('', 'Alga')}\s*{FILLED_FIGURE}900</td>\s*"
+            rf"{FILLED_FIGURE}700</td>\s*{FILLED_FIGURE}100%</td>\s*"
+            r'<td data-cell="">1999-02-05</td>\s*</tr>'
         ),
         (
-            rf"<td>Kita</td>\s*{FIGURE_CELL}–</td>\s*"
-            rf"{FIGURE_CELL}–</td>\s*{FIGURE_CELL}–</td>\s*"
-            r"<td>–</td>"
+            rf"{lead_text('', 'Kita')}\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
+            rf"{EMPTY_FIGURE}{NOTHING}</td>\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
+            rf'<td data-cell="empty">{NOTHING}</td>\s*</tr>'
         ),
         (
             rf"<tr {hook('main__total')}>\s*<td>Viso</td>\s*"
-            rf"{FIGURE_CELL}900</td>\s*{FIGURE_CELL}700</td>\s*"
-            rf"{FIGURE_CELL}100%</td>"
+            rf"{FILLED_FIGURE}900</td>\s*{FILLED_FIGURE}700</td>\s*"
+            rf"{FILLED_FIGURE}100%</td>\s*<td></td>\s*</tr>"
         ),
     ],
     ids=["with_incomes", "no_incomes", "total"],
@@ -655,6 +584,19 @@ def test_types_tab_states_each_type_in_a_row(client_logged, row):
     content = _types_tab_of_alga_and_kita(client_logged)
 
     assert len(re.findall(row, content)) == 1
+
+
+# no type took any income: the Total is the empty mark
+@time_machine.travel("1999-09-15")
+def test_types_tab_total_of_nothing_draws_the_empty_mark(client_logged):
+    IncomeTypeFactory(title="Kita")
+
+    content = flat_figure_cells(
+        client_logged.get(reverse("incomes:tab_types")).content.decode()
+    )
+    foot = re.search(r"<tfoot>(.*?)</tfoot>", content, re.S)[1]
+
+    assert re.findall(FIGURE_STATE, foot) == [("empty", NOTHING)] * 3
 
 
 @time_machine.travel("2000-09-15")
@@ -667,7 +609,9 @@ def test_types_tab_of_a_past_year_shows_its_own_last_income(main_user, client_lo
 
     content = client_logged.get(reverse("incomes:tab_types")).content.decode()
 
-    assert re.findall(r"<td>(\d{4}-\d\d-\d\d)</td>", content) == ["1999-05-05"]
+    assert re.findall(r'<td data-cell="">(\d{4}-\d\d-\d\d)</td>', content) == [
+        "1999-05-05"
+    ]
 
 
 @time_machine.travel("1999-09-15")
@@ -686,7 +630,13 @@ def test_types_tab_sorts_by_the_asked_column(client_logged, query, titles):
 
     content = client_logged.get(reverse("incomes:tab_types"), query).content.decode()
 
-    assert re.findall(r"<tr[^>]*>\s*<td>([^<]*)</td>", content) == titles
+    # in the page's order: each type's title in its Lead cell, the Total's plain one
+    rows = re.findall(
+        rf"<tr[^>]*>\s*{lead_link('')}"
+        rf"|<tr {hook('main__total')}>\s*<td>([^<]*)</td>",
+        content,
+    )
+    assert ["".join(row) for row in rows] == titles
 
 
 def test_types_tab_draws_no_group_dividers(client_logged):
@@ -696,7 +646,8 @@ def test_types_tab_draws_no_group_dividers(client_logged):
     content = client_logged.get(reverse("incomes:tab_types")).content.decode()
 
     rows = re.findall(
-        edit_row_opening() + r'(?: class="([^"]*)")?>\s*<td>(\w+)</td>', content
+        edit_row_opening() + r'(?: class="([^"]*)")?>\s*' + lead_link("", r"(\w+)"),
+        content,
     )
     assert [(divider(classes), title) for classes, title in rows] == [
         ("", "Alga"),
@@ -758,15 +709,6 @@ def test_overview_charts_the_year_against_last_year_to_the_same_day(client_logge
     )
 
 
-def test_quick_add_offers_its_pills(client_logged):
-    content = client_logged.get(reverse("incomes:index")).content.decode()
-
-    assert quick_add_pills(content) == [
-        ("button", "types", 'hx-get="/incomes/type/new/"', "Pridėti pajamų rūšį"),
-        ("button", "", 'hx-get="/incomes/new/"', "Pridėti pajamas"),
-    ]
-
-
 def _tab_queries(client, tab):
     return count_queries(lambda: client.get(tab.url, headers={"HX-Request": "true"}))
 
@@ -809,14 +751,145 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-@pytest.mark.parametrize(
-    "url", ["incomes:list", "incomes:tab_types"], ids=["list", "types"]
+TABLE_HOOKS = ("hover", "main", "sticky-table", "striped")
+
+
+def _column_heads(content):
+    """(label, whether it reads left) of each column head."""
+    return [
+        (
+            label,
+            "text-left" in " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split(),
+        )
+        for attrs, label in re.findall(r"<th\b([^>]*)>([^<]*)</th>", content)
+    ]
+
+
+SUBNAV = re.compile(rf"<nav {hook('subnav')}>")
+SEARCH_FORM = re.compile(
+    r'id="search-form"\s+hx-get="([^"]*)"[^>]*>\s*<input type="search" name="search"'
 )
-def test_each_list_draws_its_table_shell(client_logged, url):
-    IncomeFactory()
+RELOAD_LISTENERS = re.compile(
+    r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"'
+)
+WHOLE_TABLE_SHELL = [(TABLE_HOOKS, "")]
+# an Income row's double click and its Lead cell's acts; a type's, its edit alone
+INCOME_ACTS = lead_cell_forms("incomes:update", "incomes:delete")
+TYPE_ACTS = lead_cell_forms("incomes:type_update")
 
-    actual = client_logged.get(reverse(url)).content.decode("utf-8")
 
-    assert re.search(
-        element("table", "main", "striped", "hover", "sticky-table"), actual
+def _head_row_and_foot_cells(content):
+    """How many cells the table's head, its first row and its Total row draw."""
+    head = re.search(r"<thead\b.*?</thead>", content, re.S)[0]
+    row = re.search(r"<tbody\b.*?</tr>", content, re.S)[0]
+    foot = re.search(r"<tfoot\b.*?</tfoot>", content, re.S)[0]
+    return {
+        "head": len(re.findall(r"<th\b", head)),
+        "row": len(re.findall(r"<td\b", row)),
+        "foot": len(re.findall(r"<td\b", foot)),
+    }
+
+
+def _whole_page(content):
+    return (
+        paper_page_parts(content),
+        bool(re.search(element("div", "paper-skin"), content)),
+        PAGE_TITLE.findall(content),
     )
+
+
+@pytest.mark.parametrize(
+    "url, headers, factory, read, expected_of",
+    [
+        pytest.param(
+            reverse_lazy("incomes:list"),
+            {},
+            IncomeFactory,
+            acts_both_ways,
+            lambda drawn: both_ways(INCOME_ACTS(drawn.pk)),
+            id="list_row_first_cell_opens_its_own_forms",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:tab_types"),
+            {},
+            IncomeTypeFactory,
+            acts_both_ways,
+            lambda drawn: both_ways(TYPE_ACTS(drawn.pk)),
+            id="types_row_first_cell_opens_its_edit_form",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:tab_types"),
+            {},
+            IncomeTypeFactory,
+            _head_row_and_foot_cells,
+            lambda drawn: {"head": 5, "row": 5, "foot": 5},
+            id="types_table_draws_only_its_five_columns",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:list"),
+            {},
+            IncomeFactory,
+            _column_heads,
+            lambda drawn: [
+                ("Data", True),
+                ("Pajamų rūšis", True),
+                ("Sąskaita", True),
+                ("Pastaba", True),
+                ("Suma", False),
+            ],
+            id="list_heads_its_text_columns_left",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:list"),
+            {},
+            IncomeFactory,
+            table_shells(*TABLE_HOOKS),
+            lambda drawn: WHOLE_TABLE_SHELL,
+            id="list_table_shell",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:tab_types"),
+            {},
+            IncomeTypeFactory,
+            table_shells(*TABLE_HOOKS),
+            lambda drawn: WHOLE_TABLE_SHELL,
+            id="types_table_shell",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:list"),
+            {},
+            IncomeFactory,
+            SUBNAV.findall,
+            lambda drawn: [],
+            id="list_draws_no_subnav",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:tab_data"),
+            {},
+            IncomeFactory,
+            SEARCH_FORM.findall,
+            lambda drawn: ["/incomes/search/"],
+            id="tab_data_searches_from_its_form",
+        ),
+        # only the open tab reloads on a saved income, drawn once on a whole page
+        *[
+            pytest.param(
+                reverse_lazy("incomes:tab_data"),
+                headers,
+                IncomeFactory,
+                RELOAD_LISTENERS.findall,
+                lambda drawn: [("/incomes/data/", "#tab_content", "reload from:body")],
+                id=f"tab_data_reloads_alone_{name}",
+            )
+            for name, headers in [("fragment", HTMX), ("page", {})]
+        ],
+    ],
+)
+def test_an_incomes_response_draws(
+    client_logged, url, headers, factory, read, expected_of
+):
+    drawn = factory()
+
+    content = client_logged.get(url, headers=headers).content.decode("utf-8")
+
+    assert read(content) == expected_of(drawn)

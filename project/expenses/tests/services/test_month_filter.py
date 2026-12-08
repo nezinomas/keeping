@@ -5,6 +5,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ....core.lib.filter_line import FilterItem
+from ....core.tests.utils import MONTH_NAMES
 from ...services.month_filter import MonthFilter
 
 # no example below asks for July, so a fallback that reads the clock cannot pass
@@ -37,21 +38,7 @@ def test_anything_else_falls_back_to_todays_month(value):
     ],
 )
 def test_the_items_name_every_month_then_all_and_mark_the_open_one(open_value):
-    labels = [
-        "Sausis",
-        "Vasaris",
-        "Kovas",
-        "Balandis",
-        "Gegužė",
-        "Birželis",
-        "Liepa",
-        "Rugpjūtis",
-        "Rugsėjis",
-        "Spalis",
-        "Lapkritis",
-        "Gruodis",
-        "Visi įrašai",
-    ]
+    labels = [*MONTH_NAMES, "Visi įrašai"]
 
     actual = MonthFilter(open_value).items()
 

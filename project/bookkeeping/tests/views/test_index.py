@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from datetime import date
 
 import pytest
@@ -7,10 +8,14 @@ from django_htmx.middleware import HtmxDetails
 
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
+    MONTH_NAMES,
     count_queries,
+    flat_figure_cells,
     hook,
     hooks_of,
+    split_class,
     tab_fragment,
     view_for,
 )
@@ -29,7 +34,6 @@ from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
-from ....transactions.tests.factories import SavingCloseFactory
 from ...tabs import INDEX_TABS
 from ...views import TabBalance, TabCharts, TabOverview
 from ..factories import AccountWorthFactory
@@ -47,13 +51,37 @@ from ..helper import (
     table_titled,
     total_cells,
 )
+from ..signals.helpers import buy, sell
 
 pytestmark = pytest.mark.django_db
 
 # a Cash-flow check cell's attributes after its figure hook
 CASH_FLOW_CELL = rf'<td{FIGURE}([^>]*data-check="[^"]*")>'
-YEAR_END = ' data-sign="gain" data-cell="" data-check="{state}"'
-ACCOUNTS_CHECK = ' data-cell="" data-check="{state}"'
+
+
+# an attribute's name, then its value double-, single- or unquoted, or none
+ATTRIBUTE = re.compile(
+    r"""([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?"""
+)
+
+
+def _attributes(attrs):
+    """An element's attributes by name, a valueless one's value "": their order is
+    not behaviour."""
+    return {
+        name: double or single or bare
+        for name, double, single, bare in ATTRIBUTE.findall(attrs)
+    }
+
+
+def _figure_cell(**attrs):
+    """A figure cell's opening tag holding `attrs` (data_cell for data-cell) and no
+    other attribute beside its class, in any order."""
+    names = [name.replace("_", "-") for name in attrs]
+    held = "".join(
+        rf'(?=[^>]*\s{name}="{value}")' for name, value in zip(names, attrs.values())
+    )
+    return rf"<td{FIGURE}{held}(?![^>]*\s(?!(?:{'|'.join(names)})=)[\w-]+=)[^>]*>"
 
 
 def _add_items(first, last):
@@ -71,22 +99,26 @@ def _add_items(first, last):
 QUERY_CAPS = {"overview": 28, "funds": 11, "balance": 16, "charts": 8}
 
 
+def _queries_after(client_logged, main_user, tab, first, last):
+    """The queries the tab runs once rows `first` to `last` are added."""
+    with quiet_build(main_user):
+        _add_items(first, last)
+    return count_queries(lambda: client_logged.get(tab.url))
+
+
 @pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-def test_an_index_tabs_query_count_keeps_under_its_cap_whatever_its_rows(
+def test_an_index_tabs_query_count_does_not_grow_with_its_rows(
     client_logged, main_user, tab
 ):
-    def queries():
-        return count_queries(lambda: client_logged.get(tab.url))
-
-    with quiet_build(main_user):
-        _add_items(0, 2)
-    two = queries()
-    with quiet_build(main_user):
-        _add_items(2, 6)
-    six = queries()
+    two = _queries_after(client_logged, main_user, tab, 0, 2)
+    six = _queries_after(client_logged, main_user, tab, 2, 6)
 
     assert two == six
-    assert six <= QUERY_CAPS[tab.name]
+
+
+@pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
+def test_an_index_tabs_query_count_keeps_under_its_cap(client_logged, main_user, tab):
+    assert _queries_after(client_logged, main_user, tab, 0, 6) <= QUERY_CAPS[tab.name]
 
 
 def test_overview_reads_the_accounts_balances_for_no_card_of_its_own(client_logged):
@@ -102,18 +134,33 @@ def test_overview_reads_the_accounts_balances_for_no_card_of_its_own(client_logg
 
 @pytest.fixture(name="tab_contents")
 def fixture_tab_contents(client_logged, main_user):
+    # the year every tab reads, and the titles and heads below name
+    main_user.year = 1999
+    main_user.save()
+
     with quiet_build(main_user):
         cash = AccountFactory(title="Cash")
-        BorrowFactory(price=7000, account=cash)
-        LendFactory(price=9000, account=cash)
-        SavingFactory(saving_type=SavingTypeFactory(title="Fund A"), account=cash)
-        PensionFactory(pension_type=PensionTypeFactory(title="Pension A"))
-        ExpenseFactory(date=date(1999, 1, 1), price=100, account=cash)
-        IncomeFactory(price=600, account=cash)
+        january = date(1999, 1, 1)
+        BorrowFactory(date=january, price=7000, account=cash)
+        LendFactory(date=january, price=9000, account=cash)
+        SavingFactory(
+            date=january,
+            price=150,
+            saving_type=SavingTypeFactory(title="Fund A"),
+            account=cash,
+        )
+        PensionFactory(
+            date=january, price=100, pension_type=PensionTypeFactory(title="Pension A")
+        )
+        ExpenseFactory(date=january, price=100, account=cash)
+        IncomeFactory(date=january, price=600, account=cash)
         # the next year's money differs, so a figure read for the wrong year shows
         IncomeFactory(date=date(2000, 1, 1), price=5000, account=cash)
 
-    return {tab.name: tab_fragment(client_logged, tab.url) for tab in INDEX_TABS}
+    return {
+        tab.name: flat_figure_cells(tab_fragment(client_logged, tab.url))
+        for tab in INDEX_TABS
+    }
 
 
 CARD = (
@@ -128,61 +175,62 @@ EMPTY_CARD = (
 )
 FIGURES = {
     "accounts": r"<span[^>]*>Cash</span>",
-    "accounts_total": rf"<td {hook('main__figure')}"
-    + re.escape(ACCOUNTS_CHECK.format(state=""))
-    + ">",
+    "accounts_total": _figure_cell(data_cell="", data_check=""),
     # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00
     "year_strip": (
-        rf"<tr>\s*<td{FIGURE}>-</td>\s*<td{FIGURE}>-16,50</td>\s*"
-        rf'<td{FIGURE} data-sign="loss">-16,50</td>'
+        rf'<tr>\s*<td{FIGURE} data-cell="empty">{NOTHING}</td>\s*'
+        rf'<td{FIGURE} data-cell="">-16,50</td>\s*'
+        rf'<td{FIGURE} (?=[^>]*data-cell="")(?=[^>]*data-sign="loss")[^>]*>-16,50</td>'
     ),
-    "no_incomes": rf"<td>Pinigai, €</td>\s*<td{FIGURE}>-16,50</td>",
+    "no_incomes": rf'<td>Pinigai, €</td>\s*<td{FIGURE} data-cell="">-16,50</td>',
     "money": CARD.format(label="Pinigai", figure="-17"),
     "wealth": CARD.format(label="Turtas", figure="-17"),
     # 6,00 in and 1,00 out over the twelve months of a year that is over
     "average_incomes": CARD.format(label="Vidutinės pajamos", figure="1"),
     "average_expenses": CARD.format(label="Vidutinės išlaidos", figure="0"),
-    # its rows: test_overview_keeps_its_debts_column_with_a_row_per_kind_with_a_debt
+    # its rows: test_overview_draws_its_debts_column_only_with_a_debt_a_row_per_kind
     "debts": rf"<h2 {hook('panel__title')}>Skolos</h2>",
-    # 1,50 of savings over 6,00 of incomes, the 1,50 its note; neither fund has a
-    # worth, so no profit
+    # 1,50 of savings, in whole euros, over 6,00 of incomes, the 25,0% its note;
+    # neither fund has a worth, so no profit
     "saved_share": (
-        CARD.format(label="Pajamų dalis pervedama taupymui", figure="25,0")
-        + rf"[^\n]*\s*<div {hook('trend-card__note')}>1,50 €</div>"
+        CARD.format(label="Pajamų dalis pervedama taupymui", figure="2")
+        + rf"[^\n]*\s*<div {hook('trend-card__note')}>25,0%</div>"
     ),
     "fund_profit": EMPTY_CARD.format(label="Fondų pelnas"),
     "pension_profit": EMPTY_CARD.format(label="Pensijų pelnas"),
     # nothing before the year, then the year's transfer
     "funds": (
-        r"<td[^>]*>Fund A</td>\s*<td[^>]*>-</td>\s*<td[^>]*>-</td>\s*"
+        rf"<td[^>]*>Fund A</td>\s*<td[^>]*>{NOTHING}</td>\s*<td[^>]*>{NOTHING}</td>\s*"
         rf'<td{GROUP_FIGURE} data-cell="">1,50</td>'
     ),
     "pensions": (
-        r"<td[^>]*>Pension A</td>\s*<td[^>]*>-</td>\s*<td[^>]*>-</td>\s*"
+        rf"<td[^>]*>Pension A</td>\s*<td[^>]*>{NOTHING}</td>\s*<td[^>]*>{NOTHING}</td>\s*"
         rf'<td{GROUP_FIGURE} data-cell="">1,00</td>'
     ),
     "year_heads": r"<th>1999</th>",
     # January's balance, after its incomes and expenses; the total row holds it too
     "month_balance": (
-        rf"<td>Sausis</td>(?:\s*<td[^>]*>[^<]*</td>){{2}}\s*"
-        rf'<td{FIGURE} data-sign="gain" data-cell="">5,00</td>'
+        r"<td>Sausis</td>(?:\s*<td[^>]*>[^<]*</td>){2}\s*"
+        + _figure_cell(data_sign="gain", data_cell="")
+        + "5,00</td>"
     ),
-    "year_end": rf'<td{FIGURE} data-sign="\w+" data-cell="" data-check="">',
+    "year_end": _figure_cell(data_sign=r"\w+", data_cell="", data_check=""),
     # January's expense in its type's column; the month balance's January reads 6,00
     "expenses_by_type": rf'<td>Sausis</td>\s*<td{FIGURE} data-cell="">1,00</td>',
 }
 
 
-def _lend():
-    LendReturnFactory(debt=LendFactory(price=9000), price=3000)
+def _lend(**dated):
+    LendReturnFactory(debt=LendFactory(price=9000, **dated), price=3000, **dated)
 
 
-def _borrow():
-    BorrowReturnFactory(debt=BorrowFactory(price=7000), price=2000)
+def _borrow(**dated):
+    BorrowReturnFactory(debt=BorrowFactory(price=7000, **dated), price=2000, **dated)
 
 
 DEBTS_HEAD = ("", "Suma", "Grąžinta", "Liko")
 GRID_COLUMN = rf"<div {hook('overview-grid__column')}>"
+TWO_COLUMN_GRID = rf"<div {hook('overview-grid--two')}>"
 LENT = ("Paskolinta", "90,00", "30,00", "60,00")
 BORROWED = ("Pasiskolinta", "70,00", "20,00", "50,00")
 PANELS = re.compile(PANEL_TITLE + r"(.*?)</section>", re.S)
@@ -199,6 +247,16 @@ def _panels(content, title):
     return [body for drawn, body in PANELS.findall(content) if drawn == title]
 
 
+def _expenses_by_type_average(content):
+    """The Expenses-by-type table's average of every type."""
+    return _expenses_by_type_average_row(content)[-1]
+
+
+def _expenses_by_type_average_row(content):
+    """The Expenses-by-type table's average row: its label, each type's, all types'."""
+    return cell_texts(_panels(content, "Išlaidų statistika")[0])[-2]
+
+
 def _debts_tables(content):
     """Each Skolos Panel's header row, then its rows, (title, Suma, Grąžinta, Liko)."""
     return [
@@ -208,15 +266,15 @@ def _debts_tables(content):
 
 
 @pytest.mark.parametrize(
-    "debts, tables",
+    "debts, tables, columns, two_column_hooks",
     [
-        pytest.param([_borrow, _lend], [[DEBTS_HEAD, LENT, BORROWED]], id="both"),
-        pytest.param([_lend], [[DEBTS_HEAD, LENT]], id="lend-only"),
-        pytest.param([], [], id="none"),
+        pytest.param([_borrow, _lend], [[DEBTS_HEAD, LENT, BORROWED]], 3, 0, id="both"),
+        pytest.param([_lend], [[DEBTS_HEAD, LENT]], 3, 0, id="lend-only"),
+        pytest.param([], [], 2, 1, id="none"),
     ],
 )
-def test_overview_keeps_its_debts_column_with_a_row_per_kind_with_a_debt(
-    client_logged, main_user, debts, tables
+def test_overview_draws_its_debts_column_only_with_a_debt_a_row_per_kind(
+    client_logged, main_user, debts, tables, columns, two_column_hooks
 ):
     with quiet_build(main_user):
         for debt in debts:
@@ -224,16 +282,17 @@ def test_overview_keeps_its_debts_column_with_a_row_per_kind_with_a_debt(
 
     content = tab_fragment(client_logged, INDEX_TABS["overview"].url)
 
-    # with no open debt the grid keeps its third column
-    assert (_debts_tables(content), len(re.findall(GRID_COLUMN, content))) == (
-        tables,
-        3,
-    )
+    assert (
+        _debts_tables(content),
+        len(re.findall(GRID_COLUMN, content)),
+        len(re.findall(TWO_COLUMN_GRID, content)),
+    ) == (tables, columns, two_column_hooks)
 
 
-def test_overview_draws_each_year_table_in_a_panel_of_its_own(
-    client_logged,
-):
+def test_overview_draws_each_year_table_in_a_panel_of_its_own(client_logged, main_user):
+    main_user.year = 2002
+    main_user.save()
+
     content = tab_fragment(client_logged, INDEX_TABS["overview"].url)
     panels = [
         (
@@ -249,15 +308,15 @@ def test_overview_draws_each_year_table_in_a_panel_of_its_own(
             content,
             re.S,
         )
-        if "1999 metai" in title or "Prognozė" in title
+        if "2002 metai" in title or "Prognozė" in title
     ]
-    heads = ["1999 pradžioje", "1999 pabaigoje", "Balansas"]
+    heads = ["2002 pradžioje", "2002 pabaigoje", "Balansas"]
 
-    # an empty journal: three dashes under each title; the forecast comes with the
+    # an empty journal: three empty marks under each title; the forecast comes with the
     # tab, unfolded; their skin: test_index_tables_wear_only_the_skins_classes
     assert panels == [
-        ("1999 metai", [], [heads, ["-", "-", "-"]]),
-        ("Prognozė", [], [heads, ["-", "-", "-"]]),
+        ("2002 metai", [], [heads, [NOTHING] * 3]),
+        ("Prognozė", [], [heads, [NOTHING] * 3]),
     ]
 
 
@@ -351,32 +410,35 @@ def test_expenses_by_type_head_cuts_a_long_type_with_its_tip_in_full(client_logg
 
     content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
     head = [
-        cell
+        (hooks, _attributes(rest), text)
         for panel in _panels(content, "Išlaidų statistika")
-        for cell in re.findall(
-            rf"<th><span (?={hook('tip')})(?={hook('bottom')})"
-            r'class="[^"]*" tabindex="0" data-tip="([^"]*)"'
-            r' aria-description="\1">([^<]*)</span></th>',
-            panel.partition("</thead>")[0],
+        for attrs, text in re.findall(
+            r"<th><span\b([^>]*)>([^<]*)</span></th>", panel.partition("</thead>")[0]
         )
+        for hooks, rest in [split_class(attrs, "tip", "bottom")]
     ]
 
     # cut to eight with its ellipsis, a short one whole; the tooltip reads it in
-    # full (Q57)
-    assert head == [("Laisvalaikis", "Laisval…"), ("Maistas", "Maistas")]
+    # full (Q57); its attributes in any order
+    assert head == [
+        (
+            ("bottom", "tip"),
+            {
+                "tabindex": "0",
+                "data-tip": title,
+                "aria-description": title,
+            },
+            shown,
+        )
+        for title, shown in (("Laisvalaikis", "Laisval…"), ("Maistas", "Maistas"))
+    ]
 
 
-@pytest.mark.parametrize(
-    "today, averages",
-    [
-        pytest.param("2000-06-01", ["16,67", "166,67", "183,33"], id="past-of-twelve"),
-        # March is not reached: its 900,00 is in no average
-        pytest.param("1999-02-15", ["100,00", "550,00", "650,00"], id="running-of-two"),
-    ],
-)
-def test_expenses_by_type_average_divides_by_the_months_reached(
-    client_logged, main_user, today, averages
-):
+# the clock in February: March is drawn and counted in Viso; the average's figures
+# are test_an_index_tab_averages_over_the_months_its_views_today_reached's
+def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
+    main_user.year = 1999
+    main_user.save()
     with quiet_build(main_user):
         food, rent = (ExpenseTypeFactory(title=title) for title in ("Food", "Rent"))
         for expense_type, price, month in (
@@ -392,30 +454,47 @@ def test_expenses_by_type_average_divides_by_the_months_reached(
                 date=date(1999, month, 1),
             )
 
-    with time_machine.travel(today, tick=False):
-        content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
+    with time_machine.travel("1999-02-15", tick=False):
+        content = flat_figure_cells(
+            tab_fragment(client_logged, INDEX_TABS["balance"].url)
+        )
     (panel,) = _panels(content, "Išlaidų statistika")
     rows = [
-        (
-            re.findall(r"<td>([^<]*)</td>", row),
-            re.findall(
-                rf'<td {hook("main__figure")} data-cell="([^"]*)">([^<]*)</td>', row
-            ),
-        )
+        [
+            (hooks, _attributes(rest), text)
+            for attrs, text in re.findall(r"<td\b([^>]*)>([^<]*)</td>", row)
+            for hooks, rest in [split_class(attrs, "main__figure")]
+        ]
         for row in re.findall(
             r"<tr\b[^>]*>(.*?)</tr>", panel.partition("</thead>")[2], re.S
         )
     ]
 
-    # each figure cell with its state; each average divides by the months the year
-    # has reached, while Viso keeps every month
-    none = ("empty", "-")
-    assert [*rows[:2], *rows[-2:]] == [
-        (["Sausis"], [("", "200,00"), ("", "400,00"), ("", "600,00")]),
-        (["Vasaris"], [none, ("", "700,00"), ("", "700,00")]),
-        (["Vidurkis"], [("", average) for average in averages]),
-        (["Viso"], [("", "200,00"), ("", "2.000,00"), ("", "2.200,00")]),
-    ]
+    def label(text):
+        return ((), {}, text)
+
+    def figure(text, state=""):
+        return (("main__figure",), {"data-cell": state}, text)
+
+    # each figure cell with its state, Food, Rent, then the row's total
+    none = figure(NOTHING, "empty")
+    *months, (average_label, *average), total = rows
+    assert (months, average_label, [cell[:2] for cell in average], total) == (
+        [
+            [
+                label(MONTH_NAMES[0]),
+                figure("200,00"),
+                figure("400,00"),
+                figure("600,00"),
+            ],
+            [label(MONTH_NAMES[1]), none, figure("700,00"), figure("700,00")],
+            [label(MONTH_NAMES[2]), none, figure("900,00"), figure("900,00")],
+            *([label(month), none, none, none] for month in MONTH_NAMES[3:]),
+        ],
+        label("Vidurkis"),
+        [figure("")[:2]] * 3,
+        [label("Viso"), figure("200,00"), figure("2.000,00"), figure("2.200,00")],
+    )
 
 
 def _accounts_and_debts(content):
@@ -423,34 +502,41 @@ def _accounts_and_debts(content):
 
 
 @pytest.mark.parametrize(
-    "tab, tables, count",
+    "tab, tables, dashes, figures",
     [
-        # Cash's five, the total's five, three for each kind of debt
-        pytest.param("overview", _accounts_and_debts, 16, id="overview"),
-        # Balansas: twelve months of ten but January's signed balance, nine averages
-        # (the Balance a dash), eight totals; one type and its sum in 14 rows each
-        pytest.param("balance", lambda content: [content], 119 + 17 + 28, id="balance"),
+        # Cash's six, the total's six, three per debt kind: Cash, never counted and the
+        # total draw the empty mark for start, Have and Delta, as each debt's Grąžinta
+        pytest.param("overview", _accounts_and_debts, 3 + 3 + 2, 18 - 8, id="overview"),
+        # empty: January's Sold and 2 returns, later months' all but Money flow, the
+        # average's 3 (its Balance blank), the total's 3, type and Total Feb–Dec
+        pytest.param(
+            "balance",
+            lambda content: [content],
+            3 + 11 * 9 + 3 + 3 + 11 * 2,
+            6 + 11 + 5 + 5 + 3 * 2,
+            id="balance",
+        ),
     ],
 )
 def test_index_tables_unsigned_money_cells_carry_their_cell_state(
-    tab_contents, tab, tables, count
+    tab_contents, tab, tables, dashes, figures
 ):
     cells = [
         (attrs, text)
         for table in tables(tab_contents[tab])
         for attrs, text in re.findall(
-            rf"<td{FIGURE}([^>]*)>([-\d.,]+)</td>",
+            rf"<td{FIGURE}([^>]*)>([-\d.,]+|{NOTHING})</td>",
             table,
         )
         if "data-sign" not in attrs
     ]
-    states = {
-        (text == "-", tuple(re.findall(r'data-cell="(\w*)"', attrs)))
+    states = Counter(
+        (text == NOTHING, tuple(re.findall(r'data-cell="(\w*)"', attrs)))
         for attrs, text in cells
-    }
+    )
 
     # a zero is "empty", every other figure ""
-    assert (len(cells), states) == (count, {(True, ("empty",)), (False, ("",))})
+    assert states == {(True, ("empty",)): dashes, (False, ("",)): figures}
 
 
 def test_each_index_figure_is_drawn_on_exactly_one_tab(tab_contents):
@@ -514,31 +600,55 @@ def test_only_the_charts_tab_draws_each_chart_with_its_data(tab_contents):
     }
 
 
+# January's 100 spent; the month charts end at today's month, the selected year's
+# current, the next one not reached
 @time_machine.travel("1999-02-15")
-def test_view_index_renders_its_chart_data(client_logged):
+@pytest.mark.parametrize(
+    "script, read, expected",
+    [
+        pytest.param(
+            "month-charts-data",
+            lambda data: (data["expenses"][:3], data["current_month"][:3]),
+            ([100, 0, None], [False, True, False]),
+            id="month-charts-end-at-the-month-reached",
+        ),
+        pytest.param(
+            "chart-expenses-data",
+            lambda data: [point["y"] for point in data],
+            [100],
+            id="expenses-chart-the-sum-spent",
+        ),
+    ],
+)
+def test_view_index_draws_each_chart_data_script(
+    client_logged, main_user, script, read, expected
+):
+    main_user.year = 1999
+    main_user.save()
     ExpenseFactory(date=date(1999, 1, 1), price=100)
 
     content = tab_fragment(client_logged, INDEX_TABS["charts"].url)
-    month_charts = script_json(content, "month-charts-data")
-    expenses = script_json(content, "chart-expenses-data")
 
-    # today's month is the selected year's current month, the next one not reached
-    assert (month_charts["expenses"][:3], month_charts["current_month"][:3]) == (
-        [100, 0, None],
-        [False, True, False],
-    )
-    assert [point["y"] for point in expenses] == [100]
+    assert read(script_json(content, script)) == expected
 
 
-# 600,00 spent in January: 150 a month over four, 100 over the last six; the
-# accounts' -600,00 at 100 a month reads -6,0 months
+# 600,00 spent in January: 150 a month over four, 100 over the last six, 50 over a
+# year that is over; the accounts' -600,00 at 100 a month reads -6,0 months
 @pytest.mark.parametrize(
-    ("view_class", "read", "average"),
+    ("view_class", "read", "today", "later", "average"),
     [
-        (TabOverview, lambda content: tab_cards(content)[3][1], "150"),
         (
             TabOverview,
-            lambda content: cell_texts(table_titled(content, r"€ \+ F"))[2][1],
+            lambda content: tab_cards(content)[3][1],
+            date(1999, 4, 10),
+            (),
+            "150",
+        ),
+        (
+            TabOverview,
+            lambda content: cell_texts(*_panels(content, "Be pajamų"))[2][1],
+            date(1999, 4, 10),
+            (),
             "-6,0",
         ),
         (
@@ -546,19 +656,27 @@ def test_view_index_renders_its_chart_data(client_logged):
             lambda content: script_json(content, "month-charts-data")[
                 "expenses_average"
             ],
+            date(1999, 4, 10),
+            (),
             15000,
         ),
         (
             TabBalance,
             lambda content: cell_texts(_balance_table(content))[-2][2],
+            date(1999, 4, 10),
+            (),
             "150,00",
         ),
+        (TabBalance, _expenses_by_type_average, date(1999, 4, 10), (), "150,00"),
+        (TabBalance, _expenses_by_type_average, date(2000, 6, 1), (), "50,00"),
+        # another type's 900,00 in March is drawn, after today's February: in no
+        # average, its own or the row's
         (
             TabBalance,
-            lambda content: cell_texts(_panels(content, "Išlaidų statistika")[0])[-2][
-                -1
-            ],
-            "150,00",
+            _expenses_by_type_average_row,
+            date(1999, 2, 15),
+            (date(1999, 3, 1),),
+            ["Vidurkis", "300,00", NOTHING, "300,00"],
         ),
     ],
     ids=[
@@ -567,43 +685,59 @@ def test_view_index_renders_its_chart_data(client_logged):
         "chart-of-4-months",
         "balance-of-4-months",
         "expenses-by-type-of-4-months",
+        "expenses-by-type-of-a-year-over",
+        "expenses-by-type-before-a-later-month",
     ],
 )
 def test_an_index_tab_averages_over_the_months_its_views_today_reached(
-    rf, main_user, view_class, read, average
+    rf, main_user, view_class, read, today, later, average
 ):
+    main_user.year = 1999
+    main_user.save()
     ExpenseFactory(price=60000, date=date(1999, 1, 6))
+    for day in later:
+        ExpenseFactory(
+            price=90000, date=day, expense_type=ExpenseTypeFactory(title="Transportas")
+        )
     view = view_for(rf, main_user, view_class)
     view.request.htmx = HtmxDetails(view.request)
     # apart from the clock, so a read of the clock shows
-    view.today = date(1999, 4, 10)
+    view.today = today
 
     assert read(view.get(view.request).content.decode()) == average
 
 
-def test_balance_tables_label_their_edges(client_logged):
+def test_balance_tables_label_their_edges(client_logged, main_user):
+    main_user.year = 2002
+    main_user.save()
     content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
 
     labels = [
         (
             sum(cell_texts(table.partition("</thead>")[0]), []),
-            re.findall(
-                r"<tr\b[^>]*>\s*<td[^>]*>([^<]*)</td>", table.partition("<tfoot>")[2]
-            ),
+            [
+                (split_class(attrs, "main__average", "main__total")[0], name)
+                for attrs, name in re.findall(
+                    r"<tr\b([^>]*)>\s*<td[^>]*>([^<]*)</td>",
+                    table.partition("<tfoot>")[2],
+                )
+            ],
         )
         for table in re.findall(r"<table\b.*?</table>", content, re.S)
     ]
+    # the average a reading, the total the year's sum
+    foot = [(("main__average", "main__total"), "Vidurkis"), (("main__total",), "Viso")]
 
-    # no expense type, no column; each foot row's name, its first cell (the End of
-    # year label is test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure's)
+    # no expense type, no column; each foot row's state and name, its first cell (End
+    # of year: test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure)
     assert labels == [
         (
             ["", "Taupymas", "Skolos", ""]
-            + ["1999", "Pajamos", "Išlaidos", "Balansas", "Investuota", "Parduota"]
+            + ["2002", "Pajamos", "Išlaidos", "Balansas", "Investuota", "Parduota"]
             + ["Pasiskolinta", "Grąžinau", "Paskolinta", "Grąžino", "Pinigų srautas"],
-            ["Vidurkis", "Viso"],
+            foot,
         ),
-        (["1999", "Viso"], ["Vidurkis", "Viso"]),
+        (["2002", "Viso"], foot),
     ]
 
 
@@ -612,48 +746,67 @@ def _accounts_hold_less():
 
 
 @pytest.mark.parametrize(
-    "fee_source, skews, equal, state",
+    "fee_source, skews, figures, state",
     [
-        *(
-            pytest.param(source, [], True, "", id=source)
-            for source in SavingType.FeeSource.values
+        # 1.000,00 in, 200,00 saved; a fee paid from the account leaves it too
+        pytest.param(
+            SavingType.FeeSource.INVESTMENT,
+            [],
+            ("800,00", "800,00"),
+            "",
+            id="investment",
         ),
         pytest.param(
-            SavingType.FeeSource.values[0],
+            SavingType.FeeSource.ACCOUNT, [], ("797,00", "797,00"), "", id="account"
+        ),
+        pytest.param(
+            SavingType.FeeSource.INVESTMENT,
             [_accounts_hold_less],
-            False,
+            ("800,00", "999,00"),
             "mismatch",
             id="mismatch",
         ),
     ],
 )
 def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
-    client_logged, main_user, fee_source, skews, equal, state
+    client_logged, main_user, fee_source, skews, figures, state
 ):
+    main_user.year = 1999
+    main_user.save()
     with quiet_build(main_user):
-        IncomeFactory(price=100000)
+        IncomeFactory(date=date(1999, 1, 1), price=100000)
         # the next year's accounts hold more, so a check reading them is never equal
         IncomeFactory(date=date(2000, 1, 1), price=5000)
-        SavingFactory(
-            price=20000,
+        buy(
+            SavingTypeFactory(title="Fund", fee_source=fee_source),
+            20000,
             fee=300,
-            saving_type=SavingTypeFactory(title="Fund", fee_source=fee_source),
+            when=date(1999, 1, 1),
         )
     for skew in skews:
         skew()
 
-    balance = tab_fragment(client_logged, INDEX_TABS["balance"].url)
-    overview = tab_fragment(client_logged, INDEX_TABS["overview"].url)
+    balance = flat_figure_cells(tab_fragment(client_logged, INDEX_TABS["balance"].url))
+    overview = flat_figure_cells(
+        tab_fragment(client_logged, INDEX_TABS["overview"].url)
+    )
     year_end = total_cells(_balance_table(balance))[-1]
     accounts_balance = total_cells(table_titled(overview, "Sąskaitos"))[4]
 
-    # each foot cell as the tab's reload draws it
+    # the year's end and the accounts' balance, each foot cell as the tab's reload
+    # draws it
     assert (
-        year_end == accounts_balance != "",
-        re.findall(CASH_FLOW_CELL, balance + overview),
+        (year_end, accounts_balance),
+        [
+            _attributes(attrs)
+            for attrs in re.findall(CASH_FLOW_CELL, balance + overview)
+        ],
     ) == (
-        equal,
-        [YEAR_END.format(state=state), ACCOUNTS_CHECK.format(state=state)],
+        figures,
+        [
+            {"data-sign": "gain", "data-cell": "", "data-check": state},
+            {"data-cell": "", "data-check": state},
+        ],
     )
 
 
@@ -679,7 +832,7 @@ def _signed_year():
             [_signed_year],
             # the total row's, not the month's balance of the same figure
             r"(?s)<td>Viso</td>.*?<td([^>]*)>-20,00</td>",
-            [(cell("main__figure", rest=' data-sign="loss" data-cell=""'),)],
+            [((("main__figure",), {"data-sign": "loss", "data-cell": ""}),)],
             id="year-total",
         ),
         # only the forecast's highlighted balance is signed, not the start or the end
@@ -690,9 +843,9 @@ def _signed_year():
             r"<td([^>]*)>",
             [
                 (
-                    cell("main__figure"),
-                    cell("main__figure"),
-                    cell("main__figure", rest=' data-sign="loss"'),
+                    (("main__figure",), {"data-cell": "empty"}),
+                    (("main__figure",), {"data-cell": ""}),
+                    (("main__figure",), {"data-cell": "", "data-sign": "loss"}),
                 )
             ],
             id="forecast",
@@ -706,10 +859,14 @@ def test_view_a_signed_figure_carries_its_sign_unless_zero(
         for build in builds:
             build()
 
-    content = tab_fragment(client_logged, INDEX_TABS[tab].url)
+    content = flat_figure_cells(tab_fragment(client_logged, INDEX_TABS[tab].url))
 
     assert [
-        tuple(map(cell_attrs, found.groups())) for found in re.finditer(cells, content)
+        tuple(
+            (hooks, _attributes(rest))
+            for hooks, rest in map(cell_attrs, found.groups())
+        )
+        for found in re.finditer(cells, content)
     ] == attrs
 
 
@@ -722,21 +879,22 @@ def test_view_a_signed_figure_carries_its_sign_unless_zero(
         (SavingType.FeeSource.ACCOUNT, "537,00"),
     ],
 )
+@time_machine.travel("2000-06-01", tick=False)
 def test_balance_table_draws_each_column(client_logged, main_user, fee_source, flow):
+    main_user.year = 1999
+    main_user.save()
+    january = date(1999, 1, 1)
     with quiet_build(main_user):
-        IncomeFactory(price=100000)
-        ExpenseFactory(price=20000)
-        SavingFactory(
-            price=30000,
-            fee=300,
-            saving_type=SavingTypeFactory(title="Fund", fee_source=fee_source),
-        )
-        SavingCloseFactory(price=5000, fee=0)
-        _borrow()
-        _lend()
+        IncomeFactory(date=january, price=100000)
+        ExpenseFactory(date=january, price=20000)
+        fund = SavingTypeFactory(title="Fund", fee_source=fee_source)
+        buy(fund, 30000, fee=300, when=january)
+        sell(fund, 5000, when=january)
+        _borrow(date=january)
+        _lend(date=january)
 
     content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
-    rows = cell_texts(_balance_table(content))
+    rows = cell_texts(_balance_table(content).partition("</thead>")[2])
 
     # in, out; saved, sold; borrowed, paid back; lent, paid back
     moves = [
@@ -751,12 +909,14 @@ def test_balance_table_draws_each_column(client_logged, main_user, fee_source, f
     ]
     figures = [*moves[:2], "800,00", *moves[2:]]
     # each move over the twelve months of a year that is over
-    averages = ["83,33", "16,67", "-", "25,00", "4,17", "5,83", "1,67", "7,50", "2,50"]
-    # January, then the average and total rows; the average's last cell is its label:
-    # test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure
-    assert [rows[2], rows[-2][:-1], rows[-1]] == [
-        ["Sausis", *figures, flow],
-        ["Vidurkis", *averages],
+    # its Balance is blank: an average of balances means nothing
+    averages = ["83,33", "16,67", "", "25,00", "4,17", "5,83", "1,67", "7,50", "2,50"]
+    # January, the empty months carrying its money flow, then the average and total
+    # rows; the average's last cell is its label, a plain cell
+    assert rows == [
+        [MONTH_NAMES[0], *figures, flow],
+        *([month, *[NOTHING] * len(figures), flow] for month in MONTH_NAMES[1:]),
+        ["Vidurkis", *averages, "Metų pabaigoje"],
         ["Viso", *figures, flow],
     ]
 

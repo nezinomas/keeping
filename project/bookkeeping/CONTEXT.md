@@ -34,21 +34,21 @@ of every year and reloads the tab.
 _Avoid_: section, panel, page
 
 **Card**:
-One figure at the head of an Index Tab, the skin's `StatCard`, in ink: whole euros.
-Two figures differ: the Saved share is a percent (its note euros with cents), and a
+One figure at the head of an Index Tab, the skin's `StatCard`, in ink: whole euros,
+by core's money Card rule (`CARD_PLACES`, `money_cells.py`). One figure differs: a
 profit under 0,50 EUR either way keeps its cents ("0,30", "-0,30"), so it never reads
 "0". No Card is a new figure: each is one the page draws today. Apžvalga: *Pinigai*
 and *Turtas* (the wealth service's, its accounts part the Account balances table's total), *Vidutinės
 pajamos* and *Vidutinės išlaidos* (the year's averages, as the Month balance table's
 average row). Fondai: the Saved share
-(the savings service's, one decimal, the banner's figure before it), then
+(the savings service's, the year's Savings, its percent the note), then
 *Fondų pelnas* and *Pensijų pelnas*, the profit sum of the Funds table and of the
 Pensions table, each with its percent as the note, one decimal. A figure of 0
 (*Pinigai*, *Turtas*, an average in a running year with nothing in it) draws "–" as its
 figure; one of these under 0,50 EUR either way rounds to a whole 0 and draws "0", never
-"-0". A
-Saved share of 0 draws "0,0". A Card with nothing to show draws the StatCard's empty
-form: the Saved share in a year with no incomes, the two averages in a year not yet
+"-0". The Saved share's Savings under 0,50 EUR draw "0" too.
+A Card with nothing to show draws the StatCard's empty
+form: the Saved share in a year with no Savings, the two averages in a year not yet
 started, *Fondų pelnas* and *Pensijų pelnas* when their table's total profit is zero
 (no rows, no row with a fresh worth, or gains and losses that cancel); a loss draws its
 figure with its minus. Fondai
@@ -57,8 +57,11 @@ _Avoid_: banner, tile, widget, KPI
 
 **Worth check**:
 An account's balance against its latest Worth, the Account balances table's *Delta*
-column: positive green, negative `$harm`, and "ok" at zero, also green, the one zero
-on paper that is not ink. The table's total row draws a dash at zero, not "ok".
+column: positive green, negative `$harm`, and a check mark at zero (*Sutampa* to a
+screen reader), also green. An account **not counted** (no Worth, `latest_check`
+empty) draws "–" in *Turiu* and *Delta*. The total row sums the counted rows' Deltas:
+the check mark when each matches, "–" in *Turiu* and *Delta* when none is counted,
+and an ink "0" when they disagree but cancel.
 _Avoid_: check alone (*Check* is the `latest_check` date; the Cash-flow check compares
 two totals, not an account to its Worth), difference, deviation
 
@@ -71,12 +74,12 @@ _Avoid_: check alone (*Check* is the `latest_check` date; the Worth check compar
 account to its Worth, not two totals), balance check, reconciliation
 
 **Saved share**:
-What the year's Savings took of its incomes, in percent: the Savings into every Fund,
-of every Fund kind (*Pensijos*, III pillar, included), over the incomes' total. A
-Pension (II pillar) is not counted. The first Fondai Card, in plain ink at any value.
-Its note is the share's numerator, the year's Savings in euros with cents
-(`1.234,56 €`), drawn in a year with no incomes too, under the empty Card, when it
-has Savings; a year with neither draws the empty Card alone.
+What the year's Savings took of its incomes: the Savings into every Fund, of every
+Fund kind (*Pensijos*, III pillar, included), over the incomes' total. A Pension (II
+pillar) is not counted. The first Fondai Card, in plain ink at any value: its figure
+the year's Savings in whole euros (`1.245`), its note their share of the incomes in
+percent, one decimal (`12,4%`). A year with Savings and no incomes draws the money and
+no note; a year with no Savings draws the empty Card.
 Computed in the savings service, not the template.
 _Avoid_: savings rate, saved %, banner
 
@@ -111,18 +114,23 @@ _Avoid_: summary, header row
 **No-incomes table**:
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:
 the money, the months it lasts with spending unchanged, and after cutting the
-unnecessary expenses; columns € + F and € + F + P, with the € / F / P legend. Its first
+unnecessary expenses; columns € + F and € + F + P, each header ending in a "?" whose tip
+explains that header's letters, one line a letter (€ – money in accounts, F – funds and
+stocks, P – pension funds), the header and its "?" on one line. Its first
 header cell reads *Nebūtinos išlaidos*, then the monthly sum those cuts save, muted,
 then a "?" whose tip lists the cuts. A journal that marks nothing unnecessary draws a
-muted "-" for the sum, the table's empty figure, and no "?"; one whose marked expenses
-cost nothing in the six months draws the "-" and the "?".
+muted "–" for the sum, the table's empty figure, and no "?"; one whose marked expenses
+cost nothing in the six months draws the "–" and the "?". A months row reads the
+months to one decimal, "–" when they read 0, and is blank over no spending left
+(none at all, or none once the cuts are taken off).
 _Avoid_: no_incomes (that is the module), survival table
 
 **Debts table**:
 Apžvalga's Table Panel *Skolos*: one row per Debt type with an open Debt, *Paskolinta*
 (lend) before *Pasiskolinta* (borrow); columns *Suma*, *Grąžinta* (Returned) and *Liko*
 (Remaining), summed over every open Debt of that type, whatever its year, not the
-selected year's; a Closed Debt is not counted. No open Debts, no Panel.
+selected year's; a Closed Debt is not counted. No open Debts, no Panel, and from 992px
+the grid under *Sąskaitos* draws two columns, not three.
 _Avoid_: debt mini-tables, borrow / lend tables
 
 **Month balance table**:
@@ -171,7 +179,7 @@ Month's first Tab, opened by `/month/`: the Months line, then the Day table.
 _Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
 
 **Planas**:
-Month's second Tab: five Plan Cards, then the Plan chart.
+Month's second Tab: five Plan Cards, then the Plan chart, then the Free money chart.
 _Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the app),
 Index Tab
 
@@ -198,7 +206,8 @@ the types and *Viso*, *Taupymas*
 over its lone column (whose header cell names it for a screen reader alone), *Dienos
 planas* over *Diena* and *Likutis*. The cells under one band label are a block, and a
 gutter of paper parts each block from the next. Each row's day cell is the day
-number and Django's weekday (*01 K*), in `$body`; an empty cell is blank. A row carries
+number and Django's weekday (*01 K*), in `$body`; a zero cell is a faint "–", and
+the total row's *Diena* and *Likutis* are blank. A row carries
 its states from Python: weekend (Saturday, Sunday), week start (a Monday that is not
 the month's first row), today, Over plan, Behind plan. Not a Month table: its columns
 are expense types, not months.
@@ -246,16 +255,20 @@ so far)
 **Plan Card**:
 One of Planas' five Cards (the skin's `DeltaStatCard`), label in `$display`: *Pajamos*,
 *Išlaidos*, *Taupymas*, *Per dieną*, *Balansas*. The fact is its figure, in ink; the
-plan and the signed delta sit under it. Fact, plan and delta are `plan_fact_delta`'s,
-the figures of the old Planas / Faktas / Delta table: no new figure. *Per dieną*'s fact
+plan and the signed delta sit under it. Fact, plan and delta are `plan_fact_delta`'s:
+fact and plan the old Planas / Faktas table's, the delta the difference of the two as
+drawn, each rounded as its Card draws it and turned as below, so the three figures add
+up (*Išlaidos* with fact 100,50 € and plan 200,49 €: `101`, `planas 200`, `+99`, where
+the cents' difference reads `+100`; `drawn_cents`). *Per dieną*'s fact
 is the free spending up to today divided by today's day number in today's month, and
 in any other month, past or coming, the month's free spending divided by its number of
 days (`DaySpending.avg_per_day`); its plan is the Day plan. The
 delta is turned so above zero is the good side (income and balance fact − plan;
 expenses, savings and per day plan − fact), so Savings over their plan read as a loss;
 above zero green, below `$harm`, and a delta whose drawn figure reads 0 carries no
-sign. Whole euros, *Per dieną* with cents. *Pajamos*, *Taupymas* and *Per dieną* read
-the month's own Plans, and a row with none shows plan 0 and the delta as computed.
+sign. Whole euros, but *Per dieną* reads one decimal (`49,5`, `50,0`) in its fact,
+plan and delta. *Pajamos*, *Taupymas* and *Per dieną* read the month's own Plans, and
+a row with none shows plan 0 and the delta as computed.
 *Išlaidos* and *Balansas* start from the year's median Income plan (Plans'
 `INCOMES_AVG`, over all twelve months, a month without Income plans counting 0):
 *Išlaidos*' plan is that median less the month's Saving plans, *Balansas*' is Plans'
@@ -273,6 +286,24 @@ compared in whole cents, each named in its legend: **within plan** (*plano ribos
 fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
 (*virš 110 %*, above that, and any spending on a bullet with no plan).
 _Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, retired)
+
+**Free money chart**:
+Planas' third part, a Panel across the width under the Plan chart, titled *Laisvi
+pinigai* with the month's name beside it in muted ink: the month's free money left,
+day by day, both lines counting what Running left counts (the Day's free spending
+against Plans' *Laisvi pinigai*, `CalcRow.EXPENSES_FREE`). The **plan line** is that
+free money less the Day plan times the day (`teoretical`), from the free money less one
+Day plan on the 1st to Plans' *Residual* on the last day, flat in a month with no Day
+plan; the **fact line** is the same free money less the free spending summed to that
+day (`real`), so the gap between the two on a day is its Running left. Today's month
+draws the fact line to today, a dashed **projection** from today's fact to the month's
+end at *Per dieną*'s fact (`avg_per_day`), none on its last day, and a *Šiandien*
+rule; a past month draws
+its whole fact line, a coming month the plan line alone. An expense dated after today
+is on no line. Below 0 a harm-tinted band and an ink rule at 0; whole euros, figures
+only on today's fact and the projected end. The lines and today's day are
+`build_free_money_chart`'s; the drawing is `chart_month_free_money.js`'.
+_Avoid_: forecast, burn-down, budget chart, Running left chart (the Day table's column)
 
 ### Detailed
 

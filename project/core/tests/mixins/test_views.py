@@ -9,9 +9,12 @@ from ....users.views import Login
 
 pytestmark = pytest.mark.django_db
 
-OPTION = re.compile(r'<option value="\d+">([^<]*)</option>')
+OPTION = re.compile(r'<option value="(\d*)">([^<]*)</option>')
+# the blank row each list opens with, so an empty list is still the dropdown
+BLANK = ("", "- Pasirinkti -")
 
 
+@pytest.mark.usefixtures("quiet_syncs")
 @pytest.mark.parametrize(
     "url_name, factory",
     [
@@ -23,23 +26,29 @@ OPTION = re.compile(r'<option value="\d+">([^<]*)</option>')
     "data_of, listed",
     [
         pytest.param(
-            lambda source: {"from_account": source.pk}, ["Other"], id="source"
+            lambda source: {"from_account": source.pk},
+            lambda other: [BLANK, (str(other.pk), "Other")],
+            id="source",
         ),
-        pytest.param(lambda source: {}, [], id="no-value"),
-        pytest.param(lambda source: {"from_account": "x"}, [], id="not-a-number"),
+        pytest.param(lambda source: {}, lambda other: [BLANK], id="no-value"),
+        pytest.param(
+            lambda source: {"from_account": "x"},
+            lambda other: [BLANK],
+            id="not-a-number",
+        ),
     ],
 )
 def test_a_load_view_lists_the_journals_open_items_but_the_source(
     client_logged, second_user, url_name, factory, data_of, listed
 ):
     source = factory(title="Source")
-    factory(title="Other")
+    other = factory(title="Other")
     factory(title="Closed", closed=1000)
     factory(title="Foreign", journal=second_user.journal)
 
     actual = client_logged.get(reverse(url_name), data_of(source)).content.decode()
 
-    assert OPTION.findall(actual) == listed
+    assert OPTION.findall(actual) == listed(other)
 
 
 @pytest.mark.parametrize(

@@ -72,8 +72,8 @@
         <c-nav-item section="drinks" url="{% url 'drinks:index' %}">{% translate 'Drinks' %}</c-nav-item>
         <c-nav-item section="counts" url="{% url 'counts:redirect' %}">{% translate 'Counter' %}
           <c-slot name="menu">
-            {% for count_type in counts_menu %}
-            <a href="{% url 'counts:index' count_type.slug %}">{{ count_type.title }}</a>
+            {% for counter in counts_menu %}
+            <a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
             {% endfor %}
             <span class="dropdown-divider"></span>
             <button type="button" hx-get="{% url 'counts:type_new' %}" hx-target="#mainModal">{% translate 'Add count type' %}</button>
@@ -139,11 +139,48 @@
             {# a swapped-out table's pin keeps its window listeners and print style until destroyed #}
             const swappedOut = pinnedTables.filter(table => !table.isConnected);
             stickyThead.apply(swappedOut, 'destroy');
-            pinnedTables = Array.from(document.querySelectorAll('.sticky-table'));
+            {# a table in a pinned table's cell is read under that table's head #}
+            pinnedTables = Array.from(document.querySelectorAll('.sticky-table'))
+                .filter(table => !table.parentElement.closest('.sticky-table'));
             if (pinnedTables.length) stickyThead.apply(pinnedTables);
+            {# the plugin pins the head itself and leaves a hidden copy as its placeholder, which would double its ids; htmx gives the focus back by id #}
+            document.querySelectorAll('.tableFloatingHeader [id]').forEach(copy => copy.removeAttribute('id'));
+            afterThePlugin(holdPinnedHeadsInTheirBoxes);
+        }
+        {# the plugin places a head in a timer its listener sets, and sizes it in timers that one sets: a third timer runs after them #}
+        const afterThePlugin = run => setTimeout(() => setTimeout(() => setTimeout(run)));
+        const stuckCellsOf = new WeakMap();
+        {# the plugin places a pinned head on a window scroll alone, and a fixed head escapes its box's overflow: it follows the box's sideways scroll and is cut at the box's edges #}
+        function holdPinnedHeadsInTheirBoxes() {
+            pinnedTables.forEach(table => {
+                const box = table.closest('.table-responsive');
+                if (!box) return;
+                const pin = window.dataStore.get(table, 'stickyThead');
+                const head = pin.$originalHeader;
+                {# a fixed head's sticky cell sticks to the window's edge, not the box's #}
+                if (!stuckCellsOf.has(head)) stuckCellsOf.set(head, Array.from(head.querySelectorAll('th'))
+                    .filter(cell => getComputedStyle(cell).position === 'sticky'));
+                const stuckCells = stuckCellsOf.get(head);
+                head.style.clipPath = '';
+                stuckCells.forEach(cell => cell.style.left = '');
+                if (!pin.isSticky) return;
+                head.style.left = `${table.getBoundingClientRect().left}px`;
+                const drawn = head.getBoundingClientRect();
+                const edges = box.getBoundingClientRect();
+                const cut = Math.max(0, drawn.right - edges.right);
+                const cutLeft = Math.max(0, edges.left - drawn.left);
+                head.style.clipPath = `inset(0 ${cut}px 0 ${cutLeft}px)`;
+                stuckCells.forEach(cell => cell.style.left = `${edges.left}px`);
+            });
         }
         document.addEventListener('DOMContentLoaded', pinTableHeads);
         document.addEventListener('htmx:after:swap', pinTableHeads);
+        {# captured, so a box's scroll reaches it too; the plugin acts on the window's scroll and resize alone, so a box's scroll is followed in its own frame #}
+        window.addEventListener('scroll', event => {
+            if (event.target === document || event.target === window) afterThePlugin(holdPinnedHeadsInTheirBoxes);
+            else holdPinnedHeadsInTheirBoxes();
+        }, true);
+        window.addEventListener('resize', () => afterThePlugin(holdPinnedHeadsInTheirBoxes));
       </script>
     </footer>
   </body>

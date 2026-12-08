@@ -1,9 +1,7 @@
-<c-vars key="" active="" url="" target="" column="" />
+{% load ordered_by required %}<c-vars key="" descending="" active="" url="" target="" column="" prefix="" />
 
-<th{% if column == "total" %} class="month-table__total"{% endif %}>
-    {% if key == active %}
-    <span>{{ slot }}</span>
-    {% else %}
-    <a role="button" hx-get="{{ url }}{% if '?' in url %}&amp;{% else %}?{% endif %}order={{ key }}" hx-target="{{ target }}">{{ slot }}</a>
-    {% endif %}
+{% with direction=descending|yesno:"descending,ascending" %}
+<th{% if column == "total" %} class="month-table__total"{% endif %}{% if key == active %} aria-sort="{{ direction }}"{% endif %}>
+    <button type="button" class="sort-th"{% if prefix %} id="{{ prefix }}-sort-{{ key }}"{% endif %} data-sort="{{ direction }}" hx-get="{{ url|required:"url"|ordered_by:key }}" hx-target="{{ target }}">{{ slot }}</button>
 </th>
+{% endwith %}

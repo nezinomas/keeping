@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
+from ....core.tests.utils import MONTH_NAMES
 from ....debts.models import Debt
 from ....debts.tests.factories import (
     BorrowFactory,
@@ -19,6 +20,7 @@ from ...services.index.presenters import (
     MonthCharts,
 )
 from ...services.index.providers import IndexDataProvider
+from ..helper import quiet_build
 
 
 @pytest.mark.parametrize(
@@ -40,20 +42,6 @@ def test_balance_short_context_data(end, data):
 
 
 GAP = [None] * 8
-MONTH_NAMES = [
-    "Sausis",
-    "Vasaris",
-    "Kovas",
-    "Balandis",
-    "Gegužė",
-    "Birželis",
-    "Liepa",
-    "Rugpjūtis",
-    "Rugsėjis",
-    "Spalis",
-    "Lapkritis",
-    "Gruodis",
-]
 
 
 @pytest.mark.django_db
@@ -96,10 +84,11 @@ MONTH_NAMES = [
     ],
 )
 def test_month_charts_read_the_months_reached(main_user, today, months):
-    IncomeFactory(date=date(1999, 1, 1), price=120)
-    ExpenseFactory(date=date(1999, 2, 1), price=24)
-    ExpenseFactory(date=date(1999, 12, 1), price=36)
-    IncomeFactory(date=date(2000, 1, 1), price=70)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=120)
+        ExpenseFactory(date=date(1999, 2, 1), price=24)
+        ExpenseFactory(date=date(1999, 12, 1), price=36)
+        IncomeFactory(date=date(2000, 1, 1), price=70)
 
     actual = MonthCharts.load(main_user, today).context()
 

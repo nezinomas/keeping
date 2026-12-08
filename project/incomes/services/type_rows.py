@@ -1,13 +1,16 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from django.utils.translation import gettext_lazy as _
+
 from ...core.lib.collation import lt_title
+from ...core.lib.table_order import Column
 from ...core.lib.type_table import Cells, Figures, Total, TypeOrder, figures_by_pk
 from ...core.lib.year_boundary import YearBoundary
 from ...users.models import User
 from .model_services import IncomeModelService, IncomeTypeModelService
 
-ORDER = TypeOrder(last_key="last_income")
+ORDER = TypeOrder(_("Incomes type"), "last_income", _("Last income"))
 
 
 @dataclass(frozen=True)
@@ -15,6 +18,7 @@ class TypesTable:
     rows: list[Cells]
     total: Total
     order: str
+    columns: tuple[Column, ...]
 
     @classmethod
     def read(cls, user: User, boundary: YearBoundary, order: str) -> "TypesTable":
@@ -53,4 +57,9 @@ class TypesTable:
         ]
 
         ordered = ORDER.sort(order, rows)
-        return cls(rows=ordered.rows, total=Total.of(grand), order=ordered.active)
+        return cls(
+            rows=ordered.rows,
+            total=Total.of(grand),
+            order=ordered.active,
+            columns=ORDER.columns,
+        )

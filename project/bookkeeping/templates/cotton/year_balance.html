@@ -29,7 +29,7 @@
     </tr>
     {% endfor %}
     <c-slot name="foot">
-        <tr class="main__total">
+        <tr class="main__total main__average">
             <td>{% translate 'Average' %}</td>
             <c-month-balance-row :row="ctx.avg_row" blank_balance end_label="{% translate 'End of year' %}" />
         </tr>

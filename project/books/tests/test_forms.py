@@ -7,6 +7,7 @@ from ..models import Book
 from .factories import BookTargetFactory
 
 TODAY = date(2000, 2, 2)
+BOOK = {"author": "Author", "title": "Title"}
 
 pytestmark = pytest.mark.django_db
 
@@ -57,34 +58,6 @@ def test_book_date_widgets(main_user, field):
     form = BookForm(user=main_user, today=TODAY)
 
     assert form[field].widget_type == "datepicker"
-
-
-@pytest.mark.parametrize(
-    "ended",
-    ["1999-01-31", "1999-01-01"],
-    ids=["ended_after_started", "ended_on_started"],
-)
-def test_book_valid_data(main_user, ended):
-    form = BookForm(
-        user=main_user,
-        today=TODAY,
-        data={
-            "started": "1999-01-01",
-            "ended": ended,
-            "author": "Author",
-            "title": "Title",
-        },
-    )
-
-    assert form.is_valid()
-
-    data = form.save()
-
-    assert data.started == date(1999, 1, 1)
-    assert data.ended == date.fromisoformat(ended)
-    assert data.author == "Author"
-    assert data.title == "Title"
-    assert data.user.username == "bob"
 
 
 @pytest.mark.parametrize(
@@ -202,19 +175,44 @@ def test_book_text_length(main_user, field, value, errors):
     assert form.errors == errors
 
 
-@pytest.mark.parametrize("year", ["2000", 2000], ids=["text", "number"])
-def test_book_target_valid_data(year, main_user):
-    form = BookTargetForm(
-        user=main_user, today=TODAY, data={"year": year, "quantity": 1.0}
-    )
+@pytest.mark.parametrize(
+    ("form_class", "data", "saved"),
+    [
+        pytest.param(
+            BookForm,
+            {"started": "1999-01-01", "ended": "1999-01-31", **BOOK},
+            {"started": date(1999, 1, 1), "ended": date(1999, 1, 31), **BOOK},
+            id="book_ended_after_started",
+        ),
+        pytest.param(
+            BookForm,
+            {"started": "1999-01-01", "ended": "1999-01-01", **BOOK},
+            {"started": date(1999, 1, 1), "ended": date(1999, 1, 1), **BOOK},
+            id="book_ended_on_started",
+        ),
+        pytest.param(
+            BookTargetForm,
+            {"year": "2000", "quantity": 1.0},
+            {"year": 2000, "quantity": 1.0},
+            id="book_target_text",
+        ),
+        pytest.param(
+            BookTargetForm,
+            {"year": 2000, "quantity": 1.0},
+            {"year": 2000, "quantity": 1.0},
+            id="book_target_number",
+        ),
+    ],
+)
+def test_a_valid_form_saves_its_row(main_user, form_class, data, saved):
+    form = form_class(user=main_user, today=TODAY, data=data)
 
     assert form.is_valid()
 
-    data = form.save()
+    row = form.save()
 
-    assert data.year == 2000
-    assert data.quantity == 1.0
-    assert data.user.username == "bob"
+    assert {name: getattr(row, name) for name in saved} == saved
+    assert row.user == main_user
 
 
 def test_book_target_year_validation(main_user):

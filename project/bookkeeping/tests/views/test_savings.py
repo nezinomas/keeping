@@ -6,7 +6,8 @@ import pytest
 import pytz
 from django.urls import reverse
 
-from ....core.tests.utils import hook, tab_fragment
+from ....core.lib.money_cells import NOTHING
+from ....core.tests.utils import flat_figure_cells, hook, tab_fragment
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import (
     PensionFactory,
@@ -45,7 +46,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _fondai(client):
-    return tab_fragment(client, reverse(FUNDS_TAB))
+    return flat_figure_cells(tab_fragment(client, reverse(FUNDS_TAB)))
 
 
 @pytest.mark.parametrize(
@@ -68,38 +69,36 @@ def test_each_table_lists_its_own_funds(client_logged, main_user, title, rows):
 INCOME = (1999, 10000)
 
 
-# ink at any share: every Fund kind's invested price, not the II pillar, over the year's
-# incomes, its sum the note; no incomes: an empty Card, its note only with Savings
+# every Fund kind's invested price, not the II pillar, in whole euros, its share of the
+# incomes the note; no incomes: no note; no Savings: the empty Card
 @pytest.mark.parametrize(
     "income, savings, card",
     [
-        pytest.param(INCOME, [], ("0,0%", "0,00 €", "neutral"), id="0"),
-        pytest.param(
-            (1999, 10), [], ("0,0%", "0,00 €", "neutral"), id="0-of-small-incomes"
-        ),
+        pytest.param(INCOME, [], ("&mdash;", "", "empty"), id="0"),
+        pytest.param((1999, 10), [], ("&mdash;", "", "empty"), id="0-of-small-incomes"),
         pytest.param(
             INCOME,
             [(500, 0, "account", "funds")],
-            ("5,0%", "5,00 €", "neutral"),
+            ("5", "5,0%", "neutral"),
             id="5",
         ),
         pytest.param(
             INCOME,
             [(2049, 0, "account", "funds")],
-            ("20,5%", "20,49 €", "neutral"),
+            ("20", "20,5%", "neutral"),
             id="20",
         ),
         pytest.param(
             (1999, 10),
             [(20, 0, "account", "funds")],
-            ("200,0%", "0,20 €", "neutral"),
+            ("0", "200,0%", "neutral"),
             id="over-the-incomes",
         ),
         *(
             pytest.param(
                 INCOME,
                 [(2000, 500, source, "funds")],
-                ("20,0%", "20,00 €", "neutral"),
+                ("20", "20,0%", "neutral"),
                 id=source,
             )
             for source in SavingType.FeeSource.values
@@ -111,20 +110,20 @@ INCOME = (1999, 10000)
                 (500, 0, "account", "shares"),
                 (500, 0, "account", "pensions"),
             ],
-            ("12,4%", "1.244,56 €", "neutral"),
+            ("1.245", "12,4%", "neutral"),
             id="every-fund-kind",
         ),
         pytest.param(
             (2000, 10000),
             [(2049, 0, "account", "funds")],
-            ("&mdash;", "20,49 €", "empty"),
+            ("20", "", "neutral"),
             id="no-incomes",
         ),
         # neither Savings nor incomes: the empty Card carries no note (Q274)
         pytest.param((2000, 10000), [], ("&mdash;", "", "empty"), id="neither"),
     ],
 )
-def test_saved_share_card_reads_the_savings_share_and_sum_or_draws_empty(
+def test_saved_share_card_reads_the_savings_sum_and_its_share_or_draws_empty(
     client_logged, main_user, income, savings, card
 ):
     year, price = income
@@ -286,7 +285,7 @@ def test_table_dates_the_latest_check(client_logged, main_user, title, seed, row
             100000,
             60000,
             0,
-            [("-400,00", "loss"), ("-40,00%", "loss")],
+            [("-400,00", "loss"), ("-40,0%", "loss")],
             id="funds",
         ),
         pytest.param(
@@ -295,7 +294,7 @@ def test_table_dates_the_latest_check(client_logged, main_user, title, seed, row
             2596753,
             3459722,
             20000,
-            [("8.429,69", "gain"), ("32,46%", "gain")],
+            [("8.429,69", "gain"), ("32,5%", "gain")],
             id="pensions",
         ),
     ],
@@ -309,7 +308,7 @@ def test_closed_fund_with_a_sell_shows_its_signed_profit_but_no_worth(
     cells = row_tags(funds_table(client_logged, title), "Closed")
 
     assert ([text for _attrs, text in cells[8:10]], signed_cells(cells[10:12])) == (
-        ["-", "-"],
+        [NOTHING, NOTHING],
         profit,
     )
 
@@ -330,7 +329,7 @@ def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
     assert [
         (text, 'data-cell="empty"' in rest)
         for (_, rest), text in [cells[4], *cells[8:]]
-    ] == [("1.000,00", False), *[("-", True)] * 4]
+    ] == [("1.000,00", False), *[(NOTHING, True)] * 4]
 
 
 def _shape(table):
@@ -388,8 +387,8 @@ def _bought_sold_and_worth():
 
 
 PAID = ["1.000,00", "1,00", "200,00", "2,00", "1.200,00", "3,00", "300,00", "4,00"]
-PROFIT = ["1.200,00", "297,00", "24,75%"]
-PENSION_PAID = ["-", "-", "6,60", "-", "6,60", "-", "-", "-"]
+PROFIT = ["1.200,00", "297,00", "24,8%"]
+PENSION_PAID = [NOTHING, NOTHING, "6,60", NOTHING, "6,60", NOTHING, NOTHING, NOTHING]
 
 
 # each table's heads, its row and its total; the name column headed by what it lists
@@ -410,8 +409,9 @@ PENSION_PAID = ["-", "-", "6,60", "-", "6,60", "-", "-", "-"]
             ),
             "Pensijų fondas",
             [
-                ["Pensija A", *PENSION_PAID, "-", "-", "-", "-"],
-                ["Viso", *PENSION_PAID, "-", "-", "0%"],
+                ["Pensija A", *PENSION_PAID, *[NOTHING] * 4],
+                # no row shows a profit: the total's percent is blank
+                ["Viso", *PENSION_PAID, NOTHING, NOTHING, ""],
             ],
             id="pensions",
         ),
@@ -438,22 +438,24 @@ def test_funds_and_pensions_tables_draw_each_column(
     ]
 
 
-# the profit and its percent, row and total: two decimals and the sign; an even fund
-# a dash and an empty 0% (Q216); a percent rounding to 0, or with no cost, a shown 0%
+# the profit in two decimals and its percent in one (Q44.1), row and total, signed; a
+# percent that reads 0 (an even fund, one rounding to 0, no cost) the empty mark
 @pytest.mark.parametrize(
     "bought, worth_of, profit",
     [
+        pytest.param(100000, 101500, [(GAIN_START, "15,00"), (GAIN, "1,5%")], id="1.5"),
         pytest.param(
-            100000, 101500, [(GAIN_START, "15,00"), (GAIN, "1,50%")], id="1.5"
+            1000000, 1000400, [(GAIN_START, "4,00"), (EMPTY, NOTHING)], id="0.04"
         ),
         pytest.param(
-            1000000, 1000400, [(GAIN_START, "4,00"), (GAIN, "0,04%")], id="0.04"
+            1000000, 999960, [(LOSS_START, "-0,40"), (EMPTY, NOTHING)], id="rounded"
         ),
         pytest.param(
-            1000000, 999960, [(LOSS_START, "-0,40"), (SHOWN, "0%")], id="rounded"
+            0, 50000, [(GAIN_START, "500,00"), (EMPTY, NOTHING)], id="no-cost"
         ),
-        pytest.param(0, 50000, [(GAIN_START, "500,00"), (SHOWN, "0%")], id="no-cost"),
-        pytest.param(100000, 100000, [(EMPTY_START, "-"), (EMPTY, "0%")], id="even"),
+        pytest.param(
+            100000, 100000, [(EMPTY_START, NOTHING), (EMPTY, NOTHING)], id="even"
+        ),
     ],
 )
 def test_a_profit_and_its_percent_read_signed_shown_or_empty(
@@ -623,38 +625,38 @@ def _pension_beside_a_funds_switch():
                 ("Fondai", "shares"),
             )
             for year, switch, total in (
-                ("1999", {"a_zeroed": True}, ("2.300,00", "7,69%")),
+                ("1999", {"a_zeroed": True}, ("2.300,00", "7,7%")),
                 # a switch in the year after the check counts nothing in 1999
                 (
                     "2000",
                     {"checked": date(1999, 12, 31), "on": date(2000, 6, 1)},
-                    ("1.000,00", "30,00%"),
+                    ("1.000,00", "30,0%"),
                 ),
             )
         ),
         pytest.param(
             _switched_through_a_closed_fund,
             "Fondai",
-            ("1.500,00", "10,00%"),
+            ("1.500,00", "10,0%"),
             id="through-closed",
         ),
         pytest.param(
             _gain_passed_on_by_a_closed_fund,
             "Fondai",
-            ("1.500,00", "15,00%"),
+            ("1.500,00", "15,0%"),
             id="gain-passed-on",
         ),
         pytest.param(
             _source_closed_before_the_year,
             "Fondai",
-            ("1.300,00", "7,69%"),
+            ("1.300,00", "7,7%"),
             id="closed-source",
         ),
         # a switch between funds counts nothing in the Pensijos table
         pytest.param(
             _pension_beside_a_funds_switch,
             "Pensijos",
-            ("1.000,00", "30,00%"),
+            ("1.000,00", "30,0%"),
             id="pensions-beside-a-funds-switch",
         ),
     ],

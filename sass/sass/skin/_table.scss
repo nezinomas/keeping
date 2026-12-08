@@ -10,7 +10,16 @@
     border-left: 1px solid $colour;
 }
 
-// a band over a table's head: a Month table's quarters, the Day table's groups
+@mixin sort-button {
+    @include tokens.bare-button;
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+}
+
+// one look for every band over a head, so a Month table's quarters and the Day
+// table's groups read alike
 @mixin band-label {
     @include tokens.caps(0.6875rem);
 
@@ -18,7 +27,8 @@
     border-bottom: 1px solid $hair;
 }
 
-// the first column held at the box's left edge while the rest scrolls under it
+// a row keeps its name, and the header its corner, in view while a table too
+// wide for its box scrolls its figures under them
 @mixin pinned-cell {
     position: sticky;
     left: 0;
@@ -38,7 +48,6 @@
             text-align: left;
         }
 
-        // a caption may carry a sentence as well as its title, read as prose
         caption .main__note {
             display: block;
             margin-top: 0.25rem;
@@ -58,6 +67,12 @@
 
         > :where(thead, tbody, tfoot) > :where(tr) > :where(th, td):first-child {
             text-align: left;
+        }
+
+        // a head cell sits on its row's last line, over the rule above by coming after
+        // it: a "?" beside a header that wraps opens its tip under the row (Q259)
+        > :where(thead) > :where(tr) > :where(th) {
+            vertical-align: bottom;
         }
 
         > :where(thead) > tr > th {
@@ -83,7 +98,10 @@
             @include group-rule($hair-soft);
         }
 
-        .main__date {
+        // a date, and a short header with its "?", on one line: a "?" wrapped under its
+        // label grows the head row, and a tip beside it opens over its header (Q237)
+        .main__date,
+        .main__unbroken {
             white-space: nowrap;
         }
 
@@ -115,7 +133,7 @@
             white-space: nowrap;
         }
 
-        // a figure beside a label, not a column's: a header's sum
+        // muted: a header's sum is read beside its label, not down a column
         .main__figure--muted {
             color: $ink-muted;
         }
@@ -166,9 +184,20 @@
             border-bottom: 0;
             font-weight: 600;
 
-            // a signed figure keeps its gain or harm on the total row
-            &:not([data-sign]) {
+            // a signed figure keeps its gain or harm, an empty one its faint ink
+            &:not([data-sign], [data-cell="empty"]) {
                 color: $ink;
+            }
+        }
+
+        // an average over the total is a reading, not a sum (sass.md *Foot*); it beats
+        // the total row's rule by coming after it, at the same specificity
+        > tfoot > tr.main__average > td {
+            border-bottom: 1px solid $hair-soft;
+            font-weight: 400;
+
+            &:not([data-cell="empty"]) {
+                color: $ink-muted;
             }
         }
 
@@ -179,20 +208,8 @@
             border-bottom-color: $ink;
         }
 
-        .edit-col,
-        .delete-col {
-            width: 2.25rem;
-            padding-left: 0;
-            padding-right: 0;
-            text-align: center;
-        }
-
-        .edit-col a {
-            color: $ink-muted;
-        }
-
-        // a balance table's refresh icon: a button drawn as the icon alone, in
-        // $ink-muted as the edit column's, $ink under the pointer
+        // the refresh icon is a control, not a figure: muted at rest, it darkens
+        // under the pointer to say it can be pressed
         .refresh-icon {
             @include tokens.bare-button;
 
@@ -204,11 +221,51 @@
             }
         }
 
-        .delete-col a {
+        // a row's first cell opens its edit form, its bin at the cell's right end
+        // (sass.md *Row actions*)
+        .lead-cell {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .lead-cell__link,
+        .lead-cell__bin {
+            @include tokens.bare-button;
+
+            padding: 0;
+            font: inherit;
+            cursor: pointer;
+
+            &:focus-visible {
+                @include tokens.focus-ring;
+            }
+        }
+
+        .lead-cell__link {
+            min-width: 0;
+            color: $ink;
+            text-align: left;
+            text-decoration: underline dotted $ink-faint;
+            text-underline-offset: 3px;
+
+            &:hover {
+                text-decoration-style: solid;
+            }
+        }
+
+        .lead-cell__bin {
+            flex-shrink: 0;
             color: $harm;
         }
 
         @include tokens.signed;
+
+        // the Worth check's mark; its glyph lives here, as the legacy bundle stays frozen
+        .bi-check-lg::before {
+            content: "\f633";
+        }
 
         // the Cash-flow check's two figures disagree: a highlighter stroke, not harm
         [data-check="mismatch"] {
@@ -219,7 +276,7 @@
             }
         }
 
-        // a zero is present, not read (the `cell_state` filter's "empty")
+        // a zero is present, not read: the empty mark and a blank cell (core CONTEXT)
         [data-cell="empty"] {
             color: $ink-faint;
         }
@@ -235,47 +292,86 @@
         }
     }
 
-    .sortable-header-row > :where(tr) > th {
-        > span,
-        > a {
+    // keyed on the button, as the sticky head's script overwrites the thead's class;
+    // the sorted header alone keeps its arrow, the others show it on hover or focus
+    th {
+        > .sort-th {
+            @include sort-button;
+
             display: inline-flex;
             align-items: center;
             gap: 0.35rem;
+            padding: 0;
 
+            // hidden, not gone: the header keeps its width when an arrow shows
             &::before {
+                visibility: hidden;
                 font-family: bootstrap-icons;
                 content: "\f286";
-                font-size: 8px;
-            }
-        }
-
-        > span::before {
-            color: $ink;
-        }
-
-        > a {
-            color: inherit;
-            text-decoration: none;
-            cursor: pointer;
-
-            &::before {
+                font-size: 0.625rem;
                 color: $ink-faint;
             }
 
-            &:hover::before {
-                color: $ink-muted;
+            &[data-sort="descending"]::before {
+                content: "\f282";
+            }
+
+            &:hover::before,
+            &:focus-visible::before {
+                visibility: visible;
             }
         }
+
+        &[aria-sort] > .sort-th {
+            font-weight: 600;
+
+            &::before {
+                visibility: visible;
+                color: $ink;
+            }
+        }
+    }
+
+    .sort-control {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        column-gap: 1rem;
+        row-gap: 0.25rem;
+        margin-bottom: 0.5rem;
+        padding: 0 $cell-inset;
+        font-family: $display;
+        font-size: 0.875rem;
+    }
+
+    // the control and its table, one grid item so no row gap parts them; min-width 0
+    // lets the table's box scroll
+    .sorted-table {
+        min-width: 0;
+    }
+
+    .sort-control__label {
+        color: $ink-muted;
+    }
+
+    .sort-control__pick,
+    .sort-control__month {
+        @include sort-button;
+
+        padding: 0.25rem 0;
+        border-bottom: 2px solid transparent;
+    }
+
+    .sort-control__pick[aria-pressed="true"],
+    .sort-control__month:has(option:checked:not([value=""])) {
+        font-weight: 600;
+        border-bottom-color: $ink;
     }
 
     .main.sticky-table {
         // a sticky header on a collapsed table loses its borders and fill
         border-collapse: separate;
         border-spacing: 0;
-
-        > :where(thead) > tr > th {
-            padding-top: 0.6rem;
-        }
 
         // opaque: the rows scroll under the pinned header
         &.striped > tbody > tr:nth-child(even) > td {
@@ -291,6 +387,16 @@
         > tbody > tr:has(+ tr.table-group-divider) > td,
         > tbody:has(+ tbody > tr.table-group-divider:first-child) > tr:last-child > td {
             border-bottom-width: 0;
+        }
+    }
+
+    // a table of prose, not figures: as wide as its lines, and every column read from
+    // the left (the Search help)
+    .main.prose {
+        width: auto;
+
+        > :where(thead, tbody, tfoot) > :where(tr) > :where(th, td) {
+            text-align: left;
         }
     }
 

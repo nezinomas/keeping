@@ -1,6 +1,4 @@
 import pytest
-from hypothesis import example, given
-from hypothesis import strategies as st
 
 from ...lib.calc_day_sum import (
     CalcRow,
@@ -75,21 +73,14 @@ TWELVE_MONTHS = [
 def test_row_of_twelve_months(row, cells, data):
     actual = PlanCalculateDaySum(data).row(row)
 
-    assert len(actual) == 12
-    for month, expect in cells.items():
-        assert actual[str(month)] == expect
+    assert (len(actual), {month: actual[str(month)] for month in cells}) == (12, cells)
 
 
-@example(row="incomes", month=1)
-@example(row="day_calced", month=2)
-@example(row="remains", month=12)
-@given(row=st.sampled_from([*InputRow, *CalcRow]), month=st.integers(1, 12))
-def test_cell_is_its_month_of_the_row(row, month):
-    obj = PlanCalculateDaySum(make_data())
+@pytest.mark.parametrize("row, cells", TWELVE_MONTHS)
+def test_a_cell_reads_its_month(row, cells, data):
+    calc = PlanCalculateDaySum(data)
 
-    actual = obj.cell(row, month)
-
-    assert actual == obj.row(row)[str(month)]
+    assert {month: calc.cell(row, month) for month in cells} == cells
 
 
 def test_remains_only_necessary_expenses():

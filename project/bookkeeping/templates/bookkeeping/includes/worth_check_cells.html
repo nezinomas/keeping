@@ -1,0 +1,7 @@
+{% if row.worth_check == "not_counted" %}
+<c-figure-cell />
+<c-figure-cell />
+{% else %}
+<c-figure-cell :value="row.have" />
+<c-figure-cell :value="row.delta" :worth_check="row.worth_check" />
+{% endif %}

@@ -19,9 +19,9 @@
         <tr>
             <td class="text-left">{{ row.name }}</td>
             {% for i in row.data %}
-            <td data-cell="{{i|cell_state}}">{{i|price|cellformat}}</td>
+            <td data-cell="{{ i|legacy_cell_state }}">{{i|price|cellformat:"-"}}</td>
             {% endfor %}
-            <td>{{total_col|get_item:row.name|price|cellformat}}</td>
+            <td>{{total_col|get_item:row.name|price|cellformat:"-"}}</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -29,9 +29,9 @@
         <tr>
             <th class="text-left">{% translate 'Total' %}</th>
             {% for i in total_row %}
-            <th data-cell="{{i|cell_state}}">{{i|price|cellformat}}</th>
+            <th data-cell="{{ i|legacy_cell_state }}">{{i|price|cellformat:"-"}}</th>
             {% endfor %}
-            <th data-cell="{{total|cell_state}}">{{total|price|cellformat}}</th>
+            <th data-cell="{{ total|legacy_cell_state }}">{{total|price|cellformat:"-"}}</th>
         </tr>
     </tfoot>
 </table>

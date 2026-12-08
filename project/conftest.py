@@ -1,4 +1,7 @@
+import shutil
+import tempfile
 from datetime import date
+from pathlib import Path
 
 import hypothesis
 import pytest
@@ -10,13 +13,26 @@ from .accounts.tests.factories import AccountFactory
 from .bookkeeping.tests.helper import quiet_syncs
 from .expenses.tests.factories import ExpenseFactory
 from .incomes.tests.factories import IncomeFactory
-from .pensions.tests.factories import PensionFactory, PensionTypeFactory
 from .savings.tests.factories import SavingFactory, SavingTypeFactory
 from .users.tests.factories import UserFactory
 
 hypothesis.settings.register_profile("dev", max_examples=20, deadline=None)
 hypothesis.settings.register_profile("gate", max_examples=100, deadline=None)
 hypothesis.settings.load_profile("dev")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_configure(config):
+    # pytest's shared temp root keeps a pytest-current link every run tidies at exit;
+    # on Windows a broken one fails every run after its last test, so each run owns one
+    if config.option.basetemp or hasattr(config, "workerinput"):
+        return
+
+    root = Path(tempfile.gettempdir()) / "keeping-pytest"
+    root.mkdir(exist_ok=True)
+    basetemp = tempfile.mkdtemp(dir=root)
+    config.option.basetemp = basetemp
+    config.add_cleanup(lambda: shutil.rmtree(basetemp, ignore_errors=True))
 
 
 def _user(request, **kwargs):
@@ -178,36 +194,6 @@ def savings():
         fee=25,
         account=a2,
         saving_type=s2,
-    )
-
-
-@pytest.fixture()
-def pensions():
-    p = PensionTypeFactory(title="Pension1")
-
-    PensionFactory(
-        price=125,
-        fee=0,
-        date=date(1974, 1, 1),
-        pension_type=p,
-    )
-    PensionFactory(
-        price=225,
-        fee=25,
-        date=date(1974, 1, 1),
-        pension_type=p,
-    )
-    PensionFactory(
-        price=225,
-        fee=0,
-        date=date(1999, 1, 1),
-        pension_type=p,
-    )
-    PensionFactory(
-        price=225,
-        fee=5,
-        date=date(1999, 1, 1),
-        pension_type=p,
     )
 
 

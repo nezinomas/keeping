@@ -1,4 +1,10 @@
-<c-search-form url="{% url 'books:search' %}" reset_url="{% url 'books:list' scope %}" target="#data" />
+{% load i18n %}
+{% translate "in author, title or remark" as fields %}
+{% translate "in author or title" as category_fields %}
+{# its search reads the date a book was started #}
+{% translate "started" as date_label %}
+{% include 'books/reading_shelf.html' %}
+<c-search-form url="{% url 'books:search' %}" reset_url="{% url 'books:list' scope %}" target="#data" example="Tolkien" :fields="fields" :category_fields="category_fields" :date_label="date_label" />
 
 {# on the grid item itself: a scrolling item's zero minimum lets the column shrink #}
 <div id="data" class="table-responsive">

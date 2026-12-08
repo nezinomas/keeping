@@ -1,0 +1,11 @@
+{% load i18n %}
+
+{# a search's totals: its count, quantity and price #}
+<tr class="main__total">
+    <td class="text-left">{% translate 'Total' %}</td>
+    <td></td>
+    <td></td>
+    <c-figure-cell :number="sum_quantity" places="whole" />
+    <c-figure-cell :value="sum_price" />
+    <td colspan="3"></td>
+</tr>

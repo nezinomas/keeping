@@ -1,6 +1,4 @@
 {% load i18n %}
-{% load math %}
-{% load cell_format%}
 
 {% if object_list %}
 
@@ -12,21 +10,17 @@
             <th class="text-left">{% translate 'Account' %}</th>
             <th class="text-left">{% translate 'Remark' %}</th>
             <th>{% translate 'Amount' %}</th>
-            <th class="edit-col"></th>
-            <th class="delete-col"></th>
         </tr>
     </c-slot>
         {% for object in object_list %}
         {% url 'incomes:update' object.id as url_update %}
         {% url 'incomes:delete' object.id as url_delete %}
         <c-edit-row :url="url_update" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
-            <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
+            <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
             <td class="text-left">{{ object.income_type__title }}</td>
             <td class="text-left">{{ object.account__title }}</td>
             <td class="text-left">{{ object.remark }}</td>
-            <td class="main__figure">{{object.price|price|cellformat}}</td>
-            <c-td-edit :url="url_update" />
-            <c-td-delete :url="url_delete" />
+            <c-figure-cell :value="object.price" />
         </c-edit-row>
         {% endfor %}
 </c-paper-table>
