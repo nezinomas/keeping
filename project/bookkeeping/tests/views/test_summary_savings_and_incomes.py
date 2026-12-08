@@ -61,6 +61,16 @@ def test_view_renders_its_chart_data(client_logged, incomes, savings, expected):
     assert "<th>1999</th>" in content
 
 
+def test_the_chart_draws_its_container_with_its_script(client_logged):
+    url = reverse("bookkeeping:summary_savings_and_incomes")
+    content = client_logged.get(url).content.decode()
+
+    assert (
+        re.findall(r'<div id="(chart-container)"></div>', content),
+        re.findall(r'<script\b[^>]*src="[^"]*/(chart_summary_\w+\.js)"', content),
+    ) == (["chart-container"], ["chart_summary_savings_and_incomes.js"])
+
+
 # a legacy page, frozen: a year with nothing draws its "-", its state the raw figure's
 @time_machine.travel("2000-1-1")
 def test_a_year_with_nothing_draws_the_legacy_dash(client_logged):

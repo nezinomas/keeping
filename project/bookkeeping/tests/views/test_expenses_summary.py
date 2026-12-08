@@ -27,6 +27,19 @@ def test_view_load_form(client_logged):
     assert f'<option value="{t.pk}:{n.pk}">Expense Name</option>' in html
 
 
+# the form's submit: its name and its label
+def test_the_form_draws_its_filter_button(client_logged):
+    url = reverse("bookkeeping:summary_expenses")
+    html = client_logged.get(url).content.decode("utf-8")
+
+    assert re.findall(
+        r'<form\b[^>]*id="expenses-summary-form">(?:(?!</form>).)*?'
+        r'<button type="submit" name="(\w+)"[^>]*>([^<]*)</button>',
+        html,
+        re.S,
+    ) == [("search", "Filtruoti")]
+
+
 def test_view(client_logged):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory()

@@ -56,6 +56,15 @@ def test_view_summary_savings_renders_its_charts(client_logged, today, years):
     }
 
 
+def test_the_charts_load_their_script(client_logged):
+    url = reverse("bookkeeping:summary_savings")
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert re.findall(
+        r'<script\b[^>]*src="[^"]*/(chart_summary_\w+\.js)"', content
+    ) == ["chart_summary_savings.js"]
+
+
 def test_view_summary_savings_no_records(client_logged):
     url = reverse("bookkeeping:summary_savings")
     content = client_logged.get(url).content.decode("utf-8")
