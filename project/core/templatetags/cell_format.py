@@ -7,6 +7,7 @@ from ..lib.money_cells import (
     LOSS,
     NOTHING,
     PERCENT_PLACES,
+    TENTH_PLACES,
     percent,
     rounds_to_zero,
 )
@@ -15,7 +16,7 @@ register = template.Library()
 
 # the places a figure that is no money is drawn at, by the name its cell gives: a
 # table's two decimals when it names none (Drinks' servings)
-NUMBER_PLACES = {"": CELL_PLACES, "whole": "0g", "tenths": PERCENT_PLACES}
+NUMBER_PLACES = {"": CELL_PLACES, "whole": "0g", "tenths": TENTH_PLACES}
 
 
 def _figure(value):
@@ -36,7 +37,7 @@ def _state(value, places: str) -> str:
     return state
 
 
-def _drawn(value, places: str, mark: str = NOTHING) -> str:
+def _cell_text(value, places: str, mark: str = NOTHING) -> str:
     """The figure at `places`; one that reads 0 there draws `mark`."""
     figure = _figure(value)
     if rounds_to_zero(figure, places):
@@ -48,7 +49,7 @@ def _drawn(value, places: str, mark: str = NOTHING) -> str:
 @register.filter
 def cellformat(value, mark: str = NOTHING):
     """A figure that reads 0 draws `mark`: the empty mark, or a legacy page's "-"."""
-    return _drawn(value, CELL_PLACES, mark)
+    return _cell_text(value, CELL_PLACES, mark)
 
 
 @register.filter
@@ -78,7 +79,7 @@ def percent_state(value):
 def numberformat(value, places: str = ""):
     """A figure that is no money (servings, a quantity, No incomes' months) at the
     places `NUMBER_PLACES` names; one that reads 0 draws the empty mark."""
-    return _drawn(value, NUMBER_PLACES[places])
+    return _cell_text(value, NUMBER_PLACES[places])
 
 
 @register.filter

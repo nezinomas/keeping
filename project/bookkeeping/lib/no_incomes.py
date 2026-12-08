@@ -1,12 +1,12 @@
 import json
 from dataclasses import dataclass
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal
 
 from django.db.models import Sum
 from django.utils.translation import gettext_lazy as _
 
 from ...accounts.services.model_services import AccountBalanceModelService
+from ...core.lib.money_cells import TENTH_PLACES, rounded
 from ...core.mixins.shows_profit import FRESH_WORTH
 from ...expenses.services.model_services import (
     ExpenseModelService,
@@ -59,7 +59,7 @@ def _months_row(title, money_fund, money_fund_pension, expenses) -> dict:
 
 def _tenths(months: float) -> float:
     """Months to the tenth, a tie rounded away from zero, as the cell draws them."""
-    return float(Decimal(str(months)).quantize(Decimal("0.1"), ROUND_HALF_UP))
+    return float(rounded(months, TENTH_PLACES))
 
 
 class NoIncomes:

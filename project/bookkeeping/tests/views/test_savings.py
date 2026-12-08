@@ -439,7 +439,7 @@ def test_funds_and_pensions_tables_draw_each_column(
 
 
 # the profit in two decimals and its percent in one (Q44.1), row and total, signed; a
-# percent that reads 0 (an even fund, one rounding to 0, one with no cost) the empty mark
+# percent that reads 0 (an even fund, one rounding to 0, no cost) the empty mark
 @pytest.mark.parametrize(
     "bought, worth_of, profit",
     [

@@ -10,6 +10,7 @@ from ...templatetags.cell_format import (
     legacy_cell_state,
     number_state,
     numberformat,
+    percentformat,
     sign,
 )
 
@@ -189,3 +190,19 @@ def test_empty_mark_state_reads_the_empty_mark(text, state):
 )
 def test_legacy_cell_state_reads_a_values_truth(value, state):
     assert legacy_cell_state(value) == state
+
+
+# one decimal, a tie away from zero, read from the figure's text: 0.35 is stored just
+# under the tie, so a read of its binary value would draw 0,3
+@pytest.mark.parametrize(
+    "figure, drawn",
+    [
+        pytest.param(12.46, "12,5%", id="rounded"),
+        pytest.param(-2.5, "-2,5%", id="a-loss"),
+        pytest.param(-0.05, "-0,1%", id="half-away"),
+        pytest.param(0.35, "0,4%", id="a-tie-a-float-stores-low"),
+        pytest.param(0.04, NOTHING, id="reads-0"),
+    ],
+)
+def test_a_percent_draws_one_decimal_or_the_empty_mark(figure, drawn):
+    assert percentformat(figure) == drawn
