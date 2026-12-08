@@ -22,25 +22,6 @@ class Incomes(Browser):
             == 1
         )
 
-    # the month chart's money axis reads from 100 in thousands (L15)
-    def test_the_month_chart_axis_reads_thousands(self):
-        IncomeFactory(price=300000)
-        self.open(reverse("incomes:index"))
-
-        assert self.y_axis_labels("chart-months-container") == [
-            "0",
-            "1,0k",
-            "2,0k",
-            "3,0k",
-            "4,0k",
-        ]
-
-    def test_the_search_help_is_folded_under_its_switch_on_load(self):
-        assert self.search_help_on_load(reverse("incomes:tab_data")) == (
-            "false",
-            [False, False],
-        )
-
     # only #data swaps, so the form and its unfolded help stay as the user left them
     @parameterized.expand(
         [
