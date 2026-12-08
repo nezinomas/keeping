@@ -26,6 +26,7 @@ from ...core.tests.utils import (
     form_posts_to,
     hook,
     hooks_of,
+    lead_link,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
@@ -203,11 +204,7 @@ def _panel(content, panel_id):
 
 
 def _row_titles(table):
-    return re.findall(
-        rf"<tr[^>]*>\s*<td>\s*<span {hook('lead-cell')}[^>]*>\s*"
-        rf'<button type="button" {hook("lead-cell__link")}[^>]*>([^<]*)</button>',
-        table,
-    )
+    return re.findall(rf"<tr[^>]*>\s*{lead_link('')}", table)
 
 
 def _month_cells(table, figure):

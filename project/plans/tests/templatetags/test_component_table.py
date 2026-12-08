@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from ....core.tests.utils import element, head_cells, hook, render_cotton
+from ....core.tests.utils import element, head_cells, lead_link, render_cotton
 from ...services.plan_rows import PlanRow
 
 ALL_WITHIN = ["within"] * 12
@@ -36,11 +36,7 @@ def _row(title="Salary", states=ALL_WITHIN):
 def test_renders_a_row_with_its_title(table):
     actual = table([_row("Salary")])
 
-    assert re.findall(
-        rf"<td>\s*<span {hook('lead-cell')}[^>]*>\s*"
-        rf'<button type="button" {hook("lead-cell__link")}[^>]*>([^<]*)</button>',
-        actual,
-    ) == ["Salary"]
+    assert re.findall(lead_link(""), actual) == ["Salary"]
 
 
 def test_the_empty_row_spans_the_header_and_closes(table):
