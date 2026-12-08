@@ -13,6 +13,7 @@ from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...services.detailed.builders import DetailedTableBuilder
 from ...services.detailed.dtos import DetailedDto
 from ...services.detailed.presenters import SortControl, build_context, load_service
+from ..helper import quiet_build
 from ..signals.helpers import buy
 
 MONTH_KEYS = [str(month) for month in range(1, 13)]
@@ -96,20 +97,23 @@ def test_load_service_sorts_by_order(
     main_user, order, expected_titles, expected_active
 ):
     main_user.year = 1999
-    _incomes(
-        ("Alpha", date(1999, 1, 15), 10),
-        ("Alpha", date(1999, 2, 15), 50),
-        ("Bravo", date(1999, 1, 15), 100),
-        ("Charlie", date(1999, 1, 15), 30),
-        ("Charlie", date(1999, 2, 15), 40),
-        ("Delta", date(1998, 1, 15), 500),
-    )
-    buy(SavingTypeFactory(title="Fund"), 1, when=date(1999, 1, 15))
+    with quiet_build(main_user):
+        _incomes(
+            ("Alpha", date(1999, 1, 15), 10),
+            ("Alpha", date(1999, 2, 15), 50),
+            ("Bravo", date(1999, 1, 15), 100),
+            ("Charlie", date(1999, 1, 15), 30),
+            ("Charlie", date(1999, 2, 15), 40),
+            ("Delta", date(1998, 1, 15), 500),
+        )
+        buy(SavingTypeFactory(title="Fund"), 1, when=date(1999, 1, 15))
 
     (table,) = load_service(main_user, "income", order)
 
-    assert [row["title"] for row in table["data"]] == expected_titles
-    assert table["order"] == expected_active
+    assert ([row["title"] for row in table["data"]], table["order"]) == (
+        expected_titles,
+        expected_active,
+    )
 
 
 def test_build_context_empty_data():
@@ -142,14 +146,17 @@ def test_load_service_reads_the_categorys_own_rows_of_the_year(
     main_user, category, title, expect
 ):
     main_user.year = 1999
-    IncomeFactory(
-        income_type=IncomeTypeFactory(title="Salary"), date=date(1999, 3, 1), price=700
-    )
-    IncomeFactory(
-        income_type=IncomeTypeFactory(title="Old"), date=date(1998, 3, 1), price=1
-    )
-    buy(SavingTypeFactory(title="Fund"), 300, when=date(1999, 3, 1))
-    buy(SavingTypeFactory(title="Old fund"), 1, when=date(1998, 3, 1))
+    with quiet_build(main_user):
+        IncomeFactory(
+            income_type=IncomeTypeFactory(title="Salary"),
+            date=date(1999, 3, 1),
+            price=700,
+        )
+        IncomeFactory(
+            income_type=IncomeTypeFactory(title="Old"), date=date(1998, 3, 1), price=1
+        )
+        buy(SavingTypeFactory(title="Fund"), 300, when=date(1999, 3, 1))
+        buy(SavingTypeFactory(title="Old fund"), 1, when=date(1998, 3, 1))
 
     (table,) = load_service(main_user, category=category)
 

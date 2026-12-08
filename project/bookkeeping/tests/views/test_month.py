@@ -37,7 +37,7 @@ from ....plans.tests.factories import (
 )
 from ....savings.tests.factories import SavingTypeFactory
 from ...tabs import MONTH_TABS
-from ..helper import inside_div, script_json
+from ..helper import inside_div, quiet_build, script_json
 from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
@@ -710,16 +710,17 @@ def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_l
     assert main_user.month == expect
 
 
-def _queries(client, url, count, day_of):
-    while Expense.objects.count() < count:
-        n = Expense.objects.count() + 1
-        food = ExpenseTypeFactory(title=f"Type {n}")
-        ExpenseFactory(
-            date=date(1999, 1, day_of(n)),
-            expense_type=food,
-            expense_name=ExpenseNameFactory(title=f"Name {n}", parent=food),
-            attachment=f"1/1/1999.01_{n}.jpg",
-        )
+def _queries(client, user, url, count, day_of):
+    with quiet_build(user):
+        while Expense.objects.count() < count:
+            n = Expense.objects.count() + 1
+            food = ExpenseTypeFactory(title=f"Type {n}")
+            ExpenseFactory(
+                date=date(1999, 1, day_of(n)),
+                expense_type=food,
+                expense_name=ExpenseNameFactory(title=f"Name {n}", parent=food),
+                attachment=f"1/1/1999.01_{n}.jpg",
+            )
     with CaptureQueriesContext(connection) as ctx:
         client.get(url)
     return len(ctx)
@@ -738,9 +739,9 @@ def test_view_month_query_count_does_not_grow_with_the_expenses(
     # the tabs draw the user's month: January, where _queries puts the expenses
     main_user.month = 1
     main_user.save()
-    two = _queries(client_logged, url, 2, day_of=day_of)
+    two = _queries(client_logged, main_user, url, 2, day_of=day_of)
 
-    assert _queries(client_logged, url, 6, day_of=day_of) == two
+    assert _queries(client_logged, main_user, url, 6, day_of=day_of) == two
 
 
 @pytest.mark.parametrize(
@@ -777,28 +778,29 @@ def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn)
 @pytest.mark.parametrize(
     "part", ["opened", "head", "rows", "acts", "foot", "image_modal"]
 )
-def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
-    food = ExpenseTypeFactory(title="Food")
-    drinks = ExpenseTypeFactory(title="Drinks")
-    account = AccountFactory(title="Cash")
-    bread, milk, beer = (
-        ExpenseFactory(
-            date=date(1999, 1, 1),
-            expense_type=parent,
-            expense_name=ExpenseNameFactory(title=title, parent=parent),
-            account=account,
-            price=price,
-            quantity=quantity,
-            remark=remark,
-            exception=exception,
-            attachment=attachment,
+def test_an_opened_day_draws_each_of_its_parts(main_user, client_logged, part):
+    with quiet_build(main_user):
+        food = ExpenseTypeFactory(title="Food")
+        drinks = ExpenseTypeFactory(title="Drinks")
+        account = AccountFactory(title="Cash")
+        bread, milk, beer = (
+            ExpenseFactory(
+                date=date(1999, 1, 1),
+                expense_type=parent,
+                expense_name=ExpenseNameFactory(title=title, parent=parent),
+                account=account,
+                price=price,
+                quantity=quantity,
+                remark=remark,
+                exception=exception,
+                attachment=attachment,
+            )
+            for parent, title, price, quantity, remark, exception, attachment in (
+                (food, "Bread", 250, 2, "Rye", True, ""),
+                (food, "Milk", 120, 3, "Skim", False, "1/1/1999.01_milk.jpg"),
+                (drinks, "Beer", 410, 4, "Dark", False, "1/2/1999.01_beer.pdf"),
+            )
         )
-        for parent, title, price, quantity, remark, exception, attachment in (
-            (food, "Bread", 250, 2, "Rye", True, ""),
-            (food, "Milk", 120, 3, "Skim", False, "1/1/1999.01_milk.jpg"),
-            (drinks, "Beer", 410, 4, "Dark", False, "1/2/1999.01_beer.pdf"),
-        )
-    )
     image = reverse("core:modal_image")
 
     actual = _opened_day(client_logged.get(OPENED_DAY_URL).content.decode("utf-8"))

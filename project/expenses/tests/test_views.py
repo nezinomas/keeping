@@ -7,7 +7,6 @@ import time_machine
 from django.urls import reverse, reverse_lazy
 
 from ...accounts.tests.factories import AccountFactory
-from ...bookkeeping.tests.helper import quiet_build
 from ...core.lib.money_cells import NOTHING
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
@@ -54,7 +53,7 @@ from ..views.expenses import Lists, LoadExpenseName
 from ..views.expenses_type import TabTypes
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 
 DATE_CELL = re.compile(lead_link("main__date", r"(\d{4}-\d\d-\d\d)"))
@@ -213,19 +212,17 @@ def _expense_under_its_own_name(i, account):
     ],
 )
 def test_tab_query_count_does_not_grow_with_the_expenses(
-    main_user, client_logged, url_name, kwargs
+    client_logged, url_name, kwargs
 ):
     url = reverse(url_name, kwargs=kwargs)
     account = AccountFactory()
-    with quiet_build(main_user):
-        for i in range(2):
-            _expense_under_its_own_name(i, account)
+    for i in range(2):
+        _expense_under_its_own_name(i, account)
     fragment = {"HX-Request": "true"}
     two = count_queries(lambda: client_logged.get(url, headers=fragment))
 
-    with quiet_build(main_user):
-        for i in range(2, 6):
-            _expense_under_its_own_name(i, account)
+    for i in range(2, 6):
+        _expense_under_its_own_name(i, account)
     six = count_queries(lambda: client_logged.get(url, headers=fragment))
 
     assert six == two

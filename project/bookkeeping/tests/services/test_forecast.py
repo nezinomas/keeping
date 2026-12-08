@@ -11,7 +11,7 @@ from ...services.forecast.calculators import ForecastCalculator
 from ...services.forecast.dtos import ForecastDataDTO
 from ...services.forecast.presenters import get_month
 from ...services.forecast.providers import ForecastDataProvider, MonthlyDataFormatter
-from ..helper import seed_account_balances
+from ..helper import quiet_build, seed_account_balances
 from ..signals.helpers import buy, sell
 
 
@@ -176,13 +176,14 @@ def test_get_month(year, expected):
 @pytest.mark.django_db
 def test_forecast_data_provider_get_forecast_data(main_user):
     main_user.year = 1999
-    for year, scale in ((1999, 1), (1998, 1000)):
-        IncomeFactory(date=date(year, 1, 1), price=100 * scale)
-        ExpenseFactory(date=date(year, 2, 1), price=50 * scale)
-        fund = SavingTypeFactory(title=f"Fund {year}")
-        buy(fund, 30 * scale, when=date(year, 3, 1))
-        sell(fund, 20 * scale, when=date(year, 4, 1))
-        IncomePlanFactory(year=year, month=5, price=200 * scale)
+    with quiet_build(main_user):
+        for year, scale in ((1999, 1), (1998, 1000)):
+            IncomeFactory(date=date(year, 1, 1), price=100 * scale)
+            ExpenseFactory(date=date(year, 2, 1), price=50 * scale)
+            fund = SavingTypeFactory(title=f"Fund {year}")
+            buy(fund, 30 * scale, when=date(year, 3, 1))
+            sell(fund, 20 * scale, when=date(year, 4, 1))
+            IncomePlanFactory(year=year, month=5, price=200 * scale)
 
     actual = ForecastDataProvider(main_user).get_forecast_data()
 

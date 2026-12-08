@@ -12,7 +12,7 @@ from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingFactory
 from .. import factories
-from ..helper import FUNDS_TAB, cell_texts, tab_table, table_titled
+from ..helper import FUNDS_TAB, cell_texts, quiet_build, tab_table, table_titled
 
 pytestmark = pytest.mark.django_db
 
@@ -126,13 +126,14 @@ UNDER = [("none", "", "none", "5,00"), ("loss", "none", "none", "-5,00")]
     ],
 )
 def test_have_and_delta_read_the_worth_check_on_the_row_and_the_total(
-    client_logged, worths, cells
+    main_user, client_logged, worths, cells
 ):
-    for number, worth in enumerate(worths, start=1):
-        account = AccountFactory(title=f"Account{number}")
-        IncomeFactory(account=account, price=1000)
-        if worth is not None:
-            factories.AccountWorthFactory(account=account, price=worth)
+    with quiet_build(main_user):
+        for number, worth in enumerate(worths, start=1):
+            account = AccountFactory(title=f"Account{number}")
+            IncomeFactory(account=account, price=1000)
+            if worth is not None:
+                factories.AccountWorthFactory(account=account, price=worth)
 
     table = tab_table(client_logged, OVERVIEW, "Sąskaitos")
 
