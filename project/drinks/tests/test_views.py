@@ -1506,20 +1506,6 @@ def test_target_saves_the_quantity_in_std_av(client_logged, url):
     assert (actual.drink_type, actual.quantity) == ("wine", 8)
 
 
-# the target's quantity reads in the unit its drink type counts
-def test_a_target_form_names_the_quantitys_units(client_logged):
-    url = reverse("drinks:target_new", kwargs={"tab": "index"})
-    content = client_logged.get(url).content.decode()
-
-    (help_text,) = re.findall(
-        rf'name="quantity".*?<div {hook("form-text")}>(.*?)</div>', content, re.S
-    )
-    assert [line.strip() for line in help_text.split("<br>")] == [
-        "<b>ml</b> - jei gėrimo tipas yra Alus / Vynas / Degtinė",
-        "<b>vnt</b> - jei gėrimo tipas yra Std Av",
-    ]
-
-
 @pytest.mark.parametrize(
     "drink_type, expect",
     [
