@@ -175,6 +175,19 @@ def test_import_get_200_renders_upload_form(main_user, client_logged):
     )
 
 
+# the picker's script comes in the swapped form, so every swap initialises it again
+def test_the_upload_forms_date_is_a_picker(client_logged):
+    text = client_logged.get(reverse("expenses:import")).content.decode()
+    (upload,) = re.findall(r'<form id="upload".*?</script>', text, re.S)
+
+    assert (
+        re.findall(
+            rf'<input type="text" name="(\w+)"[^>]*{hook("date-picker")}', upload
+        ),
+        re.findall(r'<script\b[^>]*src="[^"]*/(date-picker\.js)"', upload),
+    ) == (["date"], ["date-picker.js"])
+
+
 def _non_pdf(tmp_path):
     return _upload("lydrastis.txt", b"x", "text/plain")
 

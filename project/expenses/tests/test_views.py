@@ -806,6 +806,78 @@ def test_a_duomenys_list_draws(client_logged, pattern, expected):
     assert re.findall(pattern, content) == expected
 
 
+# a row's cells in order: date, type, name, quantity, price, remark, attachment,
+# account, edit, delete
+ATTACHMENT_CELL, ACCOUNT_CELL = 6, 7
+# the Image button: its url, target, the image it opens and its label
+IMAGE_BUTTON = re.compile(
+    r'<button type="button"[^>]*hx-get="([^"]*)"[^>]*hx-target="([^"]*)"'
+    r'[^>]*data-url="([^"]*)">([^<]*)</button>'
+)
+# the Pdf link: its file, where it opens, its rel and its label
+PDF_LINK = re.compile(
+    r'<a role="button"[^>]*href="([^"]*)"[^>]*target="([^"]*)"'
+    r'[^>]*rel="([^"]*)"[^>]*>([^<]*)</a>'
+)
+
+
+def _row_cells(content):
+    (row,) = re.findall(r"<tbody>\s*<tr\b.*?</tr>", content, re.S)
+    return [cell.strip() for cell in re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S)]
+
+
+@pytest.mark.parametrize(
+    "expense_kwargs, read, expected",
+    [
+        pytest.param(
+            lambda: {"attachment": "receipt.jpg"},
+            lambda cells: IMAGE_BUTTON.findall(cells[ATTACHMENT_CELL]),
+            [("/modal/image/", "#imgModal", "/media/receipt.jpg", "Paveikslėlis")],
+            id="image",
+        ),
+        pytest.param(
+            lambda: {"attachment": "receipt.pdf"},
+            lambda cells: PDF_LINK.findall(cells[ATTACHMENT_CELL]),
+            [("/media/receipt.pdf", "_blank", "noopener noreferrer", "Pdf failas")],
+            id="pdf",
+        ),
+        pytest.param(
+            lambda: {"attachment": ""},
+            lambda cells: cells[ATTACHMENT_CELL],
+            "",
+            id="no_attachment",
+        ),
+        pytest.param(
+            lambda: {"account": AccountFactory(title="Kasa")},
+            lambda cells: cells[ACCOUNT_CELL],
+            "Kasa",
+            id="account",
+        ),
+    ],
+)
+def test_a_list_row_draws_what_its_expense_holds(
+    client_logged, expense_kwargs, read, expected
+):
+    ExpenseFactory(date=date(1999, 1, 3), **expense_kwargs())
+
+    url = reverse("expenses:list", kwargs={"month": 1})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert read(_row_cells(content)) == expected
+
+
+# the Image button's target: one hidden modal, drawn with the tab
+def test_duomenys_draws_the_hidden_image_modal(client_logged):
+    url = reverse("expenses:tab_data", kwargs={"month": 1})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert re.findall(
+        rf'<div id="(imgModalContainer)" {hook("modal")} (hidden)>\s*'
+        rf'<div id="(imgModal)" {hook("modal-dialog")}>',
+        content,
+    ) == [("imgModalContainer", "hidden", "imgModal")]
+
+
 @pytest.mark.parametrize(
     "url",
     [
