@@ -71,9 +71,9 @@ tables, the Owner table, the Savings and Pensions tabs, the Transactions and Fun
 sale and Fund switch tabs, the Debts' four tabs (their date; a Closed Debt's Return
 keeps a plain date), a Counter's Data tab (its date), the Book table (its No.),
 Drinks' Data tab (its date), the Incomes table (its date), the Incomes Types tab
-(its title; it only edits), the Expenses list and Month's opened day (its date, the
-cell written out by hand) and the Expenses Types tab (a type's title and a name's;
-they only edit) draw it.
+(its title; it only edits), the Expenses list, its search and Month's opened day
+(its date, the cell written out by hand) and the Expenses Types tab (a type's title
+and a name's; they only edit) draw it.
 _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:
