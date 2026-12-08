@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -36,6 +37,45 @@ def test_view_renders_the_data_of_its_charts(client_logged, script_id, expected)
     data = script_json(content, script_id)
 
     assert {key: data[key] for key in expected} == expected
+
+
+# each chart's container and the script that draws it there; balance and incomes need
+# two years, incomes types draws from one
+@time_machine.travel("2000-1-1")
+@pytest.mark.parametrize(
+    "years, expected",
+    [
+        pytest.param(
+            (1999, 2000),
+            [
+                ("chart-balance-container", "chart_summary_balance.js"),
+                ("chart-incomes-container", "chart_summary_incomes.js"),
+                ("chart-incomes-types-container", "chart_summary_incomes_types.js"),
+            ],
+            id="two_years",
+        ),
+        pytest.param(
+            (2000,),
+            [("chart-incomes-types-container", "chart_summary_incomes_types.js")],
+            id="one_year",
+        ),
+    ],
+)
+def test_each_chart_loads_its_script_in_its_container(client_logged, years, expected):
+    for year in years:
+        IncomeFactory(date=date(year, 1, 1), price=1)
+        ExpenseFactory(date=date(year, 1, 1), price=1)
+
+    content = client_logged.get(reverse("bookkeeping:summary")).content.decode()
+
+    assert (
+        re.findall(
+            r'<div id="(chart-[\w-]+-container)">\s*'
+            r'<script\b[^>]*src="[^"]*/(chart_summary_\w+\.js)"',
+            content,
+        )
+        == expected
+    )
 
 
 def test_no_data(client_logged):

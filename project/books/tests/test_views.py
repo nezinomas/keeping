@@ -743,6 +743,12 @@ RESET_BUTTON = re.compile(
     element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
 )
 TABLE_HOOKS = ("book-table", "hover", "main", "sticky-table", "striped")
+# the search form's url and the element its answer swaps; incomes' SEARCH_FORM, which
+# reads the url alone, anchored on the same search input
+SEARCH_FORM = re.compile(
+    r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
+    r'<input type="search" name="search"'
+)
 
 
 def _whole_paper_page(content):
@@ -992,6 +998,13 @@ TEXT_LEFT = ("text-left",)
             table_shells(*TABLE_HOOKS),
             lambda _: [(TABLE_HOOKS, "")],
             id="table_draws_its_shell",
+        ),
+        pytest.param(
+            DATA,
+            BookFactory,
+            SEARCH_FORM.findall,
+            lambda _: [("/books/search/", "#data")],
+            id="tab_data_searches_into_its_list",
         ),
     ],
 )
