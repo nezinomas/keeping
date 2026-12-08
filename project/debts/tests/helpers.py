@@ -5,7 +5,7 @@ from django.test.utils import CaptureQueriesContext
 
 from ...core.tests.utils import (
     ROW,
-    ROW_ACT,
+    first_cell,
     flat_figure_cells,
     hook,
     hooks_of,
@@ -44,15 +44,8 @@ NAME_AND_LABEL = re.compile(
 )
 
 
-# a row's first cell, up to its end: a Lead cell holds no other cell
-FIRST_CELL = re.compile(r"\s*<td\b(?:(?!</td>)[\s\S])*</td>")
 # the date in a Lead cell, its edit link's text
 LEAD_DATE = re.compile(lead_text("main__date"))
-
-
-def first_cell(cells):
-    """The first cell of a row's `cells`."""
-    return FIRST_CELL.match(cells)[0]
 
 
 def lead_dates(content):
@@ -61,14 +54,6 @@ def lead_dates(content):
         found
         for _url, cells in ROW.findall(content)
         for found in LEAD_DATE.findall(first_cell(cells))
-    ]
-
-
-def lead_cell_acts(content):
-    """(the url a row's double click opens, [(url, label) of each act in its first
-    cell]) of each row: core's `row_acts` anchored to the first cell, read beside it."""
-    return [
-        (url, ROW_ACT.findall(first_cell(cells))) for url, cells in ROW.findall(content)
     ]
 
 

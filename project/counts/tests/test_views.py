@@ -24,6 +24,7 @@ from ...core.tests.utils import (
     head_cells,
     hook,
     hooks_of,
+    lead_cell_acts,
     lead_text,
     nav_tabs,
     page_headings,
@@ -40,7 +41,7 @@ from .urls import counter_url
 
 pytestmark = pytest.mark.django_db
 
-# a count row's date, its Lead cell's edit link text, and its quantity
+# a count row's date, the text of its Lead cell's link, then its quantity
 COUNT_ROW = re.compile(
     lead_text("main__date") + rf"\s*<td {hook('main__figure')}>([^<]*)</td>"
 )
@@ -193,10 +194,12 @@ def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, a
 
     pk = Count.objects.get().pk
     update = f"/counts/update/{pk}/"
-    assert (COUNT_ROW.findall(actual), row_acts(actual)) == (
-        [("1999-01-01", "68,0")],
-        [(update, [(update, "Redaguoti"), (f"/counts/delete/{pk}/", "Trinti")])],
-    )
+    acts = [(update, [(update, "Redaguoti"), (f"/counts/delete/{pk}/", "Trinti")])]
+    assert {
+        "row": COUNT_ROW.findall(actual),
+        "acts": row_acts(actual),
+        "first cell": lead_cell_acts(actual),
+    } == {"row": [("1999-01-01", "68,0")], "acts": acts, "first cell": acts}
 
 
 def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):

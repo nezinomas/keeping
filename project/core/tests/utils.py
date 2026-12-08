@@ -200,6 +200,23 @@ def row_acts(content):
     ]
 
 
+# a row's first cell, up to its end: a Lead cell holds no other cell
+FIRST_CELL = re.compile(r"\s*<td\b(?:(?!</td>)[\s\S])*</td>")
+
+
+def first_cell(cells):
+    """The first cell of a row's `cells`."""
+    return FIRST_CELL.match(cells)[0]
+
+
+def lead_cell_acts(content):
+    """(the url a row's double click opens, [(url, label) of each act in its first
+    cell]) of each row: `row_acts` anchored to the first cell, read beside it."""
+    return [
+        (url, ROW_ACT.findall(first_cell(cells))) for url, cells in ROW.findall(content)
+    ]
+
+
 def clean_content(rendered):
     return str(rendered).replace("\n", "").replace("\t", "").replace("  ", "")
 
