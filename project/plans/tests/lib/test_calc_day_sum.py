@@ -71,22 +71,12 @@ TWELVE_MONTHS = [
 
 @pytest.mark.parametrize("row, cells", TWELVE_MONTHS)
 def test_row_of_twelve_months(row, cells, data):
-    actual = PlanCalculateDaySum(data).row(row)
+    calc = PlanCalculateDaySum(data)
+    actual = calc.row(row)
 
     assert len(actual) == 12
-    for month, expect in cells.items():
-        assert actual[str(month)] == expect
-
-
-def test_cell_is_its_month_of_the_row():
-    cells = [(row, month) for row in [*InputRow, *CalcRow] for month in range(1, 13)]
-    expected = PlanCalculateDaySum(make_data())
-
-    actual = PlanCalculateDaySum(make_data())
-
-    assert {cell: actual.cell(*cell) for cell in cells} == {
-        (row, month): expected.row(row)[str(month)] for row, month in cells
-    }
+    assert {month: actual[str(month)] for month in cells} == cells
+    assert {month: calc.cell(row, month) for month in cells} == cells
 
 
 def test_remains_only_necessary_expenses():
