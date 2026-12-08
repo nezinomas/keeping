@@ -14,17 +14,22 @@ from ..helper import script_json
 
 pytestmark = pytest.mark.django_db
 
+TYPE_TITLE = "Groceries"
+NAME_TITLE = "Bread"
+ROW_DATE = date(1999, 1, 1)
+PRICE = 112
+
 
 def test_view_load_form(client_logged):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory()
+    t = ExpenseTypeFactory(title=TYPE_TITLE)
+    n = ExpenseNameFactory(title=NAME_TITLE, parent=t)
 
     url = reverse("bookkeeping:summary_expenses")
     response = client_logged.get(url)
     html = response.content.decode("utf-8")
 
-    assert f'<option value="{t.pk}">Expense Type</option>' in html
-    assert f'<option value="{t.pk}:{n.pk}">Expense Name</option>' in html
+    assert f'<option value="{t.pk}">{TYPE_TITLE}</option>' in html
+    assert f'<option value="{t.pk}:{n.pk}">{NAME_TITLE}</option>' in html
 
 
 # the form's submit: its name and its label
@@ -41,9 +46,9 @@ def test_the_form_draws_its_filter_button(client_logged):
 
 
 def test_view(client_logged):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory()
-    ExpenseFactory()
+    t = ExpenseTypeFactory(title=TYPE_TITLE)
+    n = ExpenseNameFactory(title=NAME_TITLE, parent=t)
+    ExpenseFactory(expense_type=t, expense_name=n, date=ROW_DATE, price=PRICE)
 
     data = {"types": [t.pk, f"{t.pk}:{n.pk}"]}
 
@@ -55,10 +60,10 @@ def test_view(client_logged):
     assert re.findall(r'<div id="([\w-]+)">\s*<script id="chart-data"', actual) == [
         "chart-container"
     ]
-    assert chart["categories"] == [1999]
-    assert [row["data"] for row in chart["data"]] == [[112.0], [112.0]]
+    assert chart["categories"] == [ROW_DATE.year]
+    assert [row["data"] for row in chart["data"]] == [[float(PRICE)], [float(PRICE)]]
     assert len(re.findall(rf"<table {hook('main')}>", actual)) == 1
-    assert re.search(rf"<td {hook('text-left')}>Expense Type</td>", actual)
+    assert re.search(rf"<td {hook('text-left')}>{TYPE_TITLE}</td>", actual)
     assert actual.count('<th data-cell="">2,24</th>') == 2
     assert re.findall(r"<tfoot>\s*<tr>\s*<th\b[^>]*>([^<]*)</th>", actual) == ["Viso"]
 
