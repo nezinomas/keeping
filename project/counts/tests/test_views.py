@@ -253,8 +253,25 @@ def _count_delete_form():
     return url, delete_question, ["1999-02-03: 2.0"]
 
 
+def _type_new_fields(content):
+    """The empty title, then each input's (type, name) and each button's (type, id)."""
+    return (
+        field_value(content, "title"),
+        re.findall(r'<input type="([^"]*)" name="([^"]*)"', content),
+        re.findall(r'<button type="([^"]*)"(?: id="([^"]*)")?', content),
+    )
+
+
 def _type_new_form():
-    return reverse("counts:type_new"), lambda c: field_value(c, "title"), ""
+    return (
+        reverse("counts:type_new"),
+        _type_new_fields,
+        (
+            "",
+            [("hidden", "csrfmiddlewaretoken"), ("hidden", "user"), ("text", "title")],
+            [("button", ""), ("submit", "_new"), ("submit", "_close"), ("button", "")],
+        ),
+    )
 
 
 def _type_update_form():
@@ -295,15 +312,6 @@ def test_a_form_loads_posting_to_its_own_url_holding_its_record(
     assert (form_posts_to(actual, form_id, url), read(actual)) == (True, expected)
 
 
-def test_view_delete(client_logged):
-    p = _count()
-
-    url = reverse("counts:delete", kwargs={"pk": p.pk})
-    response = client_logged.post(url)
-
-    assert (response.status_code, Count.objects.exists()) == (204, False)
-
-
 @pytest.mark.parametrize(
     "address, factory, model, send",
     [
@@ -320,13 +328,6 @@ def test_view_delete(client_logged):
             Count,
             Client.get,
             id="count_delete",
-        ),
-        pytest.param(
-            lambda record: reverse("counts:delete", kwargs={"pk": record.pk}),
-            CountFactory,
-            Count,
-            Client.post,
-            id="count_delete_posted",
         ),
         pytest.param(
             partial(counter_url, "counts:type_update"),
@@ -359,6 +360,25 @@ def test_a_form_of_another_users_record_is_not_found(
     response = send(client_logged, address(obj))
 
     assert (response.status_code, model.objects.count()) == (404, 1)
+
+
+@pytest.mark.parametrize(
+    "owner, landing",
+    [
+        pytest.param("own", (204, 0), id="own"),
+        pytest.param("another", (404, 1), id="another_users"),
+    ],
+)
+def test_a_delete_post_takes_only_its_owners_count(
+    client_logged, main_user, second_user, owner, landing
+):
+    user = {"own": main_user, "another": second_user}[owner]
+    record = CountFactory(user=user)
+
+    url = reverse("counts:delete", kwargs={"pk": record.pk})
+    response = client_logged.post(url)
+
+    assert (response.status_code, Count.objects.count()) == landing
 
 
 def _no_counter(_second_user):
@@ -450,17 +470,6 @@ def test_a_counter_is_addressed_by_its_pk_alone(client_logged, path, landing):
     )
 
 
-def test_index_heads_the_page_with_the_counter_where_only_a_reader_hears_it(
-    client_logged,
-):
-    obj = CountTypeFactory(title="Rūkymas")
-
-    url = counter_url("counts:index", obj)
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert page_headings(content) == [(("visually-hidden",), "Rūkymas")]
-
-
 @pytest.mark.parametrize(
     "headers",
     [
@@ -515,56 +524,237 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
     )
 
 
-def test_index_add_record_pill_opens_the_form_for_whichever_tab_is_open(client_logged):
-    count_type = CountTypeFactory(title="Kava")
-
-    url = counter_url("counts:index", count_type)
-    content = client_logged.get(url).content.decode()
-
-    late_bound = counter_url("counts:new", count_type, tab="TAB")
-
-    assert re.findall(
-        rf'{element("button", "quick-add__pill")}[^>]*\sdata-url="([^"]*)"'
-        r"[^>]*>([^<]*)</button>",
-        content,
-    ) == [(late_bound, "Pridėti įrašą")]
+def _bar_of(content):
+    return content[re.search(element("div", "quick-add__bar"), content).start() :]
 
 
 def _quick_add_bar(client_logged, counter):
     url = counter_url("counts:index", counter)
-    content = client_logged.get(url).content.decode()
 
-    return content[re.search(element("div", "quick-add__bar"), content).start() :]
+    return _bar_of(client_logged.get(url).content.decode())
 
 
 def _menu_button(bar):
     return re.findall(rf"<button {hook('dropdown__btn')}>([^<]*)</button>", bar)
 
 
-def test_index_counter_menu_reads_the_open_counter_over_every_counter(client_logged):
-    xxx = CountTypeFactory(title="Xxx")
-    yyy = CountTypeFactory(title="Yyy")
-
-    bar = _quick_add_bar(client_logged, xxx)
-
-    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)">([^<]+)</a>', bar)
-    assert (_menu_button(bar), links) == (
-        ["Xxx"],
-        [
-            (counter_url("counts:index", xxx), "Xxx"),
-            (counter_url("counts:index", yyy), "Yyy"),
-        ],
+def _add_record_pill(content):
+    """(url, label) of the quick-add bar's Add record pill."""
+    return re.findall(
+        rf'{element("button", "quick-add__pill")}[^>]*\sdata-url="([^"]*)"'
+        r"[^>]*>([^<]*)</button>",
+        content,
     )
 
 
-def test_index_counter_menu_marks_the_open_counter(client_logged):
-    xxx = CountTypeFactory(title="Xxx")
-    CountTypeFactory(title="Yyy")
+def _counter_menu(content):
+    """The Counter menu's button text, and the (url, title) of each Counter it links."""
+    bar = _bar_of(content)
+    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)">([^<]+)</a>', bar)
+    return _menu_button(bar), links
 
-    bar = _quick_add_bar(client_logged, xxx)
 
-    marked = re.findall(rf'{element("a", "active")}[^>]*\bhref="([^"]+)"', bar)
-    assert marked == [counter_url("counts:index", xxx)]
+def _counter_menu_marks(content):
+    return re.findall(
+        rf'{element("a", "active")}[^>]*\bhref="([^"]+)"', _bar_of(content)
+    )
+
+
+def _chart_theme(content):
+    return re.findall(
+        r'<script nonce="[^"]*" src="[^"]*js/(chart_paper\.js)">', content
+    )
+
+
+def _tabs_pushing_their_url(content):
+    pushed = re.findall(
+        r'<button\s+id="tab-([a-z]+)"[^>]*\srole="tab"[^>]*\shx-push-url="true"',
+        content,
+    )
+    return pushed, content.count('hx-push-url="true"')
+
+
+def _counter_titles(content):
+    """The legacy page titles left, and how often the Counter menu names Rūkymas."""
+    return (
+        _marked(content, "[a-z][a-z0-9]*", "counts-title"),
+        _menu_button(content).count("Rūkymas"),
+    )
+
+
+def _gap_strip(content: str) -> str:
+    return re.search(rf"{element('div', 'gap-strip')}.*?</div>", content, re.S).group()
+
+
+def _gap_strip_ruler(content: str) -> str:
+    return re.search(
+        rf"{element('div', 'gap-strip__ruler')}.*?</div>", content, re.S
+    ).group()
+
+
+def _ruler_months(content):
+    return re.findall(r">([^<>]+)</span>", _gap_strip_ruler(content))
+
+
+def _ticks_a_month(content):
+    months = re.findall(
+        element("span", "gap-strip__month") + r"[^>]*>(.*?)</span>",
+        _gap_strip(content),
+        re.S,
+    )
+    return [month.count("<i") for month in months]
+
+
+def _gap_strips_around_the_calendar(content):
+    """Whether each gap strip starts above the calendar, and the strips in it."""
+    calendar = content.index('id="heat-card"')
+    strips = [found.start() for found in re.finditer(hook("gap-strip"), content)]
+    return (
+        [start < calendar for start in strips],
+        _marked(content[calendar:], "[a-z][a-z0-9]*", "gap-strip"),
+    )
+
+
+def _heat_card(content):
+    return content[content.index('id="heat-card"') :]
+
+
+def _calendar_day(calendar, day):
+    """(the level classes, the aria-label) of the calendar's `day`."""
+    found = re.search(
+        rf'<i class="([^"]*)"[^>]*aria-label="({day}[^"]*)"', calendar
+    ).groups()
+    return hooks_of(found[0], *HEAT_LEVELS), found[1]
+
+
+def _presence(content):
+    """The level of Jan 2, which holds a record, and the legend's bounds."""
+    calendar = _heat_card(content)
+    bounds = re.search(
+        rf"<span {hook('heat-legend__bounds')}><span>([^<]*)</span>"
+        r"<span>([^<]*)</span></span>",
+        calendar,
+    ).groups()
+    return _calendar_day(calendar, "1999-01-02")[0], bounds
+
+
+def _empty_day_label(content):
+    return re.findall(
+        r'aria-label="1999-01-01, [^"]*"\s+data-label="([^"]*)"', _heat_card(content)
+    )
+
+
+# each read of one Counter's overview: Rūkymas open, 99 counted on Jan 2, beside Yyy
+@pytest.mark.parametrize(
+    "read, expected_of",
+    [
+        # the Cards, and no legacy info row beside them
+        pytest.param(
+            lambda content: (
+                [label for label, *_ in stat_cards(content)],
+                _marked(content, "[a-z][a-z0-9]*", "info-row"),
+            ),
+            lambda opened, other: (["Šiais metais", "Iš viso", "Tarpas"], []),
+            id="cards_and_no_info_row",
+        ),
+        # the Counter heads the page where only a reader hears it
+        pytest.param(
+            page_headings,
+            lambda opened, other: [(("visually-hidden",), "Rūkymas")],
+            id="heading",
+        ),
+        # the pill opens the form for whichever tab is open
+        pytest.param(
+            _add_record_pill,
+            lambda opened, other: [
+                (counter_url("counts:new", opened, tab="TAB"), "Pridėti įrašą")
+            ],
+            id="add_record_pill",
+        ),
+        pytest.param(
+            _counter_menu,
+            lambda opened, other: (
+                ["Rūkymas"],
+                [
+                    (counter_url("counts:index", opened), "Rūkymas"),
+                    (counter_url("counts:index", other), "Yyy"),
+                ],
+            ),
+            id="counter_menu_reads_the_open_counter_over_every_counter",
+        ),
+        pytest.param(
+            _counter_menu_marks,
+            lambda opened, other: [counter_url("counts:index", opened)],
+            id="counter_menu_marks_the_open_counter",
+        ),
+        pytest.param(
+            _chart_theme,
+            lambda opened, other: ["chart_paper.js"],
+            id="paper_chart_theme",
+        ),
+        pytest.param(
+            nav_tabs,
+            lambda opened, other: [
+                ("index", f"/counts/{opened.pk}/index/", "Apžvalga"),
+                ("periodicity", f"/counts/{opened.pk}/periodicity/", "Periodiškumas"),
+                ("history", f"/counts/{opened.pk}/history/", "Istorija"),
+                ("data", f"/counts/{opened.pk}/data/", "Duomenys"),
+            ],
+            id="tabs_link_their_urls_in_order",
+        ),
+        pytest.param(
+            _tabs_pushing_their_url,
+            lambda opened, other: (TAB_NAMES, 4),
+            id="tabs_push_their_url",
+        ),
+        pytest.param(
+            _counter_titles,
+            lambda opened, other: ([], 1),
+            id="the_counter_named_in_the_quick_add_bar_alone",
+        ),
+        pytest.param(
+            _ruler_months,
+            lambda opened, other: MONTH_NAMES,
+            id="gap_strip_ruler_names_months_as_the_calendar_does",
+        ),
+        pytest.param(
+            _ticks_a_month,
+            lambda opened, other: DAYS_IN_1999,
+            id="gap_strip_wraps_every_month",
+        ),
+        pytest.param(
+            _gap_strips_around_the_calendar,
+            lambda opened, other: ([True], []),
+            id="gap_strip_above_the_calendar_panel_not_in_it",
+        ),
+        pytest.param(
+            panel_heads,
+            lambda opened, other: [("Tarpai", ""), ("Kalendorius", "")],
+            id="panels_titled",
+        ),
+        pytest.param(
+            _presence,
+            lambda opened, other: (("l1",), ("0", "≥1")),
+            id="calendar_draws_presence_at_one_level",
+        ),
+        pytest.param(
+            _empty_day_label,
+            lambda opened, other: ["1999-01-01\nĮrašų nėra"],
+            id="calendar_empty_day_says_no_records",
+        ),
+    ],
+)
+@time_machine.travel(datetime(1999, 7, 1))
+def test_a_counters_overview_draws(client_logged, main_user, read, expected_of):
+    select_year(main_user, 1999)
+    opened = CountTypeFactory(title="Rūkymas")
+    other = CountTypeFactory(title="Yyy")
+    CountFactory(count_type=opened, date=date(1999, 1, 2), quantity=99)
+
+    url = counter_url("counts:index", opened)
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert read(content) == expected_of(opened, other)
 
 
 def test_index_counter_menu_puts_the_three_counter_acts_under_a_divider(
@@ -606,32 +796,6 @@ def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_l
     assert six == two
 
 
-def test_index_loads_the_paper_chart_theme(client_logged):
-    counter = CountTypeFactory(title=TITLE)
-
-    url = counter_url("counts:index", counter)
-
-    content = client_logged.get(url).content.decode()
-
-    assert re.findall(
-        r'<script nonce="[^"]*" src="[^"]*js/(chart_paper\.js)">', content
-    ) == ["chart_paper.js"]
-
-
-def test_index_tabs_link_their_urls_in_order(client_logged):
-    counter = CountTypeFactory(title="Xxx")
-    pk = counter.pk
-
-    url = counter_url("counts:index", counter)
-    content = client_logged.get(url).content.decode()
-    assert nav_tabs(content) == [
-        ("index", f"/counts/{pk}/index/", "Apžvalga"),
-        ("periodicity", f"/counts/{pk}/periodicity/", "Periodiškumas"),
-        ("history", f"/counts/{pk}/history/", "Istorija"),
-        ("data", f"/counts/{pk}/data/", "Duomenys"),
-    ]
-
-
 @pytest.mark.parametrize(
     "url_name, selected",
     [
@@ -664,34 +828,6 @@ def test_nav_marks_the_open_tab(client_logged, url_name, selected):
         content.count('role="tab"'),
         content.count('aria-selected="true"'),
     ) == (list(zip(TAB_NAMES, selected, strict=True)), 4, 1)
-
-
-def test_nav_tabs_push_their_url(client_logged):
-    xxx = CountTypeFactory(title="Xxx")
-
-    url = counter_url("counts:index", xxx)
-    content = client_logged.get(url).content.decode()
-
-    pushed = re.findall(
-        r'<button\s+id="tab-([a-z]+)"[^>]*\srole="tab"[^>]*\shx-push-url="true"',
-        content,
-    )
-    assert (pushed, content.count('hx-push-url="true"')) == (TAB_NAMES, 4)
-
-
-def test_the_page_names_the_counter_in_the_quick_add_bar_alone(client_logged):
-    xxx = CountTypeFactory(title="Xxx")
-
-    url = counter_url("counts:index", xxx)
-    content = client_logged.get(url).content.decode()
-
-    assert (
-        _marked(content, "[a-z][a-z0-9]*", "counts-title"),
-        _menu_button(content).count("Xxx"),
-    ) == (
-        [],
-        1,
-    )
 
 
 @pytest.mark.parametrize(
@@ -740,19 +876,6 @@ def test_a_tab_draws_only_its_own_pooled_charts(client_logged, url_name, charts)
 
 
 @time_machine.travel(datetime(1999, 7, 18))
-def test_index_draws_the_overview_cards(client_logged):
-    record = _count(date=date(1999, 7, 8), quantity=3)
-
-    url = counter_url("counts:index", record.count_type)
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert (
-        [label for label, *_ in stat_cards(content)],
-        _marked(content, "[a-z][a-z0-9]*", "info-row"),
-    ) == (["Šiais metais", "Iš viso", "Tarpas"], [])
-
-
-@time_machine.travel(datetime(1999, 7, 18))
 def test_index_cards_read_the_selected_year_not_the_running_one(
     client_logged, main_user
 ):
@@ -782,21 +905,9 @@ def test_index_draws_the_calendar(client_logged):
     ) == ["heat-card"]
 
 
-def _heat_card(content):
-    return content[content.index('id="heat-card"') :]
-
-
 def _calendar(client_logged, counter):
     url = counter_url("counts:index", counter)
     return _heat_card(client_logged.get(url).content.decode("utf-8"))
-
-
-def _calendar_day(calendar, day):
-    """(the level classes, the aria-label) of the calendar's `day`."""
-    found = re.search(
-        rf'<i class="([^"]*)"[^>]*aria-label="({day}[^"]*)"', calendar
-    ).groups()
-    return hooks_of(found[0], *HEAT_LEVELS), found[1]
 
 
 @time_machine.travel(datetime(1999, 1, 1))
@@ -807,20 +918,6 @@ def test_index_calendar_gap_from_previous_year(client_logged):
     day = _calendar_day(_calendar(client_logged, record.count_type), "1999-01-02")
 
     assert day[1] == "1999-01-02, Kiekis: 1.0, Tarpas: 366d."
-
-
-@time_machine.travel(datetime(1999, 1, 10))
-def test_index_calendar_draws_presence_at_one_level(client_logged):
-    record = _count(date=date(1999, 1, 2), quantity=99)
-
-    calendar = _calendar(client_logged, record.count_type)
-
-    bounds = re.search(
-        rf"<span {hook('heat-legend__bounds')}><span>([^<]*)</span>"
-        r"<span>([^<]*)</span></span>",
-        calendar,
-    ).groups()
-    assert (_calendar_day(calendar, "1999-01-02")[0], bounds) == (("l1",), ("0", "≥1"))
 
 
 def _calendar_levels(content: str) -> list:
@@ -856,10 +953,6 @@ def test_a_counters_tabs_read_its_own_records_alone(
     assert read(content) == expected
 
 
-def _gap_strip(content: str) -> str:
-    return re.search(rf"{element('div', 'gap-strip')}.*?</div>", content, re.S).group()
-
-
 # Jan 2 is the year's day 2; Mar 4 its day 63, or 64 in a leap year
 @pytest.mark.parametrize(
     "year, days, hits",
@@ -887,72 +980,6 @@ def test_index_gap_strip_draws_one_tick_a_day_marking_the_days_with_records(
     ) == (days, hits)
 
 
-def _gap_strip_ruler(content: str) -> str:
-    return re.search(
-        rf"{element('div', 'gap-strip__ruler')}.*?</div>", content, re.S
-    ).group()
-
-
-@time_machine.travel(datetime(1999, 7, 1))
-def test_index_gap_strip_ruler_names_months_as_the_calendar_does(client_logged):
-    record = _count(date=date(1999, 1, 2))
-
-    url = counter_url("counts:index", record.count_type)
-    ruler = _gap_strip_ruler(client_logged.get(url).content.decode("utf-8"))
-
-    assert re.findall(r">([^<>]+)</span>", ruler) == MONTH_NAMES
-
-
-@time_machine.travel(datetime(1999, 7, 1))
-def test_index_gap_strip_wraps_every_month(client_logged, main_user):
-    select_year(main_user, 1999)
-    record = _count(date=date(1999, 1, 2))
-
-    url = counter_url("counts:index", record.count_type)
-    strip = _gap_strip(client_logged.get(url).content.decode("utf-8"))
-
-    months = re.findall(
-        element("span", "gap-strip__month") + r"[^>]*>(.*?)</span>", strip, re.S
-    )
-    assert [month.count("<i") for month in months] == DAYS_IN_1999
-
-
-@time_machine.travel(datetime(1999, 7, 1))
-def test_index_gap_strip_is_drawn_above_the_calendar_panel_not_in_it(client_logged):
-    record = _count(date=date(1999, 1, 2))
-
-    url = counter_url("counts:index", record.count_type)
-    content = client_logged.get(url).content.decode("utf-8")
-    calendar = content.index('id="heat-card"')
-
-    strips = [found.start() for found in re.finditer(hook("gap-strip"), content)]
-    assert (
-        [start < calendar for start in strips],
-        _marked(content[calendar:], "[a-z][a-z0-9]*", "gap-strip"),
-    ) == ([True], [])
-
-
-@time_machine.travel(datetime(1999, 7, 1))
-def test_index_panels_are_titled(client_logged):
-    record = _count(date=date(1999, 1, 2))
-
-    url = counter_url("counts:index", record.count_type)
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert panel_heads(content) == [("Tarpai", ""), ("Kalendorius", "")]
-
-
-@time_machine.travel(datetime(1999, 1, 10))
-def test_index_calendar_empty_day_says_no_records(client_logged):
-    record = _count(date=date(1999, 1, 2))
-
-    calendar = _calendar(client_logged, record.count_type)
-
-    assert re.search(
-        r'aria-label="1999-01-01, [^"]*"\s+data-label="([^"]*)"', calendar
-    )[1] == ("1999-01-01\nĮrašų nėra")
-
-
 @pytest.mark.parametrize(
     "day",
     [
@@ -973,58 +1000,70 @@ def test_data_reads_the_counts_once(client_logged, day, records):
     assert len(reads) == 1
 
 
+def _notices(content):
+    """The paper notices a page draws, and the legacy alerts left on it."""
+    return (
+        ALERT.findall(content),
+        _marked(content, "[a-z][a-z0-9]*", "alert-warning"),
+    )
+
+
+NOTHING_IN_2000 = (["2000 metais įrašų nėra."], [])
+
+
+def _data_url(counter):
+    return counter_url("counts:tab_data", counter)
+
+
+def _history_url(counter):
+    return counter_url("counts:tab_history", counter)
+
+
 @pytest.mark.parametrize(
-    "url_name, records",
+    "url_of, records, read, expected",
     [
         pytest.param(
-            "counts:tab_data", [date(1974, 1, 1)], id="data_records_in_another_year"
+            _data_url,
+            [date(1974, 1, 1)],
+            _notices,
+            NOTHING_IN_2000,
+            id="data_records_in_another_year",
         ),
-        pytest.param("counts:tab_data", [], id="data_no_records_at_all"),
-        pytest.param("counts:tab_history", [], id="history_no_records_at_all"),
+        pytest.param(
+            _data_url, [], _notices, NOTHING_IN_2000, id="data_no_records_at_all"
+        ),
+        pytest.param(
+            _history_url, [], _notices, NOTHING_IN_2000, id="history_no_records_at_all"
+        ),
+        pytest.param(
+            lambda _counter: reverse("counts:empty"),
+            [],
+            _notices,
+            (["Jūs neturite skaitiklių."], []),
+            id="no_counters_page",
+        ),
+        pytest.param(
+            _history_url,
+            [],
+            stat_cards,
+            [
+                ("Iš viso", "&mdash;", "Įrašų nėra"),
+                ("Metų", "&mdash;", "Įrašų nėra"),
+                ("Vidutiniai metai", "&mdash;", "Įrašų nėra"),
+            ],
+            id="history_empty_cards",
+        ),
     ],
 )
-def test_an_empty_year_names_the_year(client_logged, main_user, url_name, records):
+def test_an_empty_page_draws(client_logged, main_user, url_of, records, read, expected):
     select_year(main_user, 2000)
     counter = CountTypeFactory(title=TITLE)
     for day in records:
         _count(date=day)
 
-    url = counter_url(url_name, counter)
-    actual = client_logged.get(url).content.decode("utf-8")
+    actual = client_logged.get(url_of(counter)).content.decode("utf-8")
 
-    assert ALERT.findall(actual) == ["2000 metais įrašų nėra."]
-
-
-@pytest.mark.parametrize(
-    "url_of, notices",
-    [
-        pytest.param(
-            lambda c: counter_url("counts:tab_data", c),
-            ["2000 metais įrašų nėra."],
-            id="data",
-        ),
-        pytest.param(
-            lambda c: counter_url("counts:tab_history", c),
-            ["2000 metais įrašų nėra."],
-            id="history",
-        ),
-        pytest.param(
-            lambda _c: reverse("counts:empty"), ["Jūs neturite skaitiklių."], id="empty"
-        ),
-    ],
-)
-def test_each_empty_counts_page_draws_the_paper_notice_not_the_legacy_alert(
-    client_logged, main_user, url_of, notices
-):
-    select_year(main_user, 2000)
-    counter = CountTypeFactory(title=TITLE)
-
-    actual = client_logged.get(url_of(counter)).content.decode()
-
-    assert (
-        ALERT.findall(actual),
-        _marked(actual, "[a-z][a-z0-9]*", "alert-warning"),
-    ) == (notices, [])
+    assert read(actual) == expected
 
 
 def test_the_empty_page_offers_to_add_a_counter(client_logged):
@@ -1035,22 +1074,6 @@ def test_the_empty_page_offers_to_add_a_counter(client_logged):
         + r'(?=[^>]*\shx-target="#mainModal")[^>]*\shx-get="([^"]*)"[^>]*>([^<]*)</button>',
         content,
     ) == [(reverse("counts:type_new"), "Pridėti skaitiklį")]
-
-
-def test_history_of_a_counter_with_no_records_renders_its_empty_cards(
-    client_logged, main_user
-):
-    select_year(main_user, 2000)
-    counter = CountTypeFactory(title=TITLE)
-
-    url = counter_url("counts:tab_history", counter)
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert stat_cards(content) == [
-        ("Iš viso", "&mdash;", "Įrašų nėra"),
-        ("Metų", "&mdash;", "Įrašų nėra"),
-        ("Vidutiniai metai", "&mdash;", "Įrašų nėra"),
-    ]
 
 
 def test_history_chart_years(client_logged):
@@ -1102,19 +1125,6 @@ def test_a_lifetime_panel_is_titled_by_the_years_it_spans(
     content = client_logged.get(url).content.decode("utf-8")
 
     assert panel_heads(content) == panels
-
-
-def test_count_type_new_form_fields(client_logged):
-    url = reverse("counts:type_new")
-    actual = client_logged.get(url).content.decode()
-
-    assert (
-        re.findall(r'<input type="([^"]*)" name="([^"]*)"', actual),
-        re.findall(r'<button type="([^"]*)"(?: id="([^"]*)")?', actual),
-    ) == (
-        [("hidden", "csrfmiddlewaretoken"), ("hidden", "user"), ("text", "title")],
-        [("button", ""), ("submit", "_new"), ("submit", "_close"), ("button", "")],
-    )
 
 
 def _type_new():
@@ -1246,10 +1256,11 @@ def _record_delete_form():
                 ["Įrašykite skaitiklio pavadinimą"],
                 ["typed !== 'Kava'"],
                 ["{ typed: '' }"],
+                ["confirm"],
             ),
             id="counter",
         ),
-        pytest.param(_record_delete_form, ([], [], [], []), id="record"),
+        pytest.param(_record_delete_form, ([], [], [], [], []), id="record"),
     ],
 )
 def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
@@ -1262,6 +1273,8 @@ def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
         re.findall(r'<label for="delete-confirm">([^<]*)</label>', actual),
         re.findall(r'<button type="submit"[^>]*\s:disabled="([^"]*)"', actual),
         re.findall(r'<[a-z][a-z0-9]*\b[^>]*\sx-data="([^"]*)"', actual),
+        # the field taking the typed title is marked as dangerous
+        re.findall(rf'{element("input", "input-danger")}[^>]*\bname="([^"]*)"', actual),
     ) == expected
 
 
@@ -1283,17 +1296,6 @@ def test_a_counter_delete_takes_its_records_on_its_typed_title_alone(
     client_logged.post(url, data)
 
     assert (CountType.objects.count(), Count.objects.count()) == left
-
-
-def test_count_type_delete_confirm_field_is_marked_as_dangerous(client_logged):
-    obj = CountTypeFactory(title=TITLE)
-
-    url = counter_url("counts:type_delete", obj)
-    actual = client_logged.get(url).content.decode("utf-8")
-
-    assert re.findall(
-        rf'{element("input", "input-danger")}[^>]*\bname="([^"]*)"', actual
-    ) == ["confirm"]
 
 
 def test_data_draws_its_table_shell(client_logged):
