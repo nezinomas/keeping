@@ -216,8 +216,9 @@ _Avoid_: counter switcher, header, title, dropdown, picker, filter
 Deleting a Counter deletes every Record in it, because `Count.count_type`
 cascades. So the confirmation names what goes — the record count and the year the
 first one was made — and does not proceed until the Counter's title is typed. That
-ceremony belongs to the Counter alone: deleting one Record is a trash icon in its
-row and asks nothing, because one Record is one line and it can be typed again.
+ceremony belongs to the Counter alone: deleting one Record is the bin at the right
+end of its date's Lead cell, and its plain confirmation asks no typed title, because
+one Record is one line and it can be typed again.
 _Avoid_: remove, archive, clear
 
 **Add record**:
