@@ -394,8 +394,7 @@ NEXT = 'type="hidden" name="next"'
 def test_form_inputs(client_logged, url, counts):
     form = client_logged.get(url(), follow=True).content.decode("utf-8")
 
-    for markup, expected in counts.items():
-        assert form.count(markup) == expected, markup
+    assert {markup: form.count(markup) for markup in counts} == counts
 
 
 @pytest.fixture
