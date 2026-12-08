@@ -21,13 +21,15 @@ from ...core.tests.utils import (
     element,
     field_value,
     form_posts_to,
+    head_cells,
     hook,
     hooks_of,
+    lead_text,
     nav_tabs,
     page_headings,
     panel_heads,
     paper_page_parts,
-    row_forms,
+    row_acts,
     select_year,
     stat_cards,
 )
@@ -38,9 +40,9 @@ from .urls import counter_url
 
 pytestmark = pytest.mark.django_db
 
-# a count row's date and quantity cells
+# a count row's date, its Lead cell's edit link text, and its quantity
 COUNT_ROW = re.compile(
-    rf"<td {hook('main__date')}>([^<]*)</td>\s*<td {hook('main__figure')}>([^<]*)</td>"
+    lead_text("main__date") + rf"\s*<td {hook('main__figure')}>([^<]*)</td>"
 )
 SAVED = {"date": "1999-01-01", "quantity": 68}
 HEAT_LEVELS = ("l0", "l1", "l2", "l3", "l4")
@@ -184,17 +186,25 @@ def _list_the_data(client, count_type):
         pytest.param(_list_the_data, id="data"),
     ],
 )
-def test_a_count_draws_its_row_with_its_own_forms(client_logged, act):
+def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, act):
     count_type = CountTypeFactory(title="Xxx")
 
     actual = act(client_logged, count_type).content.decode("utf-8")
 
     pk = Count.objects.get().pk
     update = f"/counts/update/{pk}/"
-    assert (COUNT_ROW.findall(actual), row_forms(actual)) == (
+    assert (COUNT_ROW.findall(actual), row_acts(actual)) == (
         [("1999-01-01", "68,0")],
-        [(update, [("edit-col", update), ("delete-col", f"/counts/delete/{pk}/")])],
+        [(update, [(update, "Redaguoti"), (f"/counts/delete/{pk}/", "Trinti")])],
     )
+
+
+def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
+    count_type = CountTypeFactory(title="Xxx")
+
+    actual = _list_the_data(client_logged, count_type).content.decode("utf-8")
+
+    assert head_cells(actual) == [((), "Data"), ((), "Kiekis")]
 
 
 NO_TYPE = ("", "", "- Pasirinkti -")
