@@ -5,6 +5,5 @@
     <td class="main__figure" data-cell="{{ table.total.last_year|empty_mark_state }}">{{ table.total.last_year }}</td>
     <td class="main__figure" data-cell="{{ table.total.share|empty_mark_state }}">{{ table.total.share }}</td>
     <td></td>
-    {# a table whose rows open by their Lead cell draws no edit column #}
     {% if not lead_cell %}<td class="edit-col"></td>{% endif %}
 </tr>
