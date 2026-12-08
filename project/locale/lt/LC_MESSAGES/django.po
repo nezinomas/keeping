@@ -2878,12 +2878,12 @@ msgstr "%(date_label)s %(year)s m."
 msgid "started"
 msgstr "pradėta skaityti"
 
-#: .\project\core\templates\cotton\search_form.html:10
+#: .\project\core\templates\cotton\search_form.html:7
 #, python-format
 msgid "in March %(year)s"
 msgstr "%(year)s m. kovą"
 
-#: .\project\core\templates\cotton\search_form.html:11
+#: .\project\core\templates\cotton\search_form.html:8
 #, python-format
 msgid "in %(year)s"
 msgstr "%(year)s m."
