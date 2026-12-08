@@ -223,6 +223,9 @@ def test_pension_post_save_different_types():
     PensionFactory(pension_type=t1, price=150, fee=15, date=date(1999, 1, 1))
     PensionFactory(pension_type=t2, price=250, fee=25, date=date(1999, 1, 1))
 
+    actual = Pension.objects.order_by("pension_type__title")
+    assert [(p.pension_type.title, p.price) for p in actual] == [("1", 150), ("2", 250)]
+
     actual = PensionBalance.objects.order_by("year", "pension_type__title")
     assert [(a.year, a.pension_type.title, a.incomes, a.fee) for a in actual] == [
         (1999, "1", 150, 15),
