@@ -628,11 +628,13 @@ def test_types_tab_sorts_by_the_asked_column(client_logged, query, titles):
 
     content = client_logged.get(reverse("incomes:tab_types"), query).content.decode()
 
-    # each type's title in its Lead cell, then the Total's plain one
-    assert (
-        re.findall(rf"<tr[^>]*>\s*{lead_link('')}", content)
-        + re.findall(rf"<tr {hook('main__total')}>\s*<td>([^<]*)</td>", content)
-    ) == titles
+    # in the page's order: each type's title in its Lead cell, the Total's plain one
+    rows = re.findall(
+        rf"<tr[^>]*>\s*{lead_link('')}"
+        rf"|<tr {hook('main__total')}>\s*<td>([^<]*)</td>",
+        content,
+    )
+    assert ["".join(row) for row in rows] == titles
 
 
 def test_types_tab_draws_no_group_dividers(client_logged):
