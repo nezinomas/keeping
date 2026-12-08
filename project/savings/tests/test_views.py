@@ -82,8 +82,8 @@ A_ROW_OF_ITS_OWN = {
     ),
     "pension_funds": lambda i: PensionTypeFactory(title=f"P{i}"),
 }
-# a Pension fund's seed is its types alone: a sync per save costs less than a quiet
-# build's three closing syncs
+# a Pension fund's save syncs its pensions alone, six over the seed: two quiet builds
+# close on as many syncs, accounts and savings among them (a Fund's save syncs two)
 QUIET_SEED = frozenset({"savings", "funds", "pensions"})
 
 
