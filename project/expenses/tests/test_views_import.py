@@ -175,10 +175,10 @@ def test_import_get_200_renders_upload_form(main_user, client_logged):
     )
 
 
-# the picker's script comes in the swapped form, so every swap initialises it again
-def test_the_upload_forms_date_is_a_picker(client_logged):
-    text = client_logged.get(reverse("expenses:import")).content.decode()
-    (upload,) = re.findall(r'<form id="upload".*?</script>', text, re.S)
+# the picker's script comes in the swapped form, so every swap initialises it again:
+# a refused upload answers with that form alone
+def test_the_upload_forms_date_is_a_picker(client_logged, account):
+    upload = _post_upload(client_logged, account, _non_pdf(None)).content.decode()
 
     assert (
         re.findall(

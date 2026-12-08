@@ -52,37 +52,31 @@ def test_view(client_logged):
     actual = response.content.decode("utf-8")
 
     chart = script_json(actual, "chart-data")
-    assert 'id="chart-container">' in actual
+    assert re.findall(r'<div id="([\w-]+)">\s*<script id="chart-data"', actual) == [
+        "chart-container"
+    ]
     assert chart["categories"] == [1999]
     assert [row["data"] for row in chart["data"]] == [[112.0], [112.0]]
-    assert '<table class="main' in actual
+    assert len(re.findall(rf"<table {hook('main')}>", actual)) == 1
     assert re.search(rf"<td {hook('text-left')}>Expense Type</td>", actual)
     assert actual.count('<th data-cell="">2,24</th>') == 2
     assert re.findall(r"<tfoot>\s*<tr>\s*<th\b[^>]*>([^<]*)</th>", actual) == ["Viso"]
 
 
-def test_view_no_records_for_selected_expense_name(client_logged):
-    obj = ExpenseNameFactory()
-
-    data = {"types": [obj.pk]}
-
+# nothing found draws no chart and no table, anywhere on the page
+@pytest.mark.parametrize(
+    "types",
+    [
+        pytest.param(lambda: [ExpenseNameFactory().pk], id="a_name_with_no_records"),
+        pytest.param(lambda: [], id="no_types"),
+    ],
+)
+def test_a_filter_finding_nothing_draws_no_chart_or_table(client_logged, types):
     url = reverse("bookkeeping:summary_expenses")
-    response = client_logged.post(url, data)
+    response = client_logged.post(url, {"types": types()})
     actual = response.content.decode("utf-8")
 
-    assert 'id="chart-container">' not in actual
-    assert '<table class="main' not in actual
-
-
-def test_view_no_data(client_logged):
-    data = {"types": []}
-
-    url = reverse("bookkeeping:summary_expenses")
-    response = client_logged.post(url, data)
-    actual = response.content.decode("utf-8")
-
-    assert 'id="chart-container">' not in actual
-    assert '<table class="main' not in actual
+    assert ("chart-container" in actual, "<table" in actual) == (False, False)
 
 
 def test_a_types_year_with_nothing_draws_the_legacy_hyphen(client_logged):
