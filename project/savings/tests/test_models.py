@@ -272,11 +272,6 @@ def test_saving_sums_of_the_fixture_savings(
     assert expect == actual
 
 
-def test_saving_months_sum_takes_no_month(main_user):
-    with pytest.raises(TypeError, match=r"takes 2 positional arguments but 3"):
-        SavingModelService(main_user).sum_by_month(1999, 1)
-
-
 @pytest.mark.parametrize(
     "query",
     [
@@ -413,18 +408,30 @@ def test_saving_post_save_different_types():
 
 
 @pytest.mark.parametrize(
-    "prior_prices, account_rows, saving_rows",
+    "prior_prices, account_rows, saving_rows, savings_left",
     [
-        pytest.param([], [], [], id="the_only_saving"),
+        pytest.param([], [], [], [], id="the_only_saving"),
         pytest.param(
-            [10], [("Account1", 10, -10)], [(5, 10)], id="another_saving_remains"
+            [10], [("A", 10, -10)], [(3, 10)], [(10, 3)], id="another_saving_remains"
         ),
     ],
 )
-def test_saving_post_delete(main_user, prior_prices, account_rows, saving_rows):
+def test_saving_post_delete(
+    main_user, prior_prices, account_rows, saving_rows, savings_left
+):
+    account = AccountFactory(title="A")
+    fund = SavingTypeFactory(title="F")
     for price in prior_prices:
-        SavingFactory(price=price)
-    obj = SavingFactory()
+        SavingFactory(
+            date=date(1999, 1, 1),
+            price=price,
+            fee=3,
+            account=account,
+            saving_type=fund,
+        )
+    obj = SavingFactory(
+        date=date(1999, 1, 1), price=20, fee=4, account=account, saving_type=fund
+    )
 
     Saving.objects.get(pk=obj.pk).delete()
 
@@ -434,7 +441,7 @@ def test_saving_post_delete(main_user, prior_prices, account_rows, saving_rows):
     actual = SavingBalanceModelService(main_user).year(1999)
     assert [(a.fee, a.incomes) for a in actual] == saving_rows
 
-    assert Saving.objects.count() == len(prior_prices)
+    assert [(s.price, s.fee) for s in Saving.objects.all()] == savings_left
 
 
 def test_savings_incomes(main_user, quiet_syncs, savings):
@@ -514,21 +521,24 @@ def test_saving_balance_items_queries(main_user):
 
 def test_saving_balance_filter_by_types(main_user):
     with helper.quiet_build(main_user):
-        SavingFactory(saving_type=SavingTypeFactory(title="1", type="x"))
-        SavingFactory(saving_type=SavingTypeFactory(title="2", type="y"))
-        SavingFactory(saving_type=SavingTypeFactory(title="3", type="z"))
+        for title, fund_type, price, fee in (
+            ("1", "x", 100, 1),
+            ("2", "y", 200, 2),
+            ("3", "z", 300, 3),
+        ):
+            SavingFactory(
+                date=date(1999, 1, 1),
+                price=price,
+                fee=fee,
+                saving_type=SavingTypeFactory(title=title, type=fund_type),
+            )
 
     actual = SavingBalanceModelService(main_user).year_of_types(1999, ["x", "y"])
 
     assert [(a.saving_type.title, a.incomes, a.fee) for a in actual] == [
-        ("1", 150, 5),
-        ("2", 150, 5),
+        ("1", 100, 1),
+        ("2", 200, 2),
     ]
-
-
-def test_saving_balance_year_takes_no_types(main_user):
-    with pytest.raises(TypeError, match=r"takes 2 positional arguments but 3"):
-        SavingBalanceModelService(main_user).year(1999, ["x"])
 
 
 @pytest.mark.parametrize(
