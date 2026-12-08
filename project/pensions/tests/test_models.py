@@ -220,22 +220,16 @@ def test_pension_post_save_different_types():
     t1 = PensionTypeFactory(title="1")
     t2 = PensionTypeFactory(title="2")
 
-    PensionFactory(pension_type=t1, price=150, fee=15)
-    PensionFactory(pension_type=t2, price=250, fee=25)
+    PensionFactory(pension_type=t1, price=150, fee=15, date=date(1999, 1, 1))
+    PensionFactory(pension_type=t2, price=250, fee=25, date=date(1999, 1, 1))
 
-    actual = Pension.objects.all()
-    assert actual.count() == 2
-
-    actual = PensionBalance.objects.all()
-    assert actual.count() == 4
-
-    actual = PensionBalance.objects.get(year=1999, pension_type_id=t1.pk)
-    assert actual.incomes == 150
-    assert actual.fee == 15
-
-    actual = PensionBalance.objects.get(year=1999, pension_type_id=t2.pk)
-    assert actual.incomes == 250
-    assert actual.fee == 25
+    actual = PensionBalance.objects.order_by("year", "pension_type__title")
+    assert [(a.year, a.pension_type.title, a.incomes, a.fee) for a in actual] == [
+        (1999, "1", 150, 15),
+        (1999, "2", 250, 25),
+        (2000, "1", 150, 15),
+        (2000, "2", 250, 25),
+    ]
 
 
 def test_pension_update_post_save_count_queries(django_assert_max_num_queries):
