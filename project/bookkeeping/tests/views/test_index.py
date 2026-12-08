@@ -435,8 +435,7 @@ def test_expenses_by_type_head_cuts_a_long_type_with_its_tip_in_full(client_logg
 
 
 # the clock in February: March is drawn and counted in Viso; the average's figures
-# are test_an_index_tab_averages_over_the_months_its_views_today_reached's, its
-# cells' hooks and states this test's
+# are test_an_index_tab_averages_over_the_months_its_views_today_reached's
 def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
     main_user.year = 1999
     main_user.save()
@@ -913,8 +912,7 @@ def test_balance_table_draws_each_column(client_logged, main_user, fee_source, f
     # its Balance is blank: an average of balances means nothing
     averages = ["83,33", "16,67", "", "25,00", "4,17", "5,83", "1,67", "7,50", "2,50"]
     # January, the empty months carrying its money flow, then the average and total
-    # rows; the average's last cell is its label, a plain cell:
-    # test_balance_tables_end_of_year_label_is_a_plain_cell_not_a_figure
+    # rows; the average's last cell is its label, a plain cell
     assert rows == [
         [MONTH_NAMES[0], *figures, flow],
         *([month, *[NOTHING] * len(figures), flow] for month in MONTH_NAMES[1:]),

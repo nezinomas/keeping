@@ -44,12 +44,16 @@ FREE_MONEY_FIGURES = (
 FREE_MONEY_FIGURE_TEXTS = (
     f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);"
 )
-# the tooltip's lines on the 3rd, the fact's and the plan's; none while it is hidden
+# the open tooltip's lines as `tip`, none while Highcharts hides it by `visibility`
+TIP_LINES = (
+    " const label = c.tooltip.label;"
+    " const tip = label.element.checkVisibility({visibilityProperty: true})"
+    "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
+)
+# the tooltip's lines on the 3rd, the fact's and the plan's
 FREE_MONEY_TOOLTIP_ON_THE_3RD = (
     "c.tooltip.refresh([c.series[0].points[2], c.series[1].points[2]]);"
-    " const label = c.tooltip.label;"
-    " return label.element.checkVisibility()"
-    "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
+    f"{TIP_LINES} return tip;"
 )
 THE_26TH = date(1999, 1, 26)
 # the lines chart's year, over by now: its averages divide by twelve
@@ -133,12 +137,12 @@ def _zero_part(key: str) -> str:
 
 
 def tooltip_at(x: int) -> str:
-    """A `read_chart` script's start: the tooltip opened on month `x`, its lines `tip`."""
+    """A `read_chart` script's start: the tooltip opened on month `x`, its lines `tip`,
+    none while it is hidden."""
     return (
         f"const at = c.series.map(s => s.points[{x}]);"
         " c.tooltip.refresh(c.options.tooltip.shared ? at : at[0]);"
-        " const tip = c.tooltip.label.text.element.innerText.split('\\n')"
-        "  .filter(Boolean);"
+        f"{TIP_LINES}"
     )
 
 
@@ -992,9 +996,8 @@ class BookkeepingMonth(TestCase, Browser):
             == "shut"
         )
 
-    # each fact's figure and each plan's, none for 0, and the tooltip; a plan draws no
-    # mark, and the chart no legend of its own: the Panel's HTML one names the states
-    # (Q77-Q86)
+    # each fact's and plan's figure, none for 0, and the tooltip; a plan draws no mark
+    # and the chart no legend: the Panel's HTML one names the states (Q77-Q86)
     @parameterized.expand(
         [
             (
@@ -1342,9 +1345,8 @@ class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
             " document.querySelector('#detailed-maistas-table-months').value]"
         ) == [1, rows, pressed, listed]
 
-    # Q375: htmx gives focus back by id, so a keyboard sort stays on its control
-    # (the id strip of a pinned head's copy: expenses'
-    # test_a_keyboard_sort_on_a_type_header_keeps_its_focus; Detailed pins no table)
+    # Q375: htmx gives focus back by id, so a keyboard sort stays on its control (no
+    # pinned head's copy to strip: Detailed pins no table, unlike expenses' types tab)
     @parameterized.expand(
         [
             (
