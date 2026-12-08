@@ -11,7 +11,7 @@ from .factories import BookFactory, BookTargetFactory
 pytestmark = pytest.mark.django_db
 
 
-# book_list.html's cells, up to the edit and delete links
+# book_list.html's cells, the No. its Lead cell
 COLUMNS = ("nr", "author", "title", "remark", "started", "ended")
 # the Goal's figure, a series of its own, and its rule, the bullet's target
 GOAL_FIGURE = "return c.series[1].visible;"
