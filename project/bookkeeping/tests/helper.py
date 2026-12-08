@@ -266,22 +266,25 @@ def _syncs() -> dict:
 
 @contextmanager
 def quiet_syncs():
-    """Saves inside the block sync no balance."""
-    with patch.multiple(balance_sources, **dict.fromkeys(_syncs(), DEFAULT)):
-        yield
+    """Saves inside the block sync no balance; yields each sync's stand-in by name."""
+    with patch.multiple(balance_sources, **dict.fromkeys(_syncs(), DEFAULT)) as stubs:
+        yield stubs
 
 
 @contextmanager
 def quiet_build(user):
-    """Builds rows without the per-save balance syncs, then syncs each balance once.
+    """Builds rows without the per-save balance syncs, then runs, once each, only the
+    syncs a save inside the block called, as a per-save build would.
 
-    Build balance rows after the block: the closing syncs overwrite any built inside.
+    Build balance rows after the block: a closing sync overwrites its kind's rows built
+    inside.
     """
-    syncs = _syncs().values()
-    with quiet_syncs():
+    syncs = _syncs()
+    with quiet_syncs() as stubs:
         yield
-    for sync in syncs:
-        sync(user)
+    for name, sync in syncs.items():
+        if stubs[name].called:
+            sync(user)
 
 
 def view_queries(client, user, name, build, count):
