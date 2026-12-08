@@ -13,6 +13,8 @@ from ...core.tests.utils import (
     FOLD_SWITCH,
     FOLDED,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     clean_content,
     closed_fold,
     count_queries,
@@ -28,7 +30,6 @@ from ...core.tests.utils import (
     lead_text,
     paper_page_parts,
     quick_add_pills,
-    row_acts,
     tab_fragment,
     view_for,
 )
@@ -772,14 +773,14 @@ ROW_FORMS = {
 @pytest.mark.parametrize(
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_row_opens_its_own_forms(client_logged, tab_url, factory, forms):
+def test_a_rows_first_cell_opens_its_own_forms(client_logged, tab_url, factory, forms):
     # two rows, so one url shared by every row shows; their order is not this test's
     records = [factory(title) for title in ("Fondas A", "Fondas B")]
 
     content = tab_fragment(client_logged, reverse(tab_url))
 
-    assert sorted(row_acts(content)) == sorted(
-        acts for record in records for acts in forms(record.pk)
+    assert acts_both_ways(content, sorted) == both_ways(
+        sorted(acts for record in records for acts in forms(record.pk))
     )
 
 
