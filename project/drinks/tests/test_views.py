@@ -15,6 +15,8 @@ from ...core.tests.utils import (
     NOT_FOUND,
     PAGE_TITLE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     chart_data,
     count_queries,
     divider,
@@ -24,10 +26,11 @@ from ...core.tests.utils import (
     head_cells,
     hook,
     hooks_of,
+    lead_cell_forms,
+    lead_text,
     nav_tabs,
     page_headings,
     paper_page_parts,
-    row_forms,
     stat_card_edit_urls,
     stat_card_values,
     stat_cards,
@@ -1051,16 +1054,16 @@ def test_tab_data_heads_its_columns(client_logged):
         ((), "Data"),
         ((), "Gėrimo tipas"),
         ((), "Kiekis"),
-        (("edit-col",), ""),
-        (("delete-col",), ""),
     ]
 
 
-# a Drink row's date and amount
+# a Drink row's date, its Lead cell's edit link text, and its amount
 DRINK_ROW = re.compile(
-    rf"<td {hook('main__date')}>([^<]*)</td>\s*<td\b[^>]*>[^<]*</td>\s*"
+    lead_text("main__date") + r"\s*<td\b[^>]*>[^<]*</td>\s*"
     rf"<td {hook('main__figure')}>([^<]*)</td>"
 )
+# a Drink row's double click and its Lead cell's acts
+DRINK_ACTS = lead_cell_forms("drinks:update", "drinks:delete")
 
 
 def _listed(client, drink):
@@ -1099,23 +1102,16 @@ def _posted_update(client, drink):
         pytest.param(_posted_update, {"stdav": 0.68}, "0,7 vnt", id="update"),
     ],
 )
-def test_a_drink_draws_its_row_with_its_own_forms(client_logged, act, drink, figure):
+def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
+    client_logged, act, drink, figure
+):
     actual = act(client_logged, drink).content.decode("utf-8")
 
     pk = models.Drink.objects.get().pk
-    update = reverse("drinks:update", args=[pk])
-    assert (DRINK_ROW.findall(actual), row_forms(actual)) == (
-        [("1999-01-02", figure)],
-        [
-            (
-                update,
-                [
-                    ("edit-col", update),
-                    ("delete-col", reverse("drinks:delete", args=[pk])),
-                ],
-            )
-        ],
-    )
+    assert {"cells": DRINK_ROW.findall(actual), "acts": acts_both_ways(actual)} == {
+        "cells": [("1999-01-02", figure)],
+        "acts": both_ways(DRINK_ACTS(pk)),
+    }
 
 
 # TabHistory View

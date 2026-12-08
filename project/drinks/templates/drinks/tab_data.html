@@ -10,8 +10,6 @@
             <th class="text-left">{% translate 'Date' %}</th>
             <th class="text-left">{% translate 'Drink Type' %}</th>
             <th class="text-left">{% translate 'Quantity' %}</th>
-            <th class="edit-col"></th>
-            <th class="delete-col"></th>
         </tr>
     </c-slot>
         {% for obj in object_list %}
@@ -19,11 +17,9 @@
         {% url 'drinks:delete' obj.id as url_delete %}
 
         <c-edit-row :url="url_update" class="{% ifchanged obj.date.year obj.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
-            <td class="text-left main__date">{{ obj.date|date:"Y-m-d" }}</td>
+            <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__date">{{ obj.date|date:"Y-m-d" }}</c-lead-cell>
             <td class="text-left">{% with obj.option|title as drink_type %}{% translate drink_type %}{% endwith %}</td>
             <td class="text-left main__figure">{{ obj.amount.display }}</td>
-            <c-td-edit :url="url_update" />
-            <c-td-delete :url="url_delete" />
         </c-edit-row>
         {% endfor %}
 </c-paper-table>
