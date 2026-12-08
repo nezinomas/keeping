@@ -25,7 +25,8 @@ ANY_URL = r'([^"]*)'
 ROW = re.compile(edit_row_opening(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
 # (class, text) of each header cell
 HEAD_CELL = re.compile(r'<th(?: class="([^"]*)")?>([^<]*)</th>')
-# the classes of a header cell the skin reads: its column's role
+# the classes of a header cell the skin reads: its column's role; the old columns'
+# only for their absence (core-live-fixes 58)
 HEAD_HOOKS = ("main__name", "main__fold", "edit-col", "delete-col")
 
 
@@ -180,6 +181,7 @@ def divider(classes):
     return " ".join(hooks_of(classes, "table-group-divider"))
 
 
+# an old edit or delete column's button: read so a row drawing one fails
 ROW_BUTTON = re.compile(
     rf"<td {hook('(edit-col|delete-col)')}>\s*"
     r'<a role="button" hx-get="([^"]*)" hx-target="#mainModal"'
@@ -194,17 +196,7 @@ ROW_ACT = re.compile(
 )
 
 
-# each reader also lists the other's controls, so a row drawing both fails either
-def row_forms(content):
-    """(the url a double click opens, [(column, url) of each button, then (url,
-    label) of each Lead cell act anywhere in the row]) of each row: the whole
-    `<tr>`."""
-    return [
-        (url, ROW_BUTTON.findall(cells) + ROW_ACT.findall(cells))
-        for url, cells in ROW.findall(content)
-    ]
-
-
+# it also lists an old column's buttons, so a row drawing one fails
 def row_acts(content):
     """(the url a double click opens, [(url, label) of each Lead cell act anywhere
     in the row, then (column, url) of each button]) of each row: the whole `<tr>`,
@@ -395,9 +387,12 @@ FOLDED = ' x-show="shown" x-cloak'
 # (struck, title, closed label) of an owner's name cell: a closed one is struck
 OWNER_NAME = re.compile(
     edit_row_opening()
-    + rf">\s*<td {hook('main__name')}>\s*<span {hook('lead-cell')}[^>]*>\s*"
-    rf'<button type="button" {hook("lead-cell__link")}[^>]*>(<s>)?([^<]*)(?:</s>)?'
-    rf"(?: <span {hook('main__closed')}>([^<]*)</span>)?</button>\s*</span>\s*</td>"
+    + r">\s*"
+    + lead_link(
+        "main__name",
+        rf"(<s>)?([^<]*)(?:</s>)?(?: <span {hook('main__closed')}>([^<]*)</span>)?",
+    )
+    + r"\s*</span>\s*</td>"
 )
 FOLD_SWITCH = "the fold's switch"
 OTHER_FILTER_LINE = "another filter line"

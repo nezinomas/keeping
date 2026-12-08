@@ -4,16 +4,14 @@ import re
 import pytest
 from django.urls import reverse
 
-from ...core.tests.utils import field_errors, hook
+from ...core.tests.utils import field_errors, hook, lead_link
 from .factories import AccountFactory
 
 pytestmark = pytest.mark.django_db
 
 
-SAVED_ROW = (
-    r'<tr hx-get="[^"]*" hx-trigger="dblclick"[^>]*>\s*'
-    rf"<td {hook('main__name')}>\s*<span {hook('lead-cell')}[^>]*>\s*"
-    rf'<button type="button" {hook("lead-cell__link")}[^>]*>Title</button>'
+SAVED_ROW = r'<tr hx-get="[^"]*" hx-trigger="dblclick"[^>]*>\s*' + lead_link(
+    "main__name", "Title"
 )
 
 
