@@ -9,22 +9,20 @@
             {% for column in table.columns %}
             <c-sort-th :key="column.key" :descending="column.descending" :active="table.order" :url="sort_url" target="#tab_content" prefix="types">{{ column.label }}</c-sort-th>
             {% endfor %}
-            <th class="edit-col"></th>
         </tr>
     </c-slot>
         {% for row in table.rows %}
         {% url 'incomes:type_update' row.pk as url_update %}
         <c-edit-row :url="url_update">
-            <td>{{ row.title }}</td>
+            <c-lead-cell :url="url_update">{{ row.title }}</c-lead-cell>
             <td class="main__figure" data-cell="{{ row.this_year|empty_mark_state }}">{{ row.this_year }}</td>
             <td class="main__figure" data-cell="{{ row.last_year|empty_mark_state }}">{{ row.last_year }}</td>
             <td class="main__figure" data-cell="{{ row.share|empty_mark_state }}">{{ row.share }}</td>
             <td data-cell="{{ row.last_date|empty_mark_state }}">{{ row.last_date }}</td>
-            <c-td-edit :url="url_update" />
         </c-edit-row>
         {% endfor %}
     <c-slot name="foot">
-        {% include 'core/type_table_foot.html' %}
+        {% include 'core/type_table_foot.html' with lead_cell=True %}
     </c-slot>
 </c-paper-table>
 </div>
