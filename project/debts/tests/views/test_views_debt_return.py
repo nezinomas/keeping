@@ -5,7 +5,7 @@ import pytest
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import ROW_ACT, ROW_BUTTON, divider, hook
+from ....core.tests.utils import ROW_ACT, ROW_BUTTON, divider, first_cell, hook
 from ... import models
 from ..helpers import (
     BORROW,
@@ -14,7 +14,6 @@ from ..helpers import (
     LEAD_DATE,
     RETURN_FACTORIES,
     RETURN_TAB_PATHS,
-    first_cell,
     names,
 )
 

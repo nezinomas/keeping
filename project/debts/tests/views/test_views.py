@@ -16,6 +16,7 @@ from ....core.tests.utils import (
     form_posts_to,
     head_cells,
     hook,
+    lead_cell_acts,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
@@ -34,7 +35,6 @@ from ..helpers import (
     RETURN_TAB_PATHS,
     TAB_PATHS,
     figure_cells,
-    lead_cell_acts,
     lead_dates,
     names,
 )
