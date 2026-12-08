@@ -4,12 +4,11 @@
 {# a page whose search reads another date than the entry's names it in date_label #}
 {% now "Y" as year %}
 {% translate "gift" as gift %}
+{% blocktranslate asvar in_month %}in March {{ year }}{% endblocktranslate %}
+{% blocktranslate asvar in_year %}in {{ year }}{% endblocktranslate %}
 {% if date_label %}
 {% blocktranslate asvar in_month %}{{ date_label }} in March {{ year }}{% endblocktranslate %}
 {% blocktranslate asvar in_year %}{{ date_label }} in {{ year }}{% endblocktranslate %}
-{% else %}
-{% blocktranslate asvar in_month %}in March {{ year }}{% endblocktranslate %}
-{% blocktranslate asvar in_year %}in {{ year }}{% endblocktranslate %}
 {% endif %}
 {% blocktranslate asvar placeholder %}e.g. {{ example }} {{ year }}-03{% endblocktranslate %}
 
