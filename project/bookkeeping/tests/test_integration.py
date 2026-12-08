@@ -766,14 +766,10 @@ class BookkeepingIndex(TestCase, Browser):
         self.page.locator(DEBTS_SWITCH).click()
         self.wait_two_frames()
 
-    def _tab_to_the_debts_switch(self):
-        """The switch reached by Tab, as a keyboard user does."""
+    def _key_on_the_debts_switch(self, key):
+        """`key` pressed on the switch, reached by Tab, as a keyboard user does."""
         self.page.evaluate(FOCUS_THE_STOP_BEFORE, DEBTS_SWITCH)
         self.page.keyboard.press("Tab")
-
-    def _key_on_the_debts_switch(self, key):
-        """`key` pressed on the switch, reached by Tab."""
-        self._tab_to_the_debts_switch()
         self.page.keyboard.press(key)
         self.wait_two_frames()
 
