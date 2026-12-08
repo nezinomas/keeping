@@ -961,7 +961,8 @@ msgstr "Ieškoti"
 msgid "Reset"
 msgstr "Išvalyti"
 
-#: .\project\core\templates\cotton\td_edit.html:5
+#: .\project\core\templates\cotton\lead_cell.html:6
+#: .\project\expenses\templates\expenses\includes\expense_table.html:28
 msgid "Edit"
 msgstr "Redaguoti"
 
