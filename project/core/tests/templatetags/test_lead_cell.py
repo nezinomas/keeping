@@ -50,3 +50,9 @@ def test_a_lead_cell_draws_its_edit_link_with_any_bin(source, cell):
     actual = render_cotton(source, **PAGE).strip()
 
     assert re.fullmatch(cell, actual)
+
+
+def test_a_lead_cell_without_a_url_fails_loudly():
+    # the page's own url does not stand in for the cell's
+    with pytest.raises(ValueError, match="the template value url is empty"):
+        render_cotton("<c-lead-cell>Salary</c-lead-cell>", url="/page/")
