@@ -11,10 +11,14 @@ from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     MONTH_NAMES,
+    acts_both_ways,
+    both_ways,
     delta_stat_cards,
     element,
     hook,
     hooks_of,
+    lead_cell_forms,
+    lead_link,
     nav_tabs,
     split_class,
     tab_fragment,
@@ -770,7 +774,9 @@ def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn)
     assert [_text(found) for found in re.findall(markup, actual, re.S)] == drawn
 
 
-@pytest.mark.parametrize("part", ["opened", "head", "rows", "foot", "image_modal"])
+@pytest.mark.parametrize(
+    "part", ["opened", "head", "rows", "acts", "foot", "image_modal"]
+)
 def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
     food = ExpenseTypeFactory(title="Food")
     drinks = ExpenseTypeFactory(title="Drinks")
@@ -808,8 +814,6 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
             "Pastaba",
             "Failas",
             "Sąskaita",
-            "",
-            "",
         ],
         "rows": [
             [
@@ -817,8 +821,6 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
                 ["1999-01-01", exception, type_, name, quantity, price, remark],
                 file,
                 "Cash",
-                (reverse("expenses:update", args=[expense.pk]), "#mainModal"),
-                (reverse("expenses:delete", args=[expense.pk]), "#mainModal"),
             ]
             for expense, exception, type_, name, quantity, price, remark, file in (
                 (
@@ -844,6 +846,10 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
                 ),
             )
         ],
+        # each row's date opens its form, its bin its delete, as Expenses' list does
+        "acts": both_ways(
+            [act for expense in (beer, bread, milk) for act in EXPENSE_ACTS(expense.pk)]
+        ),
         # a day's list sums no rows: the Day table's row above holds its totals
         "foot": [],
         # the Dienos tab holds the one image modal, so two opened days draw no second
@@ -856,6 +862,7 @@ def test_an_opened_day_draws_each_of_its_parts(client_logged, part):
 OPENED_ROW = re.compile(r"<tr([^>]*)><td([^>]*)><div([^>]*)>")
 EXPENSE_ROW = re.compile(r'<tr\b([^>]*\bhx-trigger="dblclick"[^>]*)>(.*?)</tr>')
 CELL = re.compile(r"<td([^>]*)>(.*?)</td>")
+EXPENSE_ACTS = lead_cell_forms("expenses:update", "expenses:delete")
 PDF = re.compile(r'<a role="button"[^>]* href="([^"]*)" target="([^"]*)"')
 IMAGE = re.compile(r'<button type="button"([^>]*\bdata-url="([^"]*)"[^>]*)>')
 IMAGE_MODAL = re.compile(
@@ -874,22 +881,23 @@ def _opened_day(content):
         ],
         "head": re.findall(r"<th[^>]*>([^<]*)</th>", html),
         "rows": [_expense_row(tr, row) for tr, row in EXPENSE_ROW.findall(html)],
+        "acts": acts_both_ways(html),
         "foot": re.findall(r"<tfoot\b", html),
         "image_modal": IMAGE_MODAL.findall(html),
     }
 
 
 def _expense_row(tr, row):
-    (day_attrs, day), *texts, (_, file), (_, account), (_, edit), (_, delete) = (
-        CELL.findall(row)
-    )
+    (day_attrs, day), *texts, (_, file), (_, account) = CELL.findall(row)
     return [
         _act(tr),
-        [day, _has_class(day_attrs, "exception"), *(text for _, text in texts)],
+        [
+            re.match(lead_link(("main__date",)), f"<td{day_attrs}>{day}")[1],
+            _has_class(day_attrs, "exception"),
+        ]
+        + [text for _, text in texts],
         _file(file),
         account,
-        _act(edit),
-        _act(delete),
     ]
 
 

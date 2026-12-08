@@ -90,15 +90,24 @@ def flat_figure_cells(content):
     return FIGURE_CELL.sub(flat, content)
 
 
-def lead_link(cell_hook, text=r"([^<]*)"):
-    """A Lead cell up to its edit link's `text`, captured by default: the cell a
-    `<td>` carrying `cell_hook`, a bare `<td>` when it is "". The caller writes what
-    follows the link."""
-    cell = rf"<td {hook(cell_hook)}>" if cell_hook else "<td>"
+def lead_content(text=r"([^<]*)"):
+    """A Lead cell's content inside its `<td>`, up to its edit link's `text`, captured
+    by default. The caller writes what follows the link."""
     return (
-        rf"{cell}\s*<span {hook('lead-cell')}>\s*"
+        rf"<span {hook('lead-cell')}>\s*"
         rf'<button type="button" {hook("lead-cell__link")}[^>]*>{text}</button>'
     )
+
+
+def lead_link(cell_hook, text=r"([^<]*)"):
+    """A Lead cell up to its edit link's `text`, captured by default: the cell a
+    `<td>` whose one attribute, its class, holds `cell_hook`, or each hook of a tuple
+    of them, in any order; a bare `<td>` when it is "". The caller writes what follows
+    the link."""
+    hooks = (cell_hook,) if isinstance(cell_hook, str) else cell_hook
+    holds = "".join(rf'(?=(?:[^"]*\s)?{name}[\s"])' for name in hooks if name)
+    cell = f'<td class="{holds}[^"]*">' if holds else "<td>"
+    return rf"{cell}\s*{lead_content(text)}"
 
 
 def lead_text(cell_hook, text=r"([^<]*)"):

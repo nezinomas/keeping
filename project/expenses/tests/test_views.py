@@ -18,6 +18,8 @@ from ...core.tests.utils import (
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     clean_content,
     count_queries,
     delete_question,
@@ -28,10 +30,15 @@ from ...core.tests.utils import (
     flat_figure_cells,
     hook,
     hooks_of,
+    lead_cell_forms,
+    lead_content,
+    lead_link,
+    lead_text,
     nav_tabs,
     panel_heads,
     paper_page_parts,
     quick_add_pills,
+    render_cotton,
     split_class,
     stat_card_tooltips,
     stat_cards,
@@ -50,7 +57,14 @@ from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 pytestmark = pytest.mark.django_db
 
 
-DATE_CELL = re.compile(rf"<td {hook('main__date')}>(\d{{4}}-\d\d-\d\d)</td>")
+DATE_CELL = re.compile(lead_link("main__date", r"(\d{4}-\d\d-\d\d)"))
+# an Expense row's double click and its Lead cell's acts; a type's or a name's, its
+# edit alone
+EXPENSE_ACTS = lead_cell_forms("expenses:update", "expenses:delete")
+TYPE_ACTS = lead_cell_forms("expenses:type_update")
+NAME_ACTS = lead_cell_forms("expenses:name_update")
+# a Lead cell's content with no bin, its edit link's inner markup captured
+LEAD_CONTENT = re.compile(rf"\s*{lead_content(r'(.*?)')}\s*</span>\s*", re.S)
 
 
 def _active_tab(name):
@@ -236,14 +250,17 @@ TYPES_CELL_HOOKS = ("main__child", "main__figure", "main__share")
 
 
 def _types_cell(attrs, text):
-    """(its hooks, its states: [] when it has none, its text) of a cell."""
+    """(its hooks, "lead-cell" among them when it holds a Lead cell's content, its
+    states: [] when it has none, its text: a Lead cell's, its edit link's) of a cell."""
     hooks, _ = split_class(attrs, *TYPES_CELL_HOOKS)
-    return hooks, re.findall(r'\sdata-cell="([^"]*)"', attrs), text
+    states = re.findall(r'\sdata-cell="([^"]*)"', attrs)
+    if lead := LEAD_CONTENT.fullmatch(text):
+        return tuple(sorted((*hooks, "lead-cell"))), states, lead[1]
+    return hooks, states, text
 
 
 def _types_table(content):
-    """Each tbody's rows, then the tfoot's: (the row's hooks, each cell but the edit
-    column's)."""
+    """Each tbody's rows, then the tfoot's: (the row's hooks, each of its cells)."""
     table = re.search(r"<table\b.*?</table>", content, re.S)[0]
     return [
         [
@@ -252,7 +269,6 @@ def _types_table(content):
                 [
                     _types_cell(attrs, text)
                     for attrs, text in re.findall(r"<td\b([^>]*)>(.*?)</td>", row, re.S)
-                    if not split_class(attrs, "edit-col")[0]
                 ],
             )
             for row_attrs, row in re.findall(r"<tr\b([^>]*)>(.*?)</tr>", section, re.S)
@@ -294,11 +310,15 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
     no_day = ((), ["empty"], NOTHING)
     group, child = ("main__group",), ()
 
+    # a type's title and a name open their row's form from their Lead cell
     def title(text):
-        return ((), [], text)
+        return (("lead-cell",), [], text)
 
     def name(text):
-        return (("main__child",), [], text)
+        return (("lead-cell", "main__child"), [], text)
+
+    def total(text):
+        return ((), [], text)
 
     assert _types_table(content) == [
         [
@@ -355,11 +375,11 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
             (
                 ("main__total",),
                 [
-                    title("Viso"),
+                    total("Viso"),
                     figure("1.000"),
                     figure("200"),
                     figure("100%"),
-                    title(""),
+                    total(""),
                 ],
             )
         ],
@@ -378,7 +398,7 @@ def test_types_tab_captions_a_necessary_type(client_logged, necessary, expected)
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
     assert (
-        re.findall(r"<td>(Būstas)</td>", content),
+        re.findall(lead_link("", "(Būstas)"), content),
         re.findall(rf"<span {hook('main__mark')}>([^<]*)</span>", content),
     ) == expected
 
@@ -402,7 +422,9 @@ def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged):
     "pattern, expected",
     [
         pytest.param(
-            rf"<td {hook('main__child')}>([^<]*) <span {hook('main__year')}>(\d+)</span></td>",
+            lead_text(
+                "main__child", rf"([^<]*) <span {hook('main__year')}>(\d+)</span>"
+            ),
             [("Šių metų", "1999"), ("Senas", "1998")],
             id="names_with_their_year",
         ),
@@ -421,9 +443,8 @@ def test_types_tab_lists_each_name_with_its_year_and_no_filter_line(
     assert re.findall(pattern, content) == expected
 
 
-# (url, row hooks) of each row a double-click edits, and the url each Edit button opens
+# (url, row hooks) of each row a double-click edits
 EDITED_ROW = re.compile(edit_row_opening(ANY_URL) + r'(?: class="([^"]*)")?>')
-EDIT_BUTTON_URL = re.compile(rf'<a role="button" hx-get="([^"]*)"[^>]*{hook("edit")}')
 
 
 def test_types_tab_edits_each_type_and_name_from_its_row(client_logged):
@@ -438,9 +459,9 @@ def test_types_tab_edits_each_type_and_name_from_its_row(client_logged):
         (url, hooks_of(classes, "main__group"))
         for url, classes in EDITED_ROW.findall(content)
     ]
-    assert (rows, EDIT_BUTTON_URL.findall(content)) == (
+    assert (rows, acts_both_ways(content)) == (
         [(type_link, ("main__group",)), (name_link, ())],
-        [type_link, name_link],
+        both_ways(TYPE_ACTS(food.pk) + NAME_ACTS(milk.pk)),
     )
 
 
@@ -790,7 +811,7 @@ def test_an_empty_list_draws_the_paper_notice(
     "pattern, expected",
     [
         pytest.param(
-            element("td", "main__date", "exception") + r"[^>]*>([^<]*)</td>",
+            lead_text(("main__date", "exception")),
             ["1999-01-03"],
             id="exception_mark",
         ),
@@ -807,7 +828,7 @@ def test_a_duomenys_list_draws(client_logged, pattern, expected):
 
 
 # a row's cells in order: date, type, name, quantity, price, remark, attachment,
-# account, edit, delete
+# account
 ATTACHMENT_CELL, ACCOUNT_CELL = 6, 7
 # the Image button: its url, target, the image it opens and its label
 IMAGE_BUTTON = re.compile(
@@ -1293,7 +1314,7 @@ def test_expenses_list_price_converted(client_logged, price, quantity, expected)
     content = flat_figure_cells(client_logged.get(url).content.decode("utf-8"))
 
     assert re.findall(
-        rf"<tr hx-get=[^>]*>\s*<td {hook('main__date')}>([^<]*)</td>\s*"
+        rf"<tr hx-get=[^>]*>\s*{lead_text('main__date')}\s*"
         r"<td\b[^>]*>([^<]*)</td>\s*<td\b[^>]*>([^<]*)</td>\s*" + QUANTITY_AND_PRICE,
         content,
     ) == [("1999-01-03", "Maistas", "Duona", *expected)]
@@ -1536,8 +1557,8 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
     content = client_logged.get(url, query).content.decode("utf-8")
 
     found = re.findall(
-        r'<tr hx-get="[^"]*"[^>]*class="([^"]*)">'
-        rf"\s*<td {hook('main__date')}>([\d-]+)</td>",
+        r'<tr hx-get="[^"]*"[^>]*class="([^"]*)">\s*'
+        + lead_link("main__date", r"([\d-]+)"),
         content,
     )
     assert [(divider(classes), day) for classes, day in found] == rows
@@ -1554,10 +1575,15 @@ def test_search_found(client_logged):
 
     url = reverse("expenses:search")
     response = client_logged.get(url, {"search": "maist"})
-    # the rows' text cells: the foot's Viso is TOTALS_ROW's
+    # the rows' text cells, the date in its Lead cell: the foot's Viso is TOTALS_ROW's
     rows = response.content.decode("utf-8").split("<tfoot>")[0]
 
-    assert re.findall(rf"<td {hook('text-left')}>([^<]*)</td>", rows) == [
+    found = re.findall(
+        rf"{lead_text('main__date')}"
+        rf"|<td (?![^>]*\bmain__date\b){hook('text-left')}>([^<]*)</td>",
+        rows,
+    )
+    assert ["".join(cell) for cell in found] == [
         "1999-01-03",
         "Maistas",
         "Duona",
@@ -1602,7 +1628,7 @@ def _two_pages_of_maistas(_):
 TOTALS_ROW = re.compile(
     rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td\b[^>]*>Viso</td>"
     r"\s*<td></td>\s*<td></td>\s*" + QUANTITY_AND_PRICE + r"\s*"
-    r'<td colspan="5"></td>'
+    r'<td colspan="3"></td>'
 )
 CAPTION = re.compile(r"<caption>([^<]*)</caption>")
 SEARCH_CHART_DATA = re.compile(r'<script id="chart-search-data"[^>]*>(.*?)</script>')
@@ -2040,7 +2066,7 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
 
 
 COLUMN_HOOKS = ("text-left", "edit-col", "delete-col")
-LEFT, EDIT, DELETE = ["text-left"], ["edit-col"], ["delete-col"]
+LEFT = ["text-left"]
 
 
 def _cell_hooks(cell):
@@ -2062,12 +2088,12 @@ def _cell_hooks(cell):
     [
         pytest.param(
             _cell_hooks("th"),
-            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE],
+            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], []],
             id="head",
         ),
         pytest.param(
             _cell_hooks("td"),
-            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], [], EDIT, DELETE],
+            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], []],
             id="row",
         ),
         pytest.param(
@@ -2075,26 +2101,11 @@ def _cell_hooks(cell):
             lambda expense: [reverse("expenses:update", kwargs={"pk": expense.pk})],
             id="row_opens_its_update_form",
         ),
-        # each act a button opening its form, named by its title
+        # the date's Lead cell holds each act, and no other control is drawn
         pytest.param(
-            lambda content: re.findall(
-                rf'<td {hook("(?:edit|delete)-col")}><a role="(\w+)"'
-                r' hx-get="([^"]*)"[^>]*\btitle="([^"]*)"',
-                content,
-            ),
-            lambda expense: [
-                (
-                    "button",
-                    reverse("expenses:update", kwargs={"pk": expense.pk}),
-                    "Redaguoti",
-                ),
-                (
-                    "button",
-                    reverse("expenses:delete", kwargs={"pk": expense.pk}),
-                    "Trinti",
-                ),
-            ],
-            id="row_acts",
+            acts_both_ways,
+            lambda expense: both_ways(EXPENSE_ACTS(expense.pk)),
+            id="row_first_cell_opens_its_own_forms",
         ),
     ],
 )
@@ -2107,6 +2118,36 @@ def test_a_month_list_aligns_its_columns_and_opens_its_rows_acts(
     content = client_logged.get(url).content.decode("utf-8")
 
     assert read(content) == expected_of(expense)
+
+
+def _markup(html):
+    """`html` with each run of whitespace one space, none beside a tag's brackets."""
+    return re.sub(r"\s+", " ", re.sub(r"\s*([<>])\s*", r"\1", html)).strip()
+
+
+# the list writes its first cell by hand (permitted-deviations.md, One obvious way)
+@pytest.mark.parametrize(
+    "exception, cell_class",
+    [(False, "text-left main__date"), (True, "text-left main__date exception")],
+    ids=["plain", "exception"],
+)
+def test_a_listed_expense_draws_its_first_cell_as_the_lead_cell_would(
+    client_logged, exception, cell_class
+):
+    expense = ExpenseFactory(date=date(1999, 1, 3), exception=exception)
+
+    url = reverse("expenses:list", kwargs={"month": "1"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    drawn = re.search(r"<tbody>\s*<tr\b[^>]*>(\s*<td\b.*?</td>)", content, re.S)[1]
+    component = render_cotton(
+        '<c-lead-cell :url="update" :delete_url="delete" :class="cell_class">'
+        "1999-01-03</c-lead-cell>",
+        update=reverse("expenses:update", kwargs={"pk": expense.pk}),
+        delete=reverse("expenses:delete", kwargs={"pk": expense.pk}),
+        cell_class=cell_class,
+    )
+    assert _markup(drawn) == _markup(component)
 
 
 TABLE_HOOKS = ("expenses-table", "hover", "main", "sticky-table", "striped")
