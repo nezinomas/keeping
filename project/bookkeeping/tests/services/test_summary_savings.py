@@ -45,6 +45,7 @@ EXAMPLES = [
     ([[]], TODAY),
     ([[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], TODAY),
     ([[{"year": 2010, "incomes": 1, "profit": 1, "total": 2}]], TODAY),
+    ([[{"year": 2009, "incomes": 1, "profit": 0, "total": 1}]], TODAY),
 ]
 
 
@@ -60,20 +61,47 @@ def over_sources(test):
 
 
 @over_sources
-def test_chart_years_are_sorted_shown_and_up_to_today(sources, today):
-    rows = [row for source in sources for row in source]
+def test_chart_years_are_sorted_once_each(sources, today):
+    years = make_chart("x", *sources, today=today)["categories"]
 
+    assert years == sorted(set(years))
+
+
+@over_sources
+def test_chart_shows_no_year_after_today(sources, today):
+    years = make_chart("x", *sources, today=today)["categories"]
+
+    assert [year for year in years if year > today.year] == []
+
+
+@over_sources
+def test_chart_shows_every_year_paid_in_up_to_today(sources, today):
+    paid = {
+        row["year"]
+        for source in sources
+        for row in source
+        if row["year"] <= today.year and row["total"]
+    }
+
+    years = make_chart("x", *sources, today=today)["categories"]
+
+    assert sorted(paid - set(years)) == []
+
+
+@over_sources
+def test_chart_shows_no_year_that_holds_nothing(sources, today):
     actual = make_chart("x", *sources, today=today)
 
-    years = actual["categories"]
-    assert years == sorted(set(years))
-    assert [year for year in years if year > today.year] == []
-    paid = {row["year"] for row in rows if row["year"] <= today.year and row["total"]}
-    assert sorted(paid - set(years)) == []
-    empty = zip(years, actual["total"], actual["profit"], strict=True)
-    assert [year for year, total, profit in empty if not (total or profit)] == []
+    shown = zip(actual["categories"], actual["total"], actual["profit"], strict=True)
+    assert [year for year, total, profit in shown if not (total or profit)] == []
+
+
+@over_sources
+def test_chart_series_hold_one_value_a_year(sources, today):
+    actual = make_chart("x", *sources, today=today)
+
     lengths = {key: len(actual[key]) for key in ("invested", "profit", "total", "proc")}
-    assert lengths == dict.fromkeys(lengths, len(years))
+    assert lengths == dict.fromkeys(lengths, len(actual["categories"]))
 
 
 @over_sources
