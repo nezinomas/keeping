@@ -20,7 +20,7 @@ from .receipts.pdfs import FIXTURES
 
 pytestmark = pytest.mark.django_db
 
-# expense_list.html's cells, up to the edit and delete links
+# expense_list.html's cells
 COLUMNS = (
     "date",
     "type",
@@ -118,7 +118,7 @@ class Expenses(Browser):
 
     def _press_edit(self):
         # the first row's
-        self.page.locator("a.edit").first.click()
+        self.page.locator(".lead-cell__link").first.click()
         self.wait_until_idle()
 
     def _press_close_submit(self):
@@ -431,7 +431,7 @@ class Expenses(Browser):
         self.open(self._data_path())
 
         # the first row's, the latest
-        self.page.locator(".delete-col a").first.click()
+        self.page.locator(".lead-cell__bin").first.click()
         self.wait_until_idle()
         self._press_close_submit()
 

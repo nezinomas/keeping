@@ -184,10 +184,6 @@ TYPES_TABS = {
 }
 
 
-# whether a Types tab's rows keep the edit column, or open by their Lead cell
-EDIT_COLUMN = {"expenses:tab_types": True, "incomes:tab_types": False}
-
-
 @pytest.mark.parametrize(
     "tab, order, sorted_as",
     [
@@ -232,21 +228,10 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
             for pick_id, pressed, *_ in SORT_PICK.findall(content)
             if pressed == "true"
         ],
-        # the head and the foot keep the rows' edit column, until the rows open by
-        # their Lead cell
-        "edit_column": [
-            bool(
-                re.search(rf"<th {hook('edit-col')}></th>\s*</tr>\s*</thead>", content)
-            ),
-            bool(
-                re.search(rf"<td {hook('edit-col')}></td>\s*</tr>\s*</tfoot>", content)
-            ),
-        ],
         # a save reloads the sort shown
         "reload": f'<div hx-get="{path}?order={order}" hx-target="#tab_content"'
         in content,
     } == {
-        "edit_column": [EDIT_COLUMN[url_name]] * 2,
         "pushed": [True, True],
         "columns": [
             [
@@ -266,6 +251,20 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
         "pressed": [f"types-pick-{order}"],
         "reload": True,
     }
+
+
+@pytest.mark.parametrize("tab", [pytest.param(tab, id=tab[0]) for tab in TYPES_TABS])
+def test_a_types_tab_head_and_viso_draw_only_its_columns(client_logged, tab):
+    content = client_logged.get(reverse(tab[0])).content.decode()
+
+    # the rows open by their Lead cell: no edit column in the head or the shared foot
+    assert {
+        part: len(re.findall(rf"<{cell}\b", re.search(part_of, content, re.S)[0]))
+        for part, cell, part_of in (
+            ("head", "th", r"<thead\b.*?</thead>"),
+            ("foot", "td", r"<tfoot\b.*?</tfoot>"),
+        )
+    } == {"head": len(TYPES_TABS[tab]), "foot": len(TYPES_TABS[tab])}
 
 
 # the three pages that draw core's Search form, each with its own words; the help is

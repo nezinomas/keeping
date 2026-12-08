@@ -63,14 +63,17 @@ A row's first cell, whose text opens the row's edit form: `<c-lead-cell url="…
 delete_url="…" class="…">text</c-lead-cell>`, its text a button in `$ink` on a dotted
 `$ink-faint` underline, with `title` *Redaguoti*. With a `delete_url` the bin, in
 `$harm`, sits at the cell's right end and opens the delete confirmation; a table that
-only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`) still
+only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`, written
+out by hand in the Expenses list) still
 opens the same form, the cell's free area beside the text included; a double-click on
 the text or the bin opens that button's form once and never reaches the row. Plans'
 tables, the Owner table, the Savings and Pensions tabs, the Transactions and Fund
 sale and Fund switch tabs, the Debts' four tabs (their date; a Closed Debt's Return
 keeps a plain date), a Counter's Data tab (its date), the Book table (its No.),
-Drinks' Data tab (its date), the Incomes table (its date) and the Incomes Types tab
-(its title; it only edits) draw it.
+Drinks' Data tab (its date), the Incomes table (its date), the Incomes Types tab
+(its title; it only edits), the Expenses list and Month's opened day (its date, the
+cell written out by hand) and the Expenses Types tab (a type's title and a name's;
+they only edit) draw it.
 _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:
