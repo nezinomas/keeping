@@ -58,7 +58,8 @@ def test_view_renders_its_chart_data(client_logged, incomes, savings, expected):
     data = script_json(content, "chart-data")
 
     assert {key: data[key] for key in expected} == expected
-    assert "<th>1999</th>" in content
+    (head,) = re.findall(r"<thead>(.*?)</thead>", content, re.S)
+    assert re.findall(r"<th\b[^>]*>([^<]*)</th>", head) == ["Metai", "1999", "2000"]
 
 
 def test_the_chart_draws_its_container_with_its_script(client_logged):

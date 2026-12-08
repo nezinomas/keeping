@@ -5,6 +5,7 @@ import pytest
 import time_machine
 from django.urls import reverse
 
+from ....core.tests.utils import hook
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
 from ..helper import script_json
@@ -78,20 +79,21 @@ def test_each_chart_loads_its_script_in_its_container(client_logged, years, expe
     )
 
 
-def test_no_data(client_logged):
+# the notice in place of the balance chart, then of the incomes chart
+NOTICE = re.compile(rf"<div {hook('alert-warning')}>\s*([^<]*?)\s*</div>")
+MISSING_YEARS = "Trūksta duomenų. Reikia bent dviejų metų duomenų."
+
+
+@pytest.mark.parametrize(
+    "years", [pytest.param(0, id="no_data"), pytest.param(1, id="one_year")]
+)
+def test_fewer_than_two_years_draw_the_missing_data_notice(client_logged, years):
+    for _ in range(years):
+        IncomeFactory()
+        ExpenseFactory()
+
     url = reverse("bookkeeping:summary")
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    assert "Trūksta duomenų. Reikia bent dviejų metų duomenų." in actual
-
-
-def test_view_summary_one_year_data(client_logged):
-    IncomeFactory()
-    ExpenseFactory()
-
-    url = reverse("bookkeeping:summary")
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert "Trūksta duomenų. Reikia bent dviejų metų duomenų." in actual
+    assert re.findall(NOTICE, actual) == [MISSING_YEARS] * 2
