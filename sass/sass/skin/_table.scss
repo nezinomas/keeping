@@ -208,18 +208,6 @@
             border-bottom-color: $ink;
         }
 
-        .edit-col,
-        .delete-col {
-            width: 2.25rem;
-            padding-left: 0;
-            padding-right: 0;
-            text-align: center;
-        }
-
-        .edit-col a {
-            color: $ink-muted;
-        }
-
         // the refresh icon is a control, not a figure: muted at rest, it darkens
         // under the pointer to say it can be pressed
         .refresh-icon {
@@ -231,10 +219,6 @@
             &:hover {
                 color: $ink;
             }
-        }
-
-        .delete-col a {
-            color: $harm;
         }
 
         // a row's first cell opens its edit form, its bin at the cell's right end
