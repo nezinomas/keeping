@@ -168,14 +168,16 @@ def test_a_tab_url_returns_the_whole_page_or_the_fragment_alone(
     url = reverse("expenses:tab_index")
     content = client_logged.get(url, headers=headers).content.decode()
 
-    # the tablist and the quick-add bar counted anywhere on the response
+    # the tablist on its element, then it and the quick-add bar anywhere on the response
     assert (
         paper_page_parts(content),
+        len(re.findall(rf'<div {hook("tabs")} role="tablist"', content)),
         content.count('role="tablist"'),
         len(re.findall(hook("quick-add"), content)),
         PAGE_TITLE.findall(content),
     ) == (
         dict.fromkeys(PAPER_PARTS, whole),
+        int(whole),
         int(whole),
         int(whole),
         ["Išlaidos | Apžvalga"],
@@ -364,22 +366,21 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
     ]
 
 
+# (the type's title cells that hold its title alone, the text of each caption mark)
 @pytest.mark.parametrize(
-    "necessary, captions",
-    [(True, ["būtinos"]), (False, [""])],
+    "necessary, expected",
+    [(True, ([], ["būtinos"])), (False, (["Būstas"], []))],
     ids=["necessary_reads_its_caption", "other_has_none"],
 )
-def test_types_tab_captions_a_necessary_type(client_logged, necessary, captions):
+def test_types_tab_captions_a_necessary_type(client_logged, necessary, expected):
     ExpenseTypeFactory(title="Būstas", necessary=necessary)
 
     content = client_logged.get(reverse("expenses:tab_types")).content.decode()
 
     assert (
-        re.findall(
-            rf"<td>Būstas(?: <span {hook('main__mark')}>([^<]*)</span>)?</td>", content
-        )
-        == captions
-    )
+        re.findall(r"<td>(Būstas)</td>", content),
+        re.findall(rf"<span {hook('main__mark')}>([^<]*)</span>", content),
+    ) == expected
 
 
 def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged):
