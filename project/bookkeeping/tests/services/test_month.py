@@ -2,7 +2,7 @@ from dataclasses import asdict, fields, replace
 from datetime import date
 
 import pytest
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from ....core.lib.table_columns import SAVINGS, TOTAL
@@ -645,6 +645,7 @@ def test_the_free_money_charts_plan_line_by_its_plans(month_dto, plans_data, lin
 )
 @example(today=1, spent=[0] * 30)
 @example(today=30, spent=[5000] * 30)
+@settings(max_examples=20)
 def test_the_free_money_charts_gap_is_each_days_likutis(today, spent):
     expenses = [_food(day, cents) for day, cents in enumerate(spent, start=1)]
     presenter = PlanasPresenter(

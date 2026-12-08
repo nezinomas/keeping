@@ -1,5 +1,6 @@
 import json
 import re
+from contextlib import nullcontext
 from datetime import date
 
 import pytest
@@ -7,6 +8,7 @@ import time_machine
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
+from ...bookkeeping.tests.helper import quiet_build
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     FIGURE_STATE,
@@ -80,21 +82,27 @@ A_ROW_OF_ITS_OWN = {
     ),
     "pension_funds": lambda i: PensionTypeFactory(title=f"P{i}"),
 }
+# a Pension fund's seed is its types alone: a sync per save costs less than a quiet
+# build's three closing syncs
+QUIET_SEED = frozenset({"savings", "funds", "pensions"})
 
 
 @pytest.mark.parametrize("tab", TABS, ids=lambda tab: tab.name)
-def test_tab_query_count_does_not_grow_with_the_rows(client_logged, tab):
+def test_tab_query_count_does_not_grow_with_the_rows(main_user, client_logged, tab):
     a_row_of_its_own = A_ROW_OF_ITS_OWN[tab.name]
 
     def tab_queries():
         return count_queries(lambda: tab_fragment(client_logged, tab.url))
 
-    for i in range(2):
-        a_row_of_its_own(i)
+    def build(numbers):
+        with quiet_build(main_user) if tab.name in QUIET_SEED else nullcontext():
+            for i in numbers:
+                a_row_of_its_own(i)
+
+    build(range(2))
     two = tab_queries()
 
-    for i in range(2, 6):
-        a_row_of_its_own(i)
+    build(range(2, 6))
     six = tab_queries()
 
     assert six == two

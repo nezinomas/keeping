@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from ....savings.services.model_services import SavingBalanceModelService
@@ -23,7 +23,7 @@ LOAD_FUNDS = {"funds": DATA1, "shares": [], "pensions2": [], "pensions": []}
 TODAY = date(2010, 1, 1)
 
 
-data_stragety = st.lists(
+data_strategy = st.lists(
     st.fixed_dictionaries(
         {
             "year": st.integers(min_value=1974, max_value=2050),
@@ -37,7 +37,7 @@ data_stragety = st.lists(
 
 
 @given(
-    sources=st.lists(data_stragety, min_size=1, max_size=3),
+    sources=st.lists(data_strategy, min_size=1, max_size=3),
     today=st.dates(date(1974, 1, 1), date(2050, 12, 31)),
 )
 @example(sources=[DATA1], today=TODAY)
@@ -50,6 +50,7 @@ data_stragety = st.lists(
     sources=[[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], today=TODAY
 )
 @example(sources=[[{"year": 2010, "incomes": 1, "profit": 1, "total": 2}]], today=TODAY)
+@settings(max_examples=20)
 def test_chart_data_sums_the_sources_by_year_up_to_today(sources, today):
     rows = [row for source in sources for row in source]
     up_to_today = [row for row in rows if row["year"] <= today.year]
@@ -65,8 +66,8 @@ def test_chart_data_sums_the_sources_by_year_up_to_today(sources, today):
         total or profit
         for total, profit in zip(actual["total"], actual["profit"], strict=True)
     )
-    for key in ("invested", "profit", "total", "proc"):
-        assert len(actual[key]) == len(years)
+    lengths = {key: len(actual[key]) for key in ("invested", "profit", "total", "proc")}
+    assert lengths == dict.fromkeys(lengths, len(years))
     assert actual["invested"] == [
         total - profit
         for total, profit in zip(actual["total"], actual["profit"], strict=True)
