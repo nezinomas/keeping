@@ -15,6 +15,8 @@ from ...core.tests.utils import (
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
+    acts_both_ways,
+    both_ways,
     chart_data,
     count_queries,
     delete_question,
@@ -26,10 +28,12 @@ from ...core.tests.utils import (
     form_posts_to,
     hook,
     hooks_of,
+    lead_cell_forms,
+    lead_link,
+    lead_text,
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
-    row_forms,
     stat_card_tooltips,
     stat_cards,
     table_shells,
@@ -40,8 +44,6 @@ from ..tabs import TABS
 from .factories import Income, IncomeFactory, IncomeTypeFactory
 
 pytestmark = pytest.mark.django_db
-
-DATE_CELL = rf"<td {hook('main__date')}>"
 
 
 def _update_data(income, on="1999-12-31"):
@@ -151,7 +153,7 @@ def test_income_load_form(
             "incomes:new",
             lambda income_type: {},
             {"date": "1999-01-01", "price": "111"},
-            rf"{DATE_CELL}1999-01-01</td>\s*"
+            rf"{lead_text('main__date', '1999-01-01')}\s*"
             r"<td\b[^>]*>Alga</td>\s*"
             r"<td\b[^>]*>Kasa</td>\s*"
             rf"<td\b[^>]*></td>\s*{FILLED_FIGURE}111,00</td>",
@@ -160,13 +162,13 @@ def test_income_load_form(
             "incomes:type_new",
             lambda income_type: {},
             {"title": "TTT", "type": "salary"},
-            r"<td>TTT</td>",
+            lead_text("", "TTT"),
         ),
         (
             "incomes:type_update",
             lambda income_type: {"pk": income_type.pk},
             {"title": "TTT", "type": "other"},
-            r"<td>TTT</td>",
+            lead_text("", "TTT"),
         ),
     ],
     ids=["income", "type", "type_update"],
@@ -310,7 +312,7 @@ def test_a_listed_income_reads_its_cells_in_order(
     content = flat_figure_cells(client_logged.get(reverse(url), query).content.decode())
 
     cell = r"<td\b[^>]*>([^<]*)</td>\s*"
-    row = DATE_CELL + r"([^<]*)</td>\s*" + cell * 3 + FIGURE_STATE
+    row = lead_text("main__date") + r"\s*" + cell * 3 + FIGURE_STATE
     assert (re.findall(row, content), re.findall(FIGURE_STATE, content)) == (
         [("1999-01-03", "Alga", "Kasa", "Pastaba", *figure)],
         [figure],
@@ -372,7 +374,7 @@ def test_a_delete_post_takes_only_its_own_journals_income(
         ("xxx", rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"),
         (
             "1999 alga",
-            rf"{DATE_CELL}1999-01-03</td>\s*"
+            rf"{lead_text('main__date', '1999-01-03')}\s*"
             r"<td\b[^>]*>[^<]*</td>\s*"
             r"<td\b[^>]*>[^<]*</td>\s*"
             r"<td\b[^>]*>Pastaba</td>",
@@ -467,7 +469,10 @@ def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
     content = client_logged.get(reverse(url), query).content.decode("utf-8")
 
     found = re.findall(
-        edit_row_opening() + rf' class="([^"]*)">\s*{DATE_CELL}([\d-]+)</td>', content
+        edit_row_opening()
+        + r' class="([^"]*)">\s*'
+        + lead_link("main__date", r"([\d-]+)"),
+        content,
     )
     assert [(divider(classes), day) for classes, day in found] == rows
 
@@ -558,12 +563,12 @@ def _types_tab_of_alga_and_kita(client):
     "row",
     [
         (
-            rf"<td>Alga</td>\s*{FILLED_FIGURE}900</td>\s*"
+            rf"{lead_text('', 'Alga')}\s*{FILLED_FIGURE}900</td>\s*"
             rf"{FILLED_FIGURE}700</td>\s*{FILLED_FIGURE}100%</td>\s*"
             r'<td data-cell="">1999-02-05</td>'
         ),
         (
-            rf"<td>Kita</td>\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
+            rf"{lead_text('', 'Kita')}\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
             rf"{EMPTY_FIGURE}{NOTHING}</td>\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
             rf'<td data-cell="empty">{NOTHING}</td>'
         ),
@@ -623,7 +628,11 @@ def test_types_tab_sorts_by_the_asked_column(client_logged, query, titles):
 
     content = client_logged.get(reverse("incomes:tab_types"), query).content.decode()
 
-    assert re.findall(r"<tr[^>]*>\s*<td>([^<]*)</td>", content) == titles
+    # each type's title in its Lead cell, then the Total's plain one
+    assert (
+        re.findall(rf"<tr[^>]*>\s*{lead_link('')}", content)
+        + re.findall(rf"<tr {hook('main__total')}>\s*<td>([^<]*)</td>", content)
+    ) == titles
 
 
 def test_types_tab_draws_no_group_dividers(client_logged):
@@ -633,7 +642,8 @@ def test_types_tab_draws_no_group_dividers(client_logged):
     content = client_logged.get(reverse("incomes:tab_types")).content.decode()
 
     rows = re.findall(
-        edit_row_opening() + r'(?: class="([^"]*)")?>\s*<td>(\w+)</td>', content
+        edit_row_opening() + r'(?: class="([^"]*)")?>\s*' + lead_link("", r"(\w+)"),
+        content,
     )
     assert [(divider(classes), title) for classes, title in rows] == [
         ("", "Alga"),
@@ -759,6 +769,21 @@ RELOAD_LISTENERS = re.compile(
     r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"'
 )
 WHOLE_TABLE_SHELL = [(TABLE_HOOKS, "")]
+# an Income row's double click and its Lead cell's acts; a type's, its edit alone
+INCOME_ACTS = lead_cell_forms("incomes:update", "incomes:delete")
+TYPE_ACTS = lead_cell_forms("incomes:type_update")
+
+
+def _head_row_and_foot_cells(content):
+    """How many cells the table's head, its first row and its Total row draw."""
+    head = re.search(r"<thead\b.*?</thead>", content, re.S)[0]
+    row = re.search(r"<tbody\b.*?</tr>", content, re.S)[0]
+    foot = re.search(r"<tfoot\b.*?</tfoot>", content, re.S)[0]
+    return {
+        "head": len(re.findall(r"<th\b", head)),
+        "row": len(re.findall(r"<td\b", row)),
+        "foot": len(re.findall(r"<td\b", foot)),
+    }
 
 
 def _whole_page(content):
@@ -776,30 +801,25 @@ def _whole_page(content):
             reverse_lazy("incomes:list"),
             {},
             IncomeFactory,
-            row_forms,
-            lambda drawn: [
-                (
-                    f"/incomes/update/{drawn.pk}/",
-                    [
-                        ("edit-col", f"/incomes/update/{drawn.pk}/"),
-                        ("delete-col", f"/incomes/delete/{drawn.pk}/"),
-                    ],
-                )
-            ],
-            id="list_row_opens_its_own_forms",
+            acts_both_ways,
+            lambda drawn: both_ways(INCOME_ACTS(drawn.pk)),
+            id="list_row_first_cell_opens_its_own_forms",
         ),
         pytest.param(
             reverse_lazy("incomes:tab_types"),
             {},
             IncomeTypeFactory,
-            row_forms,
-            lambda drawn: [
-                (
-                    f"/incomes/type/update/{drawn.pk}/",
-                    [("edit-col", f"/incomes/type/update/{drawn.pk}/")],
-                )
-            ],
-            id="types_row_opens_its_own_forms",
+            acts_both_ways,
+            lambda drawn: both_ways(TYPE_ACTS(drawn.pk)),
+            id="types_row_first_cell_opens_its_edit_form",
+        ),
+        pytest.param(
+            reverse_lazy("incomes:tab_types"),
+            {},
+            IncomeTypeFactory,
+            _head_row_and_foot_cells,
+            lambda drawn: {"head": 5, "row": 5, "foot": 5},
+            id="types_table_draws_only_its_five_columns",
         ),
         pytest.param(
             reverse_lazy("incomes:list"),
@@ -812,8 +832,6 @@ def _whole_page(content):
                 ("Sąskaita", True),
                 ("Pastaba", True),
                 ("Suma", False),
-                ("", False),
-                ("", False),
             ],
             id="list_heads_its_text_columns_left",
         ),

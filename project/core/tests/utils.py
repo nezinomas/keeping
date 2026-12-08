@@ -90,18 +90,21 @@ def flat_figure_cells(content):
     return FIGURE_CELL.sub(flat, content)
 
 
-def lead_link(cell_hook):
-    """A Lead cell up to its edit link's text, captured: the cell a `<td>` carrying
-    `cell_hook`. The caller writes what follows the link."""
+def lead_link(cell_hook, text=r"([^<]*)"):
+    """A Lead cell up to its edit link's `text`, captured by default: the cell a
+    `<td>` carrying `cell_hook`, a bare `<td>` when it is "". The caller writes what
+    follows the link."""
+    cell = rf"<td {hook(cell_hook)}>" if cell_hook else "<td>"
     return (
-        rf"<td {hook(cell_hook)}>\s*<span {hook('lead-cell')}>\s*"
-        rf'<button type="button" {hook("lead-cell__link")}[^>]*>([^<]*)</button>'
+        rf"{cell}\s*<span {hook('lead-cell')}>\s*"
+        rf'<button type="button" {hook("lead-cell__link")}[^>]*>{text}</button>'
     )
 
 
-def lead_text(cell_hook):
-    """A Lead cell, its edit link's text captured, up to the end of the cell."""
-    return lead_link(cell_hook) + r"(?:(?!</td>)[\s\S])*</td>"
+def lead_text(cell_hook, text=r"([^<]*)"):
+    """A Lead cell, its edit link's `text` captured by default, up to the end of the
+    cell."""
+    return lead_link(cell_hook, text) + r"(?:(?!</td>)[\s\S])*</td>"
 
 
 def lead_cell_forms(update_name, delete_name=""):

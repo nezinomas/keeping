@@ -184,6 +184,10 @@ TYPES_TABS = {
 }
 
 
+# whether a Types tab's rows keep the edit column, or open by their Lead cell
+EDIT_COLUMN = {"expenses:tab_types": True, "incomes:tab_types": False}
+
+
 @pytest.mark.parametrize(
     "tab, order, sorted_as",
     [
@@ -228,7 +232,8 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
             for pick_id, pressed, *_ in SORT_PICK.findall(content)
             if pressed == "true"
         ],
-        # the head and the foot keep the rows' edit column
+        # the head and the foot keep the rows' edit column, until the rows open by
+        # their Lead cell
         "edit_column": [
             bool(
                 re.search(rf"<th {hook('edit-col')}></th>\s*</tr>\s*</thead>", content)
@@ -241,7 +246,7 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
         "reload": f'<div hx-get="{path}?order={order}" hx-target="#tab_content"'
         in content,
     } == {
-        "edit_column": [True, True],
+        "edit_column": [EDIT_COLUMN[url_name]] * 2,
         "pushed": [True, True],
         "columns": [
             [
