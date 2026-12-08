@@ -82,6 +82,13 @@ A_ROW_OF_ITS_OWN = {
     ),
     "pension_funds": lambda i: PensionTypeFactory(title=f"P{i}"),
 }
+# the titles a row of each tab draws, in the order it is built
+TITLES_OF_ITS_OWN = {
+    "savings": lambda i: [f"F{i}"],
+    "funds": lambda i: [f"Open{i}", f"Closed{i}"],
+    "pensions": lambda i: [f"P{i}"],
+    "pension_funds": lambda i: [f"P{i}"],
+}
 # a Pension fund's save syncs its pensions alone, six over the seed: two quiet builds
 # close on as many syncs, accounts and savings among them (a Fund's save syncs two)
 QUIET_SEED = frozenset({"savings", "funds", "pensions"})
@@ -91,8 +98,13 @@ QUIET_SEED = frozenset({"savings", "funds", "pensions"})
 def test_tab_query_count_does_not_grow_with_the_rows(main_user, client_logged, tab):
     a_row_of_its_own = A_ROW_OF_ITS_OWN[tab.name]
 
+    drawn = []
+
     def tab_queries():
-        return count_queries(lambda: tab_fragment(client_logged, tab.url))
+        def draw():
+            drawn.append(tab_fragment(client_logged, tab.url))
+
+        return count_queries(draw)
 
     def build(numbers):
         with quiet_build(main_user) if tab.name in QUIET_SEED else nullcontext():
@@ -105,7 +117,13 @@ def test_tab_query_count_does_not_grow_with_the_rows(main_user, client_logged, t
     build(range(2, 6))
     six = tab_queries()
 
-    assert six == two
+    seeded = [title for i in range(6) for title in TITLES_OF_ITS_OWN[tab.name](i)]
+    drawn_titles = [
+        title
+        for title in seeded
+        if re.search(rf">(?:<s>)?{title}</(?:td|button|s)>", drawn[-1])
+    ]
+    assert (six, drawn_titles) == (two, seeded)
 
 
 ROW_START = r'<tr [^>]*class="([^"]*)">'
