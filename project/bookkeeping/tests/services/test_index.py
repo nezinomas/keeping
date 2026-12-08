@@ -20,6 +20,7 @@ from ...services.index.presenters import (
     MonthCharts,
 )
 from ...services.index.providers import IndexDataProvider
+from ..helper import quiet_build
 
 
 @pytest.mark.parametrize(
@@ -83,10 +84,11 @@ GAP = [None] * 8
     ],
 )
 def test_month_charts_read_the_months_reached(main_user, today, months):
-    IncomeFactory(date=date(1999, 1, 1), price=120)
-    ExpenseFactory(date=date(1999, 2, 1), price=24)
-    ExpenseFactory(date=date(1999, 12, 1), price=36)
-    IncomeFactory(date=date(2000, 1, 1), price=70)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=120)
+        ExpenseFactory(date=date(1999, 2, 1), price=24)
+        ExpenseFactory(date=date(1999, 12, 1), price=36)
+        IncomeFactory(date=date(2000, 1, 1), price=70)
 
     actual = MonthCharts.load(main_user, today).context()
 

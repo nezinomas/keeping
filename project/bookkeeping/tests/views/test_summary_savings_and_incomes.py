@@ -8,7 +8,7 @@ from django.urls import reverse
 from ....core.tests.utils import element
 from ....incomes.tests.factories import IncomeFactory
 from ....savings.tests.factories import SavingTypeFactory
-from ..helper import script_json
+from ..helper import quiet_build, script_json
 from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
@@ -46,12 +46,15 @@ pytestmark = pytest.mark.django_db
         ),
     ],
 )
-def test_view_renders_its_chart_data(client_logged, incomes, savings, expected):
-    for year, price in incomes.items():
-        IncomeFactory(date=date(year, 1, 1), price=price)
-    fund = SavingTypeFactory(title="Fondas A")
-    for year, price in savings.items():
-        buy(fund, price, when=date(year, 1, 1))
+def test_view_renders_its_chart_data(
+    main_user, client_logged, incomes, savings, expected
+):
+    with quiet_build(main_user):
+        for year, price in incomes.items():
+            IncomeFactory(date=date(year, 1, 1), price=price)
+        fund = SavingTypeFactory(title="Fondas A")
+        for year, price in savings.items():
+            buy(fund, price, when=date(year, 1, 1))
 
     url = reverse("bookkeeping:summary_savings_and_incomes")
     content = client_logged.get(url).content.decode()
