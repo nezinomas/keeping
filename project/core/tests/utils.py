@@ -106,7 +106,8 @@ def lead_text(cell_hook):
 
 def lead_cell_forms(update_name, delete_name=""):
     """A row whose first cell opens its edit form, as its double click, and its
-    bin, when the row has a `delete_name`, the delete one: `row_acts`' reading."""
+    bin, when the row has a `delete_name`, the delete one: what `row_acts` and
+    `lead_cell_acts` read."""
 
     def forms(pk):
         update = reverse(update_name, args=[pk])
@@ -184,7 +185,8 @@ ROW_ACT = re.compile(
 # each reader also lists the other's controls, so a row drawing both fails either
 def row_forms(content):
     """(the url a double click opens, [(column, url) of each button, then (url,
-    label) of each Lead cell act]) of each row."""
+    label) of each Lead cell act anywhere in the row]) of each row: the whole
+    `<tr>`."""
     return [
         (url, ROW_BUTTON.findall(cells) + ROW_ACT.findall(cells))
         for url, cells in ROW.findall(content)
@@ -192,8 +194,9 @@ def row_forms(content):
 
 
 def row_acts(content):
-    """(the url a double click opens, [(url, label) of each act in its Lead cell])
-    of each row."""
+    """(the url a double click opens, [(url, label) of each Lead cell act anywhere
+    in the row, then (column, url) of each button]) of each row: the whole `<tr>`,
+    so `lead_cell_acts` beside it pins the acts to the first cell."""
     return [
         (url, ROW_ACT.findall(cells) + ROW_BUTTON.findall(cells))
         for url, cells in ROW.findall(content)
@@ -215,6 +218,21 @@ def lead_cell_acts(content):
     return [
         (url, ROW_ACT.findall(first_cell(cells))) for url, cells in ROW.findall(content)
     ]
+
+
+def acts_both_ways(content, arrange=list):
+    """A page's rows' acts read across the whole row and from the first cell alone,
+    each put in order by `arrange`: a row drawing every act in its Lead cell, and no
+    other control, reads as `both_ways` of its acts."""
+    return {
+        "row": arrange(row_acts(content)),
+        "first cell": arrange(lead_cell_acts(content)),
+    }
+
+
+def both_ways(acts):
+    """What `acts_both_ways` reads of rows whose acts are `acts`."""
+    return {"row": acts, "first cell": acts}
 
 
 def clean_content(rendered):
