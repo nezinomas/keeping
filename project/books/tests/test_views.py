@@ -14,13 +14,17 @@ from ...core.tests.utils import (
     element,
     field_errors,
     field_value,
+    head_cells,
     hook,
     hooks_of,
+    lead_cell_acts,
+    lead_cell_forms,
+    lead_text,
     nav_tabs,
     paper_page_parts,
     parts_in_order,
     quick_add_pills,
-    row_forms,
+    row_acts,
     select_year,
     split_class,
     stat_card_edit_urls,
@@ -703,7 +707,7 @@ def test_pagination(client_logged, main_user, name, kwargs, params, rows, number
 
     assert (
         ROW.findall(actual),
-        re.findall(rf"<td {hook('main__figure')}>(\d+)</td>", actual),
+        re.findall(lead_text("main__figure"), actual),
     ) == ([PAGED_ROW] * rows, numbers)
 
 
@@ -786,6 +790,10 @@ def _text_left_cells(content):
     return [hooks_of(classes, "text-left") for classes in cells]
 
 
+# a Book row's double click and its Lead cell's acts
+BOOK_ACTS = lead_cell_forms("books:update", "books:delete")
+
+
 def _paged_book(ended):
     return lambda: BookFactory(started=date(1999, 1, 1), **(PAGED | {"ended": ended}))
 
@@ -798,6 +806,15 @@ INDEX = reverse_lazy("books:index")
 DATA = reverse_lazy("books:tab_data", kwargs={"scope": "year"})
 LIST = reverse_lazy("books:list", kwargs={"scope": "year"})
 TEXT_LEFT = ("text-left",)
+# a Book table's header labels, its No. first
+HEADS = [
+    "Nr.",
+    "Autorius",
+    "Pavadinimas",
+    "Pastaba",
+    "Pradėta skaityti",
+    "Baigta skaityti",
+]
 
 
 # what a Books response draws, by the request it answers and the books it holds; the
@@ -974,23 +991,25 @@ TEXT_LEFT = ("text-left",)
             LIST,
             BookFactory,
             _text_left_cells,
-            lambda _: [TEXT_LEFT] * 4 + [()] * 4,
+            lambda _: [TEXT_LEFT] * 4 + [()] * 2,
             id="table_row_reads_its_names_left",
         ),
         pytest.param(
             LIST,
             BookFactory,
-            row_forms,
-            lambda book: [
-                (
-                    f"/books/update/{book.pk}/",
-                    [
-                        ("edit-col", f"/books/update/{book.pk}/"),
-                        ("delete-col", f"/books/delete/{book.pk}/"),
-                    ],
-                )
-            ],
-            id="table_row_opens_its_own_forms",
+            head_cells,
+            lambda _: [((), label) for label in HEADS],
+            id="table_heads_only_its_six_columns",
+        ),
+        pytest.param(
+            LIST,
+            BookFactory,
+            lambda content: {
+                "acts": row_acts(content),
+                "first cell": lead_cell_acts(content),
+            },
+            lambda book: dict.fromkeys(["acts", "first cell"], BOOK_ACTS(book.pk)),
+            id="table_row_first_cell_opens_its_own_forms",
         ),
         pytest.param(
             LIST,

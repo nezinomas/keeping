@@ -11,8 +11,6 @@
             <th class="text-left">{% translate 'Remark' %}</th>
             <th class="text-center date-col">{% translate 'Started reading' %}</th>
             <th class="text-center date-col">{% translate 'Ended reading' %}</th>
-            <th class="edit-col"></th>
-            <th class="delete-col"></th>
         </tr>
     </c-slot>
         {% for object in object_list %}
@@ -20,7 +18,7 @@
         {% url 'books:delete' object.id as url_delete %}
 
         <c-edit-row :url="url_update">
-            <td class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ object_list.start_index|add:forloop.counter0 }}{% endif %}</td>
+            <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ object_list.start_index|add:forloop.counter0 }}{% endif %}</c-lead-cell>
             <td class="text-left">{{ object.author }}</td>
             <td class="text-left">„{{ object.title }}”</td>
             <td class="text-left">{{ object.remark }}</td>
@@ -30,8 +28,6 @@
             {% else %}
             <td class="text-center main__date open-book">{% translate 'reading' %}</td>
             {% endif %}
-            <c-td-edit :url="url_update" />
-            <c-td-delete :url="url_delete" />
         </c-edit-row>
         {% endfor %}
 </c-paper-table>
