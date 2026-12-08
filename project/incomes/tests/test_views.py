@@ -555,7 +555,7 @@ def _types_tab_of_alga_and_kita(client):
     IncomeFactory(date=date(1999, 2, 5), price=90_000, income_type=alga)
     IncomeFactory(date=date(1998, 2, 5), price=70_000, income_type=alga)
 
-    return client.get(reverse("incomes:tab_types")).content.decode()
+    return flat_figure_cells(client.get(reverse("incomes:tab_types")).content.decode())
 
 
 @time_machine.travel("1999-09-15")
@@ -591,7 +591,9 @@ def test_types_tab_states_each_type_in_a_row(client_logged, row):
 def test_types_tab_total_of_nothing_draws_the_empty_mark(client_logged):
     IncomeTypeFactory(title="Kita")
 
-    content = client_logged.get(reverse("incomes:tab_types")).content.decode()
+    content = flat_figure_cells(
+        client_logged.get(reverse("incomes:tab_types")).content.decode()
+    )
     foot = re.search(r"<tfoot>(.*?)</tfoot>", content, re.S)[1]
 
     assert re.findall(FIGURE_STATE, foot) == [("empty", NOTHING)] * 3

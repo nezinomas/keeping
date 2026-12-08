@@ -106,9 +106,8 @@ def _hints(label, cut, after):
 HINTED = [("bottom", "hint", "tip")]
 
 
-# label, muted figure, "?", one part a row; six months before today hold the cut
-# expense, 1.200,00 / 6; a cent over six rounds to a cut of 0, drawn "0", not the
-# empty mark (Q193)
+# label, muted figure, "?", one part a row; a cent over six rounds to a cut of 0,
+# drawn "0", not the empty mark (Q193)
 @time_machine.travel("1999-06-15")
 @pytest.mark.parametrize(
     "journal, part, expected",

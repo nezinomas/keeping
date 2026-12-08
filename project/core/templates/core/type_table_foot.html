@@ -1,8 +1,8 @@
-{% load i18n cell_format %}
+{% load i18n %}
 <tr class="main__total">
     <td>{% translate 'Total' %}</td>
-    <td class="main__figure" data-cell="{{ table.total.this_year|empty_mark_state }}">{{ table.total.this_year }}</td>
-    <td class="main__figure" data-cell="{{ table.total.last_year|empty_mark_state }}">{{ table.total.last_year }}</td>
-    <td class="main__figure" data-cell="{{ table.total.share|empty_mark_state }}">{{ table.total.share }}</td>
+    <c-figure-cell :drawn="table.total.this_year" />
+    <c-figure-cell :drawn="table.total.last_year" />
+    <c-figure-cell :drawn="table.total.share" />
     <td></td>
 </tr>

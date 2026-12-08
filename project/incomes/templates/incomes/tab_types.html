@@ -15,9 +15,9 @@
         {% url 'incomes:type_update' row.pk as url_update %}
         <c-edit-row :url="url_update">
             <c-lead-cell :url="url_update">{{ row.title }}</c-lead-cell>
-            <td class="main__figure" data-cell="{{ row.this_year|empty_mark_state }}">{{ row.this_year }}</td>
-            <td class="main__figure" data-cell="{{ row.last_year|empty_mark_state }}">{{ row.last_year }}</td>
-            <td class="main__figure" data-cell="{{ row.share|empty_mark_state }}">{{ row.share }}</td>
+            <c-figure-cell :drawn="row.this_year" />
+            <c-figure-cell :drawn="row.last_year" />
+            <c-figure-cell :drawn="row.share" />
             <td data-cell="{{ row.last_date|empty_mark_state }}">{{ row.last_date }}</td>
         </c-edit-row>
         {% endfor %}

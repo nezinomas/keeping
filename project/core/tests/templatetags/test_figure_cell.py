@@ -1,8 +1,11 @@
 import re
 
 import pytest
+from hypothesis import example, given
+from hypothesis import strategies as st
 
 from ...lib.money_cells import NOTHING
+from ...templatetags.cell_format import percentformat
 from ..utils import flat_figure_cells, render_cotton, split_class
 
 # the page's own values under the names a cell's options read
@@ -72,8 +75,7 @@ def test_a_value_draws_as_money(figure, cell):
 
 
 # a Month table's Total column by its state, as `<c-sort-th>` marks its header; an
-# app's own class (plans' month over its plan) beside `main__figure`, as core names no
-# app's class; an empty one adds none
+# app's own class beside `main__figure`, as core names no app's; an empty one, none
 @pytest.mark.parametrize(
     "source, cell",
     [
@@ -113,72 +115,56 @@ def _cells(content, *also):
     ]
 
 
-# a fund's percent in one decimal, as the Index Card draws it (Q44.1), wearing its
-# profit's sign, unless the figure or the percent reads 0, where 0,0 is the empty mark;
-# its own branch, ahead of `signed` and a Worth check's
+# a fund's percent in one decimal (Q44.1), wearing its profit's sign unless the figure
+# or the percent reads 0, where the cell is the empty mark
+@given(
+    figure=st.integers(-(10**6), 10**6),
+    percent=st.floats(-1000, 1000, allow_nan=False).map(lambda p: round(p, 3)),
+)
+@example(figure=-1234, percent=-2.5)
+@example(figure=-1234, percent=2.5)
+@example(figure=0, percent=1.5)
+@example(figure=1234, percent=12.46)
+@example(figure=-1234, percent=-0.05)
+@example(figure=1234, percent=0.04)
+@example(figure=1234, percent=0.05)
+def test_a_percent_cell_signs_itself(figure, percent):
+    content = _drawn(
+        '<c-figure-cell :value="figure" :percent="percent" />',
+        figure=figure,
+        percent=percent,
+    )
+    [(_, attrs, text)] = _cells(content)
+    reads_0 = abs(percent) < 0.05
+    expected_sign = ""
+    if figure and not reads_0:
+        expected_sign = f' data-sign="{"loss" if figure < 0 else "gain"}"'
+
+    assert (attrs, text) == (
+        f'{expected_sign} data-cell="{"empty" if reads_0 else ""}"',
+        percentformat(percent),
+    )
+
+
+# `signed` and a Worth check's sign give way to the percent's: one that reads 0 is
+# the empty mark, unsigned
 @pytest.mark.parametrize(
-    "source, figure, percent, cell",
+    "source, cell",
     [
         pytest.param(
-            '<c-figure-cell :value="figure" :percent="percent" />',
-            -1234,
-            -2.5,
-            (' data-sign="loss" data-cell=""', "-2,5%"),
-            id="loss",
-        ),
-        pytest.param(
-            '<c-figure-cell :value="figure" :percent="percent" />',
-            -1234,
-            2.5,
-            (' data-sign="loss" data-cell=""', "2,5%"),
-            id="the-figure-signs-it",
-        ),
-        pytest.param(
-            '<c-figure-cell :value="figure" :percent="percent" />',
-            0,
-            1.5,
-            (' data-cell=""', "1,5%"),
-            id="the-figure-reads-0",
-        ),
-        pytest.param(
             '<c-figure-cell :value="figure" :percent="percent" signed />',
-            -40,
-            -0.004,
             (' data-cell="empty"', NOTHING),
-            id="signed-reads-0",
+            id="signed",
         ),
         pytest.param(
             '<c-figure-cell :value="figure" :percent="percent" worth_check="mismatch" />',
-            -40,
-            -0.004,
             ("", NOTHING),
-            id="worth-check-reads-0",
-        ),
-        pytest.param(
-            '<c-figure-cell :value="figure" :percent="percent" />',
-            1234,
-            12.46,
-            (' data-sign="gain" data-cell=""', "12,5%"),
-            id="rounded",
-        ),
-        pytest.param(
-            '<c-figure-cell :value="figure" :percent="percent" />',
-            -1234,
-            -0.05,
-            (' data-sign="loss" data-cell=""', "-0,1%"),
-            id="half-away",
-        ),
-        pytest.param(
-            '<c-figure-cell :value="figure" :percent="percent" />',
-            1234,
-            0.04,
-            (' data-cell="empty"', NOTHING),
-            id="reads-0",
+            id="worth-check",
         ),
     ],
 )
-def test_a_percent_cell_signs_itself(source, figure, percent, cell):
-    content = _drawn(source, figure=figure, percent=percent)
+def test_a_percent_that_reads_0_drops_the_cells_sign(source, cell):
+    content = _drawn(source, figure=-40, percent=-0.004)
 
     assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]
 
@@ -235,3 +221,17 @@ def test_a_live_cell_hands_its_figure_to_the_page(figure, text):
             text,
         )
     ]
+
+
+# a figure Python already drew as text (a Type table's sums and share)
+@pytest.mark.parametrize(
+    "text, cell",
+    [
+        pytest.param("1.234", (' data-cell=""', "1.234"), id="figure"),
+        pytest.param(NOTHING, (' data-cell="empty"', NOTHING), id="empty-mark"),
+    ],
+)
+def test_a_drawn_cell_shows_its_text_and_its_empty_mark(text, cell):
+    content = _drawn('<c-figure-cell :drawn="text" />', text=text)
+
+    assert [(attrs, text) for _, attrs, text in _cells(content)] == [cell]

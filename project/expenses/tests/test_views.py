@@ -293,7 +293,9 @@ def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
     _spend(bread, 30_000, date(1999, 3, 7))
     _spend(soap, 10_000, date(1999, 4, 1))
 
-    content = client_logged.get(reverse("expenses:tab_types")).content.decode()
+    content = flat_figure_cells(
+        client_logged.get(reverse("expenses:tab_types")).content.decode()
+    )
 
     # each cell as (its hooks, its states, its text): the empty mark's is ["empty"]
     def figure(text):
@@ -565,9 +567,8 @@ def _empty_cards(content):
     )
 
 
-# one seed, three readers (Q340's split by read, a default, folded back into rows):
-# the figures, the tips of two Cards in a year with expenses, the empty marks of an
-# empty year
+# one seed, three readers (Q340's split by read, folded back into rows): the figures,
+# the tips of two Cards, the empty marks of an empty year
 @pytest.mark.parametrize(
     "read, expected",
     [
