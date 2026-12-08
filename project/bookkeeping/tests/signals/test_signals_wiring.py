@@ -161,16 +161,30 @@ def test_creating_a_type_reaches_its_receivers_once(name, listen, main_user):
     assert reached() == WIRING[name].on_save
 
 
-def test_a_quiet_build_reaches_each_sync_once_on_leaving(listen, main_user):
+def _every_type():
+    AccountFactory()
+    SavingTypeFactory()
+    PensionTypeFactory()
+
+
+@pytest.mark.parametrize(
+    "build, expected",
+    [
+        pytest.param(_every_type, ["accounts", "savings", "pensions"], id="every_kind"),
+        # a kind no save in the block called is not synced on leaving
+        pytest.param(AccountFactory, ["accounts"], id="accounts_alone"),
+    ],
+)
+def test_a_quiet_build_reaches_each_sync_once_on_leaving(
+    listen, main_user, build, expected
+):
     reached = listen()
 
     with quiet_build(main_user):
-        AccountFactory()
-        SavingTypeFactory()
-        PensionTypeFactory()
+        build()
         assert reached() == []
 
-    assert reached() == ["accounts", "savings", "pensions"]
+    assert reached() == expected
 
 
 def test_deleting_a_debt_syncs_the_accounts_once_for_all_its_returns(listen):
