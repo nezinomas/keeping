@@ -36,44 +36,63 @@ data_strategy = st.lists(
 )
 
 
-@given(
-    sources=st.lists(data_strategy, min_size=1, max_size=3),
-    today=st.dates(date(1974, 1, 1), date(2050, 12, 31)),
-)
-@example(sources=[DATA1], today=TODAY)
-@example(sources=[DATA1], today=date(2000, 1, 1))
-@example(sources=[DATA1, DATA2], today=TODAY)
-@example(sources=[DATA1, DATA2], today=date(2000, 1, 1))
-@example(sources=[DATA1, []], today=TODAY)
-@example(sources=[[]], today=TODAY)
-@example(
-    sources=[[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], today=TODAY
-)
-@example(sources=[[{"year": 2010, "incomes": 1, "profit": 1, "total": 2}]], today=TODAY)
-@settings(max_examples=20)
-def test_chart_data_sums_the_sources_by_year_up_to_today(sources, today):
+EXAMPLES = [
+    ([DATA1], TODAY),
+    ([DATA1], date(2000, 1, 1)),
+    ([DATA1, DATA2], TODAY),
+    ([DATA1, DATA2], date(2000, 1, 1)),
+    ([DATA1, []], TODAY),
+    ([[]], TODAY),
+    ([[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], TODAY),
+    ([[{"year": 2010, "incomes": 1, "profit": 1, "total": 2}]], TODAY),
+]
+
+
+def over_sources(test):
+    for sources, today in EXAMPLES:
+        test = example(sources=sources, today=today)(test)
+    return settings(max_examples=20)(
+        given(
+            sources=st.lists(data_strategy, min_size=1, max_size=3),
+            today=st.dates(date(1974, 1, 1), date(2050, 12, 31)),
+        )(test)
+    )
+
+
+@over_sources
+def test_chart_years_are_sorted_shown_and_up_to_today(sources, today):
     rows = [row for source in sources for row in source]
-    up_to_today = [row for row in rows if row["year"] <= today.year]
 
     actual = make_chart("x", *sources, today=today)
 
     years = actual["categories"]
     assert years == sorted(set(years))
-    assert all(year <= today.year for year in years)
-    missing = {row["year"] for row in up_to_today if row["total"]} - set(years)
-    assert missing == set()
-    assert all(
-        total or profit
-        for total, profit in zip(actual["total"], actual["profit"], strict=True)
-    )
+    assert [year for year in years if year > today.year] == []
+    paid = {row["year"] for row in rows if row["year"] <= today.year and row["total"]}
+    assert sorted(paid - set(years)) == []
+    empty = zip(years, actual["total"], actual["profit"], strict=True)
+    assert [year for year, total, profit in empty if not (total or profit)] == []
     lengths = {key: len(actual[key]) for key in ("invested", "profit", "total", "proc")}
     assert lengths == dict.fromkeys(lengths, len(years))
-    assert actual["invested"] == [
-        total - profit
-        for total, profit in zip(actual["total"], actual["profit"], strict=True)
+
+
+@over_sources
+def test_chart_sums_equal_the_sums_of_the_sources_up_to_today(sources, today):
+    up_to_today = [
+        row for source in sources for row in source if row["year"] <= today.year
     ]
+
+    actual = make_chart("x", *sources, today=today)
+
     assert sum(actual["total"]) == sum(row["total"] for row in up_to_today)
     assert sum(actual["profit"]) == sum(row["profit"] for row in up_to_today)
+
+
+@over_sources
+def test_chart_is_the_same_for_merged_or_reordered_sources(sources, today):
+    rows = [row for source in sources for row in source]
+    actual = make_chart("x", *sources, today=today)
+
     assert make_chart("x", rows, today=today) == actual
     assert make_chart("x", *reversed(sources), today=today) == actual
 

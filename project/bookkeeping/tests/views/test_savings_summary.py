@@ -1,4 +1,6 @@
 import re
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
@@ -6,9 +8,10 @@ from django.urls import reverse
 
 from ....core.tests.utils import element
 from ....pensions.tests.factories import PensionFactory
-from ....savings.tests.factories import SavingFactory, SavingTypeFactory
-from ..factories import PensionWorthFactory, SavingWorthFactory
+from ....savings.tests.factories import SavingTypeFactory
+from ..factories import PensionWorthFactory
 from ..helper import quiet_build, script_json
+from ..signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
 
@@ -21,25 +24,32 @@ CHART_TITLES = {
     "funds_shares_pensions": "Fondai, Akcijos, Pensijos III",
 }
 
+ROW_DATE = date(1999, 1, 1)
+WORTH_DATE = datetime(1999, 1, 1, 2, 3, 4, tzinfo=ZoneInfo("Europe/Vilnius"))
+ROW_YEAR = ROW_DATE.year
+
 
 # a year after the view's today is not drawn
 @pytest.mark.parametrize(
     "today, years",
     [
-        pytest.param("2000-06-01", [1999, 2000], id="both_years"),
-        pytest.param("1999-06-01", [1999], id="next_year_not_yet"),
-        pytest.param("2000-01-15", [1999, 2000], id="a_new_year_drawn_at_once"),
+        pytest.param("2000-06-01", [ROW_YEAR, ROW_YEAR + 1], id="both_years"),
+        pytest.param("1999-06-01", [ROW_YEAR], id="next_year_not_yet"),
+        pytest.param(
+            "2000-01-15", [ROW_YEAR, ROW_YEAR + 1], id="a_new_year_drawn_at_once"
+        ),
     ],
 )
 def test_view_summary_savings_renders_its_charts(
     main_user, client_logged, today, years
 ):
     with quiet_build(main_user):
-        PensionWorthFactory(pension_type=PensionFactory().pension_type)
+        pension = PensionFactory(date=ROW_DATE)
+        PensionWorthFactory(pension_type=pension.pension_type, date=WORTH_DATE)
         for title, kind in (("x", "shares"), ("y", "funds"), ("z", "pensions")):
             fund = SavingTypeFactory(title=title, type=kind)
-            SavingFactory(saving_type=fund)
-            SavingWorthFactory(saving_type=fund)
+            buy(fund, 150, when=ROW_DATE)
+            worth(fund, 150, month=1, day=1, year=ROW_YEAR)
 
     url = reverse("bookkeeping:summary_savings")
     # the travel stays behind the session's date, so the login holds
