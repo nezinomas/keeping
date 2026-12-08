@@ -71,11 +71,15 @@ TWELVE_MONTHS = [
 
 @pytest.mark.parametrize("row, cells", TWELVE_MONTHS)
 def test_row_of_twelve_months(row, cells, data):
-    calc = PlanCalculateDaySum(data)
-    actual = calc.row(row)
+    actual = PlanCalculateDaySum(data).row(row)
 
-    assert len(actual) == 12
-    assert {month: actual[str(month)] for month in cells} == cells
+    assert (len(actual), {month: actual[str(month)] for month in cells}) == (12, cells)
+
+
+@pytest.mark.parametrize("row, cells", TWELVE_MONTHS)
+def test_a_cell_reads_its_month(row, cells, data):
+    calc = PlanCalculateDaySum(data)
+
     assert {month: calc.cell(row, month) for month in cells} == cells
 
 
