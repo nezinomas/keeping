@@ -1628,7 +1628,7 @@ def _two_pages_of_maistas(_):
 TOTALS_ROW = re.compile(
     rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td\b[^>]*>Viso</td>"
     r"\s*<td></td>\s*<td></td>\s*" + QUANTITY_AND_PRICE + r"\s*"
-    r'<td colspan="3"></td>'
+    r'<td colspan="3"></td>\s*</tr>'
 )
 CAPTION = re.compile(r"<caption>([^<]*)</caption>")
 SEARCH_CHART_DATA = re.compile(r'<script id="chart-search-data"[^>]*>(.*?)</script>')

@@ -565,17 +565,17 @@ def _types_tab_of_alga_and_kita(client):
         (
             rf"{lead_text('', 'Alga')}\s*{FILLED_FIGURE}900</td>\s*"
             rf"{FILLED_FIGURE}700</td>\s*{FILLED_FIGURE}100%</td>\s*"
-            r'<td data-cell="">1999-02-05</td>'
+            r'<td data-cell="">1999-02-05</td>\s*</tr>'
         ),
         (
             rf"{lead_text('', 'Kita')}\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
             rf"{EMPTY_FIGURE}{NOTHING}</td>\s*{EMPTY_FIGURE}{NOTHING}</td>\s*"
-            rf'<td data-cell="empty">{NOTHING}</td>'
+            rf'<td data-cell="empty">{NOTHING}</td>\s*</tr>'
         ),
         (
             rf"<tr {hook('main__total')}>\s*<td>Viso</td>\s*"
             rf"{FILLED_FIGURE}900</td>\s*{FILLED_FIGURE}700</td>\s*"
-            rf"{FILLED_FIGURE}100%</td>"
+            rf"{FILLED_FIGURE}100%</td>\s*<td></td>\s*</tr>"
         ),
     ],
     ids=["with_incomes", "no_incomes", "total"],
