@@ -80,6 +80,16 @@ def test_the_subnav_scrolls_its_open_tab_into_view():
             ),
             id="both",
         ),
+        pytest.param(
+            '<c-slot name="before"><a id="step-before">Spalis</a></c-slot>',
+            ('\n    <a id="step-before">Spalis</a>\n    ', "\n"),
+            id="before_only",
+        ),
+        pytest.param(
+            '<c-slot name="after"><a id="step-after">Gruodis</a></c-slot>',
+            ("\n    ", '\n    <a id="step-after">Gruodis</a>\n'),
+            id="after_only",
+        ),
         # today's markup, to the byte: the nav opens onto its tabs and closes after them
         pytest.param("", ("\n    ", "\n"), id="neither"),
     ],
