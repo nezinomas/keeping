@@ -53,13 +53,18 @@
     text-transform: none;
 }
 
-// Every button on a paper page. `$hover: false` when there is nothing to press.
-@mixin button($hover: true) {
+// The box every paper button is drawn in.
+@mixin button-frame {
     display: inline-flex;
     align-items: center;
     padding: 0.3rem 0.7rem;
     border: 1px solid $hair;
     border-radius: 0;
+}
+
+// Every button on a paper page. `$hover: false` when there is nothing to press.
+@mixin button($hover: true) {
+    @include button-frame;
     background: $paper;
     box-shadow: none;
     @include face;
