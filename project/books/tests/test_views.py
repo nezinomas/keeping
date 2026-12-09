@@ -839,6 +839,19 @@ def test_the_finish_note_speaks_lithuanian(client_logged, pattern, expected):
     assert re.findall(pattern, content) == [expected]
 
 
+# a screen reader reads the note out as it changes: a finish, its failure
+def test_the_finish_note_is_a_status(client_logged):
+    BookFactory(title="Pasaka")
+
+    url = reverse("books:tab_data", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert re.findall(
+        r'<div\b[^>]*\brole="([^"]*)"[^>]*>\s*' + element("div", "reading-shelf__note"),
+        content,
+    ) == ["status"]
+
+
 @pytest.mark.parametrize(
     ("name", "kwargs", "params", "rows", "numbers"),
     [

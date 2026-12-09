@@ -170,7 +170,7 @@ class ReadingShelf(Browser):
         note = self.page.locator(NOTE)
         if not note.count() or not note.is_visible():
             return ""
-        return note.locator("[x-text='note']").inner_text()
+        return note.locator("span").first.inner_text()
 
     def _ended(self, book):
         book.refresh_from_db()
@@ -192,7 +192,7 @@ class ReadingShelf(Browser):
             (
                 "names_its_book_in_the_note",
                 lambda t, book: t._note(),
-                "„Pirma” perskaityta.",
+                "„<b>Pirma</b>” perskaityta.",
             ),
             (
                 "hands_focus_to_the_undo",
@@ -209,11 +209,25 @@ class ReadingShelf(Browser):
         ]
     )
     def test_a_finish(self, _, read, expected):
-        first = self._open_the_shelf("Pirma", "Antra")[0]
+        # a title is the user's own text: the note shows its markup as text
+        first = self._open_the_shelf("<b>Pirma</b>", "Antra")[0]
 
-        self._finish("Pirma")
+        self._finish("<b>Pirma</b>")
 
         assert read(self, first) == expected
+
+    # a second click while the finish is posting is dropped: the count drops by one
+    def test_a_double_click_finishes_its_book_once(self):
+        self._open_the_shelf("Pirma", "Antra")
+        spine = self.page.locator(".reading-shelf__spine", has_text="Pirma")
+
+        spine.get_by_role("button", name="Perskaičiau").dblclick()
+        self._settle()
+
+        assert (
+            self._shelf(),
+            self.page.locator(".reading-shelf .panel__aside").inner_text(),
+        ) == (["„Antra”"], "1")
 
     # the Tab redraws from the database: the finished book's row ends that day, and
     # the shelf is gone when no Open book is left
@@ -365,3 +379,18 @@ class ReadingShelf(Browser):
 
         book.refresh_from_db()
         assert (book.ended, self._shelf()) == (None, ["„Pirma”"])
+
+    # the note says the undo failed and keeps its Atšaukti; the spine stays off
+    @parameterized.expand(FAILED_REQUESTS)
+    def test_a_failed_undo_is_said_on_the_shelf(self, _, fail):
+        self._open_the_shelf("Pirma")
+        self._finish("Pirma")
+        self.page.route("**/books/finish/*/undo/", fail)
+
+        self._undo()
+
+        assert (
+            self._shelf(),
+            self._note(),
+            self.page.locator(UNDO).is_visible(),
+        ) == ([], FAILURE, True)

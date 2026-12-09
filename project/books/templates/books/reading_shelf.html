@@ -48,7 +48,7 @@
             </button>
             <div class="reading-shelf__foot">
                 <span class="reading-shelf__since">{% translate 'since' %} <span class="reading-shelf__date">{{ book.started|date:"Y-m-d" }}</span></span>
-                <button type="button" class="ink-act reading-shelf__finish" id="finish-{{ book.id }}" hx-post="{% url 'books:finish' book.id %}" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}' aria-labelledby="finish-{{ book.id }} spine-{{ book.id }}" data-book="{{ book.id }}" data-note="{{ note }}" data-undo="{% url 'books:finish_undo' book.id %}" @htmx:after:request="saved($event) && finished($el)" @htmx:response:error="failed('')" @htmx:error="failed('')">{% translate 'Finished it' %}</button>
+                <button type="button" class="ink-act reading-shelf__finish" id="finish-{{ book.id }}" hx-post="{% url 'books:finish' book.id %}" hx-sync="this:drop" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}' aria-labelledby="finish-{{ book.id }} spine-{{ book.id }}" data-book="{{ book.id }}" data-note="{{ note }}" data-undo="{% url 'books:finish_undo' book.id %}" @htmx:after:request="saved($event) && finished($el)" @htmx:response:error="failed('')" @htmx:error="failed('')">{% translate 'Finished it' %}</button>
             </div>
         </div>
         {% endfor %}
