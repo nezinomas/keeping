@@ -90,13 +90,13 @@ cp .conf___TEMPLATE .conf
 
 4. Install requirements:
 ```bash
-uv sync --all-extras
+uv sync
 uv run playwright install chromium --only-shell   # the webtests' browser; again after a Playwright upgrade
 ```
 
 5. Migrate the database:
 ```bash
-python manage.py migrate
+uv run python manage.py migrate
 ```
 
 6. Create media folder:
@@ -104,7 +104,7 @@ python manage.py migrate
 mkdir media; chmod -R 755 media
 ```
 
-7. Run tests:
+7. Run tests (they need only `.conf`, not MySQL: they run on SQLite):
 ```bash
 fast: uv run pytest -n auto -k "not webtest"
 slow: uv run pytest
