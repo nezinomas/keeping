@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import date
 from functools import cached_property
 
@@ -10,6 +11,7 @@ from .builders import (
     ChartBuilder,
     MonthTableBuilder,
     build_free_money_chart,
+    month_state,
     plan_cards,
     plan_fact_delta,
 )
@@ -24,21 +26,22 @@ class DienosPresenter:
         self.dto = dto
         self.today = today
 
-    @cached_property
-    def expense_frame(self) -> MakeDataFrame:
+    def _frame(
+        self, year: int, data: list[dict], columns: Sequence[str] = ()
+    ) -> MakeDataFrame:
         return MakeDataFrame.for_month(
-            year=self.year,
-            month=self.month,
-            data=self.dto.expenses,
-            columns=self.dto.expense_types,
+            year=year, month=self.month, data=data, columns=columns
         )
 
     @cached_property
+    def expense_frame(self) -> MakeDataFrame:
+        return self._frame(self.year, self.dto.expenses, self.dto.expense_types)
+
+    @cached_property
     def month_table(self) -> MonthTableBuilder:
-        saving_df_object = MakeDataFrame.for_month(
-            year=self.year, month=self.month, data=self.dto.savings
+        return MonthTableBuilder(
+            self.expense_frame.data, self._frame(self.year, self.dto.savings).data
         )
-        return MonthTableBuilder(self.expense_frame.data, saving_df_object.data)
 
     @cached_property
     def plans(self) -> PlanCalculateDaySum:
@@ -122,9 +125,34 @@ class PlanasPresenter(DienosPresenter):
         return ChartBuilder(targets=self.dto.targets, totals=self.month_table.total_row)
 
     @cached_property
+    def last_year_table(self) -> MonthTableBuilder:
+        year = self.year - 1
+        return MonthTableBuilder(
+            self._frame(year, self.dto.last_year_expenses, self.dto.expense_types).data,
+            self._frame(year, self.dto.last_year_savings).data,
+        )
+
+    @cached_property
+    def month_state(self) -> str:
+        return month_state(self.year, self.month, self.today)
+
+    @cached_property
+    def last_year_chart(self) -> dict:
+        return self.charts.build_last_year_chart(
+            self.month_table.df,
+            self.last_year_table.df,
+            self.month_state,
+            self.year,
+            self.today,
+        )
+
+    @cached_property
     def free_money_chart(self) -> dict:
         return build_free_money_chart(
-            self.spending.spending, self.spending.avg_per_day, self.today
+            self.spending.spending,
+            self.spending.avg_per_day,
+            self.month_state,
+            self.today,
         )
 
 
@@ -152,4 +180,5 @@ def load_plan(user: User, today: date) -> dict:
         "cards": plan_cards(presenter.figures),
         "plan_chart": presenter.charts.build_plan_chart(),
         "free_money_chart": presenter.free_money_chart,
+        "last_year_chart": presenter.last_year_chart,
     }

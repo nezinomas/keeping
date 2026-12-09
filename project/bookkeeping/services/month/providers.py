@@ -31,6 +31,8 @@ class MonthDataProvider:
     def planas_data(self) -> PlanasDTO:
         return PlanasDTO(
             **self._dienos_fields(),
+            last_year_expenses=self._expenses(self.year - 1),
+            last_year_savings=self._savings(self.year - 1),
             incomes=(
                 IncomeModelService(self.user)
                 .objects.filter(date__year=self.year, date__month=self.month)
@@ -56,19 +58,21 @@ class MonthDataProvider:
     def _expense_types(self) -> list[str]:
         return list(self._types.values_list("title", flat=True))
 
+    def _expenses(self, year: int) -> list[dict]:
+        return list(
+            ExpenseModelService(self.user).sum_by_day_and_type(year, self.month)
+        )
+
+    def _savings(self, year: int) -> list[dict]:
+        return list(SavingModelService(self.user).sum_by_day(year, self.month))
+
     def _dienos_fields(self) -> dict:
         return {
-            "expenses": list(
-                ExpenseModelService(self.user).sum_by_day_and_type(
-                    self.year, self.month
-                )
-            ),
+            "expenses": self._expenses(self.year),
             "expense_types": self._expense_types,
             "necessary_expense_types": list(
                 self._types.filter(necessary=True).values_list("title", flat=True)
             ),
-            "savings": list(
-                SavingModelService(self.user).sum_by_day(self.year, self.month)
-            ),
+            "savings": self._savings(self.year),
             "plans_data": PlanCollectData(self.user, self.year).get_data(),
         }

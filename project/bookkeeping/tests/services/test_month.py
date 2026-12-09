@@ -7,9 +7,14 @@ from hypothesis import strategies as st
 
 from ....core.lib.table_columns import SAVINGS, TOTAL
 from ....core.tests.utils import DAY_FIGURE_CENTS, drawn_euros
-from ....expenses.tests.factories import ExpenseTypeFactory
+from ....expenses.tests.factories import (
+    ExpenseFactory,
+    ExpenseNameFactory,
+    ExpenseTypeFactory,
+)
 from ....plans.lib.calc_day_sum import DataDto
 from ....plans.tests.factories import ExpensePlanFactory
+from ....savings.tests.factories import SavingTypeFactory
 from ...lib.make_dataframe import MakeDataFrame
 from ...services.month.builders import (
     ChartBuilder,
@@ -22,8 +27,11 @@ from ...services.month.dtos import CardFigures, PlanasDTO
 from ...services.month.presenters import (
     DienosPresenter,
     PlanasPresenter,
+    load_plan,
 )
 from ...services.month.providers import MonthDataProvider
+from ..helper import quiet_build
+from ..signals.helpers import buy
 
 PLAN_MONTHS = range(1, 13)
 TODAY = date(2026, 4, 2)
@@ -611,6 +619,153 @@ def test_planas_hands_the_free_money_chart_a_past_or_coming_month(
     chart = _free_money(month_dto, today)
 
     assert {key: chart[key] for key in chart if not key.endswith("Title")} == lines
+
+
+# April 1999 against April 1998: Rent is an Exception, Fuel is spent only last year,
+# and each year spends Food on the 19th and the 20th; (date, type, cents, exception)
+THIS_APRIL = [
+    (date(1999, 4, 1), "Rent", 50000, True),
+    (date(1999, 4, 19), "Food", 1000, False),
+    (date(1999, 4, 20), "Food", 3000, False),
+]
+LAST_APRIL = [
+    (date(1998, 4, 1), "Rent", 48000, True),
+    (date(1998, 4, 10), "Fuel", 2500, False),
+    (date(1998, 4, 19), "Food", 400, False),
+    (date(1998, 4, 20), "Food", 600, False),
+    (date(1998, 4, 25), "Fuel", 100, False),
+]
+THIS_APRIL_SAVED = [(date(1999, 4, 2), 7000)]
+LAST_APRIL_SAVED = [(date(1998, 4, 5), 9000)]
+BOTH_APRILS = (THIS_APRIL, THIS_APRIL_SAVED, LAST_APRIL, LAST_APRIL_SAVED)
+APRIL_19 = date(1999, 4, 19)
+MAY_3 = date(1999, 5, 3)
+ROWS = ["Rent", "Taupymas", "Food", "Fuel"]
+THIS_APRIL_TO_19 = [50000, 7000, 1000, 0]
+LAST_APRIL_WHOLE = [48000, 9000, 1000, 2600]
+APRIL_YEARS = {"year": 1999, "lastYearNumber": 1998}
+# a past or a coming month: last year's whole month on its bars, no mark
+WHOLE_LAST_APRIL = {
+    "categories": ROWS,
+    "lastYear": LAST_APRIL_WHOLE,
+    "lastYearWhole": [],
+    **APRIL_YEARS,
+}
+
+
+def _seed_aprils(user, spent, saved):
+    user.year, user.month = 1999, 4
+    types = {
+        title: ExpenseTypeFactory(title=title) for title in ("Rent", "Food", "Fuel")
+    }
+    with quiet_build(user):
+        for day, title, cents, exception in spent:
+            ExpenseFactory(
+                date=day,
+                expense_type=types[title],
+                expense_name=ExpenseNameFactory(title=title, parent=types[title]),
+                price=cents,
+                exception=exception,
+            )
+        for day, cents in saved:
+            buy(SavingTypeFactory(), cents, when=day)
+
+
+def _plan_of_aprils(user, today, records):
+    this_spent, this_saved, last_spent, last_saved = records
+    _seed_aprils(user, [*this_spent, *last_spent], [*this_saved, *last_saved])
+    return load_plan(user, today)
+
+
+# the Plan chart's rows, each year's cents over the span: today's month to today's day,
+# last year's whole month its mark; a past month whole; a coming one, last year alone
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "today, records, chart",
+    [
+        pytest.param(
+            APRIL_19,
+            BOTH_APRILS,
+            {
+                "categories": ROWS,
+                "thisYear": THIS_APRIL_TO_19,
+                "lastYear": [48000, 9000, 400, 2500],
+                "lastYearWhole": LAST_APRIL_WHOLE,
+                "state": "today",
+                "day": 19,
+                **APRIL_YEARS,
+            },
+            id="todays_month",
+        ),
+        pytest.param(
+            MAY_3,
+            BOTH_APRILS,
+            {**WHOLE_LAST_APRIL, "thisYear": [50000, 7000, 4000, 0], "state": "past"},
+            id="past_month",
+        ),
+        pytest.param(
+            date(1999, 3, 31),
+            BOTH_APRILS,
+            {**WHOLE_LAST_APRIL, "thisYear": [], "state": "coming"},
+            id="coming_month",
+        ),
+        # the Plan chart has no Taupymas row in a month with no Savings
+        pytest.param(
+            MAY_3,
+            (THIS_APRIL, [], LAST_APRIL, LAST_APRIL_SAVED),
+            {
+                "categories": ["Rent", "Food", "Fuel"],
+                "thisYear": [50000, 4000, 0],
+                "lastYear": [48000, 1000, 2600],
+                "lastYearWhole": [],
+                "state": "past",
+                **APRIL_YEARS,
+            },
+            id="no_savings_this_month",
+        ),
+        pytest.param(
+            APRIL_19,
+            (THIS_APRIL, THIS_APRIL_SAVED, [], []),
+            {
+                "categories": ROWS,
+                "thisYear": THIS_APRIL_TO_19,
+                "lastYear": [0, 0, 0, 0],
+                "lastYearWhole": [0, 0, 0, 0],
+                "state": "today",
+                "day": 19,
+                **APRIL_YEARS,
+            },
+            id="nothing_last_year",
+        ),
+    ],
+)
+def test_planas_hands_the_last_year_chart_each_row_its_two_years(
+    main_user, today, records, chart
+):
+    actual = _plan_of_aprils(main_user, today, records)
+
+    assert actual.get("last_year_chart", {}) == chart
+
+
+@pytest.mark.django_db
+def test_planas_reads_a_leap_february_to_its_29th_as_todays_month(main_user):
+    main_user.year, main_user.month = 2024, 2
+
+    actual = load_plan(main_user, date(2024, 2, 29))
+
+    assert [
+        actual.get(chart, {}).get("state")
+        for chart in ("free_money_chart", "last_year_chart")
+    ] == ["today", "today"]
+
+
+@pytest.mark.django_db
+def test_the_last_year_charts_bars_count_what_the_plan_charts_fact_counts(main_user):
+    actual = _plan_of_aprils(main_user, MAY_3, BOTH_APRILS)
+
+    assert actual.get("last_year_chart", {}).get("thisYear") == [
+        fact["y"] for fact in actual["plan_chart"]["fact"]
+    ]
 
 
 # the plan line falls by the Day plan a day, from the free money less one Day plan to

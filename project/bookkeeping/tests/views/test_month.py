@@ -710,16 +710,16 @@ def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_l
     assert main_user.month == expect
 
 
-def _queries(client, user, url, count, day_of):
+def _queries(client, user, url, count, day_of, year):
     with quiet_build(user):
         while Expense.objects.count() < count:
             n = Expense.objects.count() + 1
             food = ExpenseTypeFactory(title=f"Type {n}")
             ExpenseFactory(
-                date=date(1999, 1, day_of(n)),
+                date=date(year, 1, day_of(n)),
                 expense_type=food,
                 expense_name=ExpenseNameFactory(title=f"Name {n}", parent=food),
-                attachment=f"1/1/1999.01_{n}.jpg",
+                attachment=f"1/1/{year}.01_{n}.jpg",
             )
     with CaptureQueriesContext(connection) as ctx:
         client.get(url)
@@ -727,21 +727,23 @@ def _queries(client, user, url, count, day_of):
 
 
 @pytest.mark.parametrize(
-    "url, day_of",
+    "url, day_of, year",
     [
-        *(pytest.param(tab.url, lambda n: n, id=tab.name) for tab in MONTH_TABS),
-        pytest.param(OPENED_DAY_URL, lambda n: 1, id="an_opened_day"),
+        *(pytest.param(tab.url, lambda n: n, 1999, id=tab.name) for tab in MONTH_TABS),
+        pytest.param(OPENED_DAY_URL, lambda n: 1, 1999, id="an_opened_day"),
+        # Planas reads last year's month for the Last year chart
+        pytest.param(MONTH_TABS["plan"].url, lambda n: n, 1998, id="plan_last_year"),
     ],
 )
 def test_view_month_query_count_does_not_grow_with_the_expenses(
-    main_user, client_logged, url, day_of
+    main_user, client_logged, url, day_of, year
 ):
     # the tabs draw the user's month: January, where _queries puts the expenses
     main_user.month = 1
     main_user.save()
-    two = _queries(client_logged, main_user, url, 2, day_of=day_of)
+    two = _queries(client_logged, main_user, url, 2, day_of=day_of, year=year)
 
-    assert _queries(client_logged, main_user, url, 6, day_of=day_of) == two
+    assert _queries(client_logged, main_user, url, 6, day_of=day_of, year=year) == two
 
 
 @pytest.mark.parametrize(
