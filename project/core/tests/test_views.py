@@ -17,6 +17,7 @@ from .utils import (
     at_least,
     field_errors,
     hook,
+    render_cotton,
     switch_attributes,
     switches,
 )
@@ -129,6 +130,29 @@ def test_a_paper_page_draws_its_tab_panel(client_logged, url, grid):
         1,
         [grid],
     )
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        pytest.param(
+            "{% extends 'core/paper_page.html' %}"
+            '{% block subnav %}<nav id="own-subnav"></nav>{% endblock subnav %}',
+            (["own-subnav"], 0),
+            id="own",
+        ),
+        pytest.param("{% extends 'core/paper_page.html' %}", ([], 1), id="shared"),
+    ],
+)
+def test_a_paper_page_draws_its_own_subnav_in_place_of_the_shared_one(source, expected):
+    content = render_cotton(source, tabs=[], tab="data")
+
+    # each subnav drawn above the tab panel, outside what a tab swaps
+    above_panel = r'>(?=.*<main id="tab_content")'
+    assert (
+        re.findall(rf'<nav id="(own-subnav)"{above_panel}', content, re.S),
+        len(re.findall(rf"<nav {hook('subnav')}{above_panel}", content, re.S)),
+    ) == expected
 
 
 @pytest.mark.parametrize(

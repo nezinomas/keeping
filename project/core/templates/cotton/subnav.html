@@ -1,5 +1,6 @@
-{# rendered once, outside the swapped body, so the open tab is Alpine state #}
-<nav class="subnav">
+{# rendered once, outside the swapped body, so the open tab is Alpine state #}<c-vars before="" after="" />
+<nav class="subnav">{% if before %}
+    {{ before }}{% endif %}
     <div class="tabs" role="tablist"
          x-data="{
              move(step) {
@@ -32,5 +33,6 @@
             {{ nav_tab.title }}
         </button>
         {% endfor %}
-    </div>
+    </div>{% if after %}
+    {{ after }}{% endif %}
 </nav>

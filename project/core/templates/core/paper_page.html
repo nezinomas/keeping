@@ -22,7 +22,7 @@
 
 <h1 class="visually-hidden">{% block page_name %}{% endblock page_name %}</h1>
 
-<c-subnav :tabs="tabs" :active="tab" />
+{% block subnav %}<c-subnav :tabs="tabs" :active="tab" />{% endblock subnav %}
 
 <main id="tab_content" class="{% block panel_class %}grid-one-col{% endblock panel_class %}" role="tabpanel" :aria-labelledby="'tab-' + tab">
     {% include 'core/includes/tab_reload.html' %}
