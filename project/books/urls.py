@@ -17,5 +17,6 @@ urlpatterns = [
     path("target/new/", views.TargetNew.as_view(), name="target_new"),
     path("target/update/<int:pk>/", views.TargetUpdate.as_view(), name="target_update"),
     path("finish/<int:pk>/", views.Finish.as_view(), name="finish"),
+    path("finish/<int:pk>/undo/", views.FinishUndo.as_view(), name="finish_undo"),
     path("search/", views.Search.as_view(), name="search"),
 ]

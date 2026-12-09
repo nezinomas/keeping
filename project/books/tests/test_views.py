@@ -700,9 +700,32 @@ def test_a_finish_sets_today_only_on_an_open_book(client_logged, ended, expected
 
 @pytest.mark.usefixtures("finish_day")
 @pytest.mark.parametrize(
+    ("ended", "expected"),
+    [(date(2026, 12, 1), None), (date(2026, 11, 20), date(2026, 11, 20))],
+    ids=["finished_today", "finished_another_day"],
+)
+def test_an_undo_reopens_only_a_book_finished_today(client_logged, ended, expected):
+    book = BookFactory(ended=ended)
+
+    response = client_logged.post(f"/books/finish/{book.pk}/undo/")
+
+    book.refresh_from_db()
+    assert (
+        response.status_code,
+        response.headers.get("HX-Trigger", ""),
+        book.ended,
+    ) == (
+        204,
+        '{"reload": {}}',
+        expected,
+    )
+
+
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
     ("url_name", "ended"),
-    [("books:finish", None)],
-    ids=["finish"],
+    [("books:finish", None), ("books:finish_undo", date(2026, 12, 1))],
+    ids=["finish", "undo"],
 )
 @pytest.mark.parametrize(
     ("act", "owner", "status"),

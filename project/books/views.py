@@ -137,6 +137,18 @@ class Finish(TodayMixin, GetQuerysetMixin, GenericModelView):
         return http_htmx_response()
 
 
+class FinishUndo(TodayMixin, GetQuerysetMixin, GenericModelView):
+    http_method_names = ["post"]
+    service_class = BookModelService
+
+    def post(self, request, *args, **kwargs):
+        book = self.get_object()
+        if book.ended == self.today:
+            book.ended = None
+            book.save(update_fields=["ended"])
+        return http_htmx_response("reload")
+
+
 class Search(SearchViewMixin):
     template_name = "books/book_list.html"
     search_method = staticmethod(search_books)
