@@ -40,6 +40,7 @@ from ....transactions.tests.factories import (
     SavingCloseFactory,
     TransactionFactory,
 )
+from .helpers import sell
 
 pytestmark = pytest.mark.django_db
 
@@ -267,9 +268,7 @@ def _build_a_journal():
     old = SavingTypeFactory(title="Old", closed=2000)
     pension_type = PensionTypeFactory(title="Pension")
     SavingFactory(saving_type=fund, account=bank, date=date(1999, 1, 1))
-    SavingCloseFactory(
-        from_account=fund, to_account=bank, price=7, date=date(1999, 6, 1)
-    )
+    sell(fund, 7, fee=2, when=date(1999, 6, 1), to_account=bank)
     SavingChangeFactory(
         from_account=fund, to_account=other, price=3, date=date(1999, 7, 1)
     )

@@ -1,6 +1,8 @@
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+import factory
+
 from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping import balance_sources
 from ....bookkeeping.tests.factories import SavingWorthFactory
@@ -28,10 +30,16 @@ def buy(saving_type, price, fee=0, when=date(YEAR, 1, 1)):
     return SavingFactory(saving_type=saving_type, price=price, fee=fee, date=when)
 
 
-def sell(saving_type, price, fee=0, when=date(YEAR, 6, 1)):
+def sell(
+    saving_type,
+    price,
+    fee=0,
+    when=date(YEAR, 6, 1),
+    to_account=factory.SubFactory(AccountFactory, title="Bank"),
+):
     return SavingCloseFactory(
         from_account=saving_type,
-        to_account=AccountFactory(title="Bank"),
+        to_account=to_account,
         price=price,
         fee=fee,
         date=when,
