@@ -44,6 +44,13 @@
     color: $ink-muted;
 }
 
+// A line under a title: a Panel's subtitle, a spine's author.
+@mixin subtitle {
+    font-family: $body;
+    font-size: 0.8125rem;
+    color: $ink-muted;
+}
+
 // The body face and no tracking: an action is a word, not a label.
 @mixin face {
     font-family: $body;

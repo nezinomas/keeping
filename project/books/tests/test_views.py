@@ -111,19 +111,40 @@ ROW_MARKS = ("currently-reading-book", "open-book")
 END_CELL = re.compile(
     rf"<td {hook('main__date')}>[^<]*</td>\s*<td class=\"([^\"]*)\">([^<]*)</td>"
 )
-# the Reading shelf's title and count; each spine's update url, title, author and start
+# the Reading shelf's title and count; each spine's update url, title, author,
+# start and finish url (the finish button is named by itself and the title, Q07.11)
 SHELF_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>\s*Skaitomos\s*"
-    rf"<span {hook('panel__aside')}>([^<]*)</span>"
+    rf"<span {hook('panel__aside')}[^>]*>([^<]*)</span>"
 )
 SHELF_SPINE = re.compile(
-    element("button", "reading-shelf__spine")
+    element("div", "reading-shelf__spine")
+    + r"[^>]*>\s*"
+    + element("button", "reading-shelf__edit")
     + r'(?=[^>]*\btype="button")(?=[^>]*\bhx-target="#mainModal")'
-    + r'[^>]*\bhx-get="([^"]*)"[^>]*>\s*'
-    rf"<span {hook('reading-shelf__book')}>„([^<]*)”</span>\s*"
-    rf"<span {hook('reading-shelf__author')}>([^<]*)</span>\s*"
-    rf"<span {hook('reading-shelf__since')}>nuo\s*"
-    rf"<span {hook('reading-shelf__date')}>([^<]*)</span>"
+    + r'[^>]*\bhx-get="(?P<update>[^"]*)"[^>]*>\s*'
+    + element("span", "reading-shelf__book")
+    + r'[^>]*\bid="(?P<title_id>[^"]*)"[^>]*>„(?P<title>[^<]*)”</span>\s*'
+    + element("span", "reading-shelf__author")
+    + r"[^>]*>(?P<author>[^<]*)</span>\s*</button>\s*"
+    + element("div", "reading-shelf__foot")
+    + r"[^>]*>\s*"
+    + rf"<span {hook('reading-shelf__since')}>nuo\s*"
+    + rf"<span {hook('reading-shelf__date')}>(?P<started>[^<]*)</span>\s*</span>\s*"
+    + element("button", "ink-act", "reading-shelf__finish")
+    + r'(?=[^>]*\btype="button")(?=[^>]*\bid="(?P<finish_id>[^"]+)")'
+    + r'(?=[^>]*\baria-labelledby="(?P=finish_id) (?P=title_id)")'
+    + r"""(?=[^>]*\bhx-headers='\{"X-CSRFToken":"[^"]+"\}')"""
+    + r'[^>]*\bhx-post="(?P<finish>[^"]*)"[^>]*>\s*Perskaičiau\s*</button>'
+)
+SPINE_PARTS = (
+    "update",
+    "title_id",
+    "title",
+    "author",
+    "started",
+    "finish_id",
+    "finish",
 )
 # each part of a Books page, by what marks it
 PAGE_PARTS = {
@@ -249,16 +270,28 @@ def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
     url = reverse("books:tab_data", kwargs={"scope": scope})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert (SHELF_TITLE.findall(content), SHELF_SPINE.findall(content)) == (
+    spines = [m.group(*SPINE_PARTS) for m in SHELF_SPINE.finditer(content)]
+    assert (SHELF_TITLE.findall(content), spines) == (
         ["2"],
         [
             (
                 f"/books/update/{newer.pk}/",
+                f"spine-{newer.pk}",
                 "Žemjūrės burtininkas",
                 "Le Guin",
                 "1999-11-02",
+                f"finish-{newer.pk}",
+                f"/books/finish/{newer.pk}/",
             ),
-            (f"/books/update/{older.pk}/", "Karas ir taika", "Tolstojus", "1998-03-14"),
+            (
+                f"/books/update/{older.pk}/",
+                f"spine-{older.pk}",
+                "Karas ir taika",
+                "Tolstojus",
+                "1998-03-14",
+                f"finish-{older.pk}",
+                f"/books/finish/{older.pk}/",
+            ),
         ],
     )
 
@@ -745,6 +778,65 @@ def test_a_finish_or_its_undo_refused_changes_nothing(
 
     book.refresh_from_db()
     assert (response.status_code, book.ended) == (status, ended)
+
+
+# a Book finished in a later year is no longer the started year's, and is today's;
+# a Book that ended in the started year stays there
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
+    ("year", "expected"),
+    [
+        (2025, [("Jonas", "Liko", "Kita", "2025-01-05", "2025-02-02")]),
+        (2026, [("Ona", "Pasaka", "Pastaba", "2025-03-03", "2026-12-01")]),
+    ],
+    ids=["started_year", "ended_year"],
+)
+def test_a_finish_moves_a_book_to_the_reading_year_it_ends_in(
+    client_logged, main_user, year, expected
+):
+    BookFactory(
+        started=date(2025, 1, 5),
+        ended=date(2025, 2, 2),
+        author="Jonas",
+        title="Liko",
+        remark="Kita",
+    )
+    book = BookFactory(
+        started=date(2025, 3, 3), author="Ona", title="Pasaka", remark="Pastaba"
+    )
+    client_logged.post(reverse("books:finish", kwargs={"pk": book.pk}))
+    select_year(main_user, year)
+
+    url = reverse("books:list", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert ROW.findall(content) == expected
+
+
+# the note's words, each by the element that carries it; SHELF_SPINE reads the
+# finish button's, the failed-finish webtest the failure's
+@pytest.mark.parametrize(
+    ("pattern", "expected"),
+    [
+        pytest.param(
+            r'<button\b[^>]*\bx-ref="undo"[^>]*>\s*([^<]*?)\s*</button>',
+            "Atšaukti",
+            id="undo_button",
+        ),
+        pytest.param(
+            element("button", "reading-shelf__finish") + r'[^>]*\bdata-note="([^"]*)"',
+            "„Pasaka” perskaityta.",
+            id="note",
+        ),
+    ],
+)
+def test_the_finish_note_speaks_lithuanian(client_logged, pattern, expected):
+    BookFactory(title="Pasaka")
+
+    url = reverse("books:tab_data", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert re.findall(pattern, content) == [expected]
 
 
 @pytest.mark.parametrize(

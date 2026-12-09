@@ -35,6 +35,13 @@ in code, tests and prose is *open*, because *reading* names both the activity an
 the book.
 _Avoid_: reading (as a noun), current, active, in progress
 
+**Finish**:
+The act that makes an Open book a Finished book today, from its spine on the Reading
+shelf (`books:finish`). Its undo (`books:finish_undo`) empties only an end date of
+today, however it was set, so it reopens nothing that ended earlier. The button reads
+English `msgid` `Finished it`, Lithuanian *Perskaičiau*.
+_Avoid_: close, complete, mark done
+
 **Reading year**:
 One user's Books for one calendar year: the Finished books that ended in it, the
 Open books started on or before it, and that year's Goal. It is the year the
@@ -90,8 +97,9 @@ _Avoid_: list, records, data
 **Reading shelf**:
 The Open books of the Reading year as spines above the search form on the Book list
 Tab: the title, the author and the day it was started (*nuo*), newest started
-first, under the title *Skaitomos* and their count. A spine opens the Book's edit
-form, so the end date is set from the shelf. With no Open book there is no shelf.
+first, under the title *Skaitomos* and their count. A spine's title and author open
+the Book's edit form; its *Perskaičiau* finishes the Book today, and *Atšaukti* undoes
+it for six seconds. With no Open book there is no shelf.
 It is drawn once with the Tab: a Search or a page swaps the Book table under it, and
 All records widens the table, not the shelf.
 _Avoid_: currently reading, now reading, list; card, for a spine (a Card is one number)

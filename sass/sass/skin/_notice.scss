@@ -1,6 +1,7 @@
 @use "../abstracts/variables" as *;
 
-// A notice that the table is empty: uncoloured, as empty is a baseline, not an error.
+// An empty table's notice, uncoloured as empty is no error; also the Reading shelf's
+// note on a finish and its failure, whose look holds no $harm (Q07.10).
 // Top-level, because #mainModal sits outside `.paper-skin`.
 .alert:not(.alert-danger) {
     $room: $gap * 1.2;

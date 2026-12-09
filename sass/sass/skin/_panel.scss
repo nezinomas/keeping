@@ -47,9 +47,7 @@
 }
 
 .paper-skin .panel__subtitle {
-    font-family: $body;
-    font-size: 0.8125rem;
-    color: $ink-muted;
+    @include tokens.subtitle;
     margin: -0.5rem 0 0.8rem;
 }
 
