@@ -1,3 +1,4 @@
+from functools import cached_property
 from typing import cast
 
 from django.urls import reverse, reverse_lazy
@@ -50,12 +51,14 @@ class TabIndex(TabViewMixin, TemplateViewMixin):
 class Lists(ListViewMixin):
     template_name = "books/book_list.html"
 
+    @cached_property
+    def service(self) -> BookModelService:
+        return BookModelService(_user(self))
+
     def get_queryset(self):
-        user = _user(self)
-        service = BookModelService(user)
         if self.scope == ALL_RECORDS:
-            return service.objects
-        return service.year(user.selected_year())
+            return self.service.objects
+        return self.service.year(_user(self).selected_year())
 
     @property
     def scope(self) -> str:
@@ -90,7 +93,7 @@ class TabData(TabViewMixin, Lists):
         user = _user(self)
         tab_url = reverse("books:tab_data", kwargs={"scope": self.scope})
         # the Reading year's, whatever the scope: All records widens the table alone
-        shelf = BookModelService(user).open_books(user.selected_year())
+        shelf = self.service.open_books(user.selected_year())
         return super().get_context_data(**kwargs) | {
             "tab_url": tab_url,
             "reading_shelf": shelf,
