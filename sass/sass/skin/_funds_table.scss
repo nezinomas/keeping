@@ -1,5 +1,13 @@
+@use "../abstracts/variables" as *;
+
 // Fondai over Pensijos: one name width starts both tables' figures at one x where they
 // fit; on a phone the overflowing table shrinks it to the names' own width
 .paper-skin .funds-table__name {
     width: 17rem;
+}
+
+// the user's rule over the label row, found by its name cell: the view tests pin
+// the head's markup
+.paper-skin .main > thead > tr:last-child:has(> .funds-table__name) > th {
+    border-top: 1px solid $hair;
 }
