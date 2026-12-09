@@ -86,6 +86,7 @@ def closed_every_other(i):
 
 # the classes of a table cell the skin reads
 CELL_HOOKS = (
+    "funds-table__labels",
     "funds-table__name",
     "main__date",
     "main__figure",

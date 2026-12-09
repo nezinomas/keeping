@@ -6,8 +6,6 @@
     width: 17rem;
 }
 
-// the user's rule over the label row, found by its name cell: the view tests pin
-// the head's markup
-.paper-skin .main > thead > tr:last-child:has(> .funds-table__name) > th {
+.paper-skin .main > thead > .funds-table__labels > th {
     border-top: 1px solid $hair;
 }

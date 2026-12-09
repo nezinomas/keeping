@@ -333,14 +333,16 @@ def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
 
 
 def _shape(table):
-    """The attributes of each cell: per header row, the row, the foot row."""
+    """The attributes of each row, then of its cells: per header row, the row, the foot
+    row."""
     head = re.search(r"<thead>(.*?)</thead>", table, re.S).group(1)
     body = re.search(r"<tbody>(.*?)</tbody>", table, re.S).group(1)
     foot = re.search(r"<tfoot>(.*?)</tfoot>", table, re.S).group(1)
     return {
         "head": [
-            [cell_attrs(attrs) for attrs in re.findall(r"<th([^>]*)>", row)]
-            for row in head.split("<tr>")[1:]
+            [cell_attrs(row_attrs)]
+            + [cell_attrs(attrs) for attrs in re.findall(r"<th([^>]*)>", row)]
+            for row_attrs, row in re.findall(r"<tr([^>]*)>(.*?)</tr>", head, re.S)
         ],
         "row": [cell_attrs(attrs) for attrs in re.findall(r"<td([^>]*)>", body)],
         "foot": [
@@ -353,9 +355,10 @@ def _shape(table):
 
 START = "main__group-start"
 NAME = cell("funds-table__name")
-# the three header rows: 13 columns under their groups
+# the three header rows: 13 columns under their groups, the label row its own hook
 HEAD = [
     [
+        cell(),
         cell("funds-table__name", rest=' rowspan="2"'),
         cell(START, rest=' rowspan="2" colspan="2"'),
         cell(START, rest=' colspan="2"'),
@@ -363,8 +366,15 @@ HEAD = [
         cell(START, rest=' rowspan="2" colspan="2"'),
         cell(START, rest=' colspan="2" rowspan="2"'),
     ],
-    [cell(START, rest=' colspan="2"')] * 2 + [cell(rest=' colspan="2"')],
-    [NAME, *[cell(START), cell()] * 3, cell(), cell(), *[cell(START), cell()] * 2],
+    [cell(), *[cell(START, rest=' colspan="2"')] * 2, cell(rest=' colspan="2"')],
+    [
+        cell("funds-table__labels"),
+        NAME,
+        *[cell(START), cell()] * 3,
+        cell(),
+        cell(),
+        *[cell(START), cell()] * 2,
+    ],
 ]
 
 EMPTY = cell("main__figure", rest=' data-cell="empty"')
