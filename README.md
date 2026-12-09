@@ -94,6 +94,11 @@ uv sync
 uv run playwright install chromium --only-shell   # the webtests' browser; again after a Playwright upgrade
 ```
 
+   The browser is needed only for the webtests: without it they are skipped, and
+   the rest of the suite runs. If its download times out, Playwright's downloader
+   may not see your network's proxy: set `HTTPS_PROXY` (or `PLAYWRIGHT_DOWNLOAD_HOST`
+   for a mirror) and run the install again.
+
 5. Migrate the database:
 ```bash
 uv run python manage.py migrate

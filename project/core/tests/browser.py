@@ -3,12 +3,14 @@ import functools
 import itertools
 import json
 import os
+import unittest
 from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from ...users.tests.factories import UserFactory
@@ -26,6 +28,11 @@ IDLE = """([token, needed]) => {
     return window.idleStreak.quiet >= needed;
 }"""
 WIDTH, HEIGHT = 1280, 900
+# a fresh clone's webtests without the browser: skipped, so `uv run pytest` ends
+# green; webtests.sh counts a skip as red
+NO_BROWSER = (
+    "no Playwright browser: run `uv run playwright install chromium --only-shell`"
+)
 TRACES = Path(__file__).resolve().parents[3] / ".pytest_cache" / "traces"
 # the folder `.plans/playbooks/mutate.py` reads the JS lines each webtest ran from
 JS_COVERAGE = "MUTATE_JS_COVERAGE"
@@ -108,7 +115,12 @@ class Browser(StaticLiveServerTestCase):
     def setUpClass(cls):
         # the browser first: a live server started before Playwright's loop shares no
         # connection with a TestCase webtest, whose transaction locks it out (a 500)
-        cls.playwright_browser = _browser()
+        try:
+            cls.playwright_browser = _browser()
+        except PlaywrightError as error:
+            if "Executable doesn't exist" not in error.message:
+                raise
+            raise unittest.SkipTest(NO_BROWSER) from error
         super().setUpClass()
 
     def setUp(self):

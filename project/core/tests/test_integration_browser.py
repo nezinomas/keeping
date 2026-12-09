@@ -26,8 +26,8 @@ class ChartElement(browser.Browser):
             self.chart_element("chart-balance-container", "return 0;")
 
 
-# no headless shell installed: each launch of a process fails, the second being the
-# next class's, and each must name the missing executable
+# each launch of a process fails, the second being the next class's: a missing
+# headless shell skips its class naming the install, any other failure raises
 LAUNCH_TWICE = """
 import django
 django.setup()
@@ -36,9 +36,18 @@ for _ in range(2):
     try:
         Browser.setUpClass()
     except Exception as error:
-        print(str(error).splitlines()[0])
+        print(f"{type(error).__name__}: {str(error).splitlines()[0]}")
 """
-MISSING = "BrowserType.launch: Executable doesn't exist at"
+SKIPPED = (
+    "SkipTest: no Playwright browser: run `uv run playwright install chromium "
+    "--only-shell`"
+)
+CRASH = """
+from unittest import mock
+from playwright.sync_api import Error
+from playwright.sync_api._generated import BrowserType
+mock.patch.object(BrowserType, "launch", side_effect=Error("Browser crashed")).start()
+"""
 
 
 @pytest.mark.webtest
@@ -63,10 +72,24 @@ class IdleWait(browser.Browser):
 
 
 @pytest.mark.webtest
-def test_a_failed_launch_raises_its_own_error_on_every_call(tmp_path):
-    env = {**os.environ, "PLAYWRIGHT_BROWSERS_PATH": str(tmp_path)}
+@pytest.mark.parametrize(
+    "crash, no_browser, expected",
+    [
+        pytest.param("", True, [SKIPPED, SKIPPED], id="missing_browser_skips"),
+        pytest.param(
+            CRASH,
+            False,
+            ["Error: Browser crashed", "Error: Browser crashed"],
+            id="another_error_raises",
+        ),
+    ],
+)
+def test_a_failed_launch_reports_on_every_call(tmp_path, crash, no_browser, expected):
+    env = {**os.environ}
+    if no_browser:
+        env["PLAYWRIGHT_BROWSERS_PATH"] = str(tmp_path)
     run = subprocess.run(
-        [sys.executable, "-c", LAUNCH_TWICE],
+        [sys.executable, "-c", crash + LAUNCH_TWICE],
         cwd=browser.TRACES.parents[1],
         env=env,
         capture_output=True,
@@ -74,8 +97,7 @@ def test_a_failed_launch_raises_its_own_error_on_every_call(tmp_path):
         timeout=60,
     )
 
-    first_lines = [line[: len(MISSING)] for line in run.stdout.splitlines()]
-    assert first_lines == [MISSING, MISSING], run.stderr
+    assert run.stdout.splitlines() == expected, run.stderr
 
 
 # pytest collects neither: only BrowserCleanup's tests run their methods, each alone
