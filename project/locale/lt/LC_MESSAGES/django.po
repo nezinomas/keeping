@@ -589,6 +589,23 @@ msgstr "skaitoma"
 msgid "since"
 msgstr "nuo"
 
+#: .\project\books\templates\books\reading_shelf.html
+msgid "Finished it"
+msgstr "Perskaičiau"
+
+#: .\project\books\templates\books\reading_shelf.html
+#, python-format
+msgid "“%(title)s” finished."
+msgstr "„%(title)s” perskaityta."
+
+#: .\project\books\templates\books\reading_shelf.html
+msgid "Undo"
+msgstr "Atšaukti"
+
+#: .\project\books\templates\books\reading_shelf.html
+msgid "Could not save. Try again."
+msgstr "Nepavyko išsaugoti. Bandykite dar kartą."
+
 #: .\project\books\services\cards.py:37
 msgid "Goal"
 msgstr "Tikslas"
