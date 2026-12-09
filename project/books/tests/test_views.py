@@ -284,6 +284,12 @@ def _link_row(url_name, kwargs, params, link, query="page=2", links=NEXT_LINKS):
     return (url_name, kwargs, params, link, query, links)
 
 
+def _seed_two_pages(user):
+    models.Book.objects.bulk_create(
+        BookFactory.build_batch(51, user=user, started=date(1999, 1, 1), **PAGED)
+    )
+
+
 @pytest.mark.parametrize(
     ("url_name", "kwargs", "params", "link", "query", "links"),
     [
@@ -312,9 +318,7 @@ def _link_row(url_name, kwargs, params, link, query="page=2", links=NEXT_LINKS):
 def test_page_links_keep_their_query(
     client_logged, main_user, url_name, kwargs, params, link, query, links
 ):
-    models.Book.objects.bulk_create(
-        BookFactory.build_batch(51, user=main_user, started=date(1999, 1, 1), **PAGED)
-    )
+    _seed_two_pages(main_user)
 
     url = reverse(url_name, kwargs=kwargs)
     content = client_logged.get(url, params).content.decode("utf-8")
@@ -698,9 +702,7 @@ def test_books_delete(client_logged, second_user, deleted, remaining):
     ],
 )
 def test_pagination(client_logged, main_user, name, kwargs, params, rows, numbers):
-    models.Book.objects.bulk_create(
-        BookFactory.build_batch(51, user=main_user, started=date(1999, 1, 1), **PAGED)
-    )
+    _seed_two_pages(main_user)
 
     response = client_logged.get(reverse(name, kwargs=kwargs), params)
     actual = response.content.decode("utf-8")
