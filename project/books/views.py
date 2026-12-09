@@ -3,8 +3,12 @@ from typing import cast
 
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
+from vanilla import GenericModelView
 
 from ..core.lib.paginator import CountlessPaginator
+from ..core.lib.utils import http_htmx_response
+from ..core.mixins.kwargs import TodayMixin
+from ..core.mixins.queryset import GetQuerysetMixin
 from ..core.mixins.search import PER_PAGE
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
@@ -119,6 +123,18 @@ class Delete(DeleteViewMixin):
     service_class = BookModelService
     modal_form_title = _("Delete book")
     success_url = SAVED_URL
+
+
+class Finish(TodayMixin, GetQuerysetMixin, GenericModelView):
+    http_method_names = ["post"]
+    service_class = BookModelService
+
+    def post(self, request, *args, **kwargs):
+        book = self.get_object()
+        if book.ended is None:
+            book.ended = self.today
+            book.save(update_fields=["ended"])
+        return http_htmx_response()
 
 
 class Search(SearchViewMixin):

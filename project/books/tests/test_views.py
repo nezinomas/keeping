@@ -5,6 +5,7 @@ from datetime import date
 import pytest
 from django.urls import reverse, reverse_lazy
 
+from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
     MAIN_NAV,
     PAGE_TITLE,
@@ -670,6 +671,57 @@ def test_books_delete(client_logged, second_user, deleted, remaining):
 
     titles = models.Book.objects.order_by("title").values_list("title", flat=True)
     assert list(titles) == remaining
+
+
+@pytest.fixture
+def finish_day(monkeypatch):
+    # a travel would move date.today() too, so a view reading the clock would pass
+    monkeypatch.setattr(TodayMixin, "today", date(2026, 12, 1))
+
+
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
+    ("ended", "expected"),
+    [(None, date(2026, 12, 1)), (date(2026, 11, 20), date(2026, 11, 20))],
+    ids=["open_book", "finished_book"],
+)
+def test_a_finish_sets_today_only_on_an_open_book(client_logged, ended, expected):
+    book = BookFactory(ended=ended)
+
+    response = client_logged.post(f"/books/finish/{book.pk}/")
+
+    book.refresh_from_db()
+    assert (response.status_code, "HX-Trigger" in response.headers, book.ended) == (
+        204,
+        False,
+        expected,
+    )
+
+
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
+    ("url_name", "ended"),
+    [("books:finish", None)],
+    ids=["finish"],
+)
+@pytest.mark.parametrize(
+    ("act", "owner", "status"),
+    [
+        (lambda client, url: client.post(url), lambda mine, theirs: theirs, 404),
+        (lambda client, url: client.get(url), lambda mine, theirs: mine, 405),
+        (lambda client, url: client.options(url), lambda mine, theirs: mine, 405),
+    ],
+    ids=["another_users_book", "get", "options"],
+)
+def test_a_finish_or_its_undo_refused_changes_nothing(
+    client_logged, main_user, second_user, url_name, ended, act, owner, status
+):
+    book = BookFactory(ended=ended, user=owner(main_user, second_user))
+
+    response = act(client_logged, reverse(url_name, kwargs={"pk": book.pk}))
+
+    book.refresh_from_db()
+    assert (response.status_code, book.ended) == (status, ended)
 
 
 @pytest.mark.parametrize(
