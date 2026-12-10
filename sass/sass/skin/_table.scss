@@ -208,19 +208,6 @@
             border-bottom-color: $ink;
         }
 
-        // the refresh icon is a control, not a figure: muted at rest, it darkens
-        // under the pointer to say it can be pressed
-        .refresh-icon {
-            @include tokens.bare-button;
-
-            padding: 0;
-            color: $ink-muted;
-
-            &:hover {
-                color: $ink;
-            }
-        }
-
         // a row's first cell opens its edit form, its bin at the cell's right end
         // (sass.md *Row actions*)
         .lead-cell {

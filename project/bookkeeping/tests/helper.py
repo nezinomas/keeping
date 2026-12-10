@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     element,
     flat_figure_cells,
     hook,
+    hooks_of,
     split_class,
     stat_cards,
     tab_fragment,
@@ -27,8 +28,8 @@ from .signals.helpers import buy, sell, worth
 
 # the Fondai tab's two tables and the kind of fund each lists
 KINDS = [
-    pytest.param("Fondai", "funds", id="funds"),
-    pytest.param("Pensijos", "pensions", id="pensions"),
+    pytest.param("savings", "funds", id="funds"),
+    pytest.param("pensions", "pensions", id="pensions"),
 ]
 
 WORTH_VIEWS = (views.AccountsWorthNew, views.SavingsWorthNew, views.PensionsWorthNew)
@@ -158,10 +159,7 @@ def tab_cards(content):
 def cell_texts(table):
     """Each row's cells as text, tags and spacing gone: head, body and foot."""
     return [
-        [
-            " ".join(re.sub(r"<[^>]+>", " ", cell).split())
-            for cell in re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", row, re.S)
-        ]
+        [words(cell) for cell in re.findall(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", row, re.S)]
         for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.S)
     ]
 
@@ -206,20 +204,77 @@ PANEL_TITLE = (
 BOXED_TABLE = rf'<div {hook("table-responsive")}>\s*<table class="([^"]*)"'
 
 
-def table_titled(content, title):
-    """The one table with a `<th>` reading `title`: a tab draws several."""
-    tables = re.findall(r"<table\b.*?</table>", content, re.S)
-    titled = [table for table in tables if re.search(rf">\s*{title}\s*</th>", table)]
-    assert len(titled) == 1, f"{len(titled)} tables titled {title}"
-    return titled[0]
-
-
-def tab_table(client, url_name, title):
-    """The table titled `title` on the tab at `url_name`, as its reload draws it, its
-    figure cells flat."""
-    return table_titled(
-        flat_figure_cells(tab_fragment(client, reverse(url_name))), title
+def panel_of(content, panel_id):
+    """(the start tag's attributes, the inside) of the Panel `panel_id`."""
+    found = re.search(
+        rf'<section\b(?=[^>]*(?<![\w-])id="{panel_id}")([^>]*)>(.*?)</section>',
+        content,
+        re.S,
     )
+    assert found, f"no Panel with id {panel_id}"
+    return found.groups()
+
+
+def panel_table(content, panel_id):
+    """The table inside the Panel `panel_id`: a tab draws several tables."""
+    tables = re.findall(r"<table\b.*?</table>", panel_of(content, panel_id)[1], re.S)
+    assert len(tables) == 1, f"{len(tables)} tables in the Panel {panel_id}"
+    return tables[0]
+
+
+def tab_table(client, url_name, panel_id):
+    """The table in the Panel `panel_id` on the tab at `url_name`, as its reload draws
+    it, its figure cells flat."""
+    return panel_table(
+        flat_figure_cells(tab_fragment(client, reverse(url_name))), panel_id
+    )
+
+
+def words(markup):
+    """`markup`'s text, tags and spacing gone."""
+    return " ".join(re.sub(r"<[^>]+>", " ", markup).split())
+
+
+# a Check line: its class, its sentence, then its refresh button
+CHECK_LINE = re.compile(
+    element("p", "check-line")
+    + r' class="([^"]*)">\s*'
+    + rf"<span {hook('check-line__text')}>(.*?)</span>\s*"
+    + r'<button type="button" id="([^"]*)" '
+    + rf'{hook("ink-act")} hx-post="([^"]*)"[^>]*>(.*?)</button>',
+    re.S,
+)
+
+
+def check_lines(content):
+    """(look, sentence, button id, button url, button text) of each Check line in
+    `content`, tags and spacing gone."""
+    return [
+        (
+            hooks_of(classes, "check-line--quiet", "check-line--mismatch"),
+            words(sentence),
+            button_id,
+            url,
+            words(label),
+        )
+        for classes, sentence, button_id, url, label in CHECK_LINE.findall(content)
+    ]
+
+
+def check_line_places(content):
+    """Each Check line's place: (the id of the Panel holding it, "" outside any; the
+    ids of the Panels closed before it)."""
+    return [
+        _panel_around(content[: line.start()]) for line in CHECK_LINE.finditer(content)
+    ]
+
+
+def _panel_around(before):
+    """(the Panel still open at the end of `before`, "" when none, or one with no id;
+    the Panels closed in it): Panels never nest."""
+    opened = re.findall(r'<section\b(?:[^>]*\bid="([^"]*)")?', before)
+    closed = before.count("</section>")
+    return (opened[closed] if len(opened) > closed else "", opened[:closed])
 
 
 def row_titles(table):
@@ -229,9 +284,9 @@ def row_titles(table):
 FUNDS_TAB = "bookkeeping:tab_funds"
 
 
-def funds_table(client, title="Fondai"):
-    """The Fondai tab's table titled `title`: Fondai or Pensijos."""
-    return tab_table(client, FUNDS_TAB, title)
+def funds_table(client, panel_id="savings"):
+    """The Fondai tab's table in the Panel `panel_id`: savings or pensions."""
+    return tab_table(client, FUNDS_TAB, panel_id)
 
 
 def signed_cells(cells):

@@ -83,8 +83,8 @@ MONTH_CHARTS = ("chart-balance-container", "chart-incomes-expenses-container")
 TOOLTIP_CHARTS = ("chart-expenses-container", *MONTH_CHARTS)
 NO_INCOMES_TIP = "th > .tip[data-tip^='Nebūtinos išlaidos']"
 BALANCE_MONTHS = "#chart-balance-container .highcharts-xaxis-labels text"
-# a header's icon, a body cell's name, a header's "?" after its label and sum
-TIPS = ("#accounts th .tip", "#accounts td .tip", NO_INCOMES_TIP)
+# a body cell's name, a header's "?" after its label and sum
+TIPS = ("#accounts td .tip", NO_INCOMES_TIP)
 # the page's uncaught errors, gathered into window.errors from here on
 CATCH_ERRORS = (
     " window.errors = []; addEventListener('error', e => errors.push(e.message));"
@@ -550,15 +550,14 @@ class BookkeepingIndex(TestCase, Browser):
         )
         assert saved[role] == expected
 
-    # a header's icon (its button takes the focus), a body cell's name, a header's
-    # "?" after its label and sum: nothing before the trigger is a stop
+    # a body cell's name, a header's "?" after its label and sum: nothing before the
+    # trigger is a stop
     @parameterized.expand(
         [
             (f"{name}_{role}", tip, trigger, role, expected)
             for name, tip, trigger in (
-                ("refresh", TIPS[0], "#accounts th .tip button"),
-                ("check", TIPS[1], TIPS[1]),
-                ("unnecessary", TIPS[2], TIPS[2]),
+                ("check", TIPS[0], TIPS[0]),
+                ("unnecessary", TIPS[1], TIPS[1]),
             )
             for role, expected in (
                 ("shut_before", False),
@@ -588,7 +587,7 @@ class BookkeepingIndex(TestCase, Browser):
         }[role] == expected
 
     # one POST, then the tab's GET, which drops the stale mark; no error, and the
-    # focus back on the icon
+    # focus back on the button
     @parameterized.expand(
         [
             (
@@ -612,47 +611,12 @@ class BookkeepingIndex(TestCase, Browser):
             ),
         ]
     )
-    def test_space_on_the_refresh_icon_refreshes_the_tab_in_place(
+    def test_space_on_the_refresh_button_refreshes_the_tab_in_place(
         self, _, read, expected
     ):
-        self._press_space_on_the_refresh_icon()
+        self._press_space_on_the_refresh_button()
 
         assert self.page.evaluate(f"() => {{ return {read}; }}") == expected(self)
-
-    # a mouse press leaves the focus on the icon after the reload; only a keyboard's
-    # focus keeps its tip open off the hover
-    @parameterized.expand(
-        [
-            ("mouse_focus", False, _as_loaded, "none"),
-            ("keyboard_focus", True, _as_loaded, "block"),
-            (
-                "mouse_focus_hovered",
-                False,
-                _hovering(".tip:has(> #refresh-accounts)"),
-                "block",
-            ),
-        ]
-    )
-    def test_the_refresh_icon_s_tip_stays_open_off_the_hover_for_keyboard_focus_only(
-        self, _, by_keyboard, act, shown
-    ):
-        AccountWorthFactory()
-        self.open_at(INDEX_TABS["overview"].url, 1500)
-        act(self)
-
-        # the tip's display transitions: read once it has settled
-        assert (
-            self.page.evaluate(
-                "(byKeyboard) => new Promise(done => {"
-                " const icon = document.getElementById('refresh-accounts');"
-                " icon.focus({focusVisible: byKeyboard});"
-                " const tip = icon.closest('.tip');"
-                " Promise.all(tip.getAnimations({subtree: true}).map(a => a.finished))"
-                "  .then(() => done(getComputedStyle(tip, '::before').display)); })",
-                by_keyboard,
-            )
-            == shown
-        )
 
     def _tip_opens(self, selector: str) -> bool:
         # its box, not its opacity, which is still fading in as the tip opens
@@ -718,15 +682,13 @@ class BookkeepingIndex(TestCase, Browser):
         )
         self.page.keyboard.press("Tab")
 
-    def _press_space_on_the_refresh_icon(self):
-        """Space on the icon, each request htmx sends kept in `sent`, the tab's
-        content marked stale: a reload drops the mark."""
+    def _press_space_on_the_refresh_button(self):
+        """Space on the Check line's button, each request htmx sends kept in `sent`, the
+        tab's content marked stale: a reload drops the mark."""
         AccountWorthFactory()
         self.open_at(INDEX_TABS["overview"].url, 1500)
         self.page.evaluate(
-            "() => { const cell = document.querySelector('#accounts th .tip')"
-            ".closest('th');"
-            " cell.tabIndex = -1; cell.focus();"
+            "() => { document.getElementById('refresh-accounts').focus();"
             " window.sent = [];"
             + CATCH_ERRORS
             + " document.addEventListener('htmx:before:request', e => {"
@@ -735,7 +697,6 @@ class BookkeepingIndex(TestCase, Browser):
             "   !!new Headers(r.headers).get('X-CSRFToken')]); });"
             " document.querySelector('#accounts').dataset.stale = ''; }"
         )
-        self.page.keyboard.press("Tab")
         self.page.keyboard.press("Space")
         self.wait_until_idle()
 

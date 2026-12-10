@@ -40,7 +40,7 @@ def test_a_get_is_refused_and_syncs_nothing(client_logged):
     ]
 
 
-def test_a_post_passes_csrf_only_with_each_icons_token(main_user):
+def test_a_post_passes_csrf_only_with_each_buttons_token(main_user):
     IncomeFactory()
     SavingFactory()
     PensionFactory()
@@ -69,7 +69,6 @@ def test_a_post_passes_csrf_only_with_each_icons_token(main_user):
         ("no token", 403),
         ("accounts", 204),
         ("savings", 204),
-        ("pensions", 204),
     ]
 
 

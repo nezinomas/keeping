@@ -116,8 +116,7 @@ the circled "?" of a Panel title or a header); `wide` stretches the trigger acro
 its cell, so the whole cell opens the tip.
 A screen reader hears `label` as the trigger's name and `description` as what the
 tip adds, so a hint whose text is its label carries no description. The trigger takes
-the focus unless `:focusable="False"`, as when it wraps a control that takes it
-itself.
+the focus.
 _Avoid_: tooltip, popover, hover text
 
 **Quick-add**:

@@ -1,5 +1,7 @@
 import re
 
+import pytest
+
 from ....core.tests.utils import flat_figure_cells, render_cotton
 
 # a month's row, each column its own figure in cents
@@ -39,3 +41,34 @@ def test_a_month_row_draws_nothing_it_is_not_given():
         "9,00",
         "10,00",
     ]
+
+
+# with a check, the last cell is the year-end flow carrying it; an empty check, or one
+# the page holds but does not pass, is none: the row's own money flow (Q08.6)
+@pytest.mark.parametrize(
+    "source, last",
+    [
+        pytest.param(
+            '<c-month-balance-row :row="row" :flow="2000" check="mismatch" />',
+            (' data-sign="gain" data-cell="" data-check="mismatch"', "20,00"),
+            id="mismatch",
+        ),
+        pytest.param(
+            '<c-month-balance-row :row="row" :flow="2000" check="" />',
+            (' data-cell=""', "10,00"),
+            id="empty",
+        ),
+        pytest.param(
+            '<c-month-balance-row :row="row" :flow="2000" />',
+            (' data-cell=""', "10,00"),
+            id="page-check",
+        ),
+    ],
+)
+def test_a_month_row_s_last_cell_reads_its_check(source, last):
+    content = flat_figure_cells(render_cotton(source, row=ROW, check="mismatch"))
+
+    cells = re.findall(
+        r"<td\b[^>]*?((?: data-[a-z]+=\"[^\"]*\")*)>([^<]*)</td>", content
+    )
+    assert cells[-1] == last

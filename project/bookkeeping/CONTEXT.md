@@ -20,16 +20,17 @@ core's Overview is a ledger app's first tab, a different block)
 
 **Index Tab**:
 One of the Index's four views, in this order: *Apžvalga* (opened by `/`; not core's
-Overview): four Cards, the Account balances table, the Year strip, the Forecast, the No-incomes
-table, the Debts table; *Fondai*: three Cards, the Funds table, the Pensions table;
-*Balansas*: the Month balance table, then the Expenses-by-type table; *Grafikai*: the
-expenses-by-type chart beside the balance-per-month chart (above it below 1200px), then
-the incomes-and-expenses chart under both. Each is fetched and reloaded
+Overview): four Cards, the Account balances table and its Check line, the Year strip,
+the Forecast, the No-incomes table, the Debts table; *Fondai*: three Cards, the Funds
+table, the Pensions table, the Check line; *Balansas*: the Month balance table, then the
+Expenses-by-type table; *Grafikai*: the expenses-by-type chart beside the
+balance-per-month chart (above it below 1200px), then the incomes-and-expenses chart
+under both. Each is fetched and reloaded
 whole, on every event that changes it; a closed tab reads fresh data when opened.
 The Quick-add bar offers each Worth form as a pill on its own tab: *Sąskaitų faktas* on
-Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh icon in the first
-header cell of the Account balances, Funds and Pensions tables syncs every balance row
-of every year and reloads the tab.
+Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh button in
+Apžvalga's and Fondai's Check line syncs every balance row of every year and reloads
+the tab.
 *Grafikai* also names a navbar item, a different page.
 _Avoid_: section, panel, page
 
@@ -68,10 +69,21 @@ two totals, not an account to its Worth), difference, deviation
 **Cash-flow check**:
 The year-end cash flow (the total row's *Pinigų srautas* cell in Balansas' Month
 balance table) against the Account balances table's *Balansas* total (Apžvalga):
-`mismatch` when the two differ, decided in Python. Each of the two cells is marked on its own tab, with
-the attention wash and its "!". Account-charged fees count as in the sync.
+`match` or `mismatch`, decided in Python with both figures and their difference,
+accounts less cash flow, in cents. On a mismatch each of the two cells is marked on its
+own tab, with the attention wash and its "!". Read whole in Apžvalga's Check line.
+Account-charged fees count as in the sync.
 _Avoid_: check alone (*Check* is the `latest_check` date; the Worth check compares one
 account to its Worth, not two totals), balance check, reconciliation
+
+**Check line**:
+The line that holds a balance Tab's only refresh button, *Perskaičiuoti likučius*:
+on Apžvalga under the Account balances table, inside the *Sąskaitos* Panel, the
+Cash-flow check read whole (quiet on a match; on a mismatch a framed note naming the
+year's cash flow and the difference); on Fondai after both Panels, outside any, and
+drawn when neither table is, its sentence saying when to press. No table head and no
+Panel title holds a refresh.
+_Avoid_: status bar, banner, check alone (the Cash-flow check is what it reads)
 
 **Saved share**:
 What the year's Savings took of its incomes: the Savings into every Fund, of every

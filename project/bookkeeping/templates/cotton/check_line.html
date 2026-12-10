@@ -1,0 +1,7 @@
+<c-vars tab="" check="" button_id="" />
+{# tab: "overview" reads check, the Cash-flow check whole; "funds" says when to press #}
+{% load i18n math %}
+<p class="check-line {% if tab == "overview" and check.state == "mismatch" %}check-line--mismatch{% else %}check-line--quiet{% endif %}">
+    <span class="check-line__text">{% if tab == "funds" %}{% translate 'Balances update by themselves when you save a record. Press if the figures look wrong.' %}{% elif check.state == "mismatch" %}<span class="check-line__mark">!</span> {% blocktranslate trimmed with cash_flow=check.cash_flow|price|floatformat:"2g" difference=check.difference|price|floatformat:"2g" %}Does not match the year's cash flow ({{ cash_flow }}): difference {{ difference }}.{% endblocktranslate %}{% elif check.state == "match" %}<span class="check-line__mark">✓</span> {% translate "Matches the year's cash flow." %}{% endif %}</span>
+    <c-regenerate-balances id="{{ button_id }}" />
+</p>

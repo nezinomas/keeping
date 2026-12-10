@@ -45,10 +45,12 @@ from ..helper import (
     cell,
     cell_attrs,
     cell_texts,
+    check_lines,
+    panel_of,
+    panel_table,
     quiet_build,
     script_json,
     tab_cards,
-    table_titled,
     total_cells,
 )
 from ..signals.helpers import buy, sell
@@ -498,7 +500,7 @@ def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
 
 
 def _accounts_and_debts(content):
-    return (table_titled(content, "Sąskaitos"), *_panels(content, "Skolos"))
+    return (panel_table(content, "accounts"), *_panels(content, "Skolos"))
 
 
 @pytest.mark.parametrize(
@@ -741,12 +743,21 @@ def test_balance_tables_label_their_edges(client_logged, main_user):
     ]
 
 
-def _accounts_hold_less():
+def _accounts_hold_more():
     AccountBalance.objects.filter(year=1999).update(balance=99900)
 
 
+def _accounts_hold_less():
+    AccountBalance.objects.filter(year=1999).update(balance=70000)
+
+
+MATCHES = "✓ Sutampa su metų pinigų srautu."
+# the Check line's look by the state: quiet on a match, the framed note on a mismatch
+LOOKS = {"match": ("check-line--quiet",), "mismatch": ("check-line--mismatch",)}
+
+
 @pytest.mark.parametrize(
-    "fee_source, skews, figures, state",
+    "fee_source, skews, figures, state, sentence",
     [
         # 1.000,00 in, 200,00 saved; a fee paid from the account leaves it too
         pytest.param(
@@ -754,6 +765,7 @@ def _accounts_hold_less():
             [],
             ("800,00", "800,00"),
             "match",
+            MATCHES,
             id="investment",
         ),
         pytest.param(
@@ -761,19 +773,31 @@ def _accounts_hold_less():
             [],
             ("797,00", "797,00"),
             "match",
+            MATCHES,
             id="account",
         ),
+        # the accounts hold more than the year's cash flow: the difference is positive
+        pytest.param(
+            SavingType.FeeSource.INVESTMENT,
+            [_accounts_hold_more],
+            ("800,00", "999,00"),
+            "mismatch",
+            "! Nesutampa su metų pinigų srautu (800,00): skirtumas 199,00.",
+            id="mismatch",
+        ),
+        # the accounts hold less: the difference is negative
         pytest.param(
             SavingType.FeeSource.INVESTMENT,
             [_accounts_hold_less],
-            ("800,00", "999,00"),
+            ("800,00", "700,00"),
             "mismatch",
-            id="mismatch",
+            "! Nesutampa su metų pinigų srautu (800,00): skirtumas -100,00.",
+            id="mismatch-below",
         ),
     ],
 )
-def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
-    client_logged, main_user, fee_source, skews, figures, state
+def test_view_index_cash_flow_check_draws_its_state_wherever_it_shows(
+    client_logged, main_user, fee_source, skews, figures, state, sentence
 ):
     main_user.year = 1999
     main_user.save()
@@ -795,22 +819,24 @@ def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
         tab_fragment(client_logged, INDEX_TABS["overview"].url)
     )
     year_end = total_cells(_balance_table(balance))[-1]
-    accounts_balance = total_cells(table_titled(overview, "Sąskaitos"))[4]
+    accounts_balance = total_cells(panel_table(overview, "accounts"))[4]
 
     # the year's end and the accounts' balance, each foot cell as the tab's reload
-    # draws it
+    # draws it, then Apžvalga's Check line: its sentence and the button it holds
     assert (
         (year_end, accounts_balance),
         [
             _attributes(attrs)
             for attrs in re.findall(CASH_FLOW_CELL, balance + overview)
         ],
+        [line[:3] for line in check_lines(overview)],
     ) == (
         figures,
         [
             {"data-sign": "gain", "data-cell": "", "data-check": state},
             {"data-cell": "", "data-check": state},
         ],
+        [(LOOKS[state], sentence, "refresh-accounts")],
     )
 
 
@@ -927,9 +953,7 @@ def test_balance_table_draws_each_column(client_logged, main_user, fee_source, f
 
 def test_balance_table_hides_its_debt_columns_until_its_switch_asks(client_logged):
     content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
-    attrs, panel = re.search(
-        r'<section\b(?=[^>]*\bid="table-balance")([^>]*)>(.*?)</section>', content, re.S
-    ).groups()
+    attrs, panel = panel_of(content, "table-balance")
     # joined, so a title not found fails the assert, not the read
     title = "".join(re.findall(rf"<h2 {hook('panel__title')}>(.*?)</h2>", panel, re.S))
     table = re.search(r"<table\b.*?</table>", panel, re.S).group(0)

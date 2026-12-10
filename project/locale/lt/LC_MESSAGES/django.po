@@ -415,10 +415,6 @@ msgid "Pensions fact"
 msgstr "Pensijų faktas"
 
 #: .\project\bookkeeping\templates\cotton\regenerate_balances.html:4
-msgid "Balances for all years will be updated."
-msgstr "Bus atnaujinti visų metų balansai."
-
-#: .\project\bookkeeping\templates\cotton\regenerate_balances.html:4
 msgid "Recalculate balances"
 msgstr "Perskaičiuoti likučius"
 

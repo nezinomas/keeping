@@ -13,6 +13,7 @@ PAGE = {
     "colspan": 3,
     "signed": True,
     "worth_check": "match",
+    "check": "mismatch",
     "percent": 12.5,
     "show": "open",
     "empty": True,
@@ -57,6 +58,20 @@ def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
     content = _drawn(source, figure=1234, **PAGE)
 
     assert _cells(content, PAGE["class"], "month-table__total") == [cell]
+
+
+# a check's state lands on the cell; an empty one draws none (Q08.6)
+@pytest.mark.parametrize(
+    "check, cell",
+    [
+        pytest.param("mismatch", ' data-cell="" data-check="mismatch"', id="mismatch"),
+        pytest.param("", ' data-cell=""', id="empty"),
+    ],
+)
+def test_a_figure_cell_carries_the_check_it_is_given(check, cell):
+    content = _drawn('<c-figure-cell :value="1234" check="{{ check }}" />', check=check)
+
+    assert _cells(content) == [(("main__figure",), cell, "12,34")]
 
 
 # money in cents, drawn with its cents; a month with nothing the empty mark

@@ -6,13 +6,21 @@ from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
-from ....core.tests.utils import element, hook, hooks_of, tab_fragment
+from ....core.tests.utils import split_class, tab_fragment
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingFactory
 from .. import factories
-from ..helper import FUNDS_TAB, cell_texts, quiet_build, tab_table, table_titled
+from ..helper import (
+    FUNDS_TAB,
+    cell_texts,
+    check_line_places,
+    check_lines,
+    quiet_build,
+    tab_table,
+    words,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -31,14 +39,14 @@ def test_accounts_table_draws_each_column_under_a_left_title(client_logged, main
         account=account, date=datetime(year, 1, 1, tzinfo=UTC), price=125000
     )
 
-    table = tab_table(client_logged, OVERVIEW, "Sąskaitos")
+    table = tab_table(client_logged, OVERVIEW, "accounts")
     first_cells = re.findall(r"<tr\b[^>]*>\s*<t[hd]([^>]*)>", table)
 
     assert (first_cells, cell_texts(table)) == (
         [""] * 3,
         [
             [
-                "Sąskaitos",
+                "Sąskaita",
                 f"{year} pradžioje",
                 "Pajamos",
                 "Išlaidos",
@@ -83,7 +91,7 @@ def _worth_cells(table):
                 _attr(attrs, "data-sign"),
                 _attr(attrs, "data-cell"),
                 next(iter(CHECK_MARK.findall(inner)), "none"),
-                " ".join(re.sub(r"<[^>]+>", " ", inner).split()),
+                words(inner),
             )
             for attrs, inner in WORTH_CELL.findall(row)[-2:]
         ]
@@ -135,50 +143,99 @@ def test_have_and_delta_read_the_worth_check_on_the_row_and_the_total(
             if worth is not None:
                 factories.AccountWorthFactory(account=account, price=worth)
 
-    table = tab_table(client_logged, OVERVIEW, "Sąskaitos")
+    table = tab_table(client_logged, OVERVIEW, "accounts")
 
     assert _worth_cells(table) == cells
 
 
-def test_every_table_refreshes_every_balance(client_logged):
+FUNDS_SENTENCE = (
+    "Likučiai atnaujinami patys, kai išsaugote įrašą. "
+    "Spauskite, jei skaičiai atrodo neteisingi."
+)
+
+
+# the Tab's one refresh button, in its quiet Check line: on Apžvalga inside the
+# Sąskaitos Panel, on Fondai after both Panels, outside any, drawn with no fund too
+@pytest.mark.parametrize(
+    "url_name, seed, sentence, button_id, place",
+    [
+        pytest.param(
+            OVERVIEW,
+            factories.AccountWorthFactory,
+            "✓ Sutampa su metų pinigų srautu.",
+            "refresh-accounts",
+            ("accounts", []),
+            id="accounts",
+        ),
+        pytest.param(
+            FUNDS_TAB,
+            lambda: (SavingFactory(), PensionFactory()),
+            FUNDS_SENTENCE,
+            "refresh-savings",
+            ("", ["savings", "pensions"]),
+            id="funds",
+        ),
+        pytest.param(
+            FUNDS_TAB,
+            lambda: None,
+            FUNDS_SENTENCE,
+            "refresh-savings",
+            ("", []),
+            id="empty-funds",
+        ),
+    ],
+)
+def test_each_balance_tab_holds_one_refresh_button_in_its_check_line(
+    client_logged, url_name, seed, sentence, button_id, place
+):
+    seed()
+    content = tab_fragment(client_logged, reverse(url_name))
+    url = reverse("bookkeeping:regenerate_balances")
+
+    assert (
+        check_lines(content),
+        check_line_places(content),
+        re.findall(rf'<(\w+)\b[^>]*\shx-post="{url}"', content),
+    ) == (
+        [(("check-line--quiet",), sentence, button_id, url, "Perskaičiuoti likučius")],
+        [place],
+        ["button"],
+    )
+
+
+# a table's first header cell names its column, the Funds tables' name cell is blank
+# over Fondas / Pensijų fondas
+@pytest.mark.parametrize(
+    "url_name, panel, hooks, text",
+    [
+        pytest.param(OVERVIEW, "accounts", (), "Sąskaita", id="accounts"),
+        pytest.param(FUNDS_TAB, "savings", ("funds-table__name",), "", id="funds"),
+        pytest.param(FUNDS_TAB, "pensions", ("funds-table__name",), "", id="pensions"),
+    ],
+)
+def test_a_balance_table_s_first_head_cell_names_its_column_or_stays_blank(
+    client_logged, url_name, panel, hooks, text
+):
     factories.AccountWorthFactory()
     SavingFactory()
     PensionFactory()
-    url = reverse("bookkeeping:regenerate_balances")
-    overview, funds = (
-        tab_fragment(client_logged, reverse(url_name))
-        for url_name in (OVERVIEW, FUNDS_TAB)
+    table = tab_table(client_logged, url_name, panel)
+    attrs, head = re.search(r"<th\b([^>]*)>(.*?)</th>", table, re.S).groups()
+
+    assert (split_class(attrs, "funds-table__name")[0], head.strip()) == (hooks, text)
+
+
+# the refresh left the table heads: no head cell and no Panel title holds a button
+@pytest.mark.parametrize("url_name", [OVERVIEW, FUNDS_TAB], ids=["accounts", "funds"])
+def test_no_balance_tab_head_cell_or_panel_title_holds_a_button(
+    client_logged, url_name
+):
+    factories.AccountWorthFactory()
+    SavingFactory()
+    PensionFactory()
+    content = tab_fragment(client_logged, reverse(url_name))
+
+    assert (
+        re.findall(r"<(?:th|h2)\b[^>]*>(?:(?!</(?:th|h2)>).)*?<button\b", content, re.S)
+        == []
     )
-
-    # the icon opens the title's header cell; a funds table's carries its name width.
-    # Its own id per table: the tab's reload gives the focus back to that id
-    icons = [
-        re.findall(
-            r'<th(?: class="([^"]*)")?[^>]*>\s*'
-            + element("span", "tip", "right")
-            + r'[^>]* data-tip="([^"]*)">\s*<(\w+) type="(\w+)" id="([^"]*)"'
-            + rf' {hook("refresh-icon")} hx-(\w+)="([^"]*)"[^>]*\baria-label="\2">'
-            + r"\s*"
-            + element("i", "bi-arrow-repeat")
-            + r"[^>]*>",
-            table_titled(content, title),
-        )
-        for content, title in (
-            (overview, "Sąskaitos"),
-            (funds, "Fondai"),
-            (funds, "Pensijos"),
-        )
-    ]
-
-    tip = "Bus atnaujinti visų metų balansai."
-    assert [
-        [(hooks_of(head, "funds-table__name"), *rest) for head, *rest in found]
-        for found in icons
-    ] == [
-        [(hooks, tip, "button", "button", f"refresh-{kind}", "post", url)]
-        for hooks, kind in (
-            ((), "accounts"),
-            (("funds-table__name",), "savings"),
-            (("funds-table__name",), "pensions"),
-        )
-    ]

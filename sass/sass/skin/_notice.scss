@@ -1,5 +1,11 @@
 @use "../abstracts/variables" as *;
 
+// a notice's type, the Check line's too: sass.md's 14px notice
+@mixin notice-type {
+    font-family: $display;
+    font-size: 0.875rem;
+}
+
 // An empty table's notice, uncoloured as empty is no error; also the Reading shelf's
 // note on a finish and its failure, whose look holds no $harm (Q07.10).
 // Top-level, because #mainModal sits outside `.paper-skin`.
@@ -9,8 +15,8 @@
     padding: $room 0;
     border-top: 1px solid $hair;
     border-bottom: 1px solid $hair;
-    font-family: $display;
-    font-size: 0.875rem;
+    @include notice-type;
+
     color: $ink-muted;
     text-align: center;
 
@@ -42,5 +48,41 @@
     b,
     strong {
         font-weight: 500;
+    }
+}
+
+// A balance Tab's Check line: quiet, it stands in for the notice; a mismatch is mockup
+// D's framed note (Q08.1), not c-notice, whose muted look read as the quiet line.
+.check-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc($gap * 0.6) $gap;
+    margin: $gap 0 0;
+    @include notice-type;
+
+    text-align: left;
+
+    // the glyph and the words part
+    .ink-act {
+        gap: 0.35em;
+    }
+}
+
+.check-line--quiet {
+    padding-top: calc($gap * 0.6);
+    border-top: 1px solid $hair;
+    color: $ink-muted;
+}
+
+.check-line--mismatch {
+    padding: calc($gap * 0.6) $gap;
+    border: 1px solid $ink;
+    color: $ink;
+
+    .check-line__mark {
+        padding: 0 0.25em;
+        background-color: $attention-wash;
     }
 }
