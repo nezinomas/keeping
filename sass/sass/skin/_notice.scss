@@ -83,6 +83,6 @@
 
     .check-line__mark {
         padding: 0 0.25em;
-        background-color: $attention-wash;
+        background-color: var(--skin-attention-wash);
     }
 }
