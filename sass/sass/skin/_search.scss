@@ -27,7 +27,7 @@
         }
 
         // the "?" sits inside the field's right end, drawn as a `.hint`; its
-        // padding makes a 24px target of a 16px glyph
+        // padding widens the target a quarter rem around the glyph
         .search-form__help {
             @include tokens.bare-button;
 

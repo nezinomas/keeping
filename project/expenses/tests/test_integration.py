@@ -244,6 +244,7 @@ class Expenses(Browser):
             ("box", "-r dovana"),
             ("rows", ["dovana"]),
             ("card", False),
+            ("focus", True),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -253,11 +254,14 @@ class Expenses(Browser):
         ExpenseFactory(remark="dovana")
         ExpenseFactory(remark="kita")
 
-        # the box drawn anew holds no focus
-        box, card, _ = self.click_a_search_example(self._data_path(), "-r dovana")
+        # the click focuses the box, and htmx gives the focus back to the box drawn
+        # anew, by its id
+        box, card, focus = self.click_a_search_example(self._data_path(), "-r dovana")
         rows = [expense["remark"] for expense in self.listed_rows(COLUMNS)]
 
-        assert {"box": box, "rows": rows, "card": card}[part] == expected
+        assert {"box": box, "rows": rows, "card": card, "focus": focus}[
+            part
+        ] == expected
 
     def _search(self, text):
         self.open(self._data_path())

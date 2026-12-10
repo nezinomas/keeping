@@ -119,7 +119,8 @@ class Incomes(Browser):
         assert (
             self.page.locator("#id_search").input_value(),
             self.page.evaluate("() => window.errors"),
-        ) == ("", [])
+            self.search_help_state()[0],
+        ) == ("", [], True)
 
     def test_reset_empties_the_search_box(self):
         # the reset swaps only #data, so the box outside it is emptied by its click
