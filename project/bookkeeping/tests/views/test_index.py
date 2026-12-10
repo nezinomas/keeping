@@ -15,6 +15,7 @@ from ....core.tests.utils import (
     flat_figure_cells,
     hook,
     hooks_of,
+    select_year,
     split_class,
     tab_fragment,
     view_for,
@@ -41,8 +42,12 @@ from ..factories import AccountWorthFactory
 from ..helper import (
     BOXED_TABLE,
     FIGURE,
+    FUNDS_SENTENCE,
     GROUP_FIGURE,
+    MATCHES,
     PANEL_TITLE,
+    QUIET,
+    REFRESH_URL,
     cell,
     cell_attrs,
     cell_texts,
@@ -756,9 +761,9 @@ def _the_year_earns_more():
     Income.objects.filter(date__year=1999).update(price=1500000)
 
 
-MATCHES = "✓ Sutampa su metų pinigų srautu."
+REFRESHED_MATCHES = "✓ Likučiai perskaičiuoti. Sutampa su metų pinigų srautu."
 # the Check line's look by the state: quiet on a match, the framed note on a mismatch
-LOOKS = {"match": ("check-line--quiet",), "mismatch": ("check-line--mismatch",)}
+LOOKS = {"match": QUIET, "mismatch": ("check-line--mismatch",)}
 
 
 @pytest.mark.parametrize(
@@ -852,6 +857,69 @@ def test_view_index_cash_flow_check_draws_its_state_wherever_it_shows(
         ],
         [(LOOKS[state], sentence, "refresh-accounts")],
     )
+
+
+# the refresh button's posted tab on each balance Tab
+REFRESH_TABS = {"overview": "accounts", "funds": "savings"}
+
+
+# a balance Tab's first load after a refresh says what it found (a skew lands after it),
+# the next the ordinary line; Balansas and Grafikai loaded between leave it to that Tab
+@pytest.mark.parametrize(
+    "between", [[], ["balance", "charts"]], ids=["directly", "after-balance-and-charts"]
+)
+@pytest.mark.parametrize(
+    "tab, skews, first, ordinary",
+    [
+        pytest.param(
+            "overview",
+            [],
+            (LOOKS["match"], REFRESHED_MATCHES),
+            (LOOKS["match"], MATCHES),
+            id="match",
+        ),
+        pytest.param(
+            "overview",
+            [_accounts_hold_less],
+            (
+                LOOKS["mismatch"],
+                "! Likučiai perskaičiuoti, bet vis dar nesutampa: "
+                "skirtumas -300,00. Ieškokite įrašo.",
+            ),
+            (
+                LOOKS["mismatch"],
+                "! Nesutampa su metų pinigų srautu (1.000,00): skirtumas -300,00.",
+            ),
+            id="mismatch",
+        ),
+        pytest.param(
+            "funds",
+            [],
+            (QUIET, "Likučiai perskaičiuoti."),
+            (QUIET, FUNDS_SENTENCE),
+            id="funds",
+        ),
+    ],
+)
+def test_a_balance_tab_after_a_refresh_says_once_what_the_refresh_found(
+    client_logged, main_user, tab, skews, between, first, ordinary
+):
+    select_year(main_user, 1999)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=100000)
+    client_logged.post(REFRESH_URL, {"tab": REFRESH_TABS[tab]})
+    for skew in skews:
+        skew()
+    for other in between:
+        tab_fragment(client_logged, INDEX_TABS[other].url)
+
+    first_load = check_lines(tab_fragment(client_logged, INDEX_TABS[tab].url))
+    second_load = check_lines(tab_fragment(client_logged, INDEX_TABS[tab].url))
+
+    assert [
+        [line[:2] for line in first_load],
+        [line[:2] for line in second_load],
+    ] == [[first], [ordinary]]
 
 
 def _signed_year():

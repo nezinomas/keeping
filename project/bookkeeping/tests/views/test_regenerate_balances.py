@@ -10,7 +10,7 @@ from django.test import Client
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountBalance, AccountFactory
-from ....core.tests.utils import setup_view, tab_fragment
+from ....core.tests.utils import setup_view, tab_fragment, with_session
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
 from ....journals.tests.factories import JournalFactory
@@ -26,13 +26,18 @@ from ....savings.tests.factories import (
 )
 from ....users.tests.factories import UserFactory
 from ... import balance_sources, views
-from ..helper import FAILED_REFRESH, check_line_swaps, check_lines
+from ..helper import (
+    FAILED_REFRESH,
+    QUIET,
+    REFRESH_URL,
+    check_line_swaps,
+    check_lines,
+)
 
 pytestmark = pytest.mark.django_db
 
 
 BALANCES = (AccountBalance, SavingBalance, PensionBalance)
-URL = reverse("bookkeeping:regenerate_balances")
 
 
 def _stale_balances():
@@ -64,12 +69,16 @@ def _balance_rows():
     return [list(balance.objects.order_by("pk").values()) for balance in BALANCES]
 
 
+def _fail_pensions(mocker, error):
+    mocker.patch.object(balance_sources, "sync_pensions", side_effect=error)
+
+
 def test_a_refresh_whose_pensions_sync_fails_changes_no_balance(client_logged, mocker):
     before = _stale_balances()
-    mocker.patch.object(balance_sources, "sync_pensions", side_effect=DatabaseError)
+    _fail_pensions(mocker, DatabaseError)
     client_logged.raise_request_exception = False
 
-    client_logged.post(URL, {"tab": "accounts"})
+    client_logged.post(REFRESH_URL, {"tab": "accounts"})
 
     assert _balance_rows() == before
 
@@ -85,9 +94,9 @@ def test_a_refresh_whose_pensions_sync_fails_changes_no_balance(client_logged, m
 def test_a_refresh_failing_in_the_database_answers_its_tab_s_failed_check_line(
     client_logged, mocker, logs, tab, button_id, line_id
 ):
-    mocker.patch.object(balance_sources, "sync_pensions", side_effect=DatabaseError)
+    _fail_pensions(mocker, DatabaseError)
 
-    response = client_logged.post(URL, {"tab": tab})
+    response = client_logged.post(REFRESH_URL, {"tab": tab})
     content = response.content.decode()
 
     assert (
@@ -102,18 +111,55 @@ def test_a_refresh_failing_in_the_database_answers_its_tab_s_failed_check_line(
     ) == (
         200,
         None,
-        [(("check-line--quiet",), FAILED_REFRESH, button_id, URL)],
+        [(QUIET, FAILED_REFRESH, button_id, REFRESH_URL)],
         [(line_id, f"#{line_id}", "outerHTML", "#indicator")],
         [("project.bookkeeping.views", "Balances could not be recalculated", True)],
     )
 
 
+# a refresh answers a reload and flags the session only once its syncs commit
+@pytest.mark.parametrize(
+    "arrange, read, expected",
+    [
+        pytest.param(
+            lambda mocker: None,
+            lambda response, flags: json.loads(response.headers["HX-Trigger"]),
+            {"reload": {}},
+            id="reloads",
+        ),
+        pytest.param(
+            lambda mocker: None,
+            lambda response, flags: flags,
+            {views.REFRESHED: True},
+            id="flags",
+        ),
+        pytest.param(
+            lambda mocker: _fail_pensions(mocker, DatabaseError),
+            lambda response, flags: flags,
+            {},
+            id="fails-unflagged",
+        ),
+    ],
+)
+def test_a_refresh_answers_a_reload_and_flags_the_session_only_once_committed(
+    client_logged, mocker, arrange, read, expected
+):
+    arrange(mocker)
+    before = set(client_logged.session.keys())
+
+    response = client_logged.post(REFRESH_URL, {"tab": "accounts"})
+
+    session = client_logged.session
+    flags = {key: session[key] for key in session.keys() - before}
+    assert read(response, flags) == expected
+
+
 # any other failure is a bug: it is not caught
 def test_a_refresh_failing_on_a_bug_answers_500(client_logged, mocker):
-    mocker.patch.object(balance_sources, "sync_pensions", side_effect=ValueError)
+    _fail_pensions(mocker, ValueError)
     client_logged.raise_request_exception = False
 
-    response = client_logged.post(URL, {"tab": "accounts"})
+    response = client_logged.post(REFRESH_URL, {"tab": "accounts"})
 
     assert response.status_code == 500
 
@@ -126,7 +172,7 @@ def test_a_refresh_naming_no_balance_tab_is_refused_and_syncs_nothing(
 ):
     before = _stale_balances()
 
-    response = client_logged.post(URL, data)
+    response = client_logged.post(REFRESH_URL, data)
 
     assert (response.status_code, _balance_rows()) == (400, before)
 
@@ -138,7 +184,7 @@ def test_a_get_is_refused_and_syncs_nothing(client_logged):
     for balance in BALANCES:
         balance.objects.all().delete()
 
-    response = client_logged.get(reverse("bookkeeping:regenerate_balances"))
+    response = client_logged.get(REFRESH_URL)
 
     assert [response.status_code, *(b.objects.count() for b in BALANCES)] == [
         405,
@@ -163,15 +209,13 @@ def test_a_post_passes_csrf_only_with_each_buttons_token(main_user):
         r'\bhx-headers=\'\{"X-CSRFToken":"([^"]+)"\}\'',
         content,
     )
-    url = reverse("bookkeeping:regenerate_balances")
-
     statuses = [
-        ("no token", client.post(url).status_code),
+        ("no token", client.post(REFRESH_URL).status_code),
         *(
             (
                 tab,
                 client.post(
-                    url, {"tab": tab}, headers={"X-CSRFToken": token}
+                    REFRESH_URL, {"tab": tab}, headers={"X-CSRFToken": token}
                 ).status_code,
             )
             for tab, token in tokens
@@ -186,11 +230,9 @@ def test_a_post_passes_csrf_only_with_each_buttons_token(main_user):
 
 
 def test_an_anonymous_post_lands_on_the_login(client):
-    url = reverse("bookkeeping:regenerate_balances")
+    response = client.post(REFRESH_URL)
 
-    response = client.post(url)
-
-    assert response.url == f"{reverse('users:login')}?next={url}"
+    assert response.url == f"{reverse('users:login')}?next={REFRESH_URL}"
 
 
 # every year from the journal's first record to the next is rebuilt, each kind's rows
@@ -216,7 +258,7 @@ def test_a_refresh_rebuilds_every_year_s_balance_rows(client_logged, main_user):
     main_user.journal.first_record = date(1998, 1, 1)
     main_user.journal.save()
 
-    client_logged.post(URL, {"tab": "accounts"})
+    client_logged.post(REFRESH_URL, {"tab": "accounts"})
 
     assert (
         _rows(AccountBalance, "account", "balance"),
@@ -237,26 +279,8 @@ def _rows(balance, owner, figure):
     )
 
 
-# the syncs run once each, then the Tab reloads
-@pytest.mark.parametrize(
-    "read, expected",
-    [
-        pytest.param(
-            lambda stubs, response: [stub.call_count for stub in stubs],
-            [1, 1, 1],
-            id="syncs",
-        ),
-        pytest.param(
-            lambda stubs, response: json.loads(response.headers["HX-Trigger"]),
-            {"reload": {}},
-            id="reloads",
-        ),
-    ],
-)
-def test_a_refresh_syncs_every_balance_once_then_reloads_the_tab(
-    mocker, rf, read, expected
-):
-    request = rf.post("/fake/", {"tab": "accounts"})
+def test_a_refresh_syncs_every_balance_once(mocker, rf):
+    request = with_session(rf.post("/fake/", {"tab": "accounts"}))
     request.user = UserFactory.build()
     request.user.journal = JournalFactory.build()
     stubs = [
@@ -265,6 +289,6 @@ def test_a_refresh_syncs_every_balance_once_then_reloads_the_tab(
         mocker.patch.object(balance_sources, "sync_pensions"),
     ]
 
-    response = setup_view(views.RegenerateBalances(), request).post(request)
+    setup_view(views.RegenerateBalances(), request).post(request)
 
-    assert read(stubs, response) == expected
+    assert [stub.call_count for stub in stubs] == [1, 1, 1]

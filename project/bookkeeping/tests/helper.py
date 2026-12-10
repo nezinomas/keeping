@@ -109,6 +109,7 @@ def cell_attrs(attrs):
 def row_tags(content, title):
     """(cell_attrs, text) of each `<td>` in the row titled `title`."""
     row = re.search(rf"<tr>\s*<td[^>]*>{title}</td>(.*?)</tr>", content, re.S)
+    assert row, f"no row titled {title}"
     return [
         (cell_attrs(attrs), text.strip())
         for attrs, text in re.findall(r"<td([^>]*)>(.*?)</td>", row.group(1), re.S)
@@ -235,6 +236,18 @@ def words(markup):
     return " ".join(re.sub(r"<[^>]+>", " ", markup).split())
 
 
+# a quiet Check line's look
+QUIET = ("check-line--quiet",)
+# Apžvalga's Check line when its figures match
+MATCHES = "✓ Sutampa su metų pinigų srautu."
+# Fondai's Check line: when to press its refresh
+FUNDS_SENTENCE = (
+    "Likučiai atnaujinami patys, kai išsaugote įrašą. "
+    "Spauskite, jei skaičiai atrodo neteisingi."
+)
+
+REFRESH_URL = reverse("bookkeeping:regenerate_balances")
+
 # a failed refresh's sentence, in its Check line
 FAILED_REFRESH = (
     "Likučių perskaičiuoti nepavyko, niekas nepakeista. Bandykite dar kartą."
@@ -317,10 +330,13 @@ def signed_cells(cells):
 
 def total_tags(table):
     """(cell_attrs, text) of each cell of `table`'s foot rows."""
-    foot = re.search(r"<tfoot>(.*?)</tfoot>", table, re.S).group(1)
+    foot = re.search(r"<tfoot>(.*?)</tfoot>", table, re.S)
+    assert foot, "no <tfoot> in the table"
     return [
         (cell_attrs(attrs), text.strip())
-        for attrs, text in re.findall(r"<t[hd]([^>]*)>(.*?)</t[hd]>", foot, re.S)
+        for attrs, text in re.findall(
+            r"<t[hd]([^>]*)>(.*?)</t[hd]>", foot.group(1), re.S
+        )
     ]
 
 

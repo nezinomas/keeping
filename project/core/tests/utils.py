@@ -3,6 +3,7 @@ import re
 from decimal import Decimal
 from operator import truediv
 
+from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
@@ -564,8 +565,14 @@ def setup_view(view, request, *args, **kwargs):
     return view
 
 
+def with_session(request):
+    """Gives a `RequestFactory` request the empty session the middleware would."""
+    SessionMiddleware(lambda request: None).process_request(request)
+    return request
+
+
 def view_for(rf, user, view_class, path="/", **kwargs):
-    request = rf.get(path)
+    request = with_session(rf.get(path))
     request.user = user
     return setup_view(view_class(), request, **kwargs)
 

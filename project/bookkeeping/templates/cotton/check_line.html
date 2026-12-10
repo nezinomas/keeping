@@ -1,9 +1,34 @@
-<c-vars tab="" check="" failed="" />
-{# tab: "accounts" reads check, the Cash-flow check whole; "savings" says when to press; failed, quiet, wins over both #}
+<c-vars tab="" check="" failed="" refreshed="" />
 {% load i18n math %}
 {% with line_id="check-line-"|add:tab %}
 <p class="check-line {% if not failed and tab == "accounts" and check.state == "mismatch" %}check-line--mismatch{% else %}check-line--quiet{% endif %}" id="{{ line_id }}">
-    <span class="check-line__text">{% if failed %}{% translate "The balances could not be recalculated; nothing was changed. Try again." %}{% elif tab == "savings" %}{% translate 'Balances update by themselves when you save a record. Press if the figures look wrong.' %}{% elif check.state == "mismatch" %}<span class="check-line__mark">!</span> {% blocktranslate trimmed with cash_flow=check.cash_flow|price|floatformat:"2g" difference=check.difference|price|floatformat:"2g" %}Does not match the year's cash flow ({{ cash_flow }}): difference {{ difference }}.{% endblocktranslate %}{% elif check.state == "match" %}<span class="check-line__mark">✓</span> {% translate "Matches the year's cash flow." %}{% endif %}</span>
+    <span class="check-line__text">
+    {% if failed %}
+        {% translate "The balances could not be recalculated; nothing was changed. Try again." %}
+    {% elif tab == "savings" %}
+        {% if refreshed %}
+            {% translate "Balances recalculated." %}
+        {% else %}
+            {% translate 'Balances update by themselves when you save a record. Press if the figures look wrong.' %}
+        {% endif %}
+    {% elif check.state == "mismatch" %}
+        <span class="check-line__mark">!</span>
+        {% with difference=check.difference|price|floatformat:"2g" %}
+        {% if refreshed %}
+            {% blocktranslate trimmed %}Balances recalculated, but they still do not match: difference {{ difference }}. Look for a record.{% endblocktranslate %}
+        {% else %}
+            {% blocktranslate trimmed with cash_flow=check.cash_flow|price|floatformat:"2g" %}Does not match the year's cash flow ({{ cash_flow }}): difference {{ difference }}.{% endblocktranslate %}
+        {% endif %}
+        {% endwith %}
+    {% elif check.state == "match" %}
+        <span class="check-line__mark">✓</span>
+        {% if refreshed %}
+            {% translate "Balances recalculated; they match the year's cash flow." %}
+        {% else %}
+            {% translate "Matches the year's cash flow." %}
+        {% endif %}
+    {% endif %}
+    </span>
     <c-regenerate-balances tab="{{ tab }}" target="{{ line_id }}" />
 </p>
 {% endwith %}

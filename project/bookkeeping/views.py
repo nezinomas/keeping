@@ -61,6 +61,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             **super().get_context_data(**kwargs),
             **accounts,
             "cash_flow_check": index.check_cash_flow(accounts_total),
+            "refreshed": pop_refreshed(self.request.session),
             "balance_short": index.balance_short_context(),
             **no_incomes.load_service(user, year, self.today),
             "cards": index.cards(
@@ -85,6 +86,7 @@ class TabFunds(IndexTabMixin, TemplateViewMixin):
             "cards": services.index.funds_cards(savings, pensions),
             "savings": savings,
             "pensions": pensions,
+            "refreshed": pop_refreshed(self.request.session),
         }
 
 
@@ -122,6 +124,14 @@ class TabCharts(TodayMixin, IndexTabMixin, TemplateViewMixin):
         }
 
 
+REFRESHED = "balances-refreshed"
+
+
+def pop_refreshed(session) -> bool:
+    """Whether a refresh committed since the last balance Tab read it; read once."""
+    return session.pop(REFRESHED, False)
+
+
 class RegenerateBalances(View):
     http_method_names = ["post"]
 
@@ -146,6 +156,7 @@ class RegenerateBalances(View):
                 request, "bookkeeping/includes/check_line_failed.html", {"tab": tab}
             )
 
+        request.session[REFRESHED] = True
         return http_htmx_response("reload")
 
 

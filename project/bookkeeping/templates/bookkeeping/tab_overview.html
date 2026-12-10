@@ -6,7 +6,7 @@
 
 <c-panel table id="accounts" title="{% translate 'Accounts' %}">
     <div class="table-responsive">{% include 'bookkeeping/includes/account_worth_list.html' %}</div>
-    <c-check-line tab="accounts" :check="cash_flow_check" />
+    <c-check-line tab="accounts" :check="cash_flow_check" :refreshed="refreshed" />
 </c-panel>
 
 {% blocktranslate asvar year_title with year=request.user.selected_year %}{{ year }} year{% endblocktranslate %}

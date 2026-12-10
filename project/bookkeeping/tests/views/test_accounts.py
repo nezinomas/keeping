@@ -6,14 +6,18 @@ from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
-from ....core.tests.utils import split_class, tab_fragment
+from ....core.tests.utils import select_year, split_class, tab_fragment
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingFactory
 from .. import factories
 from ..helper import (
+    FUNDS_SENTENCE,
     FUNDS_TAB,
+    MATCHES,
+    QUIET,
+    REFRESH_URL,
     cell_texts,
     check_line_places,
     check_line_swaps,
@@ -30,8 +34,7 @@ OVERVIEW = "bookkeeping:tab_overview"
 
 def test_accounts_table_draws_each_column_under_a_left_title(client_logged, main_user):
     year = 2000
-    main_user.year = year
-    main_user.save()
+    select_year(main_user, year)
     account = AccountFactory(title="Kasa")
     IncomeFactory(account=account, date=date(year - 1, 1, 1), price=100000)
     IncomeFactory(account=account, date=date(year, 1, 1), price=50000)
@@ -149,12 +152,6 @@ def test_have_and_delta_read_the_worth_check_on_the_row_and_the_total(
     assert _worth_cells(table) == cells
 
 
-FUNDS_SENTENCE = (
-    "Likučiai atnaujinami patys, kai išsaugote įrašą. "
-    "Spauskite, jei skaičiai atrodo neteisingi."
-)
-
-
 # the Tab's one refresh button, in its quiet Check line: on Apžvalga inside the
 # Sąskaitos Panel, on Fondai after both Panels, outside any, drawn with no fund too;
 # the button swaps its own line, the loading overlay shown meanwhile
@@ -164,7 +161,7 @@ FUNDS_SENTENCE = (
         pytest.param(
             OVERVIEW,
             factories.AccountWorthFactory,
-            "✓ Sutampa su metų pinigų srautu.",
+            MATCHES,
             "accounts",
             ("accounts", []),
             id="accounts",
@@ -192,20 +189,19 @@ def test_each_balance_tab_s_check_line_holds_its_refresh_swapping_it_under_the_o
 ):
     seed()
     content = tab_fragment(client_logged, reverse(url_name))
-    url = reverse("bookkeeping:regenerate_balances")
 
     assert (
         check_lines(content),
         check_line_places(content),
         check_line_swaps(content),
-        re.findall(rf'<(\w+)\b[^>]*\shx-post="{url}"', content),
+        re.findall(rf'<(\w+)\b[^>]*\shx-post="{REFRESH_URL}"', content),
     ) == (
         [
             (
-                ("check-line--quiet",),
+                QUIET,
                 sentence,
                 f"refresh-{tab}",
-                url,
+                REFRESH_URL,
                 "Perskaičiuoti likučius",
             )
         ],
@@ -213,6 +209,12 @@ def test_each_balance_tab_s_check_line_holds_its_refresh_swapping_it_under_the_o
         [(f"check-line-{tab}", f"#check-line-{tab}", "outerHTML", "#indicator")],
         ["button"],
     )
+
+
+def _a_worth_of_each_kind():
+    factories.AccountWorthFactory()
+    SavingFactory()
+    PensionFactory()
 
 
 # a table's first header cell names its column, the Funds tables' name cell is blank
@@ -228,9 +230,7 @@ def test_each_balance_tab_s_check_line_holds_its_refresh_swapping_it_under_the_o
 def test_a_balance_table_s_first_head_cell_names_its_column_or_stays_blank(
     client_logged, url_name, panel, hooks, text
 ):
-    factories.AccountWorthFactory()
-    SavingFactory()
-    PensionFactory()
+    _a_worth_of_each_kind()
     table = tab_table(client_logged, url_name, panel)
     attrs, head = re.search(r"<th\b([^>]*)>(.*?)</th>", table, re.S).groups()
 
@@ -242,9 +242,7 @@ def test_a_balance_table_s_first_head_cell_names_its_column_or_stays_blank(
 def test_no_balance_tab_head_cell_or_panel_title_holds_a_button(
     client_logged, url_name
 ):
-    factories.AccountWorthFactory()
-    SavingFactory()
-    PensionFactory()
+    _a_worth_of_each_kind()
     content = tab_fragment(client_logged, reverse(url_name))
 
     assert (
