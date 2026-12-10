@@ -1,5 +1,8 @@
+import logging
 from datetime import date
 
+from django.db import DatabaseError, transaction
+from django.http import HttpResponseBadRequest
 from django.shortcuts import render
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
@@ -29,6 +32,8 @@ from .services.model_services import (
     SavingWorthModelService,
 )
 from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
+
+logger = logging.getLogger(__name__)
 
 
 class IndexTabMixin(CoreTabViewMixin):
@@ -120,13 +125,26 @@ class TabCharts(TodayMixin, IndexTabMixin, TemplateViewMixin):
 class RegenerateBalances(View):
     http_method_names = ["post"]
 
+    refresh_tabs = ("accounts", "savings")
+
     def post(self, request, *args, **kwargs):
-        for sync in (
-            balance_sources.sync_accounts,
-            balance_sources.sync_savings,
-            balance_sources.sync_pensions,
-        ):
-            sync(request.user)
+        tab = request.POST.get("tab", "")
+        if tab not in self.refresh_tabs:
+            return HttpResponseBadRequest()
+
+        try:
+            with transaction.atomic():
+                for sync in (
+                    balance_sources.sync_accounts,
+                    balance_sources.sync_savings,
+                    balance_sources.sync_pensions,
+                ):
+                    sync(request.user)
+        except DatabaseError:
+            logger.exception("Balances could not be recalculated")
+            return render(
+                request, "bookkeeping/includes/check_line_failed.html", {"tab": tab}
+            )
 
         return http_htmx_response("reload")
 

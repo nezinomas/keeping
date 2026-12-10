@@ -30,7 +30,9 @@ whole, on every event that changes it; a closed tab reads fresh data when opened
 The Quick-add bar offers each Worth form as a pill on its own tab: *Sąskaitų faktas* on
 Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh button in
 Apžvalga's and Fondai's Check line syncs every balance row of every year and reloads
-the tab.
+the tab, the app's loading overlay shown meanwhile. The three syncs commit together or
+not at all: a database failure changes nothing and swaps the Check line for its failed
+state, the failure's sentence and the button, with no reload.
 *Grafikai* also names a navbar item, a different page.
 _Avoid_: section, panel, page
 
@@ -81,8 +83,9 @@ The line that holds a balance Tab's only refresh button, *Perskaičiuoti likuči
 on Apžvalga under the Account balances table, inside the *Sąskaitos* Panel, the
 Cash-flow check read whole (quiet on a match; on a mismatch a framed note naming the
 year's cash flow and the difference); on Fondai after both Panels, outside any, and
-drawn when neither table is, its sentence saying when to press. No table head and no
-Panel title holds a refresh.
+drawn when neither table is, its sentence saying when to press. A refresh that fails
+in the database leaves it failed, quiet on either Tab: the failure's sentence and the
+button, until the Tab next loads. No table head and no Panel title holds a refresh.
 _Avoid_: status bar, banner, check alone (the Cash-flow check is what it reads)
 
 **Saved share**:

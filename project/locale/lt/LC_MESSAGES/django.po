@@ -418,7 +418,11 @@ msgstr "Pensijų faktas"
 msgid "Recalculate balances"
 msgstr "Perskaičiuoti likučius"
 
-#: .\project\bookkeeping\templates\cotton\check_line.html:5
+#: .\project\bookkeeping\templates\cotton\check_line.html:6
+msgid "The balances could not be recalculated; nothing was changed. Try again."
+msgstr "Likučių perskaičiuoti nepavyko, niekas nepakeista. Bandykite dar kartą."
+
+#: .\project\bookkeeping\templates\cotton\check_line.html:6
 msgid "Matches the year's cash flow."
 msgstr "Sutampa su metų pinigų srautu."
 
@@ -528,15 +532,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:138
+#: .\project\bookkeeping\views.py:156
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:148
+#: .\project\bookkeeping\views.py:166
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:158
+#: .\project\bookkeeping\views.py:176
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 

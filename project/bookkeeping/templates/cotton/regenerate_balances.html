@@ -1,4 +1,4 @@
-<c-vars id="" />
-{# its own id per Tab: htmx's swap gives the focus back to the element whose id held it, so the Tab's reload leaves it on this button #}
+<c-vars tab="" target="" />
+{# its own id per Tab: htmx's swap gives the focus back to the element whose id held it, so the Tab's reload, or the failed line's swap, leaves it on this button #}
 {% load i18n %}
-<button type="button" id="{{ id }}" class="ink-act" hx-post="{% url 'bookkeeping:regenerate_balances' %}" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'><i class="bi bi-arrow-repeat" aria-hidden="true"></i> {% translate 'Recalculate balances' %}</button>
+<button type="button" id="refresh-{{ tab }}" class="ink-act" hx-post="{% url 'bookkeeping:regenerate_balances' %}" hx-vals='{"tab":"{{ tab }}"}' hx-target="#{{ target }}" hx-swap="outerHTML" hx-indicator="#indicator" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}'><i class="bi bi-arrow-repeat" aria-hidden="true"></i> {% translate 'Recalculate balances' %}</button>

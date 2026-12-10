@@ -1,7 +1,9 @@
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 import time_machine
+from django.db import DatabaseError
 from django.test import TestCase
 from django.urls import reverse
 from parameterized import parameterized
@@ -24,8 +26,10 @@ from ...plans.tests.factories import (
     SavingPlanFactory,
 )
 from ...savings.tests.factories import SavingTypeFactory
+from .. import balance_sources
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
+from .helper import FAILED_REFRESH
 
 pytestmark = pytest.mark.django_db
 
@@ -617,6 +621,42 @@ class BookkeepingIndex(TestCase, Browser):
         self._press_space_on_the_refresh_button()
 
         assert self.page.evaluate(f"() => {{ return {read}; }}") == expected(self)
+
+    # a refresh whose sync fails: its Check line swapped for the failed one, the focus
+    # kept on the button, and a second press swaps the line again
+    @parameterized.expand(
+        [
+            (
+                "draws_the_failed_line",
+                1,
+                "document.querySelector('#check-line-accounts .check-line__text')"
+                ".textContent.trim()",
+                FAILED_REFRESH,
+            ),
+            ("keeps_the_focus", 1, "document.activeElement.id", "refresh-accounts"),
+            (
+                "swaps_again",
+                2,
+                "[sent.length, !!document.querySelector('#check-line-accounts[data-stale]')]",
+                [2, False],
+            ),
+            ("throws_nothing", 2, "errors", []),
+        ]
+    )
+    def test_a_failed_refresh_swaps_in_a_failed_line_that_keeps_working(
+        self, _, presses, read, expected
+    ):
+        with patch.object(balance_sources, "sync_pensions", side_effect=DatabaseError):
+            self._press_space_on_the_refresh_button()
+            for _press in range(presses - 1):
+                self.page.evaluate(
+                    "() => { document.querySelector('#check-line-accounts')"
+                    ".dataset.stale = ''; }"
+                )
+                self.page.keyboard.press("Space")
+                self.wait_until_idle()
+
+        assert self.page.evaluate(f"() => {{ return {read}; }}") == expected
 
     def _tip_opens(self, selector: str) -> bool:
         # its box, not its opacity, which is still fading in as the tip opens

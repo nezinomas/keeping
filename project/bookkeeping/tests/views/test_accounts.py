@@ -16,6 +16,7 @@ from ..helper import (
     FUNDS_TAB,
     cell_texts,
     check_line_places,
+    check_line_swaps,
     check_lines,
     quiet_build,
     tab_table,
@@ -155,15 +156,16 @@ FUNDS_SENTENCE = (
 
 
 # the Tab's one refresh button, in its quiet Check line: on Apžvalga inside the
-# Sąskaitos Panel, on Fondai after both Panels, outside any, drawn with no fund too
+# Sąskaitos Panel, on Fondai after both Panels, outside any, drawn with no fund too;
+# the button swaps its own line, the loading overlay shown meanwhile
 @pytest.mark.parametrize(
-    "url_name, seed, sentence, button_id, place",
+    "url_name, seed, sentence, tab, place",
     [
         pytest.param(
             OVERVIEW,
             factories.AccountWorthFactory,
             "✓ Sutampa su metų pinigų srautu.",
-            "refresh-accounts",
+            "accounts",
             ("accounts", []),
             id="accounts",
         ),
@@ -171,7 +173,7 @@ FUNDS_SENTENCE = (
             FUNDS_TAB,
             lambda: (SavingFactory(), PensionFactory()),
             FUNDS_SENTENCE,
-            "refresh-savings",
+            "savings",
             ("", ["savings", "pensions"]),
             id="funds",
         ),
@@ -179,14 +181,14 @@ FUNDS_SENTENCE = (
             FUNDS_TAB,
             lambda: None,
             FUNDS_SENTENCE,
-            "refresh-savings",
+            "savings",
             ("", []),
             id="empty-funds",
         ),
     ],
 )
-def test_each_balance_tab_holds_one_refresh_button_in_its_check_line(
-    client_logged, url_name, seed, sentence, button_id, place
+def test_each_balance_tab_s_check_line_holds_its_refresh_swapping_it_under_the_overlay(
+    client_logged, url_name, seed, sentence, tab, place
 ):
     seed()
     content = tab_fragment(client_logged, reverse(url_name))
@@ -195,10 +197,20 @@ def test_each_balance_tab_holds_one_refresh_button_in_its_check_line(
     assert (
         check_lines(content),
         check_line_places(content),
+        check_line_swaps(content),
         re.findall(rf'<(\w+)\b[^>]*\shx-post="{url}"', content),
     ) == (
-        [(("check-line--quiet",), sentence, button_id, url, "Perskaičiuoti likučius")],
+        [
+            (
+                ("check-line--quiet",),
+                sentence,
+                f"refresh-{tab}",
+                url,
+                "Perskaičiuoti likučius",
+            )
+        ],
         [place],
+        [(f"check-line-{tab}", f"#check-line-{tab}", "outerHTML", "#indicator")],
         ["button"],
     )
 

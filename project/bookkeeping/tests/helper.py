@@ -235,10 +235,14 @@ def words(markup):
     return " ".join(re.sub(r"<[^>]+>", " ", markup).split())
 
 
+# a failed refresh's sentence, in its Check line
+FAILED_REFRESH = (
+    "Likučių perskaičiuoti nepavyko, niekas nepakeista. Bandykite dar kartą."
+)
 # a Check line: its class, its sentence, then its refresh button
 CHECK_LINE = re.compile(
     element("p", "check-line")
-    + r' class="([^"]*)">\s*'
+    + r' class="([^"]*)"[^>]*>\s*'
     + rf"<span {hook('check-line__text')}>(.*?)</span>\s*"
     + r'<button type="button" id="([^"]*)" '
     + rf'{hook("ink-act")} hx-post="([^"]*)"[^>]*>(.*?)</button>',
@@ -259,6 +263,20 @@ def check_lines(content):
         )
         for classes, sentence, button_id, url, label in CHECK_LINE.findall(content)
     ]
+
+
+# a Check line's id, then its button's swap: target, swap and indicator
+CHECK_LINE_SWAP = re.compile(
+    element("p", "check-line")
+    + r'[^>]*\sid="([^"]*)"[^>]*>(?:(?!</p>).)*?<button\b[^>]*\shx-target="([^"]*)"'
+    + r'[^>]*\shx-swap="([^"]*)"[^>]*\shx-indicator="([^"]*)"',
+    re.S,
+)
+
+
+def check_line_swaps(content):
+    """(line id, its button's hx-target, hx-swap, hx-indicator) of each Check line."""
+    return CHECK_LINE_SWAP.findall(content)
 
 
 def check_line_places(content):
