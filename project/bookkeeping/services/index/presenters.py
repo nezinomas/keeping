@@ -54,11 +54,18 @@ class IndexContextBuilder:
             "cash_flow_check": self.check_cash_flow(accounts_balance),
         }
 
-    def check_cash_flow(self, accounts_balance: int) -> str:
-        state = ""
-        if self._balance.amount_end != accounts_balance:
+    def check_cash_flow(self, accounts_balance: int) -> dict:
+        """The Cash-flow check whole: its state, the year-end cash flow and the
+        difference, accounts less cash flow, in cents."""
+        cash_flow = self._balance.amount_end
+        state = "match"
+        if cash_flow != accounts_balance:
             state = "mismatch"
-        return state
+        return {
+            "state": state,
+            "cash_flow": cash_flow,
+            "difference": accounts_balance - cash_flow,
+        }
 
     def balance_short_context(self) -> dict:
         start = self._balance.amount_start

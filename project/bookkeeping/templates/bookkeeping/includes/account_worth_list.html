@@ -30,7 +30,7 @@
             <c-figure-cell :value="total_row.past" />
             <c-figure-cell :value="total_row.incomes" />
             <c-figure-cell :value="total_row.expenses" />
-            <c-figure-cell :value="total_row.balance" check="{{ cash_flow_check }}" />
+            <c-figure-cell :value="total_row.balance" check="{{ cash_flow_check.state }}" />
             {% include 'bookkeeping/includes/worth_check_cells.html' with row=total_row %}
         </tr>
     </c-slot>

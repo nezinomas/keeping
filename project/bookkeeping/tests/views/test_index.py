@@ -175,7 +175,7 @@ EMPTY_CARD = (
 )
 FIGURES = {
     "accounts": r"<span[^>]*>Cash</span>",
-    "accounts_total": _figure_cell(data_cell="", data_check=""),
+    "accounts_total": _figure_cell(data_cell="", data_check="match"),
     # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00
     "year_strip": (
         rf'<tr>\s*<td{FIGURE} data-cell="empty">{NOTHING}</td>\s*'
@@ -214,7 +214,7 @@ FIGURES = {
         + _figure_cell(data_sign="gain", data_cell="")
         + "5,00</td>"
     ),
-    "year_end": _figure_cell(data_sign=r"\w+", data_cell="", data_check=""),
+    "year_end": _figure_cell(data_sign=r"\w+", data_cell="", data_check="match"),
     # January's expense in its type's column; the month balance's January reads 6,00
     "expenses_by_type": rf'<td>Sausis</td>\s*<td{FIGURE} data-cell="">1,00</td>',
 }
@@ -753,11 +753,15 @@ def _accounts_hold_less():
             SavingType.FeeSource.INVESTMENT,
             [],
             ("800,00", "800,00"),
-            "",
+            "match",
             id="investment",
         ),
         pytest.param(
-            SavingType.FeeSource.ACCOUNT, [], ("797,00", "797,00"), "", id="account"
+            SavingType.FeeSource.ACCOUNT,
+            [],
+            ("797,00", "797,00"),
+            "match",
+            id="account",
         ),
         pytest.param(
             SavingType.FeeSource.INVESTMENT,
