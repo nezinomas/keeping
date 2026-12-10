@@ -30,6 +30,7 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
+from ....incomes.models import Income
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ....savings.models import SavingType
@@ -751,6 +752,10 @@ def _accounts_hold_less():
     AccountBalance.objects.filter(year=1999).update(balance=70000)
 
 
+def _the_year_earns_more():
+    Income.objects.filter(date__year=1999).update(price=1500000)
+
+
 MATCHES = "✓ Sutampa su metų pinigų srautu."
 # the Check line's look by the state: quiet on a match, the framed note on a mismatch
 LOOKS = {"match": ("check-line--quiet",), "mismatch": ("check-line--mismatch",)}
@@ -793,6 +798,15 @@ LOOKS = {"match": ("check-line--quiet",), "mismatch": ("check-line--mismatch",)}
             "mismatch",
             "! Nesutampa su metų pinigų srautu (800,00): skirtumas -100,00.",
             id="mismatch-below",
+        ),
+        # a cash flow and a difference of thousands: each figure's separator
+        pytest.param(
+            SavingType.FeeSource.INVESTMENT,
+            [_the_year_earns_more],
+            ("14.800,00", "800,00"),
+            "mismatch",
+            "! Nesutampa su metų pinigų srautu (14.800,00): skirtumas -14.000,00.",
+            id="mismatch-thousands",
         ),
     ],
 )
