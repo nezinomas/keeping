@@ -32,9 +32,16 @@ A two-state control that shows or hides part of a page: a track and its label,
 `aria-checked` and press follow the caller's Alpine variable `model`. The caller owns
 the `x-data` and the `x-show`s; on a Panel title it sits in the `title_control` slot,
 wrapped in `.panel__control`, at the line's right end; in a Closed fold, above the
-closed table; under the Search row, *Kaip ieškoti?*, over the search's examples. Drawn
-in ink, off and on.
+closed table. Drawn in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
+
+**Search help**:
+The **?** at the search field's end and the card it opens: examples a click types and
+runs, each with what it finds. `cotton/search_form.html` draws it on every page with a
+search form; the page passes its `example`, `fields`, `category_fields` and, when its
+search reads another date than the entry's (the Book list's start), `date_label`. Esc, a
+click outside and a search close it.
+_Avoid_: tooltip, popover, help table
 
 **Sort header**:
 A table's head cell that orders the table by its column: a button that loads the
