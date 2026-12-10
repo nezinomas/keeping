@@ -418,15 +418,32 @@ msgstr "Pensijų faktas"
 msgid "Recalculate balances"
 msgstr "Perskaičiuoti likučius"
 
-#: .\project\bookkeeping\templates\cotton\check_line.html:6
+#: .\project\bookkeeping\templates\cotton\check_line.html:7
 msgid "The balances could not be recalculated; nothing was changed. Try again."
 msgstr "Likučių perskaičiuoti nepavyko, niekas nepakeista. Bandykite dar kartą."
 
-#: .\project\bookkeeping\templates\cotton\check_line.html:6
+#: .\project\bookkeeping\templates\cotton\check_line.html:28
 msgid "Matches the year's cash flow."
 msgstr "Sutampa su metų pinigų srautu."
 
-#: .\project\bookkeeping\templates\cotton\check_line.html:5
+#: .\project\bookkeeping\templates\cotton\check_line.html:26
+msgid "Balances recalculated; they match the year's cash flow."
+msgstr "Likučiai perskaičiuoti. Sutampa su metų pinigų srautu."
+
+#: .\project\bookkeeping\templates\cotton\check_line.html:18
+#, python-format
+msgid ""
+"Balances recalculated, but they still do not match: difference "
+"%(difference)s. Look for a record."
+msgstr ""
+"Likučiai perskaičiuoti, bet vis dar nesutampa: skirtumas %(difference)s. "
+"Ieškokite įrašo."
+
+#: .\project\bookkeeping\templates\cotton\check_line.html:10
+msgid "Balances recalculated."
+msgstr "Likučiai perskaičiuoti."
+
+#: .\project\bookkeeping\templates\cotton\check_line.html:20
 #, python-format
 msgid ""
 "Does not match the year's cash flow (%(cash_flow)s): difference "
@@ -434,7 +451,7 @@ msgid ""
 msgstr ""
 "Nesutampa su metų pinigų srautu (%(cash_flow)s): skirtumas %(difference)s."
 
-#: .\project\bookkeeping\templates\cotton\check_line.html:5
+#: .\project\bookkeeping\templates\cotton\check_line.html:12
 msgid ""
 "Balances update by themselves when you save a record. Press if the figures "
 "look wrong."
@@ -532,15 +549,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:156
+#: .\project\bookkeeping\views.py:167
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:166
+#: .\project\bookkeeping\views.py:177
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:176
+#: .\project\bookkeeping\views.py:187
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
