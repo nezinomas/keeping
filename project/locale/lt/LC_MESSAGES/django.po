@@ -2952,49 +2952,70 @@ msgstr "%(year)s m."
 msgid "e.g. %(example)s %(year)s-03"
 msgstr "pvz. %(example)s %(year)s-03"
 
-#: .\project\core\templates\cotton\search_form.html:41
+#: .\project\core\templates\cotton\search_form.html
+msgctxt "search help"
+msgid "in March"
+msgstr "kovą"
+
+#: .\project\core\templates\cotton\search_form.html
+#, python-format
+msgid "%(date_label)s in March"
+msgstr "%(date_label)s kovą"
+
+#: .\project\core\templates\cotton\search_form.html
 msgid "How to search?"
 msgstr "Kaip ieškoti?"
 
-#: .\project\core\templates\cotton\search_form.html:47
-msgid "You type"
-msgstr "Įrašyk"
+#: .\project\core\templates\cotton\search_form.html
+msgctxt "search help"
+msgid "Words"
+msgstr "Žodžiai"
 
-#: .\project\core\templates\cotton\search_form.html:47
-msgid "It finds"
-msgstr "Randa"
-
-#: .\project\core\templates\cotton\search_form.html:51
+#: .\project\core\templates\cotton\search_form.html
 #, python-format
-msgid "the word %(fields)s"
-msgstr "žodį %(fields)s"
+msgid "records with this word %(fields)s"
+msgstr "įrašai, kurių %(fields)s yra šis žodis"
 
-#: .\project\core\templates\cotton\search_form.html:55
+#: .\project\core\templates\cotton\search_form.html
+msgid "records with at least one of the words"
+msgstr "įrašai, kuriuose yra bent vienas iš žodžių"
+
+#: .\project\core\templates\cotton\search_form.html
 #, python-format
-msgid "the same, only %(in_month)s (%(year)s for the whole year)"
-msgstr "tą patį, tik %(in_month)s (%(year)s – visus metus)"
+msgid "the same, only %(when)s"
+msgstr "tie patys, tik %(when)s"
 
-#: .\project\core\templates\cotton\search_form.html:59
+#: .\project\core\templates\cotton\search_form.html
+msgid "Keys: with several, a record must match them all"
+msgstr "Raktai – kai jų keli, įrašas turi tikti visiems"
+
+#: .\project\core\templates\cotton\search_form.html
 #, python-format
-msgid "only %(category_fields)s, only %(in_year)s"
-msgstr "tik %(category_fields)s, tik %(in_year)s"
+msgid "the word only %(category_fields)s"
+msgstr "žodis tik %(category_fields)s"
 
-#: .\project\core\templates\cotton\search_form.html:63
-msgid "only in the remark"
-msgstr "tik pastaboje"
+#: .\project\core\templates\cotton\search_form.html
+msgid "the word only in the remark"
+msgstr "žodis tik pastaboje"
 
-#: .\project\core\templates\cotton\search_form.html:67
+#: .\project\core\templates\cotton\search_form.html
 #, python-format
-msgid "everything %(in_month)s"
-msgstr "viską, kas %(in_month)s"
+msgid "everything %(when)s"
+msgstr "viskas, kas %(when)s"
 
-#: .\project\core\templates\cotton\search_form.html:71
-msgid ""
-"Several words without flags find any one of them; with the flags -c, -r, -y, "
-"-m, all of them together. Words shorter than 3 letters are not searched."
-msgstr ""
-"Keli žodžiai be raktų – randa bet kurį iš jų; su raktais ‑c, ‑r, ‑y, ‑m – "
-"visus kartu. Trumpesni nei 3 raidžių žodžiai neieškomi."
+#: .\project\core\templates\cotton\search_form.html
+#, python-format
+msgid "everything %(when)s, of any year"
+msgstr "viskas, kas %(when)s, bet kurių metų"
+
+#: .\project\core\templates\cotton\search_form.html
+#, python-format
+msgid "the word only %(category_fields)s, only %(when)s"
+msgstr "žodis tik %(category_fields)s, tik %(when)s"
+
+#: .\project\core\templates\cotton\search_form.html
+msgid "Words shorter than 3 letters are not searched."
+msgstr "Žodžiai, trumpesni nei 3 raidės, neieškomi."
 
 #: .\project\expenses\templates\expenses\tab_data.html:2
 msgid "fuel"

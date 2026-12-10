@@ -288,27 +288,41 @@ class Browser(StaticLiveServerTestCase):
             self.click_tab(tab)
         return self._charts_drawn_in(container)
 
-    def open_the_search_help(self, path: str, width: int = 1500):
-        self.open_at(path, width)
-        self._search_switch().click()
+    def open_the_search_help(self, path: str):
+        self.open(path)
+        self.search_help_button().click()
         self.wait_two_frames()
 
-    def click_a_search_example(self, path: str, example: str) -> tuple[str, str]:
-        """(the box's text, the Switch's `aria-checked`) once `example` is clicked in
-        `path`'s unfolded Search help and its search has run."""
+    def click_a_search_example(self, path: str, example: str) -> tuple[str, bool, bool]:
+        """(the box's text, whether the Search help's card shows, whether the box
+        holds the focus) once `example` is clicked in `path`'s open card and its
+        search has run."""
         self.open_the_search_help(path)
         self.page.locator(
             f"xpath=//button[contains(@class, 'search-help__example')][.='{example}']"
         ).click()
         self.wait_until_idle()
-        # found again: a search that swaps the whole tab draws a new Switch
+        self.wait_two_frames()
+        # found again: a search that swaps the whole tab draws a new card
+        box = self.page.locator("#id_search")
         return (
-            self.page.locator("#id_search").input_value(),
-            self._search_switch().get_attribute("aria-checked"),
+            box.input_value(),
+            self.page.locator("#search-help").is_visible(),
+            box.evaluate("b => b === document.activeElement"),
         )
 
-    def _search_switch(self):
-        return self.page.locator("#search-form .switch")
+    def search_help_state(self) -> tuple[bool, str, bool]:
+        """(whether the Search help's card shows, its **?**'s `aria-expanded`,
+        whether the **?** holds the focus)."""
+        button = self.search_help_button()
+        return (
+            self.page.locator("#search-help").is_visible(),
+            button.get_attribute("aria-expanded"),
+            button.evaluate("b => b === document.activeElement"),
+        )
+
+    def search_help_button(self):
+        return self.page.locator("#search-form .search-form__help")
 
     def listed_rows(self, columns: tuple[str, ...]) -> list[dict[str, str]]:
         cells = self.page.locator("#data tbody tr").evaluate_all(

@@ -933,7 +933,7 @@ TABLE_HOOKS = ("book-table", "hover", "main", "sticky-table", "striped")
 # reads the url alone, anchored on the same search input
 SEARCH_FORM = re.compile(
     r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
-    r'<input type="search" name="search"'
+    rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="search"'
 )
 
 

@@ -25,7 +25,7 @@ def parse_search(search_str):
 
 
 def _sanitize_search_str(search_str):
-    # the help's note writes its flags with U+2011 (‑), so one copied from it is a flag
+    # a flag written with U+2011 (‑), as the old search help wrote them, is a flag
     search_str = search_str.replace("\u2011", "-")
     return re.sub(r"[^\w\d\.\- ]", "", search_str)
 

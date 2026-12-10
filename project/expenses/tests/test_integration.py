@@ -232,43 +232,32 @@ class Expenses(Browser):
             (True, "sausis")
         ]
 
-    def test_the_search_help_is_folded_under_its_switch_on_load(self):
-        assert self._search_help_on_load() == ("false", [False, False])
+    def test_the_search_help_is_closed_on_load(self):
+        self.open(self._data_path())
 
-    # the search re-renders the whole tab, the form with it, so the help comes back
-    # folded (the design's call)
+        assert self.search_help_state() == (False, "false", False)
+
+    # the search re-renders the whole tab, the form with it, so the card comes back
+    # closed
     @parameterized.expand(
         [
             ("box", "-r dovana"),
             ("rows", ["dovana"]),
-            ("switch", "false"),
+            ("card", False),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_search_example_clicked_shows_its_search_under_a_refolded_help(
+    def test_a_search_example_clicked_shows_its_search_under_a_closed_help(
         self, part, expected
     ):
         ExpenseFactory(remark="dovana")
         ExpenseFactory(remark="kita")
 
-        box, switch = self.click_a_search_example(self._data_path(), "-r dovana")
+        # the box drawn anew holds no focus
+        box, card, _ = self.click_a_search_example(self._data_path(), "-r dovana")
         rows = [expense["remark"] for expense in self.listed_rows(COLUMNS)]
 
-        assert {"box": box, "rows": rows, "switch": switch}[part] == expected
-
-    def _search_help_on_load(self) -> tuple[str, list[bool]]:
-        """(the Search help Switch's `aria-checked`, whether its fold and its note
-        show, in that order) on the data tab."""
-        self.open(self._data_path())
-        return (
-            self._search_switch().get_attribute("aria-checked"),
-            [
-                part.is_visible()
-                for part in self.page.locator(
-                    "#search-form .search-help__fold, #search-form .search-help__note"
-                ).all()
-            ],
-        )
+        assert {"box": box, "rows": rows, "card": card}[part] == expected
 
     def _search(self, text):
         self.open(self._data_path())

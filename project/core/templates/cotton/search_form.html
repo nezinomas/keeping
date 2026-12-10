@@ -6,9 +6,11 @@
 {% translate "gift" as gift %}
 {% blocktranslate asvar in_month %}in March {{ year }}{% endblocktranslate %}
 {% blocktranslate asvar in_year %}in {{ year }}{% endblocktranslate %}
+{% translate "in March" context "search help" as in_march %}
 {% if date_label %}
 {% blocktranslate asvar in_month %}{{ date_label }} in March {{ year }}{% endblocktranslate %}
 {% blocktranslate asvar in_year %}{{ date_label }} in {{ year }}{% endblocktranslate %}
+{% blocktranslate asvar in_march %}{{ date_label }} in March{% endblocktranslate %}
 {% endif %}
 {% blocktranslate asvar placeholder %}e.g. {{ example }} {{ year }}-03{% endblocktranslate %}
 
@@ -19,14 +21,59 @@
     hx-target="{{ target }}"
     hx-swap:inherited="innerHTML"
     hx-indicator:inherited="#indicator"
-    x-data="{ search_str: '{{ search|escapejs }}', help: false }">
+    x-data="{ search_str: '{{ search|escapejs }}', help: false }"
+    @submit="help = false"
+    {# on the window: a click on the card's words leaves the focus on the body #}
+    {# prevented: Esc in a search box also empties it #}
+    @keydown.escape.window="if (help) { $event.preventDefault(); help = false; $refs.help.focus() }">
 
-        <input type="search" name="search"
-            id="id_search"
-            class="form-control"
-            placeholder="{{ placeholder }}"
-            aria-label="{% translate 'Search' %}"
-            x-model="search_str">
+        <div class="search-form__field" @click.outside="help = false">
+            <input type="search" name="search"
+                id="id_search"
+                class="form-control"
+                placeholder="{{ placeholder }}"
+                aria-label="{% translate 'Search' %}"
+                x-model="search_str"
+                x-ref="box">
+
+            <button type="button" class="search-form__help"
+                aria-label="{% translate 'How to search?' %}"
+                aria-controls="search-help"
+                aria-expanded="false"
+                :aria-expanded="help ? 'true' : 'false'"
+                x-ref="help"
+                @click="help = ! help"><i class="bi bi-question-circle" aria-hidden="true"></i></button>
+
+            {# an example's text is its search: a click on one types it and runs it #}
+            <div id="search-help" class="search-help" x-show="help" x-cloak
+                @click="const example = $event.target.closest('.search-help__example'); if (example) { search_str = example.textContent; $refs.box.focus(); $nextTick(() => $root.requestSubmit()) }">
+                <h3 class="search-help__head">{% translate 'Words' context 'search help' %}</h3>
+                <dl class="search-help__rows">
+                    <dt><button type="button" class="search-help__example">{{ example }}</button></dt>
+                    <dd>{% blocktranslate %}records with this word {{ fields }}{% endblocktranslate %}</dd>
+                    <dt><button type="button" class="search-help__example">{{ example }} {{ gift }}</button></dt>
+                    <dd>{% translate 'records with at least one of the words' %}</dd>
+                    <dt><button type="button" class="search-help__example">{{ example }} {{ year }}</button></dt>
+                    <dd>{% blocktranslate with when=in_year %}the same, only {{ when }}{% endblocktranslate %}</dd>
+                    <dt><button type="button" class="search-help__example">{{ example }} {{ year }}-03</button></dt>
+                    <dd>{% blocktranslate with when=in_month %}the same, only {{ when }}{% endblocktranslate %}</dd>
+                </dl>
+                <h3 class="search-help__head">{% translate 'Keys: with several, a record must match them all' %}</h3>
+                <dl class="search-help__rows">
+                    <dt><button type="button" class="search-help__example">-c {{ example }}</button></dt>
+                    <dd>{% blocktranslate %}the word only {{ category_fields }}{% endblocktranslate %}</dd>
+                    <dt><button type="button" class="search-help__example">-r {{ gift }}</button></dt>
+                    <dd>{% translate 'the word only in the remark' %}</dd>
+                    <dt><button type="button" class="search-help__example">-y {{ year }}</button></dt>
+                    <dd>{% blocktranslate with when=in_year %}everything {{ when }}{% endblocktranslate %}</dd>
+                    <dt><button type="button" class="search-help__example">-m 3</button></dt>
+                    <dd>{% blocktranslate with when=in_march %}everything {{ when }}, of any year{% endblocktranslate %}</dd>
+                    <dt><button type="button" class="search-help__example">-c {{ example }} -y {{ year }} -m 3</button></dt>
+                    <dd>{% blocktranslate with when=in_month %}the word only {{ category_fields }}, only {{ when }}{% endblocktranslate %}</dd>
+                </dl>
+                <p class="search-help__foot">{% translate 'Words shorter than 3 letters are not searched.' %}</p>
+            </div>
+        </div>
 
         <button type="submit" class="button-secondary">{% translate 'Search' %}</button>
         <button type="button"
@@ -36,38 +83,4 @@
             @click="search_str = '';">
             {% translate 'Reset' %}
         </button>
-
-        <div class="search-help">
-            <c-switch model="help">{% translate 'How to search?' %}</c-switch>
-            {# an example's text is its search: a click on one types it and runs it #}
-            <div class="search-help__fold" x-show="help" x-cloak
-                @click="const example = $event.target.closest('.search-help__example'); if (example) { search_str = example.textContent; $nextTick(() => $root.requestSubmit()) }">
-                <c-paper-table class="main prose search-help__table">
-                    <c-slot name="head">
-                        <tr><th>{% translate 'You type' %}</th><th>{% translate 'It finds' %}</th></tr>
-                    </c-slot>
-                    <tr>
-                        <td><button type="button" class="search-help__example">{{ example }}</button></td>
-                        <td>{% blocktranslate %}the word {{ fields }}{% endblocktranslate %}</td>
-                    </tr>
-                    <tr>
-                        <td><button type="button" class="search-help__example">{{ example }} {{ year }}-03</button></td>
-                        <td>{% blocktranslate %}the same, only {{ in_month }} ({{ year }} for the whole year){% endblocktranslate %}</td>
-                    </tr>
-                    <tr>
-                        <td><button type="button" class="search-help__example">-c {{ example }} -y {{ year }}</button></td>
-                        <td>{% blocktranslate %}only {{ category_fields }}, only {{ in_year }}{% endblocktranslate %}</td>
-                    </tr>
-                    <tr>
-                        <td><button type="button" class="search-help__example">-r {{ gift }}</button></td>
-                        <td>{% translate 'only in the remark' %}</td>
-                    </tr>
-                    <tr>
-                        <td><button type="button" class="search-help__example">-y {{ year }} -m 3</button></td>
-                        <td>{% blocktranslate %}everything {{ in_month }}{% endblocktranslate %}</td>
-                    </tr>
-                </c-paper-table>
-                <p class="search-help__note">{% translate 'Several words without flags find any one of them; with the flags -c, -r, -y, -m, all of them together. Words shorter than 3 letters are not searched.' %}</p>
-            </div>
-        </div>
 </form>

@@ -767,7 +767,8 @@ def _column_heads(content):
 
 SUBNAV = re.compile(rf"<nav {hook('subnav')}>")
 SEARCH_FORM = re.compile(
-    r'id="search-form"\s+hx-get="([^"]*)"[^>]*>\s*<input type="search" name="search"'
+    r'id="search-form"\s+hx-get="([^"]*)"[^>]*>\s*'
+    rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="search"'
 )
 RELOAD_LISTENERS = re.compile(
     r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"'

@@ -20,26 +20,29 @@ GOAL_RULE = "return !!c.series[0].points[0].targetGraphic;"
 
 @pytest.mark.webtest
 class Books(Browser):
-    # only #data swaps, so the form and its unfolded help stay as the user left them
+    # only #data swaps, so the form stands and the example's click closes the card
     @parameterized.expand(
         [
             ("box", "-r dovana"),
             ("rows", ["dovana"]),
-            ("switch", "true"),
+            ("card", False),
+            ("focus", True),
         ]
     )
     @time_machine.travel("1999-1-1")
-    def test_a_search_example_clicked_shows_its_search_under_the_open_help(
+    def test_a_search_example_clicked_shows_its_search_under_a_closed_help(
         self, part, expected
     ):
         BookFactory(remark="dovana")
         BookFactory(remark="kita")
         path = reverse("books:tab_data", kwargs={"scope": "year"})
 
-        box, switch = self.click_a_search_example(path, "-r dovana")
+        box, card, focus = self.click_a_search_example(path, "-r dovana")
         rows = [book["remark"] for book in self.listed_rows(COLUMNS)]
 
-        assert {"box": box, "rows": rows, "switch": switch}[part] == expected
+        assert {"box": box, "rows": rows, "card": card, "focus": focus}[
+            part
+        ] == expected
 
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):

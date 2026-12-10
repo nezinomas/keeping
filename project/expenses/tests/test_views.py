@@ -1249,7 +1249,7 @@ def test_expenses_data_search_form(client_logged):
     # (where it asks, what it swaps, the name of its search box) of each search form
     assert re.findall(
         r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
-        r'<input type="search" name="(\w+)"',
+        rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="(\w+)"',
         response,
     ) == [(url, "#tab_content", "search")]
 
