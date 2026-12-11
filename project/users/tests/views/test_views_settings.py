@@ -144,6 +144,68 @@ def test_unnecessary_form_save_checked_all(client_logged):
     assert actual.unnecessary_savings
 
 
+@pytest.mark.parametrize(
+    "act",
+    [
+        lambda client, seed: client.post(_delete_url(seed["boss"]), follow=True),
+        lambda client, seed: client.post(_delete_url(seed["cid"]), follow=True),
+        lambda client, seed: client.post(
+            reverse("users:settings_unnecessary"),
+            {"savings": True, "choices": [seed["food"].pk]},
+            follow=True,
+        ),
+        lambda client, seed: client.post(
+            reverse("users:settings_journal"),
+            {"lang": "en", "title": "Theirs"},
+            follow=True,
+        ),
+    ],
+    ids=[
+        "delete_the_superuser",
+        "delete_a_member",
+        "unnecessary",
+        "journal",
+    ],
+)
+def test_a_member_post_to_settings_is_refused(main_user, client_logged, act):
+    journal = main_user.journal
+    journal.title = "Mine"
+    journal.lang = "lt"
+    journal.unnecessary_savings = False
+    journal.unnecessary_expenses = "[]"
+    journal.save()
+    main_user.is_superuser = False
+    main_user.save()
+    seed = {
+        "boss": UserFactory(
+            username="boss", email="boss@b.lt", is_superuser=True, journal=journal
+        ),
+        "cid": UserFactory(
+            username="cid", email="cid@c.lt", is_superuser=False, journal=journal
+        ),
+        "food": ExpenseTypeFactory(title="Food", journal=journal),
+    }
+
+    response = act(client_logged, seed)
+    journal.refresh_from_db()
+    actual = (
+        response.redirect_chain,
+        set(User.objects.filter(journal=journal)),
+        (
+            journal.title,
+            journal.lang,
+            journal.unnecessary_savings,
+            journal.unnecessary_expenses,
+        ),
+    )
+
+    assert actual == (
+        [("/", 302)],
+        {main_user, seed["boss"], seed["cid"]},
+        ("Mine", "lt", False, "[]"),
+    )
+
+
 def test_journal_settings_status_code(client_logged):
     url = reverse("users:settings_journal")
     response = client_logged.get(url)

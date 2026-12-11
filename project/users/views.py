@@ -294,12 +294,12 @@ class SettingsQueryMixin:
         return UserModelService(user).objects.exclude(pk=user.pk)
 
 
-class SettingsUsers(SettingsQueryMixin, ListViewMixin):
+class SettingsUsers(SuperuserOnlyMixin, SettingsQueryMixin, ListViewMixin):
     model = models.User
     template_name = "users/includes/users_lists.html"
 
 
-class SettingsUsersDelete(SettingsQueryMixin, DeleteViewMixin):
+class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixin):
     model = models.User
     hx_trigger_django = "delete_user"
     success_url = reverse_lazy("users:settings_users")
@@ -311,7 +311,7 @@ class SettingsUsersDelete(SettingsQueryMixin, DeleteViewMixin):
         )
 
 
-class SettingsUnnecessary(FormViewMixin):
+class SettingsUnnecessary(SuperuserOnlyMixin, FormViewMixin):
     form_class = UnnecessaryForm
     template_name = "users/includes/settings_form.html"
     url = reverse_lazy("users:settings_unnecessary")
@@ -322,7 +322,7 @@ class SettingsUnnecessary(FormViewMixin):
         return super().form_valid(form)
 
 
-class SettingsJournal(FormViewMixin):
+class SettingsJournal(SuperuserOnlyMixin, FormViewMixin):
     form_class = SettingsForm
     template_name = "users/includes/settings_form.html"
     url = reverse_lazy("users:settings_journal")

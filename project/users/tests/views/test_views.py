@@ -114,15 +114,30 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
 
 
 @pytest.mark.parametrize(
-    "url_name",
-    ["users:invite", "users:settings_index"],
-    ids=["invite", "settings_index"],
+    "url",
+    [
+        lambda member: reverse("users:invite"),
+        lambda member: reverse("users:settings_index"),
+        lambda member: reverse("users:settings_users"),
+        lambda member: reverse("users:settings_users_delete", kwargs={"pk": member.pk}),
+        lambda member: reverse("users:settings_unnecessary"),
+        lambda member: reverse("users:settings_journal"),
+    ],
+    ids=[
+        "invite",
+        "settings_index",
+        "settings_users",
+        "settings_users_delete",
+        "settings_unnecessary",
+        "settings_journal",
+    ],
 )
-def test_ordinary_user_is_sent_to_index(main_user, client_logged, url_name):
+def test_ordinary_user_is_sent_to_index(main_user, client_logged, url):
     main_user.is_superuser = False
     main_user.save()
+    member = UserFactory(username="cid", email="cid@c.lt", journal=main_user.journal)
 
-    response = client_logged.get(reverse(url_name), follow=True)
+    response = client_logged.get(url(member), follow=True)
 
     assert response.status_code == 200
     assert response.redirect_chain == [("/", 302)]
