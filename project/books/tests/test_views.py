@@ -607,7 +607,7 @@ def test_an_invalid_post_returns_the_form_with_its_error(
 # the book's start before the update, and what the update posts
 BOOK_UPDATES = {
     "same_year": (
-        date(1999, 1, 1),
+        date(1999, 1, 5),
         {
             "started": "1999-01-01",
             "ended": "1999-01-31",
@@ -639,39 +639,39 @@ def _update_a_book(client, case):
     return book, client.post(url, data, follow=True)
 
 
-# the rows of the Reading year's table: a book finished in another year leaves it
-TABLE_AFTER_AN_UPDATE = {
-    "same_year": [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
-    "another_year": [],
-    "started_long_ago": [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
-}
-
-
-@pytest.mark.parametrize("case", BOOK_UPDATES)
-def test_the_book_table_holds_an_updated_book_only_while_the_reading_year_does(
-    client_logged, case
+# a book finished in another year leaves the Reading year's table
+@pytest.mark.parametrize(
+    ("case", "stored", "table"),
+    [
+        (
+            "same_year",
+            (date(1999, 1, 1), date(1999, 1, 31), "AAA", "TTT", ""),
+            [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
+        ),
+        (
+            "another_year",
+            (date(1999, 12, 31), date(2010, 12, 31), "BBB", "UUU", "Pastaba"),
+            [],
+        ),
+        (
+            "started_long_ago",
+            (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
+            [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
+        ),
+    ],
+    ids=["same_year", "another_year", "started_long_ago"],
+)
+def test_a_book_updated_as_posted_is_tabled_only_while_in_the_reading_year(
+    client_logged, case, stored, table
 ):
-    _, response = _update_a_book(client_logged, case)
-
-    assert ROW.findall(response.content.decode("utf-8")) == TABLE_AFTER_AN_UPDATE[case]
-
-
-STORED_AFTER_AN_UPDATE = {
-    "same_year": (date(1999, 1, 1), date(1999, 1, 31), "AAA", "TTT", ""),
-    "another_year": (date(1999, 12, 31), date(2010, 12, 31), "BBB", "UUU", "Pastaba"),
-    "started_long_ago": (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
-}
-
-
-@pytest.mark.parametrize("case", BOOK_UPDATES)
-def test_an_updated_book_is_stored_as_posted(client_logged, case):
-    book, _ = _update_a_book(client_logged, case)
+    book, response = _update_a_book(client_logged, case)
 
     assert (
         models.Book.objects.filter(pk=book.pk)
         .values_list("started", "ended", "author", "title", "remark")
-        .get()
-    ) == STORED_AFTER_AN_UPDATE[case]
+        .get(),
+        ROW.findall(response.content.decode("utf-8")),
+    ) == (stored, table)
 
 
 @pytest.mark.parametrize(
