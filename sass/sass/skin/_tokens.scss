@@ -60,7 +60,7 @@
     text-transform: none;
 }
 
-// The box every paper button is drawn in.
+// A framed paper button's box: `button`'s and `.ink-act`'s.
 @mixin button-frame {
     display: inline-flex;
     align-items: center;
@@ -69,7 +69,7 @@
     border-radius: 0;
 }
 
-// Every button on a paper page. `$hover: false` when there is nothing to press.
+// A filled paper button. `$hover: false` when there is nothing to press.
 @mixin button($hover: true) {
     @include button-frame;
     background: $paper;

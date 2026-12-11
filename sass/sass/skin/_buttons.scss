@@ -16,7 +16,6 @@
     .ink-act {
         @include tokens.button-frame;
         background: none;
-        box-shadow: none;
         @include tokens.face;
         color: $ink;
         cursor: pointer;
