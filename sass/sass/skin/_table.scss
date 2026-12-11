@@ -184,7 +184,7 @@
             border-bottom: 0;
             font-weight: 600;
 
-            // a signed figure keeps its gain or harm, an empty one its faint ink
+            // a signed figure keeps its gain or harm, an empty one its faint mark
             &:not([data-sign], [data-cell="empty"]) {
                 color: $ink;
             }
@@ -265,7 +265,7 @@
 
         // a zero is present, not read: the empty mark and a blank cell (core CONTEXT)
         [data-cell="empty"] {
-            color: $ink-faint;
+            color: $hair;
         }
 
         // the stripe is fainter than the hover, so the cursor still reads on an
