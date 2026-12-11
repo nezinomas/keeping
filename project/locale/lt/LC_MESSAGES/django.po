@@ -549,15 +549,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:167
+#: .\project\bookkeeping\views.py:166
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:177
+#: .\project\bookkeeping\views.py:176
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:187
+#: .\project\bookkeeping\views.py:186
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
