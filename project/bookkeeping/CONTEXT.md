@@ -200,7 +200,8 @@ Month's first Tab, opened by `/month/`: the Months line, then the Day table.
 _Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
 
 **Planas**:
-Month's second Tab: five Plan Cards, then the Plan chart, then the Free money chart.
+Month's second Tab: five Plan Cards, then the Plan chart beside the Last year chart,
+then the Free money chart.
 _Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the app),
 Index Tab
 
@@ -297,16 +298,26 @@ a row with none shows plan 0 and the delta as computed.
 _Avoid_: plan table, info table, KPI, Card alone (the Index's)
 
 **Plan chart**:
-Planas' chart in a Panel across the width, titled *Planas ir faktas* with the month's
-name beside it in muted ink: a bullet per expense type, and one for *Taupymas* only in
-a month with Savings (a Saving plan alone draws none), the fact a bar and the plan a
-mark, all in `$display`: the fact's figure inside its bar's end when within plan and
-the bar fits it, else past its bar or mark, whichever reaches further, and the plan's
-figure above its mark (none for a plan of 0). A bar is in one of three states,
-compared in whole cents, each named in its legend: **within plan** (*plano ribose*,
-fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
-(*virš 110 %*, above that, and any spending on a bullet with no plan).
+Planas' chart in a Panel, beside the Last year chart from 1200 px, titled *Planas ir
+faktas* with the month's name beside it in muted ink: a bullet per expense type, and one
+for *Taupymas* only in a month with Savings (a Saving plan alone draws none), the fact a
+bar and the plan a mark, all in `$display`: the fact's figure inside its bar's end when
+within plan and the bar fits it, else past its bar or mark, whichever reaches further,
+and the plan's figure above its mark (none for a plan of 0). A bar is in one of three
+states, compared in whole cents, each named in its legend: **within plan** (*plano
+ribose*, fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over
+110 %** (*virš 110 %*, above that, and any spending on a bullet with no plan).
 _Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, retired)
+
+**Last year chart**:
+Planas' chart beside the Plan chart, titled with the month and *ir pernai*
+(*Lapkritis ir pernai*): per Plan chart row this month's sum against the same month
+last year, over the span its state gives: today's month both years to today's day
+(*iki 19 d.* beside the title) and last year's whole month a mark, none for 0; a past
+month both whole months; a coming month last year's whole month alone. Whole euros; no
+threshold, no harm colour. The sums are `build_last_year_chart`'s; the drawing is
+`chart_month_last_year.js`'.
+_Avoid_: comparison chart, year-over-year, YoY, previous year chart
 
 **Free money chart**:
 Planas' third part, a Panel across the width under the Plan chart, titled *Laisvi
