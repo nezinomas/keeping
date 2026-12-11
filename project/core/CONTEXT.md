@@ -80,7 +80,7 @@ _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:
 The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that
-reads 0 or has no data, its `data-cell="empty"` fading it to `$ink-faint`.
+reads 0 or has no data, its `data-cell="empty"` fading it to `$hair`.
 `cellformat` and `cell_state` judge a figure by its drawn cents; `{% empty_mark %}`
 draws it where a cell already knows it has no figure; `empty_mark_state` reads it
 back from text Python drew (the Type table). Not a blank cell, which is a cell with no
