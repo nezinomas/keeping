@@ -1,13 +1,15 @@
+import logging
 from datetime import date
 
+from django.db import DatabaseError, transaction
+from django.http import HttpResponseBadRequest
 from django.shortcuts import render
-from django.urls import reverse, reverse_lazy
+from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.filter_line import month_items
-from ..core.lib.translation import month_names
+from ..core.lib.translation import MONTHS, month_name
 from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
 from ..core.mixins.kwargs import TodayMixin
@@ -28,7 +30,9 @@ from .services.model_services import (
     PensionWorthModelService,
     SavingWorthModelService,
 )
-from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
+from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, MonthTab
+
+logger = logging.getLogger(__name__)
 
 
 class IndexTabMixin(CoreTabViewMixin):
@@ -56,6 +60,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             **super().get_context_data(**kwargs),
             **accounts,
             "cash_flow_check": index.check_cash_flow(accounts_total),
+            "refreshed": pop_refreshed(self.request.session),
             "balance_short": index.balance_short_context(),
             **no_incomes.load_service(user, year, self.today),
             "cards": index.cards(
@@ -80,6 +85,7 @@ class TabFunds(IndexTabMixin, TemplateViewMixin):
             "cards": services.index.funds_cards(savings, pensions),
             "savings": savings,
             "pensions": pensions,
+            "refreshed": pop_refreshed(self.request.session),
         }
 
 
@@ -117,17 +123,39 @@ class TabCharts(TodayMixin, IndexTabMixin, TemplateViewMixin):
         }
 
 
+REFRESHED = "balances-refreshed"
+
+
+def pop_refreshed(session) -> bool:
+    """Whether a refresh committed since the last balance Tab read it; read once."""
+    return session.pop(REFRESHED, False)
+
+
 class RegenerateBalances(View):
     http_method_names = ["post"]
 
-    def post(self, request, *args, **kwargs):
-        for sync in (
-            balance_sources.sync_accounts,
-            balance_sources.sync_savings,
-            balance_sources.sync_pensions,
-        ):
-            sync(request.user)
+    refresh_tabs = ("accounts", "savings")
 
+    def post(self, request, *args, **kwargs):
+        tab = request.POST.get("tab", "")
+        if tab not in self.refresh_tabs:
+            return HttpResponseBadRequest()
+
+        try:
+            with transaction.atomic():
+                for sync in (
+                    balance_sources.sync_accounts,
+                    balance_sources.sync_savings,
+                    balance_sources.sync_pensions,
+                ):
+                    sync(request.user)
+        except DatabaseError:
+            logger.exception("Balances could not be recalculated")
+            return render(
+                request, "bookkeeping/includes/check_line_failed.html", {"tab": tab}
+            )
+
+        request.session[REFRESHED] = True
         return http_htmx_response("reload")
 
 
@@ -167,24 +195,42 @@ class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
     page_template = "bookkeeping/month.html"
     fragment_template = "bookkeeping/month_fragment.html"
 
-    @property
-    def app_title(self) -> str:
-        return list(month_names().values())[self.request.user.month - 1]
-
-
-class TabDays(MonthTabMixin, TemplateViewMixin):
     def get(self, request, *args, **kwargs):
         self.set_month()
         return super().get(request, *args, **kwargs)
 
-    def get_context_data(self, **kwargs):
-        month = self.request.user.month
+    @property
+    def app_title(self) -> str:
+        return month_name(self.request.user.month)
 
+    def page_context(self) -> dict:
+        month = self.request.user.month
+        return {
+            **super().page_context(),
+            "month_steps": {
+                "before": self.month_step(month - 1),
+                "after": self.month_step(month + 1),
+            },
+        }
+
+    def month_step(self, month: int) -> dict:
+        # none past the year's edge: the year changes only in the header
+        if month not in MONTHS:
+            return {}
+        return {
+            "name": month_name(month),
+            "url": self.tab.url_at(month),
+        }
+
+    def tab_url_of(self, tab: MonthTab) -> str:
+        # the shown month's own path: a bare one reloads whatever is remembered then
+        return tab.url_at(self.request.user.month)
+
+
+class TabDays(MonthTabMixin, TemplateViewMixin):
+    def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            # the month on screen, not the remembered one a bare path restores
-            "tab_url": _month_days_url(month),
-            "items": month_items(_month_days_url, {month}),
             **services.month.load_days(self.request.user, self.today),
         }
 
@@ -196,11 +242,9 @@ class TabPlan(MonthTabMixin, TemplateViewMixin):
         return {
             **super().get_context_data(**kwargs),
             **services.month.load_plan(self.request.user, self.today),
+            # the navbar's month list opens Planas, not its default
+            "month_url_name": self.tab.month_url_name,
         }
-
-
-def _month_days_url(month: int) -> str:
-    return reverse("bookkeeping:month_days", args=[month])
 
 
 def _detailed_context(

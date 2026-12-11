@@ -10,7 +10,6 @@ PAGE = {
     "wide": True,
     "label": "page",
     "description": "page",
-    "focusable": False,
 }
 
 
@@ -30,7 +29,7 @@ def test_a_tip_draws_nothing_it_is_not_given():
 def test_a_tip_draws_each_attribute_it_is_given():
     content = render_cotton(
         '<c-tip class="hint" side="right" wide text="Why" label="Help"'
-        ' description="More" :focusable="False">slot</c-tip>'
+        ' description="More">slot</c-tip>'
     )
 
     actual = [
@@ -40,7 +39,7 @@ def test_a_tip_draws_each_attribute_it_is_given():
     assert actual == [
         (
             ("hint", "right", "tip", "w100"),
-            ' data-tip="Why" aria-label="Help" aria-description="More"',
+            ' tabindex="0" data-tip="Why" aria-label="Help" aria-description="More"',
             "slot",
         )
     ]

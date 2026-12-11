@@ -20,16 +20,20 @@ core's Overview is a ledger app's first tab, a different block)
 
 **Index Tab**:
 One of the Index's four views, in this order: *Apžvalga* (opened by `/`; not core's
-Overview): four Cards, the Account balances table, the Year strip, the Forecast, the No-incomes
-table, the Debts table; *Fondai*: three Cards, the Funds table, the Pensions table;
-*Balansas*: the Month balance table, then the Expenses-by-type table; *Grafikai*: the
-expenses-by-type chart beside the balance-per-month chart (above it below 1200px), then
-the incomes-and-expenses chart under both. Each is fetched and reloaded
+Overview): four Cards, the Account balances table and its Check line, the Year strip,
+the Forecast, the No-incomes table, the Debts table; *Fondai*: three Cards, the Funds
+table, the Pensions table, the Check line; *Balansas*: the Month balance table, then the
+Expenses-by-type table; *Grafikai*: the expenses-by-type chart beside the
+balance-per-month chart (above it below 1200px), then the incomes-and-expenses chart
+under both. Each is fetched and reloaded
 whole, on every event that changes it; a closed tab reads fresh data when opened.
 The Quick-add bar offers each Worth form as a pill on its own tab: *Sąskaitų faktas* on
-Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh icon in the first
-header cell of the Account balances, Funds and Pensions tables syncs every balance row
-of every year and reloads the tab.
+Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh button in
+Apžvalga's and Fondai's Check line syncs every balance row of every year and reloads
+the tab, the app's loading overlay shown meanwhile. The three syncs commit together or
+not at all: a database failure changes nothing and swaps the Check line for its failed
+state, the failure's sentence and the button, with no reload. The first load of a
+balance Tab after a refresh that committed says that it ran (*Check line*).
 *Grafikai* also names a navbar item, a different page.
 _Avoid_: section, panel, page
 
@@ -68,10 +72,27 @@ two totals, not an account to its Worth), difference, deviation
 **Cash-flow check**:
 The year-end cash flow (the total row's *Pinigų srautas* cell in Balansas' Month
 balance table) against the Account balances table's *Balansas* total (Apžvalga):
-`mismatch` when the two differ, decided in Python. Each of the two cells is marked on its own tab, with
-the attention wash and its "!". Account-charged fees count as in the sync.
+`match` or `mismatch`, decided in Python with both figures and their difference,
+accounts less cash flow, in cents. On a mismatch each of the two cells is marked on its
+own tab, with the attention wash and its "!". Read whole in Apžvalga's Check line.
+Account-charged fees count as in the sync.
 _Avoid_: check alone (*Check* is the `latest_check` date; the Worth check compares one
 account to its Worth, not two totals), balance check, reconciliation
+
+**Check line**:
+The line that holds a balance Tab's only refresh button, *Perskaičiuoti likučius*:
+on Apžvalga under the Account balances table, inside the *Sąskaitos* Panel, the
+Cash-flow check read whole (quiet on a match; on a mismatch a framed note naming the
+year's cash flow and the difference); on Fondai after both Panels, outside any, and
+drawn when neither table is, its sentence saying when to press. A refresh that fails
+in the database leaves it failed, quiet on either Tab: the failure's sentence and the
+button, until the Tab next loads. The first load of a balance Tab after a refresh that
+committed says, once, that it ran and, on Apžvalga, what it found: on a match
+*Likučiai perskaičiuoti. Sutampa su metų pinigų srautu.*; on a mismatch the framed
+note *Likučiai perskaičiuoti, bet vis dar nesutampa: skirtumas …*, which names no
+cash flow; on Fondai *Likučiai perskaičiuoti.* A refresh that fails leaves the next
+load its ordinary line. No table head and no Panel title holds a refresh.
+_Avoid_: status bar, banner, check alone (the Cash-flow check is what it reads)
 
 **Saved share**:
 What the year's Savings took of its incomes: the Savings into every Fund, of every
@@ -167,35 +188,42 @@ _Avoid_: this month, open month, running month
 ### Month
 
 **Month**:
-The page at `/month/` (navbar *Mėnuo*): one month of the selected year, the Remembered
-month, in two Tabs, *Dienos* then *Planas*, with the Quick-add bar under them. Each Tab
-is fetched and reloaded whole on every event that changes it; its label is `$display`.
+The page at `/month/` (its navbar item named by the Remembered month, its list opening
+the open Tab at each of the twelve, Dienos off the page; a swap draws the item again out
+of band): one month of the selected year, the Remembered month, in
+two Tabs between the Month steps, *Dienos* then *Planas*, with the Quick-add
+bar under them. Each Tab links the shown month's path, and is fetched and reloaded
+whole on every event that changes it; its label is `$display`.
 _Avoid_: month view, calendar, month tab (Expenses' Month filter avoids it), Month
 table (the skin's table of twelve month columns), Current month (today's month, which
 the page need not show)
 
 **Dienos**:
-Month's first Tab, opened by `/month/`: the Months line, then the Day table.
+Month's first Tab, opened by `/month/` or `/month/days/<month>/`: the Day table.
 _Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
 
 **Planas**:
-Month's second Tab: five Plan Cards, then the Plan chart, then the Free money chart.
+Month's second Tab, opened by `/month/plan/` or `/month/plan/<month>/`: five Plan
+Cards, then the Plan chart beside the Last year chart, then the Free money chart.
 _Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the app),
 Index Tab
 
 **Remembered month**:
-`user.month`: the month a bare `/month/` opens. Dienos writes it, when a month is
-opened on it, and login sets it to today's month when it is empty; Planas reads it and
-never writes it.
+`user.month`: the month a bare `/month/` or `/month/plan/` opens, reading it and
+writing nothing. Dienos and Planas write it, when a month is opened on them by its path
+(a path outside 1–12, or naming the month already remembered, writes nothing); login
+sets it to today's month when it is empty.
 _Avoid_: selected month (the year is selected in the header, the month is not),
 current month, `?month=`
 
-**Months line**:
-Dienos' filter line (`<c-filter-line>`) of the twelve months of the selected year, in
-`$display`, the shown month marked; no *Visi įrašai*. A click opens that month and
-remembers it.
-_Avoid_: open month (*Current month* avoids it), month buttons (the legacy page's),
-Month filter (Expenses', which has *Visi įrašai*)
+**Month steps**:
+The two buttons beside Month's Tabs, the month before and the month after the one
+shown, each named by its month in faint `$display` beside its chevron; each opens the
+open Tab at its month and remembers it; none before *Sausis* or after *Gruodis*, where
+its place stays empty so the Tabs do not move. A swap draws the row again out of band.
+_Avoid_: Months line (the twelve months' filter line it replaced), month buttons (the
+legacy page's), pager, arrows, prev/next, Month filter (Expenses', which has *Visi
+įrašai*)
 
 **Day table**:
 Dienos' table, class `day-table`: a row per day of the month, a column per expense
@@ -276,16 +304,26 @@ a row with none shows plan 0 and the delta as computed.
 _Avoid_: plan table, info table, KPI, Card alone (the Index's)
 
 **Plan chart**:
-Planas' chart in a Panel across the width, titled *Planas ir faktas* with the month's
-name beside it in muted ink: a bullet per expense type, and one for *Taupymas* only in
-a month with Savings (a Saving plan alone draws none), the fact a bar and the plan a
-mark, all in `$display`: the fact's figure inside its bar's end when within plan and
-the bar fits it, else past its bar or mark, whichever reaches further, and the plan's
-figure above its mark (none for a plan of 0). A bar is in one of three states,
-compared in whole cents, each named in its legend: **within plan** (*plano ribose*,
-fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over 110 %**
-(*virš 110 %*, above that, and any spending on a bullet with no plan).
+Planas' chart in a Panel, beside the Last year chart from 1200 px, titled *Planas ir
+faktas* with the month's name beside it in muted ink: a bullet per expense type, and one
+for *Taupymas* only in a month with Savings (a Saving plan alone draws none), the fact a
+bar and the plan a mark, all in `$display`: the fact's figure inside its bar's end when
+within plan and the bar fits it, else past its bar or mark, whichever reaches further,
+and the plan's figure above its mark (none for a plan of 0). A bar is in one of three
+states, compared in whole cents, each named in its legend: **within plan** (*plano
+ribose*, fact ≤ plan), **up to 110 %** (*iki 110 %*, fact ≤ 110 % of plan), **over
+110 %** (*virš 110 %*, above that, and any spending on a bullet with no plan).
 _Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, retired)
+
+**Last year chart**:
+Planas' chart beside the Plan chart, titled with the month and *ir pernai*
+(*Lapkritis ir pernai*): per Plan chart row this month's sum against the same month
+last year, over the span its state gives: today's month both years to today's day
+(*iki 19 d.* beside the title) and last year's whole month a mark, none for 0; a past
+month both whole months; a coming month last year's whole month alone. Whole euros; no
+threshold, no harm colour. The sums are `build_last_year_chart`'s; the drawing is
+`chart_month_last_year.js`'.
+_Avoid_: comparison chart, year-over-year, YoY, previous year chart
 
 **Free money chart**:
 Planas' third part, a Panel across the width under the Plan chart, titled *Laisvi

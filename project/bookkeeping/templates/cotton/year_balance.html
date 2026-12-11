@@ -35,7 +35,7 @@
         </tr>
         <tr class="main__total">
             <td>{% translate 'Total' %}</td>
-            <c-month-balance-row :row="ctx.total_row" :flow="ctx.amount_end" check="{{ ctx.cash_flow_check }}" />
+            <c-month-balance-row :row="ctx.total_row" :flow="ctx.amount_end" check="{{ ctx.cash_flow_check.state }}" />
         </tr>
     </c-slot>
 </c-paper-table>

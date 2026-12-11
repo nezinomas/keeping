@@ -10,9 +10,9 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
-    MONTH_NAMES,
     acts_both_ways,
     both_ways,
+    count_queries,
     delta_stat_cards,
     element,
     hook,
@@ -62,9 +62,29 @@ PAGE_NAME = re.compile(
     rf"<h1 {hook('visually-hidden')}"
     r'( hx-swap-oob="outerHTML:h1\.visually-hidden")?>([^<]*)</h1>'
 )
-MONTHS_LINE_ITEM = re.compile(
-    rf'<button type="button" {hook("filter-line__item")}( aria-current="true")?'
-    r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content">([^<]*)</button>'
+# a Month step: its id, url, left chevron, month and right chevron
+MONTH_STEP = re.compile(
+    r'<button type="button" id="(month-step-\w+)" '
+    + hook("month-step")
+    + r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content"'
+    + r' hx-indicator="#indicator">\s*'
+    + rf'(?:<i {hook("bi-chevron-(left)")} aria-hidden="true"></i>\s*)?'
+    + r"([^<]*?)\s*"
+    + rf'(?:<i {hook("bi-chevron-(right)")} aria-hidden="true"></i>\s*)?</button>'
+)
+# a Month step's place, and whether it is empty
+STEP_PLACE = re.compile(rf"<div {hook('month-subnav__(before|after)')}>(</div>)?")
+# the row's own wrapper, a fragment's swapped in out of band
+MONTH_SUBNAV = re.compile(r'<div id="month-subnav"[^>]*?( hx-swap-oob="true")?>')
+# the navbar's Month item: a fragment's swapped in out of band, lit, its link and name
+NAV_MONTH = re.compile(
+    r'<div id="nav-month"( hx-swap-oob="true")?'
+    + rf"(?: {hook('(active)')})?>\s*"
+    + r'<a href="([^"]*)">\s*([^<]*?)\s*</a>'
+)
+# a months line's element, or a Month step's id
+NO_MONTHS_LINE = re.compile(
+    rf'{element("[a-z]+", "filter-line")}|id="(month-step-\w+)"'
 )
 CHART_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
@@ -73,29 +93,50 @@ CHART_TITLE = re.compile(
 CHART_LEGEND = re.compile(
     rf'<i {hook("chart-legend__swatch")} data-state="(\w+)"></i>([^<]*)<'
 )
+CHART_CONTAINER = re.compile(r'<div id="(chart-[\w-]+-container)"')
+LAST_YEAR_PANEL = re.compile(
+    r'<section\b(?:(?!<section\b).)*?id="chart-last-year-data".*?</section>', re.S
+)
+PANEL_TITLE = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)"
+    rf"(?:<span {hook('panel__aside')}>([^<]*)</span>)?</h2>"
+)
 
 
 # a fragment names the month again outside #tab_content
 SWAPPED = ' hx-swap-oob="outerHTML:h1.visually-hidden"'
+# and the row of Month steps, by its wrapper's id
+SWAPPED_ROW = ' hx-swap-oob="true"'
 
 
 def _whole_page(client, url):
     return client.get(url).content.decode()
 
 
-def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown(
-    client_logged,
-):
-    content = client_logged.get(reverse("bookkeeping:month_days", args=[3])).content
+# a fragment draws the Tabs again out of band, linking the month it swaps in
+@pytest.mark.parametrize(
+    "url, fetch",
+    [
+        pytest.param("/month/days/3/", _whole_page, id="days"),
+        pytest.param("/month/plan/3/", _whole_page, id="plan"),
+        pytest.param("/month/days/3/", tab_fragment, id="days_fragment"),
+        pytest.param("/month/plan/3/", tab_fragment, id="plan_fragment"),
+    ],
+)
+def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
+    main_user.month = 5
+    main_user.save()
 
-    assert nav_tabs(content.decode()) == [
-        ("days", "/month/", "Dienos"),
-        ("plan", "/month/plan/", "Planas"),
+    content = fetch(client_logged, url)
+
+    assert nav_tabs(content) == [
+        ("days", "/month/days/3/", "Dienos"),
+        ("plan", "/month/plan/3/", "Planas"),
     ]
 
 
-# a month tab's heading names the shown month (a fragment again, out of band); Dienos
-# draws the year's months line, Planas none but each chart's title, month and legend
+# each Tab's heading and Month steps name the shown month's (a fragment again, out of
+# band); neither draws a months line; Planas each chart's title, month and legend
 @pytest.mark.parametrize(
     "url, fetch, month, markup, drawn",
     [
@@ -132,6 +173,26 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
             id="heading_past_december",
         ),
         pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Kovas")],
+            id="heading_plan_a_month_picked",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            PANEL_TITLE,
+            [
+                ("Planas ir faktas", "Kovas"),
+                ("Kovas ir pernai", ""),
+                ("Laisvi pinigai", "Kovas"),
+            ],
+            id="planas_a_month_picked_chart_titles",
+        ),
+        pytest.param(
             "/month/days/0/",
             tab_fragment,
             5,
@@ -156,30 +217,133 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
             id="heading_plan_whole_page",
         ),
         pytest.param(
-            reverse("bookkeeping:month"),
-            tab_fragment,
+            "/month/",
+            _whole_page,
             3,
-            MONTHS_LINE_ITEM,
+            MONTH_STEP,
             [
-                (
-                    ' aria-current="true"' if month == 3 else "",
-                    f"/month/days/{month}/",
-                    name,
-                )
-                for month, name in enumerate(MONTH_NAMES, start=1)
+                ("month-step-before", "/month/days/2/", "left", "Vasaris", ""),
+                ("month-step-after", "/month/days/4/", "", "Balandis", "right"),
             ],
-            id="dienos_the_viewed_years_months",
+            id="dienos_month_steps",
         ),
         pytest.param(
-            MONTH_TABS["plan"].url,
+            "/month/plan/",
+            _whole_page,
+            3,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/plan/2/", "left", "Vasaris", ""),
+                ("month-step-after", "/month/plan/4/", "", "Balandis", "right"),
+            ],
+            id="planas_month_steps",
+        ),
+        # the year's edge: no step past Sausis or Gruodis, the other one drawn
+        pytest.param(
+            "/month/",
+            _whole_page,
+            1,
+            MONTH_STEP,
+            [("month-step-after", "/month/days/2/", "", "Vasaris", "right")],
+            id="dienos_no_step_before_sausis",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _whole_page,
+            12,
+            MONTH_STEP,
+            [("month-step-before", "/month/plan/11/", "left", "Lapkritis", "")],
+            id="planas_no_step_after_gruodis",
+        ),
+        pytest.param(
+            "/month/",
+            _whole_page,
+            2,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/days/1/", "left", "Sausis", ""),
+                ("month-step-after", "/month/days/3/", "", "Kovas", "right"),
+            ],
+            id="dienos_a_step_to_sausis",
+        ),
+        # a missing step keeps its place, so the Tabs do not move
+        pytest.param(
+            "/month/",
+            _whole_page,
+            1,
+            STEP_PLACE,
+            [("before", "</div>"), ("after", "")],
+            id="dienos_an_empty_place_before_sausis",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _whole_page,
+            12,
+            STEP_PLACE,
+            [("before", ""), ("after", "</div>")],
+            id="planas_an_empty_place_after_gruodis",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/plan/2/", "left", "Vasaris", ""),
+                ("month-step-after", "/month/plan/4/", "", "Balandis", "right"),
+            ],
+            id="month_steps_a_month_picked",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            tab_fragment,
+            5,
+            MONTH_SUBNAV,
+            [SWAPPED_ROW],
+            id="month_subnav_a_month_picked",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            _whole_page,
+            5,
+            MONTH_SUBNAV,
+            [""],
+            id="month_subnav_whole_page",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            NAV_MONTH,
+            [(SWAPPED_ROW, "active", "/month/", "Kovas")],
+            id="nav_month_a_month_picked",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            _whole_page,
+            5,
+            NAV_MONTH,
+            [("", "active", "/month/", "Kovas")],
+            id="nav_month_whole_page",
+        ),
+        pytest.param(
+            "/month/",
             tab_fragment,
             3,
-            re.compile(element("[a-z]+", "filter-line")),
-            [],
+            NO_MONTHS_LINE,
+            ["month-step-before", "month-step-after"],
+            id="dienos_no_months_line",
+        ),
+        pytest.param(
+            "/month/plan/",
+            tab_fragment,
+            3,
+            NO_MONTHS_LINE,
+            ["month-step-before", "month-step-after"],
             id="planas_no_months_line",
         ),
         pytest.param(
-            MONTH_TABS["plan"].url,
+            "/month/plan/",
             tab_fragment,
             3,
             CHART_TITLE,
@@ -188,7 +352,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
         ),
         # the Plan chart's three states, then the Free money chart's four parts
         pytest.param(
-            MONTH_TABS["plan"].url,
+            "/month/plan/",
             tab_fragment,
             3,
             CHART_LEGEND,
@@ -196,6 +360,8 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
                 ("within", "plano ribose"),
                 ("near", "iki 110 %"),
                 ("over", "virš 110 %"),
+                ("this_year", "1999"),
+                ("last_year", "1998"),
                 ("fact", "faktas"),
                 ("plan", "planas"),
                 ("projection", "jei taip toliau"),
@@ -205,10 +371,10 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
         ),
     ],
 )
-def test_a_month_tab_draws_its_labels(
+def test_dienos_and_planas_draw_their_labels(
     main_user, client_logged, url, fetch, month, markup, drawn
 ):
-    main_user.month = month
+    main_user.year, main_user.month = 1999, month
     main_user.save()
 
     content = fetch(client_logged, url)
@@ -654,6 +820,23 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
             },
             id="plan",
         ),
+        # the same rows against last year's January, which spent nothing
+        pytest.param(
+            (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)),
+            "chart-last-year-data",
+            {
+                "categories": ["Maistas", "Kuras"],
+                "thisYear": [1234, 1100],
+                "lastYear": [0, 0],
+                "lastYearWhole": [],
+                "state": "past",
+                "year": 1999,
+                "lastYearNumber": 1998,
+                "thisYearTitle": "1999",
+                "lastYearTitle": "1998",
+            },
+            id="last_year",
+        ),
         # January 1999, past: no plans, nothing spent, both lines at 0, no projection
         pytest.param(
             (),
@@ -674,7 +857,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
 def test_planas_hands_each_chart_its_data(
     main_user, client_logged, types, script, expected
 ):
-    main_user.month = 1
+    main_user.year, main_user.month = 1999, 1
     main_user.save()
     for title, plan, spent in types:
         expense_type = ExpenseTypeFactory(title=title)
@@ -691,16 +874,80 @@ def test_planas_hands_each_chart_its_data(
     assert script_json(content, script) == expected
 
 
+# the Plan chart and the Last year chart pair up; the Free money chart stays outside
+def test_planas_pairs_the_plan_chart_with_the_last_year_chart(client_logged):
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+    pair = inside_div(content, "chart-pair")
+
+    assert [
+        CHART_CONTAINER.findall(pair),
+        CHART_CONTAINER.findall(content.replace(pair, "")),
+    ] == [
+        ["chart-plan-container", "chart-last-year-container"],
+        ["chart-free-money-container"],
+    ]
+
+
+# the Last year chart's title names its month, and today's month the day both years
+# count to; the legend names each year's bars and, in today's month, the whole month
+@pytest.mark.parametrize(
+    "today, month, drawn",
+    [
+        pytest.param(
+            date(1999, 1, 19),
+            1,
+            [
+                ("Sausis ir pernai", "iki 19 d."),
+                ("this_year", "1999 iki 19 d."),
+                ("last_year", "1998 iki 19 d."),
+                ("whole_month", "1998, visas mėnuo"),
+            ],
+            id="todays_month",
+        ),
+        pytest.param(
+            date(1999, 4, 19),
+            3,
+            [("Kovas ir pernai", ""), ("this_year", "1999"), ("last_year", "1998")],
+            id="past_month",
+        ),
+        # last year's whole month alone, no aside
+        pytest.param(
+            date(1999, 2, 19),
+            3,
+            [("Kovas ir pernai", ""), ("last_year", "1998")],
+            id="coming_month",
+        ),
+    ],
+)
+def test_planas_names_the_last_year_chart_by_its_month(
+    main_user, client_logged, today, month, drawn
+):
+    main_user.year, main_user.month = 1999, month
+    main_user.save()
+
+    with time_machine.travel(today, tick=False):
+        content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+
+    assert [
+        PANEL_TITLE.findall(panel) + CHART_LEGEND.findall(panel)
+        for panel in LAST_YEAR_PANEL.findall(content)
+    ] == [drawn]
+
+
 @pytest.mark.parametrize(
     "path, expect",
     [
         pytest.param("/month/days/1/", 1, id="a_month"),
         pytest.param("/month/days/13/", 5, id="past_december"),
         pytest.param("/month/days/0/", 5, id="before_january"),
-        pytest.param(MONTH_TABS["plan"].url, 5, id="planas_saves_none"),
+        pytest.param("/month/plan/", 5, id="planas_bare_path_saves_none"),
+        pytest.param("/month/plan/3/", 3, id="planas_a_month"),
+        pytest.param("/month/plan/13/", 5, id="planas_past_december"),
     ],
 )
-def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_logged):
+def test_dienos_and_planas_save_the_month_their_path_names(
+    path, expect, main_user, client_logged
+):
     main_user.month = 5
     main_user.save()
 
@@ -710,16 +957,55 @@ def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_l
     assert main_user.month == expect
 
 
-def _queries(client, user, url, count, day_of):
+# a whole-row save writes back every column as the request read it
+@pytest.mark.parametrize(
+    "column, updates",
+    [
+        pytest.param('"month"', 1, id="month"),
+        pytest.param('"year"', 0, id="not_year"),
+    ],
+)
+def test_a_month_path_saves_the_month_and_leaves_the_year(
+    column, updates, main_user, client_logged
+):
+    main_user.month = 5
+    main_user.save()
+
+    saved = count_queries(
+        lambda: client_logged.get("/month/plan/3/"),
+        starting_with="UPDATE",
+        containing=column,
+    )
+
+    assert saved == updates
+
+
+# a needless save reads back the same: only the queries tell
+@pytest.mark.parametrize(
+    "path",
+    ["/month/", "/month/plan/", "/month/plan/5/", "/month/plan/13/", "/month/days/0/"],
+)
+def test_dienos_and_planas_write_nothing_on_the_remembered_month(
+    path, main_user, client_logged
+):
+    main_user.month = 5
+    main_user.save()
+
+    updates = count_queries(lambda: client_logged.get(path), starting_with="UPDATE")
+
+    assert updates == 0
+
+
+def _queries(client, user, url, count, day_of, year):
     with quiet_build(user):
         while Expense.objects.count() < count:
             n = Expense.objects.count() + 1
             food = ExpenseTypeFactory(title=f"Type {n}")
             ExpenseFactory(
-                date=date(1999, 1, day_of(n)),
+                date=date(year, 1, day_of(n)),
                 expense_type=food,
                 expense_name=ExpenseNameFactory(title=f"Name {n}", parent=food),
-                attachment=f"1/1/1999.01_{n}.jpg",
+                attachment=f"1/1/{year}.01_{n}.jpg",
             )
     with CaptureQueriesContext(connection) as ctx:
         client.get(url)
@@ -727,21 +1013,25 @@ def _queries(client, user, url, count, day_of):
 
 
 @pytest.mark.parametrize(
-    "url, day_of",
+    "url, day_of, year",
     [
-        *(pytest.param(tab.url, lambda n: n, id=tab.name) for tab in MONTH_TABS),
-        pytest.param(OPENED_DAY_URL, lambda n: 1, id="an_opened_day"),
+        pytest.param("/month/", lambda n: n, 1999, id="days"),
+        pytest.param("/month/plan/", lambda n: n, 1999, id="plan"),
+        pytest.param(OPENED_DAY_URL, lambda n: 1, 1999, id="an_opened_day"),
+        # Planas reads last year's month for the Last year chart
+        pytest.param("/month/plan/", lambda n: n, 1998, id="plan_last_year"),
+        pytest.param("/month/plan/1/", lambda n: n, 1999, id="plan_a_month_picked"),
     ],
 )
 def test_view_month_query_count_does_not_grow_with_the_expenses(
-    main_user, client_logged, url, day_of
+    main_user, client_logged, url, day_of, year
 ):
-    # the tabs draw the user's month: January, where _queries puts the expenses
-    main_user.month = 1
+    # the tabs draw the user's January 1999, where _queries puts this year's expenses
+    main_user.year, main_user.month = 1999, 1
     main_user.save()
-    two = _queries(client_logged, main_user, url, 2, day_of=day_of)
+    two = _queries(client_logged, main_user, url, 2, day_of=day_of, year=year)
 
-    assert _queries(client_logged, main_user, url, 6, day_of=day_of) == two
+    assert _queries(client_logged, main_user, url, 6, day_of=day_of, year=year) == two
 
 
 @pytest.mark.parametrize(

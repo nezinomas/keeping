@@ -3,6 +3,7 @@ import re
 from decimal import Decimal
 from operator import truediv
 
+from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
@@ -54,6 +55,13 @@ SORT_PICK = re.compile(
 SORT_TH_BUTTON = (
     rf'<button type="button" {hook("sort-th")} id="([^"]*)" data-sort="([^"]*)"'
     r' hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+)
+
+
+# (url, the element its answer swaps, its search box's name) of each search form
+SEARCH_FORM = re.compile(
+    r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
+    rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="(\w+)"'
 )
 
 
@@ -564,8 +572,14 @@ def setup_view(view, request, *args, **kwargs):
     return view
 
 
+def with_session(request):
+    """Gives a `RequestFactory` request the empty session the middleware would."""
+    SessionMiddleware(lambda request: None).process_request(request)
+    return request
+
+
 def view_for(rf, user, view_class, path="/", **kwargs):
-    request = rf.get(path)
+    request = with_session(rf.get(path))
     request.user = user
     return setup_view(view_class(), request, **kwargs)
 

@@ -17,9 +17,9 @@ YEAR, MONTH = 2002, 7
 
 # the page each tab heads: the viewed year on the Index, the shown month on Month
 TABS = [
-    *(pytest.param(tab, str(YEAR), False, id=tab.name) for tab in INDEX_TABS),
-    # Month's day table pins its head
-    *(pytest.param(tab, "Liepa", True, id=tab.name) for tab in MONTH_TABS),
+    *(pytest.param(tab, str(YEAR), False, False, id=tab.name) for tab in INDEX_TABS),
+    # Month's day table pins its head; its fragment draws the Month steps' row again
+    *(pytest.param(tab, "Liepa", True, True, id=tab.name) for tab in MONTH_TABS),
 ]
 TAG = re.compile(r"<\w+\b[^>]*>")
 
@@ -30,7 +30,7 @@ def _viewed(main_user):
     main_user.save()
 
 
-@pytest.mark.parametrize("tab, page, pins", TABS)
+@pytest.mark.parametrize("tab, page, pins, own_subnav", TABS)
 @pytest.mark.parametrize(
     "headers, whole",
     [
@@ -41,14 +41,14 @@ def _viewed(main_user):
     ids=["page", "fragment", "history-restore"],
 )
 def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
-    client_logged, tab, page, pins, headers, whole
+    client_logged, tab, page, pins, own_subnav, headers, whole
 ):
     content = client_logged.get(tab.url, headers=headers).content.decode()
 
     assert f"<title>{page} | {tab.title}</title>" in content
     assert paper_page_parts(content) == {
         "bundle": whole,
-        "subnav": whole,
+        "subnav": whole or own_subnav,
         "quick-add": whole,
         "sticky headers": whole and pins,
         "tab panel": whole,
@@ -85,20 +85,21 @@ def test_a_bookkeeping_page_sends_the_anonymous_to_the_login(client, url):
 
 
 @pytest.mark.parametrize(
-    "tab, url",
+    "path, url",
     [
-        *(pytest.param(tab, tab.url, id=tab.name) for tab in INDEX_TABS),
-        pytest.param(MONTH_TABS["days"], f"/month/days/{MONTH}/", id="days"),
-        pytest.param(MONTH_TABS["plan"], "/month/plan/", id="plan"),
+        *(pytest.param(tab.url, tab.url, id=tab.name) for tab in INDEX_TABS),
+        pytest.param(MONTH_TABS["days"].url, f"/month/days/{MONTH}/", id="days"),
+        pytest.param(MONTH_TABS["plan"].url, f"/month/plan/{MONTH}/", id="plan"),
+        pytest.param("/month/plan/3/", "/month/plan/3/", id="plan_a_month"),
         *(
-            pytest.param(tab, tab.url, id=f"detailed_{tab.name}")
+            pytest.param(tab.url, tab.url, id=f"detailed_{tab.name}")
             for tab in DETAILED_TABS
         ),
     ],
 )
-def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, tab, url):
+def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, path, url):
     # the whole page: no listener outside the tab reloads on a save either
-    content = client_logged.get(tab.url).content.decode()
+    content = client_logged.get(path).content.decode()
 
     tags = (
         dict(re.findall(r"""([\w-]+)=["']([^"']*)["']""", tag))

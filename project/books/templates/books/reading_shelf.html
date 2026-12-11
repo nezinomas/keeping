@@ -1,16 +1,70 @@
 {% load i18n %}
-{# the Open books of the Reading year, above the #data a Search swaps #}
+{# above the #data a Search swaps, so a Search leaves the shelf standing #}
 {% if reading_shelf %}
-<section class="reading-shelf">
-    <h2 class="panel__title">{% translate 'Reading' %}<span class="panel__aside">{{ reading_shelf|length }}</span></h2>
+{% translate 'Could not save. Try again.' as failed %}
+{# htmx gives focus back only by id, so focus on the leaving shelf goes to the search #}
+<section class="reading-shelf" x-data="{
+    count: {{ reading_shelf|length }},
+    gone: [],
+    note: '',
+    undo: '',
+    drain: 0,
+    timer: 0,
+    saved(event) {
+        return event.detail.ctx.response.status < 400;
+    },
+    finished(button) {
+        this.gone.push(button.dataset.book);
+        this.note = button.dataset.note;
+        this.undo = button.dataset.undo;
+        this.drain++;
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => this.reload(), 6000);
+        this.$nextTick(() => this.$refs.undo.focus());
+    },
+    failed(undo) {
+        this.note = '{{ failed|escapejs }}';
+        this.undo = undo;
+    },
+    leave() {
+        if (this.$root.contains(document.activeElement)) document.getElementById('id_search').focus();
+    },
+    reload() {
+        this.leave();
+        htmx.trigger(document.body, 'reload');
+    },
+    destroy() {
+        clearTimeout(this.timer);
+    }
+}">
+    <h2 class="panel__title">{% translate 'Reading' %}<span class="panel__aside" x-text="count - gone.length">{{ reading_shelf|length }}</span></h2>
     <div class="reading-shelf__spines">
         {% for book in reading_shelf %}
-        <button type="button" class="reading-shelf__spine" hx-get="{% url 'books:update' book.id %}" hx-target="#mainModal">
-            <span class="reading-shelf__book">„{{ book.title }}”</span>
-            <span class="reading-shelf__author">{{ book.author }}</span>
-            <span class="reading-shelf__since">{% translate 'since' %} <span class="reading-shelf__date">{{ book.started|date:"Y-m-d" }}</span></span>
-        </button>
+        {% blocktranslate with title=book.title asvar note %}“{{ title }}” finished.{% endblocktranslate %}
+        <div class="reading-shelf__spine" x-show="!gone.includes('{{ book.id }}')">
+            <button type="button" class="reading-shelf__edit" hx-get="{% url 'books:update' book.id %}" hx-target="#mainModal">
+                <span class="reading-shelf__book" id="spine-{{ book.id }}">„{{ book.title }}”</span>
+                <span class="reading-shelf__author">{{ book.author }}</span>
+            </button>
+            <div class="reading-shelf__foot">
+                <span class="reading-shelf__since">{% translate 'since' %} <span class="reading-shelf__date">{{ book.started|date:"Y-m-d" }}</span></span>
+                <button type="button" class="ink-act reading-shelf__finish" id="finish-{{ book.id }}" hx-post="{% url 'books:finish' book.id %}" hx-sync="this:drop" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}' aria-labelledby="finish-{{ book.id }} spine-{{ book.id }}" data-book="{{ book.id }}" data-note="{{ note }}" data-undo="{% url 'books:finish_undo' book.id %}" @htmx:after:request="saved($event) && finished($el)" @htmx:response:error="failed('')" @htmx:error="failed('')">{% translate 'Finished it' %}</button>
+            </div>
+        </div>
         {% endfor %}
+    </div>
+    <div role="status">
+        {# hidden, not x-show, which shows a frame late and loses the focus #}
+        <div class="reading-shelf__note" hidden :hidden="!note">
+            <c-notice>
+                <span x-text="note"></span>
+                <span class="reading-shelf__undo" :hidden="!undo">
+                    {# a bare hx-post, as htmx binds a swapped shelf before Alpine sets it #}
+                    <button type="button" class="ink-act" x-ref="undo" hx-post="" :hx-post="undo" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}' @htmx:after:request="saved($event) && leave()" @htmx:response:error="failed(undo)" @htmx:error="failed(undo)">{% translate 'Undo' %}</button>
+                    <template x-for="n in [drain]" :key="n"><span class="reading-shelf__drain"></span></template>
+                </span>
+            </c-notice>
+        </div>
     </div>
 </section>
 {% endif %}

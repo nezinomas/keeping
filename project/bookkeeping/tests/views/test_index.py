@@ -15,6 +15,7 @@ from ....core.tests.utils import (
     flat_figure_cells,
     hook,
     hooks_of,
+    select_year,
     split_class,
     tab_fragment,
     view_for,
@@ -30,6 +31,7 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
+from ....incomes.models import Income
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ....savings.models import SavingType
@@ -40,15 +42,21 @@ from ..factories import AccountWorthFactory
 from ..helper import (
     BOXED_TABLE,
     FIGURE,
+    FUNDS_SENTENCE,
     GROUP_FIGURE,
+    MATCHES,
     PANEL_TITLE,
+    QUIET,
+    REFRESH_URL,
     cell,
     cell_attrs,
     cell_texts,
+    check_lines,
+    panel_of,
+    panel_table,
     quiet_build,
     script_json,
     tab_cards,
-    table_titled,
     total_cells,
 )
 from ..signals.helpers import buy, sell
@@ -175,7 +183,7 @@ EMPTY_CARD = (
 )
 FIGURES = {
     "accounts": r"<span[^>]*>Cash</span>",
-    "accounts_total": _figure_cell(data_cell="", data_check=""),
+    "accounts_total": _figure_cell(data_cell="", data_check="match"),
     # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00
     "year_strip": (
         rf'<tr>\s*<td{FIGURE} data-cell="empty">{NOTHING}</td>\s*'
@@ -214,7 +222,7 @@ FIGURES = {
         + _figure_cell(data_sign="gain", data_cell="")
         + "5,00</td>"
     ),
-    "year_end": _figure_cell(data_sign=r"\w+", data_cell="", data_check=""),
+    "year_end": _figure_cell(data_sign=r"\w+", data_cell="", data_check="match"),
     # January's expense in its type's column; the month balance's January reads 6,00
     "expenses_by_type": rf'<td>Sausis</td>\s*<td{FIGURE} data-cell="">1,00</td>',
 }
@@ -498,7 +506,7 @@ def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
 
 
 def _accounts_and_debts(content):
-    return (table_titled(content, "Sąskaitos"), *_panels(content, "Skolos"))
+    return (panel_table(content, "accounts"), *_panels(content, "Skolos"))
 
 
 @pytest.mark.parametrize(
@@ -741,35 +749,74 @@ def test_balance_tables_label_their_edges(client_logged, main_user):
     ]
 
 
-def _accounts_hold_less():
+def _accounts_hold_more():
     AccountBalance.objects.filter(year=1999).update(balance=99900)
 
 
+def _accounts_hold_less():
+    AccountBalance.objects.filter(year=1999).update(balance=70000)
+
+
+def _the_year_earns_more():
+    Income.objects.filter(date__year=1999).update(price=1500000)
+
+
+REFRESHED_MATCHES = "✓ Likučiai perskaičiuoti. Sutampa su metų pinigų srautu."
+# the Check line's look by the state: quiet on a match, the framed note on a mismatch
+LOOKS = {"match": QUIET, "mismatch": ("check-line--mismatch",)}
+
+
 @pytest.mark.parametrize(
-    "fee_source, skews, figures, state",
+    "fee_source, skews, figures, state, sentence",
     [
         # 1.000,00 in, 200,00 saved; a fee paid from the account leaves it too
         pytest.param(
             SavingType.FeeSource.INVESTMENT,
             [],
             ("800,00", "800,00"),
-            "",
+            "match",
+            MATCHES,
             id="investment",
         ),
         pytest.param(
-            SavingType.FeeSource.ACCOUNT, [], ("797,00", "797,00"), "", id="account"
+            SavingType.FeeSource.ACCOUNT,
+            [],
+            ("797,00", "797,00"),
+            "match",
+            MATCHES,
+            id="account",
         ),
+        # the accounts hold more than the year's cash flow: the difference is positive
+        pytest.param(
+            SavingType.FeeSource.INVESTMENT,
+            [_accounts_hold_more],
+            ("800,00", "999,00"),
+            "mismatch",
+            "! Nesutampa su metų pinigų srautu (800,00): skirtumas 199,00.",
+            id="mismatch",
+        ),
+        # the accounts hold less: the difference is negative
         pytest.param(
             SavingType.FeeSource.INVESTMENT,
             [_accounts_hold_less],
-            ("800,00", "999,00"),
+            ("800,00", "700,00"),
             "mismatch",
-            id="mismatch",
+            "! Nesutampa su metų pinigų srautu (800,00): skirtumas -100,00.",
+            id="mismatch-below",
+        ),
+        # a cash flow and a difference of thousands: each figure's separator
+        pytest.param(
+            SavingType.FeeSource.INVESTMENT,
+            [_the_year_earns_more],
+            ("14.800,00", "800,00"),
+            "mismatch",
+            "! Nesutampa su metų pinigų srautu (14.800,00): skirtumas -14.000,00.",
+            id="mismatch-thousands",
         ),
     ],
 )
-def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
-    client_logged, main_user, fee_source, skews, figures, state
+def test_view_index_cash_flow_check_draws_its_state_wherever_it_shows(
+    client_logged, main_user, fee_source, skews, figures, state, sentence
 ):
     main_user.year = 1999
     main_user.save()
@@ -791,23 +838,88 @@ def test_view_index_cash_flow_check_cells_read_equal_or_mismatch(
         tab_fragment(client_logged, INDEX_TABS["overview"].url)
     )
     year_end = total_cells(_balance_table(balance))[-1]
-    accounts_balance = total_cells(table_titled(overview, "Sąskaitos"))[4]
+    accounts_balance = total_cells(panel_table(overview, "accounts"))[4]
 
     # the year's end and the accounts' balance, each foot cell as the tab's reload
-    # draws it
+    # draws it, then Apžvalga's Check line: its sentence and the button it holds
     assert (
         (year_end, accounts_balance),
         [
             _attributes(attrs)
             for attrs in re.findall(CASH_FLOW_CELL, balance + overview)
         ],
+        [line[:3] for line in check_lines(overview)],
     ) == (
         figures,
         [
             {"data-sign": "gain", "data-cell": "", "data-check": state},
             {"data-cell": "", "data-check": state},
         ],
+        [(LOOKS[state], sentence, "refresh-accounts")],
     )
+
+
+# the refresh button's posted tab on each balance Tab
+REFRESH_TABS = {"overview": "accounts", "funds": "savings"}
+
+
+# a balance Tab's first load after a refresh says what it found (a skew lands after it),
+# the next the ordinary line; Balansas and Grafikai loaded between leave it to that Tab
+@pytest.mark.parametrize(
+    "between", [[], ["balance", "charts"]], ids=["directly", "after-balance-and-charts"]
+)
+@pytest.mark.parametrize(
+    "tab, skews, first, ordinary",
+    [
+        pytest.param(
+            "overview",
+            [],
+            (LOOKS["match"], REFRESHED_MATCHES),
+            (LOOKS["match"], MATCHES),
+            id="match",
+        ),
+        pytest.param(
+            "overview",
+            [_accounts_hold_less],
+            (
+                LOOKS["mismatch"],
+                "! Likučiai perskaičiuoti, bet vis dar nesutampa: "
+                "skirtumas -300,00. Ieškokite įrašo.",
+            ),
+            (
+                LOOKS["mismatch"],
+                "! Nesutampa su metų pinigų srautu (1.000,00): skirtumas -300,00.",
+            ),
+            id="mismatch",
+        ),
+        pytest.param(
+            "funds",
+            [],
+            (QUIET, "Likučiai perskaičiuoti."),
+            (QUIET, FUNDS_SENTENCE),
+            id="funds",
+        ),
+    ],
+)
+def test_a_balance_tab_after_a_refresh_says_once_what_the_refresh_found(
+    client_logged, main_user, tab, skews, between, first, ordinary
+):
+    select_year(main_user, 1999)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=100000)
+    client_logged.post(REFRESH_URL, {"tab": REFRESH_TABS[tab]})
+    for skew in skews:
+        skew()
+    for other in between:
+        tab_fragment(client_logged, INDEX_TABS[other].url)
+
+    first_load = check_lines(tab_fragment(client_logged, INDEX_TABS[tab].url))
+    second_load = check_lines(tab_fragment(client_logged, INDEX_TABS[tab].url))
+
+    assert [
+        [line[:2] for line in first_load],
+        [line[:2] for line in second_load],
+    ] == [[first], [ordinary]]
 
 
 def _signed_year():
@@ -923,9 +1035,7 @@ def test_balance_table_draws_each_column(client_logged, main_user, fee_source, f
 
 def test_balance_table_hides_its_debt_columns_until_its_switch_asks(client_logged):
     content = tab_fragment(client_logged, INDEX_TABS["balance"].url)
-    attrs, panel = re.search(
-        r'<section\b(?=[^>]*\bid="table-balance")([^>]*)>(.*?)</section>', content, re.S
-    ).groups()
+    attrs, panel = panel_of(content, "table-balance")
     # joined, so a title not found fails the assert, not the read
     title = "".join(re.findall(rf"<h2 {hook('panel__title')}>(.*?)</h2>", panel, re.S))
     table = re.search(r"<table\b.*?</table>", panel, re.S).group(0)

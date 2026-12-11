@@ -2,7 +2,6 @@
 @use "../abstracts/variables" as *;
 @use "../skin/tokens";
 
-// Books — the markup only this app renders; the rest comes from the skin.
 .book-table {
     // an Open book's end cell says it is still being read: a state, in ink
     .open-book {
@@ -28,13 +27,10 @@
     }
 }
 
-// The Reading shelf: a spine for each Open book, above the search form; its title
-// is the skin's Panel title
 .reading-shelf {
     margin-bottom: 1.5 * $gap;
 }
 
-// one spine a line on a phone
 .reading-shelf__spines {
     display: grid;
     gap: 0.5rem;
@@ -45,41 +41,57 @@
     }
 }
 
-// Books' own frame (.claude/rules/design.md); a button, so the keyboard reaches it
-// (Q263). Its text takes the Type roles (Q272)
+// Books' own frame (.claude/rules/design.md). Its text takes the Type roles (Q272)
 .reading-shelf__spine {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
     padding: 0.625rem 0.75rem 0.625rem 0.875rem;
     background: $paper;
     border: 1px solid $hair;
     border-left: 4px solid $ink;
-    text-align: left;
 
-    &:focus-visible {
+    // a focus on the edit part rings the whole spine (Q07.8)
+    &:has(.reading-shelf__edit:focus-visible) {
         @include tokens.focus-ring;
     }
 }
 
-// a row's name
+// the title and the author, a button so the keyboard reaches the edit form (Q263)
+.reading-shelf__edit {
+    @include tokens.bare-button;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0;
+    text-align: left;
+
+    // the spine wears its ring
+    &:focus-visible {
+        outline: none;
+    }
+}
+
+// at the spine's foot, so one row's dates line up (Q264)
+.reading-shelf__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-top: 0.5rem;
+}
+
 .reading-shelf__book {
     font-weight: 600;
     line-height: 1.25;
 }
 
-// as a Panel's subtitle
 .reading-shelf__author {
+    @include tokens.subtitle;
     margin-top: 2px;
-    font-size: 0.8125rem;
-    color: $ink-muted;
 }
 
-// at the spine's foot, so one row's dates line up (Q264); a label beside a date,
-// the date in $body as a weekday beside a date is
+// a label beside a date, the date in $body as a weekday beside a date is
 .reading-shelf__since {
-    margin-top: auto;
-    padding-top: 0.5rem;
     font-family: $display;
     font-size: 12px;
     color: $ink-muted;
@@ -87,4 +99,38 @@
 
 .reading-shelf__date {
     font-family: $body;
+}
+
+// the skin's notice under the spines; the drain measures the undo's six seconds
+.reading-shelf__note {
+    position: relative;
+    margin-top: $gap;
+}
+
+.reading-shelf__undo {
+    margin-left: $gap;
+}
+
+.reading-shelf__drain {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .reading-shelf__drain {
+        display: block;
+        position: absolute;
+        left: 0;
+        bottom: -1px;
+        width: 100%;
+        height: 2px;
+        background: $ink;
+        transform-origin: left;
+        animation: reading-shelf-drain 6s linear forwards;
+    }
+}
+
+@keyframes reading-shelf-drain {
+    to {
+        transform: scaleX(0);
+    }
 }

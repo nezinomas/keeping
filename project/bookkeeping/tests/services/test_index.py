@@ -225,14 +225,27 @@ def mock_year_balance(mocker):
 
 
 @pytest.mark.parametrize(
-    "accounts_balance, state",
+    "accounts_balance, check",
     [
-        pytest.param(1600, "", id="equal"),
-        pytest.param(1599, "mismatch", id="differ"),
+        pytest.param(
+            1600,
+            {"state": "match", "cash_flow": 1600, "difference": 0},
+            id="equal",
+        ),
+        pytest.param(
+            1599,
+            {"state": "mismatch", "cash_flow": 1600, "difference": -1},
+            id="below",
+        ),
+        pytest.param(
+            1750,
+            {"state": "mismatch", "cash_flow": 1600, "difference": 150},
+            id="above",
+        ),
     ],
 )
 def test_balance_context_checks_the_year_end_cash_flow_against_the_accounts(
-    mock_year_balance, accounts_balance, state
+    mock_year_balance, accounts_balance, check
 ):
     builder = IndexContextBuilder(balance=mock_year_balance)
     actual = builder.balance_context(accounts_balance=accounts_balance)
@@ -242,5 +255,5 @@ def test_balance_context_checks_the_year_end_cash_flow_against_the_accounts(
         "total_row": 600,
         "amount_end": 1600,
         "avg_row": 200,
-        "cash_flow_check": state,
+        "cash_flow_check": check,
     }

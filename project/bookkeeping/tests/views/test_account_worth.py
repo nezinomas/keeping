@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _accounts(client):
-    return tab_table(client, "bookkeeping:tab_overview", "Sąskaitos")
+    return tab_table(client, "bookkeeping:tab_overview", "accounts")
 
 
 def _two_checks():

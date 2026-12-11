@@ -44,6 +44,13 @@
     color: $ink-muted;
 }
 
+// A line under a title: a Panel's subtitle, a spine's author.
+@mixin subtitle {
+    font-family: $body;
+    font-size: 0.8125rem;
+    color: $ink-muted;
+}
+
 // The body face and no tracking: an action is a word, not a label.
 @mixin face {
     font-family: $body;
@@ -53,13 +60,18 @@
     text-transform: none;
 }
 
-// Every button on a paper page. `$hover: false` when there is nothing to press.
-@mixin button($hover: true) {
+// A framed paper button's box: `button`'s and `.ink-act`'s.
+@mixin button-frame {
     display: inline-flex;
     align-items: center;
     padding: 0.3rem 0.7rem;
     border: 1px solid $hair;
     border-radius: 0;
+}
+
+// A filled paper button. `$hover: false` when there is nothing to press.
+@mixin button($hover: true) {
+    @include button-frame;
     background: $paper;
     box-shadow: none;
     @include face;

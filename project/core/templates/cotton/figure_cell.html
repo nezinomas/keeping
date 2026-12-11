@@ -1,5 +1,5 @@
 <c-vars value="" colspan="" :signed="False" worth_check="" show="" :empty="False" :group="False" :fold="False"
-        live="" places="" column="" class="" drawn="" />
+        live="" places="" column="" class="" drawn="" check="" />
 {# fold: hidden on a phone, as its header; empty: a cell with no meaning, blank #}
 {# drawn: a figure Python already drew as text, the empty mark or a figure #}
 {% load i18n math cell_format %}<td
@@ -21,8 +21,8 @@
 {% elif drawn %} data-cell="{{ drawn|empty_mark_state }}"
 {% else %} data-cell="{{ value|price|cell_state }}"
 {% endif %}
-{# check: a passed "" still draws data-check="" (the Cash-flow check's state); no check, no attribute #}
-{% if "check" in attrs %} data-check="{{ check }}"{% endif %}
+{# check: the Cash-flow check's state, "match" or "mismatch" #}
+{% if check %} data-check="{{ check }}"{% endif %}
 {% if show %} x-show="{{ show }}"{% endif %}
 {# a line break lands in the drawn markup: between attributes, in the live x-text, after a figure's text #}
 >{% if empty %}{% elif "percent" in attrs %}{{ percent|percentformat }}

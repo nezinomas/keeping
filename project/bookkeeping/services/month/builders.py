@@ -71,6 +71,43 @@ class ChartBuilder:
             "factTitle": _("Fact"),
         }
 
+    def build_last_year_chart(
+        self,
+        this_year: pl.DataFrame,
+        last_year: pl.DataFrame,
+        state: str,
+        year: int,
+        day: int,
+    ) -> dict:
+        names = [entry["name"] for entry in self._sort_chart_data()]
+        last_year_whole = _sums(last_year, names)
+        chart = {
+            "categories": [self._title(name) for name in names],
+            "thisYear": _sums(this_year, names),
+            "lastYear": last_year_whole,
+            "lastYearWhole": [],
+            "state": state,
+            "year": year,
+            "lastYearNumber": year - 1,
+            "thisYearTitle": str(year),
+            "lastYearTitle": str(year - 1),
+        }
+        if state == "coming":
+            return chart | {"thisYear": []}
+        if state == "past":
+            return chart
+
+        to_day = _("%(year)s to day %(day)s")
+        return chart | {
+            "thisYear": _sums(_to_day(this_year, day), names),
+            "lastYear": _sums(_to_day(last_year, day), names),
+            "lastYearWhole": last_year_whole,
+            "day": day,
+            "thisYearTitle": to_day % {"year": year, "day": day},
+            "lastYearTitle": to_day % {"year": year - 1, "day": day},
+            "wholeMonthTitle": _("%(year)s, whole month") % {"year": year - 1},
+        }
+
     @staticmethod
     def _title(name: str) -> str:
         return _("Savings") if name == SAVINGS else name
@@ -83,6 +120,14 @@ class ChartBuilder:
         )
 
 
+def _to_day(frame: pl.DataFrame, day: int) -> pl.DataFrame:
+    return frame.filter(pl.col(DATE).dt.day() <= day)
+
+
+def _sums(frame: pl.DataFrame, names: list[str]) -> list[int]:
+    return [frame[name].sum() if name in frame.columns else 0 for name in names]
+
+
 def plan_chart_state(fact: int, plan: int) -> str:
     # whole cents, so a bar a cent over its plan is up to 110 %, never rounded within
     if fact <= plan:
@@ -92,23 +137,19 @@ def plan_chart_state(fact: int, plan: int) -> str:
     return "over"
 
 
-def free_money_month_state(first: date, last: date, today: date) -> str:
-    """The month from `first` to `last` against today: "today", "past" or "coming"."""
-    if today < first:
+def month_state(year: int, month: int, today: date) -> str:
+    shown, now = (year, month), (today.year, today.month)
+    if now < shown:
         return "coming"
-    if today > last:
+    if now > shown:
         return "past"
     return "today"
 
 
 def build_free_money_chart(
-    spending: list[dict], avg_per_day: float, today: date
+    spending: list[dict], avg_per_day: float, state: str, today: date
 ) -> dict:
-    """The month's free money left, day by day: the plan line, the fact line up to
-    today and the month's state; today's month alone carries today's day and the
-    projection to the month's end at the pace so far, none on its last day."""
     fact = [row["real"] for row in spending if row["date"] <= today]
-    state = free_money_month_state(spending[0]["date"], spending[-1]["date"], today)
     chart = {
         "plan": [row["teoretical"] for row in spending],
         "fact": fact,
@@ -143,12 +184,11 @@ ROW_PLACES = {
 
 
 def plan_fact_delta(fact: CardFigures, plan: CardFigures) -> dict:
-    """Each row's fact, plan, and the difference of the two as drawn, turned so above
-    zero is the good side."""
     drawn_fact, drawn_plan = (
         {row: drawn_cents(cents, ROW_PLACES[row]) for row, cents in asdict(f).items()}
         for f in (fact, plan)
     )
+    # each difference turned so above zero is the good side
     delta = CardFigures(
         income=drawn_fact["income"] - drawn_plan["income"],
         saving=drawn_plan["saving"] - drawn_fact["saving"],

@@ -19,6 +19,8 @@ class PlanasDTO(DienosDTO):
     incomes: int
     targets: dict
     account_fees: list[dict] = field(default_factory=list)
+    last_year_expenses: list[dict] = field(default_factory=list)
+    last_year_savings: list[dict] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

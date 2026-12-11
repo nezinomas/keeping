@@ -18,13 +18,13 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize(
-    "title, kind, year, later_worths, cells",
+    "panel, kind, year, later_worths, cells",
     [
         pytest.param(
-            "Fondai", "funds", YEAR, [], ["1.000,00", NOTHING, NOTHING], id="funds"
+            "savings", "funds", YEAR, [], ["1.000,00", NOTHING, NOTHING], id="funds"
         ),
         pytest.param(
-            "Pensijos",
+            "pensions",
             "pensions",
             YEAR,
             [],
@@ -32,7 +32,7 @@ pytestmark = pytest.mark.django_db
             id="pensions",
         ),
         pytest.param(
-            "Fondai",
+            "savings",
             "funds",
             YEAR + 1,
             [],
@@ -40,7 +40,7 @@ pytestmark = pytest.mark.django_db
             id="next-year",
         ),
         pytest.param(
-            "Fondai",
+            "savings",
             "funds",
             YEAR,
             [70000],
@@ -50,7 +50,7 @@ pytestmark = pytest.mark.django_db
     ],
 )
 def test_the_worth_shows_and_the_profit_reads_dashes_until_a_worth_after_the_sell(
-    client_logged, main_user, title, kind, year, later_worths, cells
+    client_logged, main_user, panel, kind, year, later_worths, cells
 ):
     with quiet_build(main_user):
         fund = stale_fund(kind=kind)
@@ -58,12 +58,12 @@ def test_the_worth_shows_and_the_profit_reads_dashes_until_a_worth_after_the_sel
             worth(fund, price)
     User.objects.update(year=year)
 
-    assert row_cells(funds_table(client_logged, title), "Stale")[9:12] == cells
+    assert row_cells(funds_table(client_logged, panel), "Stale")[9:12] == cells
 
 
-@pytest.mark.parametrize("title, kind", KINDS)
+@pytest.mark.parametrize("panel, kind", KINDS)
 def test_the_total_transferred_sums_every_row_its_profit_and_percent_only_the_shown(
-    client_logged, main_user, title, kind
+    client_logged, main_user, panel, kind
 ):
     with quiet_build(main_user):
         a = SavingTypeFactory(title="A", type=kind)
@@ -73,7 +73,7 @@ def test_the_total_transferred_sums_every_row_its_profit_and_percent_only_the_sh
         buy(b, 50000)
         sell(b, 10000)
 
-    cells = total_cells(funds_table(client_logged, title))
+    cells = total_cells(funds_table(client_logged, panel))
 
     assert cells[5] == "1.500,00"
     assert cells[-2:] == ["100,00", "10,0%"]

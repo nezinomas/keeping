@@ -1,14 +1,17 @@
 import json
 import re
 from datetime import date
+from functools import partial
 
 import pytest
 from django.urls import reverse, reverse_lazy
 
+from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
     MAIN_NAV,
     PAGE_TITLE,
     PAPER_PARTS,
+    SEARCH_FORM,
     acts_both_ways,
     at_least,
     both_ways,
@@ -104,25 +107,44 @@ PAGED = {"author": "Ona", "title": "Pasaka", "remark": "Pastaba", "ended": None}
 PAGED_ROW = ("Ona", "Pasaka", "Pastaba", "1999-01-01", "skaitoma")
 THIS_YEAR = ("Ona", "This Year", "Pastaba", "1999-01-01", "skaitoma")
 OLD_BOOK = ("Jonas", "Old Book", "Senoji", "1974-01-01", "1974-01-31")
-# an Open book's marks, none of which its row may carry: the old one and the cell's
-ROW_MARKS = ("currently-reading-book", "open-book")
 # a Book table row's started cell, then its end cell's classes and text
 END_CELL = re.compile(
     rf"<td {hook('main__date')}>[^<]*</td>\s*<td class=\"([^\"]*)\">([^<]*)</td>"
 )
-# the Reading shelf's title and count; each spine's update url, title, author and start
+# the Reading shelf's title and count; each spine's update url, title, author,
+# start and finish url (the finish button is named by itself and the title, Q07.11)
 SHELF_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>\s*Skaitomos\s*"
-    rf"<span {hook('panel__aside')}>([^<]*)</span>"
+    rf"<span {hook('panel__aside')}[^>]*>([^<]*)</span>"
 )
 SHELF_SPINE = re.compile(
-    element("button", "reading-shelf__spine")
+    element("div", "reading-shelf__spine")
+    + r"[^>]*>\s*"
+    + element("button", "reading-shelf__edit")
     + r'(?=[^>]*\btype="button")(?=[^>]*\bhx-target="#mainModal")'
-    + r'[^>]*\bhx-get="([^"]*)"[^>]*>\s*'
-    rf"<span {hook('reading-shelf__book')}>„([^<]*)”</span>\s*"
-    rf"<span {hook('reading-shelf__author')}>([^<]*)</span>\s*"
-    rf"<span {hook('reading-shelf__since')}>nuo\s*"
-    rf"<span {hook('reading-shelf__date')}>([^<]*)</span>"
+    + r'[^>]*\bhx-get="(?P<update>[^"]*)"[^>]*>\s*'
+    + element("span", "reading-shelf__book")
+    + r'[^>]*\bid="(?P<title_id>[^"]*)"[^>]*>„(?P<title>[^<]*)”</span>\s*'
+    + element("span", "reading-shelf__author")
+    + r"[^>]*>(?P<author>[^<]*)</span>\s*</button>\s*"
+    + element("div", "reading-shelf__foot")
+    + r"[^>]*>\s*"
+    + rf"<span {hook('reading-shelf__since')}>nuo\s*"
+    + rf"<span {hook('reading-shelf__date')}>(?P<started>[^<]*)</span>\s*</span>\s*"
+    + element("button", "ink-act", "reading-shelf__finish")
+    + r'(?=[^>]*\btype="button")(?=[^>]*\bid="(?P<finish_id>[^"]+)")'
+    + r'(?=[^>]*\baria-labelledby="(?P=finish_id) (?P=title_id)")'
+    + r"""(?=[^>]*\bhx-headers='\{"X-CSRFToken":"[^"]+"\}')"""
+    + r'[^>]*\bhx-post="(?P<finish>[^"]*)"[^>]*>\s*Perskaičiau\s*</button>'
+)
+SPINE_PARTS = (
+    "update",
+    "title_id",
+    "title",
+    "author",
+    "started",
+    "finish_id",
+    "finish",
 )
 # each part of a Books page, by what marks it
 PAGE_PARTS = {
@@ -248,16 +270,28 @@ def test_the_reading_shelf_holds_the_open_books_of_the_reading_year(
     url = reverse("books:tab_data", kwargs={"scope": scope})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert (SHELF_TITLE.findall(content), SHELF_SPINE.findall(content)) == (
+    spines = [m.group(*SPINE_PARTS) for m in SHELF_SPINE.finditer(content)]
+    assert (SHELF_TITLE.findall(content), spines) == (
         ["2"],
         [
             (
                 f"/books/update/{newer.pk}/",
+                f"spine-{newer.pk}",
                 "Žemjūrės burtininkas",
                 "Le Guin",
                 "1999-11-02",
+                f"finish-{newer.pk}",
+                f"/books/finish/{newer.pk}/",
             ),
-            (f"/books/update/{older.pk}/", "Karas ir taika", "Tolstojus", "1998-03-14"),
+            (
+                f"/books/update/{older.pk}/",
+                f"spine-{older.pk}",
+                "Karas ir taika",
+                "Tolstojus",
+                "1998-03-14",
+                f"finish-{older.pk}",
+                f"/books/finish/{older.pk}/",
+            ),
         ],
     )
 
@@ -282,6 +316,12 @@ SEARCHED = "search=Pasaka%20%26%20Ona"
 
 def _link_row(url_name, kwargs, params, link, query="page=2", links=NEXT_LINKS):
     return (url_name, kwargs, params, link, query, links)
+
+
+def _seed_two_pages(user):
+    models.Book.objects.bulk_create(
+        BookFactory.build_batch(51, user=user, started=date(1999, 1, 1), **PAGED)
+    )
 
 
 @pytest.mark.parametrize(
@@ -312,9 +352,7 @@ def _link_row(url_name, kwargs, params, link, query="page=2", links=NEXT_LINKS):
 def test_page_links_keep_their_query(
     client_logged, main_user, url_name, kwargs, params, link, query, links
 ):
-    models.Book.objects.bulk_create(
-        BookFactory.build_batch(51, user=main_user, started=date(1999, 1, 1), **PAGED)
-    )
+    _seed_two_pages(main_user)
 
     url = reverse(url_name, kwargs=kwargs)
     content = client_logged.get(url, params).content.decode("utf-8")
@@ -372,20 +410,19 @@ def test_a_listing_shows_the_books_of_its_scope(
     [(None, (("open-book",), "skaitoma")), (date(1999, 1, 31), ((), "1999-01-31"))],
     ids=["open_book_is_marked", "finished_book_is_not"],
 )
-def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell):
+def test_a_book_row_marks_its_end_cell_only_while_open(client_logged, ended, end_cell):
     BookFactory(ended=ended)
 
     url = reverse("books:list", kwargs={"scope": "year"})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    # the mark moved from the row (its old `currently-reading-book`) to its end cell
     rows = re.findall(r'<tr hx-get="[^"]*"([^>]*)>', actual)
     assert (
         [
             (hooks_of(classes, "open-book"), text)
             for classes, text in END_CELL.findall(actual)
         ],
-        [split_class(attrs, *ROW_MARKS)[0] for attrs in rows],
+        [split_class(attrs, "open-book")[0] for attrs in rows],
     ) == ([end_cell], [()])
 
 
@@ -397,26 +434,25 @@ def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell
     ],
     ids=["this_year_names_the_year", "all_books_names_no_year"],
 )
-def test_list_empty_state(client_logged, main_user, scope, notice):
+def test_an_empty_listing_names_the_reading_year_only_in_its_scope(
+    client_logged, main_user, scope, notice
+):
     select_year(main_user, 2001)
 
     url = reverse("books:list", kwargs={"scope": scope})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.fullmatch(
-        rf"\s*<div {hook('alert')}>\s*{re.escape(notice)}\s*</div>\s*",
-        actual,
-    )
+    assert re.findall(rf"\A\s*<div {hook('alert')}>\s*(.*?)\s*</div>\s*\Z", actual) == [
+        notice
+    ]
 
 
 def _new_book_url():
     return reverse("books:new")
 
 
-def _update_book_url():
-    book = BookFactory(
-        started=date(1999, 2, 3), author="Ona", title="Pasaka", remark="Pastaba"
-    )
+def _update_book_url(started=date(1999, 2, 3), remark="Pastaba"):
+    book = BookFactory(started=started, author="Ona", title="Pasaka", remark=remark)
     return reverse("books:update", kwargs={"pk": book.pk})
 
 
@@ -477,8 +513,26 @@ def _saved_goal_url():
     return reverse("books:target_update", kwargs={"pk": pk})
 
 
+def _reading_years_list():
+    return reverse("books:list", kwargs={"scope": "year"})
+
+
+# a Book's fields in its table row's order
+BOOK_CELLS = ("author", "title", "remark", "started", "ended")
+GOAL_SAVED = (
+    {"year": 1999, "quantity": 66},
+    models.BookTarget,
+    ("year", "quantity"),
+    (1999, 66),
+    _saved_goal_url,
+    [],
+)
+
+
+# a Book's row stands in the Reading year's table while open or ended in it; a Goal's
+# page draws no Book table
 @pytest.mark.parametrize(
-    ("make_url", "data", "model", "fields", "saved", "lands"),
+    ("make_url", "data", "model", "fields", "saved", "lands", "table"),
     [
         (
             _new_book_url,
@@ -486,36 +540,69 @@ def _saved_goal_url():
             models.Book,
             ("started", "author", "title"),
             (date(1999, 1, 1), "AAA", "TTT"),
-            lambda: reverse("books:list", kwargs={"scope": "year"}),
+            _reading_years_list,
+            [("AAA", "TTT", "", "1999-01-01", "skaitoma")],
         ),
         (
-            _new_goal_url,
-            {"year": 1999, "quantity": 66},
-            models.BookTarget,
-            ("year", "quantity"),
-            (1999, 66),
-            _saved_goal_url,
+            partial(_update_book_url, date(1999, 1, 5)),
+            {
+                "started": "1999-01-01",
+                "ended": "1999-01-31",
+                "author": "AAA",
+                "title": "TTT",
+            },
+            models.Book,
+            BOOK_CELLS,
+            ("AAA", "TTT", "", date(1999, 1, 1), date(1999, 1, 31)),
+            _reading_years_list,
+            [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
         ),
         (
-            _update_goal_url,
-            {"year": 1999, "quantity": 66},
-            models.BookTarget,
-            ("year", "quantity"),
-            (1999, 66),
-            _saved_goal_url,
+            partial(_update_book_url, date(1999, 1, 1), remark="Senoji"),
+            {
+                "started": "1999-12-31",
+                "ended": "2010-12-31",
+                "author": "BBB",
+                "title": "UUU",
+                "remark": "Pastaba",
+            },
+            models.Book,
+            BOOK_CELLS,
+            ("BBB", "UUU", "Pastaba", date(1999, 12, 31), date(2010, 12, 31)),
+            _reading_years_list,
+            [],
         ),
+        (
+            partial(_update_book_url, date(1974, 12, 12)),
+            {"started": "1999-03-03", "author": "XXX", "title": "YYY", "remark": "ZZZ"},
+            models.Book,
+            BOOK_CELLS,
+            ("XXX", "YYY", "ZZZ", date(1999, 3, 3), None),
+            _reading_years_list,
+            [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
+        ),
+        (_new_goal_url, *GOAL_SAVED),
+        (_update_goal_url, *GOAL_SAVED),
     ],
-    ids=["book", "goal_new", "goal_update"],
+    ids=[
+        "book",
+        "book_update_same_year",
+        "book_update_another_year",
+        "book_update_started_long_ago",
+        "goal_new",
+        "goal_update",
+    ],
 )
 def test_a_saved_form_lands_its_row(
-    client_logged, main_user, make_url, data, model, fields, saved, lands
+    client_logged, main_user, make_url, data, model, fields, saved, lands, table
 ):
     response = client_logged.post(make_url(), data, follow=True)
 
     assert (
         response.redirect_chain,
         list(model.objects.values_list("user", *fields)),
-    ) == ([(lands(), 302)], [(main_user.pk, *saved)])
+        ROW.findall(response.content.decode("utf-8")),
+    ) == ([(lands(), 302)], [(main_user.pk, *saved)], table)
 
 
 @pytest.mark.parametrize(
@@ -566,76 +653,6 @@ def test_an_invalid_post_returns_the_form_with_its_error(
     )
 
 
-# the book's start before the update, and what the update posts
-BOOK_UPDATES = {
-    "same_year": (
-        date(1999, 1, 1),
-        {
-            "started": "1999-01-01",
-            "ended": "1999-01-31",
-            "author": "AAA",
-            "title": "TTT",
-        },
-    ),
-    "another_year": (
-        date(1999, 1, 1),
-        {
-            "started": "1999-12-31",
-            "ended": "2010-12-31",
-            "author": "BBB",
-            "title": "UUU",
-            "remark": "Pastaba",
-        },
-    ),
-    "started_long_ago": (
-        date(1974, 12, 12),
-        {"started": "1999-03-03", "author": "XXX", "title": "YYY", "remark": "ZZZ"},
-    ),
-}
-
-
-def _update_a_book(client, case):
-    started, data = BOOK_UPDATES[case]
-    book = BookFactory(started=started)
-    url = reverse("books:update", kwargs={"pk": book.pk})
-    return book, client.post(url, data, follow=True)
-
-
-# the rows of the Reading year's table: a book finished in another year leaves it
-TABLE_AFTER_AN_UPDATE = {
-    "same_year": [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
-    "another_year": [],
-    "started_long_ago": [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
-}
-
-
-@pytest.mark.parametrize("case", BOOK_UPDATES)
-def test_the_book_table_holds_an_updated_book_only_while_the_reading_year_does(
-    client_logged, case
-):
-    _, response = _update_a_book(client_logged, case)
-
-    assert ROW.findall(response.content.decode("utf-8")) == TABLE_AFTER_AN_UPDATE[case]
-
-
-STORED_AFTER_AN_UPDATE = {
-    "same_year": (date(1999, 1, 1), date(1999, 1, 31), "AAA", "TTT", ""),
-    "another_year": (date(1999, 12, 31), date(2010, 12, 31), "BBB", "UUU", "Pastaba"),
-    "started_long_ago": (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
-}
-
-
-@pytest.mark.parametrize("case", BOOK_UPDATES)
-def test_an_updated_book_is_stored_as_posted(client_logged, case):
-    book, _ = _update_a_book(client_logged, case)
-
-    assert (
-        models.Book.objects.filter(pk=book.pk)
-        .values_list("started", "ended", "author", "title", "remark")
-        .get()
-    ) == STORED_AFTER_AN_UPDATE[case]
-
-
 @pytest.mark.parametrize(
     "url_name", ["books:update", "books:delete"], ids=["update", "delete"]
 )
@@ -668,6 +685,135 @@ def test_books_delete(client_logged, second_user, deleted, remaining):
     assert list(titles) == remaining
 
 
+@pytest.fixture
+def finish_day(monkeypatch):
+    # a travel would move date.today() too, so a view reading the clock would pass
+    monkeypatch.setattr(TodayMixin, "today", date(2026, 12, 1))
+
+
+RELOAD = ['{"reload": {}}']
+
+
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
+    ("url_name", "ended", "triggers", "expected"),
+    [
+        ("books:finish", None, [], date(2026, 12, 1)),
+        ("books:finish", date(2026, 11, 20), [], date(2026, 11, 20)),
+        ("books:finish_undo", date(2026, 12, 1), RELOAD, None),
+        ("books:finish_undo", date(2026, 11, 20), RELOAD, date(2026, 11, 20)),
+    ],
+    ids=[
+        "finish_an_open_book",
+        "finish_a_finished_book",
+        "undo_todays_finish",
+        "undo_another_days_finish",
+    ],
+)
+def test_a_finish_or_its_reloading_undo_moves_the_end_only_where_it_may(
+    client_logged, url_name, ended, triggers, expected
+):
+    book = BookFactory(ended=ended)
+
+    response = client_logged.post(reverse(url_name, kwargs={"pk": book.pk}))
+
+    book.refresh_from_db()
+    sent = [v for name, v in response.headers.items() if name.lower() == "hx-trigger"]
+    assert (response.status_code, sent, book.ended) == (204, triggers, expected)
+
+
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
+    ("url_name", "ended"),
+    [("books:finish", None), ("books:finish_undo", date(2026, 12, 1))],
+    ids=["finish", "undo"],
+)
+@pytest.mark.parametrize(
+    ("act", "owner", "status"),
+    [
+        (lambda client, url: client.post(url), lambda mine, theirs: theirs, 404),
+        (lambda client, url: client.get(url), lambda mine, theirs: mine, 405),
+        (lambda client, url: client.options(url), lambda mine, theirs: mine, 405),
+    ],
+    ids=["another_users_book", "get", "options"],
+)
+def test_a_finish_or_its_undo_refused_changes_nothing(
+    client_logged, main_user, second_user, url_name, ended, act, owner, status
+):
+    book = BookFactory(ended=ended, user=owner(main_user, second_user))
+
+    response = act(client_logged, reverse(url_name, kwargs={"pk": book.pk}))
+
+    book.refresh_from_db()
+    assert (response.status_code, book.ended) == (status, ended)
+
+
+# a Book finished in a later year is no longer the started year's, and is today's;
+# a Book that ended in the started year stays there
+@pytest.mark.usefixtures("finish_day")
+@pytest.mark.parametrize(
+    ("year", "expected"),
+    [
+        (2025, [("Jonas", "Liko", "Kita", "2025-01-05", "2025-02-02")]),
+        (2026, [("Ona", "Pasaka", "Pastaba", "2025-03-03", "2026-12-01")]),
+    ],
+    ids=["started_year", "ended_year"],
+)
+def test_a_finish_moves_a_book_to_the_reading_year_it_ends_in(
+    client_logged, main_user, year, expected
+):
+    BookFactory(
+        started=date(2025, 1, 5),
+        ended=date(2025, 2, 2),
+        author="Jonas",
+        title="Liko",
+        remark="Kita",
+    )
+    book = BookFactory(
+        started=date(2025, 3, 3), author="Ona", title="Pasaka", remark="Pastaba"
+    )
+    client_logged.post(reverse("books:finish", kwargs={"pk": book.pk}))
+    select_year(main_user, year)
+
+    url = reverse("books:list", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert ROW.findall(content) == expected
+
+
+# the note's words and role, each by the element that carries it; SHELF_SPINE
+# reads the finish button's, the failed-finish webtest the failure's
+@pytest.mark.parametrize(
+    ("pattern", "expected"),
+    [
+        pytest.param(
+            r'<button\b[^>]*\bx-ref="undo"[^>]*>\s*([^<]*?)\s*</button>',
+            "Atšaukti",
+            id="undo_button",
+        ),
+        pytest.param(
+            element("button", "reading-shelf__finish") + r'[^>]*\bdata-note="([^"]*)"',
+            "„Pasaka” perskaityta.",
+            id="note",
+        ),
+        # a screen reader reads the note out as it changes: a finish, its failure
+        pytest.param(
+            r'<div\b[^>]*\brole="([^"]*)"[^>]*>\s*'
+            + element("div", "reading-shelf__note"),
+            "status",
+            id="status",
+        ),
+    ],
+)
+def test_the_finish_note_reads_by_its_element(client_logged, pattern, expected):
+    BookFactory(title="Pasaka")
+
+    url = reverse("books:tab_data", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    assert re.findall(pattern, content) == [expected]
+
+
 @pytest.mark.parametrize(
     ("name", "kwargs", "params", "rows", "numbers"),
     [
@@ -698,9 +844,7 @@ def test_books_delete(client_logged, second_user, deleted, remaining):
     ],
 )
 def test_pagination(client_logged, main_user, name, kwargs, params, rows, numbers):
-    models.Book.objects.bulk_create(
-        BookFactory.build_batch(51, user=main_user, started=date(1999, 1, 1), **PAGED)
-    )
+    _seed_two_pages(main_user)
 
     response = client_logged.get(reverse(name, kwargs=kwargs), params)
     actual = response.content.decode("utf-8")
@@ -747,12 +891,6 @@ RESET_BUTTON = re.compile(
     element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
 )
 TABLE_HOOKS = ("book-table", "hover", "main", "sticky-table", "striped")
-# the search form's url and the element its answer swaps; incomes' SEARCH_FORM, which
-# reads the url alone, anchored on the same search input
-SEARCH_FORM = re.compile(
-    r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
-    r'<input type="search" name="search"'
-)
 
 
 def _whole_paper_page(content):
@@ -974,13 +1112,6 @@ HEADS = [
         ),
         pytest.param(
             LIST,
-            _paged_book(None),
-            ROW.findall,
-            lambda _: [PAGED_ROW],
-            id="listing_lists_an_open_book",
-        ),
-        pytest.param(
-            LIST,
             BookFactory,
             _text_left_heads,
             lambda _: ["Nr.", "Autorius", "Pavadinimas", "Pastaba"],
@@ -1019,7 +1150,7 @@ HEADS = [
             DATA,
             BookFactory,
             SEARCH_FORM.findall,
-            lambda _: [("/books/search/", "#data")],
+            lambda _: [("/books/search/", "#data", "search")],
             id="tab_data_searches_into_its_list",
         ),
     ],

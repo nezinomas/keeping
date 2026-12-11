@@ -37,7 +37,7 @@
             {% endfor %}
           </c-slot>
         </c-nav-item>
-        <c-nav-item section="month" url="{% url 'bookkeeping:month' %}">{% translate 'Month' %}</c-nav-item>
+        {% include "nav_month.html" %}
         <c-nav-item section="detailed" url="{% url 'bookkeeping:detailed' %}">{% translate 'Detailed' %}</c-nav-item>
         <c-nav-item section="expenses" url="{% url 'expenses:index' %}">{% translate 'Expenses' %}
           <c-slot name="menu">

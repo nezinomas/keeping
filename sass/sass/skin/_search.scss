@@ -1,4 +1,5 @@
 @use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
 @use "tokens";
 
 // paper's own #search-form: a hairline field and two hairline buttons, no fill.
@@ -12,14 +13,73 @@
         align-items: stretch;
         gap: calc($gap / 2);
 
-        // the help takes a row of its own under the field and its buttons
-        .search-help {
-            flex-basis: 100%;
+        // the field and its "?" stretch together; the card hangs from them
+        .search-form__field {
+            position: relative;
+            display: flex;
+            flex: 1;
+
+            // the card is as wide as the field: a phone's field beside the buttons
+            // is too narrow for an example and its words
+            @include phone {
+                flex-basis: 100%;
+            }
         }
 
-        // the same half gap above the table as above the note under it
-        .search-help__table {
-            margin-top: calc($gap / 2);
+        // the "?" sits inside the field's right end, drawn as a `.hint`; its
+        // padding widens the target a quarter rem around the glyph
+        .search-form__help {
+            @include tokens.bare-button;
+
+            position: absolute;
+            top: 50%;
+            right: 0.25rem;
+            padding: 0.25rem;
+            transform: translateY(-50%);
+            color: $ink-muted;
+            line-height: 1;
+
+            &[aria-expanded="true"] {
+                color: $ink;
+            }
+
+            &:focus-visible {
+                @include tokens.focus-ring;
+            }
+        }
+
+        .search-help {
+            position: absolute;
+            top: calc(100% + $gap / 2);
+            right: 0;
+            z-index: $over-dock-layer;
+            box-sizing: border-box;
+            width: min(30rem, 100%);
+            padding: $gap;
+            border: 1px solid $hair;
+            background: $paper;
+            color: $ink;
+        }
+
+        .search-help__head {
+            @include tokens.header;
+
+            margin: 0 0 calc($gap / 2);
+
+            &:not(:first-child) {
+                margin-top: $gap;
+            }
+        }
+
+        .search-help__rows {
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            gap: calc($gap / 3) $gap;
+            margin: 0;
+
+            dd {
+                margin: 0;
+            }
         }
 
         // an example reads as the text it types, and is pressed like a link
@@ -33,14 +93,14 @@
             white-space: nowrap;
         }
 
-        .search-help__note {
-            margin: calc($gap / 2) 0 0;
+        .search-help__foot {
+            margin: $gap 0 0;
             color: $ink-muted;
         }
 
         .form-control {
             flex: 1;
-            padding: 0.4rem 0.7rem;
+            padding: 0.4rem 2rem 0.4rem 0.7rem;
             border: 1px solid $hair;
             background: $paper;
             color: $ink;

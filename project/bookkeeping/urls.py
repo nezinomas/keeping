@@ -54,6 +54,7 @@ urlpatterns = [
     path("month/", views.TabDays.as_view(), name="tab_days"),
     path("month/days/<int:month>/", views.TabDays.as_view(), name="month_days"),
     path("month/plan/", views.TabPlan.as_view(), name="tab_plan"),
+    path("month/plan/<int:month>/", views.TabPlan.as_view(), name="month_plan"),
     path(
         "month/<date:date>/",
         views.ExpandDayExpenses.as_view(),

@@ -7,13 +7,15 @@
 {% if savings.object_list %}
 <c-panel table id="savings" title="{{ savings.title }}">
     {% translate 'Fund' as name_title %}
-    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with refresh_id="refresh-savings" title=savings.title name_title=name_title object_list=savings.object_list total_row=savings.total_row %}</div>
+    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with name_title=name_title object_list=savings.object_list total_row=savings.total_row %}</div>
 </c-panel>
 {% endif %}
 
 {% if pensions.object_list %}
-<c-panel table title="{{ pensions.title }}">
+<c-panel table id="pensions" title="{{ pensions.title }}">
     {% translate 'Pension fund' as name_title %}
-    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with refresh_id="refresh-pensions" title=pensions.title name_title=name_title object_list=pensions.object_list total_row=pensions.total_row %}</div>
+    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with name_title=name_title object_list=pensions.object_list total_row=pensions.total_row %}</div>
 </c-panel>
 {% endif %}
+
+<c-check-line tab="savings" :refreshed="refreshed" />

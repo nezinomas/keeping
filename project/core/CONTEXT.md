@@ -32,9 +32,16 @@ A two-state control that shows or hides part of a page: a track and its label,
 `aria-checked` and press follow the caller's Alpine variable `model`. The caller owns
 the `x-data` and the `x-show`s; on a Panel title it sits in the `title_control` slot,
 wrapped in `.panel__control`, at the line's right end; in a Closed fold, above the
-closed table; under the Search row, *Kaip ieškoti?*, over the search's examples. Drawn
-in ink, off and on.
+closed table. Drawn in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
+
+**Search help**:
+The **?** at the search field's end and the card it opens: examples a click types and
+runs, each with what it finds. `cotton/search_form.html` draws it on every page with a
+search form; the page passes its `example`, `fields`, `category_fields` and, when its
+search reads another date than the entry's (the Book list's start), `date_label`. Esc, a
+click outside and a search close it.
+_Avoid_: tooltip, popover, help table
 
 **Sort header**:
 A table's head cell that orders the table by its column: a button that loads the
@@ -73,7 +80,7 @@ _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:
 The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that
-reads 0 or has no data, its `data-cell="empty"` fading it to `$ink-faint`.
+reads 0 or has no data, its `data-cell="empty"` fading it to `$hair`.
 `cellformat` and `cell_state` judge a figure by its drawn cents; `{% empty_mark %}`
 draws it where a cell already knows it has no figure; `empty_mark_state` reads it
 back from text Python drew (the Type table). Not a blank cell, which is a cell with no
@@ -116,8 +123,7 @@ the circled "?" of a Panel title or a header); `wide` stretches the trigger acro
 its cell, so the whole cell opens the tip.
 A screen reader hears `label` as the trigger's name and `description` as what the
 tip adds, so a hint whose text is its label carries no description. The trigger takes
-the focus unless `:focusable="False"`, as when it wraps a control that takes it
-itself.
+the focus.
 _Avoid_: tooltip, popover, hover text
 
 **Quick-add**:

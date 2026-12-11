@@ -1,3 +1,6 @@
 {% include 'core/tab_fragment.html' %}
-{# the page's heading sits outside #tab_content: a month swap names it again #}
+{# the heading, the row and the navbar's Month item sit outside #tab_content: #}
+{# a month swap draws them again #}
 <h1 class="visually-hidden" hx-swap-oob="outerHTML:h1.visually-hidden">{{ view.app_title }}</h1>
+{% include 'bookkeeping/includes/month_subnav.html' with oob=True %}
+{% include 'nav_month.html' with oob=True %}

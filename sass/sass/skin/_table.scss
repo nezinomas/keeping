@@ -170,7 +170,7 @@
         }
 
         // muted: a name's share is of its type, the type's share of the year
-        td.main__share {
+        td.main__share:not([data-cell="empty"]) {
             color: $ink-muted;
         }
 
@@ -184,7 +184,7 @@
             border-bottom: 0;
             font-weight: 600;
 
-            // a signed figure keeps its gain or harm, an empty one its faint ink
+            // a signed figure keeps its gain or harm, an empty one its faint mark
             &:not([data-sign], [data-cell="empty"]) {
                 color: $ink;
             }
@@ -206,19 +206,6 @@
         > :where(tbody, tfoot) > tr:not(.main__total):has(+ tr.main__total) > td,
         > tbody:has(+ tfoot > tr.main__total:first-child) > tr:last-child > td {
             border-bottom-color: $ink;
-        }
-
-        // the refresh icon is a control, not a figure: muted at rest, it darkens
-        // under the pointer to say it can be pressed
-        .refresh-icon {
-            @include tokens.bare-button;
-
-            padding: 0;
-            color: $ink-muted;
-
-            &:hover {
-                color: $ink;
-            }
         }
 
         // a row's first cell opens its edit form, its bin at the cell's right end
@@ -278,7 +265,7 @@
 
         // a zero is present, not read: the empty mark and a blank cell (core CONTEXT)
         [data-cell="empty"] {
-            color: $ink-faint;
+            color: $hair;
         }
 
         // the stripe is fainter than the hover, so the cursor still reads on an

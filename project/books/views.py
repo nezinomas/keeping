@@ -1,9 +1,14 @@
+from functools import cached_property
 from typing import cast
 
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
+from vanilla import GenericModelView
 
 from ..core.lib.paginator import CountlessPaginator
+from ..core.lib.utils import http_htmx_response
+from ..core.mixins.kwargs import TodayMixin
+from ..core.mixins.queryset import GetQuerysetMixin
 from ..core.mixins.search import PER_PAGE
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
@@ -50,12 +55,14 @@ class TabIndex(TabViewMixin, TemplateViewMixin):
 class Lists(ListViewMixin):
     template_name = "books/book_list.html"
 
+    @cached_property
+    def service(self) -> BookModelService:
+        return BookModelService(_user(self))
+
     def get_queryset(self):
-        user = _user(self)
-        service = BookModelService(user)
         if self.scope == ALL_RECORDS:
-            return service.objects
-        return service.year(user.selected_year())
+            return self.service.objects
+        return self.service.year(_user(self).selected_year())
 
     @property
     def scope(self) -> str:
@@ -90,7 +97,7 @@ class TabData(TabViewMixin, Lists):
         user = _user(self)
         tab_url = reverse("books:tab_data", kwargs={"scope": self.scope})
         # the Reading year's, whatever the scope: All records widens the table alone
-        shelf = BookModelService(user).open_books(user.selected_year())
+        shelf = self.service.open_books(user.selected_year())
         return super().get_context_data(**kwargs) | {
             "tab_url": tab_url,
             "reading_shelf": shelf,
@@ -116,6 +123,30 @@ class Delete(DeleteViewMixin):
     service_class = BookModelService
     modal_form_title = _("Delete book")
     success_url = SAVED_URL
+
+
+class Finish(TodayMixin, GetQuerysetMixin, GenericModelView):
+    http_method_names = ["post"]
+    service_class = BookModelService
+
+    def post(self, request, *args, **kwargs):
+        book = self.get_object()
+        if book.ended is None:
+            book.ended = self.today
+            book.save(update_fields=["ended"])
+        return http_htmx_response()
+
+
+class FinishUndo(TodayMixin, GetQuerysetMixin, GenericModelView):
+    http_method_names = ["post"]
+    service_class = BookModelService
+
+    def post(self, request, *args, **kwargs):
+        book = self.get_object()
+        if book.ended == self.today:
+            book.ended = None
+            book.save(update_fields=["ended"])
+        return http_htmx_response("reload")
 
 
 class Search(SearchViewMixin):

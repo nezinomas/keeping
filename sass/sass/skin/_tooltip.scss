@@ -35,8 +35,7 @@ $tip-gap: 8px;
     // afresh, where a kept box holds the place it had before its table scrolled
     display: none;
     position: absolute;
-    // over the quick-add dock (900), under the nav's menu (999)
-    z-index: 950;
+    z-index: $over-dock-layer;
     box-sizing: border-box;
     padding: 0.3rem 0.75rem 0.55rem;
     border-radius: 3px;
@@ -60,12 +59,6 @@ $tip-gap: 8px;
     @starting-style {
         opacity: 0;
     }
-}
-
-// a mouse press leaves the focus on a balance table's refresh icon after the tab's
-// reload; its tip then opens on the hover alone, the keyboard's focus keeping it
-.tip:has(> .refresh-icon:focus:not(:focus-visible)):not(:hover)::before {
-    display: none;
 }
 
 // anchored, the bubble leaves its trigger's box: no scroll box cuts it, and the

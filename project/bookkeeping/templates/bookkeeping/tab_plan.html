@@ -1,16 +1,30 @@
 {% load i18n %}
 <div class="stat-cards"><c-stat-cards :cards="cards" /></div>
 
-<c-panel title="{% translate 'Plan and fact' %}">
-    <c-slot name="title_control"><span class="panel__aside">{{ view.app_title }}</span></c-slot>
-    {{ plan_chart|json_script:"chart-plan-data" }}
-    <div id="chart-plan-container"></div>
-    <p class="chart-legend">
-        <span><i class="chart-legend__swatch" data-state="within"></i>{% translate 'within plan' %}</span>
-        <span><i class="chart-legend__swatch" data-state="near"></i>{% translate 'up to 110 %' %}</span>
-        <span><i class="chart-legend__swatch" data-state="over"></i>{% translate 'over 110 %' %}</span>
-    </p>
-</c-panel>
+<div class="chart-pair">
+    <c-panel title="{% translate 'Plan and fact' %}">
+        <c-slot name="title_control"><span class="panel__aside">{{ view.app_title }}</span></c-slot>
+        {{ plan_chart|json_script:"chart-plan-data" }}
+        <div id="chart-plan-container"></div>
+        <p class="chart-legend">
+            <span><i class="chart-legend__swatch" data-state="within"></i>{% translate 'within plan' %}</span>
+            <span><i class="chart-legend__swatch" data-state="near"></i>{% translate 'up to 110 %' %}</span>
+            <span><i class="chart-legend__swatch" data-state="over"></i>{% translate 'over 110 %' %}</span>
+        </p>
+    </c-panel>
+
+    {% blocktranslate with month=view.app_title asvar last_year_title %}{{ month }} and last year{% endblocktranslate %}
+    <c-panel title="{{ last_year_title }}">
+        <c-slot name="title_control">{% if last_year_chart.state == "today" %}<span class="panel__aside">{% blocktranslate with day=last_year_chart.day %}to day {{ day }}{% endblocktranslate %}</span>{% endif %}</c-slot>
+        {{ last_year_chart|json_script:"chart-last-year-data" }}
+        <div id="chart-last-year-container"></div>
+        <p class="chart-legend">
+            {% if last_year_chart.state != "coming" %}<span><i class="chart-legend__swatch" data-state="this_year"></i>{{ last_year_chart.thisYearTitle }}</span>{% endif %}
+            <span><i class="chart-legend__swatch" data-state="last_year"></i>{{ last_year_chart.lastYearTitle }}</span>
+            {% if last_year_chart.state == "today" %}<span><i class="chart-legend__swatch" data-state="whole_month"></i>{{ last_year_chart.wholeMonthTitle }}</span>{% endif %}
+        </p>
+    </c-panel>
+</div>
 
 <c-panel title="{% translate 'Free money' %}">
     <c-slot name="title_control"><span class="panel__aside">{{ view.app_title }}</span></c-slot>

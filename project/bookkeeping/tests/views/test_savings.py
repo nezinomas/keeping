@@ -27,6 +27,7 @@ from ..helper import (
     closed_every_other,
     fund_with_a_sell,
     funds_table,
+    panel_table,
     quiet_build,
     row_cells,
     row_tags,
@@ -35,7 +36,6 @@ from ..helper import (
     stale_fund,
     switch_a_into_b,
     tab_cards,
-    table_titled,
     total_cells,
     total_tags,
     view_queries,
@@ -50,20 +50,20 @@ def _fondai(client):
 
 
 @pytest.mark.parametrize(
-    "title, rows",
+    "panel, rows",
     [
-        pytest.param("Fondai", ["FFF"], id="funds"),
+        pytest.param("savings", ["FFF"], id="funds"),
         # the funds of kind Pensijos first, then the II pillar's Pension funds
-        pytest.param("Pensijos", ["PPP", "Pensija A"], id="pensions"),
+        pytest.param("pensions", ["PPP", "Pensija A"], id="pensions"),
     ],
 )
-def test_each_table_lists_its_own_funds(client_logged, main_user, title, rows):
+def test_each_table_lists_its_own_funds(client_logged, main_user, panel, rows):
     with quiet_build(main_user):
         SavingFactory(saving_type=SavingTypeFactory(title="FFF", type="funds"))
         SavingFactory(saving_type=SavingTypeFactory(title="PPP", type="pensions"))
         PensionFactory(pension_type=PensionTypeFactory(title="Pensija A"))
 
-    assert row_titles(funds_table(client_logged, title)) == rows
+    assert row_titles(funds_table(client_logged, panel)) == rows
 
 
 INCOME = (1999, 10000)
@@ -263,24 +263,24 @@ def _a_checked_pension():
 
 
 @pytest.mark.parametrize(
-    "title, seed, row",
+    "panel, seed, row",
     [
-        pytest.param("Fondai", _a_checked_fund, "Fondas A", id="funds"),
-        pytest.param("Pensijos", _a_checked_pension, "Pensija A", id="pensions"),
+        pytest.param("savings", _a_checked_fund, "Fondas A", id="funds"),
+        pytest.param("pensions", _a_checked_pension, "Pensija A", id="pensions"),
     ],
 )
-def test_table_dates_the_latest_check(client_logged, main_user, title, seed, row):
+def test_table_dates_the_latest_check(client_logged, main_user, panel, seed, row):
     with quiet_build(main_user):
         seed()
 
-    assert row_cells(funds_table(client_logged, title), row)[8] == "1999-01-03"
+    assert row_cells(funds_table(client_logged, panel), row)[8] == "1999-01-03"
 
 
 @pytest.mark.parametrize(
-    "title, kind, bought, sold, fee, profit",
+    "panel, kind, bought, sold, fee, profit",
     [
         pytest.param(
-            "Fondai",
+            "savings",
             "funds",
             100000,
             60000,
@@ -289,7 +289,7 @@ def test_table_dates_the_latest_check(client_logged, main_user, title, seed, row
             id="funds",
         ),
         pytest.param(
-            "Pensijos",
+            "pensions",
             "pensions",
             2596753,
             3459722,
@@ -300,12 +300,12 @@ def test_table_dates_the_latest_check(client_logged, main_user, title, seed, row
     ],
 )
 def test_closed_fund_with_a_sell_shows_its_signed_profit_but_no_worth(
-    client_logged, main_user, title, kind, bought, sold, fee, profit
+    client_logged, main_user, panel, kind, bought, sold, fee, profit
 ):
     with quiet_build(main_user):
         fund_with_a_sell("Closed", bought, sold, fee=fee, kind=kind, closed=1999)
 
-    cells = row_tags(funds_table(client_logged, title), "Closed")
+    cells = row_tags(funds_table(client_logged, panel), "Closed")
 
     assert ([text for _attrs, text in cells[8:10]], signed_cells(cells[10:12])) == (
         [NOTHING, NOTHING],
@@ -313,10 +313,10 @@ def test_closed_fund_with_a_sell_shows_its_signed_profit_but_no_worth(
     )
 
 
-@pytest.mark.parametrize("title, kind", KINDS)
+@pytest.mark.parametrize("panel, kind", KINDS)
 @pytest.mark.parametrize("sold", [True, False])
 def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
-    client_logged, main_user, title, kind, sold
+    client_logged, main_user, panel, kind, sold
 ):
     with quiet_build(main_user):
         if sold:
@@ -324,7 +324,7 @@ def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
         else:
             buy(SavingTypeFactory(title="Open", type=kind), 100000)
 
-    cells = row_tags(funds_table(client_logged, title), "Open")
+    cells = row_tags(funds_table(client_logged, panel), "Open")
 
     assert [
         (text, 'data-cell="empty"' in rest)
@@ -333,14 +333,16 @@ def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
 
 
 def _shape(table):
-    """The attributes of each cell: per header row, the row, the foot row."""
+    """The attributes of each row, then of its cells: per header row, the row, the foot
+    row."""
     head = re.search(r"<thead>(.*?)</thead>", table, re.S).group(1)
     body = re.search(r"<tbody>(.*?)</tbody>", table, re.S).group(1)
     foot = re.search(r"<tfoot>(.*?)</tfoot>", table, re.S).group(1)
     return {
         "head": [
-            [cell_attrs(attrs) for attrs in re.findall(r"<th([^>]*)>", row)]
-            for row in head.split("<tr>")[1:]
+            [cell_attrs(row_attrs)]
+            + [cell_attrs(attrs) for attrs in re.findall(r"<th([^>]*)>", row)]
+            for row_attrs, row in re.findall(r"<tr([^>]*)>(.*?)</tr>", head, re.S)
         ],
         "row": [cell_attrs(attrs) for attrs in re.findall(r"<td([^>]*)>", body)],
         "foot": [
@@ -353,9 +355,10 @@ def _shape(table):
 
 START = "main__group-start"
 NAME = cell("funds-table__name")
-# the three header rows: 13 columns under their groups
+# the three header rows: 13 columns under their groups, the label row its own hook
 HEAD = [
     [
+        cell(),
         cell("funds-table__name", rest=' rowspan="2"'),
         cell(START, rest=' rowspan="2" colspan="2"'),
         cell(START, rest=' colspan="2"'),
@@ -363,8 +366,15 @@ HEAD = [
         cell(START, rest=' rowspan="2" colspan="2"'),
         cell(START, rest=' colspan="2" rowspan="2"'),
     ],
-    [cell(START, rest=' colspan="2"')] * 2 + [cell(rest=' colspan="2"')],
-    [NAME, *[cell(START), cell()] * 3, cell(), cell(), *[cell(START), cell()] * 2],
+    [cell(), *[cell(START, rest=' colspan="2"')] * 2, cell(rest=' colspan="2"')],
+    [
+        cell("funds-table__labels"),
+        NAME,
+        *[cell(START), cell()] * 3,
+        cell(),
+        cell(),
+        *[cell(START), cell()] * 2,
+    ],
 ]
 
 EMPTY = cell("main__figure", rest=' data-cell="empty"')
@@ -393,17 +403,17 @@ PENSION_PAID = [NOTHING, NOTHING, "6,60", NOTHING, "6,60", NOTHING, NOTHING, NOT
 
 # each table's heads, its row and its total; the name column headed by what it lists
 @pytest.mark.parametrize(
-    "title, seed, name, rows",
+    "panel, seed, name, rows",
     [
         pytest.param(
-            "Fondai",
+            "savings",
             _bought_sold_and_worth,
             "Fondas",
             [["Fund", *PAID, "1999-12-31", *PROFIT], ["Viso", *PAID, *PROFIT]],
             id="funds",
         ),
         pytest.param(
-            "Pensijos",
+            "pensions",
             lambda: PensionFactory(
                 price=660, fee=0, pension_type=PensionTypeFactory(title="Pensija A")
             ),
@@ -418,14 +428,14 @@ PENSION_PAID = [NOTHING, NOTHING, "6,60", NOTHING, "6,60", NOTHING, NOTHING, NOT
     ],
 )
 def test_funds_and_pensions_tables_draw_each_column(
-    client_logged, main_user, title, seed, name, rows
+    client_logged, main_user, panel, seed, name, rows
 ):
     with quiet_build(main_user):
         seed()
 
-    assert cell_texts(funds_table(client_logged, title)) == [
+    assert cell_texts(funds_table(client_logged, panel)) == [
         [
-            title,
+            "",
             "1999 pradžioje",
             "1999",
             "Viso",
@@ -481,7 +491,7 @@ def test_funds_tables_cells_carry_their_spans_and_states(client_logged, main_use
         PensionFactory(price=60000, fee=0)
 
     content = _fondai(client_logged)
-    shapes = [_shape(table_titled(content, title)) for title in ("Fondai", "Pensijos")]
+    shapes = [_shape(panel_table(content, panel)) for panel in ("savings", "pensions")]
 
     # start, its fee; the year, its fee; the total in, its fee, sold, its fee
     paid = [EMPTY_START, EMPTY, SHOWN_START, EMPTY, SHOWN_START, EMPTY, EMPTY, EMPTY]
@@ -610,19 +620,19 @@ def _pension_beside_a_funds_switch():
 
 
 @pytest.mark.parametrize(
-    "seed, title, total",
+    "seed, panel, total",
     [
         *(
             pytest.param(
                 partial(switch_a_into_b, kind=kind, **switch),
-                title,
+                panel,
                 total,
                 id=f"{year}-{kind}",
             )
-            for title, kind in (
-                ("Fondai", "funds"),
-                ("Pensijos", "pensions"),
-                ("Fondai", "shares"),
+            for panel, kind in (
+                ("savings", "funds"),
+                ("pensions", "pensions"),
+                ("savings", "shares"),
             )
             for year, switch, total in (
                 ("1999", {"a_zeroed": True}, ("2.300,00", "7,7%")),
@@ -636,38 +646,38 @@ def _pension_beside_a_funds_switch():
         ),
         pytest.param(
             _switched_through_a_closed_fund,
-            "Fondai",
+            "savings",
             ("1.500,00", "10,0%"),
             id="through-closed",
         ),
         pytest.param(
             _gain_passed_on_by_a_closed_fund,
-            "Fondai",
+            "savings",
             ("1.500,00", "15,0%"),
             id="gain-passed-on",
         ),
         pytest.param(
             _source_closed_before_the_year,
-            "Fondai",
+            "savings",
             ("1.300,00", "7,7%"),
             id="closed-source",
         ),
         # a switch between funds counts nothing in the Pensijos table
         pytest.param(
             _pension_beside_a_funds_switch,
-            "Pensijos",
+            "pensions",
             ("1.000,00", "30,0%"),
             id="pensions-beside-a-funds-switch",
         ),
     ],
 )
 def test_total_counts_the_money_switched_by_the_year_once(
-    client_logged, main_user, seed, title, total
+    client_logged, main_user, seed, panel, total
 ):
     with quiet_build(main_user):
         seed()
 
-    cells = total_cells(funds_table(client_logged, title))
+    cells = total_cells(funds_table(client_logged, panel))
 
     # the total in, and the profit's percent on that base
     assert (cells[5], cells[-1]) == total

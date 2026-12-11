@@ -12,12 +12,13 @@ from project.expenses.models import Expense, ExpenseName
 from project.incomes.models import Income, IncomeType
 
 from .utils import (
+    ATTRIBUTE,
     SORT_PICK,
     SORT_TH_BUTTON,
     at_least,
     field_errors,
     hook,
-    switch_attributes,
+    render_cotton,
     switches,
 )
 
@@ -129,6 +130,29 @@ def test_a_paper_page_draws_its_tab_panel(client_logged, url, grid):
         1,
         [grid],
     )
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        pytest.param(
+            "{% extends 'core/paper_page.html' %}"
+            '{% block subnav %}<nav id="own-subnav"></nav>{% endblock subnav %}',
+            (["own-subnav"], 0),
+            id="own",
+        ),
+        pytest.param("{% extends 'core/paper_page.html' %}", ([], 1), id="shared"),
+    ],
+)
+def test_a_paper_page_draws_its_own_subnav_in_place_of_the_shared_one(source, expected):
+    content = render_cotton(source, tabs=[], tab="data")
+
+    # each subnav drawn above the tab panel, outside what a tab swaps
+    above_panel = r'>(?=.*<main id="tab_content")'
+    assert (
+        re.findall(rf'<nav id="(own-subnav)"{above_panel}', content, re.S),
+        len(re.findall(rf"<nav {hook('subnav')}{above_panel}", content, re.S)),
+    ) == expected
 
 
 @pytest.mark.parametrize(
@@ -277,38 +301,55 @@ SEARCH_PAGES = [
     pytest.param(INCOMES_DATA, id="incomes"),
     pytest.param(BOOKS_DATA, id="books"),
 ]
-SEARCH_FORM = re.compile(r'<form\b[^>]*\bid="search-form".*?</form>', re.S)
+SEARCH_FORM_BLOCK = re.compile(r'<form\b[^>]*\bid="search-form".*?</form>', re.S)
+SEARCH_HELP_BUTTON = re.compile(rf"<button\b([^>]*\s{hook('search-form__help')}[^>]*)>")
 SEARCH_HELP_ROW = re.compile(
-    rf'<td><button type="button" {hook("search-help__example")}>([^<]*)</button></td>'
-    r"\s*<td>([^<]*)</td>"
+    rf'<dt><button type="button" {hook("search-help__example")}>([^<]*)</button></dt>'
+    r"\s*<dd>([^<]*)</dd>"
 )
+# the card's two heads and its foot, the same words on every page
+SEARCH_HELP_HEADS = ["Žodžiai", "Raktai – kai jų keli, įrašas turi tikti visiems"]
+SEARCH_HELP_FOOT = ["Žodžiai, trumpesni nei 3 raidės, neieškomi."]
 
 
 def _search_form(client, page):
     name, kwargs = page
     content = client.get(reverse(name, kwargs=kwargs)).content.decode("utf-8")
-    return SEARCH_FORM.search(content)[0]
+    return SEARCH_FORM_BLOCK.search(content)[0]
+
+
+def _search_help_buttons(form):
+    """The attributes a test reads of each Search help's **?** in `form`."""
+    meant = ("type", "aria-label", "aria-controls", "aria-expanded", ":aria-expanded")
+    return [
+        {key: value for key, value in ATTRIBUTE.findall(attrs) if key in meant}
+        for attrs in SEARCH_HELP_BUTTON.findall(form)
+    ]
 
 
 @pytest.mark.parametrize("page", SEARCH_PAGES)
-def test_the_search_help_folds_under_its_switch_off_on_load(client_logged, page):
+def test_the_search_help_is_a_closed_question_mark_on_load(client_logged, page):
     form = _search_form(client_logged, page)
 
     assert (
         switches(form),
         re.search(r'<form\b[^>]*\sx-data="([^"]*)"', form)[1],
-        re.findall(rf'<div {hook("search-help__fold")} x-show="([^"]*)"', form),
+        _search_help_buttons(form),
+        re.findall(r'<div id="search-help"[^>]*\sx-show="([^"]*)"', form),
     ) == (
-        [(switch_attributes("help"), "Kaip ieškoti?")],
+        [],
         "{ search_str: '', help: false }",
+        [
+            {
+                "type": "button",
+                "aria-label": "Kaip ieškoti?",
+                "aria-controls": "search-help",
+                "aria-expanded": "false",
+                ":aria-expanded": "help ? 'true' : 'false'",
+            }
+        ],
         ["help"],
     )
-
-
-def test_the_search_help_heads_its_columns(client_logged):
-    form = _search_form(client_logged, EXPENSES_DATA)
-
-    assert re.findall(r"<th>([^<]*)</th>", form) == ["Įrašyk", "Randa"]
 
 
 @time_machine.travel("1999-06-01")
@@ -318,42 +359,59 @@ def test_the_search_help_heads_its_columns(client_logged):
         pytest.param(
             EXPENSES_DATA,
             [
-                ("kuras", "žodį rūšyje, pavadinime ar pastaboje"),
-                ("kuras 1999-03", "tą patį, tik 1999 m. kovą (1999 – visus metus)"),
-                ("-c kuras -y 1999", "tik rūšyje ar pavadinime, tik 1999 m."),
-                ("-r dovana", "tik pastaboje"),
-                ("-y 1999 -m 3", "viską, kas 1999 m. kovą"),
+                (
+                    "kuras",
+                    "įrašai, kurių rūšyje, pavadinime ar pastaboje yra šis žodis",
+                ),
+                ("kuras dovana", "įrašai, kuriuose yra bent vienas iš žodžių"),
+                ("kuras 1999", "tie patys, tik 1999 m."),
+                ("kuras 1999-03", "tie patys, tik 1999 m. kovą"),
+                ("-c kuras", "žodis tik rūšyje ar pavadinime"),
+                ("-r dovana", "žodis tik pastaboje"),
+                ("-y 1999", "viskas, kas 1999 m."),
+                ("-m 3", "viskas, kas kovą, bet kurių metų"),
+                (
+                    "-c kuras -y 1999 -m 3",
+                    "žodis tik rūšyje ar pavadinime, tik 1999 m. kovą",
+                ),
             ],
             id="expenses",
         ),
         pytest.param(
             INCOMES_DATA,
             [
-                ("atlyginimas", "žodį rūšyje ar pastaboje"),
-                (
-                    "atlyginimas 1999-03",
-                    "tą patį, tik 1999 m. kovą (1999 – visus metus)",
-                ),
-                ("-c atlyginimas -y 1999", "tik rūšyje, tik 1999 m."),
-                ("-r dovana", "tik pastaboje"),
-                ("-y 1999 -m 3", "viską, kas 1999 m. kovą"),
+                ("atlyginimas", "įrašai, kurių rūšyje ar pastaboje yra šis žodis"),
+                ("atlyginimas dovana", "įrašai, kuriuose yra bent vienas iš žodžių"),
+                ("atlyginimas 1999", "tie patys, tik 1999 m."),
+                ("atlyginimas 1999-03", "tie patys, tik 1999 m. kovą"),
+                ("-c atlyginimas", "žodis tik rūšyje"),
+                ("-r dovana", "žodis tik pastaboje"),
+                ("-y 1999", "viskas, kas 1999 m."),
+                ("-m 3", "viskas, kas kovą, bet kurių metų"),
+                ("-c atlyginimas -y 1999 -m 3", "žodis tik rūšyje, tik 1999 m. kovą"),
             ],
             id="incomes",
         ),
         pytest.param(
             BOOKS_DATA,
             [
-                ("Tolkien", "žodį autoriaus varde, pavadinime ar pastaboje"),
                 (
-                    "Tolkien 1999-03",
-                    "tą patį, tik pradėta skaityti 1999 m. kovą (1999 – visus metus)",
+                    "Tolkien",
+                    "įrašai, kurių autoriaus varde, pavadinime ar pastaboje yra šis "
+                    "žodis",
                 ),
+                ("Tolkien dovana", "įrašai, kuriuose yra bent vienas iš žodžių"),
+                ("Tolkien 1999", "tie patys, tik pradėta skaityti 1999 m."),
+                ("Tolkien 1999-03", "tie patys, tik pradėta skaityti 1999 m. kovą"),
+                ("-c Tolkien", "žodis tik autoriaus varde ar pavadinime"),
+                ("-r dovana", "žodis tik pastaboje"),
+                ("-y 1999", "viskas, kas pradėta skaityti 1999 m."),
+                ("-m 3", "viskas, kas pradėta skaityti kovą, bet kurių metų"),
                 (
-                    "-c Tolkien -y 1999",
-                    "tik autoriaus varde ar pavadinime, tik pradėta skaityti 1999 m.",
+                    "-c Tolkien -y 1999 -m 3",
+                    "žodis tik autoriaus varde ar pavadinime, tik pradėta skaityti "
+                    "1999 m. kovą",
                 ),
-                ("-r dovana", "tik pastaboje"),
-                ("-y 1999 -m 3", "viską, kas pradėta skaityti 1999 m. kovą"),
             ],
             id="books",
         ),
@@ -364,19 +422,11 @@ def test_the_search_help_pairs_each_example_with_what_it_finds_there(
 ):
     form = _search_form(client_logged, page)
 
-    assert SEARCH_HELP_ROW.findall(form) == rows
-
-
-@pytest.mark.parametrize("page", SEARCH_PAGES)
-def test_the_search_help_notes_how_words_and_flags_combine(client_logged, page):
-    form = _search_form(client_logged, page)
-
-    # each flag's hyphen does not break (‑), so a phone never splits "-c" (Q245)
-    assert re.findall(rf"<p {hook('search-help__note')}>([^<]*)</p>", form) == [
-        "Keli žodžiai be raktų – randa bet kurį iš jų; su raktais "
-        "‑c, ‑r, ‑y, ‑m – "
-        "visus kartu. Trumpesni nei 3 raidžių žodžiai neieškomi."
-    ]
+    assert (
+        re.findall(rf"<h3 {hook('search-help__head')}>([^<]*)</h3>", form),
+        SEARCH_HELP_ROW.findall(form),
+        re.findall(rf"<p {hook('search-help__foot')}>([^<]*)</p>", form),
+    ) == (SEARCH_HELP_HEADS, rows, SEARCH_HELP_FOOT)
 
 
 @pytest.mark.parametrize(

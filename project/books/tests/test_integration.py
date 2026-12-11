@@ -20,26 +20,29 @@ GOAL_RULE = "return !!c.series[0].points[0].targetGraphic;"
 
 @pytest.mark.webtest
 class Books(Browser):
-    # only #data swaps, so the form and its unfolded help stay as the user left them
+    # only #data swaps, so the form stands and the example's click closes the card
     @parameterized.expand(
         [
             ("box", "-r dovana"),
             ("rows", ["dovana"]),
-            ("switch", "true"),
+            ("card", False),
+            ("focus", True),
         ]
     )
     @time_machine.travel("1999-1-1")
-    def test_a_search_example_clicked_shows_its_search_under_the_open_help(
+    def test_a_search_example_clicked_shows_its_search_under_a_closed_help(
         self, part, expected
     ):
         BookFactory(remark="dovana")
         BookFactory(remark="kita")
         path = reverse("books:tab_data", kwargs={"scope": "year"})
 
-        box, switch = self.click_a_search_example(path, "-r dovana")
+        box, card, focus = self.click_a_search_example(path, "-r dovana")
         rows = [book["remark"] for book in self.listed_rows(COLUMNS)]
 
-        assert {"box": box, "rows": rows, "switch": switch}[part] == expected
+        assert {"box": box, "rows": rows, "card": card, "focus": focus}[
+            part
+        ] == expected
 
     @parameterized.expand(CHART_ARRIVALS)
     def test_the_overview_chart_draws(self, _, tabs):
@@ -104,3 +107,293 @@ class Books(Browser):
         )
 
         assert tip == expected
+
+
+# the day every Reading shelf test finishes its books on; the user's year is 1999
+FINISH_DAY = date(1999, 6, 15)
+NOTE = ".reading-shelf__note"
+UNDO = f"{NOTE} button"
+FAILURE = "Nepavyko išsaugoti. Bandykite dar kartą."
+# a request the server never answers well: it answers 500, or the connection drops
+FAILED_REQUESTS = [
+    ("answered_500", lambda route: route.fulfill(status=500)),
+    ("connection_lost", lambda route: route.abort()),
+]
+
+
+# what an undo is read by: the Book's end date and the shelf, or the focus
+def the_book_and_shelf(test, book):
+    return test._ended(book), test._shelf()
+
+
+def the_focus(test, book):
+    return test._focused()
+
+
+@pytest.mark.webtest
+@time_machine.travel(FINISH_DAY)
+class ReadingShelf(Browser):
+    # the Book list Tab as a user reaches it, swapped in by the subnav; a reload of
+    # the page opens its own url
+    def _open_the_shelf(self, *titles, by_url=False):
+        books = [BookFactory(title=title) for title in titles]
+        # before the page, so its six seconds are the clock's, not the wall's
+        self.page.clock.install()
+        if by_url:
+            self.open(reverse("books:tab_data", kwargs={"scope": "year"}))
+        else:
+            self.open(reverse("books:index"))
+            self.click_tab("data")
+        return books
+
+    def _settle(self):
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+    def _finish(self, title):
+        spine = self.page.locator(".reading-shelf__spine", has_text=title)
+        spine.get_by_role("button", name="Perskaičiau").click()
+        self._settle()
+
+    def _undo(self):
+        self.page.locator(UNDO).click()
+        self._settle()
+
+    def _run_for(self, milliseconds):
+        self.page.clock.run_for(milliseconds)
+        self._settle()
+
+    def _shelf(self):
+        # the shown spines: a finished one stays in the page, hidden, until the reload
+        return self.page.locator(".reading-shelf__book").evaluate_all(
+            "books => books.filter(b => b.checkVisibility()).map(b => b.innerText)"
+        )
+
+    def _note(self):
+        note = self.page.locator(NOTE)
+        if not note.count() or not note.is_visible():
+            return ""
+        return note.locator("span").first.inner_text()
+
+    def _ended(self, book):
+        book.refresh_from_db()
+        return book.ended
+
+    def _focused(self):
+        return self.page.evaluate("() => document.activeElement.id")
+
+    @parameterized.expand(
+        [
+            (
+                "takes_its_spine_off_the_shelf",
+                lambda t, book: (
+                    t._shelf(),
+                    t.page.locator(".reading-shelf .panel__aside").inner_text(),
+                ),
+                (["„Antra”"], "1"),
+            ),
+            (
+                "names_its_book_in_the_note",
+                lambda t, book: t._note(),
+                "„<b>Pirma</b>” perskaityta.",
+            ),
+            (
+                "hands_focus_to_the_undo",
+                lambda t, book: t.page.evaluate(
+                    f"() => document.activeElement.matches('{UNDO}')"
+                ),
+                True,
+            ),
+            (
+                "ends_its_book_that_day",
+                lambda t, book: t._ended(book),
+                FINISH_DAY,
+            ),
+        ]
+    )
+    def test_a_finish(self, _, read, expected):
+        # a title is the user's own text: the note shows its markup as text
+        first = self._open_the_shelf("<b>Pirma</b>", "Antra")[0]
+
+        self._finish("<b>Pirma</b>")
+
+        assert read(self, first) == expected
+
+    # a second click while the finish is posting is dropped: the count drops by one
+    def test_a_double_click_finishes_its_book_once(self):
+        self._open_the_shelf("Pirma", "Antra")
+        spine = self.page.locator(".reading-shelf__spine", has_text="Pirma")
+
+        spine.get_by_role("button", name="Perskaičiau").dblclick()
+        self._settle()
+
+        assert (
+            self._shelf(),
+            self.page.locator(".reading-shelf .panel__aside").inner_text(),
+        ) == (["„Antra”"], "1")
+
+    # the Tab redraws from the database: the finished book's row ends that day, and
+    # the shelf is gone when no Open book is left
+    @parameterized.expand(
+        [
+            ("another_open_book", ["Pirma", "Antra"], ["„Antra”"]),
+            ("the_last_open_book", ["Pirma"], []),
+        ]
+    )
+    def test_the_tab_reloads_when_the_six_seconds_end(self, _, titles, shelf):
+        self._open_the_shelf(*titles)
+        self._finish("Pirma")
+
+        self._run_for(6000)
+
+        rows = {row["title"]: row for row in self.listed_rows(COLUMNS)}
+        assert (self._shelf(), rows["„Pirma”"]["ended"]) == (
+            shelf,
+            FINISH_DAY.isoformat(),
+        )
+
+    # a focus left on the shelf goes to the search, as the Tab redraws the shelf away;
+    # one elsewhere stays
+    @parameterized.expand(
+        [
+            ("on_the_undo", UNDO, "id_search"),
+            ("on_the_subnav", "#tab-data", "tab-data"),
+        ]
+    )
+    def test_the_six_seconds_end_moves_only_a_focus_on_the_shelf(
+        self, _, focused, expected
+    ):
+        self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        self.page.locator(focused).focus()
+
+        self._run_for(6000)
+
+        assert self._focused() == expected
+
+    # htmx binds the undo whether the shelf came with the page or with a swap
+    @parameterized.expand(
+        [
+            (
+                "reopens_its_book",
+                False,
+                the_book_and_shelf,
+                (None, ["„Pirma”", "„Antra”"]),
+            ),
+            (
+                "reopens_its_book_on_a_page_opened_by_its_url",
+                True,
+                the_book_and_shelf,
+                (None, ["„Pirma”", "„Antra”"]),
+            ),
+            ("hands_focus_to_the_search", False, the_focus, "id_search"),
+        ]
+    )
+    def test_an_undo(self, _, by_url, read, expected):
+        first = self._open_the_shelf("Pirma", "Antra", by_url=by_url)[0]
+        self._finish("Pirma")
+
+        self._undo()
+
+        assert read(self, first) == expected
+
+    # three seconds in, a second finish takes the note and restarts the six: 8 s after
+    # the first, 5 s after the second, its note stands; 1.5 s more and the Tab reloaded
+    @parameterized.expand(
+        [
+            ("inside_the_second_window", 5000, "„Antra” perskaityta."),
+            ("past_it", 6500, ""),
+        ]
+    )
+    def test_a_second_finish_restarts_the_six_seconds(self, _, milliseconds, note):
+        self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        self._run_for(3000)
+        self._finish("Antra")
+
+        self._run_for(milliseconds)
+
+        assert self._note() == note
+
+    # the Tab left inside the window: its reload no longer fires
+    def test_a_tab_left_inside_the_window_is_not_reloaded(self):
+        self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        self.click_tab("index")
+        requests = []
+        self.page.on("request", lambda request: requests.append(request.url))
+
+        self._run_for(6000)
+
+        assert requests == []
+
+    # the request never reaches the server, so the spine and the note say it
+    @parameterized.expand(FAILED_REQUESTS)
+    def test_a_failed_finish_is_said_on_the_shelf(self, _, fail):
+        self._open_the_shelf("Pirma")
+        self.page.route("**/books/finish/*/", fail)
+
+        self._finish("Pirma")
+
+        assert (self._shelf(), self._note()) == (["„Pirma”"], FAILURE)
+
+    # Q07.4: a finish failing inside an earlier finish's window says only the failure,
+    # and the earlier window still ends in the reload, whose table ends the first book
+    @parameterized.expand(
+        [
+            (
+                "the_note",
+                0,
+                lambda t: (t._note(), t.page.locator(UNDO).is_visible()),
+                (FAILURE, False),
+            ),
+            (
+                "the_reload",
+                6000,
+                lambda t: {
+                    row["title"]: row["ended"] for row in t.listed_rows(COLUMNS)
+                },
+                {"„Pirma”": FINISH_DAY.isoformat(), "„Antra”": "skaitoma"},
+            ),
+        ]
+    )
+    def test_a_finish_failing_inside_a_window_drops_the_undo_not_the_window(
+        self, _, milliseconds, read, expected
+    ):
+        self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        self.page.route("**/books/finish/*/", lambda route: route.fulfill(status=500))
+        self._finish("Antra")
+
+        self._run_for(milliseconds)
+
+        assert read(self) == expected
+
+    # the note and its Atšaukti stay, so the undo is pressed again
+    @parameterized.expand(FAILED_REQUESTS)
+    def test_a_failed_undo_can_be_pressed_again(self, _, fail):
+        (book,) = self._open_the_shelf("Pirma")
+        self._finish("Pirma")
+        self.page.route("**/books/finish/*/undo/", fail)
+        self._undo()
+        self.page.unroute("**/books/finish/*/undo/")
+
+        self._undo()
+
+        book.refresh_from_db()
+        assert (book.ended, self._shelf()) == (None, ["„Pirma”"])
+
+    # the note says the undo failed and keeps its Atšaukti; the spine stays off
+    @parameterized.expand(FAILED_REQUESTS)
+    def test_a_failed_undo_is_said_on_the_shelf(self, _, fail):
+        self._open_the_shelf("Pirma")
+        self._finish("Pirma")
+        self.page.route("**/books/finish/*/undo/", fail)
+
+        self._undo()
+
+        assert (
+            self._shelf(),
+            self._note(),
+            self.page.locator(UNDO).is_visible(),
+        ) == ([], FAILURE, True)

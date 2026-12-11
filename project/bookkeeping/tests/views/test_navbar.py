@@ -1,9 +1,15 @@
 import re
 
 import pytest
+from django.template.loader import render_to_string
 from django.urls import reverse
 
-from ....core.tests.utils import element
+from ....core.tests.utils import (
+    MONTH_NAMES,
+    element,
+    render_cotton,
+    tab_fragment,
+)
 from ....counts.tests.factories import CountTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -115,13 +121,131 @@ def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, tabs):
     ]
 
 
-def test_the_navbar_names_the_selected_year(client_logged, main_user):
-    main_user.year = 2004
+@pytest.mark.parametrize(
+    "path, item_url, month, expect",
+    [
+        pytest.param("/month/", "/", 3, "2004", id="the_selected_year"),
+        pytest.param("/month/", "/month/", 3, "Kovas", id="month_on_the_month_page"),
+        pytest.param("/expenses/", "/month/", 3, "Kovas", id="month_off_it"),
+        pytest.param("/expenses/", "/month/", 12, "Gruodis", id="another_month"),
+    ],
+)
+def test_the_navbar_names_the_selected_year_and_the_remembered_month(
+    client_logged, main_user, path, item_url, month, expect
+):
+    main_user.year, main_user.month = 2004, month
     main_user.save()
 
-    nav = _nav(client_logged, "/month/")
+    nav = _nav(client_logged, path)
 
-    assert re.search(r'<a href="/">\s*([^<]+?)\s*</a>', nav).group(1) == "2004"
+    assert (
+        re.search(rf'<a href="{item_url}">\s*([^<]+?)\s*</a>', nav).group(1) == expect
+    )
+
+
+def _month_menu(nav: str) -> str:
+    return re.search(
+        r'<div id="nav-month"[^>]*>\s*<a [^>]*>[^<]*</a>\s*'
+        + element("div", "dropdown")
+        + r"[^>]*>\s*"
+        + element("button", "dropdown__btn")
+        + r"[^>]*></button>\s*"
+        + element("div", "dropdown__menu")
+        + r"[^>]*>(.*?)</div>",
+        nav,
+        re.S,
+    ).group(1)
+
+
+def _month_list(tab: str) -> list[tuple[str, str]]:
+    return [
+        (f"/month/{tab}/{month}/", name)
+        for month, name in enumerate(MONTH_NAMES, start=1)
+    ]
+
+
+def _menu_links(content: str) -> list[tuple[str, str]]:
+    return re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(content))
+
+
+# on the Month page the list opens the open Tab, a fragment's item swapped in with it
+@pytest.mark.parametrize(
+    "path, fetch, read, expect",
+    [
+        pytest.param(
+            "/expenses/",
+            _nav,
+            lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]*)"', nav),
+            ["nav-month"],
+            id="only_the_month_item_carries_an_id",
+        ),
+        pytest.param(
+            "/expenses/",
+            _nav,
+            _menu_links,
+            _month_list("days"),
+            id="the_month_list_opens_dienos",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            _nav,
+            _menu_links,
+            _month_list("days"),
+            id="the_month_list_on_dienos_opens_dienos",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            _nav,
+            _menu_links,
+            _month_list("plan"),
+            id="the_month_list_on_planas_opens_planas",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            _menu_links,
+            _month_list("plan"),
+            id="the_month_list_of_a_planas_fragment_opens_planas",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            tab_fragment,
+            _menu_links,
+            _month_list("days"),
+            id="the_month_list_of_a_dienos_fragment_opens_dienos",
+        ),
+    ],
+)
+def test_the_navbar_month_item_on_each_page(client_logged, path, fetch, read, expect):
+    assert read(fetch(client_logged, path)) == expect
+
+
+def test_the_navbar_month_list_opens_the_url_its_page_hands_over():
+    nav = render_to_string(
+        "nav_month.html",
+        {
+            "month_names": ["Sausis", "Vasaris"],
+            "month_url_name": "bookkeeping:month_plan",
+            "nav_active": frozenset(),
+        },
+    )
+
+    assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(nav)) == [
+        ("/month/plan/1/", "Sausis"),
+        ("/month/plan/2/", "Vasaris"),
+    ]
+
+
+# the Month fragment's `oob` (or a page's `id`) lights no item that passes none
+def test_a_navbar_item_takes_none_of_the_pages_own_values():
+    content = render_cotton(
+        '<c-nav-item section="month">Kovas</c-nav-item>',
+        oob=True,
+        id="page-id",
+        nav_active=frozenset(),
+    )
+
+    assert re.search(r"<div([^>]*)>\s*<(\w+)>", content).groups() == ("", "span")
 
 
 def test_the_navbar_menus_without_a_page_stay_unlinked_where_a_page_has_a_url(

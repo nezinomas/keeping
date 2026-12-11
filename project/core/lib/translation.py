@@ -1,6 +1,8 @@
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext_lazy
 
+MONTHS = range(1, 13)
+
 # each key is the month's `?order=` value on a sortable Month table
 MONTH_ABBREVIATIONS = (
     ("1", pgettext_lazy("month abbreviation", "Jan.")),
@@ -33,6 +35,12 @@ def month_names():
         "November": _("November"),
         "December": _("December"),
     }
+
+
+def month_name(month: int) -> str:
+    if month not in MONTHS:
+        raise ValueError(f"{month} is no month")
+    return list(month_names().values())[month - 1]
 
 
 def weekday_names():

@@ -8,12 +8,17 @@
     {% include 'highcharts.html' with bullet="True" %}
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_paper.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_month_plan.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_month_last_year.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_month_free_money.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/sticky-table-headers.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/month_steps.js' %}"></script>
 {% endblock head_scripts %}
 
 
 {% block page_name %}{{ view.app_title }}{% endblock page_name %}
+
+
+{% block subnav %}{% include 'bookkeeping/includes/month_subnav.html' %}{% endblock subnav %}
 
 
 {% block quick_add %}
@@ -31,6 +36,7 @@
 {% block tab_listeners %}
 <script nonce="{{ csp_nonce }}">
     onTabContent('chart-plan-data', drawPlanChart);
+    onTabContent('chart-last-year-data', drawLastYearChart);
     onTabContent('chart-free-money-data', drawFreeMoneyChart);
 </script>
 {% endblock tab_listeners %}
