@@ -3061,6 +3061,22 @@ msgstr "jei taip toliau"
 msgid "below 0"
 msgstr "mažiau nei 0"
 
+#, python-format
+msgid "%(month)s and last year"
+msgstr "%(month)s ir pernai"
+
+#, python-format
+msgid "to day %(day)s"
+msgstr "iki %(day)s d."
+
+#, python-format
+msgid "%(year)s to day %(day)s"
+msgstr "%(year)s iki %(day)s d."
+
+#, python-format
+msgid "%(year)s, whole month"
+msgstr "%(year)s, visas mėnuo"
+
 #: bookkeeping/templates/cotton/figure_cell.html
 msgid "Matches"
 msgstr "Sutampa"
