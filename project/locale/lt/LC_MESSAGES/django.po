@@ -2170,10 +2170,6 @@ msgstr "Nerasta"
 msgid "Server Error"
 msgstr "Serverio klaida"
 
-#: .\project\templates\base.html:40
-msgid "Month"
-msgstr "Mėnuo"
-
 #: .\project\templates\base.html:41
 msgid "Detailed"
 msgstr "Detali"
