@@ -830,7 +830,10 @@ def test_dienos_and_planas_save_the_month_their_path_names(
 
 
 # a needless save reads back the same: only the queries tell
-@pytest.mark.parametrize("path", ["/month/", "/month/plan/", "/month/plan/5/"])
+@pytest.mark.parametrize(
+    "path",
+    ["/month/", "/month/plan/", "/month/plan/5/", "/month/plan/13/", "/month/days/0/"],
+)
 def test_dienos_and_planas_write_nothing_on_the_remembered_month(
     path, main_user, client_logged
 ):
