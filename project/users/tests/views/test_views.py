@@ -13,6 +13,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from ....core.tests.utils import element
+from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ....users.models import User
 from ....users.tests.factories import UserFactory
@@ -113,34 +114,90 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
     assert response.resolver_match.url_name == "login"
 
 
+def _delete_url(user):
+    return reverse("users:settings_users_delete", kwargs={"pk": user.pk})
+
+
+def _get(url_name):
+    return lambda client, seed: client.get(reverse(url_name), follow=True)
+
+
+def _get_delete_form(who):
+    return lambda client, seed: client.get(_delete_url(seed[who]), follow=True)
+
+
+def _post_delete(who):
+    return lambda client, seed: client.post(_delete_url(seed[who]), follow=True)
+
+
 @pytest.mark.parametrize(
-    "url",
+    "act",
     [
-        lambda member: reverse("users:invite"),
-        lambda member: reverse("users:settings_index"),
-        lambda member: reverse("users:settings_users"),
-        lambda member: reverse("users:settings_users_delete", kwargs={"pk": member.pk}),
-        lambda member: reverse("users:settings_unnecessary"),
-        lambda member: reverse("users:settings_journal"),
-    ],
-    ids=[
-        "invite",
-        "settings_index",
-        "settings_users",
-        "settings_users_delete",
-        "settings_unnecessary",
-        "settings_journal",
+        pytest.param(_get("users:invite"), id="invite"),
+        pytest.param(_get("users:settings_index"), id="settings_index"),
+        pytest.param(_get("users:settings_users"), id="settings_users"),
+        pytest.param(_get_delete_form("cid"), id="settings_users_delete"),
+        pytest.param(_get("users:settings_unnecessary"), id="settings_unnecessary"),
+        pytest.param(_get("users:settings_journal"), id="settings_journal"),
+        pytest.param(_post_delete("boss"), id="delete_the_superuser"),
+        pytest.param(_post_delete("cid"), id="delete_a_member"),
+        pytest.param(
+            lambda client, seed: client.post(
+                reverse("users:settings_unnecessary"),
+                {"savings": True, "choices": [seed["food"].pk]},
+                follow=True,
+            ),
+            id="unnecessary",
+        ),
+        pytest.param(
+            lambda client, seed: client.post(
+                reverse("users:settings_journal"),
+                {"lang": "en", "title": "Theirs"},
+                follow=True,
+            ),
+            id="journal",
+        ),
     ],
 )
-def test_ordinary_user_is_sent_to_index(main_user, client_logged, url):
+def test_ordinary_user_is_sent_to_index(main_user, client_logged, act):
+    journal = main_user.journal
+    journal.title = "Mine"
+    journal.lang = "lt"
+    journal.unnecessary_savings = False
+    journal.unnecessary_expenses = "[]"
+    journal.save()
     main_user.is_superuser = False
     main_user.save()
-    member = UserFactory(username="cid", email="cid@c.lt", journal=main_user.journal)
+    seed = {
+        "boss": UserFactory(
+            username="boss", email="boss@b.lt", is_superuser=True, journal=journal
+        ),
+        "cid": UserFactory(
+            username="cid", email="cid@c.lt", is_superuser=False, journal=journal
+        ),
+        "food": ExpenseTypeFactory(title="Food", journal=journal),
+    }
 
-    response = client_logged.get(url(member), follow=True)
+    response = act(client_logged, seed)
+    journal.refresh_from_db()
+    actual = (
+        response.status_code,
+        response.redirect_chain,
+        set(User.objects.filter(journal=journal)),
+        (
+            journal.title,
+            journal.lang,
+            journal.unnecessary_savings,
+            journal.unnecessary_expenses,
+        ),
+    )
 
-    assert response.status_code == 200
-    assert response.redirect_chain == [("/", 302)]
+    assert actual == (
+        200,
+        [("/", 302)],
+        {main_user, seed["boss"], seed["cid"]},
+        ("Mine", "lt", False, "[]"),
+    )
 
 
 @override_settings(ENV={"CAN_SIGN_UP": False})
