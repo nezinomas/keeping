@@ -13,6 +13,7 @@ from ....core.tests.utils import (
     MONTH_NAMES,
     acts_both_ways,
     both_ways,
+    count_queries,
     delta_stat_cards,
     element,
     hook,
@@ -836,12 +837,9 @@ def test_dienos_and_planas_write_nothing_on_the_remembered_month(
     main_user.month = 5
     main_user.save()
 
-    with CaptureQueriesContext(connection) as ctx:
-        client_logged.get(path)
+    updates = count_queries(lambda: client_logged.get(path), starting_with="UPDATE")
 
-    assert [
-        q["sql"] for q in ctx.captured_queries if q["sql"].startswith("UPDATE")
-    ] == []
+    assert updates == 0
 
 
 def _queries(client, user, url, count, day_of, year):
