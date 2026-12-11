@@ -4,7 +4,12 @@ import pytest
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from ....core.tests.utils import element, render_cotton, tab_fragment
+from ....core.tests.utils import (
+    MONTH_NAMES,
+    element,
+    render_cotton,
+    tab_fragment,
+)
 from ....counts.tests.factories import CountTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -152,22 +157,6 @@ def _month_menu(nav: str) -> str:
     ).group(1)
 
 
-MONTH_NAMES = [
-    "Sausis",
-    "Vasaris",
-    "Kovas",
-    "Balandis",
-    "Gegužė",
-    "Birželis",
-    "Liepa",
-    "Rugpjūtis",
-    "Rugsėjis",
-    "Spalis",
-    "Lapkritis",
-    "Gruodis",
-]
-
-
 def _month_list(tab: str) -> list[tuple[str, str]]:
     return [
         (f"/month/{tab}/{month}/", name)
@@ -247,13 +236,12 @@ def test_the_navbar_month_list_opens_the_url_its_page_hands_over():
     ]
 
 
-# the Month fragment's `oob` (or a page's `id`, `url`) lights no item that passes none
+# the Month fragment's `oob` (or a page's `id`) lights no item that passes none
 def test_a_navbar_item_takes_none_of_the_pages_own_values():
     content = render_cotton(
         '<c-nav-item section="month">Kovas</c-nav-item>',
         oob=True,
         id="page-id",
-        url="/page/",
         nav_active=frozenset(),
     )
 
