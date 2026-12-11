@@ -27,6 +27,7 @@ def test_successful_login(client):
     response = client.post(url, credentials, follow=True)
 
     assert response.status_code == 200
+    assert response.redirect_chain == [("/", 302)]
     assert response.context["user"].is_authenticated
     assert response.context["user"].journal.title == "bob Journal"
 
@@ -84,10 +85,17 @@ def test_page_links(client, visit, link, present):
     assert (f'href="{reverse(link)}"' in content) is present
 
 
-def test_logout_user_is_logged(client_logged):
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(lambda client, url: client.get(url, follow=True), id="get"),
+        pytest.param(lambda client, url: client.post(url, follow=True), id="post"),
+    ],
+)
+def test_logout_user_is_logged(client_logged, act):
     url = reverse("users:logout")
 
-    response = client_logged.get(url, follow=True)
+    response = act(client_logged, url)
 
     assert response.status_code == 200
     assert response.resolver_match.url_name == "login"

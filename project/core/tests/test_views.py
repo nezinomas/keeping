@@ -60,17 +60,6 @@ def test_set_year_returns_to_the_page_it_was_picked_on(client_logged):
     assert (response.status_code, response.headers.get("Location")) == (302, page)
 
 
-def test_a_login_lands_on_the_index(client, main_user):
-    main_user.set_password("secret")
-    main_user.save()
-
-    response = client.post(
-        reverse("users:login"), {"username": main_user.username, "password": "secret"}
-    )
-
-    assert (response.status_code, response.headers.get("Location")) == (302, "/")
-
-
 def test_base_reads_the_htmx_config_before_htmx(client_logged):
     content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
 
