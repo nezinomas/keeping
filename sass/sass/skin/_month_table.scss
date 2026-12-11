@@ -43,7 +43,10 @@
 
     .month-table__total {
         font-weight: 600;
-        color: $ink;
+
+        &:not([data-cell="empty"]) {
+            color: $ink;
+        }
     }
 
     .month-table__quarter {

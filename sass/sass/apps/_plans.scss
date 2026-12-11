@@ -16,7 +16,7 @@
         }
     }
 
-    tr.calculations-table__part td {
+    tr.calculations-table__part td:not([data-cell="empty"]) {
         color: $ink-muted;
     }
 

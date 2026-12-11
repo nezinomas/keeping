@@ -170,7 +170,7 @@
         }
 
         // muted: a name's share is of its type, the type's share of the year
-        td.main__share {
+        td.main__share:not([data-cell="empty"]) {
             color: $ink-muted;
         }
 
