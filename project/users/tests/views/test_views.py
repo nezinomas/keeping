@@ -17,6 +17,7 @@ from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ....users.models import User
 from ....users.tests.factories import UserFactory
+from .utils import delete_url
 
 pytestmark = pytest.mark.django_db
 
@@ -114,20 +115,16 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
     assert response.resolver_match.url_name == "login"
 
 
-def _delete_url(user):
-    return reverse("users:settings_users_delete", kwargs={"pk": user.pk})
-
-
 def _get(url_name):
     return lambda client, seed: client.get(reverse(url_name), follow=True)
 
 
 def _get_delete_form(who):
-    return lambda client, seed: client.get(_delete_url(seed[who]), follow=True)
+    return lambda client, seed: client.get(delete_url(seed[who]), follow=True)
 
 
 def _post_delete(who):
-    return lambda client, seed: client.post(_delete_url(seed[who]), follow=True)
+    return lambda client, seed: client.post(delete_url(seed[who]), follow=True)
 
 
 @pytest.mark.parametrize(
