@@ -829,6 +829,29 @@ def test_dienos_and_planas_save_the_month_their_path_names(
     assert main_user.month == expect
 
 
+# a whole-row save writes back every column as the request read it
+@pytest.mark.parametrize(
+    "column, updates",
+    [
+        pytest.param('"month"', 1, id="month"),
+        pytest.param('"year"', 0, id="not_year"),
+    ],
+)
+def test_a_month_path_saves_the_month_and_leaves_the_year(
+    column, updates, main_user, client_logged
+):
+    main_user.month = 5
+    main_user.save()
+
+    saved = count_queries(
+        lambda: client_logged.get("/month/plan/3/"),
+        starting_with="UPDATE",
+        containing=column,
+    )
+
+    assert saved == updates
+
+
 # a needless save reads back the same: only the queries tell
 @pytest.mark.parametrize(
     "path",

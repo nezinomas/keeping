@@ -10,4 +10,4 @@ class MonthMixin:
         user = self.request.user
         if month != user.month:
             user.month = month
-            user.save()
+            user.save(update_fields=["month"])
