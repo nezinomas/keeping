@@ -928,6 +928,8 @@ class BookkeepingMonth(TestCase, Browser):
         [
             ("opens_closes_opens", "shown", [True, False, True]),
             ("throws_nothing", "errors", []),
+            # the second step is the redrawn row's: it pushes the month two back
+            ("stepped_twice", "stepped", ["/month/days/1/", "Sausis"]),
         ]
     )
     def test_a_day_opens_closes_and_opens_again_after_two_month_swaps_without_an_error(
@@ -940,6 +942,7 @@ class BookkeepingMonth(TestCase, Browser):
         for _ in range(2):
             self.page.locator("#month-step-before").click()
             self.wait_until_idle()
+        stepped = self._shown_month()
 
         shown = []
         for _ in range(3):
@@ -953,7 +956,7 @@ class BookkeepingMonth(TestCase, Browser):
 
         errors = self.page.evaluate("() => { return errors; }")
 
-        assert {"shown": shown, "errors": errors}[role] == expected
+        assert {"shown": shown, "errors": errors, "stepped": stepped}[role] == expected
 
     # a Month step on Planas opens the next month's Planas, its URL pushed; Back
     # opens the month before again
