@@ -196,19 +196,21 @@ table (the skin's table of twelve month columns), Current month (today's month, 
 the page need not show)
 
 **Dienos**:
-Month's first Tab, opened by `/month/`: the Months line, then the Day table.
+Month's first Tab, opened by `/month/` or `/month/days/<month>/`: the Months line, then
+the Day table.
 _Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
 
 **Planas**:
-Month's second Tab: five Plan Cards, then the Plan chart beside the Last year chart,
-then the Free money chart.
+Month's second Tab, opened by `/month/plan/` or `/month/plan/<month>/`: five Plan
+Cards, then the Plan chart beside the Last year chart, then the Free money chart.
 _Avoid_: plan tab, Faktas (a column of the plan table it replaces), Plans (the app),
 Index Tab
 
 **Remembered month**:
-`user.month`: the month a bare `/month/` opens. Dienos writes it, when a month is
-opened on it, and login sets it to today's month when it is empty; Planas reads it and
-never writes it.
+`user.month`: the month a bare `/month/` or `/month/plan/` opens, reading it and
+writing nothing. Dienos and Planas write it, when a month is opened on them by its path
+(a path outside 1–12, or naming the month already remembered, writes nothing); login
+sets it to today's month when it is empty.
 _Avoid_: selected month (the year is selected in the header, the month is not),
 current month, `?month=`
 

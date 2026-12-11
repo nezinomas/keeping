@@ -195,41 +195,47 @@ class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
     default_tab = MONTH_TABS["days"]
     page_template = "bookkeeping/month.html"
     fragment_template = "bookkeeping/month_fragment.html"
+    month_url_name: str
+
+    def get(self, request, *args, **kwargs):
+        self.set_month()
+        return super().get(request, *args, **kwargs)
 
     @property
     def app_title(self) -> str:
         return list(month_names().values())[self.request.user.month - 1]
 
-
-class TabDays(MonthTabMixin, TemplateViewMixin):
-    def get(self, request, *args, **kwargs):
-        self.set_month()
-        return super().get(request, *args, **kwargs)
-
     def get_context_data(self, **kwargs):
-        month = self.request.user.month
-
         return {
             **super().get_context_data(**kwargs),
-            # the month on screen, not the remembered one a bare path restores
-            "tab_url": _month_days_url(month),
-            "items": month_items(_month_days_url, {month}),
+            # the shown month's own path: a bare one reloads whatever is remembered then
+            "tab_url": self.month_url(self.request.user.month),
+        }
+
+    def month_url(self, month: int) -> str:
+        return reverse(self.month_url_name, args=[month])
+
+
+class TabDays(MonthTabMixin, TemplateViewMixin):
+    month_url_name = "bookkeeping:month_days"
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            "items": month_items(self.month_url, {self.request.user.month}),
             **services.month.load_days(self.request.user, self.today),
         }
 
 
 class TabPlan(MonthTabMixin, TemplateViewMixin):
     tab = MONTH_TABS["plan"]
+    month_url_name = "bookkeeping:month_plan"
 
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
             **services.month.load_plan(self.request.user, self.today),
         }
-
-
-def _month_days_url(month: int) -> str:
-    return reverse("bookkeeping:month_days", args=[month])
 
 
 def _detailed_context(

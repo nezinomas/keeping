@@ -91,10 +91,17 @@ def _whole_page(client, url):
     return client.get(url).content.decode()
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param("/month/days/3/", id="days"),
+        pytest.param("/month/plan/3/", id="plan"),
+    ],
+)
 def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown(
-    client_logged,
+    client_logged, url
 ):
-    content = client_logged.get(reverse("bookkeeping:month_days", args=[3])).content
+    content = client_logged.get(url).content
 
     assert nav_tabs(content.decode()) == [
         ("days", "/month/", "Dienos"),
@@ -102,7 +109,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
     ]
 
 
-# a month tab's heading names the shown month (a fragment again, out of band); Dienos
+# each Tab's heading names the shown month (a fragment again, out of band); Dienos
 # draws the year's months line, Planas none but each chart's title, month and legend
 @pytest.mark.parametrize(
     "url, fetch, month, markup, drawn",
@@ -140,6 +147,26 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
             id="heading_past_december",
         ),
         pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            PAGE_NAME,
+            [(SWAPPED, "Kovas")],
+            id="heading_plan_a_month_picked",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            PANEL_TITLE,
+            [
+                ("Planas ir faktas", "Kovas"),
+                ("Kovas ir pernai", ""),
+                ("Laisvi pinigai", "Kovas"),
+            ],
+            id="planas_a_month_picked_chart_titles",
+        ),
+        pytest.param(
             "/month/days/0/",
             tab_fragment,
             5,
@@ -164,7 +191,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
             id="heading_plan_whole_page",
         ),
         pytest.param(
-            reverse("bookkeeping:month"),
+            "/month/",
             tab_fragment,
             3,
             MONTHS_LINE_ITEM,
@@ -179,7 +206,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
             id="dienos_the_viewed_years_months",
         ),
         pytest.param(
-            MONTH_TABS["plan"].url,
+            "/month/plan/",
             tab_fragment,
             3,
             re.compile(element("[a-z]+", "filter-line")),
@@ -187,7 +214,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
             id="planas_no_months_line",
         ),
         pytest.param(
-            MONTH_TABS["plan"].url,
+            "/month/plan/",
             tab_fragment,
             3,
             CHART_TITLE,
@@ -196,7 +223,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
         ),
         # the Plan chart's three states, then the Free money chart's four parts
         pytest.param(
-            MONTH_TABS["plan"].url,
+            "/month/plan/",
             tab_fragment,
             3,
             CHART_LEGEND,
@@ -215,7 +242,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
         ),
     ],
 )
-def test_a_month_tab_draws_its_labels(
+def test_dienos_and_planas_draw_their_labels(
     main_user, client_logged, url, fetch, month, markup, drawn
 ):
     main_user.year, main_user.month = 1999, month
@@ -784,10 +811,14 @@ def test_planas_names_the_last_year_chart_by_its_month(
         pytest.param("/month/days/1/", 1, id="a_month"),
         pytest.param("/month/days/13/", 5, id="past_december"),
         pytest.param("/month/days/0/", 5, id="before_january"),
-        pytest.param(MONTH_TABS["plan"].url, 5, id="planas_saves_none"),
+        pytest.param("/month/plan/", 5, id="planas_bare_path_saves_none"),
+        pytest.param("/month/plan/3/", 3, id="planas_a_month"),
+        pytest.param("/month/plan/13/", 5, id="planas_past_december"),
     ],
 )
-def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_logged):
+def test_dienos_and_planas_save_the_month_their_path_names(
+    path, expect, main_user, client_logged
+):
     main_user.month = 5
     main_user.save()
 
@@ -795,6 +826,22 @@ def test_dienos_alone_saves_the_month_it_opens(path, expect, main_user, client_l
 
     main_user.refresh_from_db()
     assert main_user.month == expect
+
+
+# a needless save reads back the same: only the queries tell
+@pytest.mark.parametrize("path", ["/month/", "/month/plan/", "/month/plan/5/"])
+def test_dienos_and_planas_write_nothing_on_the_remembered_month(
+    path, main_user, client_logged
+):
+    main_user.month = 5
+    main_user.save()
+
+    with CaptureQueriesContext(connection) as ctx:
+        client_logged.get(path)
+
+    assert [
+        q["sql"] for q in ctx.captured_queries if q["sql"].startswith("UPDATE")
+    ] == []
 
 
 def _queries(client, user, url, count, day_of, year):
@@ -816,17 +863,19 @@ def _queries(client, user, url, count, day_of, year):
 @pytest.mark.parametrize(
     "url, day_of, year",
     [
-        *(pytest.param(tab.url, lambda n: n, 1999, id=tab.name) for tab in MONTH_TABS),
+        pytest.param("/month/", lambda n: n, 1999, id="days"),
+        pytest.param("/month/plan/", lambda n: n, 1999, id="plan"),
         pytest.param(OPENED_DAY_URL, lambda n: 1, 1999, id="an_opened_day"),
         # Planas reads last year's month for the Last year chart
-        pytest.param(MONTH_TABS["plan"].url, lambda n: n, 1998, id="plan_last_year"),
+        pytest.param("/month/plan/", lambda n: n, 1998, id="plan_last_year"),
+        pytest.param("/month/plan/1/", lambda n: n, 1999, id="plan_a_month_picked"),
     ],
 )
 def test_view_month_query_count_does_not_grow_with_the_expenses(
     main_user, client_logged, url, day_of, year
 ):
-    # the tabs draw the user's month: January, where _queries puts the expenses
-    main_user.month = 1
+    # the tabs draw the user's January 1999, where _queries puts this year's expenses
+    main_user.year, main_user.month = 1999, 1
     main_user.save()
     two = _queries(client_logged, main_user, url, 2, day_of=day_of, year=year)
 

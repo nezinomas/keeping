@@ -85,20 +85,21 @@ def test_a_bookkeeping_page_sends_the_anonymous_to_the_login(client, url):
 
 
 @pytest.mark.parametrize(
-    "tab, url",
+    "path, url",
     [
-        *(pytest.param(tab, tab.url, id=tab.name) for tab in INDEX_TABS),
-        pytest.param(MONTH_TABS["days"], f"/month/days/{MONTH}/", id="days"),
-        pytest.param(MONTH_TABS["plan"], "/month/plan/", id="plan"),
+        *(pytest.param(tab.url, tab.url, id=tab.name) for tab in INDEX_TABS),
+        pytest.param(MONTH_TABS["days"].url, f"/month/days/{MONTH}/", id="days"),
+        pytest.param(MONTH_TABS["plan"].url, f"/month/plan/{MONTH}/", id="plan"),
+        pytest.param("/month/plan/3/", "/month/plan/3/", id="plan_a_month"),
         *(
-            pytest.param(tab, tab.url, id=f"detailed_{tab.name}")
+            pytest.param(tab.url, tab.url, id=f"detailed_{tab.name}")
             for tab in DETAILED_TABS
         ),
     ],
 )
-def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, tab, url):
+def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, path, url):
     # the whole page: no listener outside the tab reloads on a save either
-    content = client_logged.get(tab.url).content.decode()
+    content = client_logged.get(path).content.decode()
 
     tags = (
         dict(re.findall(r"""([\w-]+)=["']([^"']*)["']""", tag))
