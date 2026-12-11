@@ -189,15 +189,15 @@ _Avoid_: this month, open month, running month
 
 **Month**:
 The page at `/month/` (navbar *Mėnuo*): one month of the selected year, the Remembered
-month, in two Tabs, *Dienos* then *Planas*, with the Quick-add bar under them. Each Tab
-is fetched and reloaded whole on every event that changes it; its label is `$display`.
+month, in two Tabs between the Month steps, *Dienos* then *Planas*, with the Quick-add
+bar under them. Each Tab links the shown month's path, and is fetched and reloaded
+whole on every event that changes it; its label is `$display`.
 _Avoid_: month view, calendar, month tab (Expenses' Month filter avoids it), Month
 table (the skin's table of twelve month columns), Current month (today's month, which
 the page need not show)
 
 **Dienos**:
-Month's first Tab, opened by `/month/` or `/month/days/<month>/`: the Months line, then
-the Day table.
+Month's first Tab, opened by `/month/` or `/month/days/<month>/`: the Day table.
 _Avoid_: days tab, table tab, section, panel, Index Tab (the Index's four)
 
 **Planas**:
@@ -214,12 +214,14 @@ sets it to today's month when it is empty.
 _Avoid_: selected month (the year is selected in the header, the month is not),
 current month, `?month=`
 
-**Months line**:
-Dienos' filter line (`<c-filter-line>`) of the twelve months of the selected year, in
-`$display`, the shown month marked; no *Visi įrašai*. A click opens that month and
-remembers it.
-_Avoid_: open month (*Current month* avoids it), month buttons (the legacy page's),
-Month filter (Expenses', which has *Visi įrašai*)
+**Month steps**:
+The two buttons beside Month's Tabs, the month before and the month after the one
+shown, each named by its month in faint `$display` beside its chevron; each opens the
+open Tab at its month and remembers it; none before *Sausis* or after *Gruodis*, where
+its place stays empty so the Tabs do not move. A swap draws the row again out of band.
+_Avoid_: Months line (the twelve months' filter line it replaced), month buttons (the
+legacy page's), pager, arrows, prev/next, Month filter (Expenses', which has *Visi
+įrašai*)
 
 **Day table**:
 Dienos' table, class `day-table`: a row per day of the month, a column per expense
