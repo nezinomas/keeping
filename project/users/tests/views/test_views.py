@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 import time_machine
@@ -115,48 +116,96 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
     assert response.resolver_match.url_name == "login"
 
 
-def _get(url_name):
-    return lambda client, seed: client.get(reverse(url_name), follow=True)
-
-
-def _get_delete_form(who):
-    return lambda client, seed: client.get(delete_url(seed[who]), follow=True)
-
-
-def _post_delete(who):
-    return lambda client, seed: client.post(delete_url(seed[who]), follow=True)
-
-
+@pytest.mark.parametrize(
+    "headers, redirect_chain, hx_redirect",
+    [
+        pytest.param({}, [("/", 302)], None, id="page"),
+        pytest.param({"HX-Request": "true"}, [], "/", id="htmx"),
+    ],
+)
 @pytest.mark.parametrize(
     "act",
     [
-        pytest.param(_get("users:invite"), id="invite"),
-        pytest.param(_get("users:settings_index"), id="settings_index"),
-        pytest.param(_get("users:settings_users"), id="settings_users"),
-        pytest.param(_get_delete_form("cid"), id="settings_users_delete"),
-        pytest.param(_get("users:settings_unnecessary"), id="settings_unnecessary"),
-        pytest.param(_get("users:settings_journal"), id="settings_journal"),
-        pytest.param(_post_delete("boss"), id="delete_the_superuser"),
-        pytest.param(_post_delete("cid"), id="delete_a_member"),
         pytest.param(
-            lambda client, seed: client.post(
+            lambda client, seed, headers: client.get(
+                reverse("users:invite"), headers=headers, follow=True
+            ),
+            id="invite_form",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:invite"),
+                {"email": "dan@d.lt"},
+                headers=headers,
+                follow=True,
+            ),
+            id="invite",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_index"), headers=headers, follow=True
+            ),
+            id="settings_index",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_users"), headers=headers, follow=True
+            ),
+            id="settings_users",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                delete_url(seed.cid), headers=headers, follow=True
+            ),
+            id="settings_users_delete",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_unnecessary"), headers=headers, follow=True
+            ),
+            id="settings_unnecessary",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_journal"), headers=headers, follow=True
+            ),
+            id="settings_journal",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                delete_url(seed.boss), headers=headers, follow=True
+            ),
+            id="delete_the_superuser",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                delete_url(seed.cid), headers=headers, follow=True
+            ),
+            id="delete_a_member",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
                 reverse("users:settings_unnecessary"),
-                {"savings": True, "choices": [seed["food"].pk]},
+                {"savings": True, "choices": [seed.food.pk]},
+                headers=headers,
                 follow=True,
             ),
             id="unnecessary",
         ),
         pytest.param(
-            lambda client, seed: client.post(
+            lambda client, seed, headers: client.post(
                 reverse("users:settings_journal"),
                 {"lang": "en", "title": "Theirs"},
+                headers=headers,
                 follow=True,
             ),
             id="journal",
         ),
     ],
 )
-def test_ordinary_user_is_sent_to_index(main_user, client_logged, act):
+def test_member_is_sent_to_index(
+    main_user, client_logged, act, headers, redirect_chain, hx_redirect
+):
     journal = main_user.journal
     journal.title = "Mine"
     journal.lang = "lt"
@@ -165,21 +214,22 @@ def test_ordinary_user_is_sent_to_index(main_user, client_logged, act):
     journal.save()
     main_user.is_superuser = False
     main_user.save()
-    seed = {
-        "boss": UserFactory(
+    seed = SimpleNamespace(
+        boss=UserFactory(
             username="boss", email="boss@b.lt", is_superuser=True, journal=journal
         ),
-        "cid": UserFactory(
+        cid=UserFactory(
             username="cid", email="cid@c.lt", is_superuser=False, journal=journal
         ),
-        "food": ExpenseTypeFactory(title="Food", journal=journal),
-    }
+        food=ExpenseTypeFactory(title="Food", journal=journal),
+    )
 
-    response = act(client_logged, seed)
+    response = act(client_logged, seed, headers)
     journal.refresh_from_db()
     actual = (
         response.status_code,
         response.redirect_chain,
+        response.get("HX-Redirect"),
         set(User.objects.filter(journal=journal)),
         (
             journal.title,
@@ -187,13 +237,16 @@ def test_ordinary_user_is_sent_to_index(main_user, client_logged, act):
             journal.unnecessary_savings,
             journal.unnecessary_expenses,
         ),
+        mail.outbox,
     )
 
     assert actual == (
         200,
-        [("/", 302)],
-        {main_user, seed["boss"], seed["cid"]},
+        redirect_chain,
+        hx_redirect,
+        {main_user, seed.boss, seed.cid},
         ("Mine", "lt", False, "[]"),
+        [],
     )
 
 

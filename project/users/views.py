@@ -14,6 +14,7 @@ from django.urls.base import reverse, reverse_lazy
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import CreateView
+from django_htmx.http import HttpResponseClientRedirect
 
 from project.users import models
 
@@ -177,10 +178,14 @@ class PasswordChangeDone(auth_views.PasswordChangeDoneView):
 
 class SuperuserOnlyMixin:
     def dispatch(self, request, *args, **kwargs):
-        if not request.user.is_superuser:
-            return redirect("bookkeeping:tab_overview")
+        if request.user.is_superuser:
+            return super().dispatch(request, *args, **kwargs)
 
-        return super().dispatch(request, *args, **kwargs)
+        url = reverse("bookkeeping:tab_overview")
+        if request.htmx:
+            return HttpResponseClientRedirect(url)
+
+        return redirect(url)
 
 
 class Invite(SuperuserOnlyMixin, FormViewMixin):
