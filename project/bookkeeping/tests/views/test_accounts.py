@@ -152,9 +152,7 @@ def test_have_and_delta_read_the_worth_check_on_the_row_and_the_total(
     assert _worth_cells(table) == cells
 
 
-# the Tab's one refresh button, in its quiet Check line: on Apžvalga inside the
-# Sąskaitos Panel, on Fondai after both Panels, outside any, drawn with no fund too;
-# the button swaps its own line, the loading overlay shown meanwhile
+# Fondai's line stands after both Panels, outside any, so it shows with no fund too
 @pytest.mark.parametrize(
     "url_name, seed, sentence, tab, place",
     [
