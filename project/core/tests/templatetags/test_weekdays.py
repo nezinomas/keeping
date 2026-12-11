@@ -4,6 +4,8 @@ import pytest
 from django.template import Context, Template
 from django.utils import translation
 
+from ...templatetags.weekdays import weekday_abbreviation
+
 MONDAY = date(2026, 5, 4)
 
 
@@ -22,3 +24,10 @@ def test_weekday_abbreviation_of_each_day_of_a_week(language, expected):
         actual = [template.render(Context({"day": day})) for day in week]
 
     assert actual == expected
+
+
+def test_weekday_abbreviation_is_a_plain_string():
+    with translation.override("lt"):
+        actual = weekday_abbreviation(MONDAY)
+
+    assert (type(actual), actual) == (str, "Pr")
