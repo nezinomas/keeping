@@ -887,15 +887,32 @@ def test_a_list_row_draws_what_its_expense_holds(
 
 
 # the Image button's target: one hidden modal, drawn with the tab
-def test_duomenys_draws_the_hidden_image_modal(client_logged):
+IMAGE_MODAL = re.compile(
+    rf'<div id="(imgModalContainer)" {hook("modal")} (hidden)>\s*'
+    rf'<div id="(imgModal)" {hook("modal-dialog")}>'
+)
+
+
+@pytest.mark.parametrize(
+    "read, expected_of",
+    [
+        pytest.param(
+            SEARCH_FORM.findall,
+            lambda url: [(url, "#tab_content", "search")],
+            id="search_form",
+        ),
+        pytest.param(
+            IMAGE_MODAL.findall,
+            lambda url: [("imgModalContainer", "hidden", "imgModal")],
+            id="hidden_image_modal",
+        ),
+    ],
+)
+def test_the_data_tab_draws(client_logged, read, expected_of):
     url = reverse("expenses:tab_data", kwargs={"month": 1})
     content = client_logged.get(url).content.decode("utf-8")
 
-    assert re.findall(
-        rf'<div id="(imgModalContainer)" {hook("modal")} (hidden)>\s*'
-        rf'<div id="(imgModal)" {hook("modal-dialog")}>',
-        content,
-    ) == [("imgModalContainer", "hidden", "imgModal")]
+    assert read(content) == expected_of(url)
 
 
 @pytest.mark.parametrize(
@@ -1241,13 +1258,6 @@ def test_a_form_does_not_load_another_journals_row(
     response = client_logged.get(reverse(url_name, kwargs={"pk": other.pk}))
 
     assert response.status_code == 404
-
-
-def test_expenses_data_search_form(client_logged):
-    url = reverse("expenses:tab_data", kwargs={"month": "1"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert SEARCH_FORM.findall(content) == [(url, "#tab_content", "search")]
 
 
 @pytest.mark.parametrize(
