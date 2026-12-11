@@ -156,7 +156,7 @@ def _month_menu(nav: str) -> str:
     "read, expect",
     [
         pytest.param(
-            lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]+)"', nav),
+            lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]*)"', nav),
             ["nav-month"],
             id="only_the_month_item_carries_an_id",
         ),
