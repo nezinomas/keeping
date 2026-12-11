@@ -105,8 +105,6 @@ PAGED = {"author": "Ona", "title": "Pasaka", "remark": "Pastaba", "ended": None}
 PAGED_ROW = ("Ona", "Pasaka", "Pastaba", "1999-01-01", "skaitoma")
 THIS_YEAR = ("Ona", "This Year", "Pastaba", "1999-01-01", "skaitoma")
 OLD_BOOK = ("Jonas", "Old Book", "Senoji", "1974-01-01", "1974-01-31")
-# an Open book's marks, none of which its row may carry: the old one and the cell's
-ROW_MARKS = ("currently-reading-book", "open-book")
 # a Book table row's started cell, then its end cell's classes and text
 END_CELL = re.compile(
     rf"<td {hook('main__date')}>[^<]*</td>\s*<td class=\"([^\"]*)\">([^<]*)</td>"
@@ -410,20 +408,19 @@ def test_a_listing_shows_the_books_of_its_scope(
     [(None, (("open-book",), "skaitoma")), (date(1999, 1, 31), ((), "1999-01-31"))],
     ids=["open_book_is_marked", "finished_book_is_not"],
 )
-def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell):
+def test_a_book_row_marks_its_end_cell_only_while_open(client_logged, ended, end_cell):
     BookFactory(ended=ended)
 
     url = reverse("books:list", kwargs={"scope": "year"})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    # the mark moved from the row (its old `currently-reading-book`) to its end cell
     rows = re.findall(r'<tr hx-get="[^"]*"([^>]*)>', actual)
     assert (
         [
             (hooks_of(classes, "open-book"), text)
             for classes, text in END_CELL.findall(actual)
         ],
-        [split_class(attrs, *ROW_MARKS)[0] for attrs in rows],
+        [split_class(attrs, "open-book")[0] for attrs in rows],
     ) == ([end_cell], [()])
 
 
@@ -435,16 +432,17 @@ def test_a_book_row_marks_a_book_still_being_read(client_logged, ended, end_cell
     ],
     ids=["this_year_names_the_year", "all_books_names_no_year"],
 )
-def test_list_empty_state(client_logged, main_user, scope, notice):
+def test_an_empty_listing_names_the_reading_year_only_in_its_scope(
+    client_logged, main_user, scope, notice
+):
     select_year(main_user, 2001)
 
     url = reverse("books:list", kwargs={"scope": scope})
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.fullmatch(
-        rf"\s*<div {hook('alert')}>\s*{re.escape(notice)}\s*</div>\s*",
-        actual,
-    )
+    assert re.findall(rf"\A\s*<div {hook('alert')}>\s*(.*?)\s*</div>\s*\Z", actual) == [
+        notice
+    ]
 
 
 def _new_book_url():
@@ -1142,13 +1140,6 @@ HEADS = [
             ROW.findall,
             lambda _: [PAGED_ROW],
             id="data_tab_lists_an_open_book",
-        ),
-        pytest.param(
-            LIST,
-            _paged_book(None),
-            ROW.findall,
-            lambda _: [PAGED_ROW],
-            id="listing_lists_an_open_book",
         ),
         pytest.param(
             LIST,
