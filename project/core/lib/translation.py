@@ -19,6 +19,16 @@ MONTH_ABBREVIATIONS = (
     ("12", pgettext_lazy("month abbreviation", "Dec.")),
 )
 
+WEEKDAY_ABBREVIATIONS = (
+    pgettext_lazy("weekday", "Mo"),
+    pgettext_lazy("weekday", "Tu"),
+    pgettext_lazy("weekday", "We"),
+    pgettext_lazy("weekday", "Th"),
+    pgettext_lazy("weekday", "Fr"),
+    pgettext_lazy("weekday", "Sa"),
+    pgettext_lazy("weekday", "Su"),
+)
+
 
 def month_names():
     return {
