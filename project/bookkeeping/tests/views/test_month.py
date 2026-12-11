@@ -10,7 +10,6 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
-    MONTH_NAMES,
     acts_both_ways,
     both_ways,
     count_queries,
@@ -63,9 +62,23 @@ PAGE_NAME = re.compile(
     rf"<h1 {hook('visually-hidden')}"
     r'( hx-swap-oob="outerHTML:h1\.visually-hidden")?>([^<]*)</h1>'
 )
-MONTHS_LINE_ITEM = re.compile(
-    rf'<button type="button" {hook("filter-line__item")}( aria-current="true")?'
-    r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content">([^<]*)</button>'
+# a Month step: its id, url, left chevron, month and right chevron
+MONTH_STEP = re.compile(
+    r'<button type="button" id="(month-step-\w+)" '
+    + hook("month-step")
+    + r' hx-get="([^"]*)" hx-push-url="true" hx-target="#tab_content"'
+    + r' hx-indicator="#indicator">\s*'
+    + rf'(?:<i {hook("bi-chevron-(left)")} aria-hidden="true"></i>\s*)?'
+    + r"([^<]*?)\s*"
+    + rf'(?:<i {hook("bi-chevron-(right)")} aria-hidden="true"></i>\s*)?</button>'
+)
+# a Month step's place, and whether it is empty
+STEP_PLACE = re.compile(rf"<div {hook('month-subnav__(before|after)')}>(</div>)?")
+# the row's own wrapper, a fragment's swapped in out of band
+MONTH_SUBNAV = re.compile(r'<div id="month-subnav"[^>]*?( hx-swap-oob="true")?>')
+# a months line's element, or a Month step's id
+NO_MONTHS_LINE = re.compile(
+    rf'{element("[a-z]+", "filter-line")}|id="(month-step-\w+)"'
 )
 CHART_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
@@ -86,32 +99,38 @@ PANEL_TITLE = re.compile(
 
 # a fragment names the month again outside #tab_content
 SWAPPED = ' hx-swap-oob="outerHTML:h1.visually-hidden"'
+# and the row of Month steps, by its wrapper's id
+SWAPPED_ROW = ' hx-swap-oob="true"'
 
 
 def _whole_page(client, url):
     return client.get(url).content.decode()
 
 
+# a fragment draws the Tabs again out of band, linking the month it swaps in
 @pytest.mark.parametrize(
-    "url",
+    "url, fetch",
     [
-        pytest.param("/month/days/3/", id="days"),
-        pytest.param("/month/plan/3/", id="plan"),
+        pytest.param("/month/days/3/", _whole_page, id="days"),
+        pytest.param("/month/plan/3/", _whole_page, id="plan"),
+        pytest.param("/month/days/3/", tab_fragment, id="days_fragment"),
+        pytest.param("/month/plan/3/", tab_fragment, id="plan_fragment"),
     ],
 )
-def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown(
-    client_logged, url
-):
-    content = client_logged.get(url).content
+def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
+    main_user.month = 5
+    main_user.save()
 
-    assert nav_tabs(content.decode()) == [
-        ("days", "/month/", "Dienos"),
-        ("plan", "/month/plan/", "Planas"),
+    content = fetch(client_logged, url)
+
+    assert nav_tabs(content) == [
+        ("days", "/month/days/3/", "Dienos"),
+        ("plan", "/month/plan/3/", "Planas"),
     ]
 
 
-# each Tab's heading names the shown month (a fragment again, out of band); Dienos
-# draws the year's months line, Planas none but each chart's title, month and legend
+# each Tab's heading and Month steps name the shown month's (a fragment again, out of
+# band); neither draws a months line; Planas each chart's title, month and legend
 @pytest.mark.parametrize(
     "url, fetch, month, markup, drawn",
     [
@@ -193,25 +212,101 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
         ),
         pytest.param(
             "/month/",
+            _whole_page,
+            3,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/days/2/", "left", "Vasaris", ""),
+                ("month-step-after", "/month/days/4/", "", "Balandis", "right"),
+            ],
+            id="dienos_month_steps",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _whole_page,
+            3,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/plan/2/", "left", "Vasaris", ""),
+                ("month-step-after", "/month/plan/4/", "", "Balandis", "right"),
+            ],
+            id="planas_month_steps",
+        ),
+        # the year's edge: no step past Sausis or Gruodis, the other one drawn
+        pytest.param(
+            "/month/",
+            _whole_page,
+            1,
+            MONTH_STEP,
+            [("month-step-after", "/month/days/2/", "", "Vasaris", "right")],
+            id="dienos_no_step_before_sausis",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _whole_page,
+            12,
+            MONTH_STEP,
+            [("month-step-before", "/month/plan/11/", "left", "Lapkritis", "")],
+            id="planas_no_step_after_gruodis",
+        ),
+        # a missing step keeps its place, so the Tabs do not move
+        pytest.param(
+            "/month/",
+            _whole_page,
+            1,
+            STEP_PLACE,
+            [("before", "</div>"), ("after", "")],
+            id="dienos_an_empty_place_before_sausis",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _whole_page,
+            12,
+            STEP_PLACE,
+            [("before", ""), ("after", "</div>")],
+            id="planas_an_empty_place_after_gruodis",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/plan/2/", "left", "Vasaris", ""),
+                ("month-step-after", "/month/plan/4/", "", "Balandis", "right"),
+            ],
+            id="month_steps_a_month_picked",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            tab_fragment,
+            5,
+            MONTH_SUBNAV,
+            [SWAPPED_ROW],
+            id="month_subnav_a_month_picked",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            _whole_page,
+            5,
+            MONTH_SUBNAV,
+            [""],
+            id="month_subnav_whole_page",
+        ),
+        pytest.param(
+            "/month/",
             tab_fragment,
             3,
-            MONTHS_LINE_ITEM,
-            [
-                (
-                    ' aria-current="true"' if month == 3 else "",
-                    f"/month/days/{month}/",
-                    name,
-                )
-                for month, name in enumerate(MONTH_NAMES, start=1)
-            ],
-            id="dienos_the_viewed_years_months",
+            NO_MONTHS_LINE,
+            ["month-step-before", "month-step-after"],
+            id="dienos_no_months_line",
         ),
         pytest.param(
             "/month/plan/",
             tab_fragment,
             3,
-            re.compile(element("[a-z]+", "filter-line")),
-            [],
+            NO_MONTHS_LINE,
+            ["month-step-before", "month-step-after"],
             id="planas_no_months_line",
         ),
         pytest.param(

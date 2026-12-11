@@ -1,0 +1,1 @@
+<button type="button" id="month-step-{{ side }}" class="month-step" hx-get="{{ step.url }}" hx-push-url="true" hx-target="#tab_content" hx-indicator="#indicator">{% if side == "before" %}<i class="bi bi-chevron-left" aria-hidden="true"></i>{% endif %}{{ step.name }}{% if side == "after" %}<i class="bi bi-chevron-right" aria-hidden="true"></i>{% endif %}</button>

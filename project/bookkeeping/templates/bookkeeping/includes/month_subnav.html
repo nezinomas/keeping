@@ -1,0 +1,7 @@
+{# a fragment draws the row again out of band: its Tabs and steps follow the month #}
+<div id="month-subnav" class="month-subnav"{% if oob %} hx-swap-oob="true"{% endif %}>
+<c-subnav :tabs="tabs" :active="tab">
+    <c-slot name="before"><div class="month-subnav__before">{% if month_steps.before %}{% include 'bookkeeping/includes/month_step.html' with step=month_steps.before side="before" %}{% endif %}</div></c-slot>
+    <c-slot name="after"><div class="month-subnav__after">{% if month_steps.after %}{% include 'bookkeeping/includes/month_step.html' with step=month_steps.after side="after" %}{% endif %}</div></c-slot>
+</c-subnav>
+</div>

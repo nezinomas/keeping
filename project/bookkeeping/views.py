@@ -4,12 +4,11 @@ from datetime import date
 from django.db import DatabaseError, transaction
 from django.http import HttpResponseBadRequest
 from django.shortcuts import render
-from django.urls import reverse, reverse_lazy
+from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.filter_line import month_items
 from ..core.lib.translation import month_names
 from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
@@ -31,7 +30,7 @@ from .services.model_services import (
     PensionWorthModelService,
     SavingWorthModelService,
 )
-from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
+from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, MonthTab
 
 logger = logging.getLogger(__name__)
 
@@ -190,12 +189,15 @@ class PensionsWorthNew(FormsetMixin, CreateViewMixin):
     balance_sync = staticmethod(balance_sources.sync_pensions)
 
 
+def month_name(month: int) -> str:
+    return list(month_names().values())[month - 1]
+
+
 class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
     tabs = MONTH_TABS
     default_tab = MONTH_TABS["days"]
     page_template = "bookkeeping/month.html"
     fragment_template = "bookkeeping/month_fragment.html"
-    month_url_name: str
 
     def get(self, request, *args, **kwargs):
         self.set_month()
@@ -203,33 +205,42 @@ class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
 
     @property
     def app_title(self) -> str:
-        return list(month_names().values())[self.request.user.month - 1]
+        return month_name(self.request.user.month)
 
-    def get_context_data(self, **kwargs):
+    def page_context(self) -> dict:
+        month = self.request.user.month
         return {
-            **super().get_context_data(**kwargs),
-            # the shown month's own path: a bare one reloads whatever is remembered then
-            "tab_url": self.month_url(self.request.user.month),
+            **super().page_context(),
+            "month_steps": {
+                "before": self.month_step(month - 1),
+                "after": self.month_step(month + 1),
+            },
         }
 
-    def month_url(self, month: int) -> str:
-        return reverse(self.month_url_name, args=[month])
+    def month_step(self, month: int) -> dict:
+        # none past the year's edge: the year changes only in the header
+        if month not in range(1, 13):
+            return {}
+        return {
+            "name": month_name(month),
+            "url": self.tab.url_at(month),
+        }
+
+    def tab_url_of(self, tab: MonthTab) -> str:
+        # the shown month's own path: a bare one reloads whatever is remembered then
+        return tab.url_at(self.request.user.month)
 
 
 class TabDays(MonthTabMixin, TemplateViewMixin):
-    month_url_name = "bookkeeping:month_days"
-
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            "items": month_items(self.month_url, {self.request.user.month}),
             **services.month.load_days(self.request.user, self.today),
         }
 
 
 class TabPlan(MonthTabMixin, TemplateViewMixin):
     tab = MONTH_TABS["plan"]
-    month_url_name = "bookkeeping:month_plan"
 
     def get_context_data(self, **kwargs):
         return {

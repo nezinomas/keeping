@@ -38,11 +38,16 @@ INDEX_TABS = Tabs(
 )
 
 
+@dataclass(frozen=True)
 class MonthTab(Tab):
     app = "bookkeeping"
+    month_url_name: str
+
+    def url_at(self, month: int) -> str:
+        return reverse(self.month_url_name, args=[month])
 
 
 MONTH_TABS = Tabs(
-    MonthTab("days", _("Days")),
-    MonthTab("plan", _("Plan")),
+    MonthTab("days", _("Days"), "bookkeeping:month_days"),
+    MonthTab("plan", _("Plan"), "bookkeeping:month_plan"),
 )

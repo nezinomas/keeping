@@ -17,6 +17,9 @@
 {% block page_name %}{{ view.app_title }}{% endblock page_name %}
 
 
+{% block subnav %}{% include 'bookkeeping/includes/month_subnav.html' %}{% endblock subnav %}
+
+
 {% block quick_add %}
 <c-quick-add>
     <c-quick-add.pill url="{% url 'expenses:new' %}">{% translate 'Expenses' %}</c-quick-add.pill>

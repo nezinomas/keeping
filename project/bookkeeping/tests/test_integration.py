@@ -934,13 +934,11 @@ class BookkeepingMonth(TestCase, Browser):
         self, _, role, expected
     ):
         ExpenseFactory(date=date(1999, 1, 1))
-        self.open(MONTH_TABS["days"].url)
+        self.open(reverse("bookkeeping:month_days", args=[3]))
         self.page.evaluate("() => {" + CATCH_ERRORS + " }")
-        for month in ("Vasaris", "Sausis"):
-            self.page.locator(
-                "xpath=//button[contains(concat(' ', @class, ' '), ' filter-line__item ')]"
-                f"[.='{month}']"
-            ).first.click()
+        # Vasaris, then Sausis
+        for _ in range(2):
+            self.page.locator("#month-step-before").click()
             self.wait_until_idle()
 
         shown = []
@@ -956,6 +954,51 @@ class BookkeepingMonth(TestCase, Browser):
         errors = self.page.evaluate("() => { return errors; }")
 
         assert {"shown": shown, "errors": errors}[role] == expected
+
+    # a Month step on Planas opens the next month's Planas, its URL pushed; Back
+    # opens the month before again
+    @parameterized.expand(
+        [
+            ("pushed", "stepped", ["/month/plan/4/", "Balandis"]),
+            ("charts_drawn_once", "charts", {"roots": 3, "draws": 3}),
+            ("back", "back", ["/month/plan/3/", "Kovas"]),
+            ("throws_nothing", "errors", []),
+        ]
+    )
+    @time_machine.travel("1999-03-15")
+    def test_a_month_step_on_planas_opens_the_next_months_planas(
+        self, _, role, expected
+    ):
+        ExpenseTypeFactory(title="Maistas")
+        self.open(reverse("bookkeeping:month_plan", args=[3]))
+        self.page.evaluate(
+            "() => { window.draws = 0;"
+            + CATCH_ERRORS
+            + " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++); }"
+        )
+
+        self.page.locator("#month-step-after").click()
+        self.wait_until_idle()
+        read = {
+            "stepped": self._shown_month(),
+            "charts": self.page.evaluate(
+                f"() => {{ return {{roots: document.querySelectorAll("
+                f"'{MONTH_CHART_ROOTS}').length, draws: window.draws}}; }}"
+            ),
+            "errors": self.page.evaluate("() => { return window.errors; }"),
+        }
+        self.page.go_back()
+        self.wait_until_idle()
+        read["back"] = self._shown_month()
+
+        assert read[role] == expected
+
+    def _shown_month(self):
+        """The page's path and its heading's month."""
+        return [
+            self.page.url.removeprefix(self.live_server_url),
+            self.page.locator("h1.visually-hidden").text_content(),
+        ]
 
     # the opened day's list is read under the day table's head, its own in its row
     @parameterized.expand([(1500,), (360,)])
