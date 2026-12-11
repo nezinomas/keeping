@@ -70,7 +70,7 @@ msgid "At least one category has to be selected."
 msgstr "Reikia pasirinkti bent vieną kategoriją."
 
 #: .\project\bookkeeping\lib\no_incomes.py:82
-#: .\project\bookkeeping\services\index\presenters.py:86
+#: .\project\bookkeeping\services\index\presenters.py:84
 msgid "Money"
 msgstr "Pinigai"
 
@@ -104,7 +104,7 @@ msgstr "Pajamos ir išlaidos"
 msgid "Balance per month"
 msgstr "Balansas per mėnesį"
 
-#: .\project\bookkeeping\services\index\presenters.py:179
+#: .\project\bookkeeping\services\index\presenters.py:177
 msgid "so far"
 msgstr "iki šiol"
 
@@ -112,7 +112,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\chart_summary.py:68
 #: .\project\bookkeeping\services\chart_summary.py:91
 #: .\project\bookkeeping\services\detailed\presenters.py:76
-#: .\project\bookkeeping\services\index\presenters.py:168
+#: .\project\bookkeeping\services\index\presenters.py:166
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
@@ -123,7 +123,7 @@ msgid "Incomes"
 msgstr "Pajamos"
 
 #: .\project\bookkeeping\services\chart_summary.py:53
-#: .\project\bookkeeping\services\index\presenters.py:171
+#: .\project\bookkeeping\services\index\presenters.py:169
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
@@ -136,12 +136,12 @@ msgstr "Išlaidos"
 
 #: .\project\bookkeeping\templates\cotton\year_balance.html:33
 #: .\project\bookkeeping\templates\cotton\year_expenses.html:19
-#: .\project\bookkeeping\services\index\presenters.py:178
+#: .\project\bookkeeping\services\index\presenters.py:176
 msgid "Average"
 msgstr "Vidurkis"
 
 #: .\project\bookkeeping\services\chart_summary.py:74
-#: .\project\bookkeeping\services\index\presenters.py:82
+#: .\project\bookkeeping\services\index\presenters.py:80
 msgid "Average incomes"
 msgstr "Vidutinės pajamos"
 
@@ -175,13 +175,13 @@ msgstr "%(year)s pradžioje"
 msgid "End of %(year)s"
 msgstr "%(year)s pabaigoje"
 
-#: .\project\bookkeeping\services\index\presenters.py:40 .\project\bookkeeping\services\index\presenters.py:177
+#: .\project\bookkeeping\services\index\presenters.py:40 .\project\bookkeeping\services\index\presenters.py:175
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:10
 #: .\project\bookkeeping\templates\cotton\year_balance.html:15
 msgid "Balance"
 msgstr "Balansas"
 
-#: .\project\bookkeeping\services\index\presenters.py:83
+#: .\project\bookkeeping\services\index\presenters.py:81
 msgid "Average expenses"
 msgstr "Vidutinės išlaidos"
 
@@ -271,7 +271,7 @@ msgstr "Pajamos ir taupymas"
 msgid "Percents"
 msgstr "Procentai"
 
-#: .\project\bookkeeping\services\index\presenters.py:87
+#: .\project\bookkeeping\services\index\presenters.py:85
 msgid "Wealth"
 msgstr "Turtas"
 
@@ -488,11 +488,11 @@ msgstr "Gertynės"
 msgid "Percentage of income saved"
 msgstr "Pajamų dalis pervedama taupymui"
 
-#: .\project\bookkeeping\services\index\presenters.py:124
+#: .\project\bookkeeping\services\index\presenters.py:122
 msgid "Fund profit"
 msgstr "Fondų pelnas"
 
-#: .\project\bookkeeping\services\index\presenters.py:125
+#: .\project\bookkeeping\services\index\presenters.py:123
 msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
