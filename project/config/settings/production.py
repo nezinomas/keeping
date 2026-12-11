@@ -120,7 +120,7 @@ LOGGING = {
             "propagate": False,
         },
         "project": {
-            "handlers": ["logfile", "mail_admins"],
+            "handlers": ["logfile"],
             "level": "ERROR",
             "propagate": False,
         },

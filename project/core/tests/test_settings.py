@@ -98,10 +98,10 @@ def production_logging(import_production, tmp_path):
     configure_logging(settings.LOGGING_CONFIG, settings.LOGGING)
 
 
-def test_production_logs_an_apps_error_to_the_file_and_the_admins(production_logging):
+def test_production_logs_an_apps_error_to_the_file_only(production_logging):
     logger = logging.getLogger("project.bookkeeping.views")
 
     assert (_handlers_reached(logger), logger.getEffectiveLevel()) == (
-        {"logfile", "mail_admins"},
+        {"logfile"},
         logging.ERROR,
     )
