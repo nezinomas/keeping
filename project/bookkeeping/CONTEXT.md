@@ -189,7 +189,8 @@ _Avoid_: this month, open month, running month
 
 **Month**:
 The page at `/month/` (its navbar item named by the Remembered month, its list opening
-Dienos at each of the twelve): one month of the selected year, the Remembered month, in
+the open Tab at each of the twelve, Dienos off the page; a swap draws the item again out
+of band): one month of the selected year, the Remembered month, in
 two Tabs between the Month steps, *Dienos* then *Planas*, with the Quick-add
 bar under them. Each Tab links the shown month's path, and is fetched and reloaded
 whole on every event that changes it; its label is `$display`.
