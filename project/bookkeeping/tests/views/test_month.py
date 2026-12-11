@@ -73,6 +73,14 @@ CHART_TITLE = re.compile(
 CHART_LEGEND = re.compile(
     rf'<i {hook("chart-legend__swatch")} data-state="(\w+)"></i>([^<]*)<'
 )
+CHART_CONTAINER = re.compile(r'<div id="(chart-[\w-]+-container)"')
+LAST_YEAR_PANEL = re.compile(
+    r'<section\b(?:(?!<section\b).)*?id="chart-last-year-data".*?</section>', re.S
+)
+PANEL_TITLE = re.compile(
+    rf"<h2 {hook('panel__title')}>([^<]*)"
+    rf"(?:<span {hook('panel__aside')}>([^<]*)</span>)?</h2>"
+)
 
 
 # a fragment names the month again outside #tab_content
@@ -196,6 +204,8 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
                 ("within", "plano ribose"),
                 ("near", "iki 110 %"),
                 ("over", "virš 110 %"),
+                ("this_year", "1999"),
+                ("last_year", "1998"),
                 ("fact", "faktas"),
                 ("plan", "planas"),
                 ("projection", "jei taip toliau"),
@@ -208,7 +218,7 @@ def test_the_subnav_opens_dienos_at_the_remembered_month_whatever_month_is_shown
 def test_a_month_tab_draws_its_labels(
     main_user, client_logged, url, fetch, month, markup, drawn
 ):
-    main_user.month = month
+    main_user.year, main_user.month = 1999, month
     main_user.save()
 
     content = fetch(client_logged, url)
@@ -654,6 +664,23 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
             },
             id="plan",
         ),
+        # the same rows against last year's January, which spent nothing
+        pytest.param(
+            (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)),
+            "chart-last-year-data",
+            {
+                "categories": ["Maistas", "Kuras"],
+                "thisYear": [1234, 1100],
+                "lastYear": [0, 0],
+                "lastYearWhole": [],
+                "state": "past",
+                "year": 1999,
+                "lastYearNumber": 1998,
+                "thisYearTitle": "1999",
+                "lastYearTitle": "1998",
+            },
+            id="last_year",
+        ),
         # January 1999, past: no plans, nothing spent, both lines at 0, no projection
         pytest.param(
             (),
@@ -674,7 +701,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
 def test_planas_hands_each_chart_its_data(
     main_user, client_logged, types, script, expected
 ):
-    main_user.month = 1
+    main_user.year, main_user.month = 1999, 1
     main_user.save()
     for title, plan, spent in types:
         expense_type = ExpenseTypeFactory(title=title)
@@ -689,6 +716,66 @@ def test_planas_hands_each_chart_its_data(
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
 
     assert script_json(content, script) == expected
+
+
+# the Plan chart and the Last year chart pair up; the Free money chart stays outside
+def test_planas_pairs_the_plan_chart_with_the_last_year_chart(client_logged):
+    content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+    pair = inside_div(content, "chart-pair")
+
+    assert [
+        CHART_CONTAINER.findall(pair),
+        CHART_CONTAINER.findall(content.replace(pair, "")),
+    ] == [
+        ["chart-plan-container", "chart-last-year-container"],
+        ["chart-free-money-container"],
+    ]
+
+
+# the Last year chart's title names its month, and today's month the day both years
+# count to; the legend names each year's bars and, in today's month, the whole month
+@pytest.mark.parametrize(
+    "today, month, drawn",
+    [
+        pytest.param(
+            date(1999, 1, 19),
+            1,
+            [
+                ("Sausis ir pernai", "iki 19 d."),
+                ("this_year", "1999 iki 19 d."),
+                ("last_year", "1998 iki 19 d."),
+                ("whole_month", "1998, visas mėnuo"),
+            ],
+            id="todays_month",
+        ),
+        pytest.param(
+            date(1999, 4, 19),
+            3,
+            [("Kovas ir pernai", ""), ("this_year", "1999"), ("last_year", "1998")],
+            id="past_month",
+        ),
+        # last year's whole month alone, no aside
+        pytest.param(
+            date(1999, 2, 19),
+            3,
+            [("Kovas ir pernai", ""), ("last_year", "1998")],
+            id="coming_month",
+        ),
+    ],
+)
+def test_planas_names_the_last_year_chart_by_its_month(
+    main_user, client_logged, today, month, drawn
+):
+    main_user.year, main_user.month = 1999, month
+    main_user.save()
+
+    with time_machine.travel(today, tick=False):
+        content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
+
+    assert [
+        PANEL_TITLE.findall(panel) + CHART_LEGEND.findall(panel)
+        for panel in LAST_YEAR_PANEL.findall(content)
+    ] == [drawn]
 
 
 @pytest.mark.parametrize(

@@ -644,12 +644,21 @@ ROWS = ["Rent", "Taupymas", "Food", "Fuel"]
 THIS_APRIL_TO_19 = [50000, 7000, 1000, 0]
 LAST_APRIL_WHOLE = [48000, 9000, 1000, 2600]
 APRIL_YEARS = {"year": 1999, "lastYearNumber": 1998}
+# the legend's and the tooltip's names: today's month counts to its day and names the
+# mark; a past or a coming month names each year alone
+TO_APRIL_19 = {
+    "thisYearTitle": "1999 iki 19 d.",
+    "lastYearTitle": "1998 iki 19 d.",
+    "wholeMonthTitle": "1998, visas mėnuo",
+}
+WHOLE_APRILS = {"thisYearTitle": "1999", "lastYearTitle": "1998"}
 # a past or a coming month: last year's whole month on its bars, no mark
 WHOLE_LAST_APRIL = {
     "categories": ROWS,
     "lastYear": LAST_APRIL_WHOLE,
     "lastYearWhole": [],
     **APRIL_YEARS,
+    **WHOLE_APRILS,
 }
 
 
@@ -694,6 +703,7 @@ def _plan_of_aprils(user, today, records):
                 "state": "today",
                 "day": 19,
                 **APRIL_YEARS,
+                **TO_APRIL_19,
             },
             id="todays_month",
         ),
@@ -720,6 +730,7 @@ def _plan_of_aprils(user, today, records):
                 "lastYearWhole": [],
                 "state": "past",
                 **APRIL_YEARS,
+                **WHOLE_APRILS,
             },
             id="no_savings_this_month",
         ),
@@ -734,6 +745,7 @@ def _plan_of_aprils(user, today, records):
                 "state": "today",
                 "day": 19,
                 **APRIL_YEARS,
+                **TO_APRIL_19,
             },
             id="nothing_last_year",
         ),

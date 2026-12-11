@@ -100,6 +100,26 @@
         border-top-style: dashed;
     }
 
+    // each year its ramp step's tint inside the step, as `PAPER_MARK_COLOURS` wears them
+    &[data-state="this_year"] {
+        background: var(--skin-year-5-tint);
+        border-color: var(--skin-year-5);
+    }
+
+    &[data-state="last_year"] {
+        background: var(--skin-year-0-tint);
+        border-color: var(--skin-year-0);
+    }
+
+    // last year's whole month: the chart's 8px diamond, a square of 8 / √2 turned
+    &[data-state="whole_month"] {
+        width: 6px;
+        height: 6px;
+        border: 0;
+        background: var(--skin-year-0);
+        transform: rotate(45deg);
+    }
+
     // the band's tint edged in the ink of its rule at 0
     &[data-state="below"] {
         background: $harm-tint;

@@ -40,6 +40,7 @@ CHART_ROOTS = (
 )
 PLAN_CHART = "chart-plan-container"
 FREE_MONEY_CHART = "chart-free-money-container"
+LAST_YEAR_CHART = "chart-last-year-container"
 # a `read_chart` expression: the Free money chart's points that print a figure
 FREE_MONEY_FIGURES = (
     "c.series.flatMap(s => s.points.filter(p => p.dataLabel"
@@ -63,8 +64,39 @@ THE_26TH = date(1999, 1, 26)
 # the lines chart's year, over by now: its averages divide by twelve
 A_PAST_YEAR = date(1999, 1, 1)
 MONTH_CHART_ROOTS = (
-    f"#{PLAN_CHART} .highcharts-root, #{FREE_MONEY_CHART} .highcharts-root"
+    f"#{PLAN_CHART} .highcharts-root, #{LAST_YEAR_CHART} .highcharts-root,"
+    f" #{FREE_MONEY_CHART} .highcharts-root"
 )
+# (date, type, cents) the Last year chart draws in January 1999 on the 19th: 123,45
+# this year, 50,45 last year to the 19th, 60,45 its whole month
+WHOLE_EUROS = (
+    (date(1999, 1, 2), "Maistas", 12345),
+    (date(1998, 1, 2), "Maistas", 5045),
+    (date(1998, 1, 25), "Maistas", 1000),
+)
+# Maistas' 113 beside its whole month of 118 last year; Kuras none last year
+MARK_PAST_A_FIGURE = (
+    (date(1999, 1, 2), "Maistas", 11300),
+    (date(1999, 1, 2), "Kuras", 5000),
+    (date(1998, 1, 2), "Maistas", 9800),
+    (date(1998, 1, 25), "Maistas", 2000),
+)
+
+
+def tip_on_the_first_bar(row: int) -> str:
+    """A `read_chart` script: the tooltip's lines once the pointer reaches the first
+    bar of row `row`."""
+    return (
+        f"const bar = c.series[0].points[{row}].graphic.element;"
+        " const r = bar.getBoundingClientRect();"
+        " const at = {bubbles: true, clientX: r.x + r.width / 2,"
+        "  clientY: r.y + r.height / 2};"
+        " bar.dispatchEvent(new MouseEvent('mouseover', at));"
+        " bar.dispatchEvent(new MouseEvent('mousemove', at));"
+        f"{TIP_LINES} return tip;"
+    )
+
+
 # a type at its plan, one at exactly 110 % of it and one a cent past that
 PLAN_STATES = (("Within", 1000, 1000), ("Near", 1000, 1100), ("Over", 1000, 1101))
 # (type, plan, spent): a fact over 110 %, up to it, at its plan, short of it, with no plan,
@@ -148,6 +180,19 @@ def tooltip_at(x: int) -> str:
         " c.tooltip.refresh(c.options.tooltip.shared ? at : at[0]);"
         f"{TIP_LINES}"
     )
+
+
+def _spend_on(spent):
+    """Each (date, type, cents) an expense of a type of that title, one type a title."""
+    titles = dict.fromkeys(title for _, title, _ in spent)
+    types = {title: ExpenseTypeFactory(title=title) for title in titles}
+    for day, title, cents in spent:
+        ExpenseFactory(
+            date=day,
+            expense_type=types[title],
+            expense_name=ExpenseNameFactory(parent=types[title]),
+            price=cents,
+        )
 
 
 def _spend(title, price):
@@ -803,7 +848,7 @@ class BookkeepingChartTabs(TestCase, Browser):
     @parameterized.expand(
         [
             ("index", INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
-            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 2),
+            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 3),
         ]
     )
     def test_a_charts_tab_draws_its_charts_by_click(self, _, url, tab, roots, drawn):
@@ -843,7 +888,7 @@ class BookkeepingChartTabs(TestCase, Browser):
                 MONTH_TABS["plan"].url,
                 MONTH_CHART_ROOTS,
                 _draws,
-                [2, ["redrawn"] * 2, 2],
+                [3, ["redrawn"] * 3, 3],
             ),
             (
                 "index_overview_errors",
@@ -954,7 +999,8 @@ class BookkeepingMonth(TestCase, Browser):
         [
             (
                 "plan",
-                lambda test: test._open_plan((("Maistas", 300000, 100000),)),
+                # stacked, below the pair's 1200 px: the Plan chart across the width
+                lambda test: test._open_plan((("Maistas", 300000, 100000),), 1199),
                 PLAN_CHART,
                 ["0", "0,5k", "1,0k", "1,5k", "2,0k", "2,5k", "3,0k", "3,5k"],
             ),
@@ -1057,8 +1103,84 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert self._read_plan(read) == expected(self)
 
-    def _open_plan(self, rows: tuple[tuple[str, int, int], ...]):
-        """Each (type, plan, spent) in January 1999, Planas opened on it."""
+    # per Plan chart row, in its order, this year's bar and last year's; today's month
+    # adds last year's whole month as a mark, a coming month draws last year's alone
+    @parameterized.expand(
+        [
+            ("todays_month", date(1999, 1, 19), [2, 2, 2]),
+            ("past_month", date(1999, 2, 10), [2, 2]),
+            ("coming_month", date(1998, 12, 10), [2]),
+        ]
+    )
+    def test_the_last_year_chart_draws_the_plan_charts_rows(self, _, today, points):
+        _spend_on(
+            [
+                (date(year, 1, 2), title, cents)
+                for title, cents in (("Kuras", 1000), ("Maistas", 3000))
+                for year in (1999, 1998)
+            ]
+        )
+
+        self._open_last_year(today)
+
+        assert [
+            self._read_plan("return chart.xAxis[0].categories;"),
+            *self.read_chart(
+                LAST_YEAR_CHART,
+                "return [c.xAxis[0].categories, c.series.map(s => s.points.length)];",
+            ),
+        ] == [["Maistas", "Kuras"], ["Maistas", "Kuras"], points]
+
+    # whole euros on each bar and in the tooltip, which names the mark; a whole month
+    # of 0 draws no mark
+    @parameterized.expand(
+        [
+            (
+                "figures",
+                WHOLE_EUROS,
+                "return c.series.map(s => s.points.map(p => p.dataLabel?.textStr));",
+                [["123"], ["50"], [None]],
+            ),
+            (
+                "tooltip",
+                WHOLE_EUROS,
+                tip_on_the_first_bar(0),
+                [
+                    "Maistas",
+                    "1999 iki 19 d.: 123€",
+                    "1998 iki 19 d.: 50€",
+                    "1998, visas mėnuo: 60€",
+                ],
+            ),
+            # no mark drawn, none named
+            (
+                "tooltip_of_a_row_unmarked",
+                MARK_PAST_A_FIGURE,
+                tip_on_the_first_bar(1),
+                ["Kuras", "1999 iki 19 d.: 50€", "1998 iki 19 d.: 0€"],
+            ),
+            (
+                "marked_rows",
+                MARK_PAST_A_FIGURE,
+                "return c.get('whole-month').points.map(p => p.category);",
+                ["Maistas"],
+            ),
+        ]
+    )
+    def test_the_last_year_chart_draws_its_figures(self, _, spent, read, expected):
+        _spend_on(spent)
+
+        self._open_last_year(date(1999, 1, 19))
+
+        assert self.read_chart(LAST_YEAR_CHART, read) == expected
+
+    def _open_last_year(self, today: date):
+        """January 1999's Planas on `today`, once the Last year chart has drawn."""
+        with time_machine.travel(today):
+            self._open_planas(LAST_YEAR_CHART, 1280)
+
+    def _open_plan(self, rows: tuple[tuple[str, int, int], ...], width: int = 1280):
+        """Each (type, plan, spent) in January 1999, Planas opened on it at `width`."""
         for title, plan, spent in rows:
             expense_type = ExpenseTypeFactory(title=title)
             ExpensePlanFactory(expense_type=expense_type, price=plan)
@@ -1068,7 +1190,7 @@ class BookkeepingMonth(TestCase, Browser):
                 expense_name=ExpenseNameFactory(parent=expense_type),
                 price=spent,
             )
-        self._open_planas(PLAN_CHART, 1280)
+        self._open_planas(PLAN_CHART, width)
 
     def _open_planas(self, chart: str, width: int):
         """January's Planas at `width`, once `chart`'s series have drawn: Dienos

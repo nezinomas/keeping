@@ -34,6 +34,7 @@ def test_chart_scripts_hold_no_colour_literal():
         "chart_index_months.js",
         "chart_index_expenses.js",
         "chart_month_plan.js",
+        "chart_month_last_year.js",
         "chart_month_free_money.js",
         "chart_paper.js",
     )

@@ -77,7 +77,7 @@ class ChartBuilder:
         last_year: pl.DataFrame,
         state: str,
         year: int,
-        today: date,
+        day: int,
     ) -> dict:
         names = [entry["name"] for entry in self._sort_chart_data()]
         last_year_whole = _sums(last_year, names)
@@ -89,17 +89,23 @@ class ChartBuilder:
             "state": state,
             "year": year,
             "lastYearNumber": year - 1,
+            "thisYearTitle": str(year),
+            "lastYearTitle": str(year - 1),
         }
         if state == "coming":
             return chart | {"thisYear": []}
         if state == "past":
             return chart
 
+        to_day = _("%(year)s to day %(day)s")
         return chart | {
-            "thisYear": _sums(_to_day(this_year, today.day), names),
-            "lastYear": _sums(_to_day(last_year, today.day), names),
+            "thisYear": _sums(_to_day(this_year, day), names),
+            "lastYear": _sums(_to_day(last_year, day), names),
             "lastYearWhole": last_year_whole,
-            "day": today.day,
+            "day": day,
+            "thisYearTitle": to_day % {"year": year, "day": day},
+            "lastYearTitle": to_day % {"year": year - 1, "day": day},
+            "wholeMonthTitle": _("%(year)s, whole month") % {"year": year - 1},
         }
 
     @staticmethod

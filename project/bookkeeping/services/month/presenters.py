@@ -143,7 +143,7 @@ class PlanasPresenter(DienosPresenter):
             self.last_year_table.df,
             self.month_state,
             self.year,
-            self.today,
+            self.today.day,
         )
 
     @cached_property
