@@ -58,6 +58,13 @@ SORT_TH_BUTTON = (
 )
 
 
+# (url, the element its answer swaps, its search box's name) of each search form
+SEARCH_FORM = re.compile(
+    r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
+    rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="(\w+)"'
+)
+
+
 # a figure cell's state and text: (data-cell, the figure drawn)
 FIGURE_STATE = rf'<td {hook("main__figure")} data-cell="(\w*)">([^<]*)</td>'
 # a figure cell that draws a figure, up to its text

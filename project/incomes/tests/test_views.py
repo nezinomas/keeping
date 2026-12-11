@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
+    SEARCH_FORM,
     acts_both_ways,
     both_ways,
     chart_data,
@@ -766,10 +767,6 @@ def _column_heads(content):
 
 
 SUBNAV = re.compile(rf"<nav {hook('subnav')}>")
-SEARCH_FORM = re.compile(
-    r'id="search-form"\s+hx-get="([^"]*)"[^>]*>\s*'
-    rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="search"'
-)
 RELOAD_LISTENERS = re.compile(
     r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"'
 )
@@ -869,7 +866,7 @@ def _whole_page(content):
             {},
             IncomeFactory,
             SEARCH_FORM.findall,
-            lambda drawn: ["/incomes/search/"],
+            lambda drawn: [("/incomes/search/", "#data", "search")],
             id="tab_data_searches_from_its_form",
         ),
         # only the open tab reloads on a saved income, drawn once on a whole page

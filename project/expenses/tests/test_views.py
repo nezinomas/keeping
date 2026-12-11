@@ -17,6 +17,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
+    SEARCH_FORM,
     acts_both_ways,
     both_ways,
     clean_content,
@@ -1244,14 +1245,9 @@ def test_a_form_does_not_load_another_journals_row(
 
 def test_expenses_data_search_form(client_logged):
     url = reverse("expenses:tab_data", kwargs={"month": "1"})
-    response = client_logged.get(url).content.decode("utf-8")
+    content = client_logged.get(url).content.decode("utf-8")
 
-    # (where it asks, what it swaps, the name of its search box) of each search form
-    assert re.findall(
-        r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
-        rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="(\w+)"',
-        response,
-    ) == [(url, "#tab_content", "search")]
+    assert SEARCH_FORM.findall(content) == [(url, "#tab_content", "search")]
 
 
 @pytest.mark.parametrize(

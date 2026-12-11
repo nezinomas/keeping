@@ -301,7 +301,7 @@ SEARCH_PAGES = [
     pytest.param(INCOMES_DATA, id="incomes"),
     pytest.param(BOOKS_DATA, id="books"),
 ]
-SEARCH_FORM = re.compile(r'<form\b[^>]*\bid="search-form".*?</form>', re.S)
+SEARCH_FORM_BLOCK = re.compile(r'<form\b[^>]*\bid="search-form".*?</form>', re.S)
 SEARCH_HELP_BUTTON = re.compile(rf"<button\b([^>]*\s{hook('search-form__help')}[^>]*)>")
 SEARCH_HELP_ROW = re.compile(
     rf'<dt><button type="button" {hook("search-help__example")}>([^<]*)</button></dt>'
@@ -315,7 +315,7 @@ SEARCH_HELP_FOOT = ["Žodžiai, trumpesni nei 3 raidės, neieškomi."]
 def _search_form(client, page):
     name, kwargs = page
     content = client.get(reverse(name, kwargs=kwargs)).content.decode("utf-8")
-    return SEARCH_FORM.search(content)[0]
+    return SEARCH_FORM_BLOCK.search(content)[0]
 
 
 def _search_help_buttons(form):

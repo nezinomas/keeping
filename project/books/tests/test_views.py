@@ -11,6 +11,7 @@ from ...core.tests.utils import (
     MAIN_NAV,
     PAGE_TITLE,
     PAPER_PARTS,
+    SEARCH_FORM,
     acts_both_ways,
     at_least,
     both_ways,
@@ -896,12 +897,6 @@ RESET_BUTTON = re.compile(
     element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
 )
 TABLE_HOOKS = ("book-table", "hover", "main", "sticky-table", "striped")
-# the search form's url and the element its answer swaps; incomes' SEARCH_FORM, which
-# reads the url alone, anchored on the same search input
-SEARCH_FORM = re.compile(
-    r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
-    rf'<div {hook("search-form__field")}[^>]*>\s*<input type="search" name="search"'
-)
 
 
 def _whole_paper_page(content):
@@ -1161,7 +1156,7 @@ HEADS = [
             DATA,
             BookFactory,
             SEARCH_FORM.findall,
-            lambda _: [("/books/search/", "#data")],
+            lambda _: [("/books/search/", "#data", "search")],
             id="tab_data_searches_into_its_list",
         ),
     ],
