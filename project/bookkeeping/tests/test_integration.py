@@ -29,7 +29,7 @@ from ...savings.tests.factories import SavingTypeFactory
 from .. import balance_sources
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
-from .helper import FAILED_REFRESH
+from .helper import FAILED_REFRESH, REFRESH_URL
 
 pytestmark = pytest.mark.django_db
 
@@ -643,7 +643,7 @@ class BookkeepingIndex(TestCase, Browser):
                 "posts_once_then_reloads",
                 "sent",
                 lambda test: [
-                    ["POST", reverse("bookkeeping:regenerate_balances"), True],
+                    ["POST", REFRESH_URL, True],
                     ["GET", INDEX_TABS["overview"].url, False],
                 ],
             ),

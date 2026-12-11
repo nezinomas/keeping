@@ -236,7 +236,6 @@ def words(markup):
     return " ".join(re.sub(r"<[^>]+>", " ", markup).split())
 
 
-# a quiet Check line's look
 QUIET = ("check-line--quiet",)
 # Apžvalga's Check line when its figures match
 MATCHES = "✓ Sutampa su metų pinigų srautu."
