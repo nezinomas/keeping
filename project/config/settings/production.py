@@ -119,10 +119,9 @@ LOGGING = {
             "level": "ERROR",
             "propagate": False,
         },
-        # Your own app - this assumes all your logger names start with "myapp."
-        "myapp": {
-            "handlers": ["logfile"],
-            "level": "DEBUG",  # Or maybe INFO or WARNING
+        "project": {
+            "handlers": ["logfile", "mail_admins"],
+            "level": "ERROR",
             "propagate": False,
         },
     },
