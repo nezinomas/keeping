@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from ....core.tests.utils import element
@@ -115,13 +116,93 @@ def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, tabs):
     ]
 
 
-def test_the_navbar_names_the_selected_year(client_logged, main_user):
-    main_user.year = 2004
+@pytest.mark.parametrize(
+    "path, item_url, month, expect",
+    [
+        pytest.param("/month/", "/", 3, "2004", id="the_selected_year"),
+        pytest.param("/month/", "/month/", 3, "Kovas", id="month_on_the_month_page"),
+        pytest.param("/expenses/", "/month/", 3, "Kovas", id="month_off_it"),
+        pytest.param("/expenses/", "/month/", 12, "Gruodis", id="another_month"),
+    ],
+)
+def test_the_navbar_names_the_selected_year_and_the_remembered_month(
+    client_logged, main_user, path, item_url, month, expect
+):
+    main_user.year, main_user.month = 2004, month
     main_user.save()
 
-    nav = _nav(client_logged, "/month/")
+    nav = _nav(client_logged, path)
 
-    assert re.search(r'<a href="/">\s*([^<]+?)\s*</a>', nav).group(1) == "2004"
+    assert (
+        re.search(rf'<a href="{item_url}">\s*([^<]+?)\s*</a>', nav).group(1) == expect
+    )
+
+
+def _month_menu(nav: str) -> str:
+    return re.search(
+        r'<div id="nav-month"[^>]*>\s*<a [^>]*>[^<]*</a>\s*'
+        + element("div", "dropdown")
+        + r"[^>]*>\s*"
+        + element("button", "dropdown__btn")
+        + r"[^>]*></button>\s*"
+        + element("div", "dropdown__menu")
+        + r"[^>]*>(.*?)</div>",
+        nav,
+        re.S,
+    ).group(1)
+
+
+@pytest.mark.parametrize(
+    "read, expect",
+    [
+        pytest.param(
+            lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]+)"', nav),
+            ["nav-month"],
+            id="only_the_month_item_carries_an_id",
+        ),
+        pytest.param(
+            lambda nav: re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(nav)),
+            [
+                ("/month/days/1/", "Sausis"),
+                ("/month/days/2/", "Vasaris"),
+                ("/month/days/3/", "Kovas"),
+                ("/month/days/4/", "Balandis"),
+                ("/month/days/5/", "Gegužė"),
+                ("/month/days/6/", "Birželis"),
+                ("/month/days/7/", "Liepa"),
+                ("/month/days/8/", "Rugpjūtis"),
+                ("/month/days/9/", "Rugsėjis"),
+                ("/month/days/10/", "Spalis"),
+                ("/month/days/11/", "Lapkritis"),
+                ("/month/days/12/", "Gruodis"),
+            ],
+            id="the_month_list_opens_dienos",
+        ),
+    ],
+)
+def test_the_navbar_month_item_off_the_month_page(
+    client_logged, main_user, read, expect
+):
+    main_user.month = 3
+    main_user.save()
+
+    assert read(_nav(client_logged, "/expenses/")) == expect
+
+
+def test_the_navbar_month_list_opens_the_url_its_page_hands_over():
+    nav = render_to_string(
+        "nav_month.html",
+        {
+            "month_names": ["Sausis", "Vasaris"],
+            "month_url_name": "bookkeeping:month_plan",
+            "nav_active": frozenset(),
+        },
+    )
+
+    assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(nav)) == [
+        ("/month/plan/1/", "Sausis"),
+        ("/month/plan/2/", "Vasaris"),
+    ]
 
 
 def test_the_navbar_menus_without_a_page_stay_unlinked_where_a_page_has_a_url(

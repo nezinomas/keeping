@@ -1,0 +1,7 @@
+<c-nav-item id="nav-month" section="month" url="{% url 'bookkeeping:month' %}">{{ remembered_month_name }}
+  <c-slot name="menu">
+    {% for name in month_names %}
+    <a href="{% url month_url_name|default:'bookkeeping:month_days' forloop.counter %}">{{ name }}</a>
+    {% endfor %}
+  </c-slot>
+</c-nav-item>

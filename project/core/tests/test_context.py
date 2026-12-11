@@ -4,7 +4,8 @@ import pytest
 import time_machine
 from django.contrib.auth.models import AnonymousUser
 
-from ..context import context_months, nav_active, yday, years
+from ..context import context_month, context_months, nav_active, yday, years
+from .utils import MONTH_NAMES
 
 pytestmark = pytest.mark.django_db
 
@@ -56,6 +57,28 @@ def test_context_months_are_the_users_year(main_user, rf):
     actual = context_months(request)
 
     assert actual == {"context_months": [date(1999, m, 1) for m in range(1, 13)]}
+
+
+@pytest.mark.parametrize(
+    "month, expect",
+    [(3, "Kovas"), (12, "Gruodis")],
+)
+def test_context_month_names_the_users_remembered_month(main_user, rf, month, expect):
+    main_user.month = month
+    request = rf.get("/")
+    request.user = main_user
+
+    assert context_month(request) == {
+        "remembered_month_name": expect,
+        "month_names": MONTH_NAMES,
+    }
+
+
+def test_context_month_of_an_anonymous_user_is_empty(rf):
+    request = rf.get("/")
+    request.user = AnonymousUser()
+
+    assert context_month(request) == {"remembered_month_name": "", "month_names": []}
 
 
 @pytest.mark.parametrize(

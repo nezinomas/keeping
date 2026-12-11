@@ -1,6 +1,7 @@
 from datetime import date
 
 from .lib import date as lib_date
+from .lib.translation import month_name, month_names
 
 
 def years(request):
@@ -26,6 +27,16 @@ def context_months(request):
         return {"context_months": []}
 
     return {"context_months": lib_date.year_month_list(request.user.selected_year())}
+
+
+def context_month(request):
+    if not request.user.is_authenticated:
+        return {"remembered_month_name": "", "month_names": []}
+
+    return {
+        "remembered_month_name": month_name(request.user.month),
+        "month_names": list(month_names().values()),
+    }
 
 
 def _exact(path):
