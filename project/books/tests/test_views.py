@@ -781,8 +781,8 @@ def test_a_finish_moves_a_book_to_the_reading_year_it_ends_in(
     assert ROW.findall(content) == expected
 
 
-# the note's words, each by the element that carries it; SHELF_SPINE reads the
-# finish button's, the failed-finish webtest the failure's
+# the note's words and role, each by the element that carries it; SHELF_SPINE
+# reads the finish button's, the failed-finish webtest the failure's
 @pytest.mark.parametrize(
     ("pattern", "expected"),
     [
@@ -796,28 +796,22 @@ def test_a_finish_moves_a_book_to_the_reading_year_it_ends_in(
             "„Pasaka” perskaityta.",
             id="note",
         ),
+        # a screen reader reads the note out as it changes: a finish, its failure
+        pytest.param(
+            r'<div\b[^>]*\brole="([^"]*)"[^>]*>\s*'
+            + element("div", "reading-shelf__note"),
+            "status",
+            id="status",
+        ),
     ],
 )
-def test_the_finish_note_speaks_lithuanian(client_logged, pattern, expected):
+def test_the_finish_note_reads_by_its_element(client_logged, pattern, expected):
     BookFactory(title="Pasaka")
 
     url = reverse("books:tab_data", kwargs={"scope": "year"})
     content = client_logged.get(url).content.decode("utf-8")
 
     assert re.findall(pattern, content) == [expected]
-
-
-# a screen reader reads the note out as it changes: a finish, its failure
-def test_the_finish_note_is_a_status(client_logged):
-    BookFactory(title="Pasaka")
-
-    url = reverse("books:tab_data", kwargs={"scope": "year"})
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert re.findall(
-        r'<div\b[^>]*\brole="([^"]*)"[^>]*>\s*' + element("div", "reading-shelf__note"),
-        content,
-    ) == ["status"]
 
 
 @pytest.mark.parametrize(
