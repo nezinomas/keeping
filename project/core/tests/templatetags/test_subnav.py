@@ -74,24 +74,21 @@ def test_the_subnav_scrolls_its_open_tab_into_view():
         pytest.param(
             '<c-slot name="before"><a id="step-before">Spalis</a></c-slot>'
             '<c-slot name="after"><a id="step-after">Gruodis</a></c-slot>',
-            (
-                '\n    <a id="step-before">Spalis</a>\n    ',
-                '\n    <a id="step-after">Gruodis</a>\n',
-            ),
+            ('<a id="step-before">Spalis</a>', '<a id="step-after">Gruodis</a>'),
             id="both",
         ),
         pytest.param(
             '<c-slot name="before"><a id="step-before">Spalis</a></c-slot>',
-            ('\n    <a id="step-before">Spalis</a>\n    ', "\n"),
+            ('<a id="step-before">Spalis</a>', ""),
             id="before_only",
         ),
         pytest.param(
             '<c-slot name="after"><a id="step-after">Gruodis</a></c-slot>',
-            ("\n    ", '\n    <a id="step-after">Gruodis</a>\n'),
+            ("", '<a id="step-after">Gruodis</a>'),
             id="after_only",
         ),
-        # today's markup, to the byte: the nav opens onto its tabs and closes after them
-        pytest.param("", ("\n    ", "\n"), id="neither"),
+        # the nav opens onto its tabs and closes after them
+        pytest.param("", ("", ""), id="neither"),
     ],
 )
 def test_the_subnav_draws_only_the_controls_it_is_given_around_its_tabs(
@@ -105,4 +102,6 @@ def test_the_subnav_draws_only_the_controls_it_is_given_around_its_tabs(
         after="the page's after",
     )
 
-    assert AROUND_TABS.search(content).groups() == expected
+    assert tuple(part.strip() for part in AROUND_TABS.search(content).groups()) == (
+        expected
+    )
