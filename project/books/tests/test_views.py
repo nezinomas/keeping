@@ -712,46 +712,35 @@ def finish_day(monkeypatch):
     monkeypatch.setattr(TodayMixin, "today", date(2026, 12, 1))
 
 
-@pytest.mark.usefixtures("finish_day")
-@pytest.mark.parametrize(
-    ("ended", "expected"),
-    [(None, date(2026, 12, 1)), (date(2026, 11, 20), date(2026, 11, 20))],
-    ids=["open_book", "finished_book"],
-)
-def test_a_finish_sets_today_only_on_an_open_book(client_logged, ended, expected):
-    book = BookFactory(ended=ended)
-
-    response = client_logged.post(f"/books/finish/{book.pk}/")
-
-    book.refresh_from_db()
-    assert (response.status_code, "HX-Trigger" in response.headers, book.ended) == (
-        204,
-        False,
-        expected,
-    )
+RELOAD = ['{"reload": {}}']
 
 
 @pytest.mark.usefixtures("finish_day")
 @pytest.mark.parametrize(
-    ("ended", "expected"),
-    [(date(2026, 12, 1), None), (date(2026, 11, 20), date(2026, 11, 20))],
-    ids=["finished_today", "finished_another_day"],
+    ("url_name", "ended", "triggers", "expected"),
+    [
+        ("books:finish", None, [], date(2026, 12, 1)),
+        ("books:finish", date(2026, 11, 20), [], date(2026, 11, 20)),
+        ("books:finish_undo", date(2026, 12, 1), RELOAD, None),
+        ("books:finish_undo", date(2026, 11, 20), RELOAD, date(2026, 11, 20)),
+    ],
+    ids=[
+        "finish_an_open_book",
+        "finish_a_finished_book",
+        "undo_todays_finish",
+        "undo_another_days_finish",
+    ],
 )
-def test_an_undo_reopens_only_a_book_finished_today(client_logged, ended, expected):
+def test_a_finish_or_its_reloading_undo_moves_the_end_only_where_it_may(
+    client_logged, url_name, ended, triggers, expected
+):
     book = BookFactory(ended=ended)
 
-    response = client_logged.post(f"/books/finish/{book.pk}/undo/")
+    response = client_logged.post(reverse(url_name, kwargs={"pk": book.pk}))
 
     book.refresh_from_db()
-    assert (
-        response.status_code,
-        response.headers.get("HX-Trigger", ""),
-        book.ended,
-    ) == (
-        204,
-        '{"reload": {}}',
-        expected,
-    )
+    sent = [v for name, v in response.headers.items() if name.lower() == "hx-trigger"]
+    assert (response.status_code, sent, book.ended) == (204, triggers, expected)
 
 
 @pytest.mark.usefixtures("finish_day")
