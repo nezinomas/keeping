@@ -999,6 +999,55 @@ class BookkeepingMonth(TestCase, Browser):
 
         assert read[role] == expected
 
+    # a key on the Month row, even pressed twice, keeps the focus in the row it redraws:
+    # on the control pressed, or at the year's edge on the step left
+    @parameterized.expand(
+        [
+            (
+                "step_inside_the_year",
+                3,
+                "#month-step-after",
+                "Enter",
+                1,
+                "month-step-after",
+            ),
+            (
+                "step_to_gruodis",
+                11,
+                "#month-step-after",
+                "Enter",
+                1,
+                "month-step-before",
+            ),
+            ("step_to_sausis", 2, "#month-step-before", "Enter", 1, "month-step-after"),
+            (
+                "step_pressed_twice",
+                3,
+                "#month-step-after",
+                "Enter",
+                2,
+                "month-step-after",
+            ),
+            ("tab_by_enter", 3, "#tab-plan", "Enter", 1, "tab-plan"),
+            ("tab_by_arrow", 3, "#tab-days", "ArrowRight", 1, "tab-plan"),
+        ]
+    )
+    def test_a_key_on_the_month_row_keeps_the_focus_in_it(
+        self, _, month, control, key, presses, focused
+    ):
+        self.open(reverse("bookkeeping:month_days", args=[month]))
+        self.page.evaluate("() => {" + CATCH_ERRORS + " }")
+        self.page.locator(control).focus()
+
+        for _ in range(presses):
+            self.page.keyboard.press(key)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert self.page.evaluate(
+            "() => [document.activeElement.id, window.errors]"
+        ) == [focused, []]
+
     def _shown_month(self):
         """The page's path and its heading's month."""
         return [

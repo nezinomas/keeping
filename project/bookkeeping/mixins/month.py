@@ -1,7 +1,10 @@
+from ...core.lib.translation import MONTHS
+
+
 class MonthMixin:
     def get_month(self) -> int:
         month = self.request.user.month
-        if self.kwargs.get("month", 0) in range(1, 13):
+        if self.kwargs.get("month", 0) in MONTHS:
             month = self.kwargs["month"]
         return month
 

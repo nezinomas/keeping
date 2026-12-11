@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.translation import month_name
+from ..core.lib.translation import MONTHS, month_name
 from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
 from ..core.mixins.kwargs import TodayMixin
@@ -215,7 +215,7 @@ class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
 
     def month_step(self, month: int) -> dict:
         # none past the year's edge: the year changes only in the header
-        if month not in range(1, 13):
+        if month not in MONTHS:
             return {}
         return {
             "name": month_name(month),

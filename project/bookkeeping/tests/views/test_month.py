@@ -255,6 +255,17 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             [("month-step-before", "/month/plan/11/", "left", "Lapkritis", "")],
             id="planas_no_step_after_gruodis",
         ),
+        pytest.param(
+            "/month/",
+            _whole_page,
+            2,
+            MONTH_STEP,
+            [
+                ("month-step-before", "/month/days/1/", "left", "Sausis", ""),
+                ("month-step-after", "/month/days/3/", "", "Kovas", "right"),
+            ],
+            id="dienos_a_step_to_sausis",
+        ),
         # a missing step keeps its place, so the Tabs do not move
         pytest.param(
             "/month/",
