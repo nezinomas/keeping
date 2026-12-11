@@ -4,7 +4,7 @@ import pytest
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from ....core.tests.utils import element
+from ....core.tests.utils import element, render_cotton, tab_fragment
 from ....counts.tests.factories import CountTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -152,41 +152,83 @@ def _month_menu(nav: str) -> str:
     ).group(1)
 
 
+MONTH_NAMES = [
+    "Sausis",
+    "Vasaris",
+    "Kovas",
+    "Balandis",
+    "Gegužė",
+    "Birželis",
+    "Liepa",
+    "Rugpjūtis",
+    "Rugsėjis",
+    "Spalis",
+    "Lapkritis",
+    "Gruodis",
+]
+
+
+def _month_list(tab: str) -> list[tuple[str, str]]:
+    return [
+        (f"/month/{tab}/{month}/", name)
+        for month, name in enumerate(MONTH_NAMES, start=1)
+    ]
+
+
+def _menu_links(content: str) -> list[tuple[str, str]]:
+    return re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(content))
+
+
+# on the Month page the list opens the open Tab, a fragment's item swapped in with it
 @pytest.mark.parametrize(
-    "read, expect",
+    "path, fetch, read, expect",
     [
         pytest.param(
+            "/expenses/",
+            _nav,
             lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]*)"', nav),
             ["nav-month"],
             id="only_the_month_item_carries_an_id",
         ),
         pytest.param(
-            lambda nav: re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(nav)),
-            [
-                ("/month/days/1/", "Sausis"),
-                ("/month/days/2/", "Vasaris"),
-                ("/month/days/3/", "Kovas"),
-                ("/month/days/4/", "Balandis"),
-                ("/month/days/5/", "Gegužė"),
-                ("/month/days/6/", "Birželis"),
-                ("/month/days/7/", "Liepa"),
-                ("/month/days/8/", "Rugpjūtis"),
-                ("/month/days/9/", "Rugsėjis"),
-                ("/month/days/10/", "Spalis"),
-                ("/month/days/11/", "Lapkritis"),
-                ("/month/days/12/", "Gruodis"),
-            ],
+            "/expenses/",
+            _nav,
+            _menu_links,
+            _month_list("days"),
             id="the_month_list_opens_dienos",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            _nav,
+            _menu_links,
+            _month_list("days"),
+            id="the_month_list_on_dienos_opens_dienos",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            _nav,
+            _menu_links,
+            _month_list("plan"),
+            id="the_month_list_on_planas_opens_planas",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            _menu_links,
+            _month_list("plan"),
+            id="the_month_list_of_a_planas_fragment_opens_planas",
+        ),
+        pytest.param(
+            "/month/days/3/",
+            tab_fragment,
+            _menu_links,
+            _month_list("days"),
+            id="the_month_list_of_a_dienos_fragment_opens_dienos",
         ),
     ],
 )
-def test_the_navbar_month_item_off_the_month_page(
-    client_logged, main_user, read, expect
-):
-    main_user.month = 3
-    main_user.save()
-
-    assert read(_nav(client_logged, "/expenses/")) == expect
+def test_the_navbar_month_item_on_each_page(client_logged, path, fetch, read, expect):
+    assert read(fetch(client_logged, path)) == expect
 
 
 def test_the_navbar_month_list_opens_the_url_its_page_hands_over():
@@ -203,6 +245,19 @@ def test_the_navbar_month_list_opens_the_url_its_page_hands_over():
         ("/month/plan/1/", "Sausis"),
         ("/month/plan/2/", "Vasaris"),
     ]
+
+
+# the Month fragment's `oob` (or a page's `id`, `url`) lights no item that passes none
+def test_a_navbar_item_takes_none_of_the_pages_own_values():
+    content = render_cotton(
+        '<c-nav-item section="month">Kovas</c-nav-item>',
+        oob=True,
+        id="page-id",
+        url="/page/",
+        nav_active=frozenset(),
+    )
+
+    assert re.search(r"<div([^>]*)>\s*<(\w+)>", content).groups() == ("", "span")
 
 
 def test_the_navbar_menus_without_a_page_stay_unlinked_where_a_page_has_a_url(

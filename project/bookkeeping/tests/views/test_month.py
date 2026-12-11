@@ -76,6 +76,12 @@ MONTH_STEP = re.compile(
 STEP_PLACE = re.compile(rf"<div {hook('month-subnav__(before|after)')}>(</div>)?")
 # the row's own wrapper, a fragment's swapped in out of band
 MONTH_SUBNAV = re.compile(r'<div id="month-subnav"[^>]*?( hx-swap-oob="true")?>')
+# the navbar's Month item: a fragment's swapped in out of band, lit, its link and name
+NAV_MONTH = re.compile(
+    r'<div id="nav-month"( hx-swap-oob="true")?'
+    + rf"(?: {hook('(active)')})?>\s*"
+    + r'<a href="([^"]*)">\s*([^<]*?)\s*</a>'
+)
 # a months line's element, or a Month step's id
 NO_MONTHS_LINE = re.compile(
     rf'{element("[a-z]+", "filter-line")}|id="(month-step-\w+)"'
@@ -292,6 +298,22 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             MONTH_SUBNAV,
             [""],
             id="month_subnav_whole_page",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            tab_fragment,
+            5,
+            NAV_MONTH,
+            [(SWAPPED_ROW, "active", "/month/", "Kovas")],
+            id="nav_month_a_month_picked",
+        ),
+        pytest.param(
+            "/month/plan/3/",
+            _whole_page,
+            5,
+            NAV_MONTH,
+            [("", "active", "/month/", "Kovas")],
+            id="nav_month_whole_page",
         ),
         pytest.param(
             "/month/",

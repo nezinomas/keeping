@@ -1,8 +1,8 @@
-{# defaults, or a page's own `url` in the context fills an item that passes none #}
+{# defaults, so a page's own url, id or oob in the context fills no item that passes none #}
 {# optional: url, since Pridėti and the user's menu open no page #}
-<c-vars section="" url="" menu="" id="" />
+<c-vars section="" url="" menu="" id="" oob="" />
 
-<div{% if id %} id="{{ id }}"{% endif %}{% if section in nav_active %} class="active"{% endif %}>
+<div{% if id %} id="{{ id }}"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}{% if section in nav_active %} class="active"{% endif %}>
     {% if url %}<a href="{{ url }}">{{ slot }}</a>{% else %}<span>{{ slot }}</span>{% endif %}
     {% if menu %}
     <div class="dropdown">

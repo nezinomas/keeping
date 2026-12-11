@@ -966,6 +966,8 @@ class BookkeepingMonth(TestCase, Browser):
             ("charts_drawn_once", "charts", {"roots": 3, "draws": 3}),
             ("back", "back", ["/month/plan/3/", "Kovas"]),
             ("throws_nothing", "errors", []),
+            # the navbar's Month item is swapped in out of band with the step
+            ("navbar_renamed", "navbar", "Balandis"),
         ]
     )
     @time_machine.travel("1999-03-15")
@@ -989,6 +991,7 @@ class BookkeepingMonth(TestCase, Browser):
                 f"'{MONTH_CHART_ROOTS}').length, draws: window.draws}}; }}"
             ),
             "errors": self.page.evaluate("() => { return window.errors; }"),
+            "navbar": self.page.locator("#nav-month > a").text_content().strip(),
         }
         self.page.go_back()
         self.wait_until_idle()
