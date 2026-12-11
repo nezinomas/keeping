@@ -2876,6 +2876,34 @@ msgctxt "month abbreviation"
 msgid "Dec."
 msgstr "Gruod."
 
+msgctxt "weekday"
+msgid "Mo"
+msgstr "Pr"
+
+msgctxt "weekday"
+msgid "Tu"
+msgstr "An"
+
+msgctxt "weekday"
+msgid "We"
+msgstr "Tr"
+
+msgctxt "weekday"
+msgid "Th"
+msgstr "Kt"
+
+msgctxt "weekday"
+msgid "Fr"
+msgstr "Pn"
+
+msgctxt "weekday"
+msgid "Sa"
+msgstr "Št"
+
+msgctxt "weekday"
+msgid "Su"
+msgstr "Sk"
+
 msgctxt "quarter"
 msgid "Q1"
 msgstr "I ketv."
