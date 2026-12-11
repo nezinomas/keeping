@@ -84,7 +84,7 @@ function drawLastYearChart() {
             marker: {
                 symbol: "diamond",
                 radius: LAST_YEAR_MARK_RADIUS_PX,
-                fillColor: "var(--skin-year-0)",
+                fillColor: PAPER_MARK_COLOURS.lastYear.borderColor,
                 lineWidth: 0,
             },
             // the theme's 2px series line would join the marks

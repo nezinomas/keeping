@@ -1131,8 +1131,8 @@ class BookkeepingMonth(TestCase, Browser):
             ),
         ] == [["Maistas", "Kuras"], ["Maistas", "Kuras"], points]
 
-    # whole euros on each bar and in the tooltip, which names the mark; a whole month
-    # of 0 draws no mark
+    # whole euros on each bar and in the tooltip, which names the mark; a bar of 0
+    # prints no figure, and a whole month of 0 draws no mark
     @parameterized.expand(
         [
             (
@@ -1140,6 +1140,13 @@ class BookkeepingMonth(TestCase, Browser):
                 WHOLE_EUROS,
                 "return c.series.map(s => s.points.map(p => p.dataLabel?.textStr));",
                 [["123"], ["50"], [None]],
+            ),
+            # Kuras spent nothing last year: its bar of 0 prints no figure
+            (
+                "no_figure_on_0",
+                MARK_PAST_A_FIGURE,
+                "return c.series.map(s => s.points.map(p => p.dataLabel?.textStr));",
+                [["113", "50"], ["98", None], [None]],
             ),
             (
                 "tooltip",
