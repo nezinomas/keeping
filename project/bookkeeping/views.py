@@ -9,7 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.translation import month_names
+from ..core.lib.translation import month_name
 from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
 from ..core.mixins.kwargs import TodayMixin
@@ -187,10 +187,6 @@ class PensionsWorthNew(FormsetMixin, CreateViewMixin):
     url = reverse_lazy("bookkeeping:pensions_worth_new")
     hx_trigger_django = "reload"
     balance_sync = staticmethod(balance_sources.sync_pensions)
-
-
-def month_name(month: int) -> str:
-    return list(month_names().values())[month - 1]
 
 
 class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):

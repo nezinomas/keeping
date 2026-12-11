@@ -35,6 +35,12 @@ def month_names():
     }
 
 
+def month_name(month: int) -> str:
+    if month not in range(1, 13):
+        raise ValueError(f"{month} is no month")
+    return list(month_names().values())[month - 1]
+
+
 def weekday_names():
     return {
         "Monday": _("Monday"),
