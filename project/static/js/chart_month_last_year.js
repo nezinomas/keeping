@@ -28,7 +28,6 @@ function clearLastYearMarks() {
     });
 }
 
-// A tooltip's line: a name and its whole euros
 function lastYearTipLine(name, euros) {
     return `${name}: <b>${paperEuros(euros)}</b><br>`;
 }
@@ -68,13 +67,13 @@ function drawLastYearChart() {
     };
 
     const series = [lastYear];
-    if (chartData.thisYear.length) {
+    if (chartData.state !== "coming") {
         // the reading in ink, beside last year's muted figure
         series.unshift(lastYearBars(
             chartData.thisYear, chartData.thisYearTitle, PAPER_MARK_COLOURS.thisYear, "var(--skin-ink)",
         ));
     }
-    if (whole.length) {
+    if (chartData.state === "today") {
         series.push({
             id: "whole-month",
             type: "scatter",
