@@ -1,6 +1,7 @@
 import json
 import re
 from datetime import date
+from functools import partial
 
 import pytest
 from django.urls import reverse, reverse_lazy
@@ -449,10 +450,8 @@ def _new_book_url():
     return reverse("books:new")
 
 
-def _update_book_url():
-    book = BookFactory(
-        started=date(1999, 2, 3), author="Ona", title="Pasaka", remark="Pastaba"
-    )
+def _update_book_url(started=date(1999, 2, 3), remark="Pastaba"):
+    book = BookFactory(started=started, author="Ona", title="Pasaka", remark=remark)
     return reverse("books:update", kwargs={"pk": book.pk})
 
 
@@ -513,8 +512,26 @@ def _saved_goal_url():
     return reverse("books:target_update", kwargs={"pk": pk})
 
 
+def _reading_years_list():
+    return reverse("books:list", kwargs={"scope": "year"})
+
+
+# a Book's fields in its table row's order
+BOOK_CELLS = ("author", "title", "remark", "started", "ended")
+GOAL_SAVED = (
+    {"year": 1999, "quantity": 66},
+    models.BookTarget,
+    ("year", "quantity"),
+    (1999, 66),
+    _saved_goal_url,
+    [],
+)
+
+
+# a Book's row stands in the Reading year's table while open or ended in it; a Goal's
+# page draws no Book table
 @pytest.mark.parametrize(
-    ("make_url", "data", "model", "fields", "saved", "lands"),
+    ("make_url", "data", "model", "fields", "saved", "lands", "table"),
     [
         (
             _new_book_url,
@@ -522,36 +539,69 @@ def _saved_goal_url():
             models.Book,
             ("started", "author", "title"),
             (date(1999, 1, 1), "AAA", "TTT"),
-            lambda: reverse("books:list", kwargs={"scope": "year"}),
+            _reading_years_list,
+            [("AAA", "TTT", "", "1999-01-01", "skaitoma")],
         ),
         (
-            _new_goal_url,
-            {"year": 1999, "quantity": 66},
-            models.BookTarget,
-            ("year", "quantity"),
-            (1999, 66),
-            _saved_goal_url,
+            partial(_update_book_url, date(1999, 1, 5)),
+            {
+                "started": "1999-01-01",
+                "ended": "1999-01-31",
+                "author": "AAA",
+                "title": "TTT",
+            },
+            models.Book,
+            BOOK_CELLS,
+            ("AAA", "TTT", "", date(1999, 1, 1), date(1999, 1, 31)),
+            _reading_years_list,
+            [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
         ),
         (
-            _update_goal_url,
-            {"year": 1999, "quantity": 66},
-            models.BookTarget,
-            ("year", "quantity"),
-            (1999, 66),
-            _saved_goal_url,
+            partial(_update_book_url, date(1999, 1, 1), remark="Senoji"),
+            {
+                "started": "1999-12-31",
+                "ended": "2010-12-31",
+                "author": "BBB",
+                "title": "UUU",
+                "remark": "Pastaba",
+            },
+            models.Book,
+            BOOK_CELLS,
+            ("BBB", "UUU", "Pastaba", date(1999, 12, 31), date(2010, 12, 31)),
+            _reading_years_list,
+            [],
         ),
+        (
+            partial(_update_book_url, date(1974, 12, 12)),
+            {"started": "1999-03-03", "author": "XXX", "title": "YYY", "remark": "ZZZ"},
+            models.Book,
+            BOOK_CELLS,
+            ("XXX", "YYY", "ZZZ", date(1999, 3, 3), None),
+            _reading_years_list,
+            [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
+        ),
+        (_new_goal_url, *GOAL_SAVED),
+        (_update_goal_url, *GOAL_SAVED),
     ],
-    ids=["book", "goal_new", "goal_update"],
+    ids=[
+        "book",
+        "book_update_same_year",
+        "book_update_another_year",
+        "book_update_started_long_ago",
+        "goal_new",
+        "goal_update",
+    ],
 )
 def test_a_saved_form_lands_its_row(
-    client_logged, main_user, make_url, data, model, fields, saved, lands
+    client_logged, main_user, make_url, data, model, fields, saved, lands, table
 ):
     response = client_logged.post(make_url(), data, follow=True)
 
     assert (
         response.redirect_chain,
         list(model.objects.values_list("user", *fields)),
-    ) == ([(lands(), 302)], [(main_user.pk, *saved)])
+        ROW.findall(response.content.decode("utf-8")),
+    ) == ([(lands(), 302)], [(main_user.pk, *saved)], table)
 
 
 @pytest.mark.parametrize(
@@ -600,76 +650,6 @@ def test_an_invalid_post_returns_the_form_with_its_error(
         str(data[field]),
         [field],
     )
-
-
-# the book's start before the update, and what the update posts
-BOOK_UPDATES = {
-    "same_year": (
-        date(1999, 1, 5),
-        {
-            "started": "1999-01-01",
-            "ended": "1999-01-31",
-            "author": "AAA",
-            "title": "TTT",
-        },
-    ),
-    "another_year": (
-        date(1999, 1, 1),
-        {
-            "started": "1999-12-31",
-            "ended": "2010-12-31",
-            "author": "BBB",
-            "title": "UUU",
-            "remark": "Pastaba",
-        },
-    ),
-    "started_long_ago": (
-        date(1974, 12, 12),
-        {"started": "1999-03-03", "author": "XXX", "title": "YYY", "remark": "ZZZ"},
-    ),
-}
-
-
-def _update_a_book(client, case):
-    started, data = BOOK_UPDATES[case]
-    book = BookFactory(started=started)
-    url = reverse("books:update", kwargs={"pk": book.pk})
-    return book, client.post(url, data, follow=True)
-
-
-# a book finished in another year leaves the Reading year's table
-@pytest.mark.parametrize(
-    ("case", "stored", "table"),
-    [
-        (
-            "same_year",
-            (date(1999, 1, 1), date(1999, 1, 31), "AAA", "TTT", ""),
-            [("AAA", "TTT", "", "1999-01-01", "1999-01-31")],
-        ),
-        (
-            "another_year",
-            (date(1999, 12, 31), date(2010, 12, 31), "BBB", "UUU", "Pastaba"),
-            [],
-        ),
-        (
-            "started_long_ago",
-            (date(1999, 3, 3), None, "XXX", "YYY", "ZZZ"),
-            [("XXX", "YYY", "ZZZ", "1999-03-03", "skaitoma")],
-        ),
-    ],
-    ids=["same_year", "another_year", "started_long_ago"],
-)
-def test_a_book_updated_as_posted_is_tabled_only_while_in_the_reading_year(
-    client_logged, case, stored, table
-):
-    book, response = _update_a_book(client_logged, case)
-
-    assert (
-        models.Book.objects.filter(pk=book.pk)
-        .values_list("started", "ended", "author", "title", "remark")
-        .get(),
-        ROW.findall(response.content.decode("utf-8")),
-    ) == (stored, table)
 
 
 @pytest.mark.parametrize(
