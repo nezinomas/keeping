@@ -92,7 +92,7 @@ def test_journal_language_beats_accept_language(
     set_journal_lang(main_user, journal_lang)
 
     response = client_logged.get(
-        reverse("bookkeeping:index"), HTTP_ACCEPT_LANGUAGE=accept
+        reverse("bookkeeping:tab_overview"), HTTP_ACCEPT_LANGUAGE=accept
     )
 
     assert response["Content-Language"] == journal_lang
@@ -125,7 +125,7 @@ def test_saved_language_applies_to_the_next_request(
     if not keep_cookie:
         del client_logged.cookies[settings.LANGUAGE_COOKIE_NAME]
 
-    response = client_logged.get(reverse("bookkeeping:index"))
+    response = client_logged.get(reverse("bookkeeping:tab_overview"))
 
     assert response["Content-Language"] == new
 

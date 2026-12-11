@@ -114,7 +114,9 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
 
 
 @pytest.mark.parametrize(
-    "url_name", ["users:invite", "users:settings_index"], ids=["invite", "index"]
+    "url_name",
+    ["users:invite", "users:settings_index"],
+    ids=["invite", "settings_index"],
 )
 def test_ordinary_user_is_sent_to_index(main_user, client_logged, url_name):
     main_user.is_superuser = False
@@ -123,7 +125,7 @@ def test_ordinary_user_is_sent_to_index(main_user, client_logged, url_name):
     response = client_logged.get(reverse(url_name), follow=True)
 
     assert response.status_code == 200
-    assert response.resolver_match.url_name == "index"
+    assert response.redirect_chain == [("/", 302)]
 
 
 @override_settings(ENV={"CAN_SIGN_UP": False})
@@ -149,9 +151,9 @@ SIGNUP = {
 def test_signup_user_authentication(client):
     client.post(reverse("users:signup"), SIGNUP)
 
-    url = reverse("bookkeeping:index")
+    url = reverse("bookkeeping:tab_overview")
     response = client.get(url)
-    user = response.context.get("user")
+    user = response.context["user"]
 
     assert user.is_authenticated
 
@@ -281,7 +283,7 @@ def _card_text(text):
         ),
         pytest.param(
             lambda: reverse("users:password_change_done"),
-            lambda: _link("bookkeeping:index", "Grįžti į pagrindinį puslapį"),
+            lambda: _link("bookkeeping:tab_overview", "Grįžti į pagrindinį puslapį"),
             id="change_done_home_link",
         ),
         pytest.param(
@@ -421,11 +423,11 @@ def test_password_change_changes_the_password_and_keeps_the_login(
     response = client_logged.post(url, _change_valid_data, follow=True)
 
     main_user.refresh_from_db()
-    index = client_logged.get(reverse("bookkeeping:index"))
+    index = client_logged.get(reverse("bookkeeping:tab_overview"))
 
     assert response.resolver_match.url_name == "password_change_done"
     assert main_user.check_password("new_password")
-    assert index.context.get("user").is_authenticated
+    assert index.context["user"].is_authenticated
 
 
 def test_password_change_with_no_data_keeps_the_password(client_logged, main_user):
@@ -462,7 +464,7 @@ def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
     main_user.is_superuser = is_superuser
     main_user.save()
 
-    response = client_logged.get(reverse("bookkeeping:index"))
+    response = client_logged.get(reverse("bookkeeping:tab_overview"))
     content = response.content.decode("utf-8")
 
     assert (reverse("users:settings_index") in content) is is_superuser
@@ -583,7 +585,7 @@ def test_invite_signup_of_a_missing_inviter_creates_no_user(
     [
         (
             lambda user: reverse("users:signup"),
-            "bookkeeping:index",
+            "bookkeeping:tab_overview",
             True,
             "john Journal",
             2,

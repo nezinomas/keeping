@@ -92,7 +92,7 @@ class Logout(auth_views.LogoutView):
 
 class Signup(CreateView):
     template_name = "users/login.html"
-    success_url = reverse_lazy("bookkeeping:index")
+    success_url = reverse_lazy("bookkeeping:tab_overview")
     form_class = forms.SignUpForm
 
     def dispatch(self, request, *args, **kwargs):
@@ -175,19 +175,18 @@ class PasswordChangeDone(auth_views.PasswordChangeDoneView):
     template_name = "users/password_change_done.html"
 
 
-class Invite(FormViewMixin):
+class SuperuserOnlyMixin:
+    def dispatch(self, request, *args, **kwargs):
+        if not request.user.is_superuser:
+            return redirect("bookkeeping:tab_overview")
+
+        return super().dispatch(request, *args, **kwargs)
+
+
+class Invite(SuperuserOnlyMixin, FormViewMixin):
     template_name = "users/invite.html"
     form_class = forms.InviteForm
     success_url = reverse_lazy("users:invite_done")
-
-    def dispatch(self, request, *args, **kwargs):
-        user = request.user
-
-        return (
-            super().dispatch(request, *args, **kwargs)
-            if user.is_superuser
-            else redirect("bookkeeping:index")
-        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -268,17 +267,8 @@ class InviteSignup(CreateView):
         return HttpResponseRedirect(reverse("users:login"))
 
 
-class SettingsIndex(TemplateViewMixin):
+class SettingsIndex(SuperuserOnlyMixin, TemplateViewMixin):
     template_name = "users/settings_index.html"
-
-    def dispatch(self, request, *args, **kwargs):
-        user = request.user
-
-        return (
-            super().dispatch(request, *args, **kwargs)
-            if user.is_superuser
-            else redirect("bookkeeping:index")
-        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
