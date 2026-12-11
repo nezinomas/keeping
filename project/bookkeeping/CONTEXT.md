@@ -188,8 +188,9 @@ _Avoid_: this month, open month, running month
 ### Month
 
 **Month**:
-The page at `/month/` (navbar *Mėnuo*): one month of the selected year, the Remembered
-month, in two Tabs between the Month steps, *Dienos* then *Planas*, with the Quick-add
+The page at `/month/` (its navbar item named by the Remembered month, its list opening
+Dienos at each of the twelve): one month of the selected year, the Remembered month, in
+two Tabs between the Month steps, *Dienos* then *Planas*, with the Quick-add
 bar under them. Each Tab links the shown month's path, and is fetched and reloaded
 whole on every event that changes it; its label is `$display`.
 _Avoid_: month view, calendar, month tab (Expenses' Month filter avoids it), Month
