@@ -30,7 +30,7 @@
     {% block body %}
     <header>
       <nav id="main-nav">
-        <c-nav-item section="bookkeeping" url="{% url 'bookkeeping:index' %}">{{ request.user.selected_year|title }}
+        <c-nav-item section="bookkeeping" url="{% url 'bookkeeping:tab_overview' %}">{{ request.user.selected_year|title }}
           <c-slot name="menu">
             {% for y in years %}
             <a href="{% url 'core:set_year' y %}">{{ y|safe }}</a>

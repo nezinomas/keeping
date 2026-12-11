@@ -38,8 +38,8 @@ with open(PROJECT_ROOT / ".conf", "rb") as f:
     DB = toml["database"]
 
 
-LOGOUT_REDIRECT_URL = "bookkeeping:index"
-LOGIN_REDIRECT_URL = "bookkeeping:index"
+LOGOUT_REDIRECT_URL = "bookkeeping:tab_overview"
+LOGIN_REDIRECT_URL = "bookkeeping:tab_overview"
 LOGIN_URL = "users:login"
 
 
