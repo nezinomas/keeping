@@ -92,9 +92,9 @@ class ChartBuilder:
             "thisYearTitle": str(year),
             "lastYearTitle": str(year - 1),
         }
-        if state == "coming":
+        if state == COMING_MONTH:
             return chart | {"thisYear": []}
-        if state == "past":
+        if state != TODAYS_MONTH:
             return chart
 
         to_day = _("%(year)s to day %(day)s")
@@ -137,13 +137,18 @@ def plan_chart_state(fact: int, plan: int) -> str:
     return "over"
 
 
+PAST_MONTH = "past"
+TODAYS_MONTH = "today"
+COMING_MONTH = "coming"
+
+
 def month_state(year: int, month: int, today: date) -> str:
     shown, now = (year, month), (today.year, today.month)
     if now < shown:
-        return "coming"
+        return COMING_MONTH
     if now > shown:
-        return "past"
-    return "today"
+        return PAST_MONTH
+    return TODAYS_MONTH
 
 
 def build_free_money_chart(
@@ -159,7 +164,7 @@ def build_free_money_chart(
         "planTitle": _("Plan"),
         "todayTitle": _("Today"),
     }
-    if state != "today":
+    if state != TODAYS_MONTH:
         return chart
 
     chart["today"] = today.day

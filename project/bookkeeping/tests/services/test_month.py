@@ -611,6 +611,13 @@ def test_planas_hands_the_free_money_chart_todays_month(
             {"plan": APRIL_PLAN, "fact": [], "projection": [], "state": "coming"},
             id="coming_month",
         ),
+        # the 30th is April's last day: a coming month read as today projects
+        # nothing, so it goes red by its today mark, not by an IndexError
+        pytest.param(
+            date(2026, 3, 30),
+            {"plan": APRIL_PLAN, "fact": [], "projection": [], "state": "coming"},
+            id="coming_month_on_a_day_it_has",
+        ),
     ],
 )
 def test_planas_hands_the_free_money_chart_a_past_or_coming_month(
