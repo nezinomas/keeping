@@ -45,8 +45,6 @@ class IndexTabMixin(CoreTabViewMixin):
 
 
 class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
-    tab = INDEX_TABS["overview"]
-
     def get_context_data(self, **kwargs):
         user = self.request.user
         year = user.selected_year()

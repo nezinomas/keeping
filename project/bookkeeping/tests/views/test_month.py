@@ -386,7 +386,7 @@ def test_dienos_and_planas_draw_their_labels(
 
 
 def test_the_month_page_draws_no_legacy_add_buttons(client_logged):
-    content = client_logged.get(reverse("bookkeeping:month")).content.decode()
+    content = client_logged.get(reverse("bookkeeping:tab_days")).content.decode()
 
     assert re.findall(r'<[^>]*\bid="month-add-buttons"', content) == []
 
@@ -422,7 +422,7 @@ def _cells(html, tag_pattern):
 def _two_types_days(client):
     ExpenseTypeFactory(title="Laisvalaikis")
     ExpenseTypeFactory(title="Transportas")
-    return tab_fragment(client, reverse("bookkeeping:month"))
+    return tab_fragment(client, reverse("bookkeeping:tab_days"))
 
 
 HEAD_HOOKS = ("main__group-start", "day-table__total")
@@ -605,7 +605,7 @@ def test_dienos_marks_a_day_row_by_its_state(
         ExpenseFactory(date=date(1999, month, day), price=price)
 
     with time_machine.travel(today, tick=False):
-        content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+        content = tab_fragment(client_logged, reverse("bookkeeping:tab_days"))
 
     assert {attribute: _days_marked(content, attribute) for attribute in marks} == marks
 

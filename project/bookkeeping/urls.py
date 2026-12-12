@@ -9,7 +9,6 @@ app_name = App_name
 register_converter(converters.DateConverter, "date")
 
 urlpatterns = [
-    path("", views.TabOverview.as_view(), name="index"),
     path("", views.TabOverview.as_view(), name="tab_overview"),
     path("bookkeeping/funds/", views.TabFunds.as_view(), name="tab_funds"),
     path("bookkeeping/balance/", views.TabBalance.as_view(), name="tab_balance"),
@@ -50,7 +49,6 @@ urlpatterns = [
         name="summary_savings_and_incomes",
     ),
     path("summary/expenses/", views.SummaryExpenses.as_view(), name="summary_expenses"),
-    path("month/", views.TabDays.as_view(), name="month"),
     path("month/", views.TabDays.as_view(), name="tab_days"),
     path("month/days/<int:month>/", views.TabDays.as_view(), name="month_days"),
     path("month/plan/", views.TabPlan.as_view(), name="tab_plan"),
