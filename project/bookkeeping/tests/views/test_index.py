@@ -1,6 +1,7 @@
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
@@ -924,12 +925,14 @@ def test_a_balance_tab_after_a_refresh_says_once_what_the_refresh_found(
 def _signed_year():
     # Even holds what it should; the year's balance is -20,00
     even = AccountFactory(title="Even")
-    IncomeFactory(account=even, price=1000)
-    AccountWorthFactory(account=even, price=1000)
-    ExpenseFactory(price=3000)
+    IncomeFactory(account=even, price=1000, date=date(1999, 1, 1))
+    AccountWorthFactory(
+        account=even, price=1000, date=datetime(1999, 1, 1, tzinfo=ZoneInfo("UTC"))
+    )
+    ExpenseFactory(price=3000, date=date(1999, 1, 1))
 
 
-# the funds tables' signed totals: test_funds_tables_cells_carry_their_spans_and_states
+# the funds tables' signed totals: test_funds_tables_cells_carry_their_attributes
 @pytest.mark.parametrize(
     "tab, builds, cells, attrs",
     [
@@ -966,6 +969,7 @@ def _signed_year():
 def test_view_a_signed_figure_carries_its_sign_unless_zero(
     client_logged, main_user, tab, builds, cells, attrs
 ):
+    select_year(main_user, 1999)
     with quiet_build(main_user):
         for build in builds:
             build()
