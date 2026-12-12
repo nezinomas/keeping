@@ -29,7 +29,7 @@ from ..helper import (
     cell,
     cell_attrs,
     cell_texts,
-    closed_every_other,
+    closed_fund_with_a_sell,
     fund_with_a_sell,
     funds_table,
     panel_table,
@@ -323,7 +323,7 @@ NO_PROFIT = [COST, *[(NOTHING, "")] * 4]
     "seed, panel, cells",
     [
         pytest.param(
-            partial(fund_with_a_sell, "Fund", 100000, 60000, kind="funds", closed=1999),
+            partial(closed_fund_with_a_sell, "Fund", 100000, 60000, 1999, kind="funds"),
             "savings",
             (
                 [
@@ -339,13 +339,13 @@ NO_PROFIT = [COST, *[(NOTHING, "")] * 4]
         ),
         pytest.param(
             partial(
-                fund_with_a_sell,
+                closed_fund_with_a_sell,
                 "Fund",
                 2596753,
                 3459722,
+                1999,
                 fee=20000,
                 kind="pensions",
-                closed=1999,
             ),
             "pensions",
             (
@@ -589,9 +589,10 @@ def test_funds_tables_cells_carry_their_attributes(client_logged, main_user):
 
 
 def _funds_closed_every_other(i, kind):
-    fund_with_a_sell(
-        f"Fund {i}", 100000, 60000, kind=kind, closed=closed_every_other(i)
-    )
+    if i % 2:
+        closed_fund_with_a_sell(f"Fund {i}", 100000, 60000, 1999, kind=kind)
+    else:
+        fund_with_a_sell(f"Fund {i}", 100000, 60000, kind=kind)
     PensionFactory(pension_type=PensionTypeFactory(title=f"P {i}"))
 
 

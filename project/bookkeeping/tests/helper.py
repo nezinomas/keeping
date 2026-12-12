@@ -4,13 +4,12 @@ from contextlib import contextmanager
 from datetime import date
 from unittest.mock import DEFAULT, patch
 
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
 from ...core.tests.utils import (
+    count_queries,
     element,
     flat_figure_cells,
     hook,
@@ -58,9 +57,18 @@ def post_data(rows):
     return data
 
 
-def fund_with_a_sell(title, bought, sold, *, fee=0, kind="funds", closed=None):
+def fund_with_a_sell(title, bought, sold, *, fee=0, kind="funds"):
     """Bought in 1999, sold in part or whole that June, worth 0 at the year end."""
+    return _sold(SavingTypeFactory(title=title, type=kind), bought, sold, fee)
+
+
+def closed_fund_with_a_sell(title, bought, sold, closed, *, fee=0, kind="funds"):
+    """`fund_with_a_sell`, the fund closed in `closed`."""
     fund = SavingTypeFactory(title=title, type=kind, closed=closed)
+    return _sold(fund, bought, sold, fee)
+
+
+def _sold(fund, bought, sold, fee):
     buy(fund, bought, fee=fee)
     sell(fund, sold)
     worth(fund, 0)
@@ -74,11 +82,6 @@ def stale_fund(title="Stale", kind="funds"):
     worth(fund, 100000, month=3, day=1)
     sell(fund, 40000)
     return fund
-
-
-def closed_every_other(i):
-    """The close year of the i-th type of a guard that mixes closed and open ones."""
-    return 1999 if i % 2 else None
 
 
 # the classes of a table cell the skin reads
@@ -377,6 +380,4 @@ def view_queries(client, user, name, build, count):
     with quiet_build(user):
         while SavingType.objects.count() < count:
             build(SavingType.objects.count())
-    with CaptureQueriesContext(connection) as ctx:
-        client.get(reverse(name))
-    return len(ctx)
+    return count_queries(lambda: client.get(reverse(name)))
