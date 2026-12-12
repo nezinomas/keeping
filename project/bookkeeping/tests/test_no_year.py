@@ -39,9 +39,6 @@ def _tab_view(view_class):
             id="detailed_service",
         ),
         pytest.param(lambda rf, u: DetailedDataProvider(u), id="detailed_provider"),
-        pytest.param(
-            lambda rf, u: services.index.load_service(u, TODAY), id="index_service"
-        ),
         pytest.param(lambda rf, u: IndexDataProvider(u), id="index_provider"),
         pytest.param(lambda rf, u: ExpenseServiceData(u), id="expenses_data"),
         pytest.param(lambda rf, u: MonthDataProvider(u), id="month_provider"),

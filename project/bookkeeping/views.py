@@ -48,20 +48,18 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         user = self.request.user
         year = user.selected_year()
-        index = services.index.load_service(user, self.today)
+        index = services.index.load_service(user, year, self.today)
         debts = services.index.DebtsTable.load(user)
-        accounts = services.accounts.load_service(user, year)
-        accounts_total = accounts["total_row"]["balance"]
 
         return {
             **super().get_context_data(**kwargs),
-            **accounts,
-            "cash_flow_check": index.check_cash_flow(accounts_total),
+            "accounts": index.accounts,
+            "cash_flow_check": index.check_cash_flow(),
             "refreshed": pop_refreshed(self.request.session),
             "balance_short": index.balance_short_context(),
             **no_incomes.load_service(user, year, self.today),
             "cards": index.cards(
-                services.wealth.load_service(user, year, accounts_total)
+                services.wealth.load_service(user, year, index.accounts_total)
             ),
             "forecast": services.forecast.load_service(user, self.today),
             "debts": debts.debts_context(),
@@ -92,13 +90,12 @@ class TabBalance(TodayMixin, IndexTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         user = self.request.user
         year = user.selected_year()
-        index = services.index.load_service(user, self.today)
-        accounts = services.accounts.load_service(user, year)
+        index = services.index.load_service(user, year, self.today)
 
         return {
             **super().get_context_data(**kwargs),
             "year": year,
-            "balance": index.balance_context(accounts["total_row"]["balance"]),
+            "balance": index.balance_context(),
             "expenses": services.expenses.load_service(
                 user, self.today
             ).table_context(),

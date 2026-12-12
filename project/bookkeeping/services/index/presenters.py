@@ -13,6 +13,7 @@ from ....users.models import User
 from ...lib.balance_base import BalanceBase
 from ...lib.make_dataframe import MakeDataFrame
 from ...lib.year_balance import YearBalance
+from .. import accounts
 from ..wealth.presenters import WealthPresenter
 from .providers import IndexDataProvider
 
@@ -42,27 +43,35 @@ def year_strip_titles(year: int) -> list[str]:
 
 
 class IndexContextBuilder:
-    def __init__(self, balance: YearBalance):
-        self._balance = balance
+    """What Apžvalga and Balansas read: the year's balance, and the Account balances
+    table, whose total the Cash-flow check holds against the year's end."""
 
-    def balance_context(self, accounts_balance: int) -> dict:
+    def __init__(self, balance: YearBalance, accounts: dict):
+        self._balance = balance
+        self.accounts = accounts
+
+    @property
+    def accounts_total(self) -> int:
+        return self.accounts["total_row"]["balance"]
+
+    def balance_context(self) -> dict:
         return {
             "data": self._balance.balance,
             "total_row": self._balance.total_row,
             "amount_end": self._balance.amount_end,
             "avg_row": self._balance.average,
-            "cash_flow_check": self.check_cash_flow(accounts_balance),
+            "cash_flow_check": self.check_cash_flow(),
         }
 
-    def check_cash_flow(self, accounts_balance: int) -> dict:
+    def check_cash_flow(self) -> dict:
         cash_flow = self._balance.amount_end
         state = "match"
-        if cash_flow != accounts_balance:
+        if cash_flow != self.accounts_total:
             state = "mismatch"
         return {
             "state": state,
             "cash_flow": cash_flow,
-            "difference": accounts_balance - cash_flow,
+            "difference": self.accounts_total - cash_flow,
         }
 
     def balance_short_context(self) -> dict:
@@ -124,15 +133,15 @@ def funds_cards(savings: dict, pensions: dict) -> list[Card]:
     ]
 
 
-def load_service(user: User, today: date) -> IndexContextBuilder:
-    year = user.selected_year()
-    provider = IndexDataProvider(user)
-    dto = provider.get_data()
+def load_service(user: User, year: int, today: date) -> IndexContextBuilder:
+    dto = IndexDataProvider(user).get_data()
 
     df = MakeDataFrame.for_year(year, dto.monthly_data, INDEX_COLUMNS)
     balance = YearBalance(data=df, amount_start=dto.amount_start, today=today)
 
-    return IndexContextBuilder(balance=balance)
+    return IndexContextBuilder(
+        balance=balance, accounts=accounts.load_service(user, year)
+    )
 
 
 @dataclass(frozen=True)

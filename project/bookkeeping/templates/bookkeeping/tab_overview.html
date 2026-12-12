@@ -5,7 +5,7 @@
 </div>
 
 <c-panel table id="accounts" title="{% translate 'Accounts' %}">
-    <div class="table-responsive">{% include 'bookkeeping/includes/account_worth_list.html' %}</div>
+    <div class="table-responsive">{% include 'bookkeeping/includes/account_worth_list.html' with items=accounts.items total_row=accounts.total_row %}</div>
     <c-check-line tab="accounts" :check="cash_flow_check" :refreshed="refreshed" />
 </c-panel>
 

@@ -32,7 +32,7 @@ from ..helper import quiet_build
 )
 def test_balance_short_context_data(end, data):
     obj = IndexContextBuilder(
-        balance=MagicMock(amount_start=5, amount_end=end, year=2021)
+        balance=MagicMock(amount_start=5, amount_end=end, year=2021), accounts={}
     )
     actual = obj.balance_short_context()
 
@@ -247,8 +247,11 @@ def mock_year_balance(mocker):
 def test_balance_context_checks_the_year_end_cash_flow_against_the_accounts(
     mock_year_balance, accounts_balance, check
 ):
-    builder = IndexContextBuilder(balance=mock_year_balance)
-    actual = builder.balance_context(accounts_balance=accounts_balance)
+    builder = IndexContextBuilder(
+        balance=mock_year_balance,
+        accounts={"total_row": {"balance": accounts_balance}},
+    )
+    actual = builder.balance_context()
 
     assert actual == {
         "data": [100, 200, 300],
