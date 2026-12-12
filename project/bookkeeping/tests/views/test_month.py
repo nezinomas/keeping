@@ -742,13 +742,19 @@ def test_the_second_days_lefts_after_the_firsts_spending(
     assert _day_plan_figures(_january_days(client_logged))["2"][column] == left
 
 
-def _two_types_spent():
-    ExpenseFactory(date=date(1999, 1, 1), price=100)
+def _spent(day, price, type_title):
+    expense_type = ExpenseTypeFactory(title=type_title)
     ExpenseFactory(
-        date=date(1999, 1, 20),
-        price=250,
-        expense_type=ExpenseTypeFactory(title="Transportas"),
+        date=date(1999, 1, day),
+        price=price,
+        expense_type=expense_type,
+        expense_name=ExpenseNameFactory(parent=expense_type),
     )
+
+
+def _two_types_spent():
+    _spent(1, 100, "Maistas")
+    _spent(20, 250, "Transportas")
 
 
 EMPTY_FIGURES = [
