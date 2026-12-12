@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 
 import pytest
 from django.urls import reverse
@@ -171,15 +172,25 @@ SEEDED_TABS = {
 }
 
 
-def _refresh_posters(content):
+class _RefreshPosters(HTMLParser):
     """(tag, its hx- and data-hx- attributes' names, sorted, valued or not) of each
-    element posting the refresh."""
-    return [
-        (tag, sorted(re.findall(r"\s((?:data-)?hx-[\w:.-]+)(?=[\s=/]|$)", attrs)))
-        for tag, attrs in re.findall(
-            rf'<(\w+)\b([^>]*\s(?:data-)?hx-post="{REFRESH_URL}"[^>]*)>', content
-        )
-    ]
+    element posting the refresh, however its attributes are quoted."""
+
+    def __init__(self):
+        super().__init__()
+        self.posters = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if REFRESH_URL in (values.get("hx-post"), values.get("data-hx-post")):
+            names = [name for name, _ in attrs if name.startswith(("hx-", "data-hx-"))]
+            self.posters.append((tag, sorted(names)))
+
+
+def _refresh_posters(content):
+    parser = _RefreshPosters()
+    parser.feed(content)
+    return parser.posters
 
 
 def _line(sentence, tab):
