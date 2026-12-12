@@ -52,7 +52,7 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(autouse=True)
 def _the_year(main_user):
-    # every seed, expected head and Close below is of 1999
+    # the selected year: the heads and Closes below are read for 1999
     select_year(main_user, 1999)
 
 
@@ -266,7 +266,7 @@ def test_each_profit_card_reads_its_table_s_total(
     assert tab_cards(_fondai(client_logged))[1:] == cards
 
 
-@pytest.mark.parametrize("seeds, _cards, tables", PROFIT_ROWS[:6])
+@pytest.mark.parametrize("seeds, _cards, tables", PROFIT_ROWS)
 def test_a_table_is_drawn_for_each_kind_holding_a_fund(
     client_logged, main_user, seeds, _cards, tables
 ):
@@ -305,8 +305,8 @@ def test_table_dates_the_latest_check(client_logged, main_user, panel, seed, row
     assert row_cells(funds_table(client_logged, panel), row)[8] == "1999-01-03"
 
 
-def _bought_and_sold(kind, closed=None):
-    return fund_with_a_sell("Fund", 100000, 60000, kind=kind, closed=closed)
+def _bought_and_sold(kind):
+    return fund_with_a_sell("Fund", 100000, 60000, kind=kind)
 
 
 def _bought(kind):
@@ -323,7 +323,7 @@ NO_PROFIT = [COST, *[(NOTHING, "")] * 4]
     "seed, panel, cells",
     [
         pytest.param(
-            partial(_bought_and_sold, "funds", closed=1999),
+            partial(fund_with_a_sell, "Fund", 100000, 60000, kind="funds", closed=1999),
             "savings",
             (
                 [
@@ -737,7 +737,7 @@ def _pension_beside_a_funds_switch():
             ("1.000,00", "300,00", "30,0%"),
             id="pensions-beside-a-funds-switch",
         ),
-        # A switched out of before its worth: B's base keeps it
+        # A switched out after its worth: the worth is stale, and B's base keeps it
         pytest.param(
             switch_a_into_b,
             "savings",
