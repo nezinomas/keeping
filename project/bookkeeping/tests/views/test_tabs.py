@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.test import Client
 from django.urls import reverse
 
 from ....core.tests.utils import (
@@ -95,23 +96,29 @@ def test_a_tab_draws_no_legacy_page_hook(client_logged, tab, headers):
 
 
 @pytest.mark.parametrize(
-    "url",
+    "send, url",
     [
         *(
-            pytest.param(tab.url, id=tab.name)
+            pytest.param(Client.get, tab.url, id=tab.name)
             for tab in (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
         ),
-        pytest.param(reverse("bookkeeping:detailed"), id="detailed"),
+        pytest.param(Client.get, reverse("bookkeeping:detailed"), id="detailed"),
         pytest.param(
+            Client.get,
             reverse("bookkeeping:summary_savings_and_incomes"),
             id="summary_savings_and_incomes",
         ),
+        pytest.param(
+            Client.post,
+            reverse("bookkeeping:regenerate_balances"),
+            id="regenerate_balances",
+        ),
     ],
 )
-def test_a_bookkeeping_page_sends_the_anonymous_to_the_login(client, url):
-    response = client.get(url)
+def test_a_bookkeeping_url_sends_the_anonymous_to_the_login(client, send, url):
+    response = send(client, url)
 
-    assert (response.status_code, response.url) == (
+    assert (response.status_code, response.headers.get("Location")) == (
         302,
         f"{reverse('users:login')}?next={url}",
     )
