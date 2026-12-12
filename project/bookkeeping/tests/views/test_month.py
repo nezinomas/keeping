@@ -699,21 +699,32 @@ def test_view_month_day_rows_draw_each_days_cells(
 
 
 # a day's first cell names the day and opens it below its row, once
-def test_a_day_rows_day_cell_opens_its_day(client_logged):
-    ExpenseFactory(date=date(1999, 1, 1))
+# the weekday in core's two letters: Friday is Pn under date:"D" too, Thursday its K
+@pytest.mark.parametrize(
+    "day, weekday",
+    [
+        pytest.param(1, "Pn", id="friday"),
+        pytest.param(7, "Kt", id="thursday"),
+    ],
+)
+def test_a_day_rows_day_cell_opens_its_day(main_user, client_logged, day, weekday):
+    select_year(main_user, 1999)
+    opened = date(1999, 1, day)
+    ExpenseFactory(date=opened)
+    url = reverse("bookkeeping:expand_day_expenses", kwargs={"date": opened})
 
-    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
+    row = re.search(rf'id="row-{day}"(.*?)</tr>', _january_days(client_logged), re.S)[1]
     day_hooks, day_attrs, day_text = _cells(row, "td")[0]
-    day = (
-        rf"01<span {hook('day-table__weekday')}>Pn</span>"
+    day_cell = (
+        rf"{day:02}<span {hook('day-table__weekday')}>{weekday}</span>"
         + element("i", "bi-chevron-right", "day-table__open")
         + r"[^>]*></i>"
     )
 
-    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text))) == (
+    assert (day_hooks, day_attrs, bool(re.fullmatch(day_cell, day_text))) == (
         ("day-table__day",),
-        '@click="open[1] = !open[1]"'
-        f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
+        f'@click="open[{day}] = !open[{day}]"'
+        f' hx-get="{url}" hx-target="#row-{day}" hx-swap="afterend"'
         ' hx-trigger="click once"',
         True,
     )

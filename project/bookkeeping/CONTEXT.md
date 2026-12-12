@@ -234,8 +234,8 @@ the types and *Viso*, *Taupymas*
 over its lone column (whose header cell names it for a screen reader alone), *Dienos
 planas* over *Diena* and *Likutis*. The cells under one band label are a block, and a
 gutter of paper parts each block from the next. Each row's day cell is the day
-number and Django's weekday (*01 K*), in `$body`; a zero cell is a faint "–", and
-the total row's *Diena* and *Likutis* are blank. A row carries
+number and core's two-letter weekday (*01 Kt*), in `$body`; a zero cell is a faint
+"–", and the total row's *Diena* and *Likutis* are blank. A row carries
 its states from Python: weekend (Saturday, Sunday), week start (a Monday that is not
 the month's first row), today, Over plan, Behind plan. Not a Month table: its columns
 are expense types, not months.
