@@ -5,6 +5,7 @@ from datetime import date
 from unittest.mock import DEFAULT, patch
 
 from django.urls import reverse
+from django_htmx.middleware import HtmxDetails
 
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
@@ -17,6 +18,7 @@ from ...core.tests.utils import (
     split_class,
     stat_cards,
     tab_fragment,
+    view_for,
 )
 from ...savings.models import SavingType
 from ...savings.tests.factories import SavingTypeFactory
@@ -304,6 +306,23 @@ def _panel_around(before):
     opened = re.findall(r'<section\b(?:[^>]*\bid="([^"]*)")?', before)
     closed = before.count("</section>")
     return (opened[closed] if len(opened) > closed else "", opened[:closed])
+
+
+PANELS = re.compile(PANEL_TITLE + r"(.*?)</section>", re.S)
+
+
+def panels_titled(content, title):
+    """What each Panel titled `title` holds."""
+    return [body for drawn, body in PANELS.findall(content) if drawn == title]
+
+
+def rendered_on(rf, user, view_class, today):
+    """The view's htmx answer with its `today` set apart from the real clock, so a
+    view reading the clock shows."""
+    view = view_for(rf, user, view_class)
+    view.request.htmx = HtmxDetails(view.request)
+    view.today = today
+    return view.get(view.request).content.decode()
 
 
 def row_titles(table):
