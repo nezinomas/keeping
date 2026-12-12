@@ -172,11 +172,12 @@ SEEDED_TABS = {
 
 
 def _refresh_posters(content):
-    """(tag, its hx- attributes' names, sorted) of each element posting the refresh."""
+    """(tag, its hx- and data-hx- attributes' names, sorted, valued or not) of each
+    element posting the refresh."""
     return [
-        (tag, sorted(re.findall(r"\s(hx-[\w-]+)=", attrs)))
+        (tag, sorted(re.findall(r"\s((?:data-)?hx-[\w:.-]+)(?=[\s=/]|$)", attrs)))
         for tag, attrs in re.findall(
-            rf'<(\w+)\b([^>]*\shx-post="{REFRESH_URL}"[^>]*)>', content
+            rf'<(\w+)\b([^>]*\s(?:data-)?hx-post="{REFRESH_URL}"[^>]*)>', content
         )
     ]
 
@@ -190,8 +191,8 @@ def _swap(tab):
     return [(line, f"#{line}", "outerHTML", "#indicator")]
 
 
-# an hx- attribute added to or dropped from the posting button, or a second element
-# posting the refresh, fails
+# an hx- or data-hx- attribute added to or dropped from the posting button, or a
+# second element posting the refresh, fails
 ONE_POSTER = [
     (
         "button",
