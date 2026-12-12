@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from django.db.models import QuerySet, Sum
 
 from ....accounts.services.model_services import AccountBalanceModelService
@@ -28,10 +30,10 @@ class MonthlyDataFormatter:
         return arr
 
 
+@dataclass
 class ForecastDataProvider:
-    def __init__(self, user: User):
-        self.user = user
-        self.year = user.selected_year()
+    user: User
+    year: int
 
     def get_forecast_data(self) -> ForecastDataDTO:
         incomes_qs = IncomeModelService(self.user).sum_by_month(self.year)

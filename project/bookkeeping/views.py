@@ -62,7 +62,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "cards": index.cards(
                 services.wealth.load_service(user, year, index.accounts_total)
             ),
-            "forecast": services.forecast.load_service(user, self.today),
+            "forecast": services.forecast.load_service(user, year, self.today),
             "debts": debts.debts_context(),
         }
 

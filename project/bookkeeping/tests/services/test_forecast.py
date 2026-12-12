@@ -3,8 +3,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from ....accounts.tests.factories import AccountFactory
 from ....expenses.tests.factories import ExpenseFactory
-from ....incomes.tests.factories import IncomeFactory
+from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....plans.tests.factories import IncomePlanFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ...services.forecast.calculators import ForecastCalculator
@@ -173,19 +174,39 @@ def test_get_month(year, expected):
     assert get_month(year, date(1999, 3, 1)) == expected
 
 
-@pytest.mark.django_db
-def test_forecast_data_provider_get_forecast_data(main_user):
-    main_user.year = 1999
-    with quiet_build(main_user):
-        for year, scale in ((1999, 1), (1998, 1000)):
-            IncomeFactory(date=date(year, 1, 1), price=100 * scale)
-            ExpenseFactory(date=date(year, 2, 1), price=50 * scale)
-            fund = SavingTypeFactory(title=f"Fund {year}")
-            buy(fund, 30 * scale, when=date(year, 3, 1))
-            sell(fund, 20 * scale, when=date(year, 4, 1))
-            IncomePlanFactory(year=year, month=5, price=200 * scale)
+def _seed_forecast_year(year, scale):
+    IncomeFactory(date=date(year, 1, 1), price=100 * scale)
+    ExpenseFactory(date=date(year, 2, 1), price=50 * scale)
+    fund = SavingTypeFactory(title=f"Fund {year}")
+    buy(fund, 30 * scale, when=date(year, 3, 1))
+    sell(fund, 20 * scale, when=date(year, 4, 1))
+    IncomePlanFactory(year=year, month=5, price=200 * scale)
 
-    actual = ForecastDataProvider(main_user).get_forecast_data()
+
+def _seed_another_journals_income(user):
+    IncomeFactory(
+        date=date(1999, 1, 1),
+        price=100_000,
+        account=AccountFactory(title="Theirs", journal=user.journal),
+        income_type=IncomeTypeFactory(title="Theirs", journal=user.journal),
+    )
+
+
+# 1999's figures alone: not another year's, nor another journal's Income
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "seed_other",
+    [
+        pytest.param(lambda user: _seed_forecast_year(1998, 1000), id="another_year"),
+        pytest.param(_seed_another_journals_income, id="another_journal"),
+    ],
+)
+def test_forecast_data_provider_get_forecast_data(main_user, second_user, seed_other):
+    with quiet_build(main_user):
+        _seed_forecast_year(1999, 1)
+        seed_other(second_user)
+
+    actual = ForecastDataProvider(main_user, 1999).get_forecast_data()
 
     assert actual == ForecastDataDTO(
         incomes=[100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -198,7 +219,6 @@ def test_forecast_data_provider_get_forecast_data(main_user):
 
 @pytest.mark.django_db
 def test_forecast_data_provider_get_beginning_balance(main_user):
-    main_user.year = 1999
     seed_account_balances(
         [
             ("A", 1999, {"past": 1000}),
@@ -207,6 +227,6 @@ def test_forecast_data_provider_get_beginning_balance(main_user):
         ]
     )
 
-    actual = ForecastDataProvider(main_user).get_beginning_balance()
+    actual = ForecastDataProvider(main_user, 1999).get_beginning_balance()
 
     assert actual == 1500

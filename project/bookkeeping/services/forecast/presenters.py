@@ -13,11 +13,10 @@ def get_month(year: int, today: date) -> int:
     return 12 if year < today.year else today.month
 
 
-def load_service(user: User, today: date) -> dict:
-    year = user.selected_year()
+def load_service(user: User, year: int, today: date) -> dict:
     month = get_month(year, today)
 
-    provider = ForecastDataProvider(user)
+    provider = ForecastDataProvider(user, year)
     forecast_data = provider.get_forecast_data()
 
     forecast_value = ForecastCalculator(month, forecast_data).forecast()

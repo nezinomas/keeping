@@ -51,7 +51,7 @@ def _month_savings(user):
 
 
 def _forecast_end_balance(user):
-    return [forecast_load_service(user, FORECAST_TODAY)["data"][1]]
+    return [forecast_load_service(user, 1999, FORECAST_TODAY)["data"][1]]
 
 
 def _no_incomes_spend(user):
@@ -108,7 +108,7 @@ def test_a_fee_counts_only_when_the_account_is_charged(
             lambda user: load_plan(user, TODAY), TODAY, 1, False, id="month_plan"
         ),
         pytest.param(
-            lambda user: forecast_load_service(user, FORECAST_TODAY),
+            lambda user: forecast_load_service(user, 1999, FORECAST_TODAY),
             TODAY,
             12,
             False,
