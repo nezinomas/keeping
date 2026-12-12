@@ -12,7 +12,7 @@ from ....core.tests.utils import element, hook, hooks_of, tab_fragment
 from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....journals.tests.factories import JournalFactory
 from ....savings.tests.factories import SavingTypeFactory
-from ...lib import no_incomes
+from ...services import accounts, no_incomes
 from ..helper import PANEL_TITLE, quiet_build, row_tags
 from ..signals.helpers import buy, sell, worth
 
@@ -308,7 +308,19 @@ def _stale(kind):
     sell(fund, 40000)
 
 
-# a fresh worth counts by its fund's type; a stale one counts as zero
+def _over_three_years(kind):
+    """Two funds, each bought for 1 000,00 in 1998 and worth 100,00, then 300,00, then
+    900,00 at the end of 1998, 1999 and 2000: 1999 reads 600,00 of worth, and the
+    account is at -2 000,00."""
+    for title in ("First", "Second"):
+        fund = SavingTypeFactory(title=title, type=kind)
+        buy(fund, 100000, when=date(1998, 1, 1))
+        for year, price in ((1998, 10000), (1999, 30000), (2000, 90000)):
+            worth(fund, price, year=year)
+
+
+# a fresh worth counts by its fund's type, its year's alone, every fund summed; a stale
+# one counts as zero
 @pytest.mark.parametrize(
     "seed, kind, money_fund, money_fund_pension",
     [
@@ -317,15 +329,23 @@ def _stale(kind):
         pytest.param(_fresh, "pensions", -100000, -30000, id="fresh-pensions"),
         pytest.param(_stale, "funds", -60000, -60000, id="stale-funds"),
         pytest.param(_stale, "pensions", -60000, -60000, id="stale-pensions"),
+        pytest.param(_over_three_years, "funds", -140000, -140000, id="years-funds"),
+        pytest.param(
+            _over_three_years, "pensions", -200000, -140000, id="years-pensions"
+        ),
     ],
 )
-def test_a_worth_counts_by_its_fund_type_until_it_goes_stale(
+def test_a_worth_counts_by_its_fund_type_and_year_until_it_goes_stale(
     main_user, seed, kind, money_fund, money_fund_pension
 ):
     with quiet_build(main_user):
         seed(kind)
 
-    actual = no_incomes.load_service(main_user, 1999, date(1999, 6, 1))["no_incomes"][0]
+    account_sum = accounts.load_service(main_user, 1999)["total_row"]["balance"]
+
+    actual = no_incomes.load_service(main_user, 1999, date(1999, 6, 1), account_sum)[
+        "no_incomes"
+    ][0]
 
     assert (actual["money_fund"], actual["money_fund_pension"]) == (
         money_fund,

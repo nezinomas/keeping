@@ -22,7 +22,6 @@ from ..core.mixins.views import (
 from ..pensions.services.model_services import PensionTypeModelService
 from ..savings.services.model_services import SavingTypeModelService
 from . import balance_sources, forms, services
-from .lib import no_incomes
 from .services.detailed.shares import with_subtitles
 from .services.model_services import (
     AccountWorthModelService,
@@ -57,7 +56,9 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "cash_flow_check": index.check_cash_flow(),
             "refreshed": pop_refreshed(self.request.session),
             "balance_short": index.balance_short_context(),
-            **no_incomes.load_service(user, year, self.today),
+            **services.no_incomes.load_service(
+                user, year, self.today, index.accounts_total
+            ),
             "cards": index.cards(
                 services.wealth.load_service(user, year, index.accounts_total)
             ),

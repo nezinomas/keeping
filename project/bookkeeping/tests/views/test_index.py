@@ -55,11 +55,12 @@ from ..helper import (
     panel_of,
     panel_table,
     quiet_build,
+    row_cells,
     script_json,
     tab_cards,
     total_cells,
 )
-from ..signals.helpers import buy, sell
+from ..signals.helpers import buy, sell, worth
 
 pytestmark = pytest.mark.django_db
 
@@ -129,15 +130,17 @@ def test_an_index_tabs_query_count_keeps_under_its_cap(client_logged, main_user,
     assert _queries_after(client_logged, main_user, tab, 0, 6) <= QUERY_CAPS[tab.name]
 
 
-def test_overview_reads_the_accounts_balances_for_no_card_of_its_own(client_logged):
+def test_overview_reads_the_accounts_balances_for_no_card_or_table_of_its_own(
+    client_logged,
+):
     reads = count_queries(
         lambda: client_logged.get(INDEX_TABS["overview"].url),
         containing='FROM "accounts_accountbalance"',
     )
 
-    # the Year strip's and the forecast's start, the accounts table, Be pajamų; the
-    # wealth Cards take the accounts table's total
-    assert reads == 4
+    # the Year strip's and the forecast's start, the Account balances table; the wealth
+    # Cards and Be pajamų take its total
+    assert reads == 3
 
 
 @pytest.fixture(name="tab_contents")
@@ -151,19 +154,16 @@ def fixture_tab_contents(client_logged, main_user):
         january = date(1999, 1, 1)
         BorrowFactory(date=january, price=7000, account=cash)
         LendFactory(date=january, price=9000, account=cash)
-        SavingFactory(
-            date=january,
-            price=150,
-            saving_type=SavingTypeFactory(title="Fund A"),
-            account=cash,
-        )
+        fund = SavingTypeFactory(title="Fund A")
+        SavingFactory(date=january, price=150, saving_type=fund, account=cash)
         PensionFactory(
             date=january, price=100, pension_type=PensionTypeFactory(title="Pension A")
         )
         ExpenseFactory(date=january, price=100, account=cash)
         IncomeFactory(date=january, price=600, account=cash)
-        # the next year's money differs, so a figure read for the wrong year shows
+        # the next year's money and fund differ: a figure read for the wrong year shows
         IncomeFactory(date=date(2000, 1, 1), price=5000, account=cash)
+        worth(fund, 500, year=2000)
 
     return {
         tab.name: flat_figure_cells(tab_fragment(client_logged, tab.url))
@@ -198,12 +198,12 @@ FIGURES = {
     "average_expenses": CARD.format(label="Vidutinės išlaidos", figure="0"),
     # its rows: test_overview_draws_its_debts_column_only_with_a_debt_a_row_per_kind
     "debts": rf"<h2 {hook('panel__title')}>Skolos</h2>",
-    # 1,50 of savings, in whole euros, over 6,00 of incomes, the 25,0% its note;
-    # neither fund has a worth, so no profit
+    # 1,50 of savings, in whole euros, over 6,00 of incomes, the 25,0% its note
     "saved_share": (
         CARD.format(label="Pajamų dalis pervedama taupymui", figure="2")
         + rf"[^\n]*\s*<div {hook('trend-card__note')}>25,0%</div>"
     ),
+    # no fund has a worth in 1999, so no profit
     "fund_profit": EMPTY_CARD.format(label="Fondų pelnas"),
     "pension_profit": EMPTY_CARD.format(label="Pensijų pelnas"),
     # nothing before the year, then the year's transfer
@@ -857,6 +857,23 @@ def test_view_index_cash_flow_check_draws_its_state_wherever_it_shows(
         ],
         [(LOOKS[state], sentence, "refresh-accounts")],
     )
+
+
+def test_no_incomes_money_reads_the_account_balances_not_the_years_cash_flow(
+    client_logged, main_user
+):
+    main_user.year = 1999
+    main_user.save()
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=100000)
+    # the year's cash flow ends at 1.000,00 while the accounts hold 999,00
+    _accounts_hold_more()
+
+    overview = flat_figure_cells(
+        tab_fragment(client_logged, INDEX_TABS["overview"].url)
+    )
+
+    assert row_cells(overview, "Pinigai, €") == ["999,00", "999,00"]
 
 
 # the refresh button's posted tab on each balance Tab
