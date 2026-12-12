@@ -372,7 +372,7 @@ NO_PROFIT = [COST, *[(NOTHING, "")] * 4]
         ),
     ],
 )
-def test_a_fund_with_no_worth_reads_its_profit_only_once_closed(
+def test_a_fund_drawn_without_a_worth_reads_its_profit_only_once_closed(
     client_logged, main_user, seed, panel, cells
 ):
     with quiet_build(main_user):
