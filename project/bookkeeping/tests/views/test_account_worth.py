@@ -6,7 +6,7 @@ import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
 from ....core.lib.money_cells import NOTHING
-from ....core.tests.utils import element
+from ....core.tests.utils import element, select_year
 from ..factories import AccountWorthFactory
 from ..helper import tab_table
 
@@ -28,7 +28,7 @@ def _two_checks():
 
 
 def _no_check():
-    AccountBalanceFactory(account=AccountFactory(title="Kasa"), have=20)
+    AccountBalanceFactory(account=AccountFactory(title="Kasa"), year=1999, have=20)
 
 
 # the name's tip, and Turiu: the row's sixth cell
@@ -50,7 +50,10 @@ HAVE = r">Kasa</span>\s*</td>(?:\s*<td[^>]*>[^<]*</td>){4}\s*<td[^>]*>([^<]*)</t
         pytest.param(_no_check, HAVE, NOTHING, id="no-check-have"),
     ],
 )
-def test_accounts_row_reads_its_latest_check(client_logged, seed, read, shown):
+def test_accounts_row_reads_its_latest_worth(
+    client_logged, main_user, seed, read, shown
+):
+    select_year(main_user, 1999)
     seed()
 
     assert re.findall(read, _accounts(client_logged)) == [shown]
