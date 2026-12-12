@@ -1,0 +1,14 @@
+<c-paper-table class="main striped hover">
+    <c-slot name="head">
+        <tr>
+            {% for row in rows %}
+            <th>{{ row.title }}</th>
+            {% endfor %}
+        </tr>
+    </c-slot>
+    <tr>
+        {% for row in rows %}
+        <c-figure-cell :value="row.value" :signed="row.highlight" />
+        {% endfor %}
+    </tr>
+</c-paper-table>

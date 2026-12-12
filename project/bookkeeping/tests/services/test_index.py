@@ -1,5 +1,4 @@
 from datetime import date
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -14,7 +13,10 @@ from ....debts.tests.factories import (
 )
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
+from ...lib.make_dataframe import MakeDataFrame
+from ...lib.year_balance import YearBalance
 from ...services.index.presenters import (
+    INDEX_COLUMNS,
     DebtsTable,
     IndexContextBuilder,
     MonthCharts,
@@ -24,21 +26,23 @@ from ..helper import quiet_build
 
 
 @pytest.mark.parametrize(
-    "end, data",
+    "column, price, end, balance",
     [
-        pytest.param(70, [5, 70, 65], id="gain"),
-        pytest.param(-20, [5, -20, -25], id="loss"),
+        pytest.param("incomes", 65, 70, 65, id="gain"),
+        pytest.param("expenses", 25, -20, -25, id="loss"),
     ],
 )
-def test_balance_short_context_data(end, data):
-    obj = IndexContextBuilder(
-        balance=MagicMock(amount_start=5, amount_end=end, year=2021), accounts={}
-    )
-    actual = obj.balance_short_context()
+def test_year_strip_reads_the_years_start_end_and_balance(column, price, end, balance):
+    row = {"date": date(2021, 1, 1), "title": column, "sum": price}
+    data = MakeDataFrame.for_year(2021, [row], INDEX_COLUMNS)
+    year_balance = YearBalance(data=data, amount_start=5, today=date(2022, 1, 1))
+    obj = IndexContextBuilder(balance=year_balance, accounts={})
 
-    assert actual["title"] == ["2021 pradžioje", "2021 pabaigoje", "Balansas"]
-    assert actual["data"] == data
-    assert actual["highlight"] == [False, False, True]
+    assert obj.year_strip() == [
+        {"title": "2021 pradžioje", "value": 5, "highlight": False},
+        {"title": "2021 pabaigoje", "value": end, "highlight": False},
+        {"title": "Balansas", "value": balance, "highlight": True},
+    ]
 
 
 GAP = [None] * 8

@@ -33,12 +33,21 @@ INDEX_COLUMNS = (
 MONTHS = range(1, 13)
 
 
-def year_strip_titles(year: int) -> list[str]:
-    """The Year strip's heads, which the Forecast's figures read under too."""
+def year_strip_rows(year: int, start: float, end: float, balance: float) -> list[dict]:
+    """The Year strip's three figures under their heads, which the Forecast's take
+    too; only the balance is highlighted."""
     return [
-        _("Start of %(year)s") % {"year": year},
-        _("End of %(year)s") % {"year": year},
-        _("Balance"),
+        {
+            "title": _("Start of %(year)s") % {"year": year},
+            "value": start,
+            "highlight": False,
+        },
+        {
+            "title": _("End of %(year)s") % {"year": year},
+            "value": end,
+            "highlight": False,
+        },
+        {"title": _("Balance"), "value": balance, "highlight": True},
     ]
 
 
@@ -74,15 +83,11 @@ class IndexContextBuilder:
             "difference": self.accounts_total - cash_flow,
         }
 
-    def balance_short_context(self) -> dict:
+    def year_strip(self) -> list[dict]:
         start = self._balance.amount_start
         end = self._balance.amount_end
 
-        return {
-            "title": year_strip_titles(self._balance.year),
-            "data": [start, end, (end - start)],
-            "highlight": [False, False, True],
-        }
+        return year_strip_rows(self._balance.year, start, end, end - start)
 
     def cards(self, wealth: WealthPresenter) -> list[Card]:
         averages = {

@@ -51,7 +51,7 @@ def _month_savings(user):
 
 
 def _forecast_end_balance(user):
-    return [forecast_load_service(user, 1999, FORECAST_TODAY)["data"][1]]
+    return [forecast_load_service(user, 1999, FORECAST_TODAY)[1]["value"]]
 
 
 def _no_incomes_spend(user):

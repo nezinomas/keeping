@@ -55,7 +55,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "accounts": index.accounts,
             "cash_flow_check": index.check_cash_flow(),
             "refreshed": pop_refreshed(self.request.session),
-            "balance_short": index.balance_short_context(),
+            "year_strip": index.year_strip(),
             **services.no_incomes.load_service(
                 user, year, self.today, index.accounts_total
             ),

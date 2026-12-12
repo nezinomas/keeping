@@ -245,8 +245,8 @@ def test_forecast_reads_the_year_handed_in_not_the_selected_one(main_user):
 
     actual = load_service(main_user, 1999, date(1999, 3, 15))
 
-    assert actual == {
-        "title": ["1999 pradžioje", "1999 pabaigoje", "Balansas"],
-        "data": [1500, 1600, 100],
-        "highlight": [False, False, True],
-    }
+    assert actual == [
+        {"title": "1999 pradžioje", "value": 1500, "highlight": False},
+        {"title": "1999 pabaigoje", "value": 1600, "highlight": False},
+        {"title": "Balansas", "value": 100, "highlight": True},
+    ]

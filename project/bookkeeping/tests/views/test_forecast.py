@@ -22,4 +22,6 @@ def test_forecast_reads_the_month_of_the_views_today(rf, main_user):
     # apart from the clock, so a read of the clock shows
     view.today = date(1999, 2, 10)
 
-    assert view.get_context_data()["forecast"]["data"] == [0, -1500, -1500]
+    forecast = view.get_context_data()["forecast"]
+
+    assert [row["value"] for row in forecast] == [0, -1500, -1500]
