@@ -4,13 +4,14 @@ from types import SimpleNamespace
 import pytest
 
 from ....accounts.tests.factories import AccountFactory
+from ....core.tests.utils import select_year
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....plans.tests.factories import IncomePlanFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ...services.forecast.calculators import ForecastCalculator
 from ...services.forecast.dtos import ForecastDataDTO
-from ...services.forecast.presenters import get_month
+from ...services.forecast.presenters import get_month, load_service
 from ...services.forecast.providers import ForecastDataProvider, MonthlyDataFormatter
 from ..helper import quiet_build, seed_account_balances
 from ..signals.helpers import buy, sell
@@ -202,6 +203,7 @@ def _seed_another_journals_income(user):
     ],
 )
 def test_forecast_data_provider_get_forecast_data(main_user, second_user, seed_other):
+    select_year(main_user, 2000)  # apart from the 1999 handed in
     with quiet_build(main_user):
         _seed_forecast_year(1999, 1)
         seed_other(second_user)
@@ -219,6 +221,7 @@ def test_forecast_data_provider_get_forecast_data(main_user, second_user, seed_o
 
 @pytest.mark.django_db
 def test_forecast_data_provider_get_beginning_balance(main_user):
+    select_year(main_user, 2000)  # apart from the 1999 handed in
     seed_account_balances(
         [
             ("A", 1999, {"past": 1000}),
@@ -230,3 +233,20 @@ def test_forecast_data_provider_get_beginning_balance(main_user):
     actual = ForecastDataProvider(main_user, 1999).get_beginning_balance()
 
     assert actual == 1500
+
+
+# March 1999's Income counts only in the month the handed year reads (3, not 1)
+@pytest.mark.django_db
+def test_forecast_reads_the_year_handed_in_not_the_selected_one(main_user):
+    select_year(main_user, 2000)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 3, 1), price=100)
+    seed_account_balances([("A", 1999, {"past": 1500}), ("B", 2000, {"past": 7})])
+
+    actual = load_service(main_user, 1999, date(1999, 3, 15))
+
+    assert actual == {
+        "title": ["1999 pradžioje", "1999 pabaigoje", "Balansas"],
+        "data": [1500, 1600, 100],
+        "highlight": [False, False, True],
+    }
