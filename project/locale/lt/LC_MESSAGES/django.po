@@ -312,7 +312,7 @@ msgstr "Pervesta"
 msgid "Sold"
 msgstr "Parduota"
 
-#: .\project\bookkeeping\templates\bookkeeping\tab_funds.html:9
+#: .\project\bookkeeping\services\index\presenters.py:142
 #: .\project\pensions\forms.py:44
 #: .\project\pensions\templates\pensions\pension_list.html:10
 #: .\project\savings\forms.py:29 .\project\savings\forms.py:70
@@ -321,7 +321,7 @@ msgstr "Parduota"
 msgid "Fund"
 msgstr "Fondas"
 
-#: .\project\bookkeeping\templates\bookkeeping\tab_funds.html:16
+#: .\project\bookkeeping\services\index\presenters.py:143
 msgid "Pension fund"
 msgstr "Pensijų fondas"
 
@@ -488,11 +488,11 @@ msgstr "Gertynės"
 msgid "Percentage of income saved"
 msgstr "Pajamų dalis pervedama taupymui"
 
-#: .\project\bookkeeping\services\index\presenters.py:122
+#: .\project\bookkeeping\services\index\presenters.py:138
 msgid "Fund profit"
 msgstr "Fondų pelnas"
 
-#: .\project\bookkeeping\services\index\presenters.py:123
+#: .\project\bookkeeping\services\index\presenters.py:139
 msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
