@@ -862,8 +862,7 @@ def test_view_index_cash_flow_check_draws_its_state_wherever_it_shows(
 def test_no_incomes_money_reads_the_account_balances_not_the_years_cash_flow(
     client_logged, main_user
 ):
-    main_user.year = 1999
-    main_user.save()
+    select_year(main_user, 1999)
     with quiet_build(main_user):
         IncomeFactory(date=date(1999, 1, 1), price=100000)
     # the year's cash flow ends at 1.000,00 while the accounts hold 999,00
