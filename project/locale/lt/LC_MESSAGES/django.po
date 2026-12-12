@@ -163,19 +163,19 @@ msgstr "%(day)s dieną įrašų nėra"
 msgid "No expenses"
 msgstr "Išlaidų nėra"
 
-#: .\project\bookkeeping\services\index\presenters.py:38
+#: .\project\bookkeeping\services\index\presenters.py:41
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:7
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:8
 #, python-format
 msgid "Start of %(year)s"
 msgstr "%(year)s pradžioje"
 
-#: .\project\bookkeeping\services\index\presenters.py:39
+#: .\project\bookkeeping\services\index\presenters.py:46
 #, python-format
 msgid "End of %(year)s"
 msgstr "%(year)s pabaigoje"
 
-#: .\project\bookkeeping\services\index\presenters.py:40 .\project\bookkeeping\services\index\presenters.py:175
+#: .\project\bookkeeping\services\index\presenters.py:50 .\project\bookkeeping\services\index\presenters.py:175
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:10
 #: .\project\bookkeeping\templates\cotton\year_balance.html:15
 msgid "Balance"
