@@ -476,7 +476,7 @@ def test_a_presenter_reads_the_month(month_dto, savings, presenter, read, expect
     assert read(presenter(2026, 4, dto, TODAY)) == expected
 
 
-# Food unplanned, Rent necessary and planned for March 2003, Tax necessary, unplanned
+# Food unplanned, Rent planned for March 2003, Tax necessary and unplanned
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "read, expected",
@@ -486,7 +486,7 @@ def test_a_presenter_reads_the_month(month_dto, savings, presenter, read, expect
                 sorted(planas.expense_types),
                 sorted(planas.necessary_expense_types),
             ),
-            (["Food", "Rent", "Tax"], ["Rent", "Tax"]),
+            (["Food", "Rent", "Tax"], ["Tax"]),
             id="the_necessary_types_apart",
         ),
         pytest.param(
@@ -501,7 +501,7 @@ def test_provider_reads_the_months_expense_types(main_user, read, expected):
     ExpenseTypeFactory(title="Food")
     ExpenseTypeFactory(title="Tax", necessary=True)
     ExpensePlanFactory(
-        expense_type=ExpenseTypeFactory(title="Rent", necessary=True),
+        expense_type=ExpenseTypeFactory(title="Rent"),
         year=2003,
         month=3,
         price=7,

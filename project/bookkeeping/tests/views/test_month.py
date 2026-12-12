@@ -160,7 +160,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
 
 
 # heading, Month steps, navbar Month item follow the month; no months line; Dienos no
-# add buttons; Planas' charts' titles, months, legends, its Cards above its Plan chart
+# legacy add buttons; Planas' chart titles, months, legends, Cards above the Plan chart
 @pytest.mark.parametrize(
     "url, fetch, month, read, drawn",
     [
