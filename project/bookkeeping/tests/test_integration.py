@@ -274,7 +274,7 @@ TWO_TYPES = [("Transportas remontas", 60000), ("Transportas kuras", 180000)]
 class _Webtest(TestCase, Browser):
     def setUp(self):
         super().setUp()
-        # the year this file's seeds, travels and expected years are in
+        # the user's year; this file's dates and expected years are set against it
         select_year(UserFactory(), 1999)
 
 
