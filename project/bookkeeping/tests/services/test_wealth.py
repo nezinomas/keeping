@@ -1,3 +1,5 @@
+from functools import partial
+
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory
@@ -30,12 +32,24 @@ def _pension_balance(dto):
         # an empty year reads the database's default, an int zero
         pytest.param([], _saving_balance, 0, id="funds-empty"),
         pytest.param([], _pension_balance, 0, id="pensions-empty"),
-        pytest.param([SavingBalanceFactory] * 2, _saving_balance, 50, id="funds"),
-        pytest.param([PensionBalanceFactory] * 2, _pension_balance, 50, id="pensions"),
+        pytest.param(
+            [partial(SavingBalanceFactory, year=1999, market_value=25)] * 2,
+            _saving_balance,
+            50,
+            id="funds",
+        ),
+        pytest.param(
+            [partial(PensionBalanceFactory, year=1999, market_value=25)] * 2,
+            _pension_balance,
+            50,
+            id="pensions",
+        ),
         pytest.param(
             [
-                lambda: PensionBalanceFactory(market_value=100, sold_since_check=40),
-                lambda: PensionBalanceFactory(market_value=25),
+                lambda: PensionBalanceFactory(
+                    year=1999, market_value=100, sold_since_check=40
+                ),
+                lambda: PensionBalanceFactory(year=1999, market_value=25),
             ],
             _pension_balance,
             25,
