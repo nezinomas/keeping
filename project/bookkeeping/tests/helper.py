@@ -317,8 +317,8 @@ def panels_titled(content, title):
 
 
 def rendered_on(rf, user, view_class, today):
-    """The view's htmx answer with its `today` set apart from the real clock, so a
-    view reading the clock shows."""
+    """The view's page with its `today` set apart from the real clock, so a view
+    reading the clock shows."""
     view = view_for(rf, user, view_class)
     view.request.htmx = HtmxDetails(view.request)
     view.today = today
