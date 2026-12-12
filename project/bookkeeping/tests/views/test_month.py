@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 import time_machine
@@ -36,7 +37,9 @@ from ....plans.tests.factories import (
     IncomePlanFactory,
 )
 from ....savings.tests.factories import SavingTypeFactory
+from ....users.tests.factories import UserFactory
 from ...tabs import MONTH_TABS
+from ...views import TabDays
 from ..helper import inside_div, quiet_build, script_json
 from ..signals.helpers import buy
 
@@ -955,6 +958,16 @@ def test_dienos_and_planas_save_the_month_their_path_names(
 
     main_user.refresh_from_db()
     assert main_user.month == expect
+
+
+# a month out of range, read: the page itself cannot draw one, so only the read shows it
+@pytest.mark.parametrize("month", [0, 13, 20, -1])
+def test_get_month_falls_back_to_the_users_month(month):
+    view = TabDays()
+    view.request = SimpleNamespace(user=UserFactory.build(month=7))
+    view.kwargs = {"month": month}
+
+    assert view.get_month() == 7
 
 
 # a whole-row save writes back every column as the request read it

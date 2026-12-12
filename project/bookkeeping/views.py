@@ -23,7 +23,6 @@ from ..pensions.services.model_services import PensionTypeModelService
 from ..savings.services.model_services import SavingTypeModelService
 from . import balance_sources, forms, services
 from .lib import no_incomes
-from .mixins.month import MonthMixin
 from .services.detailed.shares import with_subtitles
 from .services.model_services import (
     AccountWorthModelService,
@@ -189,7 +188,7 @@ class PensionsWorthNew(FormsetMixin, CreateViewMixin):
     balance_sync = staticmethod(balance_sources.sync_pensions)
 
 
-class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
+class MonthTabMixin(TodayMixin, CoreTabViewMixin):
     tabs = MONTH_TABS
     default_tab = MONTH_TABS["days"]
     page_template = "bookkeeping/month.html"
@@ -198,6 +197,19 @@ class MonthTabMixin(MonthMixin, TodayMixin, CoreTabViewMixin):
     def get(self, request, *args, **kwargs):
         self.set_month()
         return super().get(request, *args, **kwargs)
+
+    def get_month(self) -> int:
+        month = self.request.user.month
+        if self.kwargs.get("month", 0) in MONTHS:
+            month = self.kwargs["month"]
+        return month
+
+    def set_month(self):
+        month = self.get_month()
+        user = self.request.user
+        if month != user.month:
+            user.month = month
+            user.save(update_fields=["month"])
 
     @property
     def app_title(self) -> str:
