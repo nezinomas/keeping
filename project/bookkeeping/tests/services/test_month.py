@@ -18,7 +18,7 @@ from ....savings.tests.factories import SavingTypeFactory
 from ...lib.make_dataframe import MakeDataFrame
 from ...services.month.builders import (
     ChartBuilder,
-    MonthTableBuilder,
+    DayTableBuilder,
     plan_cards,
     plan_chart_state,
     plan_fact_delta,
@@ -226,8 +226,8 @@ def fixture_df_saving():
     return MakeDataFrame.for_month(year=year, month=month, data=data).data
 
 
-MAIN_TABLE_EMPTY = {"A": 0, "B": 0, "total": 0, "savings": 0}
-MAIN_TABLE_FILLED = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
+DAY_TABLE_EMPTY = {"A": 0, "B": 0, "total": 0, "savings": 0}
+DAY_TABLE_FILLED = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
 
 
 @pytest.mark.parametrize(
@@ -238,8 +238,8 @@ MAIN_TABLE_FILLED = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
             [
                 {
                     "date": date(1999, 3, day),
-                    **MAIN_TABLE_EMPTY,
-                    **MAIN_TABLE_FILLED.get(day, {}),
+                    **DAY_TABLE_EMPTY,
+                    **DAY_TABLE_FILLED.get(day, {}),
                 }
                 for day in range(1, 32)
             ],
@@ -252,8 +252,8 @@ MAIN_TABLE_FILLED = {2: {"A": 4, "total": 4}, 3: {"savings": 2}}
         ),
     ],
 )
-def test_main_table(df_expense, df_saving, read, expected):
-    assert read(MonthTableBuilder(df_expense, df_saving)) == expected
+def test_day_table_builder(df_expense, df_saving, read, expected):
+    assert read(DayTableBuilder(df_expense, df_saving)) == expected
 
 
 # the delta is the drawn figures' difference in cents: Per dieną one decimal, the rest

@@ -18,7 +18,7 @@ from ....core.lib.table_columns import DATE, SAVINGS, TOTAL
 from .dtos import CardFigures
 
 
-class MonthTableBuilder:
+class DayTableBuilder:
     def __init__(self, expense_df: pl.DataFrame, saving_df: pl.DataFrame):
         self.df = self._build_table(expense_df, saving_df)
 

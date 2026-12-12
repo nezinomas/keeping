@@ -21,6 +21,7 @@ from ....core.tests.utils import (
     lead_cell_forms,
     lead_link,
     nav_tabs,
+    select_year,
     split_class,
     tab_fragment,
 )
@@ -741,16 +742,45 @@ def test_the_second_days_lefts_after_the_firsts_spending(
     assert _day_plan_figures(_january_days(client_logged))["2"][column] == left
 
 
+def _two_types_spent():
+    ExpenseFactory(date=date(1999, 1, 1), price=100)
+    ExpenseFactory(
+        date=date(1999, 1, 20),
+        price=250,
+        expense_type=ExpenseTypeFactory(title="Transportas"),
+    )
+
+
+EMPTY_FIGURES = [
+    (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+    (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+]
+
+
 @pytest.mark.parametrize(
-    "seed",
+    "seed, figures",
     [
-        pytest.param(ExpenseTypeFactory, id="empty_month"),
+        pytest.param(ExpenseTypeFactory, EMPTY_FIGURES, id="empty_month"),
         pytest.param(
-            lambda: ExpenseFactory(date=date(1999, 1, 1), price=0), id="nothing_spent"
+            lambda: ExpenseFactory(date=date(1999, 1, 1), price=0),
+            EMPTY_FIGURES,
+            id="nothing_spent",
+        ),
+        pytest.param(
+            _two_types_spent,
+            [
+                (FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                (FIGURE_HOOKS, 'data-cell=""', "2,50"),
+                (TOTAL_FIGURE_HOOKS, 'data-cell=""', "3,50"),
+            ],
+            id="two_types_spent",
         ),
     ],
 )
-def test_an_empty_months_day_table_total_row_draws_empty_cells(client_logged, seed):
+def test_the_day_table_total_row_draws_each_columns_sum(
+    main_user, client_logged, seed, figures
+):
+    select_year(main_user, 1999)
     seed()
 
     foot = re.search(r"<tfoot>(.*?)</tfoot>", _january_days(client_logged), re.S)[1]
@@ -758,8 +788,7 @@ def test_an_empty_months_day_table_total_row_draws_empty_cells(client_logged, se
     # Diena and Likutis have no total: blank
     assert _cells(foot, "t[dh]") == [
         ((), "", "Viso"),
-        (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
-        (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+        *figures,
         NO_SAVINGS,
         (("main__group-start",), 'data-cell="empty"', ""),
         ((), 'data-cell="empty"', ""),
