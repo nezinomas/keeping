@@ -1,10 +1,8 @@
 # Bookkeeping
 
 The year's money read across apps. What a page renders today is named here, and the
-sync that writes the balance rows the pages read; Detailed is the first Bookkeeping
-page on the paper skin. The Index section names the index page as its paper design
-draws it (plan `bookkeeping-index-paper-skin`), ahead of the code that moves it; the
-Month section does the same for the month page (plan `bookkeeping-month-paper-skin`).
+sync that writes the balance rows the pages read. The Index, Month and Detailed are on
+the paper skin; the navbar's *Grafikai* pages (`/summary/…`) are not.
 
 ## Language
 
@@ -135,11 +133,13 @@ _Avoid_: summary, header row
 **No-incomes table**:
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:
 the money, the months it lasts with spending unchanged, and after cutting the
-unnecessary expenses; columns € + F and € + F + P, each header ending in a "?" whose tip
-explains that header's letters, one line a letter (€ – money in accounts, F – funds and
-stocks, P – pension funds), the header and its "?" on one line. Its first
-header cell reads *Nebūtinos išlaidos*, then the monthly sum those cuts save, muted,
-then a "?" whose tip lists the cuts. A journal that marks nothing unnecessary draws a
+unnecessary expenses: the expense types the journal marks, plus *Taupymas* when it
+marks Savings, whose last six months then count in the unchanged spending too; columns
+€ + F and € + F + P, each header ending in a "?" whose tip explains that header's
+letters, one line a letter (€ – money in accounts, F – funds and stocks, P – pension
+funds), the header and its "?" on one line. Its first header cell reads *Nebūtinos
+išlaidos*, then the monthly sum those cuts save, muted, then a "?" whose tip lists the
+cuts. A journal that marks nothing unnecessary draws a
 muted "–" for the sum, the table's empty figure, and no "?"; one whose marked expenses
 cost nothing in the six months draws the "–" and the "?". A months row reads the
 months to one decimal, "–" when they read 0, and is blank over no spending left
@@ -157,13 +157,14 @@ _Avoid_: debt mini-tables, borrow / lend tables
 **Month balance table**:
 Balansas' Table Panel *Balansas*: the year by month, a row per month (incomes,
 expenses, balance, savings, the cash flow *Pinigų srautas*), then the average and
-total rows, whose *Pinigų srautas* cell is the year-end cash flow. The average row
-divides each column's sum over the months reached by their count: January to this
-month while the year runs, all twelve once it is over, none before it starts; a later
-month's rows count in the total, not in the average. The *Skolos* Switch on its title
-line shows the debts' columns; a vertical rule starts *Taupymas*, *Skolos* and *Pinigų
-srautas*. A month-by-row table, not a Month table, so it has no
-quarter band.
+total rows. The average row's *Balansas* cell is blank, not a figure, and its *Pinigų
+srautas* cell reads *Metų pabaigoje*; the total row's *Pinigų srautas* cell is the
+year-end cash flow. The average row divides each column's sum over the months reached
+by their count: January to this month while the year runs, all twelve once it is
+over, none before it starts; a later month's rows count in the total, not in the
+average. The *Skolos* Switch on its title line shows the debts' columns; a vertical
+rule starts *Taupymas*, *Skolos* and *Pinigų srautas*. A month-by-row table, not a
+Month table, so it has no quarter band.
 _Avoid_: year balance, Month table
 
 **Expenses-by-type table**:
