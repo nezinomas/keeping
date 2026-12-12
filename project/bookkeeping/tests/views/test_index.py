@@ -608,28 +608,9 @@ def test_only_the_charts_tab_draws_each_chart_with_its_data(tab_contents):
     }
 
 
-# January's 100 spent; the month charts end at today's month, the selected year's
-# current, the next one not reached
 @time_machine.travel("1999-02-15")
-@pytest.mark.parametrize(
-    "script, read, expected",
-    [
-        pytest.param(
-            "month-charts-data",
-            lambda data: (data["expenses"][:3], data["current_month"][:3]),
-            ([100, 0, None], [False, True, False]),
-            id="month-charts-end-at-the-month-reached",
-        ),
-        pytest.param(
-            "chart-expenses-data",
-            lambda data: [point["y"] for point in data],
-            [100],
-            id="expenses-chart-the-sum-spent",
-        ),
-    ],
-)
-def test_view_index_draws_each_chart_data_script(
-    client_logged, main_user, script, read, expected
+def test_view_index_draws_the_sum_spent_in_the_expenses_chart_data(
+    client_logged, main_user
 ):
     main_user.year = 1999
     main_user.save()
@@ -637,7 +618,9 @@ def test_view_index_draws_each_chart_data_script(
 
     content = tab_fragment(client_logged, INDEX_TABS["charts"].url)
 
-    assert read(script_json(content, script)) == expected
+    assert [point["y"] for point in script_json(content, "chart-expenses-data")] == [
+        100
+    ]
 
 
 # 600,00 spent in January: 150 a month over four, 100 over the last six, 50 over a

@@ -87,14 +87,6 @@ def test_provider_closed_fund_with_a_sell_counts_no_worth(main_user):
     assert _wealth(main_user).saving_balance == 0
 
 
-def test_provider_fund_without_a_close_counts_its_worth(main_user):
-    with quiet_build(main_user):
-        fund = _fund_bought_in_1999()
-        worth(fund, 95000)
-
-    assert _wealth(main_user).saving_balance == 95000
-
-
 @pytest.mark.parametrize("kind", ["funds", "pensions"])
 def test_provider_counts_a_fund_with_a_stale_worth_as_zero(main_user, kind):
     with quiet_build(main_user):
@@ -103,9 +95,15 @@ def test_provider_counts_a_fund_with_a_stale_worth_as_zero(main_user, kind):
     assert _wealth(main_user).saving_balance == 0
 
 
-def test_provider_counts_a_fresh_worth_after_the_sell(main_user):
+@pytest.mark.parametrize(
+    "seed, price",
+    [
+        pytest.param(_fund_bought_in_1999, 95000, id="open"),
+        pytest.param(stale_fund, 60000, id="fresh-after-the-sell"),
+    ],
+)
+def test_provider_counts_a_fund_s_fresh_worth(main_user, seed, price):
     with quiet_build(main_user):
-        fund = stale_fund()
-        worth(fund, 60000)
+        worth(seed(), price)
 
-    assert _wealth(main_user).saving_balance == 60000
+    assert _wealth(main_user).saving_balance == price

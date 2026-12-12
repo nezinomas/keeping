@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from datetime import date
 from unittest.mock import DEFAULT, patch
 
-import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -27,10 +26,7 @@ from .. import balance_sources, views
 from .signals.helpers import buy, sell, worth
 
 # the Fondai tab's two tables and the kind of fund each lists
-KINDS = [
-    pytest.param("savings", "funds", id="funds"),
-    pytest.param("pensions", "pensions", id="pensions"),
-]
+KINDS = (("savings", "funds"), ("pensions", "pensions"))
 
 WORTH_VIEWS = (views.AccountsWorthNew, views.SavingsWorthNew, views.PensionsWorthNew)
 

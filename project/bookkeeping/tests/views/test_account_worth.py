@@ -31,26 +31,26 @@ def _no_check():
     AccountBalanceFactory(account=AccountFactory(title="Kasa"), have=20)
 
 
+# the name's tip, and Turiu: the row's sixth cell
+NAME_TIP = element("span", "tip", "right") + (
+    r'[^>]* tabindex="0" data-tip="([^"]*)" aria-description="\1">Kasa</span>\s*</td>'
+)
+HAVE = r">Kasa</span>\s*</td>(?:\s*<td[^>]*>[^<]*</td>){4}\s*<td[^>]*>([^<]*)</td>"
+
+
 @pytest.mark.parametrize(
-    "seed, tip, have",
+    "seed, read, shown",
     [
-        pytest.param(_two_checks, "1999 m. vasario 2 d., 00:00", "5,55", id="checked"),
+        pytest.param(_two_checks, NAME_TIP, "1999 m. vasario 2 d., 00:00", id="tip"),
+        pytest.param(_two_checks, HAVE, "5,55", id="have"),
         # never counted: a Have the row holds is no Worth, so it is not drawn
-        pytest.param(_no_check, "Nėra įrašo apie sąskaitos lėšas", NOTHING, id="none"),
+        pytest.param(
+            _no_check, NAME_TIP, "Nėra įrašo apie sąskaitos lėšas", id="no-check-tip"
+        ),
+        pytest.param(_no_check, HAVE, NOTHING, id="no-check-have"),
     ],
 )
-def test_accounts_row_tips_its_latest_check_and_reads_its_worth(
-    client_logged, seed, tip, have
-):
+def test_accounts_row_reads_its_latest_check(client_logged, seed, read, shown):
     seed()
 
-    actual = _accounts(client_logged)
-
-    # the name's tip, then Turiu: the row's sixth cell
-    assert re.findall(
-        element("span", "tip", "right")
-        + r'[^>]* tabindex="0" data-tip="([^"]*)"'
-        + r' aria-description="\1">Kasa</span>\s*</td>'
-        r"(?:\s*<td[^>]*>[^<]*</td>){4}\s*<td[^>]*>([^<]*)</td>",
-        actual,
-    ) == [(tip, have)]
+    assert re.findall(read, _accounts(client_logged)) == [shown]
