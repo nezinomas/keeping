@@ -302,7 +302,6 @@ class BookkeepingIndex(_Webtest):
 
         assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
 
-    # its bars named biggest first
     @parameterized.expand(
         [
             (
@@ -313,7 +312,7 @@ class BookkeepingIndex(_Webtest):
             ("named_with_no_expenses", [], NO_EXPENSES_TYPES),
         ]
     )
-    def test_the_expenses_chart_draws_its_bars(self, _, spent, types):
+    def test_the_expenses_chart_names_its_bars_biggest_first(self, _, spent, types):
         _spend(spent)
         self.open_at(INDEX_TABS["charts"].url, 1500)
 
