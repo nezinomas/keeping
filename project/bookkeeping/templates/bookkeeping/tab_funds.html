@@ -1,21 +1,13 @@
-{% load i18n %}
-
 <div class="stat-cards">
     <c-stat-cards :cards="cards" />
 </div>
 
-{% if savings.object_list %}
-<c-panel table id="savings" title="{{ savings.title }}">
-    {% translate 'Fund' as name_title %}
-    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with name_title=name_title object_list=savings.object_list total_row=savings.total_row %}</div>
+{% for table in tables %}
+{% if table.object_list %}
+<c-panel table id="{{ table.id }}" title="{{ table.title }}">
+    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with name_title=table.name_title object_list=table.object_list total_row=table.total_row %}</div>
 </c-panel>
 {% endif %}
-
-{% if pensions.object_list %}
-<c-panel table id="pensions" title="{{ pensions.title }}">
-    {% translate 'Pension fund' as name_title %}
-    <div class="table-responsive">{% include 'bookkeeping/includes/funds_table.html' with name_title=name_title object_list=pensions.object_list total_row=pensions.total_row %}</div>
-</c-panel>
-{% endif %}
+{% endfor %}
 
 <c-check-line tab="savings" :refreshed="refreshed" />

@@ -78,9 +78,7 @@ class TabFunds(IndexTabMixin, TemplateViewMixin):
 
         return {
             **super().get_context_data(**kwargs),
-            "cards": services.index.funds_cards(savings, pensions),
-            "savings": savings,
-            "pensions": pensions,
+            **services.index.funds_context(savings, pensions),
             "refreshed": pop_refreshed(self.request.session),
         }
 

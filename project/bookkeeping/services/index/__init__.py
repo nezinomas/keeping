@@ -1,3 +1,3 @@
-from .presenters import DebtsTable, MonthCharts, funds_cards, load_service
+from .presenters import DebtsTable, MonthCharts, funds_context, load_service
 
-__all__ = ["MonthCharts", "DebtsTable", "funds_cards", "load_service"]
+__all__ = ["MonthCharts", "DebtsTable", "funds_context", "load_service"]

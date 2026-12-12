@@ -129,13 +129,20 @@ def _profit(cents: int) -> str:
     return amount(cents, places)
 
 
-def funds_cards(savings: dict, pensions: dict) -> list[Card]:
-    """Fondai's Cards: the Saved share, then each table's total profit."""
-    return [
-        savings["saved_share"],
-        _profit_card(_("Fund profit"), savings),
-        _profit_card(_("Pension profit"), pensions),
-    ]
+def funds_context(savings: dict, pensions: dict) -> dict:
+    """Fondai's Cards (the Saved share, then each table's total profit) and its two
+    tables, each with the Panel id and the column title it draws."""
+    return {
+        "cards": [
+            savings["saved_share"],
+            _profit_card(_("Fund profit"), savings),
+            _profit_card(_("Pension profit"), pensions),
+        ],
+        "tables": [
+            {**savings, "id": "savings", "name_title": _("Fund")},
+            {**pensions, "id": "pensions", "name_title": _("Pension fund")},
+        ],
+    }
 
 
 def load_service(user: User, year: int, today: date) -> IndexContextBuilder:
