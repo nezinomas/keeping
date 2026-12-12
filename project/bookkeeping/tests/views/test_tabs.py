@@ -15,13 +15,20 @@ pytestmark = pytest.mark.django_db
 
 YEAR, MONTH = 2002, 7
 
-# the page each tab heads: the viewed year on the Index, the shown month on Month
-TABS = [
-    *(pytest.param(tab, str(YEAR), False, False, id=tab.name) for tab in INDEX_TABS),
-    # Month's day table pins its head; its fragment draws the Month steps' row again
-    *(pytest.param(tab, "Liepa", True, True, id=tab.name) for tab in MONTH_TABS),
-]
 TAG = re.compile(r"<\w+\b[^>]*>")
+# a whole page answers a plain request and a history restore; an htmx swap a fragment
+REQUESTS = {
+    "page": ({}, True),
+    "fragment": ({"HX-Request": "true"}, False),
+    "history-restore": (
+        {"HX-Request": "true", "HX-History-Restore-Request": "true"},
+        True,
+    ),
+}
+EACH_REQUEST = pytest.mark.parametrize(
+    "headers", [headers for headers, _ in REQUESTS.values()], ids=REQUESTS.keys()
+)
+PAPER_TABS = (*INDEX_TABS, *MONTH_TABS)
 
 
 @pytest.fixture(autouse=True)
@@ -30,31 +37,57 @@ def _viewed(main_user):
     main_user.save()
 
 
-@pytest.mark.parametrize("tab, page, pins, own_subnav", TABS)
+# the page each tab heads: the viewed year on the Index, the shown month on Month
 @pytest.mark.parametrize(
-    "headers, whole",
+    "tab, page",
     [
-        ({}, True),
-        ({"HX-Request": "true"}, False),
-        ({"HX-Request": "true", "HX-History-Restore-Request": "true"}, True),
+        *(pytest.param(tab, str(YEAR), id=tab.name) for tab in INDEX_TABS),
+        *(pytest.param(tab, "Liepa", id=tab.name) for tab in MONTH_TABS),
     ],
-    ids=["page", "fragment", "history-restore"],
 )
-def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
-    client_logged, tab, page, pins, own_subnav, headers, whole
-):
+@EACH_REQUEST
+def test_a_tab_titles_its_page(client_logged, tab, page, headers):
     content = client_logged.get(tab.url, headers=headers).content.decode()
 
     assert f"<title>{page} | {tab.title}</title>" in content
-    assert paper_page_parts(content) == {
-        "bundle": whole,
-        "subnav": whole or own_subnav,
-        "quick-add": whole,
-        "sticky headers": whole and pins,
-        "tab panel": whole,
-    }
-    assert ('<nav id="main-nav">' in content) is whole
-    assert bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)) is whole
+
+
+# Month's day table pins its head; its fragment draws the Month steps' row again
+@pytest.mark.parametrize(
+    "tab, pins, own_subnav",
+    [
+        *(pytest.param(tab, False, False, id=tab.name) for tab in INDEX_TABS),
+        *(pytest.param(tab, True, True, id=tab.name) for tab in MONTH_TABS),
+    ],
+)
+@pytest.mark.parametrize("headers, whole", REQUESTS.values(), ids=REQUESTS.keys())
+def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
+    client_logged, tab, pins, own_subnav, headers, whole
+):
+    content = client_logged.get(tab.url, headers=headers).content.decode()
+
+    assert (
+        paper_page_parts(content),
+        '<nav id="main-nav">' in content,
+        bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)),
+    ) == (
+        {
+            "bundle": whole,
+            "subnav": whole or own_subnav,
+            "quick-add": whole,
+            "sticky headers": whole and pins,
+            "tab panel": whole,
+        },
+        whole,
+        whole,
+    )
+
+
+@pytest.mark.parametrize("tab", [pytest.param(tab, id=tab.name) for tab in PAPER_TABS])
+@EACH_REQUEST
+def test_a_tab_draws_no_legacy_page_hook(client_logged, tab, headers):
+    content = client_logged.get(tab.url, headers=headers).content.decode()
+
     assert (
         re.findall(rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content)
         == []
