@@ -19,6 +19,7 @@ from .utils import (
     field_errors,
     hook,
     render_cotton,
+    select_year,
     switches,
 )
 
@@ -61,7 +62,7 @@ def test_set_year_returns_to_the_page_it_was_picked_on(client_logged):
 
 
 def test_base_reads_the_htmx_config_before_htmx(client_logged):
-    content = client_logged.get(reverse("bookkeeping:index")).content.decode()
+    content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
 
     assert content.index('<meta name="htmx-config"') < content.index("htmx.min.js")
 
@@ -69,7 +70,7 @@ def test_base_reads_the_htmx_config_before_htmx(client_logged):
 @pytest.mark.parametrize(
     "url",
     [
-        pytest.param("bookkeeping:index", id="base"),
+        pytest.param("bookkeeping:tab_overview", id="base"),
         pytest.param("expenses:import", id="import_page"),
     ],
 )
@@ -105,8 +106,9 @@ def test_the_date_picker_translation_loads_once_on_the_page(client_logged, url):
     ],
 )
 @time_machine.travel("1999-02-03")
-def test_base_draws_each_shared_part_on_a_page(client_logged, pattern):
-    content = client_logged.get(reverse("bookkeeping:index")).content.decode()
+def test_base_draws_each_shared_part_on_a_page(main_user, client_logged, pattern):
+    select_year(main_user, 1999)
+    content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
 
     assert re.search(pattern, content)
 
@@ -165,8 +167,8 @@ def test_a_paper_page_draws_its_own_subnav_in_place_of_the_shared_one(source, ex
         # {counter} is the test's Counter's pk
         pytest.param("counts:index", ["{counter}"], id="counts"),
         pytest.param("drinks:index", [], id="drinks"),
-        pytest.param("bookkeeping:index", [], id="bookkeeping"),
-        pytest.param("bookkeeping:month", [], id="month"),
+        pytest.param("bookkeeping:tab_overview", [], id="bookkeeping"),
+        pytest.param("bookkeeping:tab_days", [], id="month"),
     ],
 )
 def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url, args):

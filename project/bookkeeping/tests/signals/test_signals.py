@@ -29,6 +29,7 @@ from ....savings.tests.factories import (
     SavingTypeFactory,
 )
 from ...tests.factories import AccountWorthFactory, SavingWorthFactory
+from ...tests.helper import quiet_syncs
 
 pytestmark = pytest.mark.django_db
 
@@ -68,10 +69,11 @@ BALANCES = {
 
 def _owners_with_balances(kind, count):
     balances = BALANCES[kind]
-    owners = [balances.owner_factory(title=f"Owner {i}") for i in range(count)]
-    for owner in owners:
-        for year in (1999, 2000):
-            balances.factory(**{balances.owner_field: owner, "year": year})
+    with quiet_syncs():
+        owners = [balances.owner_factory(title=f"Owner {i}") for i in range(count)]
+        for owner in owners:
+            for year in (1999, 2000):
+                balances.factory(**{balances.owner_field: owner, "year": year})
     return owners
 
 

@@ -2,6 +2,7 @@
 {% load cell_format %}
 {% load i18n %}
 {% load math %}
+{% load weekdays %}
 
 <c-paper-table class="main hover day-table sticky-table">
     <c-slot name="head">
@@ -26,7 +27,7 @@
         {% with day=row.date|date:'j' %}
         {% url 'bookkeeping:expand_day_expenses' row.date as url_expand %}
         <tr id="row-{{ day }}"{% if row.weekend %} data-day="weekend"{% elif row.week_start %} data-day="week-start"{% endif %}{% if row.today %} data-today{% endif %} :class="open[{{ day }}] && 'day-table__row--open'">
-            <td class="day-table__day" @click="open[{{ day }}] = !open[{{ day }}]" hx-get="{{ url_expand }}" hx-target="#row-{{ day }}" hx-swap="afterend" hx-trigger="click once">{{ row.date|date:'d' }}<span class="day-table__weekday">{{ row.date|date:'D' }}</span><i class="bi bi-chevron-right day-table__open"></i></td>
+            <td class="day-table__day" @click="open[{{ day }}] = !open[{{ day }}]" hx-get="{{ url_expand }}" hx-target="#row-{{ day }}" hx-swap="afterend" hx-trigger="click once">{{ row.date|date:'d' }}<span class="day-table__weekday">{{ row.date|weekday_abbreviation }}</span><i class="bi bi-chevron-right day-table__open"></i></td>
             {% for expense_type in ctx.expense_types %}{% with val=row.table|get_item:expense_type %}<td class="main__figure" data-cell="{{ val|price|cell_state }}">{{ val|price|cellformat }}</td>{% endwith %}{% endfor %}
             {% with val=row.table|get_item:"total" %}<td class="main__figure day-table__total" data-cell="{{ val|price|cell_state }}">{{ val|price|cellformat }}</td>{% endwith %}
             {% with val=row.table|get_item:"savings" %}<td class="main__figure main__group-start" data-cell="{{ val|price|cell_state }}">{{ val|price|cellformat }}</td>{% endwith %}

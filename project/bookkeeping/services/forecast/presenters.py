@@ -1,7 +1,7 @@
 from datetime import date
 
 from ....users.models import User
-from ..index.presenters import year_strip_titles
+from ..index.presenters import year_strip_rows
 from .calculators import ForecastCalculator
 from .providers import ForecastDataProvider
 
@@ -13,20 +13,14 @@ def get_month(year: int, today: date) -> int:
     return 12 if year < today.year else today.month
 
 
-def load_service(user: User, today: date) -> dict:
-    year = user.selected_year()
+def load_service(user: User, year: int, today: date) -> list[dict]:
     month = get_month(year, today)
 
-    provider = ForecastDataProvider(user)
+    provider = ForecastDataProvider(user, year)
     forecast_data = provider.get_forecast_data()
 
     forecast_value = ForecastCalculator(month, forecast_data).forecast()
 
     beginning = provider.get_beginning_balance()
-    end = beginning + forecast_value
 
-    return {
-        "title": year_strip_titles(year),
-        "data": [beginning, end, forecast_value],
-        "highlight": [False, False, True],
-    }
+    return year_strip_rows(year, beginning, beginning + forecast_value, forecast_value)

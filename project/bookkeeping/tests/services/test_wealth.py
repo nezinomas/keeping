@@ -1,3 +1,5 @@
+from functools import partial
+
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory
@@ -30,12 +32,24 @@ def _pension_balance(dto):
         # an empty year reads the database's default, an int zero
         pytest.param([], _saving_balance, 0, id="funds-empty"),
         pytest.param([], _pension_balance, 0, id="pensions-empty"),
-        pytest.param([SavingBalanceFactory] * 2, _saving_balance, 50, id="funds"),
-        pytest.param([PensionBalanceFactory] * 2, _pension_balance, 50, id="pensions"),
+        pytest.param(
+            [partial(SavingBalanceFactory, year=1999, market_value=25)] * 2,
+            _saving_balance,
+            50,
+            id="funds",
+        ),
+        pytest.param(
+            [partial(PensionBalanceFactory, year=1999, market_value=25)] * 2,
+            _pension_balance,
+            50,
+            id="pensions",
+        ),
         pytest.param(
             [
-                lambda: PensionBalanceFactory(market_value=100, sold_since_check=40),
-                lambda: PensionBalanceFactory(market_value=25),
+                lambda: PensionBalanceFactory(
+                    year=1999, market_value=100, sold_since_check=40
+                ),
+                lambda: PensionBalanceFactory(year=1999, market_value=25),
             ],
             _pension_balance,
             25,
@@ -72,27 +86,22 @@ def test_presenter_money_leaves_out_the_pensions_and_wealth_counts_them(figure, 
     assert figure(WealthPresenter(dto)) == total
 
 
-def _fund_bought_in_1999(closed=None):
-    fund = SavingTypeFactory(title="Fund", closed=closed)
+def _bought_in_1999(fund):
     buy(fund, 100000)
     return fund
 
 
+def _open_fund_bought_in_1999():
+    return _bought_in_1999(SavingTypeFactory(title="Fund"))
+
+
 def test_provider_closed_fund_with_a_sell_counts_no_worth(main_user):
     with quiet_build(main_user):
-        fund = _fund_bought_in_1999(closed=1999)
+        fund = _bought_in_1999(SavingTypeFactory(title="Fund", closed=1999))
         sell(fund, 90000)
         worth(fund, 95000)
 
     assert _wealth(main_user).saving_balance == 0
-
-
-def test_provider_fund_without_a_close_counts_its_worth(main_user):
-    with quiet_build(main_user):
-        fund = _fund_bought_in_1999()
-        worth(fund, 95000)
-
-    assert _wealth(main_user).saving_balance == 95000
 
 
 @pytest.mark.parametrize("kind", ["funds", "pensions"])
@@ -103,9 +112,15 @@ def test_provider_counts_a_fund_with_a_stale_worth_as_zero(main_user, kind):
     assert _wealth(main_user).saving_balance == 0
 
 
-def test_provider_counts_a_fresh_worth_after_the_sell(main_user):
+@pytest.mark.parametrize(
+    "seed, price",
+    [
+        pytest.param(_open_fund_bought_in_1999, 95000, id="open"),
+        pytest.param(stale_fund, 60000, id="fresh-after-the-sell"),
+    ],
+)
+def test_provider_counts_a_fund_s_fresh_worth(main_user, seed, price):
     with quiet_build(main_user):
-        fund = stale_fund()
-        worth(fund, 60000)
+        worth(seed(), price)
 
-    assert _wealth(main_user).saving_balance == 60000
+    assert _wealth(main_user).saving_balance == price

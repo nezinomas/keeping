@@ -17,6 +17,12 @@ def test_journal_str():
     assert str(actual) == "bob Journal"
 
 
+def test_a_new_journal_marks_no_expense_type_unnecessary():
+    actual = Journal.objects.create(title="New Journal")
+
+    assert actual.unnecessary_expenses == "[]"
+
+
 @pytest.mark.no_main_user
 def test_journal_has_many_users():
     jr = JournalFactory(title="T")

@@ -9,7 +9,7 @@ from ...lib.day_spending import DaySpending
 from ...lib.make_dataframe import MakeDataFrame
 from .builders import (
     ChartBuilder,
-    MonthTableBuilder,
+    DayTableBuilder,
     build_free_money_chart,
     month_state,
     plan_cards,
@@ -38,8 +38,8 @@ class DienosPresenter:
         return self._frame(self.year, self.dto.expenses, self.dto.expense_types)
 
     @cached_property
-    def month_table(self) -> MonthTableBuilder:
-        return MonthTableBuilder(
+    def day_table(self) -> DayTableBuilder:
+        return DayTableBuilder(
             self.expense_frame.data, self._frame(self.year, self.dto.savings).data
         )
 
@@ -65,7 +65,7 @@ class DienosPresenter:
         return [
             DayRow.build(table, spending, self.today)
             for table, spending in zip(
-                self.month_table.table, self.spending.spending, strict=True
+                self.day_table.table, self.spending.spending, strict=True
             )
         ]
 
@@ -77,8 +77,8 @@ class PlanasPresenter(DienosPresenter):
     def totals(self) -> dict:
         return {
             "income": self.dto.incomes,
-            "expense": self.month_table.total_row.get(TOTAL, 0),
-            "saving": self.month_table.total_row.get(SAVINGS, 0),
+            "expense": self.day_table.total_row.get(TOTAL, 0),
+            "saving": self.day_table.total_row.get(SAVINGS, 0),
             "avg_per_day": self.spending.avg_per_day,
         }
 
@@ -122,12 +122,12 @@ class PlanasPresenter(DienosPresenter):
 
     @cached_property
     def charts(self) -> ChartBuilder:
-        return ChartBuilder(targets=self.dto.targets, totals=self.month_table.total_row)
+        return ChartBuilder(targets=self.dto.targets, totals=self.day_table.total_row)
 
     @cached_property
-    def last_year_table(self) -> MonthTableBuilder:
+    def last_year_table(self) -> DayTableBuilder:
         year = self.year - 1
-        return MonthTableBuilder(
+        return DayTableBuilder(
             self._frame(year, self.dto.last_year_expenses, self.dto.expense_types).data,
             self._frame(year, self.dto.last_year_savings).data,
         )
@@ -139,7 +139,7 @@ class PlanasPresenter(DienosPresenter):
     @cached_property
     def last_year_chart(self) -> dict:
         return self.charts.build_last_year_chart(
-            self.month_table.df,
+            self.day_table.df,
             self.last_year_table.df,
             self.month_state,
             self.year,
@@ -165,7 +165,7 @@ def load_days(user: User, today: date) -> dict:
         "day_table": {
             "expenses": presenter.day_rows,
             "expense_types": dto.expense_types,
-            "total_row": presenter.month_table.total_row,
+            "total_row": presenter.day_table.total_row,
         },
     }
 

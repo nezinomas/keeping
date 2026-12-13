@@ -1,4 +1,4 @@
-<c-nav-item id="nav-month" :oob="oob" section="month" url="{% url 'bookkeeping:month' %}">{{ remembered_month_name }}
+<c-nav-item id="nav-month" :oob="oob" section="month" url="{% url 'bookkeeping:tab_days' %}">{{ remembered_month_name }}
   <c-slot name="menu">
     {% for name in month_names %}
     <a href="{% url month_url_name|default:'bookkeeping:month_days' forloop.counter %}">{{ name }}</a>

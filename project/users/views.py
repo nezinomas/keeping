@@ -14,6 +14,7 @@ from django.urls.base import reverse, reverse_lazy
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import CreateView
+from django_htmx.http import HttpResponseClientRedirect
 
 from project.users import models
 
@@ -92,7 +93,7 @@ class Logout(auth_views.LogoutView):
 
 class Signup(CreateView):
     template_name = "users/login.html"
-    success_url = reverse_lazy("bookkeeping:index")
+    success_url = reverse_lazy("bookkeeping:tab_overview")
     form_class = forms.SignUpForm
 
     def dispatch(self, request, *args, **kwargs):
@@ -175,19 +176,22 @@ class PasswordChangeDone(auth_views.PasswordChangeDoneView):
     template_name = "users/password_change_done.html"
 
 
-class Invite(FormViewMixin):
+class SuperuserOnlyMixin:
+    def dispatch(self, request, *args, **kwargs):
+        if request.user.is_superuser:
+            return super().dispatch(request, *args, **kwargs)
+
+        url = reverse("bookkeeping:tab_overview")
+        if request.htmx:
+            return HttpResponseClientRedirect(url)
+
+        return redirect(url)
+
+
+class Invite(SuperuserOnlyMixin, FormViewMixin):
     template_name = "users/invite.html"
     form_class = forms.InviteForm
     success_url = reverse_lazy("users:invite_done")
-
-    def dispatch(self, request, *args, **kwargs):
-        user = request.user
-
-        return (
-            super().dispatch(request, *args, **kwargs)
-            if user.is_superuser
-            else redirect("bookkeeping:index")
-        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -268,17 +272,8 @@ class InviteSignup(CreateView):
         return HttpResponseRedirect(reverse("users:login"))
 
 
-class SettingsIndex(TemplateViewMixin):
+class SettingsIndex(SuperuserOnlyMixin, TemplateViewMixin):
     template_name = "users/settings_index.html"
-
-    def dispatch(self, request, *args, **kwargs):
-        user = request.user
-
-        return (
-            super().dispatch(request, *args, **kwargs)
-            if user.is_superuser
-            else redirect("bookkeeping:index")
-        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -304,12 +299,12 @@ class SettingsQueryMixin:
         return UserModelService(user).objects.exclude(pk=user.pk)
 
 
-class SettingsUsers(SettingsQueryMixin, ListViewMixin):
+class SettingsUsers(SuperuserOnlyMixin, SettingsQueryMixin, ListViewMixin):
     model = models.User
     template_name = "users/includes/users_lists.html"
 
 
-class SettingsUsersDelete(SettingsQueryMixin, DeleteViewMixin):
+class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixin):
     model = models.User
     hx_trigger_django = "delete_user"
     success_url = reverse_lazy("users:settings_users")
@@ -321,7 +316,7 @@ class SettingsUsersDelete(SettingsQueryMixin, DeleteViewMixin):
         )
 
 
-class SettingsUnnecessary(FormViewMixin):
+class SettingsUnnecessary(SuperuserOnlyMixin, FormViewMixin):
     form_class = UnnecessaryForm
     template_name = "users/includes/settings_form.html"
     url = reverse_lazy("users:settings_unnecessary")
@@ -332,7 +327,7 @@ class SettingsUnnecessary(FormViewMixin):
         return super().form_valid(form)
 
 
-class SettingsJournal(FormViewMixin):
+class SettingsJournal(SuperuserOnlyMixin, FormViewMixin):
     form_class = SettingsForm
     template_name = "users/includes/settings_form.html"
     url = reverse_lazy("users:settings_journal")

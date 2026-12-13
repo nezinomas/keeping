@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 import time_machine
@@ -13,9 +14,11 @@ from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
 from ....core.tests.utils import element
+from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ....users.models import User
 from ....users.tests.factories import UserFactory
+from .utils import delete_url
 
 pytestmark = pytest.mark.django_db
 
@@ -27,6 +30,7 @@ def test_successful_login(client):
     response = client.post(url, credentials, follow=True)
 
     assert response.status_code == 200
+    assert response.redirect_chain == [("/", 302)]
     assert response.context["user"].is_authenticated
     assert response.context["user"].journal.title == "bob Journal"
 
@@ -84,10 +88,17 @@ def test_page_links(client, visit, link, present):
     assert (f'href="{reverse(link)}"' in content) is present
 
 
-def test_logout_user_is_logged(client_logged):
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(lambda client, url: client.get(url, follow=True), id="get"),
+        pytest.param(lambda client, url: client.post(url, follow=True), id="post"),
+    ],
+)
+def test_logout_user_is_logged(client_logged, act):
     url = reverse("users:logout")
 
-    response = client_logged.get(url, follow=True)
+    response = act(client_logged, url)
 
     assert response.status_code == 200
     assert response.resolver_match.url_name == "login"
@@ -106,16 +117,137 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
 
 
 @pytest.mark.parametrize(
-    "url_name", ["users:invite", "users:settings_index"], ids=["invite", "index"]
+    "headers, redirect_chain, hx_redirect",
+    [
+        pytest.param({}, [("/", 302)], None, id="page"),
+        pytest.param({"HX-Request": "true"}, [], "/", id="htmx"),
+    ],
 )
-def test_ordinary_user_is_sent_to_index(main_user, client_logged, url_name):
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:invite"), headers=headers, follow=True
+            ),
+            id="invite_form",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:invite"),
+                {"email": "dan@d.lt"},
+                headers=headers,
+                follow=True,
+            ),
+            id="invite",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_index"), headers=headers, follow=True
+            ),
+            id="settings_index",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_users"), headers=headers, follow=True
+            ),
+            id="settings_users",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                delete_url(seed.cid), headers=headers, follow=True
+            ),
+            id="settings_users_delete",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_unnecessary"), headers=headers, follow=True
+            ),
+            id="settings_unnecessary",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_journal"), headers=headers, follow=True
+            ),
+            id="settings_journal",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                delete_url(seed.boss), headers=headers, follow=True
+            ),
+            id="delete_the_superuser",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                delete_url(seed.cid), headers=headers, follow=True
+            ),
+            id="delete_a_member",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:settings_unnecessary"),
+                {"savings": True, "choices": [seed.food.pk]},
+                headers=headers,
+                follow=True,
+            ),
+            id="unnecessary",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:settings_journal"),
+                {"lang": "en", "title": "Theirs"},
+                headers=headers,
+                follow=True,
+            ),
+            id="journal",
+        ),
+    ],
+)
+def test_a_member_is_turned_back_to_the_overview(
+    main_user, client_logged, act, headers, redirect_chain, hx_redirect
+):
+    journal = main_user.journal
+    journal.title = "Mine"
+    journal.lang = "lt"
+    journal.unnecessary_savings = False
+    journal.unnecessary_expenses = "[]"
+    journal.save()
     main_user.is_superuser = False
     main_user.save()
+    seed = SimpleNamespace(
+        boss=UserFactory(
+            username="boss", email="boss@b.lt", is_superuser=True, journal=journal
+        ),
+        cid=UserFactory(
+            username="cid", email="cid@c.lt", is_superuser=False, journal=journal
+        ),
+        food=ExpenseTypeFactory(title="Food", journal=journal),
+    )
 
-    response = client_logged.get(reverse(url_name), follow=True)
+    response = act(client_logged, seed, headers)
+    journal.refresh_from_db()
+    actual = (
+        response.status_code,
+        response.redirect_chain,
+        response.get("HX-Redirect"),
+        set(User.objects.filter(journal=journal)),
+        (
+            journal.title,
+            journal.lang,
+            journal.unnecessary_savings,
+            journal.unnecessary_expenses,
+        ),
+        mail.outbox,
+    )
 
-    assert response.status_code == 200
-    assert response.resolver_match.url_name == "index"
+    assert actual == (
+        200,
+        redirect_chain,
+        hx_redirect,
+        {main_user, seed.boss, seed.cid},
+        ("Mine", "lt", False, "[]"),
+        [],
+    )
 
 
 @override_settings(ENV={"CAN_SIGN_UP": False})
@@ -141,9 +273,9 @@ SIGNUP = {
 def test_signup_user_authentication(client):
     client.post(reverse("users:signup"), SIGNUP)
 
-    url = reverse("bookkeeping:index")
+    url = reverse("bookkeeping:tab_overview")
     response = client.get(url)
-    user = response.context.get("user")
+    user = response.context["user"]
 
     assert user.is_authenticated
 
@@ -273,7 +405,7 @@ def _card_text(text):
         ),
         pytest.param(
             lambda: reverse("users:password_change_done"),
-            lambda: _link("bookkeeping:index", "Grįžti į pagrindinį puslapį"),
+            lambda: _link("bookkeeping:tab_overview", "Grįžti į pagrindinį puslapį"),
             id="change_done_home_link",
         ),
         pytest.param(
@@ -413,11 +545,11 @@ def test_password_change_changes_the_password_and_keeps_the_login(
     response = client_logged.post(url, _change_valid_data, follow=True)
 
     main_user.refresh_from_db()
-    index = client_logged.get(reverse("bookkeeping:index"))
+    index = client_logged.get(reverse("bookkeeping:tab_overview"))
 
     assert response.resolver_match.url_name == "password_change_done"
     assert main_user.check_password("new_password")
-    assert index.context.get("user").is_authenticated
+    assert index.context["user"].is_authenticated
 
 
 def test_password_change_with_no_data_keeps_the_password(client_logged, main_user):
@@ -454,7 +586,7 @@ def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
     main_user.is_superuser = is_superuser
     main_user.save()
 
-    response = client_logged.get(reverse("bookkeeping:index"))
+    response = client_logged.get(reverse("bookkeeping:tab_overview"))
     content = response.content.decode("utf-8")
 
     assert (reverse("users:settings_index") in content) is is_superuser
@@ -575,7 +707,7 @@ def test_invite_signup_of_a_missing_inviter_creates_no_user(
     [
         (
             lambda user: reverse("users:signup"),
-            "bookkeeping:index",
+            "bookkeeping:tab_overview",
             True,
             "john Journal",
             2,

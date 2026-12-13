@@ -195,9 +195,12 @@ def test_worth_form_rejects_an_owner_of_another_journal(
 def test_worth_form_ignores_a_posted_row_id(
     client_logged, second_user, worth, posted_id
 ):
-    foreign_owner = worth.owner_factory(title="Foreign", journal=second_user.journal)
-    foreign = worth.worth_factory(price=5, **{worth.owner_field: foreign_owner})
-    own = worth.owner_factory(title="Own")
+    with quiet_syncs():
+        foreign_owner = worth.owner_factory(
+            title="Foreign", journal=second_user.journal
+        )
+        foreign = worth.worth_factory(price=5, **{worth.owner_field: foreign_owner})
+        own = worth.owner_factory(title="Own")
     row_id = {"foreign": foreign.pk, "missing": foreign.pk + 1}[posted_id]
     row = {"id": row_id, "date": "1999-2-3", "price": "7", worth.owner_field: own.pk}
 

@@ -7,7 +7,12 @@ import pytz
 from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
-from ....core.tests.utils import flat_figure_cells, hook, tab_fragment
+from ....core.tests.utils import (
+    flat_figure_cells,
+    hook,
+    select_year,
+    tab_fragment,
+)
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.tests.factories import (
     PensionFactory,
@@ -24,7 +29,7 @@ from ..helper import (
     cell,
     cell_attrs,
     cell_texts,
-    closed_every_other,
+    closed_fund_with_a_sell,
     fund_with_a_sell,
     funds_table,
     panel_table,
@@ -43,6 +48,12 @@ from ..helper import (
 from ..signals.helpers import buy, sell, worth
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _the_year(main_user):
+    # the selected year: the heads and Closes below are read for 1999
+    select_year(main_user, 1999)
 
 
 def _fondai(client):
@@ -71,63 +82,61 @@ INCOME = (1999, 10000)
 
 # every Fund kind's invested price, not the II pillar, in whole euros, its share of the
 # incomes the note; no incomes: no note; no Savings: the empty Card
-@pytest.mark.parametrize(
-    "income, savings, card",
-    [
-        pytest.param(INCOME, [], ("&mdash;", "", "empty"), id="0"),
-        pytest.param((1999, 10), [], ("&mdash;", "", "empty"), id="0-of-small-incomes"),
+SHARE_ROWS = [
+    pytest.param(INCOME, [], ("&mdash;", "", "empty"), id="0"),
+    pytest.param((1999, 10), [], ("&mdash;", "", "empty"), id="0-of-small-incomes"),
+    pytest.param(
+        INCOME,
+        [(500, 0, "account", "funds")],
+        ("5", "5,0%", "neutral"),
+        id="5",
+    ),
+    pytest.param(
+        INCOME,
+        [(2049, 0, "account", "funds")],
+        ("20", "20,5%", "neutral"),
+        id="20",
+    ),
+    pytest.param(
+        (1999, 10),
+        [(20, 0, "account", "funds")],
+        ("0", "200,0%", "neutral"),
+        id="over-the-incomes",
+    ),
+    *(
         pytest.param(
             INCOME,
-            [(500, 0, "account", "funds")],
-            ("5", "5,0%", "neutral"),
-            id="5",
-        ),
-        pytest.param(
-            INCOME,
-            [(2049, 0, "account", "funds")],
-            ("20", "20,5%", "neutral"),
-            id="20",
-        ),
-        pytest.param(
-            (1999, 10),
-            [(20, 0, "account", "funds")],
-            ("0", "200,0%", "neutral"),
-            id="over-the-incomes",
-        ),
-        *(
-            pytest.param(
-                INCOME,
-                [(2000, 500, source, "funds")],
-                ("20", "20,0%", "neutral"),
-                id=source,
-            )
-            for source in SavingType.FeeSource.values
-        ),
-        pytest.param(
-            (1999, 1000000),
-            [
-                (123456, 0, "account", "funds"),
-                (500, 0, "account", "shares"),
-                (500, 0, "account", "pensions"),
-            ],
-            ("1.245", "12,4%", "neutral"),
-            id="every-fund-kind",
-        ),
-        pytest.param(
-            (2000, 10000),
-            [(2049, 0, "account", "funds")],
-            ("20", "", "neutral"),
-            id="no-incomes",
-        ),
-        # neither Savings nor incomes: the empty Card carries no note (Q274)
-        pytest.param((2000, 10000), [], ("&mdash;", "", "empty"), id="neither"),
-    ],
-)
-def test_saved_share_card_reads_the_savings_sum_and_its_share_or_draws_empty(
-    client_logged, main_user, income, savings, card
-):
+            [(2000, 500, source, "funds")],
+            ("20", "20,0%", "neutral"),
+            id=source,
+        )
+        for source in SavingType.FeeSource.values
+    ),
+    pytest.param(
+        (1999, 1000000),
+        [
+            (123456, 0, "account", "funds"),
+            (500, 0, "account", "shares"),
+            (500, 0, "account", "pensions"),
+        ],
+        ("1.245", "12,4%", "neutral"),
+        id="every-fund-kind",
+    ),
+    pytest.param(
+        (2000, 10000),
+        [(2049, 0, "account", "funds")],
+        ("20", "", "neutral"),
+        id="no-incomes",
+    ),
+    # neither Savings nor incomes: the empty Card carries no note (Q274)
+    pytest.param((2000, 10000), [], ("&mdash;", "", "empty"), id="neither"),
+]
+
+
+def _share_seeded(client, user, income, savings):
+    """The Fondai tab with `income` (year, price) and each of `savings` saved."""
     year, price = income
-    with quiet_build(main_user):
+    with quiet_build(user):
         IncomeFactory(date=date(year, 1, 1), price=price)
         PensionFactory(date=date(1999, 1, 1), price=7000, fee=0)
         # another year's Savings count in neither the share nor its note
@@ -142,13 +151,25 @@ def test_saved_share_card_reads_the_savings_sum_and_its_share_or_draws_empty(
                 ),
             )
 
-    content = _fondai(client_logged)
-    alerts = re.findall(hook("alert"), content)
+    return _fondai(client)
 
-    assert (tab_cards(content)[:1], alerts) == (
-        [("Pajamų dalis pervedama taupymui", *card)],
-        [],
-    )
+
+@pytest.mark.parametrize("income, savings, card", SHARE_ROWS)
+def test_the_saved_share_card_reads_the_year_s_savings_over_its_incomes(
+    client_logged, main_user, income, savings, card
+):
+    content = _share_seeded(client_logged, main_user, income, savings)
+
+    assert tab_cards(content)[:1] == [("Pajamų dalis pervedama taupymui", *card)]
+
+
+@pytest.mark.parametrize("income, savings, _card", SHARE_ROWS)
+def test_the_saved_share_draws_no_alert(
+    client_logged, main_user, income, savings, _card
+):
+    content = _share_seeded(client_logged, main_user, income, savings)
+
+    assert re.findall(hook("alert"), content) == []
 
 
 def _fund(bought, worth_price):
@@ -179,73 +200,81 @@ NO_FUND_PROFIT = ("Fondų pelnas", "&mdash;", "", "empty")
 NO_PENSION_PROFIT = ("Pensijų pelnas", "&mdash;", "", "empty")
 
 
-@pytest.mark.parametrize(
-    "seeds, cards, tables",
-    [
+PROFIT_ROWS = (
+    pytest.param(
+        [_gaining_fund, _gaining_pension],
+        [FUND_PROFIT, PENSION_PROFIT],
+        ["Fondai", "Pensijos"],
+        id="both",
+    ),
+    pytest.param(
+        [_gaining_fund],
+        [FUND_PROFIT, NO_PENSION_PROFIT],
+        ["Fondai"],
+        id="no-pensions",
+    ),
+    pytest.param(
+        [_gaining_pension],
+        [NO_FUND_PROFIT, PENSION_PROFIT],
+        ["Pensijos"],
+        id="no-funds",
+    ),
+    pytest.param([], [NO_FUND_PROFIT, NO_PENSION_PROFIT], [], id="neither"),
+    # a table with rows but no profit draws its Card empty too (Q45)
+    pytest.param(
+        [_fund(100000, 100000), _gaining_pension],
+        [NO_FUND_PROFIT, PENSION_PROFIT],
+        ["Fondai", "Pensijos"],
+        id="zero-profit",
+    ),
+    pytest.param(
+        [_fund(100000, 70000)],
+        [("Fondų pelnas", "-300", "-30,0%", "neutral"), NO_PENSION_PROFIT],
+        ["Fondai"],
+        id="loss",
+    ),
+    # under 0,50 either way the figure keeps its cents, never a "0", and its note
+    # its one decimal, "0,0%" too (Q47, Q66); from 0,50 whole euros
+    *(
         pytest.param(
-            [_gaining_fund, _gaining_pension],
-            [FUND_PROFIT, PENSION_PROFIT],
-            ["Fondai", "Pensijos"],
-            id="both",
-        ),
-        pytest.param(
-            [_gaining_fund],
-            [FUND_PROFIT, NO_PENSION_PROFIT],
+            [_fund(bought, worth_price)],
+            [("Fondų pelnas", *figure_note, "neutral"), NO_PENSION_PROFIT],
             ["Fondai"],
-            id="no-pensions",
-        ),
-        pytest.param(
-            [_gaining_pension],
-            [NO_FUND_PROFIT, PENSION_PROFIT],
-            ["Pensijos"],
-            id="no-funds",
-        ),
-        pytest.param([], [NO_FUND_PROFIT, NO_PENSION_PROFIT], [], id="neither"),
-        # a table with rows but no profit draws its Card empty too (Q45)
-        pytest.param(
-            [_fund(100000, 100000), _gaining_pension],
-            [NO_FUND_PROFIT, PENSION_PROFIT],
-            ["Fondai", "Pensijos"],
-            id="zero-profit",
-        ),
-        pytest.param(
-            [_fund(100000, 70000)],
-            [("Fondų pelnas", "-300", "-30,0%", "neutral"), NO_PENSION_PROFIT],
-            ["Fondai"],
-            id="loss",
-        ),
-        # under 0,50 either way the figure keeps its cents, never a "0", and its note
-        # its one decimal, "0,0%" too (Q47, Q66); from 0,50 whole euros
-        *(
-            pytest.param(
-                [_fund(bought, worth_price)],
-                [("Fondų pelnas", *figure_note, "neutral"), NO_PENSION_PROFIT],
-                ["Fondai"],
-                id=case,
-            )
-            for case, bought, worth_price, figure_note in (
-                ("cents", 1000, 1030, ("0,30", "3,0%")),
-                ("cents-loss", 1000, 970, ("-0,30", "-3,0%")),
-                ("cents-of-a-big-fund", 100000, 100030, ("0,30", "0,0%")),
-                ("under-half-a-euro", 10000, 10049, ("0,49", "0,5%")),
-                ("under-half-a-euro-loss", 10000, 9951, ("-0,49", "-0,5%")),
-                ("half-a-euro", 10000, 10050, ("1", "0,5%")),
-                ("half-a-euro-loss", 10000, 9950, ("-1", "-0,5%")),
-            )
-        ),
-    ],
+            id=case,
+        )
+        for case, bought, worth_price, figure_note in (
+            ("cents", 1000, 1030, ("0,30", "3,0%")),
+            ("cents-loss", 1000, 970, ("-0,30", "-3,0%")),
+            ("cents-of-a-big-fund", 100000, 100030, ("0,30", "0,0%")),
+            ("under-half-a-euro", 10000, 10049, ("0,49", "0,5%")),
+            ("under-half-a-euro-loss", 10000, 9951, ("-0,49", "-0,5%")),
+            ("half-a-euro", 10000, 10050, ("1", "0,5%")),
+            ("half-a-euro-loss", 10000, 9950, ("-1", "-0,5%")),
+        )
+    ),
 )
-def test_profit_cards_read_each_table_s_total_and_a_table_without_one_draws_its_empty(
-    client_logged, main_user, seeds, cards, tables
+
+
+@pytest.mark.parametrize("seeds, cards, _tables", PROFIT_ROWS)
+def test_each_profit_card_reads_its_table_s_total(
+    client_logged, main_user, seeds, cards, _tables
 ):
     with quiet_build(main_user):
         for seed in seeds:
             seed()
 
-    content = _fondai(client_logged)
-    drawn = re.findall(PANEL_TITLE, content)
+    assert tab_cards(_fondai(client_logged))[1:] == cards
 
-    assert (tab_cards(content)[1:], drawn) == (cards, tables)
+
+@pytest.mark.parametrize("seeds, _cards, tables", PROFIT_ROWS)
+def test_a_table_is_drawn_for_each_kind_holding_a_fund(
+    client_logged, main_user, seeds, _cards, tables
+):
+    with quiet_build(main_user):
+        for seed in seeds:
+            seed()
+
+    assert re.findall(PANEL_TITLE, _fondai(client_logged)) == tables
 
 
 def _a_checked_fund():
@@ -276,60 +305,87 @@ def test_table_dates_the_latest_check(client_logged, main_user, panel, seed, row
     assert row_cells(funds_table(client_logged, panel), row)[8] == "1999-01-03"
 
 
+def _bought_and_sold(kind):
+    return fund_with_a_sell("Fund", 100000, 60000, kind=kind)
+
+
+def _bought(kind):
+    buy(SavingTypeFactory(title="Fund", type=kind), 100000)
+
+
+COST = ("1.000,00", "")
+CLOSED_EMPTY = [False, True, True, False, False]
+OPEN_EMPTY = [False, True, True, True, True]
+NO_PROFIT = [COST, *[(NOTHING, "")] * 4]
+
+
 @pytest.mark.parametrize(
-    "panel, kind, bought, sold, fee, profit",
+    "seed, panel, cells",
     [
         pytest.param(
+            partial(closed_fund_with_a_sell, "Fund", 100000, 60000, 1999, kind="funds"),
             "savings",
-            "funds",
-            100000,
-            60000,
-            0,
-            [("-400,00", "loss"), ("-40,0%", "loss")],
-            id="funds",
+            (
+                [
+                    COST,
+                    (NOTHING, ""),
+                    (NOTHING, ""),
+                    ("-400,00", "loss"),
+                    ("-40,0%", "loss"),
+                ],
+                CLOSED_EMPTY,
+            ),
+            id="closed-funds",
         ),
         pytest.param(
+            partial(
+                closed_fund_with_a_sell,
+                "Fund",
+                2596753,
+                3459722,
+                1999,
+                fee=20000,
+                kind="pensions",
+            ),
             "pensions",
-            "pensions",
-            2596753,
-            3459722,
-            20000,
-            [("8.429,69", "gain"), ("32,5%", "gain")],
-            id="pensions",
+            (
+                [
+                    ("25.967,53", ""),
+                    (NOTHING, ""),
+                    (NOTHING, ""),
+                    ("8.429,69", "gain"),
+                    ("32,5%", "gain"),
+                ],
+                CLOSED_EMPTY,
+            ),
+            id="closed-pensions",
+        ),
+        *(
+            pytest.param(
+                partial(seed, kind),
+                panel,
+                (NO_PROFIT, OPEN_EMPTY),
+                id=f"{case}-{kind}",
+            )
+            for case, seed in (("open-sold", _bought_and_sold), ("open", _bought))
+            for panel, kind in KINDS
         ),
     ],
 )
-def test_closed_fund_with_a_sell_shows_its_signed_profit_but_no_worth(
-    client_logged, main_user, panel, kind, bought, sold, fee, profit
+def test_a_fund_drawn_without_a_worth_reads_its_profit_only_once_closed(
+    client_logged, main_user, seed, panel, cells
 ):
     with quiet_build(main_user):
-        fund_with_a_sell("Closed", bought, sold, fee=fee, kind=kind, closed=1999)
+        seed()
 
-    cells = row_tags(funds_table(client_logged, panel), "Closed")
+    tags = row_tags(funds_table(client_logged, panel), "Fund")
+    # its cost, then its date, its worth, its profit and the profit's percent
+    picked = [tags[4], *tags[8:]]
 
-    assert ([text for _attrs, text in cells[8:10]], signed_cells(cells[10:12])) == (
-        [NOTHING, NOTHING],
-        profit,
-    )
-
-
-@pytest.mark.parametrize("panel, kind", KINDS)
-@pytest.mark.parametrize("sold", [True, False])
-def test_open_fund_with_no_worth_draws_its_cost_and_its_worth_cells_empty(
-    client_logged, main_user, panel, kind, sold
-):
-    with quiet_build(main_user):
-        if sold:
-            fund_with_a_sell("Open", 100000, 60000, kind=kind)
-        else:
-            buy(SavingTypeFactory(title="Open", type=kind), 100000)
-
-    cells = row_tags(funds_table(client_logged, panel), "Open")
-
-    assert [
-        (text, 'data-cell="empty"' in rest)
-        for (_, rest), text in [cells[4], *cells[8:]]
-    ] == [("1.000,00", False), *[(NOTHING, True)] * 4]
+    assert (
+        signed_cells(picked),
+        ['data-cell="empty"' in rest for (_hooks, rest), _text in picked],
+    ) == cells
 
 
 def _shape(table):
@@ -482,12 +538,14 @@ def test_a_profit_and_its_percent_read_signed_shown_or_empty(
     } == dict.fromkeys(("row", "total"), profit)
 
 
-def test_funds_tables_cells_carry_their_spans_and_states(client_logged, main_user):
-    # bought in the year, the fund worth more than it cost; the pension has no worth
+def test_funds_tables_cells_carry_their_attributes(client_logged, main_user):
+    # bought in the year, each fund worth more than it cost; the pension has no worth;
+    # two funds, so a state drawn on the first row only fails
     with quiet_build(main_user):
-        fund = SavingTypeFactory(title="Fund")
-        buy(fund, 100000)
-        worth(fund, 130000)
+        for title in ("Fund A", "Fund B"):
+            fund = SavingTypeFactory(title=title)
+            buy(fund, 100000)
+            worth(fund, 130000)
         PensionFactory(price=60000, fee=0)
 
     content = _fondai(client_logged)
@@ -498,7 +556,7 @@ def test_funds_tables_cells_carry_their_spans_and_states(client_logged, main_use
     assert shapes == [
         {
             "head": HEAD,
-            "row": [NAME, *paid, DATE_START, SHOWN, GAIN_START, GAIN],
+            "row": [NAME, *paid, DATE_START, SHOWN, GAIN_START, GAIN] * 2,
             "foot": [
                 cell("main__total"),
                 NAME,
@@ -531,9 +589,10 @@ def test_funds_tables_cells_carry_their_spans_and_states(client_logged, main_use
 
 
 def _funds_closed_every_other(i, kind):
-    fund_with_a_sell(
-        f"Fund {i}", 100000, 60000, kind=kind, closed=closed_every_other(i)
-    )
+    if i % 2:
+        closed_fund_with_a_sell(f"Fund {i}", 100000, 60000, 1999, kind=kind)
+    else:
+        fund_with_a_sell(f"Fund {i}", 100000, 60000, kind=kind)
     PensionFactory(pension_type=PensionTypeFactory(title=f"P {i}"))
 
 
@@ -613,9 +672,19 @@ def _gain_passed_on_by_a_closed_fund():
     worth(b, 55000)
 
 
+def _one_fund_shown_one_not(kind):
+    """A worth 1 100,00 on 1 000,00; B bought for 500,00, 100,00 sold, never worth."""
+    a = SavingTypeFactory(title="A", type=kind)
+    b = SavingTypeFactory(title="B", type=kind)
+    buy(a, 100000)
+    worth(a, 110000)
+    buy(b, 50000)
+    sell(b, 10000)
+
+
 def _pension_beside_a_funds_switch():
     switch_a_into_b(a_zeroed=True)
-    PensionFactory(price=100000)
+    PensionFactory(price=100000, fee=0)
     PensionWorthFactory(price=130000)
 
 
@@ -635,43 +704,60 @@ def _pension_beside_a_funds_switch():
                 ("savings", "shares"),
             )
             for year, switch, total in (
-                ("1999", {"a_zeroed": True}, ("2.300,00", "7,7%")),
+                ("1999", {"a_zeroed": True}, ("2.300,00", "100,00", "7,7%")),
                 # a switch in the year after the check counts nothing in 1999
                 (
                     "2000",
                     {"checked": date(1999, 12, 31), "on": date(2000, 6, 1)},
-                    ("1.000,00", "30,0%"),
+                    ("1.000,00", "300,00", "30,0%"),
                 ),
             )
         ),
         pytest.param(
             _switched_through_a_closed_fund,
             "savings",
-            ("1.500,00", "10,0%"),
+            ("1.500,00", "100,00", "10,0%"),
             id="through-closed",
         ),
         pytest.param(
             _gain_passed_on_by_a_closed_fund,
             "savings",
-            ("1.500,00", "15,0%"),
+            ("1.500,00", "150,00", "15,0%"),
             id="gain-passed-on",
         ),
         pytest.param(
             _source_closed_before_the_year,
             "savings",
-            ("1.300,00", "7,7%"),
+            ("1.300,00", "100,00", "7,7%"),
             id="closed-source",
         ),
         # a switch between funds counts nothing in the Pensijos table
         pytest.param(
             _pension_beside_a_funds_switch,
             "pensions",
-            ("1.000,00", "30,0%"),
+            ("1.000,00", "300,00", "30,0%"),
             id="pensions-beside-a-funds-switch",
+        ),
+        # A switched out after its worth: the worth is stale, and B's base keeps it
+        pytest.param(
+            switch_a_into_b,
+            "savings",
+            ("2.300,00", "100,00", "7,7%"),
+            id="1999-funds-stale",
+        ),
+        # every row's money in, the profit only of the row that shows one
+        *(
+            pytest.param(
+                partial(_one_fund_shown_one_not, kind),
+                panel,
+                ("1.500,00", "100,00", "10,0%"),
+                id=f"shown-{kind}",
+            )
+            for panel, kind in KINDS
         ),
     ],
 )
-def test_total_counts_the_money_switched_by_the_year_once(
+def test_the_total_counts_the_money_in_once(
     client_logged, main_user, seed, panel, total
 ):
     with quiet_build(main_user):
@@ -679,5 +765,5 @@ def test_total_counts_the_money_switched_by_the_year_once(
 
     cells = total_cells(funds_table(client_logged, panel))
 
-    # the total in, and the profit's percent on that base
-    assert (cells[5], cells[-1]) == total
+    # the total in, then the profit and its percent on that base
+    assert (cells[5], *cells[-2:]) == total

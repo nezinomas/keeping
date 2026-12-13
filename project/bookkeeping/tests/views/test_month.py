@@ -1,10 +1,9 @@
 import re
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 import time_machine
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ....accounts.tests.factories import AccountFactory
@@ -36,7 +35,9 @@ from ....plans.tests.factories import (
     IncomePlanFactory,
 )
 from ....savings.tests.factories import SavingTypeFactory
+from ....users.tests.factories import UserFactory
 from ...tabs import MONTH_TABS
+from ...views import TabDays
 from ..helper import inside_div, quiet_build, script_json
 from ..signals.helpers import buy
 
@@ -101,6 +102,19 @@ PANEL_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
     rf"(?:<span {hook('panel__aside')}>([^<]*)</span>)?</h2>"
 )
+LEGACY_ADD_BUTTONS = re.compile(r'<[^>]*\bid="month-add-buttons"')
+# Planas' Card grid, then the Plan chart's data
+CARDS_THEN_CHART = re.compile(
+    rf'<div\b[^>]*{hook("(stat-cards)")}|id="(chart-plan-data)"'
+)
+
+
+def _last_year_labels(content):
+    """The Last year chart's panel title, aside and legend."""
+    return [
+        PANEL_TITLE.findall(panel) + CHART_LEGEND.findall(panel)
+        for panel in LAST_YEAR_PANEL.findall(content)
+    ]
 
 
 # a fragment names the month again outside #tab_content
@@ -111,6 +125,16 @@ SWAPPED_ROW = ' hx-swap-oob="true"'
 
 def _whole_page(client, url):
     return client.get(url).content.decode()
+
+
+def _fragment_on(today):
+    """A Tab's fragment fetched on `today`."""
+
+    def fetch(client, url):
+        with time_machine.travel(today, tick=False):
+            return tab_fragment(client, url)
+
+    return fetch
 
 
 # a fragment draws the Tabs again out of band, linking the month it swaps in
@@ -135,16 +159,16 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
     ]
 
 
-# each Tab's heading and Month steps name the shown month's (a fragment again, out of
-# band); neither draws a months line; Planas each chart's title, month and legend
+# heading, Month steps, navbar Month item follow the month; no months line; Dienos no
+# legacy add buttons; Planas' chart titles, months, legends, Cards above the Plan chart
 @pytest.mark.parametrize(
-    "url, fetch, month, markup, drawn",
+    "url, fetch, month, read, drawn",
     [
         pytest.param(
             "/month/",
             tab_fragment,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [(SWAPPED, "Gegužė")],
             id="heading_days",
         ),
@@ -152,7 +176,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             tab_fragment,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [(SWAPPED, "Gegužė")],
             id="heading_plan",
         ),
@@ -160,7 +184,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/days/3/",
             tab_fragment,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [(SWAPPED, "Kovas")],
             id="heading_a_month_picked",
         ),
@@ -168,7 +192,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/days/13/",
             tab_fragment,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [(SWAPPED, "Gegužė")],
             id="heading_past_december",
         ),
@@ -176,7 +200,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/3/",
             tab_fragment,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [(SWAPPED, "Kovas")],
             id="heading_plan_a_month_picked",
         ),
@@ -184,7 +208,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/3/",
             tab_fragment,
             5,
-            PANEL_TITLE,
+            PANEL_TITLE.findall,
             [
                 ("Planas ir faktas", "Kovas"),
                 ("Kovas ir pernai", ""),
@@ -196,7 +220,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/days/0/",
             tab_fragment,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [(SWAPPED, "Gegužė")],
             id="heading_before_january",
         ),
@@ -204,7 +228,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/",
             _whole_page,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [("", "Gegužė")],
             id="heading_days_whole_page",
         ),
@@ -212,7 +236,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             _whole_page,
             5,
-            PAGE_NAME,
+            PAGE_NAME.findall,
             [("", "Gegužė")],
             id="heading_plan_whole_page",
         ),
@@ -220,7 +244,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/",
             _whole_page,
             3,
-            MONTH_STEP,
+            MONTH_STEP.findall,
             [
                 ("month-step-before", "/month/days/2/", "left", "Vasaris", ""),
                 ("month-step-after", "/month/days/4/", "", "Balandis", "right"),
@@ -231,7 +255,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             _whole_page,
             3,
-            MONTH_STEP,
+            MONTH_STEP.findall,
             [
                 ("month-step-before", "/month/plan/2/", "left", "Vasaris", ""),
                 ("month-step-after", "/month/plan/4/", "", "Balandis", "right"),
@@ -243,7 +267,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/",
             _whole_page,
             1,
-            MONTH_STEP,
+            MONTH_STEP.findall,
             [("month-step-after", "/month/days/2/", "", "Vasaris", "right")],
             id="dienos_no_step_before_sausis",
         ),
@@ -251,7 +275,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             _whole_page,
             12,
-            MONTH_STEP,
+            MONTH_STEP.findall,
             [("month-step-before", "/month/plan/11/", "left", "Lapkritis", "")],
             id="planas_no_step_after_gruodis",
         ),
@@ -259,7 +283,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/",
             _whole_page,
             2,
-            MONTH_STEP,
+            MONTH_STEP.findall,
             [
                 ("month-step-before", "/month/days/1/", "left", "Sausis", ""),
                 ("month-step-after", "/month/days/3/", "", "Kovas", "right"),
@@ -271,7 +295,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/",
             _whole_page,
             1,
-            STEP_PLACE,
+            STEP_PLACE.findall,
             [("before", "</div>"), ("after", "")],
             id="dienos_an_empty_place_before_sausis",
         ),
@@ -279,7 +303,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             _whole_page,
             12,
-            STEP_PLACE,
+            STEP_PLACE.findall,
             [("before", ""), ("after", "</div>")],
             id="planas_an_empty_place_after_gruodis",
         ),
@@ -287,7 +311,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/3/",
             tab_fragment,
             5,
-            MONTH_STEP,
+            MONTH_STEP.findall,
             [
                 ("month-step-before", "/month/plan/2/", "left", "Vasaris", ""),
                 ("month-step-after", "/month/plan/4/", "", "Balandis", "right"),
@@ -298,7 +322,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/days/3/",
             tab_fragment,
             5,
-            MONTH_SUBNAV,
+            MONTH_SUBNAV.findall,
             [SWAPPED_ROW],
             id="month_subnav_a_month_picked",
         ),
@@ -306,7 +330,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/days/3/",
             _whole_page,
             5,
-            MONTH_SUBNAV,
+            MONTH_SUBNAV.findall,
             [""],
             id="month_subnav_whole_page",
         ),
@@ -314,7 +338,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/3/",
             tab_fragment,
             5,
-            NAV_MONTH,
+            NAV_MONTH.findall,
             [(SWAPPED_ROW, "active", "/month/", "Kovas")],
             id="nav_month_a_month_picked",
         ),
@@ -322,7 +346,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/3/",
             _whole_page,
             5,
-            NAV_MONTH,
+            NAV_MONTH.findall,
             [("", "active", "/month/", "Kovas")],
             id="nav_month_whole_page",
         ),
@@ -330,7 +354,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/",
             tab_fragment,
             3,
-            NO_MONTHS_LINE,
+            NO_MONTHS_LINE.findall,
             ["month-step-before", "month-step-after"],
             id="dienos_no_months_line",
         ),
@@ -338,7 +362,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             tab_fragment,
             3,
-            NO_MONTHS_LINE,
+            NO_MONTHS_LINE.findall,
             ["month-step-before", "month-step-after"],
             id="planas_no_months_line",
         ),
@@ -346,7 +370,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             tab_fragment,
             3,
-            CHART_TITLE,
+            CHART_TITLE.findall,
             [("Planas ir faktas", "Kovas"), ("Laisvi pinigai", "Kovas")],
             id="planas_chart_titles_and_month",
         ),
@@ -355,7 +379,7 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             "/month/plan/",
             tab_fragment,
             3,
-            CHART_LEGEND,
+            CHART_LEGEND.findall,
             [
                 ("within", "plano ribose"),
                 ("near", "iki 110 %"),
@@ -369,23 +393,68 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             ],
             id="planas_chart_legends",
         ),
+        # the Last year chart's title names its month, today's month the day both years
+        # count to; its legend each year's bars, today's month the whole month's too
+        pytest.param(
+            "/month/plan/",
+            _fragment_on(date(1999, 1, 19)),
+            1,
+            _last_year_labels,
+            [
+                [
+                    ("Sausis ir pernai", "iki 19 d."),
+                    ("this_year", "1999 iki 19 d."),
+                    ("last_year", "1998 iki 19 d."),
+                    ("whole_month", "1998, visas mėnuo"),
+                ]
+            ],
+            id="last_year_chart_todays_month",
+        ),
+        pytest.param(
+            "/month/plan/",
+            _fragment_on(date(1999, 4, 19)),
+            3,
+            _last_year_labels,
+            [[("Kovas ir pernai", ""), ("this_year", "1999"), ("last_year", "1998")]],
+            id="last_year_chart_past_month",
+        ),
+        # last year's whole month alone, no aside
+        pytest.param(
+            "/month/plan/",
+            _fragment_on(date(1999, 2, 19)),
+            3,
+            _last_year_labels,
+            [[("Kovas ir pernai", ""), ("last_year", "1998")]],
+            id="last_year_chart_coming_month",
+        ),
+        # the Plan Cards sit above the Plan chart
+        pytest.param(
+            "/month/plan/",
+            tab_fragment,
+            1,
+            CARDS_THEN_CHART.findall,
+            [("stat-cards", ""), ("", "chart-plan-data")],
+            id="planas_cards_above_the_plan_chart",
+        ),
+        pytest.param(
+            "/month/",
+            _whole_page,
+            5,
+            LEGACY_ADD_BUTTONS.findall,
+            [],
+            id="dienos_no_legacy_add_buttons",
+        ),
     ],
 )
-def test_dienos_and_planas_draw_their_labels(
-    main_user, client_logged, url, fetch, month, markup, drawn
+def test_dienos_and_planas_draw_their_month_and_parts(
+    main_user, client_logged, url, fetch, month, read, drawn
 ):
     main_user.year, main_user.month = 1999, month
     main_user.save()
 
     content = fetch(client_logged, url)
 
-    assert markup.findall(content) == drawn
-
-
-def test_the_month_page_draws_no_legacy_add_buttons(client_logged):
-    content = client_logged.get(reverse("bookkeeping:month")).content.decode()
-
-    assert re.findall(r'<[^>]*\bid="month-add-buttons"', content) == []
+    assert read(content) == drawn
 
 
 def _text(html):
@@ -419,7 +488,7 @@ def _cells(html, tag_pattern):
 def _two_types_days(client):
     ExpenseTypeFactory(title="Laisvalaikis")
     ExpenseTypeFactory(title="Transportas")
-    return tab_fragment(client, reverse("bookkeeping:month"))
+    return tab_fragment(client, reverse("bookkeeping:tab_days"))
 
 
 HEAD_HOOKS = ("main__group-start", "day-table__total")
@@ -595,14 +664,14 @@ DECEMBER_1999_WEEKS = {
 def test_dienos_marks_a_day_row_by_its_state(
     main_user, client_logged, month, today, day_plan, expenses, marks
 ):
-    main_user.month = month
+    main_user.year, main_user.month = 1999, month
     main_user.save()
     DayPlanFactory(year=1999, month=month, price=day_plan)
     for day, price in expenses.items():
         ExpenseFactory(date=date(1999, month, day), price=price)
 
     with time_machine.travel(today, tick=False):
-        content = tab_fragment(client_logged, reverse("bookkeeping:month"))
+        content = tab_fragment(client_logged, reverse("bookkeeping:tab_days"))
 
     assert {attribute: _days_marked(content, attribute) for attribute in marks} == marks
 
@@ -611,31 +680,98 @@ def _january_days(client):
     return tab_fragment(client, reverse("bookkeeping:month_days", args=[1]))
 
 
-def _day_plan_figures(text):
-    """Each day's *Diena* and *Likutis* figures."""
-    rows = re.findall(r'<tr\s+id="row-(\d+)"[^>]*>(.*?)</tr>', text, re.S)
-    return {
-        day: [
-            _text(cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)[-2:]
-        ]
-        for day, row in rows
-    }
+def _row(content, day):
+    return re.search(rf'id="row-{day}"(.*?)</tr>', content, re.S)[1]
 
 
-# (Day plan, spent on the 1st) in January 1999, by the 1st's plan state
-FIRST_DAY_SPENT = {
-    "within_plan": (1000000, 1),
-    "on_plan": (100, 100),
-    "over_plan": (0, 100),
-    "nothing_spent": (100, 0),
-}
+def _first_days_figures(content):
+    """The 1st's cells after its day cell, a highlighted figure in brackets."""
+    return _cells(_bracketed(_row(content, 1), "day-table__highlight"), "td")[1:]
 
 
+def _second_days_lefts(content):
+    """The 2nd's *Diena* and *Likutis* figures."""
+    return [_text(text) for _, _, text in _cells(_row(content, 2), "td")[-2:]]
+
+
+def _total_row(content):
+    return _cells(re.search(r"<tfoot>(.*?)</tfoot>", content, re.S)[1], "t[dh]")
+
+
+DAY_CELL = re.compile(
+    rf"\A(\d+)<span {hook('day-table__weekday')}>(\w+)</span>"
+    + element("i", "bi-chevron-right", "day-table__open")
+    + r"[^>]*></i>\Z"
+)
+
+
+def _day_cell(day):
+    """A day's first cell: its hooks, its other attributes, and its day and weekday
+    before the opening chevron."""
+
+    def read(content):
+        hooks, attrs, text = _cells(_row(content, day), "td")[0]
+        return hooks, attrs, DAY_CELL.findall(text)
+
+    return read
+
+
+def _first_day_spent(day_plan, price):
+    """January 1999's Day plan, and the 1st's spending."""
+
+    def seed():
+        DayPlanFactory(year=1999, month=1, price=day_plan)
+        ExpenseFactory(date=date(1999, 1, 1), price=price)
+
+    return seed
+
+
+def _spent(day, price, type_title):
+    expense_type = ExpenseTypeFactory(title=type_title)
+    ExpenseFactory(
+        date=date(1999, 1, day),
+        price=price,
+        expense_type=expense_type,
+        expense_name=ExpenseNameFactory(parent=expense_type),
+    )
+
+
+def _two_types_spent():
+    _spent(1, 100, "Maistas")
+    _spent(20, 250, "Transportas")
+
+
+def _a_total_row(*figures):
+    """The total row: Viso, each figure, no savings, and Diena and Likutis blank, as
+    they have no total."""
+    return [
+        ((), "", "Viso"),
+        *figures,
+        NO_SAVINGS,
+        (("main__group-start",), 'data-cell="empty"', ""),
+        ((), 'data-cell="empty"', ""),
+    ]
+
+
+EMPTY_FIGURES = [
+    (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+    (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
+]
+
+
+def _opened_from(day):
+    return reverse(
+        "bookkeeping:expand_day_expenses", kwargs={"date": date(1999, 1, day)}
+    )
+
+
+# January 1999's Day table, row by row
 @pytest.mark.parametrize(
-    "day_plan, price, figures",
+    "seed, read, cells",
     [
         pytest.param(
-            *FIRST_DAY_SPENT["within_plan"],
+            _first_day_spent(day_plan=1000000, price=1),
+            _first_days_figures,
             [
                 (FIGURE_HOOKS, 'data-cell=""', "0,01"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "0,01"),
@@ -643,11 +779,12 @@ FIRST_DAY_SPENT = {
                 (GROUP_FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
                 (FIGURE_HOOKS, 'data-cell=""', "9.999,99"),
             ],
-            id="within_plan",
+            id="first_day_within_plan",
         ),
         # spent as planned: nothing left draws the empty mark, and is no state
         pytest.param(
-            *FIRST_DAY_SPENT["on_plan"],
+            _first_day_spent(day_plan=100, price=100),
+            _first_days_figures,
             [
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
@@ -655,11 +792,12 @@ FIRST_DAY_SPENT = {
                 (GROUP_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
                 (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
             ],
-            id="on_plan",
+            id="first_day_on_plan",
         ),
         # nothing spent: each expense cell draws the empty mark
         pytest.param(
-            *FIRST_DAY_SPENT["nothing_spent"],
+            _first_day_spent(day_plan=100, price=0),
+            _first_days_figures,
             [
                 (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
                 (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
@@ -667,11 +805,12 @@ FIRST_DAY_SPENT = {
                 (GROUP_FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
             ],
-            id="nothing_spent",
+            id="first_day_nothing_spent",
         ),
         # a bracketed figure sits in the highlighter
         pytest.param(
-            *FIRST_DAY_SPENT["over_plan"],
+            _first_day_spent(day_plan=0, price=100),
+            _first_days_figures,
             [
                 (FIGURE_HOOKS, 'data-cell=""', "1,00"),
                 (TOTAL_FIGURE_HOOKS, 'data-cell=""', "1,00"),
@@ -679,88 +818,85 @@ FIRST_DAY_SPENT = {
                 (GROUP_FIGURE_HOOKS, 'data-plan="over" data-cell=""', "[-1,00]"),
                 (FIGURE_HOOKS, 'data-plan="behind" data-cell=""', "-1,00"),
             ],
-            id="over_plan",
+            id="first_day_over_plan",
         ),
-    ],
-)
-def test_view_month_day_rows_draw_each_days_cells(
-    client_logged, day_plan, price, figures
-):
-    DayPlanFactory(year=1999, month=1, price=day_plan)
-    ExpenseFactory(date=date(1999, 1, 1), price=price)
-
-    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
-
-    assert _cells(_bracketed(row, "day-table__highlight"), "td")[1:] == figures
-
-
-# a day's first cell names the day and opens it below its row, once
-def test_a_day_rows_day_cell_opens_its_day(client_logged):
-    ExpenseFactory(date=date(1999, 1, 1))
-
-    row = re.search(r'id="row-1"(.*?)</tr>', _january_days(client_logged), re.S)[1]
-    day_hooks, day_attrs, day_text = _cells(row, "td")[0]
-    day = (
-        rf"01<span {hook('day-table__weekday')}>Pn</span>"
-        + element("i", "bi-chevron-right", "day-table__open")
-        + r"[^>]*></i>"
-    )
-
-    assert (day_hooks, day_attrs, bool(re.fullmatch(day, day_text))) == (
-        ("day-table__day",),
-        '@click="open[1] = !open[1]"'
-        f' hx-get="{OPENED_DAY_URL}" hx-target="#row-1" hx-swap="afterend"'
-        ' hx-trigger="click once"',
-        True,
-    )
-
-
-# the 2nd's left for the day (0) starts again from its plan, whatever the 1st spent;
-# its left for the month (1) carries the 1st's spending on
-@pytest.mark.parametrize(
-    "case, column, left",
-    [
-        pytest.param("within_plan", 0, "10.000,00", id="day_within_plan"),
-        pytest.param("on_plan", 0, "1,00", id="day_on_plan"),
-        pytest.param("over_plan", 0, NOTHING, id="day_over_plan"),
-        pytest.param("within_plan", 1, "19.999,99", id="month_within_plan"),
-        pytest.param("on_plan", 1, "1,00", id="month_on_plan"),
-        pytest.param("over_plan", 1, "-1,00", id="month_over_plan"),
-    ],
-)
-def test_the_second_days_lefts_after_the_firsts_spending(
-    client_logged, case, column, left
-):
-    day_plan, price = FIRST_DAY_SPENT[case]
-    DayPlanFactory(year=1999, month=1, price=day_plan)
-    ExpenseFactory(date=date(1999, 1, 1), price=price)
-
-    assert _day_plan_figures(_january_days(client_logged))["2"][column] == left
-
-
-@pytest.mark.parametrize(
-    "seed",
-    [
-        pytest.param(ExpenseTypeFactory, id="empty_month"),
+        # the 2nd's left for the day starts again from its plan, whatever the 1st
+        # spent; its left for the month carries the 1st's spending on
         pytest.param(
-            lambda: ExpenseFactory(date=date(1999, 1, 1), price=0), id="nothing_spent"
+            _first_day_spent(day_plan=1000000, price=1),
+            _second_days_lefts,
+            ["10.000,00", "19.999,99"],
+            id="second_day_within_plan",
+        ),
+        pytest.param(
+            _first_day_spent(day_plan=100, price=100),
+            _second_days_lefts,
+            ["1,00", "1,00"],
+            id="second_day_on_plan",
+        ),
+        pytest.param(
+            _first_day_spent(day_plan=0, price=100),
+            _second_days_lefts,
+            [NOTHING, "-1,00"],
+            id="second_day_over_plan",
+        ),
+        # a day's first cell names the day and opens it below its row, once; its
+        # weekday in core's two letters: Thursday is Kt, where date:"D" draws K
+        pytest.param(
+            lambda: ExpenseFactory(date=date(1999, 1, 1)),
+            _day_cell(1),
+            (
+                ("day-table__day",),
+                f'@click="open[1] = !open[1]" hx-get="{_opened_from(1)}"'
+                ' hx-target="#row-1" hx-swap="afterend" hx-trigger="click once"',
+                [("01", "Pn")],
+            ),
+            id="day_cell_friday",
+        ),
+        pytest.param(
+            lambda: ExpenseFactory(date=date(1999, 1, 7)),
+            _day_cell(7),
+            (
+                ("day-table__day",),
+                f'@click="open[7] = !open[7]" hx-get="{_opened_from(7)}"'
+                ' hx-target="#row-7" hx-swap="afterend" hx-trigger="click once"',
+                [("07", "Kt")],
+            ),
+            id="day_cell_thursday",
+        ),
+        # the total row sums each column
+        pytest.param(
+            ExpenseTypeFactory,
+            _total_row,
+            _a_total_row(*EMPTY_FIGURES),
+            id="total_row_empty_month",
+        ),
+        pytest.param(
+            lambda: ExpenseFactory(date=date(1999, 1, 1), price=0),
+            _total_row,
+            _a_total_row(*EMPTY_FIGURES),
+            id="total_row_nothing_spent",
+        ),
+        pytest.param(
+            _two_types_spent,
+            _total_row,
+            _a_total_row(
+                (FIGURE_HOOKS, 'data-cell=""', "1,00"),
+                (FIGURE_HOOKS, 'data-cell=""', "2,50"),
+                (TOTAL_FIGURE_HOOKS, 'data-cell=""', "3,50"),
+            ),
+            id="total_row_two_types_spent",
         ),
     ],
 )
-def test_an_empty_months_day_table_total_row_draws_empty_cells(client_logged, seed):
+def test_the_day_table_draws_each_rows_cells(
+    main_user, client_logged, seed, read, cells
+):
+    main_user.year, main_user.month = 1999, 1
+    main_user.save()
     seed()
 
-    foot = re.search(r"<tfoot>(.*?)</tfoot>", _january_days(client_logged), re.S)[1]
-
-    # Diena and Likutis have no total: blank
-    assert _cells(foot, "t[dh]") == [
-        ((), "", "Viso"),
-        (FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
-        (TOTAL_FIGURE_HOOKS, 'data-cell="empty"', NOTHING),
-        NO_SAVINGS,
-        (("main__group-start",), 'data-cell="empty"', ""),
-        ((), 'data-cell="empty"', ""),
-    ]
+    assert read(_january_days(client_logged)) == cells
 
 
 @time_machine.travel(date(1999, 1, 11), tick=False)
@@ -786,9 +922,7 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     DayPlanFactory(year=1999, month=1, price=4846)
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-    # the Cards sit in their grid, above the chart
-    above_chart = content.partition('id="chart-plan-data"')[0]
-    grid = inside_div(above_chart, "stat-cards")
+    grid = inside_div(content, "stat-cards")
 
     assert delta_stat_cards(grid) == [
         ("Pajamos", "1.235", "planas 1.000", "gain", "+235"),
@@ -861,7 +995,7 @@ def test_planas_hands_each_chart_its_data(
     main_user.save()
     for title, plan, spent in types:
         expense_type = ExpenseTypeFactory(title=title)
-        ExpensePlanFactory(expense_type=expense_type, price=plan)
+        ExpensePlanFactory(expense_type=expense_type, year=1999, month=1, price=plan)
         ExpenseFactory(
             date=date(1999, 1, 2),
             price=spent,
@@ -888,73 +1022,39 @@ def test_planas_pairs_the_plan_chart_with_the_last_year_chart(client_logged):
     ]
 
 
-# the Last year chart's title names its month, and today's month the day both years
-# count to; the legend names each year's bars and, in today's month, the whole month
+# each path is served, and saves the month it names or keeps the one remembered
 @pytest.mark.parametrize(
-    "today, month, drawn",
+    "path, served",
     [
-        pytest.param(
-            date(1999, 1, 19),
-            1,
-            [
-                ("Sausis ir pernai", "iki 19 d."),
-                ("this_year", "1999 iki 19 d."),
-                ("last_year", "1998 iki 19 d."),
-                ("whole_month", "1998, visas mėnuo"),
-            ],
-            id="todays_month",
-        ),
-        pytest.param(
-            date(1999, 4, 19),
-            3,
-            [("Kovas ir pernai", ""), ("this_year", "1999"), ("last_year", "1998")],
-            id="past_month",
-        ),
-        # last year's whole month alone, no aside
-        pytest.param(
-            date(1999, 2, 19),
-            3,
-            [("Kovas ir pernai", ""), ("last_year", "1998")],
-            id="coming_month",
-        ),
-    ],
-)
-def test_planas_names_the_last_year_chart_by_its_month(
-    main_user, client_logged, today, month, drawn
-):
-    main_user.year, main_user.month = 1999, month
-    main_user.save()
-
-    with time_machine.travel(today, tick=False):
-        content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
-
-    assert [
-        PANEL_TITLE.findall(panel) + CHART_LEGEND.findall(panel)
-        for panel in LAST_YEAR_PANEL.findall(content)
-    ] == [drawn]
-
-
-@pytest.mark.parametrize(
-    "path, expect",
-    [
-        pytest.param("/month/days/1/", 1, id="a_month"),
-        pytest.param("/month/days/13/", 5, id="past_december"),
-        pytest.param("/month/days/0/", 5, id="before_january"),
-        pytest.param("/month/plan/", 5, id="planas_bare_path_saves_none"),
-        pytest.param("/month/plan/3/", 3, id="planas_a_month"),
-        pytest.param("/month/plan/13/", 5, id="planas_past_december"),
+        pytest.param("/month/days/1/", (200, 1), id="a_month"),
+        pytest.param("/month/days/12/", (200, 12), id="december"),
+        pytest.param("/month/days/13/", (200, 5), id="past_december"),
+        pytest.param("/month/days/0/", (200, 5), id="before_january"),
+        pytest.param("/month/plan/", (200, 5), id="planas_bare_path_saves_none"),
+        pytest.param("/month/plan/3/", (200, 3), id="planas_a_month"),
+        pytest.param("/month/plan/13/", (200, 5), id="planas_past_december"),
     ],
 )
 def test_dienos_and_planas_save_the_month_their_path_names(
-    path, expect, main_user, client_logged
+    path, served, main_user, client_logged
 ):
     main_user.month = 5
     main_user.save()
 
-    client_logged.get(path)
+    response = client_logged.get(path)
 
     main_user.refresh_from_db()
-    assert main_user.month == expect
+    assert (response.status_code, main_user.month) == served
+
+
+# a month out of range, read: the page itself cannot draw one, so only the read shows it
+@pytest.mark.parametrize("month", [0, 13, 20, -1])
+def test_get_month_falls_back_to_the_users_month(month):
+    view = TabDays()
+    view.request = SimpleNamespace(user=UserFactory.build(month=7))
+    view.kwargs = {"month": month}
+
+    assert view.get_month() == 7
 
 
 # a whole-row save writes back every column as the request read it
@@ -1007,20 +1107,25 @@ def _queries(client, user, url, count, day_of, year):
                 expense_name=ExpenseNameFactory(title=f"Name {n}", parent=food),
                 attachment=f"1/1/{year}.01_{n}.jpg",
             )
-    with CaptureQueriesContext(connection) as ctx:
-        client.get(url)
-    return len(ctx)
+    return count_queries(lambda: client.get(url))
 
 
 @pytest.mark.parametrize(
     "url, day_of, year",
     [
-        pytest.param("/month/", lambda n: n, 1999, id="days"),
-        pytest.param("/month/plan/", lambda n: n, 1999, id="plan"),
+        pytest.param(reverse("bookkeeping:tab_days"), lambda n: n, 1999, id="days"),
+        pytest.param(reverse("bookkeeping:tab_plan"), lambda n: n, 1999, id="plan"),
         pytest.param(OPENED_DAY_URL, lambda n: 1, 1999, id="an_opened_day"),
         # Planas reads last year's month for the Last year chart
-        pytest.param("/month/plan/", lambda n: n, 1998, id="plan_last_year"),
-        pytest.param("/month/plan/1/", lambda n: n, 1999, id="plan_a_month_picked"),
+        pytest.param(
+            reverse("bookkeeping:tab_plan"), lambda n: n, 1998, id="plan_last_year"
+        ),
+        pytest.param(
+            reverse("bookkeeping:month_plan", args=[1]),
+            lambda n: n,
+            1999,
+            id="plan_a_month_picked",
+        ),
     ],
 )
 def test_view_month_query_count_does_not_grow_with_the_expenses(

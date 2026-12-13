@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, date, datetime
+from html.parser import HTMLParser
 
 import pytest
 from django.urls import reverse
@@ -109,25 +110,31 @@ NOT_COUNTED = [("none", "empty", "none", NOTHING), ("none", "empty", "none", NOT
 # a worth of 15,00 and of 5,00 against the 10,00 taken in
 OVER = [("none", "", "none", "15,00"), ("gain", "none", "none", "5,00")]
 UNDER = [("none", "", "none", "5,00"), ("loss", "none", "none", "-5,00")]
+# an account whose worth was never checked
+NO_WORTH = ()
 
 
-# each account takes 10,00 in; a worth is its Have, none leaves it never counted
+# each account takes 10,00 in; its worths are its Have, NO_WORTH leaves it never counted
 @pytest.mark.parametrize(
     "worths, cells",
     [
-        pytest.param([1500], [OVER] * 2, id="gain"),
-        pytest.param([500], [UNDER] * 2, id="loss"),
-        pytest.param([1000], [[HAVE, MATCH]] * 2, id="match"),
-        pytest.param([None], [NOT_COUNTED] * 2, id="not_counted"),
+        pytest.param([(1500,)], [OVER] * 2, id="gain"),
+        pytest.param([(500,)], [UNDER] * 2, id="loss"),
+        pytest.param([(1000,)], [[HAVE, MATCH]] * 2, id="match"),
+        pytest.param([NO_WORTH], [NOT_COUNTED] * 2, id="not_counted"),
         # the Total reads the counted row alone, the other's -10,00 neither a mismatch
         # nor a part of its sum
         pytest.param(
-            [1000, None], [[HAVE, MATCH], NOT_COUNTED, [HAVE, MATCH]], id="one_counted"
+            [(1000,), NO_WORTH],
+            [[HAVE, MATCH], NOT_COUNTED, [HAVE, MATCH]],
+            id="one_counted",
         ),
-        pytest.param([1500, None], [OVER, NOT_COUNTED, OVER], id="one_counted_over"),
+        pytest.param(
+            [(1500,), NO_WORTH], [OVER, NOT_COUNTED, OVER], id="one_counted_over"
+        ),
         # +5,00 and -5,00: the rows disagree, so the Total's 0 is drawn, in ink
         pytest.param(
-            [1500, 500],
+            [(1500,), (500,)],
             [
                 OVER,
                 UNDER,
@@ -140,73 +147,122 @@ UNDER = [("none", "", "none", "5,00"), ("loss", "none", "none", "-5,00")]
 def test_have_and_delta_read_the_worth_check_on_the_row_and_the_total(
     main_user, client_logged, worths, cells
 ):
+    select_year(main_user, 1999)
     with quiet_build(main_user):
-        for number, worth in enumerate(worths, start=1):
+        for number, prices in enumerate(worths, start=1):
             account = AccountFactory(title=f"Account{number}")
-            IncomeFactory(account=account, price=1000)
-            if worth is not None:
-                factories.AccountWorthFactory(account=account, price=worth)
+            IncomeFactory(account=account, price=1000, date=date(1999, 1, 1))
+            for price in prices:
+                factories.AccountWorthFactory(
+                    account=account,
+                    price=price,
+                    date=datetime(1999, 1, 1, tzinfo=UTC),
+                )
 
     table = tab_table(client_logged, OVERVIEW, "accounts")
 
     assert _worth_cells(table) == cells
 
 
-# Fondai's line stands after both Panels, outside any, so it shows with no fund too
+# each balance Tab's route and seed; Fondai's Check line shows with no fund too
+SEEDED_TABS = {
+    "accounts": (OVERVIEW, factories.AccountWorthFactory),
+    "funds": (FUNDS_TAB, lambda: (SavingFactory(), PensionFactory())),
+    "empty-funds": (FUNDS_TAB, lambda: None),
+}
+
+
+class _RefreshPosters(HTMLParser):
+    """(tag, its hx- and data-hx- attributes' names, sorted, valued or not) of each
+    element posting the refresh, however its attributes are quoted."""
+
+    def __init__(self):
+        super().__init__()
+        self.posters = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        if REFRESH_URL in (values.get("hx-post"), values.get("data-hx-post")):
+            names = [name for name, _ in attrs if name.startswith(("hx-", "data-hx-"))]
+            self.posters.append((tag, sorted(names)))
+
+
+def _refresh_posters(content):
+    parser = _RefreshPosters()
+    parser.feed(content)
+    return parser.posters
+
+
+def _line(sentence, tab):
+    return [(QUIET, sentence, f"refresh-{tab}", REFRESH_URL, "Perskaičiuoti likučius")]
+
+
+def _swap(tab):
+    line = f"check-line-{tab}"
+    return [(line, f"#{line}", "outerHTML", "#indicator")]
+
+
+# an hx- or data-hx- attribute added to or dropped from the posting button, or a
+# second element posting the refresh, fails
+ONE_POSTER = [
+    (
+        "button",
+        ["hx-headers", "hx-indicator", "hx-post", "hx-swap", "hx-target", "hx-vals"],
+    )
+]
+
+
 @pytest.mark.parametrize(
-    "url_name, seed, sentence, tab, place",
+    "name, read, expected",
     [
         pytest.param(
-            OVERVIEW,
-            factories.AccountWorthFactory,
-            MATCHES,
-            "accounts",
-            ("accounts", []),
-            id="accounts",
+            "accounts", check_lines, _line(MATCHES, "accounts"), id="accounts-line"
         ),
         pytest.param(
-            FUNDS_TAB,
-            lambda: (SavingFactory(), PensionFactory()),
-            FUNDS_SENTENCE,
-            "savings",
-            ("", ["savings", "pensions"]),
-            id="funds",
+            "funds", check_lines, _line(FUNDS_SENTENCE, "savings"), id="funds-line"
         ),
         pytest.param(
-            FUNDS_TAB,
-            lambda: None,
-            FUNDS_SENTENCE,
-            "savings",
-            ("", []),
-            id="empty-funds",
+            "empty-funds",
+            check_lines,
+            _line(FUNDS_SENTENCE, "savings"),
+            id="empty-funds-line",
+        ),
+        # the place: the Panel around the line, the Panels before it; Fondai's line
+        # stands after both Panels, outside any
+        pytest.param(
+            "accounts", check_line_places, [("accounts", [])], id="accounts-place"
+        ),
+        pytest.param(
+            "funds",
+            check_line_places,
+            [("", ["savings", "pensions"])],
+            id="funds-place",
+        ),
+        pytest.param(
+            "empty-funds", check_line_places, [("", [])], id="empty-funds-place"
+        ),
+        pytest.param(
+            "accounts", check_line_swaps, _swap("accounts"), id="accounts-swap"
+        ),
+        pytest.param("funds", check_line_swaps, _swap("savings"), id="funds-swap"),
+        pytest.param(
+            "empty-funds", check_line_swaps, _swap("savings"), id="empty-funds-swap"
+        ),
+        pytest.param("accounts", _refresh_posters, ONE_POSTER, id="accounts-poster"),
+        pytest.param("funds", _refresh_posters, ONE_POSTER, id="funds-poster"),
+        pytest.param(
+            "empty-funds", _refresh_posters, ONE_POSTER, id="empty-funds-poster"
         ),
     ],
 )
-def test_each_balance_tab_s_check_line_holds_its_refresh_swapping_it_under_the_overlay(
-    client_logged, url_name, seed, sentence, tab, place
+def test_each_balance_tab_draws_its_check_line(
+    main_user, client_logged, name, read, expected
 ):
+    select_year(main_user, 1999)
+    url_name, seed = SEEDED_TABS[name]
     seed()
-    content = tab_fragment(client_logged, reverse(url_name))
 
-    assert (
-        check_lines(content),
-        check_line_places(content),
-        check_line_swaps(content),
-        re.findall(rf'<(\w+)\b[^>]*\shx-post="{REFRESH_URL}"', content),
-    ) == (
-        [
-            (
-                QUIET,
-                sentence,
-                f"refresh-{tab}",
-                REFRESH_URL,
-                "Perskaičiuoti likučius",
-            )
-        ],
-        [place],
-        [(f"check-line-{tab}", f"#check-line-{tab}", "outerHTML", "#indicator")],
-        ["button"],
-    )
+    assert read(tab_fragment(client_logged, reverse(url_name))) == expected
 
 
 def _a_worth_of_each_kind():

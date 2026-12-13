@@ -1,4 +1,5 @@
 import itertools as it
+from dataclasses import dataclass
 
 from django.db.models import F, QuerySet, Sum
 from django.db.models.functions import Coalesce
@@ -14,10 +15,10 @@ from ....users.models import User
 from .dtos import IndexDataDTO
 
 
+@dataclass(frozen=True)
 class IndexDataProvider:
-    def __init__(self, user: User):
-        self.user = user
-        self.year = user.selected_year()
+    user: User
+    year: int
 
     def get_data(self) -> IndexDataDTO:
         return IndexDataDTO(

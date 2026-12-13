@@ -7,6 +7,7 @@ from . import expenses as expenses
 from . import forecast as forecast
 from . import index as index
 from . import month as month
+from . import no_incomes as no_incomes
 from . import pensions as pensions
 from . import savings as savings
 from . import summary_savings as summary_savings

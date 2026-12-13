@@ -1,8 +1,15 @@
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
 
-from ...services.expenses import ExpenseService
+from ....core.tests.utils import select_year
+from ....expenses.tests.factories import (
+    ExpenseFactory,
+    ExpenseNameFactory,
+    ExpenseTypeFactory,
+)
+from ...services.expenses import ExpenseService, load_service
 
 
 @pytest.fixture(name="balance")
@@ -71,3 +78,16 @@ def test_table_context(balance):
     # each type's sum over the four months, and their averages added up
     assert actual["avg"] == 21.5
     assert actual["avg_row"] == {"T1": 0.25, "T2": 21.25}
+
+
+@pytest.mark.django_db
+def test_expenses_service_reads_the_year_it_is_handed_not_the_users(main_user):
+    select_year(main_user, 2000)
+    food = ExpenseTypeFactory(title="Food")
+    bread = ExpenseNameFactory(title="Bread", parent=food)
+    for day, price in [(date(1999, 1, 1), 120), (date(2000, 1, 1), 70)]:
+        ExpenseFactory(date=day, expense_type=food, expense_name=bread, price=price)
+
+    actual = load_service(main_user, 1999, date(2000, 1, 1)).chart_context()
+
+    assert actual == [{"name": "Food", "y": 120}]

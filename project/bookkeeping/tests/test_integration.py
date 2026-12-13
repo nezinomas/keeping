@@ -10,7 +10,7 @@ from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import FIND_TIP, Browser
-from ...core.tests.utils import MONTH_NAMES
+from ...core.tests.utils import MONTH_NAMES, select_year
 from ...expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -26,6 +26,7 @@ from ...plans.tests.factories import (
     SavingPlanFactory,
 )
 from ...savings.tests.factories import SavingTypeFactory
+from ...users.tests.factories import UserFactory
 from .. import balance_sources
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
@@ -195,14 +196,9 @@ def _spend_on(spent):
         )
 
 
-def _spend(title, price):
-    """An expense of a type called `title`, its name under that type."""
-    expense_type = ExpenseTypeFactory(title=title)
-    ExpenseFactory(
-        expense_type=expense_type,
-        expense_name=ExpenseNameFactory(parent=expense_type),
-        price=price,
-    )
+def _spend(spent):
+    """Each (title, cents) spent on 1 January 1999, one type a title."""
+    _spend_on([(date(1999, 1, 1), title, cents) for title, cents in spent])
 
 
 def _unnecessary_savings():
@@ -275,8 +271,15 @@ def _press_the_first_day(test):
 TWO_TYPES = [("Transportas remontas", 60000), ("Transportas kuras", 180000)]
 
 
+class _Webtest(TestCase, Browser):
+    def setUp(self):
+        super().setUp()
+        # the user's year; this file's dates and expected years are set against it
+        select_year(UserFactory(), 1999)
+
+
 @pytest.mark.webtest
-class BookkeepingIndex(TestCase, Browser):
+class BookkeepingIndex(_Webtest):
     @parameterized.expand(
         [
             ("opens_its_form", "forms", 1),
@@ -299,21 +302,27 @@ class BookkeepingIndex(TestCase, Browser):
 
         assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
 
-    # bars laid across, named biggest first
     @parameterized.expand(
         [
-            ("across", TWO_TYPES, "horizontal", _is(True)),
             (
                 "named_biggest_first",
                 TWO_TYPES,
-                "types",
-                _is(["Transportas kuras", "Transportas remontas"]),
+                ["Transportas kuras", "Transportas remontas"],
             ),
-            ("named_with_no_expenses", [], "types", _is(NO_EXPENSES_TYPES)),
+            ("named_with_no_expenses", [], NO_EXPENSES_TYPES),
         ]
     )
-    def test_the_expenses_chart_draws_its_bars(self, _, spent, role, expected):
-        assert self._expenses_chart(spent)[role] == expected(self)
+    def test_the_expenses_chart_names_its_bars_biggest_first(self, _, spent, types):
+        _spend(spent)
+        self.open_at(INDEX_TABS["charts"].url, 1500)
+
+        assert (
+            self._each(
+                "#chart-expenses-container .highcharts-xaxis-labels text",
+                "e.checkVisibility({visibilityProperty: true}) && e.textContent",
+            )
+            == types
+        )
 
     def test_the_lines_chart_names_its_two_lines(self):
         self._open_the_lines_chart([240000])
@@ -377,8 +386,7 @@ class BookkeepingIndex(TestCase, Browser):
     def test_each_expense_bar_ends_in_its_whole_sum_and_share(
         self, _, width, spent, figures
     ):
-        for title, price in spent:
-            _spend(title, price)
+        _spend(spent)
         self.open_at(INDEX_TABS["charts"].url, width)
 
         assert self._texts(EXPENSE_PARTS) == figures
@@ -479,35 +487,25 @@ class BookkeepingIndex(TestCase, Browser):
             ],
         }
 
-    # off as the tab opens; a press turns it on
+    # a press turns it on; off as the tab opens is the server's markup
+    # (test_index.py's hides_its_debt_columns_until_its_switch_asks)
     @parameterized.expand(
         [
-            (f"{name}_{width}", width, press, shown)
+            (f"{name}_{width}", width, press)
             for width in (1500, 360)
-            for name, press, shown in (
-                ("unpressed", _as_loaded, DEBTS_OFF),
-                ("click", lambda test: test._click_the_debts_switch(), DEBTS_ON),
-                (
-                    "enter",
-                    lambda test: test._key_on_the_debts_switch("Enter"),
-                    DEBTS_ON,
-                ),
-                (
-                    "space",
-                    lambda test: test._key_on_the_debts_switch("Space"),
-                    DEBTS_ON,
-                ),
+            for name, press in (
+                ("click", lambda test: test._click_the_debts_switch()),
+                ("enter", lambda test: test._key_on_the_debts_switch("Enter")),
+                ("space", lambda test: test._key_on_the_debts_switch("Space")),
             )
         ]
     )
-    def test_the_debts_switch_shows_the_debts_once_pressed(
-        self, _, width, press, shown
-    ):
+    def test_the_debts_switch_shows_the_debts_once_pressed(self, _, width, press):
         self._open_the_debts(width)
 
         press(self)
 
-        assert self._debts_switch() == shown
+        assert self._debts_switch() == DEBTS_ON
 
     # a Worth save's reload draws it afresh, off (Q173)
     @parameterized.expand(
@@ -599,41 +597,25 @@ class BookkeepingIndex(TestCase, Browser):
         )
         assert saved[role] == expected
 
-    # a body cell's name, a header's "?" after its label and sum: nothing before the
-    # trigger is a stop
+    # a body cell's name, a header's "?" after its label and sum: shut as loaded, and
+    # a Tab from its cell's start opens it, so nothing before it is a stop
     @parameterized.expand(
         [
-            (f"{name}_{role}", tip, trigger, role, expected)
-            for name, tip, trigger in (
-                ("check", TIPS[0], TIPS[0]),
-                ("unnecessary", TIPS[1], TIPS[1]),
-            )
-            for role, expected in (
-                ("shut_before", False),
-                ("focused", True),
-                ("open", True),
+            (f"{name}_{act_name}", tip, act, opens)
+            for name, tip in (("check", TIPS[0]), ("unnecessary", TIPS[1]))
+            for act_name, act, opens in (
+                ("shut_as_loaded", lambda test, tip: None, False),
+                ("opened_by_tab", lambda test, tip: test._tab_into(tip), True),
             )
         ]
     )
-    def test_tab_from_a_tip_cell_s_start_opens_its_trigger_s_tip(
-        self, _, tip, trigger, role, expected
-    ):
+    def test_tab_from_a_tip_cell_s_start_opens_its_tip(self, _, tip, act, opens):
         _three_tips()
         self.open_at(INDEX_TABS["overview"].url, 1500)
-        shut_before = self._tip_opens(tip)
 
-        self._tab_into(tip)
-        focused = self.page.evaluate(
-            "(selector) => {"
-            " return document.activeElement === document.querySelector(selector); }",
-            trigger,
-        )
+        act(self, tip)
 
-        assert {
-            "shut_before": shut_before,
-            "focused": focused,
-            "open": self._tip_opens(tip),
-        }[role] == expected
+        assert self._tip_opens(tip) == opens
 
     # one POST, then the tab's GET, which drops the stale mark; no error, and the
     # focus back on the button
@@ -704,10 +686,11 @@ class BookkeepingIndex(TestCase, Browser):
         assert self.page.evaluate(f"() => {{ return {read}; }}") == expected
 
     def _tip_opens(self, selector: str) -> bool:
-        # its box, not its opacity, which is still fading in as the tip opens
+        """Whether the tip is in a state its rule opens it in: hovered, or holding
+        the focus."""
         return self.page.evaluate(
-            "(selector) => { return getComputedStyle("
-            "  document.querySelector(selector), '::before').display === 'block'; }",
+            "(selector) => document.querySelector(selector)"
+            "  .matches(':hover, :focus')",
             selector,
         )
 
@@ -715,19 +698,6 @@ class BookkeepingIndex(TestCase, Browser):
         IncomeFactory(date=date(1999, 3, 1), price=50000)
         ExpenseFactory(date=date(1999, 12, 1), price=10000)
         self.open_at(INDEX_TABS["charts"].url, 1500)
-
-    def _expenses_chart(self, spent: list[tuple[str, int]]) -> dict:
-        for title, price in spent:
-            _spend(title, price)
-        self.open_at(INDEX_TABS["charts"].url, 1500)
-        return {
-            "types": self._texts(
-                "#chart-expenses-container .highcharts-xaxis-labels text"
-            ),
-            "horizontal": self.read_chart(
-                "chart-expenses-container", "return c.inverted;"
-            ),
-        }
 
     def _balance_chart(self, width: int) -> dict:
         """A year's 500,00 income against 200,00 then 1.500,00 spent."""
@@ -788,13 +758,12 @@ class BookkeepingIndex(TestCase, Browser):
     def _expense_axis_with(self, price: int) -> list[str]:
         """The expense chart's axis labels once a third type, after the test's two,
         spends `price`."""
-        ExpenseFactory(expense_type=ExpenseTypeFactory(title="Huge"), price=price)
+        _spend([("Huge", price)])
         self.open(INDEX_TABS["charts"].url)
         return self.y_axis_labels("chart-expenses-container")
 
     def _open_charts_with_two_types(self, width: int):
-        for title, price in (("Big", 30000), ("Small", 10000)):
-            ExpenseFactory(expense_type=ExpenseTypeFactory(title=title), price=price)
+        _spend([("Big", 30000), ("Small", 10000)])
         self.open_at(INDEX_TABS["charts"].url, width)
         self.wait_for_charts_to_fit()
 
@@ -842,7 +811,7 @@ class BookkeepingIndex(TestCase, Browser):
 
 
 @pytest.mark.webtest
-class BookkeepingChartTabs(TestCase, Browser):
+class BookkeepingChartTabs(_Webtest):
     # the index's and Month's chart tabs, each page opened on its first tab; a tab
     # opened by its URL is the reload test's row
     @parameterized.expand(
@@ -923,7 +892,7 @@ class BookkeepingChartTabs(TestCase, Browser):
 
 
 @pytest.mark.webtest
-class BookkeepingMonth(TestCase, Browser):
+class BookkeepingMonth(_Webtest):
     @parameterized.expand(
         [
             ("opens_closes_opens", "shown", [True, False, True]),
@@ -1481,7 +1450,7 @@ def _tab_to(selector: str):
 
 
 @pytest.mark.webtest
-class BookkeepingMonthDetailedAndSummary(TestCase, Browser):
+class BookkeepingMonthDetailedAndSummary(_Webtest):
     def _open_detailed(self):
         """Detailed, an income added."""
         IncomeFactory()

@@ -2,9 +2,7 @@ from datetime import date
 from typing import NamedTuple
 
 import pytest
-from django.db import connection
 from django.db.models.signals import post_save
-from django.test.utils import CaptureQueriesContext
 
 from ....accounts.models import Account, AccountBalance
 from ....accounts.tests.factories import AccountFactory
@@ -14,7 +12,8 @@ from ....bookkeeping.tests.factories import (
     PensionWorthFactory,
     SavingWorthFactory,
 )
-from ....bookkeeping.tests.helper import quiet_build
+from ....bookkeeping.tests.helper import quiet_build, quiet_syncs
+from ....core.tests.utils import count_queries
 from ....debts.models import Debt
 from ....debts.services.model_services import DebtModelService
 from ....debts.tests.factories import BorrowFactory, BorrowReturnFactory
@@ -125,7 +124,8 @@ def listen(mocker):
 def created(name):
     """The row is made before the recorder listens, so only its own save counts."""
     wiring = WIRING[name]
-    instance = wiring.factory()
+    with quiet_syncs():
+        instance = wiring.factory()
     for field, value in wiring.edits.items():
         setattr(instance, field, value)
 
@@ -236,9 +236,7 @@ def test_deleting_a_debt_costs_the_same_queries_for_2_and_6_returns():
     def queries_to_delete(returns):
         debt = BorrowFactory()
         BorrowReturnFactory.create_batch(returns, debt=debt)
-        with CaptureQueriesContext(connection) as queries:
-            debt.delete()
-        return len(queries)
+        return count_queries(debt.delete)
 
     assert queries_to_delete(2) == queries_to_delete(6)
 
@@ -294,8 +292,9 @@ def test_a_quiet_build_leaves_what_a_per_save_build_leaves(main_user):
     per_save = _journal_state()
     assert all(per_save.values())
     records = (SavingClose, SavingChange, Saving, Pension, Income, Debt)
-    for model in (*records, Account, SavingType, PensionType):
-        model.objects.all().delete()
+    with quiet_syncs():
+        for model in (*records, Account, SavingType, PensionType):
+            model.objects.all().delete()
     for model in (AccountBalance, SavingBalance, PensionBalance):
         model.objects.all().delete()
     Journal.objects.update(first_record=first_record)

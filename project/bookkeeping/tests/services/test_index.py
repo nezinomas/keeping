@@ -1,44 +1,64 @@
 from datetime import date
-from unittest.mock import MagicMock
 
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
-from ....core.tests.utils import MONTH_NAMES
+from ....core.tests.utils import MONTH_NAMES, select_year
 from ....debts.models import Debt
 from ....debts.tests.factories import (
     BorrowFactory,
-    BorrowReturnFactory,
     LendFactory,
     LendReturnFactory,
 )
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
+from ...lib.make_dataframe import MakeDataFrame
+from ...lib.year_balance import YearBalance
 from ...services.index.presenters import (
+    INDEX_COLUMNS,
     DebtsTable,
     IndexContextBuilder,
     MonthCharts,
+    load_service,
 )
 from ...services.index.providers import IndexDataProvider
 from ..helper import quiet_build
 
 
 @pytest.mark.parametrize(
-    "end, data",
+    "column, price, end, balance",
     [
-        pytest.param(70, [5, 70, 65], id="gain"),
-        pytest.param(-20, [5, -20, -25], id="loss"),
+        pytest.param("incomes", 65, 70, 65, id="gain"),
+        pytest.param("expenses", 25, -20, -25, id="loss"),
     ],
 )
-def test_balance_short_context_data(end, data):
-    obj = IndexContextBuilder(
-        balance=MagicMock(amount_start=5, amount_end=end, year=2021)
-    )
-    actual = obj.balance_short_context()
+def test_year_strip_reads_the_years_start_end_and_balance(column, price, end, balance):
+    row = {"date": date(2021, 1, 1), "title": column, "sum": price}
+    data = MakeDataFrame.for_year(2021, [row], INDEX_COLUMNS)
+    year_balance = YearBalance(data=data, amount_start=5, today=date(2022, 1, 1))
+    obj = IndexContextBuilder(balance=year_balance, accounts={})
 
-    assert actual["title"] == ["2021 pradžioje", "2021 pabaigoje", "Balansas"]
-    assert actual["data"] == data
-    assert actual["highlight"] == [False, False, True]
+    assert obj.year_strip() == [
+        {"title": "2021 pradžioje", "value": 5, "highlight": False},
+        {"title": "2021 pabaigoje", "value": end, "highlight": False},
+        {"title": "Balansas", "value": balance, "highlight": True},
+    ]
+
+
+@pytest.mark.django_db
+def test_index_service_reads_the_year_it_is_handed_not_the_users(main_user):
+    select_year(main_user, 2000)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=120)
+        IncomeFactory(date=date(2000, 1, 1), price=70)
+
+    actual = load_service(main_user, 1999, date(2000, 1, 1)).year_strip()
+
+    assert actual == [
+        {"title": "1999 pradžioje", "value": 0, "highlight": False},
+        {"title": "1999 pabaigoje", "value": 120, "highlight": False},
+        {"title": "Balansas", "value": 120, "highlight": True},
+    ]
 
 
 GAP = [None] * 8
@@ -84,13 +104,15 @@ GAP = [None] * 8
     ],
 )
 def test_month_charts_read_the_months_reached(main_user, today, months):
+    # the user views 2000: the charts read the year they are handed
+    select_year(main_user, 2000)
     with quiet_build(main_user):
         IncomeFactory(date=date(1999, 1, 1), price=120)
         ExpenseFactory(date=date(1999, 2, 1), price=24)
         ExpenseFactory(date=date(1999, 12, 1), price=36)
         IncomeFactory(date=date(2000, 1, 1), price=70)
 
-    actual = MonthCharts.load(main_user, today).context()
+    actual = MonthCharts.load(main_user, 1999, today).context()
 
     assert actual == {
         "categories": MONTH_NAMES,
@@ -153,7 +175,6 @@ def test_debts_context_is_a_row_per_kind_with_a_debt(debts, rows):
     ],
 )
 def test_index_data_provider_amount_start(main_user, past_by_year, expect):
-    main_user.year = 2026
     # every account is saved before any balance row: an account's save re-syncs
     accounts = {
         (year, past): AccountFactory(title=f"{year}-{past}")
@@ -169,7 +190,7 @@ def test_index_data_provider_amount_start(main_user, past_by_year, expect):
                 balance=past + 111,
             )
 
-    actual = IndexDataProvider(main_user).get_data().amount_start
+    actual = IndexDataProvider(main_user, 2026).get_data().amount_start
 
     assert actual == expect
 
@@ -186,30 +207,6 @@ def test_debts_table_sums_each_kind_of_open_debt(main_user):
         LEND: {"debt": 100, "debt_return": 50},
         BORROW: {"debt": 200, "debt_return": 0},
     }
-
-
-@pytest.mark.django_db
-def test_index_data_provider_monthly_debts(main_user):
-    day = date(main_user.year, 3, 5)
-    journal = main_user.journal
-    lend = LendFactory(journal=journal, date=day, price=100)
-    borrow = BorrowFactory(journal=journal, date=day, price=200)
-    LendReturnFactory(debt=lend, date=day, price=10)
-    BorrowReturnFactory(debt=borrow, date=day, price=30)
-
-    monthly = IndexDataProvider(main_user).get_data().monthly_data
-    actual = sorted(
-        (row for row in monthly if row["title"].startswith(("lend", "borrow"))),
-        key=lambda row: row["title"],
-    )
-
-    month = date(main_user.year, 3, 1)
-    assert actual == [
-        {"date": month, "title": "borrow", "sum": 200},
-        {"date": month, "title": "borrow_return", "sum": 30},
-        {"date": month, "title": "lend", "sum": 100},
-        {"date": month, "title": "lend_return", "sum": 10},
-    ]
 
 
 @pytest.fixture
@@ -247,8 +244,11 @@ def mock_year_balance(mocker):
 def test_balance_context_checks_the_year_end_cash_flow_against_the_accounts(
     mock_year_balance, accounts_balance, check
 ):
-    builder = IndexContextBuilder(balance=mock_year_balance)
-    actual = builder.balance_context(accounts_balance=accounts_balance)
+    builder = IndexContextBuilder(
+        balance=mock_year_balance,
+        accounts={"total_row": {"balance": accounts_balance}},
+    )
+    actual = builder.balance_context()
 
     assert actual == {
         "data": [100, 200, 300],

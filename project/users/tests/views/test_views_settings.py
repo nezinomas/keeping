@@ -8,6 +8,7 @@ from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ....journals.tests.factories import JournalFactory
 from ..factories import User, UserFactory
+from .utils import delete_url
 
 pytestmark = pytest.mark.django_db
 
@@ -50,10 +51,6 @@ USER_ROW = re.compile(
 )
 
 
-def _delete_url(user):
-    return reverse("users:settings_users_delete", kwargs={"pk": user.pk})
-
-
 def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
     ana = UserFactory(
         username="ana", email="ana@ana.lt", is_superuser=True, journal=main_user.journal
@@ -73,8 +70,8 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
     ]
 
     assert sorted(actual) == [
-        ("ana", "ana@ana.lt", ("superuser-yes",), (_delete_url(ana), "Trinti")),
-        ("ben", "ben@ben.lt", ("superuser-no",), (_delete_url(ben), "Trinti")),
+        ("ana", "ana@ana.lt", ("superuser-yes",), (delete_url(ana), "Trinti")),
+        ("ben", "ben@ben.lt", ("superuser-no",), (delete_url(ben), "Trinti")),
     ]
 
 

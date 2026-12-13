@@ -13,6 +13,7 @@ from ....users.models import User
 from ...lib.balance_base import BalanceBase
 from ...lib.make_dataframe import MakeDataFrame
 from ...lib.year_balance import YearBalance
+from .. import accounts
 from ..wealth.presenters import WealthPresenter
 from .providers import IndexDataProvider
 
@@ -32,48 +33,61 @@ INDEX_COLUMNS = (
 MONTHS = range(1, 13)
 
 
-def year_strip_titles(year: int) -> list[str]:
-    """The Year strip's heads, which the Forecast's figures read under too."""
+def year_strip_rows(year: int, start: float, end: float, balance: float) -> list[dict]:
+    """The Year strip's three figures under their heads, which the Forecast's take
+    too; only the balance is highlighted."""
     return [
-        _("Start of %(year)s") % {"year": year},
-        _("End of %(year)s") % {"year": year},
-        _("Balance"),
+        {
+            "title": _("Start of %(year)s") % {"year": year},
+            "value": start,
+            "highlight": False,
+        },
+        {
+            "title": _("End of %(year)s") % {"year": year},
+            "value": end,
+            "highlight": False,
+        },
+        {"title": _("Balance"), "value": balance, "highlight": True},
     ]
 
 
 class IndexContextBuilder:
-    def __init__(self, balance: YearBalance):
-        self._balance = balance
+    """What Apžvalga and Balansas read: the year's balance, and the Account balances
+    table, whose total the Cash-flow check holds against the year's end."""
 
-    def balance_context(self, accounts_balance: int) -> dict:
+    def __init__(self, balance: YearBalance, accounts: dict):
+        self._balance = balance
+        self.accounts = accounts
+
+    @property
+    def accounts_total(self) -> int:
+        return self.accounts["total_row"]["balance"]
+
+    def balance_context(self) -> dict:
         return {
             "data": self._balance.balance,
             "total_row": self._balance.total_row,
             "amount_end": self._balance.amount_end,
             "avg_row": self._balance.average,
-            "cash_flow_check": self.check_cash_flow(accounts_balance),
+            "cash_flow_check": self.check_cash_flow(),
         }
 
-    def check_cash_flow(self, accounts_balance: int) -> dict:
+    def check_cash_flow(self) -> dict:
         cash_flow = self._balance.amount_end
         state = "match"
-        if cash_flow != accounts_balance:
+        if cash_flow != self.accounts_total:
             state = "mismatch"
         return {
             "state": state,
             "cash_flow": cash_flow,
-            "difference": accounts_balance - cash_flow,
+            "difference": self.accounts_total - cash_flow,
         }
 
-    def balance_short_context(self) -> dict:
+    def year_strip(self) -> list[dict]:
         start = self._balance.amount_start
         end = self._balance.amount_end
 
-        return {
-            "title": year_strip_titles(self._balance.year),
-            "data": [start, end, (end - start)],
-            "highlight": [False, False, True],
-        }
+        return year_strip_rows(self._balance.year, start, end, end - start)
 
     def cards(self, wealth: WealthPresenter) -> list[Card]:
         averages = {
@@ -115,24 +129,31 @@ def _profit(cents: int) -> str:
     return amount(cents, places)
 
 
-def funds_cards(savings: dict, pensions: dict) -> list[Card]:
-    """Fondai's Cards: the Saved share, then each table's total profit."""
-    return [
-        savings["saved_share"],
-        _profit_card(_("Fund profit"), savings),
-        _profit_card(_("Pension profit"), pensions),
-    ]
+def funds_context(savings: dict, pensions: dict) -> dict:
+    """Fondai's Cards (the Saved share, then each table's total profit) and its two
+    tables, each with the Panel id and the column title it draws."""
+    return {
+        "cards": [
+            savings["saved_share"],
+            _profit_card(_("Fund profit"), savings),
+            _profit_card(_("Pension profit"), pensions),
+        ],
+        "tables": [
+            {**savings, "id": "savings", "name_title": _("Fund")},
+            {**pensions, "id": "pensions", "name_title": _("Pension fund")},
+        ],
+    }
 
 
-def load_service(user: User, today: date) -> IndexContextBuilder:
-    year = user.selected_year()
-    provider = IndexDataProvider(user)
-    dto = provider.get_data()
+def load_service(user: User, year: int, today: date) -> IndexContextBuilder:
+    dto = IndexDataProvider(user, year).get_data()
 
     df = MakeDataFrame.for_year(year, dto.monthly_data, INDEX_COLUMNS)
     balance = YearBalance(data=df, amount_start=dto.amount_start, today=today)
 
-    return IndexContextBuilder(balance=balance)
+    return IndexContextBuilder(
+        balance=balance, accounts=accounts.load_service(user, year)
+    )
 
 
 @dataclass(frozen=True)
@@ -146,11 +167,10 @@ class MonthCharts:
     boundary: YearBoundary
 
     @classmethod
-    def load(cls, user: User, today: date) -> "MonthCharts":
-        provider = IndexDataProvider(user)
-        data = provider.get_incomes_and_expenses()
-        df = MakeDataFrame.for_year(provider.year, data, ("incomes", "expenses")).data
-        boundary = YearBoundary(provider.year, today)
+    def load(cls, user: User, year: int, today: date) -> "MonthCharts":
+        data = IndexDataProvider(user, year).get_incomes_and_expenses()
+        df = MakeDataFrame.for_year(year, data, ("incomes", "expenses")).data
+        boundary = YearBoundary(year, today)
         return cls(
             df["incomes"].to_list(),
             df["expenses"].to_list(),

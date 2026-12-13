@@ -30,10 +30,10 @@ def _nav(client, path: str) -> str:
 @pytest.mark.parametrize(
     "path, url_name",
     [
-        ("/", "bookkeeping:index"),
-        ("/month/", "bookkeeping:month"),
-        ("/month/days/3/", "bookkeeping:month"),
-        ("/month/plan/", "bookkeeping:month"),
+        ("/", "bookkeeping:tab_overview"),
+        ("/month/", "bookkeeping:tab_days"),
+        ("/month/days/3/", "bookkeeping:tab_days"),
+        ("/month/plan/", "bookkeeping:tab_days"),
         ("/detailed/", "bookkeeping:detailed"),
         ("/expenses/", "expenses:index"),
         ("/incomes/", "incomes:index"),
