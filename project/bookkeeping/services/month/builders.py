@@ -17,6 +17,10 @@ from ....core.lib.stat_card import DeltaStatCard
 from ....core.lib.table_columns import DATE, SAVINGS, TOTAL
 from .dtos import CardFigures
 
+PAST_MONTH = "past"
+TODAYS_MONTH = "today"
+COMING_MONTH = "coming"
+
 
 class DayTableBuilder:
     def __init__(self, expense_df: pl.DataFrame, saving_df: pl.DataFrame):
@@ -135,11 +139,6 @@ def plan_chart_state(fact: int, plan: int) -> str:
     if 10 * fact <= 11 * plan:
         return "near"
     return "over"
-
-
-PAST_MONTH = "past"
-TODAYS_MONTH = "today"
-COMING_MONTH = "coming"
 
 
 def month_state(year: int, month: int, today: date) -> str:
