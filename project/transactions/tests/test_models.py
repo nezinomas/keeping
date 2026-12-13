@@ -7,6 +7,7 @@ from ...accounts.services.model_services import (
     AccountBalanceModelService,
 )
 from ...accounts.tests.factories import AccountBalance, AccountFactory
+from ...bookkeeping.tests.helper import quiet_build, quiet_syncs
 from ...core.tests.utils import count_queries
 from ...expenses.tests.factories import ExpenseFactory
 from ...incomes.tests.factories import IncomeFactory
@@ -268,7 +269,8 @@ def kept_and_emptied(name, ends_with_a_past, accounts, funds):
 def test_save_carries_each_ends_past(
     main_user, kind, ends_with_a_past, accounts, funds, balances_emptied
 ):
-    from_account, to_account = ends_with_a_past()
+    with quiet_build(main_user):
+        from_account, to_account = ends_with_a_past()
 
     if balances_emptied:
         AccountBalance.objects.all().delete()
@@ -283,10 +285,12 @@ def test_save_carries_each_ends_past(
 
 
 def from_and_to(kind):
-    return {
-        "from_account": kind.from_factory(title="From"),
-        "to_account": kind.to_factory(title="To"),
-    }
+    # ends with no move hold no balance row
+    with quiet_syncs():
+        return {
+            "from_account": kind.from_factory(title="From"),
+            "to_account": kind.to_factory(title="To"),
+        }
 
 
 def new_amount(kind):

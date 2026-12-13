@@ -5,7 +5,7 @@ from functools import partial
 
 import pytest
 import time_machine
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -34,6 +34,7 @@ from ...core.tests.utils import (
     select_year,
     stat_cards,
 )
+from ...users.tests.factories import UserFactory
 from ..models import Count, CountType
 from ..tabs import TABS
 from .factories import CountFactory, CountTypeFactory
@@ -656,6 +657,29 @@ def _empty_day_label(content):
     )
 
 
+# drawn once for the module's reads, its rows rolled back: `main_user` and
+# `client_logged` are function-scoped
+@pytest.fixture(name="counters_overview", scope="module")
+def fixture_counters_overview(django_db_setup, django_db_blocker):
+    with (
+        django_db_blocker.unblock(),
+        transaction.atomic(),
+        time_machine.travel(datetime(1999, 7, 1)),
+    ):
+        user = UserFactory()
+        user.journal.first_record = date(1999, 1, 1)
+        user.journal.save()
+        select_year(user, 1999)
+        opened = CountTypeFactory(title="Rūkymas")
+        other = CountTypeFactory(title="Yyy")
+        CountFactory(count_type=opened, date=date(1999, 1, 2), quantity=99)
+        client = Client()
+        client.force_login(user)
+        content = client.get(counter_url("counts:index", opened)).content.decode()
+        transaction.set_rollback(True)
+    return content, opened, other
+
+
 # each read of one Counter's overview: Rūkymas open, 99 counted on Jan 2, beside Yyy
 @pytest.mark.parametrize(
     "read, expected_of",
@@ -756,15 +780,8 @@ def _empty_day_label(content):
         ),
     ],
 )
-@time_machine.travel(datetime(1999, 7, 1))
-def test_a_counters_overview_draws(client_logged, main_user, read, expected_of):
-    select_year(main_user, 1999)
-    opened = CountTypeFactory(title="Rūkymas")
-    other = CountTypeFactory(title="Yyy")
-    CountFactory(count_type=opened, date=date(1999, 1, 2), quantity=99)
-
-    url = counter_url("counts:index", opened)
-    content = client_logged.get(url).content.decode("utf-8")
+def test_a_counters_overview_draws(counters_overview, read, expected_of):
+    content, opened, other = counters_overview
 
     assert read(content) == expected_of(opened, other)
 

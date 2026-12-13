@@ -7,6 +7,7 @@ from django.db.models.signals import post_save
 from ....accounts.models import AccountBalance
 from ....accounts.services.model_services import AccountBalanceModelService
 from ....accounts.tests.factories import AccountFactory
+from ....bookkeeping.tests.helper import quiet_build
 from ....incomes.tests.factories import IncomeFactory
 from ...models import Debt, DebtReturn
 from ...services.model_services import DebtReturnModelService
@@ -15,7 +16,6 @@ from ..helpers import (
     DEBT_FACTORIES,
     DEBT_TYPES,
     RETURN_FACTORIES,
-    assert_balance,
 )
 
 pytestmark = pytest.mark.django_db
@@ -156,6 +156,16 @@ def _price_set_to_one(obj):
     obj.save()
 
 
+def _year_1999_of(account):
+    row = AccountBalance.objects.get(account_id=account.pk, year=1999)
+    return {
+        "title": row.account.title,
+        "incomes": row.incomes,
+        "expenses": row.expenses,
+        "balance": row.balance,
+    }
+
+
 @pytest.mark.parametrize(
     "debt_type, change, kept_prices, before, after",
     [
@@ -209,19 +219,23 @@ def _price_set_to_one(obj):
         ),
     ],
 )
-def test_debt_return_post_save_or_delete(debt_type, change, kept_prices, before, after):
-    account = AccountFactory(title="Kasa")
-    obj = RETURN_FACTORIES[debt_type](account=account, debt__account=account)
-    for price in kept_prices:
-        RETURN_FACTORIES[debt_type](debt=obj.debt, price=price, account=account)
+def test_debt_return_post_save_or_delete(
+    main_user, debt_type, change, kept_prices, before, after
+):
+    with quiet_build(main_user):
+        account = AccountFactory(title="Kasa")
+        obj = RETURN_FACTORIES[debt_type](account=account, debt__account=account)
+        for price in kept_prices:
+            RETURN_FACTORIES[debt_type](debt=obj.debt, price=price, account=account)
 
-    actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert_balance(actual, title="Kasa", **before)
+    before_change = _year_1999_of(obj.account)
 
     change(DebtReturn.objects.get(pk=obj.pk))
 
-    actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert_balance(actual, title="Kasa", **after)
+    assert [before_change, _year_1999_of(obj.account)] == [
+        {"title": "Kasa", **before},
+        {"title": "Kasa", **after},
+    ]
 
 
 @pytest.mark.parametrize(

@@ -158,23 +158,22 @@ def test_a_paper_page_draws_its_own_subnav_in_place_of_the_shared_one(source, ex
 
 
 @pytest.mark.parametrize(
-    "url, args",
+    "url, make_args",
     [
-        pytest.param("expenses:index", [], id="expenses"),
-        pytest.param("incomes:index", [], id="incomes"),
-        pytest.param("books:index", [], id="books"),
-        pytest.param("plans:index", [], id="plans"),
-        # {counter} is the test's Counter's pk
-        pytest.param("counts:index", ["{counter}"], id="counts"),
-        pytest.param("drinks:index", [], id="drinks"),
-        pytest.param("bookkeeping:tab_overview", [], id="bookkeeping"),
-        pytest.param("bookkeeping:tab_days", [], id="month"),
+        pytest.param("expenses:index", lambda: [], id="expenses"),
+        pytest.param("incomes:index", lambda: [], id="incomes"),
+        pytest.param("books:index", lambda: [], id="books"),
+        pytest.param("plans:index", lambda: [], id="plans"),
+        pytest.param("counts:index", lambda: [CountTypeFactory().pk], id="counts"),
+        pytest.param("drinks:index", lambda: [], id="drinks"),
+        pytest.param("bookkeeping:tab_overview", lambda: [], id="bookkeeping"),
+        pytest.param("bookkeeping:tab_days", lambda: [], id="month"),
     ],
 )
-def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url, args):
-    counter = CountTypeFactory()
-    args = [arg.format(counter=counter.pk) for arg in args]
-    response = client_logged.get(reverse(url, args=args))
+def test_every_script_a_paper_page_runs_carries_the_csp_nonce(
+    client_logged, url, make_args
+):
+    response = client_logged.get(reverse(url, args=make_args()))
     content = response.content.decode()
 
     # a chart's json_script is data, which CSP never runs

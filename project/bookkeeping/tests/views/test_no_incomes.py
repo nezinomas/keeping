@@ -13,7 +13,7 @@ from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....journals.tests.factories import JournalFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ...services import accounts, no_incomes
-from ..helper import PANEL_TITLE, quiet_build, row_tags
+from ..helper import PANEL_TITLE, quiet_build, quiet_syncs, row_tags
 from ..signals.helpers import buy, sell, worth
 
 pytestmark = pytest.mark.django_db
@@ -30,8 +30,8 @@ def _mark(main_user, titles, savings=False):
     return types
 
 
-def _cut(expense_type, main_user, price=120000):
-    with quiet_build(main_user):
+def _cut(expense_type, price=120000):
+    with quiet_syncs():
         ExpenseFactory(expense_type=expense_type, price=price, date=date(1999, 5, 1))
 
 
@@ -40,7 +40,7 @@ def fixture_unnecessary(main_user):
     with quiet_build(main_user):
         SavingTypeFactory()
     cut, _ = _mark(main_user, ["XXX", "YYY"], savings=True)
-    _cut(cut, main_user)
+    _cut(cut)
 
 
 # its text: test_no_incomes_tip_lists_the_unnecessary_expenses
@@ -71,16 +71,16 @@ def _marks_a_type_never_spent_on(main_user):
 
 
 def _cuts_an_expense(main_user):
-    _cut(*_mark(main_user, ["XXX"]), main_user)
+    _cut(*_mark(main_user, ["XXX"]))
 
 
 def _cuts_a_cent(main_user):
-    _cut(*_mark(main_user, ["XXX"]), main_user, price=1)
+    _cut(*_mark(main_user, ["XXX"]), price=1)
 
 
 def _cuts_a_type_titled_savings(main_user):
     """Savings unmarked; a marked expense type, titled as the Savings label, spent on."""
-    _cut(*_mark(main_user, ["Taupymas"]), main_user)
+    _cut(*_mark(main_user, ["Taupymas"]))
 
 
 def _spends_on_a_type_titled_savings(main_user):
@@ -89,7 +89,7 @@ def _spends_on_a_type_titled_savings(main_user):
     _mark(main_user, [], savings=True)
     with quiet_build(main_user):
         titled_savings = ExpenseTypeFactory(title="Taupymas")
-    _cut(titled_savings, main_user)
+    _cut(titled_savings)
 
 
 def _label(label, cut, after):

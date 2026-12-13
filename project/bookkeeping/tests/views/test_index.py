@@ -59,6 +59,7 @@ from ..helper import (
     panel_table,
     panels_titled,
     quiet_build,
+    quiet_syncs,
     rendered_on,
     row_cells,
     script_json,
@@ -913,7 +914,7 @@ def test_a_balance_tab_after_a_refresh_says_once_what_the_refresh_found(
     client_logged, main_user, tab, skews, between, first, ordinary
 ):
     select_year(main_user, 1999)
-    with quiet_build(main_user):
+    with quiet_syncs():
         IncomeFactory(date=date(1999, 1, 1), price=100000)
     client_logged.post(REFRESH_URL, {"tab": REFRESH_TABS[tab]})
     for skew in skews:

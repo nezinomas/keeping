@@ -294,8 +294,13 @@ def test_saving_sums_of_the_fixture_savings(
         pytest.param(lambda s: s.sum_by_year(), id="year_sum"),
     ],
 )
-def test_saving_query_count(main_user, django_assert_num_queries, query):
-    SavingFactory()
+def test_saving_query_count(main_user, quiet_syncs, django_assert_num_queries, query):
+    # six rows, each with an owner of its own: one query reads them all
+    for number in range(6):
+        SavingFactory(
+            saving_type=SavingTypeFactory(title=f"Fund {number}"),
+            account=AccountFactory(title=f"Account {number}"),
+        )
 
     with django_assert_num_queries(1):
         list(query(SavingModelService(main_user)))

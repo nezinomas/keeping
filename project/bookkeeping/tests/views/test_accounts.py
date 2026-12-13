@@ -260,7 +260,8 @@ def test_each_balance_tab_draws_its_check_line(
 ):
     select_year(main_user, 1999)
     url_name, seed = SEEDED_TABS[name]
-    seed()
+    with quiet_build(main_user):
+        seed()
 
     assert read(tab_fragment(client_logged, reverse(url_name))) == expected
 
