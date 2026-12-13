@@ -1,7 +1,6 @@
-from django.db.models import Sum
+from django.db.models import QuerySet, Sum
 
 from ....core.mixins.shows_profit import FRESH_WORTH
-from ....core.services.model_services import DatedModelService
 from ....pensions.services.model_services import PensionBalanceModelService
 from ....savings.services.model_services import SavingBalanceModelService
 from ....users.models import User
@@ -16,11 +15,17 @@ class WealthDataProvider:
     def get_wealth_data(self, account_balance: int) -> WealthDto:
         return WealthDto(
             account_balance=account_balance,
-            saving_balance=self._fresh_worth(SavingBalanceModelService(self.user)),
-            pension_balance=self._fresh_worth(PensionBalanceModelService(self.user)),
+            saving_balance=fresh_worth(
+                SavingBalanceModelService(self.user).year(self.year)
+            ),
+            pension_balance=fresh_worth(
+                PensionBalanceModelService(self.user).year(self.year)
+            ),
         )
 
-    def _fresh_worth(self, service: DatedModelService) -> int:
-        return service.year(self.year).aggregate(
-            total=Sum("market_value", filter=FRESH_WORTH, default=0)
-        )["total"]
+
+def fresh_worth(balances: QuerySet) -> int:
+    """The balance rows' market value, a stale one counting none."""
+    return balances.aggregate(total=Sum("market_value", filter=FRESH_WORTH, default=0))[
+        "total"
+    ]

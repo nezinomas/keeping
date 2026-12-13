@@ -1,10 +1,8 @@
 import json
 from datetime import date
 
-from django.db.models import Sum
 from django.utils.translation import gettext_lazy as _
 
-from ...core.mixins.shows_profit import FRESH_WORTH
 from ...expenses.services.model_services import (
     ExpenseModelService,
     ExpenseTypeModelService,
@@ -16,6 +14,7 @@ from ...savings.services.model_services import (
 )
 from ...users.models import User
 from ..lib.no_incomes import Data, NoIncomes
+from .wealth.providers import fresh_worth
 
 
 def load_service(
@@ -29,12 +28,17 @@ def load_service(
         cuts = [*marked_titles, str(_("Savings"))]
         savings = SavingModelService(user).spent_last_months(today, months)["sum"]
 
+    balances = SavingBalanceModelService(user)
     data = Data(
         account_sum=account_sum,
-        fund_sum=_fresh_worth(
-            user, year, [SavingType.Types.SHARES, SavingType.Types.FUNDS]
+        fund_sum=fresh_worth(
+            balances.year_of_types(
+                year, [SavingType.Types.SHARES, SavingType.Types.FUNDS]
+            )
         ),
-        pension_sum=_fresh_worth(user, year, [SavingType.Types.PENSIONS]),
+        pension_sum=fresh_worth(
+            balances.year_of_types(year, [SavingType.Types.PENSIONS])
+        ),
         expenses=list(ExpenseModelService(user).last_months(today, months)),
         savings=savings,
         unnecessary=marked_titles,
@@ -58,13 +62,4 @@ def _unnecessary_expense_titles(user: User) -> list[str]:
         .items()
         .filter(pk__in=ids)
         .values_list("title", flat=True)
-    )
-
-
-def _fresh_worth(user: User, year: int, types: list[str]) -> int:
-    return (
-        SavingBalanceModelService(user)
-        .items()
-        .filter(year=year, saving_type__type__in=types)
-        .aggregate(worth=Sum("market_value", filter=FRESH_WORTH, default=0))["worth"]
     )
