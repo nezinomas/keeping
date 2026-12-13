@@ -275,6 +275,11 @@ def _balance_table(content):
     return content[content.index('id="table-balance"') :].partition("</table>")[0]
 
 
+def _no_incomes_months(content):
+    """How many months the No-incomes panel says the money lasts."""
+    return cell_texts(*panels_titled(content, "Be pajamų"))[2][1]
+
+
 def _expenses_by_type_average(content):
     """The Expenses-by-type table's average of every type."""
     return _expenses_by_type_average_row(content)[-1]
@@ -668,12 +673,22 @@ def test_view_index_draws_the_sum_spent_in_the_expenses_chart_data(
             (),
             "150",
         ),
+        (TabOverview, _no_incomes_months, date(1999, 4, 10), (), "-6,0"),
+        # 5 August: the six are February to July, July's 900,00 alone; -1.500,00 at 150
         (
             TabOverview,
-            lambda content: cell_texts(*panels_titled(content, "Be pajamų"))[2][1],
+            _no_incomes_months,
+            date(1999, 8, 5),
+            (date(1999, 7, 1),),
+            "-10,0",
+        ),
+        # 10 April: the forecast starts at nothing; January to March's median is 0
+        (
+            TabOverview,
+            lambda content: cell_texts(*panels_titled(content, "Prognozė"))[1],
             date(1999, 4, 10),
             (),
-            "-6,0",
+            [NOTHING, "-600,00", "-600,00"],
         ),
         (
             TabCharts,
@@ -706,6 +721,8 @@ def test_view_index_draws_the_sum_spent_in_the_expenses_chart_data(
     ids=[
         "card-of-4-months",
         "no-incomes-of-the-last-6",
+        "no-incomes-of-the-6-before-todays-month",
+        "forecast-from-todays-month",
         "chart-of-4-months",
         "balance-of-4-months",
         "expenses-by-type-of-4-months",

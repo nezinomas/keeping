@@ -146,7 +146,7 @@ def funds_context(savings: dict, pensions: dict) -> dict:
 
 
 def load_service(user: User, year: int, today: date) -> IndexContextBuilder:
-    dto = IndexDataProvider(user).get_data()
+    dto = IndexDataProvider(user, year).get_data()
 
     df = MakeDataFrame.for_year(year, dto.monthly_data, INDEX_COLUMNS)
     balance = YearBalance(data=df, amount_start=dto.amount_start, today=today)
@@ -167,11 +167,10 @@ class MonthCharts:
     boundary: YearBoundary
 
     @classmethod
-    def load(cls, user: User, today: date) -> "MonthCharts":
-        provider = IndexDataProvider(user)
-        data = provider.get_incomes_and_expenses()
-        df = MakeDataFrame.for_year(provider.year, data, ("incomes", "expenses")).data
-        boundary = YearBoundary(provider.year, today)
+    def load(cls, user: User, year: int, today: date) -> "MonthCharts":
+        data = IndexDataProvider(user, year).get_incomes_and_expenses()
+        df = MakeDataFrame.for_year(year, data, ("incomes", "expenses")).data
+        boundary = YearBoundary(year, today)
         return cls(
             df["incomes"].to_list(),
             df["expenses"].to_list(),

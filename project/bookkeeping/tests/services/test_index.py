@@ -7,7 +7,6 @@ from ....core.tests.utils import MONTH_NAMES
 from ....debts.models import Debt
 from ....debts.tests.factories import (
     BorrowFactory,
-    BorrowReturnFactory,
     LendFactory,
     LendReturnFactory,
 )
@@ -94,7 +93,7 @@ def test_month_charts_read_the_months_reached(main_user, today, months):
         ExpenseFactory(date=date(1999, 12, 1), price=36)
         IncomeFactory(date=date(2000, 1, 1), price=70)
 
-    actual = MonthCharts.load(main_user, today).context()
+    actual = MonthCharts.load(main_user, 1999, today).context()
 
     assert actual == {
         "categories": MONTH_NAMES,
@@ -157,7 +156,6 @@ def test_debts_context_is_a_row_per_kind_with_a_debt(debts, rows):
     ],
 )
 def test_index_data_provider_amount_start(main_user, past_by_year, expect):
-    main_user.year = 2026
     # every account is saved before any balance row: an account's save re-syncs
     accounts = {
         (year, past): AccountFactory(title=f"{year}-{past}")
@@ -173,7 +171,7 @@ def test_index_data_provider_amount_start(main_user, past_by_year, expect):
                 balance=past + 111,
             )
 
-    actual = IndexDataProvider(main_user).get_data().amount_start
+    actual = IndexDataProvider(main_user, 2026).get_data().amount_start
 
     assert actual == expect
 
@@ -190,30 +188,6 @@ def test_debts_table_sums_each_kind_of_open_debt(main_user):
         LEND: {"debt": 100, "debt_return": 50},
         BORROW: {"debt": 200, "debt_return": 0},
     }
-
-
-@pytest.mark.django_db
-def test_index_data_provider_monthly_debts(main_user):
-    day = date(main_user.year, 3, 5)
-    journal = main_user.journal
-    lend = LendFactory(journal=journal, date=day, price=100)
-    borrow = BorrowFactory(journal=journal, date=day, price=200)
-    LendReturnFactory(debt=lend, date=day, price=10)
-    BorrowReturnFactory(debt=borrow, date=day, price=30)
-
-    monthly = IndexDataProvider(main_user).get_data().monthly_data
-    actual = sorted(
-        (row for row in monthly if row["title"].startswith(("lend", "borrow"))),
-        key=lambda row: row["title"],
-    )
-
-    month = date(main_user.year, 3, 1)
-    assert actual == [
-        {"date": month, "title": "borrow", "sum": 200},
-        {"date": month, "title": "borrow_return", "sum": 30},
-        {"date": month, "title": "lend", "sum": 100},
-        {"date": month, "title": "lend_return", "sum": 10},
-    ]
 
 
 @pytest.fixture

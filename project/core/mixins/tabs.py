@@ -20,6 +20,10 @@ class TabViewMixin:
     fragment_template = "core/tab_fragment.html"
     page_template = ""
 
+    @cached_property
+    def year(self) -> int:
+        return self.request.user.selected_year()
+
     @property
     def tab(self) -> Tab:
         return self.default_tab
@@ -63,14 +67,11 @@ class ClosedFoldTabMixin:
     service_class: type
     closed_key: str
     order: tuple[str, ...]
+    year: int
 
     @cached_property
     def service(self):
         return self.service_class(self.request.user)
-
-    @cached_property
-    def year(self) -> int:
-        return self.request.user.selected_year()
 
     def get_queryset(self):
         return self.service.items_in(self.year).order_by(*self.order)

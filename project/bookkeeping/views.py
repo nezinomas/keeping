@@ -40,14 +40,13 @@ class IndexTabMixin(CoreTabViewMixin):
 
     @property
     def app_title(self) -> str:
-        return str(self.request.user.selected_year())
+        return str(self.year)
 
 
 class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         user = self.request.user
-        year = user.selected_year()
-        index = services.index.load_service(user, year, self.today)
+        index = services.index.load_service(user, self.year, self.today)
         debts = services.index.DebtsTable.load(user)
 
         return {
@@ -57,12 +56,12 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "refreshed": pop_refreshed(self.request.session),
             "year_strip": index.year_strip(),
             **services.no_incomes.load_service(
-                user, year, self.today, index.accounts_total
+                user, self.year, self.today, index.accounts_total
             ),
             "cards": index.cards(
-                services.wealth.load_service(user, year, index.accounts_total)
+                services.wealth.load_service(user, self.year, index.accounts_total)
             ),
-            "forecast": services.forecast.load_service(user, year, self.today),
+            "forecast": services.forecast.load_service(user, self.year, self.today),
             "debts": debts.debts_context(),
         }
 
@@ -72,9 +71,8 @@ class TabFunds(IndexTabMixin, TemplateViewMixin):
 
     def get_context_data(self, **kwargs):
         user = self.request.user
-        year = user.selected_year()
-        savings = services.savings.load_service(user, year)
-        pensions = services.pensions.load_service(user, year)
+        savings = services.savings.load_service(user, self.year)
+        pensions = services.pensions.load_service(user, self.year)
 
         return {
             **super().get_context_data(**kwargs),
@@ -88,12 +86,11 @@ class TabBalance(TodayMixin, IndexTabMixin, TemplateViewMixin):
 
     def get_context_data(self, **kwargs):
         user = self.request.user
-        year = user.selected_year()
-        index = services.index.load_service(user, year, self.today)
+        index = services.index.load_service(user, self.year, self.today)
 
         return {
             **super().get_context_data(**kwargs),
-            "year": year,
+            "year": self.year,
             "balance": index.balance_context(),
             "expenses": services.expenses.load_service(
                 user, self.today
@@ -109,7 +106,9 @@ class TabCharts(TodayMixin, IndexTabMixin, TemplateViewMixin):
 
         return {
             **super().get_context_data(**kwargs),
-            "month_charts": services.index.MonthCharts.load(user, self.today).context(),
+            "month_charts": services.index.MonthCharts.load(
+                user, self.year, self.today
+            ).context(),
             "chart_expenses": services.expenses.load_service(
                 user, self.today
             ).chart_context(),
