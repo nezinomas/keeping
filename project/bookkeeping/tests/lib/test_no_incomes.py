@@ -59,7 +59,7 @@ def test_avg_expenses_ignores_what_is_unnecessary(
     assert actual == NoIncomes(_data(expenses, savings, []), months).avg_expenses
 
 
-def test_summary_holds_the_money_and_the_months_it_lasts(no_incomes_data):
+def test_summary_lists_the_sums_with_the_months_each_lasts(no_incomes_data):
     no_incomes_data.savings = 2
     no_incomes_data.marked_titles = ["Z"]
 
