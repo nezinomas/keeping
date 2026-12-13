@@ -4,15 +4,14 @@ from datetime import date
 import factory
 import pytest
 import time_machine
-from django.db import connection
 from django.db.models.signals import post_save
-from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     SORT_PICK,
     SORT_TH_BUTTON,
+    count_queries,
     element,
     flat_figure_cells,
     hook,
@@ -133,9 +132,7 @@ def _name_of_food(i):
 )
 def test_view_detailed_query_count_does_not_grow(client_logged, url, add_row):
     def queries():
-        with CaptureQueriesContext(connection) as captured:
-            client_logged.get(url)
-        return len(captured)
+        return count_queries(lambda: client_logged.get(url))
 
     with factory.django.mute_signals(post_save):
         for i in range(2):
