@@ -130,7 +130,11 @@ def _name_of_food(i):
         pytest.param("/detailed/expenses/maistas/", _name_of_food, id="sorted_table"),
     ],
 )
-def test_view_detailed_query_count_does_not_grow(client_logged, url, add_row):
+def test_view_detailed_query_count_does_not_grow(
+    client_logged, main_user, url, add_row
+):
+    select_year(main_user, 1999)
+
     def queries():
         return count_queries(lambda: client_logged.get(url))
 
