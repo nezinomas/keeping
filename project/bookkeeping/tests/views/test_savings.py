@@ -4,6 +4,8 @@ from functools import partial
 
 import pytest
 import pytz
+from django.db import transaction
+from django.test import Client
 from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
@@ -21,6 +23,7 @@ from ....pensions.tests.factories import (
 from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ....transactions.tests.factories import SavingChangeFactory
+from ....users.tests.factories import UserFactory
 from ..factories import PensionWorthFactory
 from ..helper import (
     FUNDS_TAB,
@@ -78,41 +81,27 @@ def test_each_table_lists_its_own_funds(client_logged, main_user, panel, rows):
 
 
 INCOME = (1999, 10000)
+# 20,49 saved in one fund: its share 20,5 % of INCOME
+A_FUND_OF_20 = [(2049, 0, "account", "funds")]
 
 
 # every Fund kind's invested price, not the II pillar, in whole euros, its share of the
 # incomes the note; no incomes: no note; no Savings: the empty Card
-SHARE_ROWS = [
-    pytest.param(INCOME, [], ("&mdash;", "", "empty"), id="0"),
-    pytest.param((1999, 10), [], ("&mdash;", "", "empty"), id="0-of-small-incomes"),
-    pytest.param(
-        INCOME,
-        [(500, 0, "account", "funds")],
-        ("5", "5,0%", "neutral"),
-        id="5",
-    ),
-    pytest.param(
-        INCOME,
-        [(2049, 0, "account", "funds")],
-        ("20", "20,5%", "neutral"),
-        id="20",
-    ),
-    pytest.param(
+SHARES = {
+    "0": (INCOME, [], ("&mdash;", "", "empty")),
+    "0-of-small-incomes": ((1999, 10), [], ("&mdash;", "", "empty")),
+    "5": (INCOME, [(500, 0, "account", "funds")], ("5", "5,0%", "neutral")),
+    "20": (INCOME, A_FUND_OF_20, ("20", "20,5%", "neutral")),
+    "over-the-incomes": (
         (1999, 10),
         [(20, 0, "account", "funds")],
         ("0", "200,0%", "neutral"),
-        id="over-the-incomes",
     ),
-    *(
-        pytest.param(
-            INCOME,
-            [(2000, 500, source, "funds")],
-            ("20", "20,0%", "neutral"),
-            id=source,
-        )
+    **{
+        source: (INCOME, [(2000, 500, source, "funds")], ("20", "20,0%", "neutral"))
         for source in SavingType.FeeSource.values
-    ),
-    pytest.param(
+    },
+    "every-fund-kind": (
         (1999, 1000000),
         [
             (123456, 0, "account", "funds"),
@@ -120,56 +109,82 @@ SHARE_ROWS = [
             (500, 0, "account", "pensions"),
         ],
         ("1.245", "12,4%", "neutral"),
-        id="every-fund-kind",
     ),
-    pytest.param(
-        (2000, 10000),
-        [(2049, 0, "account", "funds")],
-        ("20", "", "neutral"),
-        id="no-incomes",
-    ),
+    "no-incomes": ((2000, 10000), A_FUND_OF_20, ("20", "", "neutral")),
     # neither Savings nor incomes: the empty Card carries no note (Q274)
-    pytest.param((2000, 10000), [], ("&mdash;", "", "empty"), id="neither"),
-]
+    "neither": ((2000, 10000), [], ("&mdash;", "", "empty")),
+}
 
 
-def _share_seeded(client, user, income, savings):
-    """The Fondai tab with `income` (year, price) and each of `savings` saved."""
+def _drawn_alone(django_db_blocker, seed):
+    """The Fondai tab of a user holding only what `seed` saves, its rows rolled back:
+    `main_user` and `client_logged` are function-scoped."""
+    with django_db_blocker.unblock(), transaction.atomic():
+        user = UserFactory()
+        user.journal.first_record = date(1999, 1, 1)
+        user.journal.save()
+        select_year(user, 1999)
+        with quiet_build(user):
+            seed()
+        client = Client()
+        client.force_login(user)
+        content = _fondai(client)
+        transaction.set_rollback(True)
+    return content
+
+
+def _share_seed(income, savings):
+    """`income` (year, price) and each of `savings` saved."""
     year, price = income
-    with quiet_build(user):
-        IncomeFactory(date=date(year, 1, 1), price=price)
-        PensionFactory(date=date(1999, 1, 1), price=7000, fee=0)
-        # another year's Savings count in neither the share nor its note
-        buy(SavingTypeFactory(title="Earlier"), 9800, when=date(1998, 1, 1))
-        buy(SavingTypeFactory(title="Later"), 9900, when=date(2000, 1, 1))
-        for saved, fee, fee_source, kind in savings:
-            SavingFactory(
-                price=saved,
-                fee=fee,
-                saving_type=SavingTypeFactory(
-                    title=f"Fund {kind}", fee_source=fee_source, type=kind
-                ),
+    IncomeFactory(date=date(year, 1, 1), price=price)
+    PensionFactory(date=date(1999, 1, 1), price=7000, fee=0)
+    # another year's Savings count in neither the share nor its note
+    buy(SavingTypeFactory(title="Earlier"), 9800, when=date(1998, 1, 1))
+    buy(SavingTypeFactory(title="Later"), 9900, when=date(2000, 1, 1))
+    for saved, fee, fee_source, kind in savings:
+        SavingFactory(
+            price=saved,
+            fee=fee,
+            saving_type=SavingTypeFactory(
+                title=f"Fund {kind}", fee_source=fee_source, type=kind
+            ),
+        )
+
+
+@pytest.fixture(name="share_tabs", scope="module")
+def fixture_share_tabs(django_db_setup, django_db_blocker):
+    return {
+        case: _drawn_alone(django_db_blocker, partial(_share_seed, income, savings))
+        for case, (income, savings, _) in SHARES.items()
+    }
+
+
+def _share_card(content):
+    return tab_cards(content)[:1]
+
+
+def _alerts(content):
+    return re.findall(hook("alert"), content)
+
+
+# each Fondai tab of SHARES: its Saved share Card, and no alert drawn
+@pytest.mark.parametrize(
+    "case, read, expected",
+    [
+        *(
+            pytest.param(
+                case,
+                _share_card,
+                [("Pajamų dalis pervedama taupymui", *card)],
+                id=f"card-{case}",
             )
-
-    return _fondai(client)
-
-
-@pytest.mark.parametrize("income, savings, card", SHARE_ROWS)
-def test_the_saved_share_card_reads_the_year_s_savings_over_its_incomes(
-    client_logged, main_user, income, savings, card
-):
-    content = _share_seeded(client_logged, main_user, income, savings)
-
-    assert tab_cards(content)[:1] == [("Pajamų dalis pervedama taupymui", *card)]
-
-
-@pytest.mark.parametrize("income, savings, _card", SHARE_ROWS)
-def test_the_saved_share_draws_no_alert(
-    client_logged, main_user, income, savings, _card
-):
-    content = _share_seeded(client_logged, main_user, income, savings)
-
-    assert re.findall(hook("alert"), content) == []
+            for case, (_, _, card) in SHARES.items()
+        ),
+        *(pytest.param(case, _alerts, [], id=f"alerts-{case}") for case in SHARES),
+    ],
+)
+def test_a_saved_share_case_s_fondai_tab_draws(share_tabs, case, read, expected):
+    assert read(share_tabs[case]) == expected
 
 
 def _fund(bought, worth_price):
@@ -200,47 +215,33 @@ NO_FUND_PROFIT = ("Fondų pelnas", "&mdash;", "", "empty")
 NO_PENSION_PROFIT = ("Pensijų pelnas", "&mdash;", "", "empty")
 
 
-PROFIT_ROWS = (
-    pytest.param(
+PROFITS = {
+    "both": (
         [_gaining_fund, _gaining_pension],
         [FUND_PROFIT, PENSION_PROFIT],
         ["Fondai", "Pensijos"],
-        id="both",
     ),
-    pytest.param(
-        [_gaining_fund],
-        [FUND_PROFIT, NO_PENSION_PROFIT],
-        ["Fondai"],
-        id="no-pensions",
-    ),
-    pytest.param(
-        [_gaining_pension],
-        [NO_FUND_PROFIT, PENSION_PROFIT],
-        ["Pensijos"],
-        id="no-funds",
-    ),
-    pytest.param([], [NO_FUND_PROFIT, NO_PENSION_PROFIT], [], id="neither"),
+    "no-pensions": ([_gaining_fund], [FUND_PROFIT, NO_PENSION_PROFIT], ["Fondai"]),
+    "no-funds": ([_gaining_pension], [NO_FUND_PROFIT, PENSION_PROFIT], ["Pensijos"]),
+    "neither": ([], [NO_FUND_PROFIT, NO_PENSION_PROFIT], []),
     # a table with rows but no profit draws its Card empty too (Q45)
-    pytest.param(
+    "zero-profit": (
         [_fund(100000, 100000), _gaining_pension],
         [NO_FUND_PROFIT, PENSION_PROFIT],
         ["Fondai", "Pensijos"],
-        id="zero-profit",
     ),
-    pytest.param(
+    "loss": (
         [_fund(100000, 70000)],
         [("Fondų pelnas", "-300", "-30,0%", "neutral"), NO_PENSION_PROFIT],
         ["Fondai"],
-        id="loss",
     ),
     # under 0,50 either way the figure keeps its cents, never a "0", and its note
     # its one decimal, "0,0%" too (Q47, Q66); from 0,50 whole euros
-    *(
-        pytest.param(
+    **{
+        case: (
             [_fund(bought, worth_price)],
             [("Fondų pelnas", *figure_note, "neutral"), NO_PENSION_PROFIT],
             ["Fondai"],
-            id=case,
         )
         for case, bought, worth_price, figure_note in (
             ("cents", 1000, 1030, ("0,30", "3,0%")),
@@ -251,30 +252,48 @@ PROFIT_ROWS = (
             ("half-a-euro", 10000, 10050, ("1", "0,5%")),
             ("half-a-euro-loss", 10000, 9950, ("-1", "-0,5%")),
         )
-    ),
+    },
+}
+
+
+def _seeded(seeds):
+    for seed in seeds:
+        seed()
+
+
+@pytest.fixture(name="profit_tabs", scope="module")
+def fixture_profit_tabs(django_db_setup, django_db_blocker):
+    return {
+        case: _drawn_alone(django_db_blocker, partial(_seeded, seeds))
+        for case, (seeds, _, _) in PROFITS.items()
+    }
+
+
+def _profit_cards(content):
+    return tab_cards(content)[1:]
+
+
+def _tables(content):
+    return re.findall(PANEL_TITLE, content)
+
+
+# each Fondai tab of PROFITS: its profit Cards, and a table for each kind holding a
+# fund
+@pytest.mark.parametrize(
+    "case, read, expected",
+    [
+        *(
+            pytest.param(case, _profit_cards, cards, id=f"cards-{case}")
+            for case, (_, cards, _) in PROFITS.items()
+        ),
+        *(
+            pytest.param(case, _tables, tables, id=f"tables-{case}")
+            for case, (_, _, tables) in PROFITS.items()
+        ),
+    ],
 )
-
-
-@pytest.mark.parametrize("seeds, cards, _tables", PROFIT_ROWS)
-def test_each_profit_card_reads_its_table_s_total(
-    client_logged, main_user, seeds, cards, _tables
-):
-    with quiet_build(main_user):
-        for seed in seeds:
-            seed()
-
-    assert tab_cards(_fondai(client_logged))[1:] == cards
-
-
-@pytest.mark.parametrize("seeds, _cards, tables", PROFIT_ROWS)
-def test_a_table_is_drawn_for_each_kind_holding_a_fund(
-    client_logged, main_user, seeds, _cards, tables
-):
-    with quiet_build(main_user):
-        for seed in seeds:
-            seed()
-
-    assert re.findall(PANEL_TITLE, _fondai(client_logged)) == tables
+def test_a_profit_case_s_fondai_tab_draws(profit_tabs, case, read, expected):
+    assert read(profit_tabs[case]) == expected
 
 
 def _a_checked_fund():
