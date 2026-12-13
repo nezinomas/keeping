@@ -3,12 +3,18 @@
 from django.db import migrations, models
 
 
+def blank_to_empty_list(apps, schema_editor):
+    Journal = apps.get_model("journals", "Journal")
+    Journal.objects.filter(unnecessary_expenses="").update(unnecessary_expenses="[]")
+
+
 class Migration(migrations.Migration):
     dependencies = [
         ("journals", "0004_alter_journal_lang"),
     ]
 
     operations = [
+        migrations.RunPython(blank_to_empty_list, migrations.RunPython.noop),
         migrations.AlterField(
             model_name="journal",
             name="unnecessary_expenses",
