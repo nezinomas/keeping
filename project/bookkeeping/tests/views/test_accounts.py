@@ -255,7 +255,10 @@ ONE_POSTER = [
         ),
     ],
 )
-def test_each_balance_tab_draws_its_check_line(client_logged, name, read, expected):
+def test_each_balance_tab_draws_its_check_line(
+    main_user, client_logged, name, read, expected
+):
+    select_year(main_user, 1999)
     url_name, seed = SEEDED_TABS[name]
     seed()
 
