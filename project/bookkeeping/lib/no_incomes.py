@@ -11,7 +11,7 @@ class Data:
     fund_sum: int
     pension_sum: int
     expenses: list
-    savings: dict
+    savings: int
     unnecessary: list
 
 
@@ -55,10 +55,6 @@ class NoIncomes:
         self.avg_expenses, self.cut_sum = self._monthly_metrics()
 
     @property
-    def unnecessary(self) -> list:
-        return self.data.unnecessary
-
-    @property
     def summary(self) -> list[dict]:
         money_fund = self.data.account_sum + self.data.fund_sum
         money_fund_pension = money_fund + self.data.pension_sum
@@ -85,16 +81,14 @@ class NoIncomes:
         cut_sum = 0
 
         for expense in self.data.expenses:
-            val = expense.get("sum", 0)
+            val = expense["sum"]
 
             expenses_sum += val
 
-            if expense.get("title") in self.data.unnecessary:
+            if expense["title"] in self.data.unnecessary:
                 cut_sum += val
 
-        savings_val = self.data.savings.get("sum", 0)
-
         return (
-            (expenses_sum + savings_val) / self.months,
-            (cut_sum + savings_val) / self.months,
+            (expenses_sum + self.data.savings) / self.months,
+            (cut_sum + self.data.savings) / self.months,
         )

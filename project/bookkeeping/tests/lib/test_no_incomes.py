@@ -18,10 +18,8 @@ EXPENSES = st.lists(
     ),
     max_size=6,
 )
-SAVINGS = st.one_of(
-    st.just({}), st.fixed_dictionaries({"sum": st.integers(-1000, 1000)})
-)
-UNNECESSARY = st.lists(st.sampled_from(["X", "Y", "Z", "Taupymas"]), max_size=4)
+SAVINGS = st.integers(-1000, 1000)
+UNNECESSARY = st.lists(st.sampled_from(["X", "Y", "Z"]), max_size=4)
 MONTHS = st.integers(1, 24)
 
 
@@ -38,7 +36,7 @@ def _data(expenses, savings, unnecessary):
 
 @pytest.fixture(name="no_incomes_data")
 def fixture_data():
-    return _data(XYZ, {}, [])
+    return _data(XYZ, 0, [])
 
 
 @given(expenses=EXPENSES, savings=SAVINGS, unnecessary=UNNECESSARY, months=MONTHS)
@@ -61,27 +59,20 @@ def test_avg_expenses_ignores_what_is_unnecessary(
     assert actual == NoIncomes(_data(expenses, savings, []), months).avg_expenses
 
 
-def test_no_incomes_summary(no_incomes_data):
-    no_incomes_data.savings = {"sum": 2}
-    no_incomes_data.unnecessary = ["Z", "Taupymas"]
+def test_summary_holds_the_money_and_the_months_it_lasts(no_incomes_data):
+    no_incomes_data.savings = 2
+    no_incomes_data.unnecessary = ["Z"]
 
     actual = NoIncomes(no_incomes_data, 6).summary
 
-    assert len(actual) == 3
-    assert actual[0]["title"] == "Pinigai, €"
-    assert actual[0]["money_fund"] == 6
-    assert actual[0]["money_fund_pension"] == 7
-    assert actual[0]["unit"] == "money"
-
-    assert actual[1]["title"] == "Nekeičiant išlaidų, mėn"
-    assert actual[1]["money_fund"] == 4
-    assert actual[1]["money_fund_pension"] == 4.7
-    assert actual[1]["unit"] == "months"
-
-    assert actual[2]["title"] == "Sumažinus išlaidas, mėn"
-    assert actual[2]["money_fund"] == 12
-    assert actual[2]["money_fund_pension"] == 14
-    assert actual[2]["unit"] == "months"
+    assert [
+        (str(row["title"]), row["money_fund"], row["money_fund_pension"], row["unit"])
+        for row in actual
+    ] == [
+        ("Pinigai, €", 6, 7, "money"),
+        ("Nekeičiant išlaidų, mėn", 4, 4.7, "months"),
+        ("Sumažinus išlaidas, mėn", 12, 14, "months"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -93,7 +84,7 @@ def test_no_incomes_summary(no_incomes_data):
                 {"title": "Expense 2", "sum": 200},
                 {"title": "Expense 3", "sum": 300},
             ],
-            {"sum": 500},
+            500,
             ["Expense 2"],
             12,
             (100 + 200 + 300 + 500) / 12,
@@ -102,27 +93,20 @@ def test_no_incomes_summary(no_incomes_data):
         ),
         pytest.param(
             [{"title": "Expense 1", "sum": 100}],
-            {"sum": 0},
+            0,
             ["Null Expense"],
             1,
             100.0,
             0.0,
             id="unnecessary-title-matches-no-expense",
         ),
-        pytest.param(XYZ, {}, ["Z"], 1, 7, 4, id="empty-savings-leave-expenses-alone"),
-        pytest.param(XYZ, {"sum": 2}, ["Z", "Taupymas"], 1, 9, 6, id="cut-one-month"),
-        pytest.param(
-            XYZ, {"sum": 2}, ["Z", "Taupymas"], 6, 9 / 6, 6 / 6, id="cut-six-months"
-        ),
-        pytest.param(
-            XYZ, {"sum": 2}, ["Taupymas"], 1, 9, 2, id="no-expense-cut-one-month"
-        ),
-        pytest.param(
-            XYZ, {"sum": 2}, ["Taupymas"], 6, 9 / 6, 2 / 6, id="no-expense-cut-six"
-        ),
-        pytest.param(XYZ, {"sum": 0}, [], 1, 7, 0, id="zero-savings-one-month"),
-        pytest.param(XYZ, {}, [], 1, 7, 0, id="no-savings-one-month"),
-        pytest.param(XYZ, {}, [], 6, 7 / 6, 0, id="no-savings-six-months"),
+        pytest.param(XYZ, 0, ["Z"], 1, 7, 4, id="zero-savings-leave-expenses-alone"),
+        pytest.param(XYZ, 2, ["Z"], 1, 9, 6, id="cut-one-month"),
+        pytest.param(XYZ, 2, ["Z"], 6, 9 / 6, 6 / 6, id="cut-six-months"),
+        pytest.param(XYZ, 2, [], 1, 9, 2, id="no-expense-cut-one-month"),
+        pytest.param(XYZ, 2, [], 6, 9 / 6, 2 / 6, id="no-expense-cut-six"),
+        pytest.param(XYZ, 0, [], 1, 7, 0, id="zero-savings-one-month"),
+        pytest.param(XYZ, 0, [], 6, 7 / 6, 0, id="zero-savings-six-months"),
     ],
 )
 def test_no_incomes_avg_and_cut_of_other_expenses(

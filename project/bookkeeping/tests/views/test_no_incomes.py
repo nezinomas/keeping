@@ -78,6 +78,20 @@ def _cuts_a_cent(main_user):
     _cut(*_mark(main_user, ["XXX"]), main_user, price=1)
 
 
+def _cuts_a_type_titled_savings(main_user):
+    """Savings unmarked; a marked expense type, titled as the Savings label, spent on."""
+    _cut(*_mark(main_user, ["Taupymas"]), main_user)
+
+
+def _spends_on_a_type_titled_savings(main_user):
+    """Savings marked; an expense type the journal does not mark, titled as the
+    Savings label, spent on."""
+    _mark(main_user, [], savings=True)
+    with quiet_build(main_user):
+        titled_savings = ExpenseTypeFactory(title="Taupymas")
+    _cut(titled_savings, main_user)
+
+
 def _label(label, cut, after):
     return label
 
@@ -134,6 +148,18 @@ HINTED = [("bottom", "hint", "tip")]
         ),
         pytest.param(_cuts_an_expense, _cut_figure, "200", id="cut-a-cut"),
         pytest.param(_cuts_a_cent, _cut_figure, "0", id="cut-a-cut-rounding-to-0"),
+        pytest.param(
+            _spends_on_a_type_titled_savings,
+            _cut_figure,
+            NOTHING,
+            id="cut-an-unmarked-type-titled-savings",
+        ),
+        pytest.param(
+            _cuts_a_type_titled_savings,
+            _cut_figure,
+            "200",
+            id="cut-a-marked-type-titled-savings",
+        ),
         pytest.param(_marks_nothing, _tips, [], id="tips-nothing-marked"),
         pytest.param(
             _marks_a_type_never_spent_on, _tips, HINTED, id="tips-nothing-cut"

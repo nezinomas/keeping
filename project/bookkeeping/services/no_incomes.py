@@ -21,12 +21,13 @@ from ..lib.no_incomes import Data, NoIncomes
 def load_service(
     user: User, year: int, today: date, account_sum: int, months: int = 6
 ) -> dict:
-    unnecessary = _unnecessary_expense_titles(user)
+    marked_titles = _unnecessary_expense_titles(user)
 
-    savings = {}
+    cuts = marked_titles
+    savings = 0
     if user.journal.unnecessary_savings:
-        unnecessary.append(str(_("Savings")))
-        savings = SavingModelService(user).spent_last_months(today, months)
+        cuts = [*marked_titles, str(_("Savings"))]
+        savings = SavingModelService(user).spent_last_months(today, months)["sum"]
 
     data = Data(
         account_sum=account_sum,
@@ -36,7 +37,7 @@ def load_service(
         pension_sum=_fresh_worth(user, year, [SavingType.Types.PENSIONS]),
         expenses=list(ExpenseModelService(user).last_months(today, months)),
         savings=savings,
-        unnecessary=unnecessary,
+        unnecessary=marked_titles,
     )
 
     no_incomes = NoIncomes(data, months)
@@ -44,7 +45,7 @@ def load_service(
     return {
         "no_incomes": no_incomes.summary,
         "save_sum": no_incomes.cut_sum,
-        "not_use": no_incomes.unnecessary,
+        "not_use": cuts,
         "avg_expenses": no_incomes.avg_expenses,
     }
 
