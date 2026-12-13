@@ -33,10 +33,14 @@ REQUESTS = {
 PAPER_TABS = (*INDEX_TABS, *MONTH_TABS)
 
 
+def _at_year_and_month(user):
+    user.year, user.month = YEAR, MONTH
+    user.save()
+
+
 @pytest.fixture(autouse=True)
 def _viewed(main_user):
-    main_user.year, main_user.month = YEAR, MONTH
-    main_user.save()
+    _at_year_and_month(main_user)
 
 
 def _parts(content):
@@ -83,8 +87,7 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
         user = UserFactory()
         user.journal.first_record = date(1999, 1, 1)
         user.journal.save()
-        user.year, user.month = YEAR, MONTH
-        user.save()
+        _at_year_and_month(user)
         client = Client()
         client.force_login(user)
         pages = {
