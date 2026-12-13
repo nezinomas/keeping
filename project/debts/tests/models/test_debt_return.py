@@ -16,6 +16,7 @@ from ..helpers import (
     DEBT_FACTORIES,
     DEBT_TYPES,
     RETURN_FACTORIES,
+    balance_fields,
 )
 
 pytestmark = pytest.mark.django_db
@@ -157,13 +158,7 @@ def _price_set_to_one(obj):
 
 
 def _year_1999_of(account):
-    row = AccountBalance.objects.get(account_id=account.pk, year=1999)
-    return {
-        "title": row.account.title,
-        "incomes": row.incomes,
-        "expenses": row.expenses,
-        "balance": row.balance,
-    }
+    return balance_fields(AccountBalance.objects.get(account_id=account.pk, year=1999))
 
 
 @pytest.mark.parametrize(
