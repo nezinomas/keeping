@@ -25,3 +25,12 @@ def test_a_blank_unnecessary_expenses_becomes_an_empty_list():
         )
     )
     assert actual == {"Blank": "[]", "Marked": "[3]"}
+
+
+def test_0005_rewrites_the_blank_rows_before_it_alters_the_column():
+    actual = [
+        getattr(operation, "code", type(operation).__name__)
+        for operation in migration.Migration.operations
+    ]
+
+    assert actual == [migration.blank_to_empty_list, "AlterField"]
