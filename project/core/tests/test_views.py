@@ -19,6 +19,7 @@ from .utils import (
     field_errors,
     hook,
     render_cotton,
+    select_year,
     switches,
 )
 
@@ -105,7 +106,8 @@ def test_the_date_picker_translation_loads_once_on_the_page(client_logged, url):
     ],
 )
 @time_machine.travel("1999-02-03")
-def test_base_draws_each_shared_part_on_a_page(client_logged, pattern):
+def test_base_draws_each_shared_part_on_a_page(main_user, client_logged, pattern):
+    select_year(main_user, 1999)
     content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
 
     assert re.search(pattern, content)
