@@ -9,7 +9,7 @@ from ..core.validators import title_characters_in
 
 class Journal(TitleAbstract):
     first_record = models.DateField(default=date.today, editable=False)
-    unnecessary_expenses = models.CharField(max_length=254, null=True, blank=True)
+    unnecessary_expenses = models.CharField(max_length=254, default="[]")
     unnecessary_savings = models.BooleanField(default=False)
     lang = models.CharField(
         max_length=2, blank=False, default="en", choices=settings.LANGUAGES

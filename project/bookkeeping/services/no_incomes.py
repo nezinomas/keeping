@@ -55,7 +55,7 @@ def load_service(
 
 
 def _unnecessary_expense_titles(user: User) -> list[str]:
-    ids = json.loads(user.journal.unnecessary_expenses or "[]")
+    ids = json.loads(user.journal.unnecessary_expenses)
 
     return list(
         ExpenseTypeModelService(user)
