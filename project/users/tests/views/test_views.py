@@ -203,7 +203,7 @@ def test_anonymous_user_is_sent_to_login(client, url_name):
         ),
     ],
 )
-def test_member_is_sent_to_index(
+def test_a_member_is_turned_back_to_the_overview(
     main_user, client_logged, act, headers, redirect_chain, hx_redirect
 ):
     journal = main_user.journal
