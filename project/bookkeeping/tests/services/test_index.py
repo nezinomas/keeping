@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
-from ....core.tests.utils import MONTH_NAMES
+from ....core.tests.utils import MONTH_NAMES, select_year
 from ....debts.models import Debt
 from ....debts.tests.factories import (
     BorrowFactory,
@@ -19,6 +19,7 @@ from ...services.index.presenters import (
     DebtsTable,
     IndexContextBuilder,
     MonthCharts,
+    load_service,
 )
 from ...services.index.providers import IndexDataProvider
 from ..helper import quiet_build
@@ -41,6 +42,22 @@ def test_year_strip_reads_the_years_start_end_and_balance(column, price, end, ba
         {"title": "2021 pradžioje", "value": 5, "highlight": False},
         {"title": "2021 pabaigoje", "value": end, "highlight": False},
         {"title": "Balansas", "value": balance, "highlight": True},
+    ]
+
+
+@pytest.mark.django_db
+def test_index_service_reads_the_year_it_is_handed_not_the_users(main_user):
+    select_year(main_user, 2000)
+    with quiet_build(main_user):
+        IncomeFactory(date=date(1999, 1, 1), price=120)
+        IncomeFactory(date=date(2000, 1, 1), price=70)
+
+    actual = load_service(main_user, 1999, date(2000, 1, 1)).year_strip()
+
+    assert actual == [
+        {"title": "1999 pradžioje", "value": 0, "highlight": False},
+        {"title": "1999 pabaigoje", "value": 120, "highlight": False},
+        {"title": "Balansas", "value": 120, "highlight": True},
     ]
 
 
@@ -87,6 +104,8 @@ GAP = [None] * 8
     ],
 )
 def test_month_charts_read_the_months_reached(main_user, today, months):
+    # the user views 2000: the charts read the year they are handed
+    select_year(main_user, 2000)
     with quiet_build(main_user):
         IncomeFactory(date=date(1999, 1, 1), price=120)
         ExpenseFactory(date=date(1999, 2, 1), price=24)
