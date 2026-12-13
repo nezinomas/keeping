@@ -93,7 +93,7 @@ class TabBalance(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "year": self.year,
             "balance": index.balance_context(),
             "expenses": services.expenses.load_service(
-                user, self.today
+                user, self.year, self.today
             ).table_context(),
         }
 
@@ -110,7 +110,7 @@ class TabCharts(TodayMixin, IndexTabMixin, TemplateViewMixin):
                 user, self.year, self.today
             ).context(),
             "chart_expenses": services.expenses.load_service(
-                user, self.today
+                user, self.year, self.today
             ).chart_context(),
         }
 

@@ -3,7 +3,6 @@ import pytest
 from ...core.tests.utils import view_for
 from .. import services
 from ..services.detailed.providers import DetailedDataProvider
-from ..services.expenses import ExpenseServiceData
 from ..services.month.providers import MonthDataProvider
 from ..views import TabBalance, TabCharts, TabFunds, TabOverview
 
@@ -29,7 +28,6 @@ def _tab_view(view_class):
             id="detailed_service",
         ),
         pytest.param(lambda rf, u: DetailedDataProvider(u), id="detailed_provider"),
-        pytest.param(lambda rf, u: ExpenseServiceData(u), id="expenses_data"),
         pytest.param(lambda rf, u: MonthDataProvider(u), id="month_provider"),
     ],
 )

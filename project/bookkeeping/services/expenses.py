@@ -17,12 +17,11 @@ from ..lib.make_dataframe import MakeDataFrame
 @dataclass
 class ExpenseServiceData:
     user: User
-    year: int = field(init=False)
+    year: int
     expense_types: list = field(init=False, default_factory=list)
     expenses: list = field(init=False, default_factory=list)
 
     def __post_init__(self):
-        self.year = self.user.selected_year()
         self.expense_types = list(
             ExpenseTypeModelService(self.user).items().values_list("title", flat=True)
         )
@@ -65,8 +64,8 @@ class ExpenseService:
         }
 
 
-def load_service(user: User, today: date) -> ExpenseService:
-    data = ExpenseServiceData(user)
+def load_service(user: User, year: int, today: date) -> ExpenseService:
+    data = ExpenseServiceData(user, year)
     df = MakeDataFrame.for_year(data.year, data.expenses, data.expense_types)
     months = YearBoundary(data.year, today).months_elapsed
     return ExpenseService(BalanceBase(df.data), months)
