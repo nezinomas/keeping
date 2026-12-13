@@ -1,6 +1,9 @@
 import re
+from datetime import date
+from functools import partial
 
 import pytest
+from django.db import transaction
 from django.test import Client
 from django.urls import reverse
 
@@ -10,6 +13,7 @@ from ....core.tests.utils import (
     pills_a_phone_hides,
     quick_add_pills,
 )
+from ....users.tests.factories import UserFactory
 from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 
 pytestmark = pytest.mark.django_db
@@ -26,9 +30,6 @@ REQUESTS = {
         True,
     ),
 }
-EACH_REQUEST = pytest.mark.parametrize(
-    "headers", [headers for headers, _ in REQUESTS.values()], ids=REQUESTS.keys()
-)
 PAPER_TABS = (*INDEX_TABS, *MONTH_TABS)
 
 
@@ -38,40 +39,16 @@ def _viewed(main_user):
     main_user.save()
 
 
-# the page each tab heads: the viewed year on the Index, the shown month on Month
-@pytest.mark.parametrize(
-    "tab, page",
-    [
-        *(pytest.param(tab, str(YEAR), id=tab.name) for tab in INDEX_TABS),
-        *(pytest.param(tab, "Liepa", id=tab.name) for tab in MONTH_TABS),
-    ],
-)
-@EACH_REQUEST
-def test_a_tab_titles_its_page(client_logged, tab, page, headers):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
-
-    assert f"<title>{page} | {tab.title}</title>" in content
-
-
-# Month's day table pins its head; its fragment draws the Month steps' row again
-@pytest.mark.parametrize(
-    "tab, pins, own_subnav",
-    [
-        *(pytest.param(tab, False, False, id=tab.name) for tab in INDEX_TABS),
-        *(pytest.param(tab, True, True, id=tab.name) for tab in MONTH_TABS),
-    ],
-)
-@pytest.mark.parametrize("headers, whole", REQUESTS.values(), ids=REQUESTS.keys())
-def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
-    client_logged, tab, pins, own_subnav, headers, whole
-):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
-
-    assert (
+def _parts(content):
+    return (
         paper_page_parts(content),
         '<nav id="main-nav">' in content,
         bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)),
-    ) == (
+    )
+
+
+def _drawn_parts(pins, own_subnav, whole):
+    return (
         {
             "bundle": whole,
             "subnav": whole or own_subnav,
@@ -84,15 +61,86 @@ def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
     )
 
 
-@pytest.mark.parametrize("tab", [pytest.param(tab, id=tab.name) for tab in PAPER_TABS])
-@EACH_REQUEST
-def test_a_tab_draws_no_legacy_page_hook(client_logged, tab, headers):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
+def _titles(content):
+    return re.findall(r"<title>[^<]*</title>", content)
 
-    assert (
-        re.findall(rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content)
-        == []
+
+def _titled(page, tab, whole):
+    return [f"<title>{page} | {tab.title}</title>"]
+
+
+def _legacy_hooks(content):
+    return re.findall(
+        rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content
     )
+
+
+# drawn once for the module's reads, its rows rolled back: `main_user` and
+# `client_logged` are function-scoped
+@pytest.fixture(name="drawn_tabs", scope="module")
+def fixture_drawn_tabs(django_db_setup, django_db_blocker):
+    with django_db_blocker.unblock(), transaction.atomic():
+        user = UserFactory()
+        user.journal.first_record = date(1999, 1, 1)
+        user.journal.save()
+        user.year, user.month = YEAR, MONTH
+        user.save()
+        client = Client()
+        client.force_login(user)
+        pages = {
+            (tab.url, asked): client.get(tab.url, headers=headers).content.decode()
+            for tab in PAPER_TABS
+            for asked, (headers, _) in REQUESTS.items()
+        }
+        transaction.set_rollback(True)
+    return pages
+
+
+# each tab's page by request: its parts (Month pins its day table's head, its fragment
+# redraws the steps' row), its title (the year or the month shown), no legacy hook
+@pytest.mark.parametrize(
+    "tab, read, expected_of",
+    [
+        *(
+            pytest.param(
+                tab, _parts, partial(_drawn_parts, False, False), id=f"parts-{tab.name}"
+            )
+            for tab in INDEX_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _parts, partial(_drawn_parts, True, True), id=f"parts-{tab.name}"
+            )
+            for tab in MONTH_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _titles, partial(_titled, str(YEAR), tab), id=f"title-{tab.name}"
+            )
+            for tab in INDEX_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _titles, partial(_titled, "Liepa", tab), id=f"title-{tab.name}"
+            )
+            for tab in MONTH_TABS
+        ),
+        *(
+            pytest.param(
+                tab,
+                _legacy_hooks,
+                lambda whole: [],
+                id=f"no-legacy-hook-{tab.name}",
+            )
+            for tab in PAPER_TABS
+        ),
+    ],
+)
+@pytest.mark.parametrize("asked", REQUESTS)
+def test_a_paper_tab_draws_for_each_request(drawn_tabs, tab, read, expected_of, asked):
+    _, whole = REQUESTS[asked]
+
+    assert read(drawn_tabs[tab.url, asked]) == expected_of(whole)
 
 
 @pytest.mark.parametrize(

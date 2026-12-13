@@ -1,4 +1,3 @@
-import operator
 import re
 from collections import Counter
 from datetime import date, datetime
@@ -111,7 +110,7 @@ def _add_items(first, last):
 
 
 # Balansas' cap holds its one read of the accounts, the Cash-flow check's other side
-QUERY_CAPS = {"overview": 28, "funds": 11, "balance": 16, "charts": 8}
+QUERY_CAPS = {"overview": 27, "funds": 11, "balance": 16, "charts": 8}
 
 
 def _queries_after(client_logged, main_user, tab, first, last):
@@ -121,29 +120,13 @@ def _queries_after(client_logged, main_user, tab, first, last):
     return count_queries(lambda: client_logged.get(tab.url))
 
 
-def _two_against_six(client, user, tab):
-    return (
-        _queries_after(client, user, tab, 0, 2),
-        _queries_after(client, user, tab, 2, 6),
-    )
-
-
-def _six_against_the_cap(client, user, tab):
-    return _queries_after(client, user, tab, 0, 6), QUERY_CAPS[tab.name]
-
-
+# six items cost the queries two do, at most the tab's cap
 @pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-@pytest.mark.parametrize(
-    "measure, holds",
-    [
-        pytest.param(_two_against_six, operator.eq, id="does_not_grow"),
-        pytest.param(_six_against_the_cap, operator.le, id="keeps_under_its_cap"),
-    ],
-)
-def test_an_index_tabs_query_count_is_bounded(
-    client_logged, main_user, measure, holds, tab
-):
-    assert holds(*measure(client_logged, main_user, tab))
+def test_an_index_tabs_query_count_is_bounded(client_logged, main_user, tab):
+    two = _queries_after(client_logged, main_user, tab, 0, 2)
+    six = _queries_after(client_logged, main_user, tab, 2, 6)
+
+    assert (six, six <= QUERY_CAPS[tab.name]) == (two, True)
 
 
 def test_overview_reads_the_accounts_balances_for_no_card_or_table_of_its_own(
