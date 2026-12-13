@@ -86,15 +86,18 @@ def test_presenter_money_leaves_out_the_pensions_and_wealth_counts_them(figure, 
     assert figure(WealthPresenter(dto)) == total
 
 
-def _fund_bought_in_1999(closed=None):
-    fund = SavingTypeFactory(title="Fund", closed=closed)
+def _bought_in_1999(fund):
     buy(fund, 100000)
     return fund
 
 
+def _open_fund_bought_in_1999():
+    return _bought_in_1999(SavingTypeFactory(title="Fund"))
+
+
 def test_provider_closed_fund_with_a_sell_counts_no_worth(main_user):
     with quiet_build(main_user):
-        fund = _fund_bought_in_1999(closed=1999)
+        fund = _bought_in_1999(SavingTypeFactory(title="Fund", closed=1999))
         sell(fund, 90000)
         worth(fund, 95000)
 
@@ -112,7 +115,7 @@ def test_provider_counts_a_fund_with_a_stale_worth_as_zero(main_user, kind):
 @pytest.mark.parametrize(
     "seed, price",
     [
-        pytest.param(_fund_bought_in_1999, 95000, id="open"),
+        pytest.param(_open_fund_bought_in_1999, 95000, id="open"),
         pytest.param(stale_fund, 60000, id="fresh-after-the-sell"),
     ],
 )
