@@ -1027,6 +1027,7 @@ def test_planas_pairs_the_plan_chart_with_the_last_year_chart(client_logged):
     "path, served",
     [
         pytest.param("/month/days/1/", (200, 1), id="a_month"),
+        pytest.param("/month/days/12/", (200, 12), id="december"),
         pytest.param("/month/days/13/", (200, 5), id="past_december"),
         pytest.param("/month/days/0/", (200, 5), id="before_january"),
         pytest.param("/month/plan/", (200, 5), id="planas_bare_path_saves_none"),
