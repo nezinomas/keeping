@@ -10,7 +10,6 @@ from ....expenses.tests.factories import (
     ExpenseTypeFactory,
 )
 from ...services.expenses import ExpenseService, load_service
-from ..helper import quiet_build
 
 
 @pytest.fixture(name="balance")
@@ -84,11 +83,10 @@ def test_table_context(balance):
 @pytest.mark.django_db
 def test_expenses_service_reads_the_year_it_is_handed_not_the_users(main_user):
     select_year(main_user, 2000)
-    with quiet_build(main_user):
-        food = ExpenseTypeFactory(title="Food")
-        bread = ExpenseNameFactory(title="Bread", parent=food)
-        for day, price in [(date(1999, 1, 1), 120), (date(2000, 1, 1), 70)]:
-            ExpenseFactory(date=day, expense_type=food, expense_name=bread, price=price)
+    food = ExpenseTypeFactory(title="Food")
+    bread = ExpenseNameFactory(title="Bread", parent=food)
+    for day, price in [(date(1999, 1, 1), 120), (date(2000, 1, 1), 70)]:
+        ExpenseFactory(date=day, expense_type=food, expense_name=bread, price=price)
 
     actual = load_service(main_user, 1999, date(2000, 1, 1)).chart_context()
 
