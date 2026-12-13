@@ -12,7 +12,7 @@ class Data:
     pension_sum: int
     expenses: list
     savings: int
-    unnecessary: list
+    marked_titles: list
 
 
 # a row's unit: euros, months the money lasts (to the drawn tenth, which its state
@@ -85,7 +85,7 @@ class NoIncomes:
 
             expenses_sum += val
 
-            if expense["title"] in self.data.unnecessary:
+            if expense["title"] in self.data.marked_titles:
                 cut_sum += val
 
         return (

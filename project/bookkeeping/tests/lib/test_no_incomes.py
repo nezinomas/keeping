@@ -30,7 +30,7 @@ def _data(expenses, savings, unnecessary):
         pension_sum=1,
         expenses=expenses,
         savings=savings,
-        unnecessary=unnecessary,
+        marked_titles=unnecessary,
     )
 
 
@@ -61,7 +61,7 @@ def test_avg_expenses_ignores_what_is_unnecessary(
 
 def test_summary_holds_the_money_and_the_months_it_lasts(no_incomes_data):
     no_incomes_data.savings = 2
-    no_incomes_data.unnecessary = ["Z"]
+    no_incomes_data.marked_titles = ["Z"]
 
     actual = NoIncomes(no_incomes_data, 6).summary
 
@@ -114,7 +114,7 @@ def test_no_incomes_avg_and_cut_of_other_expenses(
 ):
     no_incomes_data.expenses = expenses
     no_incomes_data.savings = savings
-    no_incomes_data.unnecessary = unnecessary
+    no_incomes_data.marked_titles = unnecessary
 
     obj = NoIncomes(no_incomes_data, months)
 
@@ -127,7 +127,7 @@ def _months_rows(data, money, expenses_sum, unnecessary):
     data.fund_sum = 0
     data.pension_sum = 0
     data.expenses = [{"title": "X", "sum": expenses_sum}]
-    data.unnecessary = unnecessary
+    data.marked_titles = unnecessary
 
     return [(row["money_fund"], row["unit"]) for row in NoIncomes(data, 1).summary[1:]]
 

@@ -41,7 +41,7 @@ def load_service(
         ),
         expenses=list(ExpenseModelService(user).last_months(today, months)),
         savings=savings,
-        unnecessary=marked_titles,
+        marked_titles=marked_titles,
     )
 
     no_incomes = NoIncomes(data, months)
