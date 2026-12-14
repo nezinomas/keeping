@@ -49,82 +49,145 @@ def populate_data(quiet_syncs):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "rows, filters, expected",
+    "method, rows, filters, expected",
     [
-        (INCOMES, {}, [{"year": 1999, "sum": 65}, {"year": 2000, "sum": 150}]),
-        (INCOMES, {"year": 1999}, [{"year": 1999, "sum": 65}]),
-        ([], {}, []),
-        (ZERO_INCOMES, {}, [{"year": 2026, "sum": 0}]),
+        pytest.param(
+            SumMixin.year_sum,
+            INCOMES,
+            {},
+            [{"year": 1999, "sum": 65}, {"year": 2000, "sum": 150}],
+            id="year_sum-every_year",
+        ),
+        pytest.param(
+            SumMixin.year_sum,
+            INCOMES,
+            {"year": 1999},
+            [{"year": 1999, "sum": 65}],
+            id="year_sum-one_year",
+        ),
+        pytest.param(
+            SumMixin.year_sum, INCOMES, {"year": 2001}, [], id="year_sum-empty_year"
+        ),
+        pytest.param(SumMixin.year_sum, [], {}, [], id="year_sum-no_rows"),
+        pytest.param(
+            SumMixin.year_sum,
+            ZERO_INCOMES,
+            {},
+            [{"year": 2026, "sum": 0}],
+            id="year_sum-zero_prices",
+        ),
+        pytest.param(
+            SumMixin.month_sum,
+            INCOMES,
+            {"year": 1999},
+            [{"date": date(1999, 1, 1), "sum": 65}],
+            id="month_sum-rows_on_two_days_of_a_month",
+        ),
+        pytest.param(
+            SumMixin.month_sum,
+            INCOMES,
+            {"year": 2000},
+            [
+                {"date": date(2000, 5, 1), "sum": 100},
+                {"date": date(2000, 6, 1), "sum": 50},
+            ],
+            id="month_sum-every_month",
+        ),
+        pytest.param(
+            SumMixin.month_sum,
+            INCOMES,
+            {"year": 2000, "month": 5},
+            [{"date": date(2000, 5, 1), "sum": 100}],
+            id="month_sum-one_month",
+        ),
+        pytest.param(
+            SumMixin.month_sum,
+            INCOMES,
+            {"year": 1999, "month": 2},
+            [],
+            id="month_sum-empty_month",
+        ),
+        pytest.param(
+            SumMixin.month_sum, INCOMES, {"year": 2001}, [], id="month_sum-empty_year"
+        ),
+        pytest.param(
+            SumMixin.day_sum,
+            INCOMES,
+            {"year": 1999},
+            [
+                {"date": date(1999, 1, 15), "sum": 55},
+                {"date": date(1999, 1, 20), "sum": 10},
+            ],
+            id="day_sum-two_rows_on_one_day_one_on_another",
+        ),
+        pytest.param(
+            SumMixin.day_sum,
+            INCOMES,
+            {"year": 2000},
+            [
+                {"date": date(2000, 5, 10), "sum": 100},
+                {"date": date(2000, 6, 15), "sum": 50},
+            ],
+            id="day_sum-every_day",
+        ),
+        pytest.param(
+            SumMixin.day_sum,
+            INCOMES,
+            {"year": 2000, "month": 5},
+            [{"date": date(2000, 5, 10), "sum": 100}],
+            id="day_sum-one_month",
+        ),
+        pytest.param(
+            SumMixin.day_sum,
+            INCOMES,
+            {"year": 1999, "month": 2},
+            [],
+            id="day_sum-empty_month",
+        ),
+        pytest.param(
+            SumMixin.day_sum, INCOMES, {"year": 2001}, [], id="day_sum-empty_year"
+        ),
     ],
-    ids=["every_year", "one_year", "no_rows", "zero_prices"],
 )
-def test_year_sum_sums_the_years_asked_oldest_first(
-    service, base_qs, populate_data, rows, filters, expected
+def test_a_sum_sums_the_spans_asked_oldest_first(
+    service, base_qs, populate_data, method, rows, filters, expected
 ):
     populate_data(IncomeFactory, rows)
 
-    assert list(service.year_sum(qs=base_qs, **filters)) == expected
+    summed = method(service, qs=base_qs, **filters)
+
+    # a model-less QuerySet crashes a list read but counts 1 (Q433)
+    assert summed.count() == len(expected)
+    assert list(summed) == expected
+    # SQLite's GROUP BY tends to return its groups sorted; only an ORDER BY promises it
+    assert summed.ordered is True
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "method, filters, expected",
     [
-        (
-            SumMixin.month_sum,
-            {"year": 1999},
-            [{"date": date(1999, 1, 1), "sum": 65}],
-        ),
-        (
-            SumMixin.month_sum,
-            {"year": 2000},
-            [
-                {"date": date(2000, 5, 1), "sum": 100},
-                {"date": date(2000, 6, 1), "sum": 50},
-            ],
-        ),
-        (
-            SumMixin.month_sum,
-            {"year": 2000, "month": 5},
-            [{"date": date(2000, 5, 1), "sum": 100}],
-        ),
-        (
-            SumMixin.day_sum,
-            {"year": 1999},
-            [
-                {"date": date(1999, 1, 15), "sum": 55},
-                {"date": date(1999, 1, 20), "sum": 10},
-            ],
-        ),
+        (SumMixin.year_sum, {"year": 1999}, [{"year": 1999, "total": 65}]),
+        (SumMixin.month_sum, {"year": 1999}, [{"date": date(1999, 1, 1), "total": 65}]),
         (
             SumMixin.day_sum,
             {"year": 2000},
             [
-                {"date": date(2000, 5, 10), "sum": 100},
-                {"date": date(2000, 6, 15), "sum": 50},
+                {"date": date(2000, 5, 10), "total": 100},
+                {"date": date(2000, 6, 15), "total": 50},
             ],
         ),
-        (
-            SumMixin.day_sum,
-            {"year": 2000, "month": 5},
-            [{"date": date(2000, 5, 10), "sum": 100}],
-        ),
     ],
-    ids=[
-        "month_sum-rows_on_two_days_of_a_month",
-        "month_sum-every_month",
-        "month_sum-one_month",
-        "day_sum-two_rows_on_one_day_one_on_another",
-        "day_sum-every_day",
-        "day_sum-one_month",
-    ],
+    ids=["year_sum", "month_sum", "day_sum"],
 )
-def test_a_sum_within_a_year_sums_the_spans_asked_oldest_first(
+def test_a_sum_hands_its_sum_under_the_name_given(
     service, base_qs, populate_data, method, filters, expected
 ):
     populate_data(IncomeFactory, INCOMES)
 
-    assert list(method(service, qs=base_qs, **filters)) == expected
+    summed = method(service, qs=base_qs, sum_annotation="total", **filters)
+
+    assert list(summed) == expected
 
 
 @pytest.mark.django_db
