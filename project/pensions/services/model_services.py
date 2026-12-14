@@ -1,7 +1,6 @@
 from django.db.models import F, Sum
 from django.db.models.functions import ExtractYear
 
-from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import BaseModelService, DatedModelService
 from .. import models
 
@@ -17,7 +16,7 @@ class PensionTypeModelService(BaseModelService):
         return self.objects.all()
 
 
-class PensionModelService(SumMixin, DatedModelService):
+class PensionModelService(DatedModelService):
     def get_queryset(self):
         return models.Pension.objects.select_related("pension_type").filter(
             pension_type__journal=self.user.journal

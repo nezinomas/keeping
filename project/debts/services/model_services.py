@@ -1,7 +1,6 @@
 from django.db.models import F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, ExtractYear, TruncMonth
 
-from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import DatedModelService
 from ...users.models import User
 from .. import models
@@ -82,7 +81,7 @@ class DebtModelService(_DebtTypeService):
         )
 
 
-class DebtReturnModelService(SumMixin, _DebtTypeService):
+class DebtReturnModelService(_DebtTypeService):
     def get_queryset(self):
         return models.DebtReturn.objects.select_related("account", "debt").filter(
             debt__journal=self.user.journal, debt__debt_type=self.debt_type
