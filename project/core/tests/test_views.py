@@ -71,21 +71,26 @@ def test_base_reads_the_htmx_config_before_htmx(client_logged):
 
 
 @pytest.mark.parametrize(
-    "url",
+    "url, times",
     [
-        pytest.param("bookkeeping:tab_overview", id="base"),
-        pytest.param("expenses:import", id="import_page"),
+        pytest.param("bookkeeping:tab_overview", 1, id="base"),
+        pytest.param("expenses:import", 1, id="import_page"),
+        pytest.param("expenses:new", 0, id="form"),
     ],
 )
-def test_the_date_picker_translation_loads_once_on_the_page(client_logged, url):
-    page = client_logged.get(reverse(url)).content.decode()
-    form = client_logged.get(reverse("expenses:new")).content.decode()
+def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
+    client_logged, url, times
+):
+    response = client_logged.get(reverse(url))
+    page = response.content.decode()
 
     script = r"<script[^>]*src=\"[^\"]*litepicker/translations/"
     head = page.split("</head>")[0]
-    assert len(re.findall(script + r"lt\.js\"", head)) == 1
-    assert len(re.findall(script, page)) == 1
-    assert not re.search(script, form)
+    assert response.status_code == 200
+    assert (
+        len(re.findall(script + r"lt\.js\"", head)),
+        len(re.findall(script, page)),
+    ) == (times, times)
 
 
 @pytest.mark.parametrize(
