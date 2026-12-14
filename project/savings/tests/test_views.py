@@ -18,9 +18,9 @@ from ...core.tests.utils import (
     PAPER_PARTS,
     acts_both_ways,
     both_ways,
-    clean_content,
     closed_fold,
     count_queries,
+    delete_question,
     divider,
     element,
     field_errors,
@@ -280,12 +280,12 @@ def test_saving_load_new_form(client_logged, main_user):
 
     actual = response.content.decode("utf-8")
 
+    assert form_posts_to(actual, "generic-form") == url
     assert (
-        form_posts_to(actual, "generic-form", url),
         field_value(actual, "date"),
         field_value(actual, "price"),
         field_value(actual, "fee"),
-    ) == (True, "1999-01-01", "", "")
+    ) == ("1999-01-01", "", "")
 
 
 @time_machine.travel("1999-1-1")
@@ -367,10 +367,10 @@ def test_savings_load_update_form(client_logged):
     response = client_logged.get(url)
     form = response.content.decode("utf-8")
 
-    assert (
-        form_posts_to(form, "generic-form", url),
-        "Atnaujinti ir uždaryti</button>" in clean_content(form),
-    ) == (True, True)
+    assert form_posts_to(form, "generic-form") == url
+    assert re.findall(
+        r'<button type="submit" id="_close"[^>]*>\s*([^<]*?)\s*</button>', form
+    ) == ["Atnaujinti ir uždaryti"]
 
 
 # a stored zero shows as an empty field
@@ -538,8 +538,8 @@ def test_view_saving_delete_load_form(client_logged):
 
     form = response.content.decode("utf-8")
 
-    assert form_posts_to(form, "delete-form", url)
-    assert "Ar tikrai norite ištrinti: <strong>1999-01-03: Fondas A</strong>?" in form
+    assert form_posts_to(form, "delete-form") == url
+    assert delete_question(form) == ["1999-01-03: Fondas A"]
 
 
 def test_view_saving_delete(client_logged):
@@ -663,7 +663,7 @@ def test_a_fund_form_loads(client_logged, url_of):
 
     actual = client_logged.get(url).content.decode()
 
-    assert form_posts_to(actual, "generic-form", url)
+    assert form_posts_to(actual, "generic-form") == url
 
 
 @pytest.mark.parametrize("url_of", FUND_SAVES)

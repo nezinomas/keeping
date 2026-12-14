@@ -153,6 +153,11 @@ def split_class(attrs, *meant):
     return hooks_of(classes, *meant), re.sub(r'\s+class="[^"]*"', "", attrs)
 
 
+# the classes a paper table's shell carries by default; an app's own table adds its
+# hook
+PAPER_TABLE_HOOKS = ("hover", "main", "sticky-table", "striped")
+
+
 def table_shells(*meant):
     """A reader of each table's (hooks of `meant` its class holds, its other
     attributes)."""
@@ -205,7 +210,6 @@ ROW_ACT = re.compile(
 )
 
 
-# it also lists an old column's buttons, so a row drawing one fails
 def row_acts(content):
     """(the url a double click opens, [(url, label) of each Lead cell act anywhere
     in the row, then (column, url) of each button]) of each row: the whole `<tr>`,
@@ -354,13 +358,45 @@ def delete_question(content):
     )
 
 
-def form_posts_to(content, form_id, url):
-    form = rf'<form method="POST" id="{form_id}"[^>]* hx-post="{re.escape(url)}"'
-    return bool(re.search(form, content))
+def form_posts_to(content, form_id):
+    """The url the form `form_id` posts to, "" when no such form posts: its
+    `hx-post` read after a space, so a `data-hx-post` never stands in for it."""
+    found = re.search(
+        rf'<form method="POST" id="{re.escape(form_id)}"[^>]* hx-post="([^"]*)"',
+        content,
+    )
+    return found[1] if found else ""
 
 
 # the name of each Tab the server marks open
 OPEN_TAB = re.compile(r'<button\s+id="tab-(\w+)"[^>]*aria-selected="true"')
+
+
+PAGING = re.compile(rf"<ul {hook('pagination')}[^>]*>(.*?)</ul>", re.S)
+PAGE_LINK = re.compile(r'<a role="button"([^>]*)>(.*?)</a>', re.S)
+PAGE_ARROWS = ("bi-chevron-double-left", "bi-chevron-double-right")
+
+
+def page_links(content):
+    """Each link the paging draws, in page order: its url, text, title, target,
+    the arrow hooks on it and those on its icon. An arrow's text is ""."""
+    return [
+        _page_link(dict(ATTRIBUTE.findall(attrs)), inner)
+        for paging in PAGING.findall(content)
+        for attrs, inner in PAGE_LINK.findall(paging)
+    ]
+
+
+def _page_link(attributes, inner):
+    icon = " ".join(re.findall(r'<i class="([^"]*)"', inner))
+    return {
+        "url": attributes.get("hx-get", ""),
+        "text": re.sub(r"<[^>]*>", "", inner).strip(),
+        "title": attributes.get("title", ""),
+        "target": attributes.get("hx-target", ""),
+        "hooks": hooks_of(attributes.get("class", ""), *PAGE_ARROWS),
+        "icon": hooks_of(icon, *PAGE_ARROWS),
+    }
 
 
 def nav_tabs(content):
@@ -460,34 +496,36 @@ def _is_fold_switch(head, label):
     return switches(head) == [(switch_attributes("shown"), label)]
 
 
+def _owner_table(part):
+    """(attributes, header cells, (title, struck, closed label) of each owner) of a
+    fold's table."""
+    owners = OWNER_NAME.findall(part["body"])
+    return (
+        part["attrs"],
+        head_cells(part["body"]),
+        [(title, bool(struck), closed) for struck, title, closed in owners],
+    )
+
+
 def closed_fold(content, label):
     """The tab's tables, notice, the fold's head, and any filter line or switch
     outside it, in page order; `label` is the switch that unfolds the closed owners,
     and a head holding anything else reads as its markup."""
-    parts = []
-    for part in FOLD_PART.finditer(content):
-        if part["notice"] is not None:
-            parts.append(part["notice"])
-        elif part["head"] is not None:
-            parts.append(
-                FOLD_SWITCH if _is_fold_switch(part["head"], label) else part["head"]
-            )
-        elif part["filter_line"] is not None:
-            parts.append(OTHER_FILTER_LINE)
-        elif part["switch"] is not None:
-            parts.append(OTHER_SWITCH)
-        else:
-            parts.append(
-                (
-                    part["attrs"],
-                    head_cells(part["body"]),
-                    [
-                        (title, bool(struck), label)
-                        for struck, title, label in OWNER_NAME.findall(part["body"])
-                    ],
-                )
-            )
-    return parts
+    readers = {
+        "notice": lambda part: part["notice"],
+        "head": lambda part: (
+            FOLD_SWITCH if _is_fold_switch(part["head"], label) else part["head"]
+        ),
+        "filter_line": lambda part: OTHER_FILTER_LINE,
+        "switch": lambda part: OTHER_SWITCH,
+    }
+    return [
+        next(
+            (read for name, read in readers.items() if part[name] is not None),
+            _owner_table,
+        )(part)
+        for part in FOLD_PART.finditer(content)
+    ]
 
 
 # an empty Card's figure is its bare dash; stop at the next label, never pair Cards

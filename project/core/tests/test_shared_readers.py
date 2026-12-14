@@ -1,0 +1,129 @@
+import re
+from types import SimpleNamespace
+
+import pytest
+
+from .utils import (
+    FOLD_SWITCH,
+    OTHER_FILTER_LINE,
+    OTHER_SWITCH,
+    PAPER_TABLE_HOOKS,
+    closed_fold,
+    form_posts_to,
+    page_links,
+    render_cotton,
+)
+
+FOLD_LABEL = "Closed ones"
+FOLD_PAGE = (
+    "<c-notice>No rows</c-notice>"
+    '<c-filter-line :items="items" />'
+    '<c-switch model="other">Other</c-switch>'
+    "{% include 'core/closed_fold.html' %}"
+)
+
+
+def test_closed_fold_reads_each_group_by_its_own_reader():
+    drawn = render_cotton(
+        FOLD_PAGE,
+        items=[],
+        rows=[SimpleNamespace(pk=1, title="Open")],
+        closed_rows=[SimpleNamespace(pk=2, title="Shut", closed=2020)],
+        header="Name",
+        url_name="savings:type_update",
+        label=FOLD_LABEL,
+    )
+
+    assert closed_fold(drawn, FOLD_LABEL) == [
+        "No rows",
+        OTHER_FILTER_LINE,
+        OTHER_SWITCH,
+        ("", [(("main__name",), "Name")], [("Open", False, "")]),
+        FOLD_SWITCH,
+        (
+            ' x-show="shown" x-cloak',
+            [(("main__name",), "Name")],
+            [("Shut", True, "uždaryta 2020")],
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "content, expected",
+    [
+        pytest.param(
+            '<form method="POST" id="f" hx-post="/b/" data-hx-post="/a/">',
+            "/b/",
+            id="not_the_data_hx_post",
+        ),
+        pytest.param(
+            '<form method="POST" id="f" hx-post="/new/?x=1">',
+            "/new/?x=1",
+            id="the_whole_url",
+        ),
+        pytest.param(
+            '<form method="POST" id="g" hx-post="/b/">', "", id="no_form_of_its_id"
+        ),
+    ],
+)
+def test_form_posts_to_returns_the_hx_post_of_its_form(content, expected):
+    assert form_posts_to(content, "f") == expected
+
+
+def test_page_links_reads_each_paging_link_once():
+    # the middle page of three: both arrows, each beside a number of the same url
+    drawn = render_cotton(
+        '<a role="button" hx-get="/elsewhere/">Away</a>'
+        '<c-paging url="/x/" search="a b" :paginator_object="paginator"'
+        ' :page_obj="page" target="#t" />',
+        paginator=SimpleNamespace(total_pages=3, page_range=[1, 2, 3], ELLIPSIS="…"),
+        page=SimpleNamespace(
+            current_page=2,
+            has_previous=True,
+            previous_page_number=1,
+            has_next=True,
+            next_page_number=3,
+        ),
+    )
+
+    assert page_links(drawn) == [
+        {
+            "url": "/x/?page=1&search=a%20b",
+            "text": "",
+            "title": "Ankstesnis puslapis",
+            "target": "#t",
+            "hooks": ("bi-chevron-double-left",),
+            "icon": (),
+        },
+        {
+            "url": "/x/?page=1&search=a%20b",
+            "text": "1",
+            "title": "",
+            "target": "#t",
+            "hooks": (),
+            "icon": (),
+        },
+        {
+            "url": "/x/?page=3&search=a%20b",
+            "text": "3",
+            "title": "",
+            "target": "#t",
+            "hooks": (),
+            "icon": (),
+        },
+        {
+            "url": "/x/?page=3&search=a%20b",
+            "text": "",
+            "title": "Kitas puslapis",
+            "target": "#t",
+            "hooks": (),
+            "icon": ("bi-chevron-double-right",),
+        },
+    ]
+
+
+def test_paper_table_hooks_are_its_default_class():
+    drawn = render_cotton("<c-paper-table />")
+
+    shells = re.findall(r'<table class="([^"]*)"', drawn)
+    assert [tuple(sorted(shell.split())) for shell in shells] == [PAPER_TABLE_HOOKS]

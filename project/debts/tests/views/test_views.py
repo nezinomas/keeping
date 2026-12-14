@@ -448,11 +448,11 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
 
     content = client_logged.get(url).content.decode("utf-8")
 
+    assert form_posts_to(content, form_id) == url
     assert (
-        form_posts_to(content, form_id, url),
         re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", content),
         [pattern for pattern in expected if not re.search(pattern, content)],
-    ) == (True, [title], [])
+    ) == ([title], [])
 
 
 @pytest.mark.parametrize(

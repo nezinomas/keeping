@@ -19,8 +19,10 @@ from ...core.tests.utils import (
     both_ways,
     chart_data,
     count_queries,
+    delete_question,
     divider,
     element,
+    field_value,
     flat_figure_cells,
     form_posts_to,
     head_cells,
@@ -1381,9 +1383,7 @@ def test_a_new_form_posts_to_its_tab_or_the_index(
     content = client_logged.get(url).content.decode()
 
     posted = reverse(url_name, kwargs={"tab": posts_to})
-    assert re.findall(
-        r'<form method="POST" id="generic-form"[^>]* hx-post="([^"]*)"', content
-    ) == [posted]
+    assert form_posts_to(content, "generic-form") == posted
 
 
 @pytest.mark.parametrize(
@@ -1413,7 +1413,7 @@ def test_an_update_form_posts_to_its_own_url(client_logged):
 
     content = client_logged.get(url).content.decode()
 
-    assert form_posts_to(content, "generic-form", url)
+    assert form_posts_to(content, "generic-form") == url
 
 
 @pytest.mark.parametrize(
@@ -1466,10 +1466,8 @@ def test_view_drinks_delete_load_form(client_logged):
     response = client_logged.get(url, {})
     actual = response.content.decode()
 
-    assert form_posts_to(actual, "delete-form", url)
-    assert (
-        "Ar tikrai norite ištrinti: <strong>1999-02-03, beer, 500ml</strong>?" in actual
-    )
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == ["1999-02-03, beer, 500ml"]
 
 
 @pytest.mark.parametrize(
@@ -1527,10 +1525,8 @@ def test_target_update_load_form_convert_quantity(drink_type, expect, client_log
     url = reverse("drinks:target_update", kwargs={"pk": p.pk})
     content = client_logged.get(url).content.decode()
 
-    assert (
-        form_posts_to(content, "generic-form", url),
-        f'name="quantity" value="{expect}"' in content,
-    ) == (True, True)
+    assert form_posts_to(content, "generic-form") == url
+    assert field_value(content, "quantity") == f"{expect}"
 
 
 # SelectDrink View

@@ -500,11 +500,11 @@ def test_plan_form_loads_posting_to_its_own_url(
     url = form_url(kind)
     actual = client_logged.get(url).content.decode()
 
+    assert form_posts_to(actual, "generic-form") == url
     assert (
-        form_posts_to(actual, "generic-form", url),
         bool(re.search(element("div", "plans-form"), actual)),
         re.findall(r'<input type="(\w+)" name="year" value="([^"]*)"', actual),
-    ) == (True, True, [("text", "1998")])
+    ) == (True, [("text", "1998")])
 
 
 SAVE_RESPONSES = [
@@ -826,10 +826,8 @@ def test_plan_delete_load_form(client_logged, kind, owned_by, extra, shown):
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    assert (form_posts_to(actual, "delete-form", url), delete_question(actual)) == (
-        True,
-        [shown],
-    )
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == [shown]
 
 
 def _other_journal_plan(kind, second_user):
@@ -1080,7 +1078,7 @@ def test_copy_load_form(client_logged):
 
     content = client_logged.get(url).content.decode()
 
-    assert form_posts_to(content, "generic-form", url)
+    assert form_posts_to(content, "generic-form") == url
     fields = re.findall(r'<(?:input|select)[^>]* name="(\w+)"', content)
     assert [name for name in fields if name != "csrfmiddlewaretoken"] == [
         "year_from",

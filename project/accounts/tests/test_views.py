@@ -89,7 +89,7 @@ def test_an_account_form_posts_to_its_own_url(client_logged, url_of):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert form_posts_to(actual, "generic-form", url)
+    assert form_posts_to(actual, "generic-form") == url
 
 
 def test_accounts_have_no_page_of_their_own(client_logged):

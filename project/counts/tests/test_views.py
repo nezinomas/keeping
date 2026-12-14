@@ -153,12 +153,11 @@ def test_view_new_form_initial(client_logged, main_user, tab_sent, tab_actual):
 
     url = counter_url("counts:new", x, tab=tab_actual)
 
+    assert form_posts_to(actual, "generic-form") == url
     assert (
-        form_posts_to(actual, "generic-form", url),
         _inputs(actual, "date", "quantity"),
         re.findall(r'<select name="([^"]*)"', actual),
     ) == (
-        True,
         {"date": ("text", "1997-01-01"), "quantity": ("number", "1")},
         ["count_type"],
     )
@@ -322,7 +321,8 @@ def test_a_form_loads_posting_to_its_own_url_holding_its_record(
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert (form_posts_to(actual, form_id, url), read(actual)) == (True, expected)
+    assert form_posts_to(actual, form_id) == url
+    assert read(actual) == expected
 
 
 @pytest.mark.parametrize(

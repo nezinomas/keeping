@@ -497,10 +497,10 @@ def test_a_form_posts_to_its_own_url_under_the_kinds_title(client_logged, kind, 
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert (
-        form_posts_to(actual, "generic-form", url),
-        re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
-    ) == (True, [kind.modal_title])
+    assert form_posts_to(actual, "generic-form") == url
+    assert re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual) == [
+        kind.modal_title
+    ]
 
 
 def _post_new(client_logged, kind, **extra):
@@ -695,11 +695,11 @@ def test_delete_load_form(client_logged, kind):
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
+    assert form_posts_to(actual, "delete-form") == url
     assert (
-        form_posts_to(actual, "delete-form", url),
         re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
         delete_question(actual),
-    ) == (True, ["Trint pervedimą"], ["1999-01-03 From -&gt; To: 2,00"])
+    ) == (["Trint pervedimą"], ["1999-01-03 From -&gt; To: 2,00"])
 
 
 @by_kind
