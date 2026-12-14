@@ -40,25 +40,21 @@ def _state(value, places: str) -> str:
 
 
 def _figure_text(
-    value, places: str, draw: Callable[[float], str], mark: str = NOTHING
+    value, places: str, draw: Callable[[float, str], str], mark: str = NOTHING
 ) -> str:
-    """The figure as `draw` draws it; one that reads 0 at `places` draws `mark`."""
+    """The figure as `draw` draws it at `places`; one that reads 0 there draws
+    `mark`."""
     figure = _figure(value)
     if rounds_to_zero(figure, places):
         return mark
 
-    return draw(figure)
-
-
-def _cell_text(value, places: str, mark: str = NOTHING) -> str:
-    """The figure at `places`; one that reads 0 there draws `mark`."""
-    return _figure_text(value, places, lambda figure: floatformat(figure, places), mark)
+    return draw(figure, places)
 
 
 @register.filter
 def cellformat(value, mark: str = NOTHING):
     """A figure that reads 0 draws `mark`: the empty mark, or a legacy page's "-"."""
-    return _cell_text(value, CELL_PLACES, mark)
+    return _figure_text(value, CELL_PLACES, floatformat, mark)
 
 
 @register.filter
@@ -71,7 +67,7 @@ def cell_state(value):
 def percentformat(value):
     """A percent as `money_cells.percent` draws it; one that reads 0 draws the empty
     mark."""
-    return _figure_text(value, PERCENT_PLACES, percent)
+    return _figure_text(value, PERCENT_PLACES, lambda figure, _: percent(figure))
 
 
 @register.filter
@@ -84,7 +80,7 @@ def percent_state(value):
 def numberformat(value, places: str = ""):
     """A figure that is no money (servings, a quantity, No incomes' months) at the
     places `NUMBER_PLACES` names; one that reads 0 draws the empty mark."""
-    return _cell_text(value, NUMBER_PLACES[places])
+    return _figure_text(value, NUMBER_PLACES[places], floatformat)
 
 
 @register.filter
