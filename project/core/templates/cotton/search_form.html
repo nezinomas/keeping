@@ -1,5 +1,5 @@
-{% load i18n %}
-<c-vars search="" example="" fields="" category_fields="" date_label="" />
+{% load i18n required %}
+<c-vars url="" reset_url="" target="" search="" example="" fields="" category_fields="" date_label="" />
 {# the examples are this year's, so a fresh journal's own rows answer them #}
 {# a page whose search reads another date than the entry's names it in date_label #}
 {% now "Y" as year %}
@@ -17,8 +17,9 @@
 <form novalidate
     method="post"
     id="search-form"
-    hx-get="{{ url }}"
+    hx-get="{{ url|required:"url" }}"
     hx-target="{{ target }}"
+    {% if target == "#tab_content" %}hx-sync:inherited="#tab_content:replace"{% endif %}
     hx-swap:inherited="innerHTML"
     hx-indicator:inherited="#indicator"
     x-data="{ search_str: '{{ search|escapejs }}', help: false }"
@@ -78,7 +79,7 @@
         <button type="submit" class="button-secondary">{% translate 'Search' %}</button>
         <button type="button"
             class="button-secondary"
-            hx-get="{{ reset_url }}"
+            hx-get="{{ reset_url|required:"reset_url" }}"
             hx-target="{{ target }}"
             @click="search_str = '';">
             {% translate 'Reset' %}

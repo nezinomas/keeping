@@ -528,11 +528,12 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
     content = client_logged.get(url, headers=headers).content.decode()
 
     listeners = re.findall(
-        r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*) from:body">',
+        r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*) from:body"'
+        r' hx-sync="([^"]*)">',
         content,
     )
     assert (listeners, content.count(" from:body")) == (
-        [(url, "#tab_content", tab.reload_trigger)],
+        [(url, "#tab_content", tab.reload_trigger, "#tab_content:replace")],
         1,
     )
 

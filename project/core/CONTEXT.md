@@ -6,6 +6,14 @@ The pieces every paper page shares. Only what a page renders or reads today is n
 
 ### Page shape
 
+**Tab**:
+One of a paper page's views, opened from the subnav: a button whose GET loads it into
+`#tab_content`. The server draws the open one marked (`TabViewMixin` hands each Tab its
+open state beside its url), and Alpine's `tab` moves the mark on a click, as the subnav
+sits outside the swap. Every GET into `#tab_content` replaces one still in flight, so
+the last control clicked is the one drawn.
+_Avoid_: page, section, view, panel
+
 **Panel**:
 A block on a paper page: its Panel title, an optional subtitle, then a chart, a
 Calendar, a ruler or a table. `<c-panel title="…">`. A Panel that holds a figure is

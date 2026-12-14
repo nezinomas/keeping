@@ -54,7 +54,8 @@ SORT_PICK = re.compile(
 # a Sort header's button: its id, direction, url, target and label
 SORT_TH_BUTTON = (
     rf'<button type="button" {hook("sort-th")} id="([^"]*)" data-sort="([^"]*)"'
-    r' hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+    r' hx-get="([^"]*)" hx-target="([^"]*)" hx-sync="#tab_content:replace">'
+    r"([^<]*)</button>"
 )
 
 
@@ -287,6 +288,11 @@ def tab_fragment(client, url):
     return client.get(url, headers={"HX-Request": "true"}).content.decode()
 
 
+# an inherited sync: a GET under it replaces one into the tab panel still in flight
+TAB_CONTENT_SYNC = 'hx-sync:inherited="#tab_content:replace"'
+# an htmx attribute that writes: one under a sync would join its queue of GETs
+WRITES = re.compile(r"hx-(?:post|put|patch|delete)=")
+
 PAPER_PARTS = ("bundle", "subnav", "quick-add", "sticky headers", "tab panel")
 
 
@@ -294,7 +300,7 @@ def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
         '<link rel="stylesheet" href="/static/css/paper.min.css">' in content,
-        bool(re.search(rf"<nav {hook('subnav')}>", content)),
+        bool(re.search(rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>", content)),
         bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),
         bool(re.search(r'<main id="tab_content"', content)),

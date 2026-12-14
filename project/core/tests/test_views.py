@@ -17,6 +17,7 @@ from .utils import (
     LOG_OUT,
     SORT_PICK,
     SORT_TH_BUTTON,
+    TAB_CONTENT_SYNC,
     at_least,
     field_errors,
     hook,
@@ -177,7 +178,11 @@ def test_a_paper_page_draws_its_own_subnav_in_place_of_the_shared_one(source, ex
     above_panel = r'>(?=.*<main id="tab_content")'
     assert (
         re.findall(rf'<nav id="(own-subnav)"{above_panel}', content, re.S),
-        len(re.findall(rf"<nav {hook('subnav')}{above_panel}", content, re.S)),
+        len(
+            re.findall(
+                rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}{above_panel}", content, re.S
+            )
+        ),
     ) == expected
 
 
@@ -250,9 +255,15 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
     assert {
         # pushed from the head and the control, so a reload keeps the sort
         "pushed": [
-            bool(re.search(rf"<{start} hx-push-url:inherited=\"true\">", content))
+            bool(re.search(rf"<{start} hx-push-url:inherited=\"true\"[ >]", content))
             for start in ("thead", f"div {hook('sort-control')}")
         ],
+        # the control's last pick is the one drawn
+        "synced": bool(
+            re.search(
+                rf"<div {hook('sort-control')} [^>]*?{TAB_CONTENT_SYNC}>", content
+            )
+        ),
         # every header a button; the sorted one states its order
         "columns": [
             header
@@ -282,6 +293,7 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
         in content,
     } == {
         "pushed": [True, True],
+        "synced": True,
         "columns": [
             [
                 f"types-sort-{key}",

@@ -4,7 +4,7 @@ import pytest
 from django.template.loader import render_to_string
 
 from ...tabs import Tab
-from ..utils import hook, hooks_of, render_cotton
+from ..utils import TAB_CONTENT_SYNC, WRITES, hook, hooks_of, render_cotton
 
 # each Tab beside its url and whether it is open
 TABS = [
@@ -14,7 +14,9 @@ TABS = [
 BUTTON = re.compile(r"<button\b([^>]*)>\s*([^<]*?)\s*</button>")
 # what the subnav draws before its `.tabs` box and after it
 AROUND_TABS = re.compile(
-    rf"<nav {hook('subnav')}>(.*?)<div {hook('tabs')}[^>]*>.*?</div>(.*?)</nav>", re.S
+    rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>"
+    rf"(.*?)<div {hook('tabs')}[^>]*>.*?</div>(.*?)</nav>",
+    re.S,
 )
 
 
@@ -111,3 +113,10 @@ def test_the_subnav_draws_only_the_controls_it_is_given_around_its_tabs(
     assert [
         tuple(part.strip() for part in parts) for parts in AROUND_TABS.findall(content)
     ] == [expected]
+
+
+def test_nothing_the_subnav_draws_writes_under_its_sync():
+    # a write under the nav would join the GETs' queue and be aborted by the next
+    content = render_to_string("cotton/subnav.html", {"tabs": TABS})
+
+    assert WRITES.findall(content) == []

@@ -89,7 +89,7 @@ def test_view_detailed_tab_url_draws_its_page_plainly_and_its_fragment_to_htmx(
     content = client_logged.get("/detailed/savings/", headers=headers).content.decode()
 
     drawn = {
-        "subnav": bool(re.search(rf"<nav {hook('subnav')}>", content)),
+        "subnav": bool(re.search(rf"<nav {hook('subnav')}[^>]*>", content)),
         "any subnav mark": bool(re.search(hook("subnav"), content)),
         "html": "<html" in content,
         "open tab": "x-data=\"{ tab: 'savings' }\"" in content,
