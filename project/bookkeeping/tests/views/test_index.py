@@ -466,24 +466,92 @@ def test_expenses_by_type_head_cuts_a_long_type_with_its_tip_in_full(client_logg
     ]
 
 
-# the clock in February: March is drawn and counted in Viso; the average's figures
-# are test_an_index_tab_averages_over_the_months_its_views_today_reached's
-def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
+def _seed_food_and_rent():
+    food, rent = (ExpenseTypeFactory(title=title) for title in ("Food", "Rent"))
+    for expense_type, price, month in (
+        (food, 20000, 1),
+        (rent, 40000, 1),
+        (rent, 70000, 2),
+        (rent, 90000, 3),
+    ):
+        ExpenseFactory(
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(parent=expense_type),
+            price=price,
+            date=date(1999, month, 1),
+        )
+
+
+def _label(text):
+    return ((), {}, text)
+
+
+def _figure(text, state=""):
+    return (("main__figure",), {"data-cell": state}, text)
+
+
+_NONE = _figure(NOTHING, "empty")
+
+
+@pytest.mark.parametrize(
+    "seed, expect",
+    [
+        # Food, Rent, then the total; February's clock draws March, counted in Viso
+        pytest.param(
+            _seed_food_and_rent,
+            (
+                [
+                    [
+                        _label(MONTH_NAMES[0]),
+                        _figure("200,00"),
+                        _figure("400,00"),
+                        _figure("600,00"),
+                    ],
+                    [
+                        _label(MONTH_NAMES[1]),
+                        _NONE,
+                        _figure("700,00"),
+                        _figure("700,00"),
+                    ],
+                    [
+                        _label(MONTH_NAMES[2]),
+                        _NONE,
+                        _figure("900,00"),
+                        _figure("900,00"),
+                    ],
+                    *(
+                        [_label(month), _NONE, _NONE, _NONE]
+                        for month in MONTH_NAMES[3:]
+                    ),
+                ],
+                _label("Vidurkis"),
+                [_figure("")[:2]] * 3,
+                [
+                    _label("Viso"),
+                    _figure("200,00"),
+                    _figure("2.000,00"),
+                    _figure("2.200,00"),
+                ],
+            ),
+            id="food-and-rent",
+        ),
+        # a user with no expense types: each Total cell draws the empty mark (Q05.3)
+        pytest.param(
+            lambda: None,
+            (
+                [[_label(month), _NONE] for month in MONTH_NAMES],
+                _label("Vidurkis"),
+                [_NONE[:2]],
+                [_label("Viso"), _NONE],
+            ),
+            id="no-expense-types",
+        ),
+    ],
+)
+def test_expenses_by_type_table_draws_each_cell(client_logged, main_user, seed, expect):
     select_year(main_user, 1999)
     with quiet_build(main_user):
-        food, rent = (ExpenseTypeFactory(title=title) for title in ("Food", "Rent"))
-        for expense_type, price, month in (
-            (food, 20000, 1),
-            (rent, 40000, 1),
-            (rent, 70000, 2),
-            (rent, 90000, 3),
-        ):
-            ExpenseFactory(
-                expense_type=expense_type,
-                expense_name=ExpenseNameFactory(parent=expense_type),
-                price=price,
-                date=date(1999, month, 1),
-            )
+        seed()
 
     with time_machine.travel("1999-02-15", tick=False):
         content = flat_figure_cells(
@@ -501,31 +569,10 @@ def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
         )
     ]
 
-    def label(text):
-        return ((), {}, text)
-
-    def figure(text, state=""):
-        return (("main__figure",), {"data-cell": state}, text)
-
-    # each figure cell with its state, Food, Rent, then the row's total
-    none = figure(NOTHING, "empty")
+    # the average's figures are another test's:
+    # test_an_index_tab_averages_over_the_months_its_views_today_reached
     *months, (average_label, *average), total = rows
-    assert (months, average_label, [cell[:2] for cell in average], total) == (
-        [
-            [
-                label(MONTH_NAMES[0]),
-                figure("200,00"),
-                figure("400,00"),
-                figure("600,00"),
-            ],
-            [label(MONTH_NAMES[1]), none, figure("700,00"), figure("700,00")],
-            [label(MONTH_NAMES[2]), none, figure("900,00"), figure("900,00")],
-            *([label(month), none, none, none] for month in MONTH_NAMES[3:]),
-        ],
-        label("Vidurkis"),
-        [figure("")[:2]] * 3,
-        [label("Viso"), figure("200,00"), figure("2.000,00"), figure("2.200,00")],
-    )
+    assert (months, average_label, [cell[:2] for cell in average], total) == expect
 
 
 def _accounts_and_debts(content):

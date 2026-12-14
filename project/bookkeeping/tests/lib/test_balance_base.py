@@ -65,10 +65,11 @@ def test_average_over_divides_each_columns_sum_to_a_month_by_those_months(
 
 
 @pytest.mark.parametrize(
-    "read, expect",
+    "data, read, expect",
     [
-        pytest.param(lambda b: b.total_row, {"x": 33, "y": 63}, id="total-row"),
+        pytest.param(ARR, lambda b: b.total_row, {"x": 33, "y": 63}, id="total-row"),
         pytest.param(
+            ARR,
             lambda b: b.total_column,
             [
                 {"date": date(1999, 1, 1), "total": 32},
@@ -78,21 +79,32 @@ def test_average_over_divides_each_columns_sum_to_a_month_by_those_months(
             ],
             id="total-column",
         ),
-        pytest.param(lambda b: b.total, 96, id="total"),
-        pytest.param(lambda b: b.types, ["x", "y"], id="types"),
+        pytest.param(ARR, lambda b: b.total, 96, id="total"),
+        pytest.param(ARR, lambda b: b.types, ["x", "y"], id="types"),
+        # a frame of dates alone: a user with no expense types
+        pytest.param(
+            ARR.select("date"), lambda b: b.total_row, {}, id="dates-alone-total-row"
+        ),
+        pytest.param(
+            ARR.select("date"),
+            lambda b: b.total_column,
+            [
+                {"date": date(1999, 1, 1), "total": 0},
+                {"date": date(1999, 1, 2), "total": 0},
+                {"date": date(1999, 1, 3), "total": 0},
+                {"date": date(1999, 1, 4), "total": 0},
+            ],
+            id="dates-alone-total-column",
+        ),
+        pytest.param(ARR.select("date"), lambda b: b.total, 0, id="dates-alone-total"),
+        pytest.param(ARR.select("date"), lambda b: b.types, [], id="dates-alone-types"),
+        pytest.param(pl.DataFrame(), lambda b: b.total_row, {}, id="empty-total-row"),
+        pytest.param(
+            pl.DataFrame(), lambda b: b.total_column, [], id="empty-total-column"
+        ),
+        pytest.param(pl.DataFrame(), lambda b: b.total, 0, id="empty-total"),
+        pytest.param(pl.DataFrame(), lambda b: b.types, [], id="empty-types"),
     ],
 )
-def test_each_figure_of_a_frame(read, expect):
-    assert read(BalanceBase(ARR)) == expect
-
-
-@pytest.mark.parametrize(
-    "read, expect",
-    [
-        pytest.param(lambda b: b.total_row, {}, id="total-row"),
-        pytest.param(lambda b: b.total_column, [], id="total-column"),
-        pytest.param(lambda b: b.total, 0, id="total"),
-    ],
-)
-def test_an_empty_frame_has_no_total_row_column_or_sum(read, expect):
-    assert read(BalanceBase(pl.DataFrame())) == expect
+def test_a_frame_gives_each_figure(data, read, expect):
+    assert read(BalanceBase(data)) == expect
