@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from django import template
 from django.template.defaultfilters import floatformat
 
@@ -37,13 +39,20 @@ def _state(value, places: str) -> str:
     return state
 
 
-def _cell_text(value, places: str, mark: str = NOTHING) -> str:
-    """The figure at `places`; one that reads 0 there draws `mark`."""
+def _figure_text(
+    value, places: str, draw: Callable[[float], str], mark: str = NOTHING
+) -> str:
+    """The figure as `draw` draws it; one that reads 0 at `places` draws `mark`."""
     figure = _figure(value)
     if rounds_to_zero(figure, places):
         return mark
 
-    return floatformat(figure, places)
+    return draw(figure)
+
+
+def _cell_text(value, places: str, mark: str = NOTHING) -> str:
+    """The figure at `places`; one that reads 0 there draws `mark`."""
+    return _figure_text(value, places, lambda figure: floatformat(figure, places), mark)
 
 
 @register.filter
@@ -62,11 +71,7 @@ def cell_state(value):
 def percentformat(value):
     """A percent as `money_cells.percent` draws it; one that reads 0 draws the empty
     mark."""
-    figure = _figure(value)
-    if rounds_to_zero(figure, PERCENT_PLACES):
-        return NOTHING
-
-    return percent(figure)
+    return _figure_text(value, PERCENT_PLACES, percent)
 
 
 @register.filter
