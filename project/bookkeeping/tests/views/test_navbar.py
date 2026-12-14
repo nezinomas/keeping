@@ -58,14 +58,14 @@ def test_the_navbar_marks_each_section_on_its_page(client_logged, path, url_name
 
 def test_the_navbar_marks_the_user_menu_on_settings(client_logged, main_user):
     main_user.is_superuser = True
+    main_user.username = "jonas"
     main_user.save()
 
-    content = client_logged.get("/settings/").content.decode()
+    content = client_logged.get(reverse("users:settings_index")).content.decode()
 
-    assert re.search(
-        element("div", "active") + rf"[^>]*>\s*<span>\s*{main_user.username}\s*</span>",
-        content,
-    )
+    assert re.findall(
+        element("div", "active") + r"[^>]*>\s*<span>\s*([^<]+?)\s*</span>", content
+    ) == ["jonas"]
 
 
 def test_the_navbar_menus_carry_no_flag(client_logged):
@@ -251,13 +251,13 @@ def test_a_navbar_item_takes_none_of_the_pages_own_values():
 def test_the_navbar_menus_without_a_page_stay_unlinked_where_a_page_has_a_url(
     client_logged, main_user
 ):
+    main_user.username = "ona"
+    main_user.save()
+
     # Books' Knygų sąrašas passes its own `url` to the page's context
     nav = _nav(client_logged, reverse("books:tab_data", args=["all"]))
 
-    assert re.findall(r"<div>\s*<span>\s*([^<]+?)\s*</span>", nav) == [
-        "Pridėti",
-        main_user.username,
-    ]
+    assert re.findall(r"<div>\s*<span>\s*([^<]+?)\s*</span>", nav) == ["Pridėti", "ona"]
 
 
 def test_the_navbar_acts_are_buttons_that_open_their_form(client_logged):
