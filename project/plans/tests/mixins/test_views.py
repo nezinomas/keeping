@@ -63,9 +63,8 @@ class TestObjectAndUrlMixins:
         with pytest.raises(Http404, match="Nieko nerasta."):
             view.get_object()
 
-    def test_url_with_object(self, mixin):
+    def test_url_reverses_the_routes_kwargs(self, mixin):
         class DummyView(mixin):
-            object = "exists"
             url_name = "plans:income_update"
             kwargs = {"year": 2026, "income_type_id": 5}
 

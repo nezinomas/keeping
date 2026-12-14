@@ -1408,6 +1408,14 @@ def test_a_new_form_opens_on_the_users_year(
     ) == [value]
 
 
+def test_an_update_form_posts_to_its_own_url(client_logged):
+    url = reverse("drinks:update", kwargs={"pk": DrinkFactory().pk})
+
+    content = client_logged.get(url).content.decode()
+
+    assert form_posts_to(content, "generic-form", url)
+
+
 @pytest.mark.parametrize(
     "converted, expect",
     [
