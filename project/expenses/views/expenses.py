@@ -120,17 +120,17 @@ class Lists(TodayMixin, ListViewMixin):
 
 
 class New(SuccessUrlMixin, CreateViewMixin):
-    url_name = "expenses:new"
     form_class = forms.ExpenseForm
+    url_name = "expenses:new"
     hx_trigger_form = "reload"
     modal_form_title = _("Expenses")
     template_name = "expenses/expense_form.html"
 
 
 class Update(SuccessUrlMixin, PriceToFloatViewMixin, UpdateViewMixin):
-    url_name = "expenses:update"
     service_class = ExpenseModelService
     form_class = forms.ExpenseForm
+    url_name = "expenses:update"
     hx_trigger_django = "reload"
     modal_form_title = _("Expenses")
     template_name = "expenses/expense_form.html"
@@ -138,8 +138,8 @@ class Update(SuccessUrlMixin, PriceToFloatViewMixin, UpdateViewMixin):
 
 # DeleteView builds its success url before it deletes; the 204 reply discards it
 class Delete(SuccessUrlMixin, DeleteViewMixin):
-    url_name = "expenses:delete"
     service_class = ExpenseModelService
+    url_name = "expenses:delete"
     modal_form_title = _("Delete expense")
 
 

@@ -225,17 +225,17 @@ class New(CreateViewMixin):
 
 
 class Update(UpdateViewMixin):
-    url_name = "drinks:update"
     service_class = DrinkModelService
     form_class = forms.DrinkForm
+    url_name = "drinks:update"
     hx_trigger_django = TABS["data"].reload_trigger
     success_url = reverse_lazy("drinks:tab_data")
     modal_form_title = _("Drinks")
 
 
 class Delete(DeleteViewMixin):
-    url_name = "drinks:delete"
     service_class = DrinkModelService
+    url_name = "drinks:delete"
     hx_trigger_django = TABS["data"].reload_trigger
     success_url = reverse_lazy("drinks:tab_data")
     modal_form_title = _("Delete drinks")

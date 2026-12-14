@@ -35,25 +35,25 @@ class TabSavings(TabViewMixin, ListViewMixin):
 
 
 class New(CreateViewMixin):
-    url_name = "savings:new"
     form_class = forms.SavingForm
+    url_name = "savings:new"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("savings:index")
     modal_form_title = _("Savings")
 
 
 class Update(PriceToFloatViewMixin, UpdateViewMixin):
-    url_name = "savings:update"
     service_class = SavingModelService
     form_class = forms.SavingForm
+    url_name = "savings:update"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("savings:index")
     modal_form_title = _("Savings")
 
 
 class Delete(DeleteViewMixin):
-    url_name = "savings:delete"
     service_class = SavingModelService
+    url_name = "savings:delete"
     success_url = reverse_lazy("savings:index")
     modal_form_title = _("Delete saving")
 

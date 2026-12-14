@@ -145,16 +145,16 @@ class New(CountUrlMixin, CreateViewMixin):
 
 
 class Update(CountUrlMixin, UpdateViewMixin):
-    url_name = "counts:update"
     service_class = CountModelService
     form_class = CountForm
+    url_name = "counts:update"
     hx_trigger_django = TABS["data"].reload_trigger
     modal_form_title = _("Counter")
 
 
 class Delete(CountUrlMixin, DeleteViewMixin):
-    url_name = "counts:delete"
     service_class = CountModelService
+    url_name = "counts:delete"
     hx_trigger_django = TABS["data"].reload_trigger
     modal_form_title = _("Delete record")
 

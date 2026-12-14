@@ -90,13 +90,13 @@ class New(TransactionsMixin, CreateViewMixin):
 
 
 class Update(TransactionsMixin, PriceToFloatViewMixin, UpdateViewMixin):
-    url_name = "transactions:update"
     service_class = TransactionModelService
+    url_name = "transactions:update"
 
 
 class Delete(TransactionsMixin, DeleteViewMixin):
-    url_name = "transactions:delete"
     service_class = TransactionModelService
+    url_name = "transactions:delete"
     modal_form_title = _("Delete transaction")
 
 

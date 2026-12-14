@@ -12,25 +12,25 @@ from .services.model_services import PensionModelService, PensionTypeModelServic
 
 
 class New(CreateViewMixin):
-    url_name = "pensions:new"
     form_class = forms.PensionForm
+    url_name = "pensions:new"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("savings:tab_pensions")
     modal_form_title = _("Pension")
 
 
 class Update(PriceToFloatViewMixin, UpdateViewMixin):
-    url_name = "pensions:update"
     service_class = PensionModelService
     form_class = forms.PensionForm
+    url_name = "pensions:update"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("savings:tab_pensions")
     modal_form_title = _("Pension")
 
 
 class Delete(DeleteViewMixin):
-    url_name = "pensions:delete"
     service_class = PensionModelService
+    url_name = "pensions:delete"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("savings:tab_pensions")
     modal_form_title = _("Delete pension")

@@ -105,25 +105,25 @@ class TabData(TabViewMixin, Lists):
 
 
 class New(CreateViewMixin):
-    url_name = "books:new"
     form_class = forms.BookForm
+    url_name = "books:new"
     hx_trigger_django = "reload"
     modal_form_title = _("New book")
     success_url = SAVED_URL
 
 
 class Update(UpdateViewMixin):
-    url_name = "books:update"
     service_class = BookModelService
     form_class = forms.BookForm
+    url_name = "books:update"
     hx_trigger_django = "reload"
     modal_form_title = _("Update book")
     success_url = SAVED_URL
 
 
 class Delete(DeleteViewMixin):
-    url_name = "books:delete"
     service_class = BookModelService
+    url_name = "books:delete"
     modal_form_title = _("Delete book")
     success_url = SAVED_URL
 

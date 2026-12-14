@@ -22,8 +22,8 @@ class New(AccountMixin, CreateViewMixin):
 
 
 class Update(AccountMixin, UpdateViewMixin):
-    url_name = "accounts:update"
     service_class = AccountModelService
+    url_name = "accounts:update"
 
 
 class LoadAccount(LoadToAccountViewMixin):
