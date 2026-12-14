@@ -19,7 +19,7 @@ TEMPLATES = [
                         "fragment.html": "fragment {{ content }}",
                         "page.html": (
                             "page {{ page_title }}"
-                            "{% for tab, url in tabs %} {{ tab.name }}={{ url }}"
+                            "{% for tab, url, open in tabs %} {{ tab.name }}={{ url }}"
                             "{% endfor %} {{ content }}"
                         ),
                     },

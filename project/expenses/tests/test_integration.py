@@ -647,3 +647,18 @@ class Expenses(Browser):
             " document.querySelectorAll(header).length]",
             header,
         ) == [header[1:], 1]
+
+    # the subnav sits outside the swap, so Alpine alone moves the open mark
+    def test_a_clicked_tab_is_the_one_marked_open(self):
+        self.open(self._index_path())
+        self.click_tab("types")
+
+        assert self.page.evaluate(
+            "() => [...document.querySelectorAll('[role=tab]')].map(tab => [tab.id,"
+            " tab.classList.contains('active'), tab.getAttribute('aria-selected'),"
+            " tab.getAttribute('tabindex')])"
+        ) == [
+            ["tab-index", False, "false", "-1"],
+            ["tab-data", False, "false", "-1"],
+            ["tab-types", True, "true", "0"],
+        ]

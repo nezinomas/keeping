@@ -199,7 +199,7 @@ def test_index_nav_tracks_the_open_tab_in_alpine(client_logged):
     active = element("button", "tab", "active")
     assert (
         "@click=\"tab = 'habits'\"" in habits,
-        ":class=\"{ active: tab === 'habits' }\"" in habits,
+        "x-bind=\"marks('habits')\"" in habits,
         [tab for tab in TABS if re.match(active, tab_button(content, tab))],
     ) == (True, True, ["index"])
 

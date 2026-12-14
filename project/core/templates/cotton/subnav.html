@@ -3,6 +3,16 @@
     {{ before }}{% endif %}
     <div class="tabs" role="tablist"
          x-data="{
+             isOpen(name) {
+                 return this.tab === name;
+             },
+             marks(name) {
+                 return {
+                     ':class'() { return { active: this.isOpen(name) } },
+                     ':aria-selected'() { return this.isOpen(name) },
+                     ':tabindex'() { return this.isOpen(name) ? 0 : -1 },
+                 };
+             },
              move(step) {
                  const buttons = [...$el.querySelectorAll('[role=tab]')];
                  const at = buttons.indexOf(document.activeElement);
@@ -14,17 +24,15 @@
          x-init="const open = $el.querySelector('[aria-selected=true]'); $el.scrollLeft = open.offsetLeft - $el.offsetLeft - ($el.clientWidth - open.offsetWidth) / 2"
          @keydown.arrow-right.prevent="move(1)"
          @keydown.arrow-left.prevent="move(-1)">
-        {% for nav_tab, url in tabs %}
+        {% for nav_tab, url, open in tabs %}
         <button
             id="tab-{{ nav_tab.name }}"
-            class="tab{% if active == nav_tab.name %} active{% endif %}"
+            class="tab{% if open %} active{% endif %}"
             role="tab"
             aria-controls="tab_content"
-            aria-selected="{% if active == nav_tab.name %}true{% else %}false{% endif %}"
-            tabindex="{% if active == nav_tab.name %}0{% else %}-1{% endif %}"
-            :class="{ active: tab === '{{ nav_tab.name }}' }"
-            :aria-selected="tab === '{{ nav_tab.name }}'"
-            :tabindex="tab === '{{ nav_tab.name }}' ? 0 : -1"
+            aria-selected="{% if open %}true{% else %}false{% endif %}"
+            tabindex="{% if open %}0{% else %}-1{% endif %}"
+            x-bind="marks('{{ nav_tab.name }}')"
             @click="tab = '{{ nav_tab.name }}'"
             hx-get="{{ url }}"
             hx-push-url="true"
