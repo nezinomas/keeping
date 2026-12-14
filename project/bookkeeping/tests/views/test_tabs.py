@@ -50,6 +50,7 @@ def _parts(content):
             mark: bool(re.search(hook(mark), content))
             for mark in ("subnav", "quick-add")
         },
+        "<html" in content,
         '<nav id="main-nav">' in content,
         bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)),
     )
@@ -67,6 +68,7 @@ def _drawn_parts(pins, own_subnav, whole, quick_add=True):
         {"subnav": whole or own_subnav, "quick-add": whole and quick_add},
         whole,
         whole,
+        whole,
     )
 
 
@@ -80,6 +82,24 @@ def _titled(page, tab, whole):
 
 def _titled_as(title, whole):
     return [f"<title>Detali | {title}</title>"]
+
+
+# the open Tab: on the skin's element, on any element, as a fragment's mark
+def _open_tab_marks(content):
+    return (
+        re.findall(
+            rf"<div {hook('paper-skin')} x-data=\"\{{ tab: '(\w+)' \}}\">", content
+        ),
+        re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
+        re.findall(r"<div hidden x-init=\"tab = '(\w+)'\">", content),
+    )
+
+
+def _marked_open(tab, whole):
+    marks = ([], [], [tab.name])
+    if whole:
+        marks = ([tab.name], [tab.name], [])
+    return marks
 
 
 def _legacy_hooks(content):
@@ -110,8 +130,8 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
 
 
 # each tab's page by request: its parts (Month pins its day table's head, its fragment
-# redraws the steps' row), its title (the year, the month shown or Detali), no legacy
-# hook or bundle
+# redraws the steps' row), its title (the year, the month shown or Detali), the marks
+# holding it open, no legacy hook or bundle
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
@@ -156,6 +176,12 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
             for tab, title in zip(
                 DETAILED_TABS, ("Pajamos", "Taupymas", "Išlaidos"), strict=True
             )
+        ),
+        *(
+            pytest.param(
+                tab, _open_tab_marks, partial(_marked_open, tab), id=f"open-{tab.name}"
+            )
+            for tab in PAPER_TABS
         ),
         *(
             pytest.param(
