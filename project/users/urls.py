@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.views import logout_then_login
 from django.urls import path, register_converter
 
 from ..core import converters
@@ -9,7 +10,7 @@ app_name = "users"
 register_converter(converters.SignerConverter, "token")
 
 urlpatterns = [
-    path("logout/", views.Logout.as_view(), name="logout"),
+    path("logout/", logout_then_login, name="logout"),
     path("login/", login_not_required(views.Login.as_view()), name="login"),
     path("signup/", login_not_required(views.Signup.as_view()), name="signup"),
     path("password_reset/", views.PasswordReset.as_view(), name="password_reset"),
