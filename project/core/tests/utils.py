@@ -359,6 +359,10 @@ def form_posts_to(content, form_id, url):
     return bool(re.search(form, content))
 
 
+# the name of each Tab the server marks open
+OPEN_TAB = re.compile(r'<button\s+id="tab-(\w+)"[^>]*aria-selected="true"')
+
+
 def nav_tabs(content):
     """(name, url, label) of each tab the subnav offers."""
     return re.findall(

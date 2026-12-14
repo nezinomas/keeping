@@ -30,7 +30,7 @@ REQUESTS = {
         True,
     ),
 }
-PAPER_TABS = (*INDEX_TABS, *MONTH_TABS)
+PAPER_TABS = (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
 
 
 def _at_year_and_month(user):
@@ -46,20 +46,25 @@ def _viewed(main_user):
 def _parts(content):
     return (
         paper_page_parts(content),
+        {
+            mark: bool(re.search(hook(mark), content))
+            for mark in ("subnav", "quick-add")
+        },
         '<nav id="main-nav">' in content,
         bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)),
     )
 
 
-def _drawn_parts(pins, own_subnav, whole):
+def _drawn_parts(pins, own_subnav, whole, quick_add=True):
     return (
         {
             "bundle": whole,
             "subnav": whole or own_subnav,
-            "quick-add": whole,
+            "quick-add": whole and quick_add,
             "sticky headers": whole and pins,
             "tab panel": whole,
         },
+        {"subnav": whole or own_subnav, "quick-add": whole and quick_add},
         whole,
         whole,
     )
@@ -75,7 +80,8 @@ def _titled(page, tab, whole):
 
 def _legacy_hooks(content):
     return re.findall(
-        rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content
+        rf'id="month-page"|hx-target="body"|{hook("month-grid")}|/css/main\.min\.css',
+        content,
     )
 
 
@@ -100,7 +106,8 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
 
 
 # each tab's page by request: its parts (Month pins its day table's head, its fragment
-# redraws the steps' row), its title (the year or the month shown), no legacy hook
+# redraws the steps' row), its title (the year, the month shown or Detali), no legacy
+# hook or bundle
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
@@ -116,6 +123,16 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
             )
             for tab in MONTH_TABS
         ),
+        # Detailed has no quick add
+        *(
+            pytest.param(
+                tab,
+                _parts,
+                partial(_drawn_parts, False, False, quick_add=False),
+                id=f"parts-{tab.name}",
+            )
+            for tab in DETAILED_TABS
+        ),
         *(
             pytest.param(
                 tab, _titles, partial(_titled, str(YEAR), tab), id=f"title-{tab.name}"
@@ -127,6 +144,15 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
                 tab, _titles, partial(_titled, "Liepa", tab), id=f"title-{tab.name}"
             )
             for tab in MONTH_TABS
+        ),
+        *(
+            pytest.param(
+                tab,
+                _titles,
+                partial(_titled, "Detali", tab),
+                id=f"title-{tab.name}",
+            )
+            for tab in DETAILED_TABS
         ),
         *(
             pytest.param(

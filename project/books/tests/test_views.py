@@ -9,6 +9,7 @@ from django.urls import reverse, reverse_lazy
 from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
     MAIN_NAV,
+    OPEN_TAB,
     PAGE_TITLE,
     PAPER_PARTS,
     SEARCH_FORM,
@@ -1041,9 +1042,7 @@ HEADS = [
         pytest.param(
             DATA,
             _no_books,
-            lambda content: re.findall(
-                r'id="tab-(\w+)"[^>]*aria-selected="true"', content
-            ),
+            OPEN_TAB.findall,
             lambda _: ["data"],
             id="nav_selects_the_open_tab",
         ),
@@ -1155,7 +1154,9 @@ HEADS = [
         ),
     ],
 )
-def test_a_books_response_draws(client_logged, url, seed, read, expected_of):
+def test_a_books_response_draws(client_logged, main_user, url, seed, read, expected_of):
+    # the Data Tab lists the selected year's books; the seeds are dated 1999
+    select_year(main_user, 1999)
     seeded = seed()
 
     content = client_logged.get(url).content.decode("utf-8")
