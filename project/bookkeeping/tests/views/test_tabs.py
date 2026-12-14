@@ -78,6 +78,10 @@ def _titled(page, tab, whole):
     return [f"<title>{page} | {tab.title}</title>"]
 
 
+def _titled_as(title, whole):
+    return [f"<title>Detali | {title}</title>"]
+
+
 def _legacy_hooks(content):
     return re.findall(
         rf'id="month-page"|hx-target="body"|{hook("month-grid")}|/css/main\.min\.css',
@@ -147,12 +151,11 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
         ),
         *(
             pytest.param(
-                tab,
-                _titles,
-                partial(_titled, "Detali", tab),
-                id=f"title-{tab.name}",
+                tab, _titles, partial(_titled_as, title), id=f"title-{tab.name}"
             )
-            for tab in DETAILED_TABS
+            for tab, title in zip(
+                DETAILED_TABS, ("Pajamos", "Taupymas", "Išlaidos"), strict=True
+            )
         ),
         *(
             pytest.param(
@@ -175,10 +178,7 @@ def test_a_paper_tab_draws_for_each_request(drawn_tabs, tab, read, expected_of, 
 @pytest.mark.parametrize(
     "send, url",
     [
-        *(
-            pytest.param(Client.get, tab.url, id=tab.name)
-            for tab in (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
-        ),
+        *(pytest.param(Client.get, tab.url, id=tab.name) for tab in PAPER_TABS),
         pytest.param(Client.get, reverse("bookkeeping:detailed"), id="detailed"),
         pytest.param(
             Client.get,
