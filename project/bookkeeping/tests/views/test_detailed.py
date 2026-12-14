@@ -578,18 +578,20 @@ def test_view_detailed_escapes_expense_name(client_logged):
 # the control sits above the one box that scrolls, both inside what a sort swaps; the
 # fragment is the target's content without the target, so a swap nests no second id
 @pytest.mark.parametrize(
-    "url, headers, parts, panel",
+    "url, headers, parts, panel, targets",
     [
-        pytest.param("/detailed/expenses/", {}, list(PANEL_PARTS), True, id="page"),
+        pytest.param(
+            "/detailed/expenses/", {}, list(PANEL_PARTS), True, 1, id="page"
+        ),
         pytest.param(
             "/detailed/expenses/maistas/", HTMX, ["control", "box", "table"], False,
-            id="fragment",
+            0, id="fragment",
         ),
     ],
 )  # fmt: skip
 @factory.django.mute_signals(post_save)
 def test_view_detailed_sort_target_holds_the_control_over_the_scroll_box(
-    client_logged, url, headers, parts, panel
+    client_logged, url, headers, parts, panel, targets
 ):
     _food()
 
@@ -599,7 +601,8 @@ def test_view_detailed_sort_target_holds_the_control_over_the_scroll_box(
         _sequence(content, PANEL_PARTS),
         len(re.findall(element("div", "month-table"), content)),
         bool(re.search(hook(r"panel[\w-]*"), content)),
-    ) == (parts, 1, panel)
+        content.count('id="detailed-maistas-table"'),
+    ) == (parts, 1, panel, targets)
 
 
 # the order reaches the sorted table; each order's rows are services'
