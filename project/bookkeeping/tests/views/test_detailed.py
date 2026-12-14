@@ -15,6 +15,8 @@ from ....core.tests.utils import (
     element,
     flat_figure_cells,
     hook,
+    nav_tabs,
+    page_headings,
     panel_heads,
     select_year,
     split_class,
@@ -69,9 +71,6 @@ ADD_ROW = {"incomes": _income, "savings": _saving, "expenses": _expense_of_type}
 
 
 TITLE_COLUMN = r"<tr>\s*<th>\s*<button [^>]*>{title}</button>"
-# (name, url) of each Tab the subnav draws
-TAB_URL = r'<button\s+id="tab-(\w+)"[^>]*\shx-get="([^"]*)"'
-TAB_URLS = [(name, f"/detailed/{name}/") for name in ("incomes", "savings", "expenses")]
 ROW_TITLE = "<td>{title}</td>"
 
 
@@ -214,14 +213,22 @@ def test_view_detailed_tab_is_open_and_holds_only_its_own_table(
     ) == ([tab], [tab], [title], [*rows, "Viso"], panels, 1)
 
 
-# the page heads itself by its name, and each Tab loads its own URL
+# the page heads itself once by its name, and each Tab carries its label and loads its
+# own URL
 def test_view_detailed_page_names_itself_and_each_tabs_url(client_logged):
     content = client_logged.get("/detailed/").content.decode()
 
     assert (
-        re.findall(rf"<h1 {hook('visually-hidden')}>([^<]*)</h1>", content),
-        re.findall(TAB_URL, content),
-    ) == (["Detali"], TAB_URLS)
+        page_headings(content),
+        nav_tabs(content),
+    ) == (
+        [(("visually-hidden",), "Detali")],
+        [
+            ("incomes", "/detailed/incomes/", "Pajamos"),
+            ("savings", "/detailed/savings/", "Taupymas"),
+            ("expenses", "/detailed/expenses/", "Išlaidos"),
+        ],
+    )
 
 
 @factory.django.mute_signals(post_save)

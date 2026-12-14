@@ -402,7 +402,7 @@ def _page_link(attributes, inner):
 def nav_tabs(content):
     """(name, url, label) of each tab the subnav offers."""
     return re.findall(
-        r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"[^>]*>'
+        r'<button\s+id="tab-(\w+)"[^>]*\shx-get="([^"]*)"[^>]*>'
         r"\s*([^<]*?)\s*</button>",
         content,
     )
