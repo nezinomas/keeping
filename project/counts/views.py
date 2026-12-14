@@ -145,6 +145,7 @@ class New(CountUrlMixin, CreateViewMixin):
 
 
 class Update(CountUrlMixin, UpdateViewMixin):
+    url_name = "counts:update"
     service_class = CountModelService
     form_class = CountForm
     hx_trigger_django = TABS["data"].reload_trigger
@@ -152,6 +153,7 @@ class Update(CountUrlMixin, UpdateViewMixin):
 
 
 class Delete(CountUrlMixin, DeleteViewMixin):
+    url_name = "counts:delete"
     service_class = CountModelService
     hx_trigger_django = TABS["data"].reload_trigger
     modal_form_title = _("Delete record")
@@ -170,7 +172,7 @@ class TypeUrlMixin(HxSuccessRedirectMixin):
 
 class TypeNew(TypeUrlMixin, CreateViewMixin):
     form_class = CountTypeForm
-    url_name = "type_new"
+    url_name = "counts:type_new"
     hx_trigger_django = "afterType"
     modal_form_title = _("Count type")
 
@@ -178,14 +180,14 @@ class TypeNew(TypeUrlMixin, CreateViewMixin):
 class TypeUpdate(TypeUrlMixin, UpdateViewMixin):
     service_class = CountTypeModelService
     form_class = CountTypeForm
-    url_name = "type_update"
+    url_name = "counts:type_update"
     hx_trigger_django = "afterType"
     modal_form_title = _("Count type")
 
 
 class TypeDelete(HxSuccessRedirectMixin, DeleteViewMixin):
     service_class = CountTypeModelService
-    url_name = "type_delete"
+    url_name = "counts:type_delete"
     hx_trigger_django = "afterType"
     modal_form_title = _("Delete count type")
     # a deleted Counter has no address left: the first Counter left, or the empty page

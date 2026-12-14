@@ -87,6 +87,7 @@ class TabTypes(TabViewMixin, TemplateViewMixin):
 
 # the nav and Bookkeeping open these too, so they take no tab kwarg
 class New(CreateViewMixin):
+    url_name = "incomes:new"
     form_class = forms.IncomeForm
     success_url = reverse_lazy("incomes:tab_data")
     hx_trigger_form = "reload"
@@ -94,6 +95,7 @@ class New(CreateViewMixin):
 
 
 class Update(PriceToFloatViewMixin, UpdateViewMixin):
+    url_name = "incomes:update"
     service_class = IncomeModelService
     form_class = forms.IncomeForm
     success_url = reverse_lazy("incomes:tab_data")
@@ -102,6 +104,7 @@ class Update(PriceToFloatViewMixin, UpdateViewMixin):
 
 
 class Delete(DeleteViewMixin):
+    url_name = "incomes:delete"
     service_class = IncomeModelService
     success_url = reverse_lazy("incomes:tab_data")
     modal_form_title = _("Delete income")
@@ -111,7 +114,7 @@ class TypeNew(CreateViewMixin):
     form_class = forms.IncomeTypeForm
     hx_trigger_django = "reload"
     modal_form_title = _("Incomes type")
-    url_name = "type_new"
+    url_name = "incomes:type_new"
     success_url = reverse_lazy("incomes:tab_types")
 
 
@@ -120,7 +123,7 @@ class TypeUpdate(UpdateViewMixin):
     form_class = forms.IncomeTypeForm
     hx_trigger_django = "reload"
     modal_form_title = _("Incomes type")
-    url_name = "type_update"
+    url_name = "incomes:type_update"
     success_url = reverse_lazy("incomes:tab_types")
 
 

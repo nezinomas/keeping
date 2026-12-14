@@ -66,7 +66,7 @@ class TestObjectAndUrlMixins:
     def test_url_with_object(self, mixin):
         class DummyView(mixin):
             object = "exists"
-            url_name = "income_update"
+            url_name = "plans:income_update"
             kwargs = {"year": 2026, "income_type_id": 5}
 
         view = DummyView()

@@ -60,7 +60,7 @@ class TabIncomes(TabViewMixin, TemplateViewMixin):
 
 class IncomesNew(PlanFormMixin, CreateViewMixin):
     form_class = forms.IncomePlanForm
-    url_name = "income_new"
+    url_name = "plans:income_new"
     success_url = reverse_lazy("plans:tab_incomes")
     hx_trigger_django = "reload"
     modal_form_title = _("Incomes plans")
@@ -71,7 +71,7 @@ class IncomesUpdate(PlanFormMixin, PlanObjectMixin, UpdateViewMixin):
     form_class = forms.IncomePlanForm
     hx_trigger_django = "reload"
     modal_form_title = _("Incomes plans")
-    url_name = "income_update"
+    url_name = "plans:income_update"
     success_url = reverse_lazy("plans:tab_incomes")
 
 
@@ -79,7 +79,7 @@ class IncomesDelete(PlanDeleteMixin, DeleteViewMixin):
     service_class = IncomePlanModelService
     hx_trigger_django = "reload"
     modal_form_title = _("Delete plan")
-    url_name = "income_delete"
+    url_name = "plans:income_delete"
     success_url = reverse_lazy("plans:tab_incomes")
 
 
@@ -101,7 +101,7 @@ class ExpensesNew(PlanFormMixin, CreateViewMixin):
     form_class = forms.ExpensePlanForm
     hx_trigger_django = "reload"
     modal_form_title = _("Expenses plans")
-    url_name = "expense_new"
+    url_name = "plans:expense_new"
     success_url = reverse_lazy("plans:tab_expenses")
 
 
@@ -110,7 +110,7 @@ class ExpensesUpdate(PlanFormMixin, PlanObjectMixin, UpdateViewMixin):
     form_class = forms.ExpensePlanForm
     hx_trigger_django = "reload"
     modal_form_title = _("Expenses plans")
-    url_name = "expense_update"
+    url_name = "plans:expense_update"
     success_url = reverse_lazy("plans:tab_expenses")
 
 
@@ -118,7 +118,7 @@ class ExpensesDelete(PlanDeleteMixin, DeleteViewMixin):
     service_class = ExpensePlanModelService
     hx_trigger_django = "reload"
     modal_form_title = _("Delete plan")
-    url_name = "expense_delete"
+    url_name = "plans:expense_delete"
     success_url = reverse_lazy("plans:tab_expenses")
 
 
@@ -137,7 +137,7 @@ class TabSavings(TabViewMixin, TemplateViewMixin):
 
 class SavingsNew(PlanFormMixin, CreateViewMixin):
     form_class = forms.SavingPlanForm
-    url_name = "saving_new"
+    url_name = "plans:saving_new"
     success_url = reverse_lazy("plans:tab_savings")
     hx_trigger_django = "reload"
     modal_form_title = _("Savings plans")
@@ -148,7 +148,7 @@ class SavingsUpdate(PlanFormMixin, PlanObjectMixin, UpdateViewMixin):
     form_class = forms.SavingPlanForm
     hx_trigger_django = "reload"
     modal_form_title = _("Savings plans")
-    url_name = "saving_update"
+    url_name = "plans:saving_update"
     success_url = reverse_lazy("plans:tab_savings")
 
 
@@ -156,7 +156,7 @@ class SavingsDelete(PlanDeleteMixin, DeleteViewMixin):
     service_class = SavingPlanModelService
     hx_trigger_django = "reload"
     modal_form_title = _("Delete plan")
-    url_name = "saving_delete"
+    url_name = "plans:saving_delete"
     success_url = reverse_lazy("plans:tab_savings")
 
 
@@ -179,7 +179,7 @@ class TabDay(TabViewMixin, TemplateViewMixin):
 
 class DayNew(PlanFormMixin, CreateViewMixin):
     form_class = forms.DayPlanForm
-    url_name = "day_new"
+    url_name = "plans:day_new"
     success_url = reverse_lazy("plans:tab_day")
     hx_trigger_django = "reload"
     modal_form_title = _("Day plans")
@@ -190,7 +190,7 @@ class DayUpdate(PlanFormMixin, PlanObjectMixin, UpdateViewMixin):
     form_class = forms.DayPlanForm
     hx_trigger_django = "reload"
     modal_form_title = _("Day plans")
-    url_name = "day_update"
+    url_name = "plans:day_update"
     success_url = reverse_lazy("plans:tab_day")
 
 
@@ -198,13 +198,13 @@ class DayDelete(PlanDeleteMixin, DeleteViewMixin):
     service_class = DayPlanModelService
     hx_trigger_django = "reload"
     modal_form_title = _("Delete plan")
-    url_name = "day_delete"
+    url_name = "plans:day_delete"
     success_url = reverse_lazy("plans:tab_day")
 
 
 class NecessaryNew(PlanFormMixin, CreateViewMixin):
     form_class = forms.NecessaryPlanForm
-    url_name = "necessary_new"
+    url_name = "plans:necessary_new"
     hx_trigger_django = "reload"
     modal_form_title = _("Additional necessary expenses")
     success_url = reverse_lazy("plans:tab_expenses")
@@ -215,7 +215,7 @@ class NecessaryUpdate(PlanFormMixin, PlanObjectMixin, UpdateViewMixin):
     form_class = forms.NecessaryPlanForm
     hx_trigger_django = "reload"
     modal_form_title = _("Additional necessary expenses")
-    url_name = "necessary_update"
+    url_name = "plans:necessary_update"
     success_url = reverse_lazy("plans:tab_expenses")
 
 
@@ -223,7 +223,7 @@ class NecessaryDelete(PlanDeleteMixin, DeleteViewMixin):
     service_class = NecessaryPlanModelService
     hx_trigger_django = "reload"
     modal_form_title = _("Delete plan")
-    url_name = "necessary_delete"
+    url_name = "plans:necessary_delete"
     success_url = reverse_lazy("plans:tab_expenses")
 
 

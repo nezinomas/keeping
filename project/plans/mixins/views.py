@@ -1,6 +1,7 @@
 from django.http import Http404
-from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
+
+from ...core.mixins.views import RouteKwargsUrlMixin
 
 
 class PlanFormMixin:
@@ -15,15 +16,12 @@ class PlanQuerySetMixin:
         return qs.filter(**self.kwargs)
 
 
-class PlanObjectMixin(PlanQuerySetMixin):
+class PlanObjectMixin(RouteKwargsUrlMixin, PlanQuerySetMixin):
     def get_object(self, queryset=None):
         if obj := self.get_tall_queryset().first():
             return obj
 
         raise Http404(_("No plans found."))
-
-    def url(self):
-        return reverse_lazy(f"plans:{self.url_name}", kwargs=self.kwargs)
 
 
 class PlanDeleteMixin(PlanObjectMixin):

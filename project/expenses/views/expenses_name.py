@@ -15,7 +15,7 @@ class New(CreateViewMixin):
     form_class = forms.ExpenseNameForm
     hx_trigger_django = "reload"
     modal_form_title = _("Expense name")
-    url_name = "name_new"
+    url_name = "expenses:name_new"
     success_url = reverse_lazy("expenses:tab_types")
 
 
@@ -23,5 +23,5 @@ class Update(QuerySetMixin, UpdateViewMixin):
     form_class = forms.ExpenseNameForm
     hx_trigger_django = "reload"
     modal_form_title = _("Expense name")
-    url_name = "name_update"
+    url_name = "expenses:name_update"
     success_url = reverse_lazy("expenses:tab_types")

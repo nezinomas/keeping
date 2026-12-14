@@ -90,7 +90,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
-#: .\project\savings\views.py:41 .\project\savings\views.py:49
+#: .\project\savings\views.py:42 .\project\savings\views.py:51
 #: .\project\templates\base.html:86 .\project\templates\base.html:57
 #: .\project\templates\base.html:87
 msgid "Savings"
@@ -116,8 +116,8 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
-#: .\project\incomes\views.py:31 .\project\incomes\views.py:93
-#: .\project\incomes\views.py:101 .\project\templates\base.html:85
+#: .\project\incomes\views.py:31 .\project\incomes\views.py:94
+#: .\project\incomes\views.py:103 .\project\templates\base.html:85
 #: .\project\templates\base.html:51 .\project\templates\base.html:86
 msgid "Incomes"
 msgstr "Pajamos"
@@ -127,8 +127,8 @@ msgstr "Pajamos"
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
-#: .\project\expenses\views\expenses.py:125
-#: .\project\expenses\views\expenses.py:133 .\project\templates\base.html:42
+#: .\project\expenses\views\expenses.py:126
+#: .\project\expenses\views\expenses.py:135 .\project\templates\base.html:42
 #: .\project\templates\base.html:85 .\project\templates\base.html:88
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:11
 msgid "Expenses"
@@ -1051,8 +1051,8 @@ msgstr "Pavadinimas per daug panašus į jau esantį „%(title)s“."
 msgid "“%(title)s” already exists."
 msgstr "„%(title)s“ jau yra."
 
-#: .\project\counts\forms.py:46 .\project\counts\views.py:183
-#: .\project\counts\views.py:175
+#: .\project\counts\forms.py:46 .\project\counts\views.py:185
+#: .\project\counts\views.py:177
 msgid "Count type"
 msgstr "Skaitiklis"
 
@@ -1190,20 +1190,20 @@ msgstr "Ištrinti skaitiklį"
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\counts\views.py:132 .\project\counts\views.py:151
+#: .\project\counts\views.py:132 .\project\counts\views.py:152
 #: .\project\templates\base.html:73
 msgid "Counter"
 msgstr "Kiek"
 
-#: .\project\counts\views.py:157
+#: .\project\counts\views.py:159
 msgid "Delete record"
 msgstr "Trinti įrašą"
 
-#: .\project\counts\views.py:190
+#: .\project\counts\views.py:192
 msgid "Delete count type"
 msgstr "Trinti skaitiklį"
 
-#: .\project\counts\views.py:199
+#: .\project\counts\views.py:201
 msgid "Type the counter's title to confirm"
 msgstr "Įrašykite skaitiklio pavadinimą"
 
@@ -1253,11 +1253,11 @@ msgstr "Skola"
 msgid "Delete debt"
 msgstr "Trinti skolą"
 
-#: .\project\debts\views.py:111 .\project\debts\views.py:120
+#: .\project\debts\views.py:107 .\project\debts\views.py:116
 msgid "Debt return"
 msgstr "Skolos grąžinimas"
 
-#: .\project\debts\views.py:125
+#: .\project\debts\views.py:121
 msgid "Delete debt return"
 msgstr "Trinti skolos grąžinimą"
 
@@ -1354,7 +1354,7 @@ msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
 #: .\project\drinks\views.py:218
-#: .\project\drinks\views.py:232 .\project\templates\base.html:72
+#: .\project\drinks\views.py:233 .\project\templates\base.html:72
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -1898,7 +1898,7 @@ msgstr "%(year)s metais įrašų nėra."
 msgid "No records for %(month)s."
 msgstr "%(month)s mėnesį įrašų nėra."
 
-#: .\project\expenses\views\expenses.py:140
+#: .\project\expenses\views\expenses.py:143
 msgid "Delete expense"
 msgstr "Trinti išlaidas"
 
@@ -2089,7 +2089,7 @@ msgstr "mėnesio dienų skaičius"
 msgid "Residual"
 msgstr "Likutis"
 
-#: .\project\plans\mixins\views.py:23 .\project\plans\mixins\views.py:37
+#: .\project\plans\mixins\views.py:24
 #: .\project\plans\tests\mixins\test_views.py:78
 msgid "No plans found."
 msgstr "Nieko nerasta."

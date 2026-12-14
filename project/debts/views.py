@@ -1,4 +1,3 @@
-from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
 from ..core.lib.convert_price import PriceToFloatViewMixin
@@ -7,6 +6,7 @@ from ..core.mixins.views import (
     CreateViewMixin,
     DeleteViewMixin,
     ListViewMixin,
+    RouteKwargsUrlMixin,
     UpdateViewMixin,
 )
 from . import forms
@@ -15,11 +15,7 @@ from .services.model_services import DebtModelService, DebtReturnModelService
 from .tabs import DEBT_TABS, RETURN_TABS, TABS
 
 
-class AddDebtTypeMixin:
-    def url(self):
-        # the route's kwargs carry the debt type, and the pk where there is one
-        return reverse_lazy(self.url_name, kwargs=self.kwargs)
-
+class AddDebtTypeMixin(RouteKwargsUrlMixin):
     def get_form_kwargs(self, **kwargs):
         kwargs["debt_type"] = self.kwargs["debt_type"]
         return super().get_form_kwargs(**kwargs)

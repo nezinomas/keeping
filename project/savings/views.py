@@ -35,6 +35,7 @@ class TabSavings(TabViewMixin, ListViewMixin):
 
 
 class New(CreateViewMixin):
+    url_name = "savings:new"
     form_class = forms.SavingForm
     hx_trigger_django = "reload"
     success_url = reverse_lazy("savings:index")
@@ -42,6 +43,7 @@ class New(CreateViewMixin):
 
 
 class Update(PriceToFloatViewMixin, UpdateViewMixin):
+    url_name = "savings:update"
     service_class = SavingModelService
     form_class = forms.SavingForm
     hx_trigger_django = "reload"
@@ -50,6 +52,7 @@ class Update(PriceToFloatViewMixin, UpdateViewMixin):
 
 
 class Delete(DeleteViewMixin):
+    url_name = "savings:delete"
     service_class = SavingModelService
     success_url = reverse_lazy("savings:index")
     modal_form_title = _("Delete saving")
@@ -64,7 +67,7 @@ class TabFunds(TabViewMixin, ClosedFoldTabMixin, ListViewMixin):
 
 class TypeNew(CreateViewMixin):
     form_class = forms.SavingTypeForm
-    url_name = "type_new"
+    url_name = "savings:type_new"
     hx_trigger_django = "reload"
     modal_form_title = _("Fund")
     success_url = reverse_lazy("savings:tab_funds")
@@ -73,7 +76,7 @@ class TypeNew(CreateViewMixin):
 class TypeUpdate(UpdateViewMixin):
     service_class = SavingTypeModelService
     form_class = forms.SavingTypeForm
-    url_name = "type_update"
+    url_name = "savings:type_update"
     hx_trigger_django = "reload"
     modal_form_title = _("Fund")
     success_url = reverse_lazy("savings:tab_funds")
