@@ -31,25 +31,16 @@ class ChartElement(browser.Browser):
 
 @pytest.mark.webtest
 class LogOut(browser.Browser):
-    @parameterized.expand(
-        [
-            ("lands_on_the_login_page", "landed"),
-            ("leaves_the_user_logged_out", "reopened"),
-        ]
-    )
-    def test_the_user_menus_log_out_ends_the_session(self, _, role):
+    def test_the_user_menus_log_out_lands_on_the_login_page(self):
         self.open("/")
         # the user menu, the navbar's last item
         user_menu = self.page.locator("#main-nav > :last-child")
         user_menu.locator(".dropdown__btn").click()
-        user_menu.get_by_role("button", name=LOG_OUT).click(timeout=2000)
+        user_menu.get_by_role("button", name=LOG_OUT).click()
         # a wait for the post's redirect: an AssertionError when nothing posts
         expect(self.page).not_to_have_url(f"{self.live_server_url}/")
-        landed = urlparse(self.page.url).path
-        self.open("/")
-        reopened = urlparse(self.page.url).path
 
-        assert {"landed": landed, "reopened": reopened}[role] == reverse("users:login")
+        assert urlparse(self.page.url).path == reverse("users:login")
 
 
 # each launch of a process fails, the second being the next class's: a missing

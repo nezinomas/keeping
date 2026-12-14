@@ -5,10 +5,11 @@ from types import SimpleNamespace
 import pytest
 import time_machine
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.signing import TimestampSigner
-from django.test import override_settings
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -89,19 +90,71 @@ def test_page_links(client, visit, link, present):
 
 
 @pytest.mark.parametrize(
-    "act",
+    "act, status, hops, logged_in",
     [
-        pytest.param(lambda client, url: client.get(url, follow=True), id="get"),
-        pytest.param(lambda client, url: client.post(url, follow=True), id="post"),
+        pytest.param(
+            lambda client, url: client.get(url, follow=True),
+            405,
+            [],
+            True,
+            id="get",
+        ),
+        pytest.param(
+            lambda client, url: client.post(url, follow=True),
+            200,
+            ["users:login"],
+            False,
+            id="post",
+        ),
+        pytest.param(
+            lambda client, url: client.post(
+                url, {"next": "https://example.com/"}, follow=True
+            ),
+            200,
+            ["users:login"],
+            False,
+            id="post_next_to_another_host",
+        ),
+        pytest.param(
+            lambda client, url: client.post(
+                url, {"next": reverse("users:signup")}, follow=True
+            ),
+            200,
+            ["users:signup"],
+            False,
+            id="post_next_on_this_host",
+        ),
     ],
 )
-def test_logout_user_is_logged(client_logged, act):
+@override_settings(ENV={"CAN_SIGN_UP": True})
+def test_only_a_logout_post_ends_the_session(
+    client_logged, act, status, hops, logged_in
+):
     url = reverse("users:logout")
 
     response = act(client_logged, url)
 
-    assert response.status_code == 200
-    assert response.resolver_match.url_name == "login"
+    assert response.status_code == status
+    assert response.redirect_chain == [(reverse(hop), 302) for hop in hops]
+    assert (SESSION_KEY in client_logged.session) is logged_in
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        pytest.param({}, id="missing"),
+        pytest.param({"csrfmiddlewaretoken": "b" * 32}, id="mismatched"),
+    ],
+)
+def test_a_logout_post_without_a_valid_csrf_token_is_refused(main_user, data):
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(main_user)
+    client.cookies[settings.CSRF_COOKIE_NAME] = "a" * 32
+
+    response = client.post(reverse("users:logout"), data)
+
+    assert response.status_code == 403
+    assert SESSION_KEY in client.session
 
 
 @pytest.mark.parametrize(
