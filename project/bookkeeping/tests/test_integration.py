@@ -1017,6 +1017,22 @@ class BookkeepingMonth(_Webtest):
             "() => [document.activeElement.id, window.errors]"
         ) == [focused, []]
 
+    # a step sits in the subnav's row, so its answer is drawn over a Tab's late one
+    def test_a_month_steps_answer_is_drawn_over_a_tabs_late_one(self):
+        self.open(reverse("bookkeeping:month_days", args=[3]))
+        self.race(
+            "/month/plan/",
+            lambda: self.page.locator("#tab-plan").click(),
+            lambda: self.page.locator("#month-step-before").click(),
+            "() => !!document.querySelector("
+            "'#tab_content .day-table__band:not([data-old])')",
+        )
+
+        assert self.page.evaluate(
+            "() => [location.pathname,"
+            " !!document.querySelector('#tab_content .day-table__band:not([data-old])')]"
+        ) == [reverse("bookkeeping:month_days", args=[2]), True]
+
     def _shown_month(self):
         """The page's path and its heading's month."""
         return [

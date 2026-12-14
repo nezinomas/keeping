@@ -40,6 +40,10 @@ COUNT_CHART_LOADS = (
 )
 
 
+# what each Tab's content alone draws
+TAB_HOOKS = {"data": "#search-form", "types": ".sorted-table"}
+
+
 @pytest.mark.webtest
 class Expenses(Browser):
     @parameterized.expand(CHART_ARRIVALS)
@@ -268,10 +272,13 @@ class Expenses(Browser):
         self._search_again(text)
 
     def _search_again(self, text):
+        self._send_search(text)
+        self.wait_until_idle()
+
+    def _send_search(self, text):
         search = self.page.locator("#id_search")
         search.fill(text)
         search.press("Enter")
-        self.wait_until_idle()
 
     # the chart draws once a search, on #data's swap (lessons/charts.md, the redraw
     # item): never on a modal's swap, and a chartless result (one month) throws nothing
@@ -664,6 +671,81 @@ class Expenses(Browser):
             "() => [!!document.querySelector('#tab_content #search-form'),"
             " !!document.querySelector('#tab_content .sorted-table')]"
         ) == [True, False]
+
+    # each control's answer into the Tab content is drawn over the other Tab's late one
+    @parameterized.expand(
+        [
+            (
+                "sort_control",
+                "types",
+                lambda test: None,
+                lambda test: test.page.locator("#types-pick-this_year").click(),
+            ),
+            (
+                "filter_line",
+                "data",
+                lambda test: None,
+                lambda test: test.page.locator(
+                    ".filter-line__item:not([aria-current])"
+                ).first.click(),
+            ),
+            (
+                "search_form",
+                "data",
+                lambda test: None,
+                lambda test: test._send_search("maistas"),
+            ),
+            (
+                "reset",
+                "data",
+                lambda test: None,
+                lambda test: test.page.get_by_role("button", name="Išvalyti").click(),
+            ),
+            (
+                "paging",
+                "data",
+                lambda test: test._search_again("maistas"),
+                lambda test: test.page.locator(
+                    "#tab_content .pagination a", has_text="2"
+                ).click(),
+            ),
+            (
+                "reload",
+                "data",
+                lambda test: None,
+                lambda test: test.page.evaluate(
+                    "() => htmx.trigger(document.body, 'reload')"
+                ),
+            ),
+        ]
+    )
+    def test_a_controls_answer_is_drawn_over_a_tabs_late_one(
+        self, _, shown, setup, control
+    ):
+        expense_type = ExpenseTypeFactory(title="Maistas")
+        ExpenseFactory.create_batch(
+            51,
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(parent=expense_type),
+        )
+        self.open(self._index_path())
+        self.click_tab(shown)
+        setup(self)
+        late = {"types": "data", "data": "types"}[shown]
+        self.race(
+            f"/expenses/{late}/",
+            lambda: self.page.locator(f"#tab-{late}").click(),
+            lambda: control(self),
+            f"() => !!document.querySelector("
+            f"'#tab_content {TAB_HOOKS[shown]}:not([data-old])')",
+        )
+
+        assert (
+            self.page.evaluate(
+                f"() => !!document.querySelector('#tab_content {TAB_HOOKS[late]}')"
+            )
+            is False
+        )
 
     # a control in the shown Tab cancels the clicked Tab's load: the shown one stays
     # marked open
