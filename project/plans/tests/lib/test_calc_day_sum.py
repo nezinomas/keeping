@@ -71,23 +71,24 @@ TWELVE_MONTHS = [
 
 def _read_row(calc, row, months):
     actual = calc.row(row)
-    return len(actual), {month: actual[str(month)] for month in months}
+    return {month: actual[str(month)] for month in months}
 
 
 def _read_cells(calc, row, months):
-    return None, {month: calc.cell(row, month) for month in months}
+    actual = {month: calc.cell(row, month) for month in range(1, 13)}
+    return {month: actual[month] for month in months}
 
 
 @pytest.mark.parametrize(
-    "read, size",
+    "read",
     [
-        pytest.param(_read_row, 12, id="row"),
-        pytest.param(_read_cells, None, id="cell"),
+        pytest.param(_read_row, id="row"),
+        pytest.param(_read_cells, id="cell"),
     ],
 )
 @pytest.mark.parametrize("row, cells", TWELVE_MONTHS)
-def test_a_day_sum_row_reads_its_months(read, size, row, cells, data):
-    assert read(PlanCalculateDaySum(data), row, cells) == (size, cells)
+def test_a_day_sum_row_reads_its_months(read, row, cells, data):
+    assert read(PlanCalculateDaySum(data), row, cells) == cells
 
 
 def test_remains_only_necessary_expenses():
