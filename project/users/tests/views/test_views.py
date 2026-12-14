@@ -13,7 +13,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from ....core.tests.utils import element
+from ....core.tests.utils import CSRF, element
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ....users.models import User
@@ -479,7 +479,6 @@ def test_invite_modal_draws_its_parts(client_logged, markup):
     assert len(re.findall(markup(), content)) == 1
 
 
-CSRF = 'type="hidden" name="csrfmiddlewaretoken"'
 NEXT = 'type="hidden" name="next"'
 
 
@@ -651,14 +650,14 @@ def test_invite_signup_expired_link(client, main_user):
     with time_machine.travel("1974-1-4 1:0:1"):
         content = client.get(url).content.decode("utf-8")
 
-    assert 'type="hidden" name="csrfmiddlewaretoken"' not in content
+    assert CSRF not in content
     assert INVITE_EXPIRED in content
 
 
 def test_invite_signup_valid_link(client, main_user):
     content = client.get(_invite_url(main_user)).content.decode("utf-8")
 
-    assert 'type="hidden" name="csrfmiddlewaretoken"' in content
+    assert content.count(CSRF) == 1
     assert INVITE_EXPIRED not in content
 
 

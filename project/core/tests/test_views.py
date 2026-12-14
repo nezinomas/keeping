@@ -13,6 +13,8 @@ from project.incomes.models import Income, IncomeType
 
 from .utils import (
     ATTRIBUTE,
+    CSRF,
+    LOG_OUT,
     SORT_PICK,
     SORT_TH_BUTTON,
     at_least,
@@ -86,31 +88,53 @@ def test_the_date_picker_translation_loads_once_on_the_page(client_logged, url):
 
 
 @pytest.mark.parametrize(
-    "pattern",
+    "pattern, times",
     [
         pytest.param(
             HTMX_CONFIG + re.escape('"includeIndicatorCSS": false'),
+            1,
             id="no_indicator_css",
         ),
         pytest.param(
             HTMX_CONFIG + re.escape('"noSwap": [204, 304, "4xx", "5xx"]'),
+            1,
             id="no_swap",
         ),
         pytest.param(
-            HTMX_CONFIG + re.escape('"history": "reload"'), id="history_reload"
+            HTMX_CONFIG + re.escape('"history": "reload"'),
+            1,
+            id="history_reload",
         ),
         pytest.param(
             rf"<div {hook('day-of-year')}><span>34 / <b>365</b></span></div>",
+            # the navbar's and the quick-add bar's; CSS shows one
+            2,
             id="day_of_year",
         ),
+        pytest.param(
+            rf"<div {hook('dropdown__menu')}>\s*"
+            rf'<button type="submit" form="logout">{LOG_OUT}</button>',
+            1,
+            id="log_out_button",
+        ),
+        pytest.param(
+            r'</nav>\s*<form id="logout" method="post" action="/logout/">\s*'
+            rf'<input {re.escape(CSRF)} value="\w+">\s*</form>',
+            1,
+            id="log_out_form",
+        ),
+        pytest.param('id="logout"', 1, id="one_log_out_form"),
+        pytest.param('href="/logout/"', 0, id="no_log_out_link"),
     ],
 )
 @time_machine.travel("1999-02-03")
-def test_base_draws_each_shared_part_on_a_page(main_user, client_logged, pattern):
+def test_base_draws_each_shared_part_on_a_page(
+    main_user, client_logged, pattern, times
+):
     select_year(main_user, 1999)
     content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
 
-    assert re.search(pattern, content)
+    assert len(re.findall(pattern, content)) == times
 
 
 @pytest.mark.parametrize(

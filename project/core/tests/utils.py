@@ -413,6 +413,10 @@ SWITCH = re.compile(
     rf"<span {hook('switch__label')}>([^<]*)</span>\s*</button>"
 )
 ATTRIBUTE = re.compile(r'([:@\w.-]+)="([^"]*)"')
+# the input {% csrf_token %} draws, before its value
+CSRF = 'type="hidden" name="csrfmiddlewaretoken"'
+# the user menu's Log out, as its msgstr spells it
+LOG_OUT = "Išsiregistruoti"
 
 
 def switch_attributes(model):

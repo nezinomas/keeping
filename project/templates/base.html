@@ -107,7 +107,7 @@
         <c-day-of-year />
         <c-nav-item section="settings">{{ user.username }}
           <c-slot name="menu">
-            <a href="{% url 'users:logout' %}">{% translate 'Log out' %}</a>
+            <button type="submit" form="logout">{% translate 'Log out' %}</button>
             <a href="{% url 'users:password_change' %}">{% translate 'Change password' %}</a>
             {% if user.is_superuser %}
             <span class="dropdown-divider"></span>
@@ -116,6 +116,7 @@
           </c-slot>
         </c-nav-item>
       </nav>
+      <form id="logout" method="post" action="{% url 'users:logout' %}">{% csrf_token %}</form>
 
       <div class="htmx-indicator loader loader-default is-active" id="indicator"></div>
 
