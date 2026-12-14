@@ -653,34 +653,37 @@ class Expenses(Browser):
         ExpenseFactory()
         self.open(self._index_path())
         self.click_tab("types")
-        held = []
-        # fetched at once, so the server answers the sort first; handed back later
-        self.page.route(
-            lambda url: "order=" in url,
-            lambda route: held.append((route, route.fetch())),
-            times=1,
+        self.race(
+            "order=",
+            lambda: self.page.locator("#types-sort-this_year").click(),
+            lambda: self.page.locator("#tab-data").click(),
+            "() => !!document.querySelector('#tab_content #search-form')",
         )
-        self.page.locator("#types-sort-this_year").click()
-        self._click_tab_while_held("data", held)
 
         assert self.page.evaluate(
             "() => [!!document.querySelector('#tab_content #search-form'),"
             " !!document.querySelector('#tab_content .sorted-table')]"
         ) == [True, False]
 
-    def _click_tab_while_held(self, name, held):
-        # the route's handler runs only while Playwright waits
-        for _ in range(250):
-            if held:
-                break
-            self.page.wait_for_timeout(20)
-        assert held, "the sort's GET never reached its route"
-        self.page.locator(f"#tab-{name}").click()
-        self.page.wait_for_selector("#tab_content #search-form")
-        route, response = held[0]
-        route.fulfill(response=response)
-        self.wait_until_idle()
-        self.wait_two_frames()
+    # a control in the shown Tab cancels the clicked Tab's load: the shown one stays
+    # marked open
+    def test_a_tab_whose_load_is_cancelled_is_not_marked_open(self):
+        ExpenseFactory()
+        self.open(self._index_path())
+        self.click_tab("types")
+        self.race(
+            "/expenses/data/",
+            lambda: self.page.locator("#tab-data").click(),
+            lambda: self.page.locator("#types-sort-this_year").click(),
+            "() => location.search === '?order=this_year'",
+        )
+
+        assert self.page.evaluate(
+            "() => [[...document.querySelectorAll('[role=tab].active')]"
+            ".map(tab => tab.id),"
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby'),"
+            " location.pathname + location.search]"
+        ) == [["tab-types"], "tab-types", "/expenses/types/?order=this_year"]
 
     # the subnav sits outside the swap, so Alpine alone moves the open mark
     def test_a_clicked_tab_is_the_one_marked_open(self):

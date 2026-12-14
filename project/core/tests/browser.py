@@ -225,6 +225,35 @@ class Browser(StaticLiveServerTestCase):
         self.page.locator(f"#tab-{name}").click()
         self.wait_until_idle()
 
+    def race(self, held: str, first, second, drawn: str):
+        """`first` sends a GET whose url holds `held`: the server answers it at once,
+        the page only once `second`'s answer is drawn (`drawn`, a JS predicate), so
+        the first answer arrives last. What `#tab_content` held before `second` is
+        marked `data-old`."""
+        answers = []
+        self.page.route(
+            lambda url: held in url,
+            lambda route: answers.append((route, route.fetch())),
+            times=1,
+        )
+        first()
+        # the route's handler runs only while Playwright waits
+        for _ in range(250):
+            if answers:
+                break
+            self.page.wait_for_timeout(20)
+        assert len(answers) == 1, f"no GET to {held} reached its route"
+        self.page.evaluate(
+            "() => document.querySelectorAll('#tab_content *')"
+            ".forEach(element => { element.dataset.old = ''; })"
+        )
+        second()
+        self.page.wait_for_function(drawn)
+        route, response = answers[0]
+        route.fulfill(response=response)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
         root = self.cdp.send("DOM.getDocument", {})["root"]["nodeId"]

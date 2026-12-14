@@ -1,4 +1,6 @@
 <!-- htmx reads the title out of the swapped fragment, so a tab load carries it -->
 <title>{{ page_title }}</title>
+{# a click marks its Tab before the load: the Tab drawn takes the mark back if that load was cancelled #}
+<div hidden x-init="tab = '{{ tab }}'"></div>
 {% include 'core/includes/tab_reload.html' %}
 {{ content }}
