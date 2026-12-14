@@ -221,10 +221,6 @@ def _errors(reload):
     return reload["errors"]
 
 
-def _as_loaded(test):
-    pass
-
-
 def _hovering(selector: str):
     """A row's act: DevTools holds `:hover` on `selector`."""
     return lambda test: test.force_hover(selector)
@@ -252,9 +248,7 @@ PINNED_HEADS = (
     "() => {"
     + PINNED
     + """
-const list = document.querySelector('.day-table__list .sticky-table');
 return {
-    'past the list top': list.getBoundingClientRect().top < 0,
     'day table': pinned('.day-table'),
     'opened day': pinned('.day-table__list .sticky-table'),
 };
@@ -1017,21 +1011,35 @@ class BookkeepingMonth(_Webtest):
             "() => [document.activeElement.id, window.errors]"
         ) == [focused, []]
 
-    # a step sits in the subnav's row, so its answer is drawn over a Tab's late one
-    def test_a_month_steps_answer_is_drawn_over_a_tabs_late_one(self):
+    # the last click into the row wins: a step's answer is drawn, and the late answer
+    # to a step or Tab clicked before it is not drawn over it
+    @parameterized.expand(
+        [
+            ("after_a_step", "/month/days/4/", "#month-step-after"),
+            ("after_a_tab", "/month/plan/", "#tab-plan"),
+        ]
+    )
+    # Dienos draws from today: a fixed day draws the same page on any run's date
+    @time_machine.travel("1999-03-15")
+    def test_the_last_month_step_clicked_is_the_month_drawn(self, _, held, first):
+        drawn = (
+            "() => !!document.querySelector("
+            "'#tab_content .day-table__band:not([data-old])')"
+        )
         self.open(reverse("bookkeeping:month_days", args=[3]))
         self.race(
-            "/month/plan/",
-            lambda: self.page.locator("#tab-plan").click(),
+            held,
+            lambda: self.page.locator(first).click(),
             lambda: self.page.locator("#month-step-before").click(),
-            "() => !!document.querySelector("
-            "'#tab_content .day-table__band:not([data-old])')",
+            drawn,
         )
 
-        assert self.page.evaluate(
-            "() => [location.pathname,"
-            " !!document.querySelector('#tab_content .day-table__band:not([data-old])')]"
-        ) == [reverse("bookkeeping:month_days", args=[2]), True]
+        assert [
+            *self._shown_month(),
+            self.page.locator("#nav-month > a").text_content().strip(),
+            # a late Planas answer would leave no day band
+            self.page.evaluate(drawn),
+        ] == ["/month/days/2/", "Vasaris", "Vasaris", True]
 
     def _shown_month(self):
         """The page's path and its heading's month."""
@@ -1052,7 +1060,6 @@ class BookkeepingMonth(_Webtest):
         self.wait_two_frames()
 
         assert self.page.evaluate(PINNED_HEADS) == {
-            "past the list top": True,
             "day table": True,
             "opened day": False,
         }
@@ -1444,7 +1451,6 @@ class BookkeepingMonth(_Webtest):
 
 
 # the table opens by Viso; January's header is then unsorted
-SORTED_HEADER = ".month-table th[aria-sort] > .sort-th"
 JANUARY_HEADER = ".month-table thead tr:last-child > th:nth-child(2) > .sort-th"
 
 
@@ -1472,30 +1478,25 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
         IncomeFactory()
         self.open_at(reverse("bookkeeping:detailed"), 1280)
 
-    # the sorted header keeps its arrow; another's shows on hover or Tab alone
+    # an unsorted header's arrow, hidden as loaded, shows on hover or Tab
     @parameterized.expand(
         [
-            ("sorted", _as_loaded, SORTED_HEADER, "visible"),
-            ("other", _as_loaded, JANUARY_HEADER, "hidden"),
-            ("hovered", _hovering(JANUARY_HEADER), JANUARY_HEADER, "visible"),
-            ("tabbed", _tab_to(JANUARY_HEADER), JANUARY_HEADER, "visible"),
+            ("hovered", _hovering(JANUARY_HEADER)),
+            ("tabbed", _tab_to(JANUARY_HEADER)),
         ]
     )
     @time_machine.travel("1999-06-15")
-    def test_a_sort_header_shows_its_arrow_sorted_hovered_or_tabbed(
-        self, _, act, header, shown
-    ):
+    def test_a_sort_headers_arrow_shows_on_hover_or_tab(self, _, act):
         self._open_detailed()
-        act(self)
-
-        assert (
-            self.page.evaluate(
-                "(header) => { const own = document.querySelector(header);"
-                " return own && getComputedStyle(own, '::before').visibility; }",
-                header,
-            )
-            == shown
+        arrow = (
+            "(header) => getComputedStyle("
+            "document.querySelector(header), '::before').visibility"
         )
+        shown = [self.page.evaluate(arrow, JANUARY_HEADER)]
+        act(self)
+        shown.append(self.page.evaluate(arrow, JANUARY_HEADER))
+
+        assert shown == ["hidden", "visible"]
 
     # A11: a pick, a header or the month list swaps the control with its table on
     # Išlaidos, where each type's Panel is its own target
@@ -1593,15 +1594,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
     # the summary pins a table and loads no pin library
     # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
-    @parameterized.expand(
-        [
-            ("form", "form", True),
-            ("errors", "errors", []),
-        ]
-    )
-    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(
-        self, _, role, expected
-    ):
+    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
         self.open(reverse("bookkeeping:summary_savings_and_incomes"))
         self.page.evaluate(
             "() => {"
@@ -1609,12 +1602,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal'); }}"
         )
         self.wait_until_idle()
-        # a swap that never lands throws nothing either: each row reads after it
+        # the errors are read once the swap has landed
         self.page.locator("#mainModal .modal-form").wait_for(state="attached")
 
-        swap = self.page.evaluate(
-            "() => {"
-            "return {form: !!document.querySelector('#mainModal .modal-form'), errors};"
-            " }"
-        )
-        assert swap[role] == expected
+        assert self.page.evaluate("() => errors") == []

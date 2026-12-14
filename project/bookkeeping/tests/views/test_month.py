@@ -9,6 +9,7 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
+    OPEN_TAB,
     acts_both_ways,
     both_ways,
     count_queries,
@@ -38,7 +39,13 @@ from ....savings.tests.factories import SavingTypeFactory
 from ....users.tests.factories import UserFactory
 from ...tabs import MONTH_TABS
 from ...views import TabDays
-from ..helper import inside_div, quiet_build, script_json
+from ..helper import (
+    inside_div,
+    quiet_build,
+    script_json,
+    tab_content_requests,
+    tab_reload,
+)
 from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
@@ -59,6 +66,13 @@ TOTAL_FIGURE_HOOKS = ("day-table__total", "main__figure")
 # a day row's and the total row's Taupymas cell with nothing saved
 NO_SAVINGS = (GROUP_FIGURE_HOOKS, 'data-cell="empty"', NOTHING)
 
+# the steps and Tabs wait in the subnav's queue, the row drawn out of band too
+MONTH_ROW = [
+    ("month-step-before", "get", True),
+    ("tab-days", "get", True),
+    ("tab-plan", "get", True),
+    ("month-step-after", "get", True),
+]
 PAGE_NAME = re.compile(
     rf"<h1 {hook('visually-hidden')}"
     r'( hx-swap-oob="outerHTML:h1\.visually-hidden")?>([^<]*)</h1>'
@@ -127,6 +141,47 @@ def _whole_page(client, url):
     return client.get(url).content.decode()
 
 
+# Dienos and Planas at month 3, whole and as a fragment: (id, tab, url, fetch)
+MONTH_PAGES = [
+    (f"{page}{kind}", tab, f"/month/{tab}/3/", fetch)
+    for page, tab in (("dienos", "days"), ("planas", "plan"))
+    for kind, fetch in (("", _whole_page), ("_fragment", tab_fragment))
+]
+# a fragment draws the Tabs again out of band, linking the month it swaps in, not
+# the one remembered
+NAV_TAB_ROWS = [
+    pytest.param(
+        url,
+        fetch,
+        5,
+        nav_tabs,
+        [("days", "/month/days/3/", "Dienos"), ("plan", "/month/plan/3/", "Planas")],
+        id=f"{page}_tabs_open_the_shown_month",
+    )
+    for page, tab, url, fetch in MONTH_PAGES
+]
+# the server marks the shown Tab open, in the row drawn out of band too
+OPEN_TAB_ROWS = [
+    pytest.param(url, fetch, 3, OPEN_TAB.findall, [tab], id=f"{page}_open_tab")
+    for page, tab, url, fetch in MONTH_PAGES
+]
+# a GET into the Tab content replaces the one in flight, so the last click wins; a
+# fragment draws its reload before the row it draws out of band
+TAB_CONTENT_ROWS = [
+    pytest.param(
+        url,
+        fetch,
+        3,
+        tab_content_requests,
+        [tab_reload(url), *MONTH_ROW]
+        if fetch is tab_fragment
+        else [*MONTH_ROW, tab_reload(url)],
+        id=f"{page}_gets_replace_the_one_in_flight",
+    )
+    for page, tab, url, fetch in MONTH_PAGES
+]
+
+
 def _fragment_on(today):
     """A Tab's fragment fetched on `today`."""
 
@@ -135,28 +190,6 @@ def _fragment_on(today):
             return tab_fragment(client, url)
 
     return fetch
-
-
-# a fragment draws the Tabs again out of band, linking the month it swaps in
-@pytest.mark.parametrize(
-    "url, fetch",
-    [
-        pytest.param("/month/days/3/", _whole_page, id="days"),
-        pytest.param("/month/plan/3/", _whole_page, id="plan"),
-        pytest.param("/month/days/3/", tab_fragment, id="days_fragment"),
-        pytest.param("/month/plan/3/", tab_fragment, id="plan_fragment"),
-    ],
-)
-def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
-    main_user.month = 5
-    main_user.save()
-
-    content = fetch(client_logged, url)
-
-    assert nav_tabs(content) == [
-        ("days", "/month/days/3/", "Dienos"),
-        ("plan", "/month/plan/3/", "Planas"),
-    ]
 
 
 # heading, Month steps, navbar Month item follow the month; no months line; Dienos no
@@ -444,6 +477,9 @@ def test_the_tabs_open_the_shown_month(main_user, client_logged, url, fetch):
             [],
             id="dienos_no_legacy_add_buttons",
         ),
+        *NAV_TAB_ROWS,
+        *OPEN_TAB_ROWS,
+        *TAB_CONTENT_ROWS,
     ],
 )
 def test_dienos_and_planas_draw_their_month_and_parts(
@@ -1057,43 +1093,31 @@ def test_get_month_falls_back_to_the_users_month(month):
     assert view.get_month() == 7
 
 
-# a whole-row save writes back every column as the request read it
+# a month path saves its month alone; the remembered month, a bare path or a month
+# out of range saves nothing, which only the UPDATE count tells
 @pytest.mark.parametrize(
-    "column, updates",
+    "path, column, updates",
     [
-        pytest.param('"month"', 1, id="month"),
-        pytest.param('"year"', 0, id="not_year"),
+        pytest.param("/month/plan/3/", '"month"', 1, id="month"),
+        pytest.param("/month/plan/3/", '"year"', 0, id="not_year"),
+        pytest.param("/month/", "", 0, id="nothing_on_the_bare_path"),
+        pytest.param("/month/plan/", "", 0, id="nothing_on_planas_bare_path"),
+        pytest.param("/month/plan/5/", "", 0, id="nothing_on_the_remembered_month"),
+        pytest.param("/month/plan/13/", "", 0, id="nothing_past_december"),
+        pytest.param("/month/days/0/", "", 0, id="nothing_before_january"),
     ],
 )
-def test_a_month_path_saves_the_month_and_leaves_the_year(
-    column, updates, main_user, client_logged
+def test_a_month_path_saves_only_a_new_month(
+    path, column, updates, main_user, client_logged
 ):
     main_user.month = 5
     main_user.save()
 
     saved = count_queries(
-        lambda: client_logged.get("/month/plan/3/"),
-        starting_with="UPDATE",
-        containing=column,
+        lambda: client_logged.get(path), starting_with="UPDATE", containing=column
     )
 
     assert saved == updates
-
-
-# a needless save reads back the same: only the queries tell
-@pytest.mark.parametrize(
-    "path",
-    ["/month/", "/month/plan/", "/month/plan/5/", "/month/plan/13/", "/month/days/0/"],
-)
-def test_dienos_and_planas_write_nothing_on_the_remembered_month(
-    path, main_user, client_logged
-):
-    main_user.month = 5
-    main_user.save()
-
-    updates = count_queries(lambda: client_logged.get(path), starting_with="UPDATE")
-
-    assert updates == 0
 
 
 def _queries(client, user, url, count, day_of, year):
