@@ -23,9 +23,37 @@ FOLD_PAGE = (
 )
 
 
-def test_closed_fold_reads_each_group_by_its_own_reader():
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        pytest.param(
+            FOLD_PAGE,
+            [
+                "No rows",
+                OTHER_FILTER_LINE,
+                OTHER_SWITCH,
+                ("", [(("main__name",), "Name")], [("Open", False, "")]),
+                FOLD_SWITCH,
+                (
+                    ' x-show="shown" x-cloak',
+                    [(("main__name",), "Name")],
+                    [("Shut", True, "uždaryta 2020")],
+                ),
+            ],
+            id="each_group_by_its_own_reader",
+        ),
+        pytest.param(
+            '<div class="closed-fold" x-data="{ shown: false }"><p>More</p>'
+            "<c-paper-table /></div>",
+            # the markup as drawn: the blank lines `paper_table.html` opens with too
+            ["<p>More</p>\n\n\n\n", ("", [], [])],
+            id="a_head_holding_more_reads_as_its_markup",
+        ),
+    ],
+)
+def test_closed_fold_reads_each_group_in_page_order(source, expected):
     drawn = render_cotton(
-        FOLD_PAGE,
+        source,
         items=[],
         rows=[SimpleNamespace(pk=1, title="Open")],
         closed_rows=[SimpleNamespace(pk=2, title="Shut", closed=2020)],
@@ -34,18 +62,7 @@ def test_closed_fold_reads_each_group_by_its_own_reader():
         label=FOLD_LABEL,
     )
 
-    assert closed_fold(drawn, FOLD_LABEL) == [
-        "No rows",
-        OTHER_FILTER_LINE,
-        OTHER_SWITCH,
-        ("", [(("main__name",), "Name")], [("Open", False, "")]),
-        FOLD_SWITCH,
-        (
-            ' x-show="shown" x-cloak',
-            [(("main__name",), "Name")],
-            [("Shut", True, "uždaryta 2020")],
-        ),
-    ]
+    assert closed_fold(drawn, FOLD_LABEL) == expected
 
 
 @pytest.mark.parametrize(
