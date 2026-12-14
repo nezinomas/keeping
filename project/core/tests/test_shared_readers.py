@@ -49,25 +49,33 @@ def test_closed_fold_reads_each_group_by_its_own_reader():
 
 
 @pytest.mark.parametrize(
-    "content, expected",
+    "form_id, content, expected",
     [
         pytest.param(
+            "f",
             '<form method="POST" id="f" hx-post="/b/" data-hx-post="/a/">',
             "/b/",
             id="not_the_data_hx_post",
         ),
         pytest.param(
+            "f",
             '<form method="POST" id="f" hx-post="/new/?x=1">',
             "/new/?x=1",
             id="the_whole_url",
         ),
         pytest.param(
-            '<form method="POST" id="g" hx-post="/b/">', "", id="no_form_of_its_id"
+            "f", '<form method="POST" id="g" hx-post="/b/">', "", id="no_form_of_its_id"
+        ),
+        pytest.param(
+            "a.b",
+            '<form method="POST" id="axb" hx-post="/x/">',
+            "",
+            id="its_id_read_as_text",
         ),
     ],
 )
-def test_form_posts_to_returns_the_hx_post_of_its_form(content, expected):
-    assert form_posts_to(content, "f") == expected
+def test_form_posts_to_returns_the_hx_post_of_its_form(form_id, content, expected):
+    assert form_posts_to(content, form_id) == expected
 
 
 def test_page_links_reads_each_paging_link_once():
