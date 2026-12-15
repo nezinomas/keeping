@@ -19,6 +19,24 @@ from ...users.tests.factories import UserFactory
 CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
 # the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
+# the one table `selector` names, strict as a locator: a second match or none raises
+_ONE_TABLE = """const found = document.querySelectorAll(selector);
+if (found.length !== 1) throw new Error(`${selector} matches ${found.length}`);
+const table = found[0];"""
+# one pixel past the top of the table `selector` names, the scroll event dispatched:
+# a window that draws no frame fires none (Webtests lessons)
+SCROLL_PAST_THE_TOP_OF = f"""(selector) => {{
+{_ONE_TABLE}
+window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
+window.dispatchEvent(new Event('scroll'));
+}}"""
+# whether the head of the table `selector` names is pinned: the sticky-table-headers
+# library's own state of it
+PINNED = f"""(selector) => {{
+{_ONE_TABLE}
+const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
+return Boolean(pin && pin.isSticky);
+}}"""
 # a streak of quiet polls, counted afresh for each wait (its token) and after a load
 IDLE = """([token, needed]) => {
     const idle = document.readyState === 'complete'
