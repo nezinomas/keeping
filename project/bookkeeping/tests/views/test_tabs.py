@@ -3,7 +3,6 @@ from datetime import date
 from functools import partial
 
 import pytest
-from django.db import transaction
 from django.test import Client
 from django.urls import reverse
 
@@ -13,12 +12,12 @@ from ....core.tests.utils import (
     pills_a_phone_hides,
     quick_add_pills,
 )
-from ....users.tests.factories import UserFactory
 from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 
 pytestmark = pytest.mark.django_db
 
 YEAR, MONTH = 2002, 7
+FIRST_RECORD = date(1999, 1, 1)
 
 TAG = re.compile(r"<\w+\b[^>]*>")
 # a whole page answers a plain request and a history restore; an htmx swap a fragment
@@ -102,6 +101,12 @@ def _marked_open(tab, whole):
     return marks
 
 
+def _first_year_offered(content):
+    # the year menu's links, newest first, end at the first record's year
+    year_link = reverse("core:set_year", args=[0]).removesuffix("0/")
+    return re.findall(rf'<a href="{year_link}(\d+)/">', content)[-1:]
+
+
 def _legacy_hooks(content):
     return re.findall(
         rf'id="month-page"|hx-target="body"|{hook("month-grid")}|/css/main\.min\.css',
@@ -109,29 +114,20 @@ def _legacy_hooks(content):
     )
 
 
-# drawn once for the module's reads, its rows rolled back: `main_user` and
-# `client_logged` are function-scoped
 @pytest.fixture(name="drawn_tabs", scope="module")
-def fixture_drawn_tabs(django_db_setup, django_db_blocker):
-    with django_db_blocker.unblock(), transaction.atomic():
-        user = UserFactory()
-        user.journal.first_record = date(1999, 1, 1)
-        user.journal.save()
+def fixture_drawn_tabs(django_db_setup, draw_once):
+    with draw_once(FIRST_RECORD) as (user, client):
         _at_year_and_month(user)
-        client = Client()
-        client.force_login(user)
-        pages = {
+        return {
             (tab.url, asked): client.get(tab.url, headers=headers).content.decode()
             for tab in PAPER_TABS
             for asked, (headers, _) in REQUESTS.items()
         }
-        transaction.set_rollback(True)
-    return pages
 
 
 # each tab's page by request: its parts (Month pins its day table's head, its fragment
 # redraws the steps' row), its title (the year, the month shown or Detali), the marks
-# holding it open, no legacy hook or bundle
+# holding it open, the first year its menu offers, no legacy hook or bundle
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
@@ -182,6 +178,13 @@ def fixture_drawn_tabs(django_db_setup, django_db_blocker):
                 tab, _open_tab_marks, partial(_marked_open, tab), id=f"open-{tab.name}"
             )
             for tab in PAPER_TABS
+        ),
+        # the page's year menu reaches back to its user's first record
+        pytest.param(
+            INDEX_TABS[0],
+            _first_year_offered,
+            lambda whole: [str(FIRST_RECORD.year)] if whole else [],
+            id=f"first-year-{INDEX_TABS[0].name}",
         ),
         *(
             pytest.param(

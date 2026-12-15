@@ -5,8 +5,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
-from django.db import transaction
-from django.test import Client
 
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
@@ -37,7 +35,6 @@ from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
-from ....users.tests.factories import UserFactory
 from ...tabs import INDEX_TABS
 from ...views import TabBalance, TabCharts, TabOverview
 from ..factories import AccountWorthFactory
@@ -160,25 +157,15 @@ def _seed_the_tabs_year(user):
         worth(fund, 500, year=2000)
 
 
-# built once for the module's read-only tests, its rows rolled back:
-# `main_user` and `client_logged` are function-scoped
 @pytest.fixture(name="tab_contents", scope="module")
-def fixture_tab_contents(django_db_setup, django_db_blocker):
-    with django_db_blocker.unblock(), transaction.atomic():
-        user = UserFactory()
-        user.journal.first_record = date(1999, 1, 1)
-        user.journal.save()
-        # the year every tab reads, and the titles and heads below name
-        select_year(user, 1999)
+def fixture_tab_contents(django_db_setup, draw_once):
+    # the year every tab reads, and the titles and heads below name
+    with draw_once(date(1999, 1, 1), year=1999) as (user, client):
         _seed_the_tabs_year(user)
-        client = Client()
-        client.force_login(user)
-        contents = {
+        return {
             tab.name: flat_figure_cells(tab_fragment(client, tab.url))
             for tab in INDEX_TABS
         }
-        transaction.set_rollback(True)
-    return contents
 
 
 CARD = (

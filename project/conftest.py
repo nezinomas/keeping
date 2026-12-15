@@ -1,12 +1,15 @@
 import shutil
 import tempfile
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
 import hypothesis
 import pytest
 from django.conf import settings
+from django.db import transaction
 from django.db.backends.signals import connection_created
+from django.test import Client
 from django.utils import translation
 
 from .accounts.tests.factories import AccountFactory
@@ -39,11 +42,33 @@ def _user(request, **kwargs):
     if "django_db" not in request.keywords:
         return UserFactory.build(**kwargs)
 
+    return _journal_user(date(1999, 1, 1), **kwargs)
+
+
+def _journal_user(first_record, **kwargs):
     user = UserFactory(**kwargs)
-    user.journal.first_record = date(1999, 1, 1)
+    user.journal.first_record = first_record
     user.journal.save()
 
     return user
+
+
+@pytest.fixture(scope="module")
+def draw_once(django_db_blocker):
+    """For a module-scoped fixture to seed and draw its pages once: a user like
+    `main_user` with the first record and fields asked, logged in on a client; every
+    row rolled back after, as `main_user` and `client_logged` are function-scoped."""
+
+    @contextmanager
+    def drawn(first_record, **fields):
+        with django_db_blocker.unblock(), transaction.atomic():
+            user = _journal_user(first_record, **fields)
+            client = Client()
+            client.force_login(user)
+            yield user, client
+            transaction.set_rollback(True)
+
+    return drawn
 
 
 @pytest.fixture()
