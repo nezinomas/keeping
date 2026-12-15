@@ -73,7 +73,7 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
         return CounterLife.read(
             self.request.user,
             self.object.slug,
-            self.request.user.selected_year(),
+            self.year,
             self.today,
         )
 
@@ -107,7 +107,7 @@ class TabData(TabViewMixin, ListViewMixin):
 
     def get_queryset(self):
         return CountModelService(self.request.user).counter_year(
-            self.request.user.selected_year(), self.object.slug
+            self.year, self.object.slug
         )
 
 

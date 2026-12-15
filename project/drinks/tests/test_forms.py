@@ -285,6 +285,7 @@ def test_drink_target_year_initial_value(main_user):
         (1974, "vodka", 1000, (1974, 40)),
         ("2000", "beer", 1, (2000, 0.005)),
         (2000, "beer", 1, (2000, 0.005)),
+        pytest.param(2000, "stdav", 0.5, (2000, 0.5), id="just_above_zero"),
     ],
 )
 def test_drink_target_valid_data(main_user, year, type, qty, expect):
@@ -294,8 +295,8 @@ def test_drink_target_valid_data(main_user, year, type, qty, expect):
         data={"year": year, "quantity": qty, "drink_type": type},
     )
 
+    assert form.errors == {}
     saved = form.save()
-
     assert (saved.year, saved.quantity, saved.user) == (*expect, main_user)
 
 

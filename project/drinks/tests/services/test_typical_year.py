@@ -1,7 +1,6 @@
 from datetime import date
 
 import pytest
-from django.utils.translation import gettext as _
 
 from ...lib.drinks_risk import HEAVY_DAY_STDAV
 from ...services.typical_year import (
@@ -132,8 +131,8 @@ def test_chart_categories_are_the_month_names_january_first():
     actual = _chart()
 
     assert len(actual.categories) == 12
-    assert actual.categories[0] == _("January")
-    assert actual.categories[11] == _("December")
+    assert actual.categories[0] == "Sausis"
+    assert actual.categories[11] == "Gruodis"
 
 
 def test_chart_rate_is_a_percentage():
