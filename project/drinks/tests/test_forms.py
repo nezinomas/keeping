@@ -299,6 +299,20 @@ def test_drink_target_valid_data(main_user, year, type, qty, expect):
     assert (saved.year, saved.quantity, saved.user) == (*expect, main_user)
 
 
+@pytest.mark.parametrize(
+    "qty", [pytest.param(0, id="zero"), pytest.param(-1, id="below_zero")]
+)
+def test_drink_target_quantity_must_be_above_zero(main_user, qty):
+    # a set Limit cannot carry 0 (DailyLimit raises), so the target cannot either
+    form = DrinkTargetForm(
+        user=main_user,
+        today=TODAY,
+        data={"year": 2000, "quantity": qty, "drink_type": "beer"},
+    )
+
+    assert form.errors == {"quantity": ["Kiekis turi būti didesnis už nulį."]}
+
+
 def test_drink_target_year_validation(main_user):
     DrinkTargetFactory(year=1999)
 

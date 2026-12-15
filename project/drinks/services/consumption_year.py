@@ -5,7 +5,12 @@ from ...core.lib.day_stats import NoPastRecord, PastRecord
 from ..lib.daily_limit import DailyLimit, NoDailyLimit
 from ..lib.drinks_options import DrinkConverter
 from ..lib.drinks_stats import DataRow
-from .model_services import DrinkModelService, DrinkTargetDTO, DrinkTargetModelService
+from .model_services import (
+    DrinkModelService,
+    DrinkTargetDTO,
+    DrinkTargetModelService,
+    NoDrinkTarget,
+)
 
 
 class ConsumptionYear:
@@ -34,7 +39,7 @@ class ConsumptionYear:
         return list(self._service.sum_by_day(self.year))
 
     @cached_property
-    def target(self) -> DrinkTargetDTO:
+    def target(self) -> DrinkTargetDTO | NoDrinkTarget:
         return DrinkTargetModelService(self.user).get_target(self.year)
 
     @cached_property

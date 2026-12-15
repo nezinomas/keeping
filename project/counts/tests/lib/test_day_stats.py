@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from ....core.lib.day_stats import Stats
-from ...services.model_services import CountModelService
+from ...services.counter_life import CounterLife
 from ..factories import CountFactory
 
 
@@ -22,7 +22,9 @@ def fixture_data_db():
 @pytest.mark.django_db
 def test_stats_months_aggregation_from_db(main_user, data_db):
     year = 1999
-    qs = CountModelService(main_user).sum_by_day(year=year, slug="count-type")
-    actual = Stats(data=qs).months_stats()
+    days = CounterLife.read(
+        main_user, "count-type", year, date(1999, 12, 31)
+    ).days_of_year
+    actual = Stats(data=days).months_stats()
     expect = [3.0, 2.0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
     assert actual == expect

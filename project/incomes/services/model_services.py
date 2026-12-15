@@ -1,5 +1,3 @@
-from collections.abc import Sequence
-
 from django.db.models import F, Sum, Value
 from django.db.models.functions import ExtractYear, TruncMonth, TruncYear
 
@@ -31,13 +29,8 @@ class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
     def items(self):
         return self.objects.all()
 
-    def sum_by_year(self, income_type: Sequence[str] = ()):
-        qs = self.objects
-
-        if income_type:
-            qs = qs.filter(income_type__type__in=income_type)
-
-        return self.year_sum(qs)
+    def sum_by_year(self):
+        return self.year_sum(self.objects)
 
     def sum_by_month(self, year: int):
         return self.month_sum(self.objects, year).annotate(title=Value("incomes"))

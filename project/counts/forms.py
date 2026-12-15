@@ -1,5 +1,6 @@
 from django import forms
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext
 
 from ..core.lib.form_fields import date_field, pin
 from ..core.mixins.forms import UserTodayMixin, YearBetweenMixin
@@ -43,7 +44,7 @@ class CountForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
     def _translate_fields(self):
         self.fields["date"].label = _("Date")
         self.fields["quantity"].label = _("Quantity")
-        self.fields["count_type"].label = _("Count type")
+        self.fields["count_type"].label = pgettext("counter form", "Counter")
 
 
 class CountTypeForm(UserTodayMixin, forms.ModelForm):

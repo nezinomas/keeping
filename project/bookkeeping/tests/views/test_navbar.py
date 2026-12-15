@@ -286,3 +286,12 @@ def test_the_navbar_acts_are_buttons_that_open_their_form(client_logged):
         )
         == forms
     )
+
+
+def test_the_counts_item_keeps_its_app_name(client_logged):
+    # Q23.10 renamed counts' forms, not the app the navbar names
+    nav = _nav(client_logged, "/")
+
+    assert re.findall(
+        rf'<a href="{reverse("counts:redirect")}">\s*([^<]*?)\s*<', nav
+    ) == ["Kiek"]

@@ -5,7 +5,9 @@ from django.utils.translation import gettext as _
 
 from ...lib.drinks_risk import HEAVY_DAY_STDAV
 from ...services.typical_year import (
+    EveryYearPooled,
     MonthTotal,
+    NoPooledRange,
     PooledRange,
     TypicalYear,
     TypicalYearBuilder,
@@ -108,13 +110,12 @@ def test_pool_a_month_with_no_records_is_zero_not_a_division_error():
     assert actual.points[1].calendar_days == 29
 
 
-def test_pool_span_is_the_first_and_last_year_with_records():
+def test_pool_range_is_the_first_and_last_year_with_records():
     actual = _profile(
         [_total(2020, 1, 10, 1), _total(2015, 5, 10, 1), _total(2025, 9, 10, 1)]
     )
 
-    assert actual.year_from == 2015
-    assert actual.year_to == 2025
+    assert actual.pooled_range == PooledRange(2015, 2025)
     assert actual.has_data
 
 
@@ -236,15 +237,14 @@ def test_chart_draws_the_layers_that_have_data_back_to_front(
     assert actual.has_data is bool(drawn)
 
 
-def test_chart_reports_the_pooled_span_for_the_form():
+def test_chart_reports_the_pooled_range_for_the_form():
     # the range boxes open on what was pooled, so the boxes and the legend agree
     actual = _chart(
         year_rows=[_total(2025, 1, 10, 1)],
         pooled_rows=[_total(2015, 1, 10, 1), _total(2025, 1, 10, 1)],
     )
 
-    assert actual.year_from == 2015
-    assert actual.year_to == 2025
+    assert actual.pooled_range == PooledRange(2015, 2025)
 
 
 def test_chart_as_dict_carries_the_layers_it_draws_and_no_python_only_span():
@@ -265,8 +265,7 @@ def test_chart_as_dict_carries_the_layers_it_draws_and_no_python_only_span():
 def test_resolve_of_zero_pools_every_year_on_record():
     actual = PooledRange.resolve(2025, 0)
 
-    assert type(actual) is PooledRange
-    assert (actual.year_from, actual.year_to) == (0, 0)
+    assert actual == EveryYearPooled()
 
 
 @pytest.mark.parametrize(
@@ -286,17 +285,26 @@ def test_resolve_of_a_count_spans_back_from_the_header_year(qty, expected):
 
 # TypicalYear.build
 @pytest.mark.django_db
-def test_build_draws_the_header_year_alone_until_a_range_is_asked_for(main_user):
+@pytest.mark.parametrize(
+    "header_year",
+    [
+        pytest.param(2025, id="after_an_earlier_year"),
+        pytest.param(2015, id="before_a_later_year"),
+    ],
+)
+def test_build_draws_the_header_year_alone_until_a_range_is_asked_for(
+    main_user, header_year
+):
     DrinkFactory(date=date(2015, 1, 5), stdav=5)
     DrinkFactory(date=date(2025, 1, 5), stdav=5)
 
-    actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15))
+    actual = TypicalYear.build(main_user, header_year, date(2026, 7, 15))
 
-    assert actual.year.label == "2025"
+    assert actual.year.label == str(header_year)
     # one January, the header year's, not the two the records span
     assert actual.year.drinking_day_share[0] == round(1 / 31 * 100, 1)
     assert not actual.pooled.has_data
-    assert actual.year_from == 0
+    assert actual.pooled_range == NoPooledRange()
     assert actual.layers == [actual.year]
 
 
@@ -305,7 +313,7 @@ def test_build_draws_the_header_year_alone_until_a_range_is_asked_for(main_user)
     "drink_years, pooled, year_from, year_to",
     [
         pytest.param(
-            [2015, 2025], PooledRange(), 2015, 2025, id="every_year_on_record"
+            [2015, 2025], EveryYearPooled(), 2015, 2025, id="every_year_on_record"
         ),
         # two Januaries pooled, not three
         pytest.param(
@@ -321,8 +329,7 @@ def test_build_pools_the_years_the_range_asks_for(
 
     actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15), pooled)
 
-    assert actual.year_from == year_from
-    assert actual.year_to == year_to
+    assert actual.pooled_range == PooledRange(year_from, year_to)
     assert actual.pooled.drinking_day_share[0] == round(2 / 62 * 100, 1)
 
 
@@ -330,7 +337,7 @@ def test_build_pools_the_years_the_range_asks_for(
 def test_build_of_a_header_year_with_no_records_draws_the_pooled_layer_alone(main_user):
     DrinkFactory(date=date(2015, 1, 5), stdav=5)
 
-    actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15), PooledRange())
+    actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15), EveryYearPooled())
 
     assert not actual.year.has_data
     assert actual.layers == [actual.pooled]
@@ -368,7 +375,7 @@ def test_build_costs_one_query_per_layer_however_many_years(
         DrinkFactory(date=date(year, 3, 5), stdav=5)
 
     with django_assert_num_queries(2):
-        TypicalYear.build(main_user, 2020, date(2026, 7, 15), PooledRange())
+        TypicalYear.build(main_user, 2020, date(2026, 7, 15), EveryYearPooled())
 
 
 @pytest.mark.django_db
@@ -387,16 +394,25 @@ def test_build_is_the_same_chart_under_every_drink_type(drink_type, main_user):
 
 @pytest.mark.django_db
 def test_build_without_records_has_no_data(main_user):
-    actual = TypicalYear.build(main_user, 2020, date(2026, 7, 15), PooledRange())
+    actual = TypicalYear.build(main_user, 2020, date(2026, 7, 15), EveryYearPooled())
 
     assert not actual.has_data
-    assert actual.year_from == 0
+    assert actual.pooled_range == NoPooledRange()
 
 
 @pytest.mark.django_db
-def test_build_stops_the_running_year_at_today(main_user):
+@pytest.mark.parametrize(
+    "pooled, layer",
+    [
+        pytest.param(NoPooledRange(), lambda chart: chart.year, id="header_year"),
+        pytest.param(
+            EveryYearPooled(), lambda chart: chart.pooled, id="every_year_pooled"
+        ),
+    ],
+)
+def test_build_stops_the_running_year_at_today(main_user, pooled, layer):
     DrinkFactory(date=date(2026, 7, 5), stdav=5)
 
-    actual = TypicalYear.build(main_user, 2026, date(2026, 7, 15))
+    actual = TypicalYear.build(main_user, 2026, date(2026, 7, 15), pooled)
 
-    assert len(actual.year.drinking_day_share) == 7
+    assert len(layer(actual).drinking_day_share) == 7

@@ -105,10 +105,21 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         self.fields["year"].initial = self.user.selected_year()
+        # stored in Std Av, edited as the volume the user typed
+        if self.instance.pk:
+            self.initial["quantity"] = self.instance.amount.value
 
         pin(self.fields["user"], self.user)
 
         self.translations()
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        # a set Limit cannot carry 0 (DailyLimit raises)
+        if quantity <= 0:
+            raise forms.ValidationError(_("Quantity must be greater than zero."))
+
+        return quantity
 
     def translations(self):
         self.fields["year"].label = _("Year")

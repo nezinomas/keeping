@@ -243,3 +243,12 @@ def test_a_posted_user_is_ignored(main_user, second_user, form_class):
 
     # save() raises on an invalid form, so its user is read only on a valid one
     assert form.save().user == main_user
+
+
+def test_the_record_form_labels_its_counter_field_counter(main_user):
+    # Q23.10: the Counter the Record belongs to, not a "count type"
+    form = CountForm(user=main_user, today=TODAY).as_p()
+
+    assert re.findall(r'<label for="id_count_type">([^<]*)</label>', form) == [
+        "Skaitiklis:"
+    ]

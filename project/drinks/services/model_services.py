@@ -9,7 +9,6 @@ from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import DatedModelService
 from .. import models
 from ..lib.drink_quantity import DrinkQuantity
-from ..lib.drink_types import DrinkType
 from ..lib.drinks_options import DrinkConverter
 
 
@@ -22,14 +21,22 @@ class DrinkTargetDTO:
     volume the user actually typed, in the drink type they chose at the time.
     """
 
-    has_data: bool = False
-    target_id: int = 0
-    amount: DrinkQuantity = DrinkQuantity(stdav=0.0, drink_type=DrinkType.STDAV)
+    target_id: int
+    amount: DrinkQuantity
+    has_data = True
 
     @property
     def qty(self) -> float:
         """The daily volume, in the viewing drink type."""
         return self.amount.value
+
+
+@dataclass(frozen=True)
+class NoDrinkTarget:
+    """No Drink Target set for the year."""
+
+    has_data = False
+    qty = 0.0
 
 
 class DrinkModelService(SumMixin, DatedModelService):
@@ -72,7 +79,7 @@ class DrinkModelService(SumMixin, DatedModelService):
 
         return PastRecord(latest)
 
-    def sum_by_year(self, running_year_until: date = date.max) -> QuerySet:
+    def sum_by_year(self, running_year_until: date) -> QuerySet:
         """The days after `running_year_until` in its own year are left out.
 
         Returns rows of: {'year': int, 'stdav': float, 'qty': float}
@@ -92,7 +99,15 @@ class DrinkModelService(SumMixin, DatedModelService):
             self.objects, year=year, sum_annotation="stdav", sum_column="stdav"
         ).annotate(qty=F("stdav") * self.servings_per_stdav)
 
-    def sum_by_year_month(self, year_from: int = 0, year_to: int = 0) -> QuerySet:
+    def sum_by_year_month(self, year_from: int, year_to: int) -> QuerySet:
+        """`sum_by_year_month_of_every_year` over the years `year_from` to `year_to`."""
+        return self._year_month_sum(
+            self.objects.filter(date__year__gte=year_from).filter(
+                date__year__lte=year_to
+            )
+        )
+
+    def sum_by_year_month_of_every_year(self) -> QuerySet:
         """Every month the user has Drinks in, across years, in one query.
 
         Returns rows of:
@@ -105,13 +120,10 @@ class DrinkModelService(SumMixin, DatedModelService):
         Canonical Std Av, with no `qty` annotation: what this feeds is a ratio
         and a Std Av harm metric, neither of which follows the drink type.
         """
-        qs = self.objects
+        return self._year_month_sum(self.objects)
 
-        if year_from:
-            qs = qs.filter(date__year__gte=year_from)
-        if year_to:
-            qs = qs.filter(date__year__lte=year_to)
-
+    @staticmethod
+    def _year_month_sum(qs: QuerySet) -> QuerySet:
         return (
             qs.values(year=ExtractYear("date"), month=ExtractMonth("date"))
             .annotate(stdav=Sum("stdav"), drinking_days=Count("date", distinct=True))
@@ -134,12 +146,11 @@ class DrinkTargetModelService(DatedModelService):
     def year(self, year):
         return self.objects.filter(year=year)
 
-    def get_target(self, year: int) -> DrinkTargetDTO:
+    def get_target(self, year: int) -> DrinkTargetDTO | NoDrinkTarget:
         if not (row := self.year(year).first()):
-            return DrinkTargetDTO()
+            return NoDrinkTarget()
 
         return DrinkTargetDTO(
-            has_data=True,
             target_id=row.id,
             amount=DrinkQuantity.from_stdav(
                 row.quantity, self.user.drink_type, is_volume=True

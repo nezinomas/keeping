@@ -1,27 +1,22 @@
-from django.db.models import QuerySet
-
-from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import BaseModelService, DatedModelService
 from .. import models
 
 
-class CountModelService(SumMixin, DatedModelService):
+class CountModelService(DatedModelService):
     def get_queryset(self):
         return models.Count.objects.filter(user=self.user).order_by("-date")
 
-    def year(self, year, slug=""):
-        return self.items(slug).filter(date__year=year)
+    def year(self, year):
+        return self.items().filter(date__year=year)
 
-    def items(self, slug=""):
-        if not slug:
-            return self.objects
+    def items(self):
+        return self.objects
 
+    def counter_year(self, year, slug):
+        return self.counter_items(slug).filter(date__year=year)
+
+    def counter_items(self, slug):
         return self.objects.filter(count_type__slug=slug)
-
-    def sum_by_day(self, year, slug) -> QuerySet:
-        return self.day_sum(
-            self.items(slug), year=year, sum_annotation="qty", sum_column="quantity"
-        )
 
 
 class CountTypeModelService(BaseModelService):
