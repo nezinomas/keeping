@@ -14,22 +14,23 @@ from django.utils.log import configure_logging
 
 from ...config.settings import base
 
+BASE = "project.config.settings.base"
 PRODUCTION = "project.config.settings.production"
 DEVELOP = "project.config.settings.develop"
 
 
 @pytest.fixture
-def fresh_import():
-    imported = []
+def fresh_import(monkeypatch):
+    """Import `module` anew; at the test's end, a module imported before is put back
+    in `sys.modules` and as its package's attribute."""
 
     def _import(module):
-        sys.modules.pop(module, None)
-        imported.append(module)
+        package, _, name = module.rpartition(".")
+        monkeypatch.delitem(sys.modules, module, raising=False)
+        monkeypatch.delattr(sys.modules[package], name, raising=False)
         return importlib.import_module(module)
 
-    yield _import
-    for module in imported:
-        sys.modules.pop(module, None)
+    return _import
 
 
 @pytest.fixture
@@ -39,11 +40,12 @@ def import_production(fresh_import):
 
 @pytest.mark.parametrize("module", [PRODUCTION, DEVELOP], ids=["production", "develop"])
 def test_importing_a_settings_module_leaves_base_alone(fresh_import, module):
-    before = copy.deepcopy((base.TEMPLATES, base.INSTALLED_APPS))
+    fresh_base = fresh_import(BASE)
+    before = copy.deepcopy((fresh_base.TEMPLATES, fresh_base.INSTALLED_APPS))
 
     fresh_import(module)
 
-    assert (base.TEMPLATES, base.INSTALLED_APPS) == before
+    assert (fresh_base.TEMPLATES, fresh_base.INSTALLED_APPS) == before
 
 
 def test_production_templates_cache_the_loaders(import_production):
