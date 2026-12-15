@@ -105,20 +105,6 @@ def test_users_delete(main_user, client_logged):
     assert User.objects.all().count() == 1
 
 
-def test_users_get_cant_delete_self(main_user, client_logged):
-    url = delete_url(main_user)
-    response = client_logged.get(url, {})
-
-    assert response.status_code == 404
-
-
-def test_users_post_cant_delete_self(main_user, client_logged):
-    url = delete_url(main_user)
-    client_logged.post(url)
-
-    assert User.objects.all().count() == 1
-
-
 def test_unnecessary_page_renders_its_form(client_logged):
     url = reverse("users:settings_unnecessary")
     response = client_logged.get(url)

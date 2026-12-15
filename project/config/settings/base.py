@@ -45,22 +45,17 @@ MEDIA_URL = "/media/"
 
 
 STATIC_URL = "/static/"
-# Source files live in project/static and are found through STATICFILES_DIRS.
-# collectstatic copies them to STATIC_ROOT, which must be a DIFFERENT directory
-# (staticfiles.E002). ManifestStaticFilesStorage in production writes the hashed
-# copies and staticfiles.json there; nginx serves /static/ from it.
+# collectstatic copies project/static to STATIC_ROOT, which nginx serves; Django
+# refuses a STATIC_ROOT among the STATICFILES_DIRS (staticfiles.E002).
 STATICFILES_DIRS = [SITE_ROOT / "static"]
 STATIC_ROOT = PROJECT_ROOT / "staticfiles"
-
-
-DEBUG = False
 
 
 SECRET_KEY = ENV["SECRET_KEY"]
 SALT = ENV["SALT"]
 
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
 
 
 DATABASES = {"default": DB}
@@ -73,12 +68,11 @@ LANGUAGES = [
     ("lt", _("Lithuanian")),
 ]
 LOCALE_PATHS = [SITE_ROOT / "locale"]
-LANGUAGE_COOKIE_AGE = 365 * 24 * 60 * 60
+A_YEAR_IN_SECONDS = 365 * 24 * 60 * 60
+LANGUAGE_COOKIE_AGE = A_YEAR_IN_SECONDS
 
 
 TIME_ZONE = "UTC"
-USE_I18N = True
-USE_TZ = True
 
 
 TEMPLATES = [
@@ -133,9 +127,6 @@ MIDDLEWARE = [
 ]
 
 
-SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
-
-
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -146,8 +137,8 @@ INSTALLED_APPS = [
     "django_htmx",
     "django_cotton",
     "widget_tweaks",
+    *(f"project.{app}" for app in PROJECT_APPS),
 ]
-INSTALLED_APPS.extend(f"project.{app}" for app in PROJECT_APPS)
 
 
 ROOT_URLCONF = "project.config.urls"
@@ -170,3 +161,12 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
+
+
+# testing's mail goes to locmem: Django's test setup swaps every mailer
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {"host": "localhost"},
+    }
+}

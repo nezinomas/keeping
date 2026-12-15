@@ -3,9 +3,6 @@ from .base import *
 DEBUG = True
 
 
-ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
-
-
 INSTALLED_APPS = [
     *INSTALLED_APPS,
     "debug_toolbar",
@@ -18,7 +15,8 @@ SHELL_PLUS_PRINT_SQL = True
 
 MIDDLEWARE = [
     "debug_toolbar.middleware.DebugToolbarMiddleware",
-] + MIDDLEWARE
+    *MIDDLEWARE,
+]
 
 
 DEBUG_TOOLBAR_PANELS = [
@@ -41,11 +39,6 @@ DEBUG_TOOLBAR_CONFIG = {
 }
 
 
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.dummy.DummyCache",
-    }
+MAILERS = {
+    "default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"},
 }
-
-
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"

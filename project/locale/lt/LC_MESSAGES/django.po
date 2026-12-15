@@ -699,11 +699,11 @@ msgstr "Atnaujinti knygą"
 msgid "Delete book"
 msgstr "Trinti knygą"
 
-#: .\project\config\settings\base.py:72
+#: .\project\config\settings\base.py:67
 msgid "English"
 msgstr "Anglų"
 
-#: .\project\config\settings\base.py:73
+#: .\project\config\settings\base.py:68
 msgid "Lithuanian"
 msgstr "Lietuvių"
 
