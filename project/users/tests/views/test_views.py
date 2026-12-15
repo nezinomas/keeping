@@ -1,5 +1,4 @@
 import re
-from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -767,37 +766,18 @@ def ann(main_user):
     return main_user
 
 
-def test_invite_email_subject(client_logged, ann):
-    url = reverse("users:invite")
-    client_logged.post(url, {"email": "john@test.com"})
-
-    email = mail.outbox[0].subject
-
-    assert email == "ann invitation"
-
-
-def test_invite_crypted_link(client_logged, main_user):
-    url = reverse("users:invite")
-    client_logged.post(url, {"email": "john@test.com"})
-    email = mail.outbox[0].body
-
-    token = re.findall(r"http://.*?\/([\w\-]{23,}:[\w\-]{6}:[\w\-]{43})", email)[0]
-    signer = TimestampSigner(salt=settings.SALT)
-    actual = signer.unsign_object(token, max_age=timedelta(days=3))
-    expect = {"jrn": main_user.journal.pk, "usr": main_user.pk}
-
-    assert expect == actual
-
-
 @time_machine.travel("2020-01-01 12:00:00", tick=False)
-def test_invite_body(client_logged, ann):
+def test_an_invite_mails_the_invitee_its_signed_link(client_logged, ann):
     url = reverse("users:invite")
     client_logged.post(url, {"email": "john@test.com"})
 
-    assert [(sent.to, sent.from_email, sent.body) for sent in mail.outbox] == [
+    assert [
+        (sent.to, sent.from_email, sent.subject, sent.body) for sent in mail.outbox
+    ] == [
         (
             ["john@test.com"],
             "ann@ann.lt",
+            "ann invitation",
             f"ann sent an invitation link http://testserver{_invite_url(ann)}\n"
             "\n"
             f"{PASTE_HINT}",
