@@ -104,17 +104,13 @@ def test_count_quantity(quantity, expected):
     assert str(p) == expected
 
 
-@pytest.mark.parametrize(
-    "month, expected",
-    [
-        pytest.param(0, [(date(1999, 1, 1), 2.5), (date(1999, 2, 1), 3.0)], id="year"),
-        pytest.param(1, [(date(1999, 1, 1), 2.5)], id="january"),
-    ],
-)
-def test_count_days_quantity_sum(main_user, counters, month, expected):
-    actual = CountModelService(main_user).sum_by_day(1999, slug="kava", month=month)
+def test_count_days_quantity_sum(main_user, counters):
+    actual = CountModelService(main_user).sum_by_day(1999, slug="kava")
 
-    assert [(row["date"], row["qty"]) for row in actual] == expected
+    assert [(row["date"], row["qty"]) for row in actual] == [
+        (date(1999, 1, 1), 2.5),
+        (date(1999, 2, 1), 3.0),
+    ]
 
 
 @pytest.mark.parametrize(

@@ -39,10 +39,8 @@ class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
 
         return self.year_sum(qs)
 
-    def sum_by_month(self, year: int, month: int = 0):
-        return self.month_sum(self.objects, year, month).annotate(
-            title=Value("incomes")
-        )
+    def sum_by_month(self, year: int):
+        return self.month_sum(self.objects, year).annotate(title=Value("incomes"))
 
     def sum_by_month_and_type(self, year: int):
         return (
