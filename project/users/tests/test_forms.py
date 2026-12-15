@@ -4,15 +4,9 @@ import pytest
 
 from ..forms import InviteForm, SignUpForm
 from .factories import UserFactory
+from .views.utils import SIGNUP
 
 TODAY = date(1999, 2, 2)
-
-SIGNUP = {
-    "username": "john",
-    "email": "john@john.com",
-    "password1": "abcdef123456",
-    "password2": "abcdef123456",
-}
 
 # a valid address one character longer than User.email holds
 EMAIL_255 = "a" * 64 + "@" + "b" * 63 + "." + "c" * 63 + "." + "d" * 59 + ".lt"

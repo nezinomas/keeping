@@ -2,41 +2,52 @@ import copy
 import importlib
 import logging
 import logging.config
+import subprocess
 import sys
 
 import pytest
 from django.conf import settings
 from django.core.checks.security.base import check_csp_nonce_context_processor
-from django.template.backends.django import DjangoTemplates
+from django.template.utils import EngineHandler
 from django.test import override_settings
 from django.utils.log import configure_logging
 
 from ...config.settings import base
 
 PRODUCTION = "project.config.settings.production"
+DEVELOP = "project.config.settings.develop"
 
 
 @pytest.fixture
-def import_production():
-    def _import():
-        sys.modules.pop(PRODUCTION, None)
-        return importlib.import_module(PRODUCTION)
+def fresh_import():
+    imported = []
+
+    def _import(module):
+        sys.modules.pop(module, None)
+        imported.append(module)
+        return importlib.import_module(module)
 
     yield _import
-    sys.modules.pop(PRODUCTION, None)
+    for module in imported:
+        sys.modules.pop(module, None)
 
 
-def test_importing_production_leaves_base_templates_alone(import_production):
-    before = copy.deepcopy(base.TEMPLATES)
+@pytest.fixture
+def import_production(fresh_import):
+    return lambda: fresh_import(PRODUCTION)
 
-    import_production()
 
-    assert base.TEMPLATES == before
+@pytest.mark.parametrize("module", [PRODUCTION, DEVELOP], ids=["production", "develop"])
+def test_importing_a_settings_module_leaves_base_alone(fresh_import, module):
+    before = copy.deepcopy((base.TEMPLATES, base.INSTALLED_APPS))
+
+    fresh_import(module)
+
+    assert (base.TEMPLATES, base.INSTALLED_APPS) == before
 
 
 def test_production_templates_cache_the_loaders(import_production):
     expected = copy.deepcopy(base.TEMPLATES)
-    expected[0]["APP_DIRS"] = False
     expected[0]["OPTIONS"]["loaders"] = [
         (
             "django.template.loaders.cached.Loader",
@@ -51,10 +62,7 @@ def test_production_templates_cache_the_loaders(import_production):
 
 
 def test_production_templates_build_an_engine_that_caches(import_production):
-    params = {**import_production().TEMPLATES[0], "NAME": "production"}
-    del params["BACKEND"]
-
-    engine = DjangoTemplates(params)
+    engine = EngineHandler(import_production().TEMPLATES)["django"]
 
     first, again = (engine.get_template("empty.html").template for _ in range(2))
 
@@ -104,4 +112,24 @@ def test_production_logs_an_apps_error_to_the_file_only(production_logging):
     assert (_handlers_reached(logger), logger.getEffectiveLevel()) == (
         {"logfile"},
         logging.ERROR,
+    )
+
+
+def test_wsgi_builds_the_application_from_the_conf_file():
+    run = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from django.conf import settings; from project.config import wsgi; "
+            "print(type(wsgi.application).__name__, settings.SETTINGS_MODULE)",
+        ],
+        cwd=base.PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+
+    assert (run.returncode, run.stderr, run.stdout.split()) == (
+        0,
+        "",
+        ["WSGIHandler", base.ENV["DJANGO_SETTINGS_MODULE"]],
     )

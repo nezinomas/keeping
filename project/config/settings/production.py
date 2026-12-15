@@ -10,11 +10,7 @@ DEBUG = False
 ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
 
 
-INSTALLED_APPS += []
-
-
 TEMPLATES = copy.deepcopy(TEMPLATES)
-TEMPLATES[0]["APP_DIRS"] = False  # Django refuses APP_DIRS together with loaders
 TEMPLATES[0]["OPTIONS"]["loaders"] = [
     (
         "django.template.loaders.cached.Loader",
@@ -89,16 +85,12 @@ LOGGING = {
         "timestamped": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}
     },
     "handlers": {
-        # Include the default Django email handler for errors
-        # This is what you'd get without configuring logging at all.
         "mail_admins": {
             "class": "django.utils.log.AdminEmailHandler",
             "level": "ERROR",
             "filters": ["require_debug_false"],
-            # But the emails are plain text by default - HTML is nicer
             "include_html": True,
         },
-        # Log to a text file that can be rotated by logrotate
         "logfile": {
             "class": "logging.handlers.WatchedFileHandler",
             "filename": ENV["LOG_FILE"],
@@ -106,13 +98,11 @@ LOGGING = {
         },
     },
     "loggers": {
-        # Again, default Django configuration to email unhandled exceptions
         "django.request": {
             "handlers": ["mail_admins"],
             "level": "ERROR",
             "propagate": True,
         },
-        # Might as well log any errors anywhere else in Django
         "django": {
             "handlers": ["logfile"],
             "level": "ERROR",

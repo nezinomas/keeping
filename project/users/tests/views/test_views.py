@@ -25,6 +25,19 @@ from .utils import SIGNUP, delete_url
 pytestmark = pytest.mark.django_db
 
 
+ANN_LOGIN = {"username": "ann", "password": "ann-pass"}
+
+
+def _ann_with(year, month):
+    return UserFactory(
+        username="ann",
+        password=make_password("ann-pass"),
+        year=year,
+        month=month,
+        journal=JournalFactory(title="ann's books"),
+    )
+
+
 @pytest.mark.no_main_user
 @time_machine.travel("2000-12-15")
 @pytest.mark.parametrize(
@@ -37,17 +50,9 @@ pytestmark = pytest.mark.django_db
 def test_login_lands_on_the_overview_filling_an_empty_year_month(
     client, year, month, kept
 ):
-    user = UserFactory(
-        username="ann",
-        password=make_password("ann-pass"),
-        year=year,
-        month=month,
-        journal=JournalFactory(title="ann's books"),
-    )
+    user = _ann_with(year, month)
 
-    response = client.post(
-        reverse("users:login"), {"username": "ann", "password": "ann-pass"}, follow=True
-    )
+    response = client.post(reverse("users:login"), ANN_LOGIN, follow=True)
     user.refresh_from_db()
 
     assert (
@@ -56,6 +61,39 @@ def test_login_lands_on_the_overview_filling_an_empty_year_month(
         response.context["user"].journal.title,
         (user.year, user.month),
     ) == ([("/", 302)], str(user.pk), "ann's books", kept)
+
+
+def _log_in_ann_with(year, month):
+    def _log_in(client):
+        _ann_with(year, month)
+        client.post(reverse("users:login"), ANN_LOGIN)
+
+    return _log_in
+
+
+def _sign_up_ann(client):
+    client.post(reverse("users:signup"), SIGNUP | {"username": "ann"})
+
+
+@pytest.mark.no_main_user
+@time_machine.travel("2000-12-15")
+@override_settings(ENV={"CAN_SIGN_UP": True})
+@pytest.mark.parametrize(
+    "act, kept",
+    [
+        pytest.param(
+            _log_in_ann_with(None, None), (2000, 12), id="login_empty_year_month"
+        ),
+        pytest.param(_log_in_ann_with(1999, 3), (1999, 3), id="login_set_year_month"),
+        pytest.param(_sign_up_ann, (2000, 12), id="signup"),
+    ],
+)
+def test_a_login_or_signup_saves_the_filled_year_month(client, act, kept):
+    act(client)
+
+    user = User.objects.get(username="ann")
+
+    assert (user.year, user.month) == kept
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
@@ -440,6 +478,9 @@ def test_a_stale_reset_link_offers_a_new_one(_stale_confirm_response):
     assert len(re.findall(new_link, content)) == 1
 
 
+CLOSE_BUTTON = element("button", "button-active", "modal-close")
+
+
 def _link(url_name, label):
     return rf'<a href="{re.escape(reverse(url_name))}">{re.escape(label)}</a>'
 
@@ -613,7 +654,7 @@ def _member(request):
             _member,
             lambda: reverse("users:invite"),
             lambda: (
-                rf"{element('button', 'button-active', 'modal-close')}"
+                rf"{CLOSE_BUTTON}"
                 r"[^>]*>\s*Uždaryti\s*</button>"
             ),
             1,
@@ -642,9 +683,19 @@ def _member(request):
         pytest.param(
             _member,
             lambda: reverse("users:invite_done"),
-            lambda: r'id="submit"',
-            0,
+            lambda: (
+                rf"{element('div', 'modal-footer')}[^>]*>\s*"
+                rf"{CLOSE_BUTTON}[^>]*>\s*Uždaryti\s*</button>\s*</div>"
+            ),
+            1,
             id="invite_done_draws_no_submit",
+        ),
+        pytest.param(
+            _member,
+            lambda: reverse("users:invite_done"),
+            lambda: r'<button\b[^>]*\stype="submit"',
+            0,
+            id="invite_done_page_draws_no_submit",
         ),
     ],
 )
@@ -703,20 +754,19 @@ def test_form_inputs(client_logged, url, counts):
     assert {markup: form.count(markup) for markup in counts} == counts
 
 
-@pytest.fixture
-def _change_valid_data():
-    return {
-        "old_password": "123",
-        "new_password1": "new_password",
-        "new_password2": "new_password",
-    }
-
-
 def test_password_change_changes_the_password_and_keeps_the_login(
-    client_logged, main_user, _change_valid_data
+    client_logged, main_user
 ):
     url = reverse("users:password_change")
-    response = client_logged.post(url, _change_valid_data, follow=True)
+    response = client_logged.post(
+        url,
+        {
+            "old_password": "123",
+            "new_password1": "new_password",
+            "new_password2": "new_password",
+        },
+        follow=True,
+    )
 
     main_user.refresh_from_db()
     index = client_logged.get(reverse("bookkeeping:tab_overview"))

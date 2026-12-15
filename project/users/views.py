@@ -28,14 +28,15 @@ from . import forms
 from .services.model_services import UserModelService
 
 
-def _user_settings(user):
+def _fill_empty_year_month(user):
+    now = datetime.now()
     save = False
     if not user.year:
-        user.year = datetime.now().year
+        user.year = now.year
         save = True
 
     if not user.month:
-        user.month = datetime.now().month
+        user.month = now.month
         save = True
 
     if save:
@@ -75,7 +76,7 @@ class Login(auth_views.LoginView):
         user = form.get_user()
         login(self.request, user)
 
-        _user_settings(user)
+        _fill_empty_year_month(user)
 
         response = redirect(self.get_success_url())
         _set_language_cookie(response, user.journal.lang)
@@ -104,7 +105,7 @@ class Signup(CreateView):
         user.journal.save(update_fields=["lang"])
 
         login(self.request, user)
-        _user_settings(user)
+        _fill_empty_year_month(user)
         _set_language_cookie(response, lang)
 
         return response
@@ -302,11 +303,6 @@ class SettingsJournal(SuperuserOnlyMixin, FormViewMixin):
     template_name = "users/includes/settings_form.html"
     url = reverse_lazy("users:settings_journal")
     success_url = reverse_lazy("users:settings_index")
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["reload_site"] = True
-        return context
 
     def form_valid(self, form):
         form.save()
