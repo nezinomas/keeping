@@ -6,6 +6,7 @@ from django.test import override_settings
 from django.urls import reverse
 
 from ....journals.tests.helpers import set_journal_lang
+from .utils import SIGNUP
 
 pytestmark = pytest.mark.django_db
 
@@ -27,8 +28,22 @@ def _flags(cookie):
     return {flag: cookie[flag] for flag in COOKIE_FLAGS}
 
 
-def _login(client):
-    return client.post(reverse("users:login"), {"username": "bob", "password": "123"})
+DEFAULT_FLAGS = {
+    "max-age": 365 * 24 * 60 * 60,
+    "secure": "",
+    "httponly": "",
+    "samesite": "",
+    "path": "/",
+    "domain": "",
+}
+HARDENED_FLAGS = {
+    "max-age": 123,
+    "secure": True,
+    "httponly": True,
+    "samesite": "Strict",
+    "path": "/",
+    "domain": "example.com",
+}
 
 
 def _save_settings(client, lang):
@@ -36,31 +51,40 @@ def _save_settings(client, lang):
     return client.post(url, {"lang": lang, "title": "xxx"})
 
 
+def _log_in(client, user):
+    return client.post(
+        reverse("users:login"), {"username": user.username, "password": "123"}
+    )
+
+
+def _sign_up(client, user):
+    return client.post(reverse("users:signup"), SIGNUP)
+
+
+def _save_settings_of(client, user):
+    client.force_login(user)
+    return _save_settings(client, "lt")
+
+
 # Language cookie
-def test_login_language_cookie_lives_as_long_as_configured(client):
-    response = _login(client)
+@override_settings(ENV={"CAN_SIGN_UP": True})
+@pytest.mark.parametrize(
+    "act", [_log_in, _sign_up, _save_settings_of], ids=["login", "signup", "settings"]
+)
+@pytest.mark.parametrize(
+    "cookie_settings, flags",
+    [
+        pytest.param({}, DEFAULT_FLAGS, id="default"),
+        pytest.param(HARDENED, HARDENED_FLAGS, id="hardened"),
+    ],
+)
+def test_a_language_cookie_carries_the_configured_flags(
+    main_user, client, act, cookie_settings, flags
+):
+    with override_settings(**cookie_settings):
+        response = act(client, main_user)
 
-    assert _language_cookie(response)["max-age"] == settings.LANGUAGE_COOKIE_AGE
-
-
-@override_settings(**HARDENED)
-def test_login_and_settings_write_the_same_language_cookie(main_user, client):
-    login = _login(client)
-    saved = _save_settings(client, "lt")
-
-    assert _flags(_language_cookie(login)) == _flags(_language_cookie(saved))
-    assert _flags(_language_cookie(login)) == {
-        "max-age": settings.LANGUAGE_COOKIE_AGE,
-        "secure": settings.LANGUAGE_COOKIE_SECURE,
-        "httponly": settings.LANGUAGE_COOKIE_HTTPONLY,
-        "samesite": settings.LANGUAGE_COOKIE_SAMESITE,
-        "path": settings.LANGUAGE_COOKIE_PATH,
-        "domain": "example.com",
-    }
-
-
-def test_language_cookie_without_a_domain_has_an_empty_one(client):
-    assert _language_cookie(_login(client))["domain"] == ""
+    assert _flags(_language_cookie(response)) == flags
 
 
 def test_production_hardens_the_language_cookie():
