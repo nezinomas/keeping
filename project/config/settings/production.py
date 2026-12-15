@@ -2,9 +2,6 @@ from django.utils.csp import CSP
 
 from .base import *
 
-ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
-
-
 # Content-hashed static names: a file changed in place (htmx.min.js, modal.js both
 # were) would leave cached browsers running the old asset against the new markup.
 STORAGES = {
@@ -28,7 +25,7 @@ SECURE_CSP = {
 
 
 SECURE_HSTS_PRELOAD = True
-SECURE_HSTS_SECONDS = 31536000  # 1 year
+SECURE_HSTS_SECONDS = A_YEAR_IN_SECONDS
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_SSL_REDIRECT = True

@@ -5,11 +5,15 @@ import logging.config
 import os
 import subprocess
 import sys
+import tomllib
 
 import pytest
-from django.conf import settings
+from django.conf import Settings, settings
+from django.core import mail
 from django.core.checks.security.base import check_csp_nonce_context_processor
-from django.template.utils import EngineHandler
+from django.core.mail.backends import console, smtp
+from django.http import HttpResponse
+from django.middleware.security import SecurityMiddleware
 from django.test import override_settings
 from django.utils.log import configure_logging
 from django_cotton.apps import wrap_loaders
@@ -20,6 +24,9 @@ BASE = "project.config.settings.base"
 PRODUCTION = "project.config.settings.production"
 DEVELOP = "project.config.settings.develop"
 TESTING = "project.config.settings.testing"
+EACH_RUN_MODULE = pytest.mark.parametrize(
+    "module", [PRODUCTION, DEVELOP, TESTING], ids=["production", "develop", "testing"]
+)
 COTTON_LOADERS = [
     (
         "django.template.loaders.cached.Loader",
@@ -47,13 +54,23 @@ def fresh_import(monkeypatch):
 
 
 @pytest.fixture
-def import_production(fresh_import):
-    return lambda: fresh_import(PRODUCTION)
+def settings_of(fresh_import):
+    """A module's settings as `django.conf.Settings` loads them, its defaults filled
+    in."""
+
+    def _settings(module):
+        fresh_import(module)
+        return Settings(module)
+
+    return _settings
 
 
-@pytest.mark.parametrize(
-    "module", [PRODUCTION, DEVELOP, TESTING], ids=["production", "develop", "testing"]
-)
+@pytest.fixture
+def production(settings_of):
+    return settings_of(PRODUCTION)
+
+
+@EACH_RUN_MODULE
 def test_importing_a_settings_module_leaves_base_alone(fresh_import, module):
     fresh_base = fresh_import(BASE)
     before = copy.deepcopy((fresh_base.TEMPLATES, fresh_base.INSTALLED_APPS))
@@ -63,9 +80,7 @@ def test_importing_a_settings_module_leaves_base_alone(fresh_import, module):
     assert (fresh_base.TEMPLATES, fresh_base.INSTALLED_APPS) == before
 
 
-@pytest.mark.parametrize(
-    "module", [PRODUCTION, DEVELOP, TESTING], ids=["production", "develop", "testing"]
-)
+@EACH_RUN_MODULE
 def test_a_settings_modules_templates_run_the_loaders_it_spells(fresh_import, module):
     # cotton's ready() rewrote the running base's TEMPLATES: read a fresh base's
     fresh_import(BASE)
@@ -79,21 +94,78 @@ def test_a_settings_modules_templates_run_the_loaders_it_spells(fresh_import, mo
     assert (spelled, running) == (COTTON_LOADERS, COTTON_LOADERS)
 
 
-def test_production_runs_with_debug_off(import_production):
-    assert import_production().DEBUG is False
+def test_production_runs_with_debug_off(production):
+    assert production.DEBUG is False
 
 
-def test_production_templates_build_an_engine_that_caches(import_production):
-    engine = EngineHandler(import_production().TEMPLATES)["django"]
+@EACH_RUN_MODULE
+def test_a_settings_module_serves_the_hosts_the_conf_names(
+    monkeypatch, fresh_import, settings_of, module
+):
+    load = tomllib.load
 
-    first, again = (engine.get_template("empty.html").template for _ in range(2))
+    def conf_naming_a_host(file):
+        conf = load(file)
+        conf["django"]["ALLOWED_HOSTS"] = ["keeping.example"]
+        return conf
 
-    assert first is again
+    monkeypatch.setattr(tomllib, "load", conf_naming_a_host)
+    fresh_import(BASE)
+
+    assert settings_of(module).ALLOWED_HOSTS == ["keeping.example"]
 
 
-def test_production_csp_nonce_reaches_the_templates(import_production):
-    production = import_production()
+@pytest.mark.parametrize(
+    "module, mailer",
+    [
+        pytest.param(
+            PRODUCTION,
+            (smtp.EmailBackend, "localhost"),
+            id="production",
+        ),
+        pytest.param(
+            DEVELOP,
+            (console.EmailBackend, None),
+            id="develop",
+        ),
+    ],
+)
+def test_production_and_develop_mail_through_the_backend_and_host_they_spell(
+    settings_of, module, mailer
+):
+    with override_settings(MAILERS=settings_of(module).MAILERS):
+        try:
+            default = mail.mailers.default
+        # so a mailer Django refuses fails the assert, its type shown
+        except mail.InvalidMailer as refused:
+            default = refused
 
+    assert (type(default), getattr(default, "host", None)) == mailer
+
+
+def test_production_asks_browsers_for_https_a_year_subdomains_too_preloaded(
+    production, rf
+):
+    hsts = {
+        name: getattr(production, name)
+        for name in (
+            "SECURE_HSTS_SECONDS",
+            "SECURE_HSTS_INCLUDE_SUBDOMAINS",
+            "SECURE_HSTS_PRELOAD",
+        )
+    }
+
+    with override_settings(**hsts):
+        response = SecurityMiddleware(lambda request: HttpResponse())(
+            rf.get("/", secure=True)
+        )
+
+    assert response.headers["Strict-Transport-Security"] == (
+        "max-age=31536000; includeSubDomains; preload"
+    )
+
+
+def test_production_csp_nonce_reaches_the_templates(production):
     with override_settings(
         MIDDLEWARE=production.MIDDLEWARE,
         SECURE_CSP=production.SECURE_CSP,
@@ -113,8 +185,8 @@ def _handlers_reached(logger: logging.Logger) -> set[str]:
 
 
 @pytest.fixture
-def production_logging(import_production, tmp_path):
-    config = copy.deepcopy(import_production().LOGGING)
+def production_logging(production, tmp_path):
+    config = copy.deepcopy(production.LOGGING)
     config["handlers"]["logfile"]["filename"] = str(tmp_path / "keeping.log")
     logging.config.dictConfig(config)
     yield
