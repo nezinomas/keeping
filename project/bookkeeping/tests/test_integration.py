@@ -1592,8 +1592,8 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
         assert self.page.evaluate("() => document.activeElement.id") == part[1:]
 
-    # 1998's 1.200,00 salary and 1.200,00 other over 12 months: 100 and 200 a month;
-    # 2000, Coming, is the second year the chart needs and draws a gap
+    # 1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
+    # all incomes are 200; 2000, Coming, is the chart's second year and draws a gap
     @time_machine.travel("1999-06-15")
     def test_the_summary_draws_each_years_monthly_incomes_in_euros(self):
         salary = IncomeTypeFactory(title="Salary", type="salary")
