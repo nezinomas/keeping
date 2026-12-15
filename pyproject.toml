@@ -32,7 +32,6 @@ dev = [
     "django-test-without-migrations>=0.6",
     "hypothesis>=6.119.3",
     "parameterized>=0.9.0",
-    "pyinstrument>=5.0.0",
     "pytest>=8.3.3",
     "pytest-clarity>=1.0.1",
     "pytest-cov>=6.0.0",
@@ -47,7 +46,6 @@ dev = [
     "pytz>=2024.2",
     "time-machine>=2.16.0",
     "ruff>=0.13.0",
-    "django-silk>=5.3.2",
     "playwright>=1.62.0",
     "reportlab>=5.0.1",
 ]

@@ -101,6 +101,17 @@ TEMPLATES = [
                 "project.bookkeeping.context.nav_tab_menus",
                 "django.template.context_processors.csp",
             ],
+            # cotton's ready() replaces a list not opening on cached(its loader, ...)
+            "loaders": [
+                (
+                    "django.template.loaders.cached.Loader",
+                    [
+                        "django_cotton.cotton_loader.Loader",
+                        "django.template.loaders.filesystem.Loader",
+                        "django.template.loaders.app_directories.Loader",
+                    ],
+                )
+            ],
         },
     },
 ]

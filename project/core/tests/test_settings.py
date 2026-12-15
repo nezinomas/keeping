@@ -2,6 +2,7 @@ import copy
 import importlib
 import logging
 import logging.config
+import os
 import subprocess
 import sys
 
@@ -11,12 +12,24 @@ from django.core.checks.security.base import check_csp_nonce_context_processor
 from django.template.utils import EngineHandler
 from django.test import override_settings
 from django.utils.log import configure_logging
+from django_cotton.apps import wrap_loaders
 
 from ...config.settings import base
 
 BASE = "project.config.settings.base"
 PRODUCTION = "project.config.settings.production"
 DEVELOP = "project.config.settings.develop"
+TESTING = "project.config.settings.testing"
+COTTON_LOADERS = [
+    (
+        "django.template.loaders.cached.Loader",
+        [
+            "django_cotton.cotton_loader.Loader",
+            "django.template.loaders.filesystem.Loader",
+            "django.template.loaders.app_directories.Loader",
+        ],
+    )
+]
 
 
 @pytest.fixture
@@ -38,7 +51,9 @@ def import_production(fresh_import):
     return lambda: fresh_import(PRODUCTION)
 
 
-@pytest.mark.parametrize("module", [PRODUCTION, DEVELOP], ids=["production", "develop"])
+@pytest.mark.parametrize(
+    "module", [PRODUCTION, DEVELOP, TESTING], ids=["production", "develop", "testing"]
+)
 def test_importing_a_settings_module_leaves_base_alone(fresh_import, module):
     fresh_base = fresh_import(BASE)
     before = copy.deepcopy((fresh_base.TEMPLATES, fresh_base.INSTALLED_APPS))
@@ -48,19 +63,20 @@ def test_importing_a_settings_module_leaves_base_alone(fresh_import, module):
     assert (fresh_base.TEMPLATES, fresh_base.INSTALLED_APPS) == before
 
 
-def test_production_templates_cache_the_loaders(import_production):
-    expected = copy.deepcopy(base.TEMPLATES)
-    expected[0]["OPTIONS"]["loaders"] = [
-        (
-            "django.template.loaders.cached.Loader",
-            [
-                "django.template.loaders.filesystem.Loader",
-                "django.template.loaders.app_directories.Loader",
-            ],
-        ),
-    ]
+@pytest.mark.parametrize(
+    "module", [PRODUCTION, DEVELOP, TESTING], ids=["production", "develop", "testing"]
+)
+def test_a_settings_modules_templates_run_the_loaders_it_spells(fresh_import, module):
+    # cotton's ready() rewrote the running base's TEMPLATES: read a fresh base's
+    fresh_import(BASE)
+    templates = copy.deepcopy(fresh_import(module).TEMPLATES)
+    spelled = copy.deepcopy(templates[0]["OPTIONS"]["loaders"])
 
-    assert import_production().TEMPLATES == expected
+    with override_settings(TEMPLATES=templates):
+        wrap_loaders("django")  # django-cotton's ready(), at every start
+        running = copy.deepcopy(settings.TEMPLATES[0]["OPTIONS"]["loaders"])
+
+    assert (spelled, running) == (COTTON_LOADERS, COTTON_LOADERS)
 
 
 def test_production_templates_build_an_engine_that_caches(import_production):
@@ -117,21 +133,61 @@ def test_production_logs_an_apps_error_to_the_file_only(production_logging):
     )
 
 
-def test_wsgi_builds_the_application_from_the_conf_file():
+WSGI_ARGS = [
+    "-c",
+    "from django.conf import settings; from project.config import wsgi; "
+    "print(type(wsgi.application).__name__, settings.SETTINGS_MODULE)",
+]
+MANAGE_ARGS = [
+    "manage.py",
+    "shell",
+    "--no-imports",
+    "-c",
+    "from django.conf import settings; print(settings.SETTINGS_MODULE)",
+]
+ENV_WITHOUT_SETTINGS_MODULE = {
+    k: v for k, v in os.environ.items() if k != "DJANGO_SETTINGS_MODULE"
+}
+CONF_MODULE = base.ENV["DJANGO_SETTINGS_MODULE"]
+# a module .conf does not name, so the server's is seen winning
+SERVER_MODULE = DEVELOP if CONF_MODULE == TESTING else TESTING
+
+
+@pytest.mark.parametrize(
+    "args, env, printed",
+    [
+        pytest.param(
+            WSGI_ARGS,
+            ENV_WITHOUT_SETTINGS_MODULE,
+            ["WSGIHandler", CONF_MODULE],
+            id="wsgi_conf",
+        ),
+        pytest.param(
+            WSGI_ARGS,
+            {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
+            ["WSGIHandler", SERVER_MODULE],
+            id="wsgi_server",
+        ),
+        pytest.param(
+            MANAGE_ARGS, ENV_WITHOUT_SETTINGS_MODULE, [CONF_MODULE], id="manage_conf"
+        ),
+        pytest.param(
+            MANAGE_ARGS,
+            {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
+            [SERVER_MODULE],
+            id="manage_server",
+        ),
+    ],
+)
+def test_an_entry_point_runs_the_servers_settings_module_else_the_conf_files(
+    args, env, printed
+):
     run = subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            "from django.conf import settings; from project.config import wsgi; "
-            "print(type(wsgi.application).__name__, settings.SETTINGS_MODULE)",
-        ],
+        [sys.executable, *args],
         cwd=base.PROJECT_ROOT,
+        env=env,
         capture_output=True,
         text=True,
     )
 
-    assert (run.returncode, run.stderr, run.stdout.split()) == (
-        0,
-        "",
-        ["WSGIHandler", base.ENV["DJANGO_SETTINGS_MODULE"]],
-    )
+    assert (run.returncode, run.stderr, run.stdout.split()) == (0, "", printed)

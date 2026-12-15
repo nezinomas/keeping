@@ -96,40 +96,47 @@ def test_a_login_or_signup_saves_the_filled_year_month(client, act, kept):
     assert (user.year, user.month) == kept
 
 
+# the footer under a login or sign-up form, and each link in it as (url, label)
+LOGIN_FOOTER = re.compile(element("div", "login-footer") + r"[^>]*>(.*?)</div>", re.S)
+LINK = re.compile(r'<a href="([^"]*)">([^<]*)</a>')
+
+
 @override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
-    "visit, link, present",
+    "visit, links",
     [
-        (
+        pytest.param(
             lambda client: client.post(
                 reverse("users:login"), {"username": "xxx", "password": "xxx"}
             ),
-            "users:password_reset",
-            True,
+            lambda: [(reverse("users:password_reset"), "Pamiršai slaptažodį?")],
+            id="login_errors",
         ),
-        (
+        pytest.param(
             lambda client: client.get(reverse("users:login")),
-            "users:password_reset",
-            False,
+            lambda: [(reverse("users:signup"), "Užsiregistruoti")],
+            id="login",
         ),
-        (lambda client: client.get(reverse("users:login")), "users:signup", True),
-        (lambda client: client.get(reverse("users:signup")), "users:signup", False),
-        (lambda client: client.get(reverse("users:signup")), "users:login", True),
-    ],
-    ids=[
-        "login_errors_reset",
-        "login_no_reset",
-        "login_signup",
-        "signup_no_signup",
-        "signup_login",
+        pytest.param(
+            lambda client: client.get(reverse("users:signup")),
+            lambda: [(reverse("users:login"), "Prisijungti")],
+            id="signup",
+        ),
     ],
 )
-def test_page_links(client, visit, link, present):
-    response = visit(client)
-    content = response.content.decode("utf-8")
+def test_page_links(client, visit, links):
+    content = visit(client).content.decode("utf-8")
+    footer = LOGIN_FOOTER.search(content).group(1)
+    # of the three urls, the page links to the footer's alone
+    on_page = [
+        url
+        for url in map(reverse, ["users:password_reset", "users:signup", "users:login"])
+        if f'href="{url}"' in content
+    ]
 
-    assert response.status_code == 200
-    assert (f'href="{reverse(link)}"' in content) is present
+    expected = links()
+
+    assert (LINK.findall(footer), on_page) == (expected, [url for url, _ in expected])
 
 
 @pytest.mark.parametrize(
@@ -810,7 +817,11 @@ def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
     response = client_logged.get(reverse("bookkeeping:tab_overview"))
     content = response.content.decode("utf-8")
 
-    assert (reverse("users:settings_index") in content) is is_superuser
+    url = reverse("users:settings_index")
+    settings_links = re.findall(rf'<a href="{re.escape(url)}">([^<]*)</a>', content)
+    assert (settings_links, url in content) == (
+        (["Nustatymai"], True) if is_superuser else ([], False)
+    )
 
 
 @pytest.fixture
@@ -862,29 +873,47 @@ EDITED_INVITE_URL = reverse(
 )
 
 
-def test_invite_signup_expired_link(client, main_user):
-    with time_machine.travel("1974-1-1 1:0:0"):
-        url = _invite_url(main_user)
-
-    with time_machine.travel("1974-1-4 1:0:1"):
-        content = client.get(url).content.decode("utf-8")
-
-    assert CSRF not in content
-    assert INVITE_EXPIRED in content
+# the sign-up form with its token, drawn for a good invite alone
+SIGN_UP_FORM = re.compile(element("form", "login-form") + rf"[^>]*>\s*<input {CSRF}")
+BROKEN_INVITE = re.compile(
+    element("p", "broken-invite-link") + rf"[^>]*>{re.escape(INVITE_EXPIRED)}</p>"
+)
 
 
-def test_invite_signup_valid_link(client, main_user):
-    content = client.get(_invite_url(main_user)).content.decode("utf-8")
-
-    assert content.count(CSRF) == 1
-    assert INVITE_EXPIRED not in content
+# an invite lives three days: signed at this moment, it is stale on the 4th at 1:00:01
+EXPIRED_SIGNING = "1974-1-1 1:0:0"
 
 
-def test_invite_signup_edited_token(client):
-    response = client.get(EDITED_INVITE_URL)
-    content = response.content.decode("utf-8")
+def _invite_signed_at(moment):
+    def _url(user):
+        with time_machine.travel(moment, tick=False):
+            return _invite_url(user)
 
-    assert INVITE_EXPIRED in content
+    return _url
+
+
+@time_machine.travel("1974-1-4 1:0:1", tick=False)
+@pytest.mark.parametrize(
+    "url, forms, broken",
+    [
+        pytest.param(_invite_signed_at("1974-1-4 1:0:1"), 1, 0, id="valid"),
+        pytest.param(_invite_signed_at("1974-1-1 1:0:1"), 1, 0, id="three_days_old"),
+        pytest.param(_invite_signed_at(EXPIRED_SIGNING), 0, 1, id="expired"),
+        pytest.param(lambda user: EDITED_INVITE_URL, 0, 1, id="edited"),
+    ],
+)
+def test_an_invite_link_draws_the_sign_up_form_unless_it_is_bad(
+    client, main_user, url, forms, broken
+):
+    content = client.get(url(main_user)).content.decode("utf-8")
+
+    # each drawn in its element, and nowhere else on the page
+    assert (
+        len(SIGN_UP_FORM.findall(content)),
+        content.count(CSRF),
+        len(BROKEN_INVITE.findall(content)),
+        content.count(INVITE_EXPIRED),
+    ) == (forms, forms, broken, broken)
 
 
 def _no_journal(request):
@@ -902,11 +931,6 @@ def _other(request):
 
 def _another_journal(request):
     return {"journal": _other(request).journal.pk}
-
-
-def _expired_invite_url(request, user):
-    with time_machine.travel("1974-1-1 1:0:0"):
-        return _invite_url(user)
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
@@ -978,7 +1002,7 @@ def _expired_invite_url(request, user):
             id="invite_of_an_unknown_user",
         ),
         pytest.param(
-            _expired_invite_url,
+            lambda request, user: _invite_signed_at(EXPIRED_SIGNING)(user),
             _no_journal,
             lambda: (200, "", 1),
             [],
@@ -1022,15 +1046,19 @@ def test_a_sign_up_post_creates_the_user_unless_its_invite_is_bad(
     assert sorted(Journal.objects.values_list("title", flat=True)) == journals
 
 
-def test_user_delete_other_user_get_form(client_logged, second_user):
-    url = delete_url(second_user)
-    response = client_logged.get(url)
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(lambda client, url: client.get(url), id="get"),
+        pytest.param(lambda client, url: client.post(url), id="post"),
+    ],
+)
+def test_a_user_of_another_journal_is_not_deleted(
+    client_logged, main_user, second_user, act
+):
+    response = act(client_logged, delete_url(second_user))
 
-    assert response.status_code == 404
-
-
-def test_user_delete_other_user_post_form(client_logged, second_user):
-    url = delete_url(second_user)
-    client_logged.post(url)
-
-    assert User.objects.all().count() == 2
+    assert (response.status_code, set(User.objects.values_list("pk", flat=True))) == (
+        404,
+        {main_user.pk, second_user.pk},
+    )
