@@ -105,6 +105,9 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         self.fields["year"].initial = self.user.selected_year()
+        # stored in Std Av, edited as the volume the user typed
+        if self.instance.pk:
+            self.initial["quantity"] = self.instance.amount.value
 
         pin(self.fields["user"], self.user)
 

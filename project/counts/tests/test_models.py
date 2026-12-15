@@ -10,27 +10,6 @@ from .factories import CountFactory, CountTypeFactory
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(name="counters")
-def fixture_counters(second_user):
-    kava = CountTypeFactory(title="Kava")
-    CountFactory(date=date(1999, 1, 1), quantity=1.0, count_type=kava)
-    CountFactory(date=date(1999, 1, 1), quantity=1.5, count_type=kava)
-    CountFactory(date=date(1999, 2, 1), quantity=2.0, count_type=kava)
-    CountFactory(date=date(1999, 2, 1), quantity=1.0, count_type=kava)
-    CountFactory(date=date(1998, 1, 1), quantity=4.0, count_type=kava)
-
-    CountFactory(
-        date=date(1999, 1, 1), quantity=1, count_type=CountTypeFactory(title="Zzz")
-    )
-
-    CountFactory(
-        date=date(1999, 2, 1),
-        quantity=100.0,
-        count_type=CountTypeFactory(title="Kava", user=second_user),
-        user=second_user,
-    )
-
-
 @pytest.fixture(name="records")
 def fixture_records(second_user):
     kava = CountTypeFactory(title="Kava")
@@ -65,7 +44,7 @@ def fixture_records(second_user):
             id="items",
         ),
         pytest.param(
-            lambda service: service.items(slug="kava"),
+            lambda service: service.counter_items("kava"),
             ["kava_1999", "kava_1998"],
             id="items_of_a_counter",
         ),
@@ -75,9 +54,19 @@ def fixture_records(second_user):
             id="year",
         ),
         pytest.param(
-            lambda service: service.year(1999, slug="kava"),
+            lambda service: service.year(1998),
+            ["kava_1998"],
+            id="an_earlier_year",
+        ),
+        pytest.param(
+            lambda service: service.counter_year(1999, "kava"),
             ["kava_1999"],
             id="year_of_a_counter",
+        ),
+        pytest.param(
+            lambda service: service.counter_year(1998, "kava"),
+            ["kava_1998"],
+            id="an_earlier_year_of_a_counter",
         ),
     ],
 )
@@ -102,15 +91,6 @@ def test_count_quantity(quantity, expected):
     p.full_clean()
 
     assert str(p) == expected
-
-
-def test_count_days_quantity_sum(main_user, counters):
-    actual = CountModelService(main_user).sum_by_day(1999, slug="kava")
-
-    assert [(row["date"], row["qty"]) for row in actual] == [
-        (date(1999, 1, 1), 2.5),
-        (date(1999, 2, 1), 3.0),
-    ]
 
 
 @pytest.mark.parametrize(

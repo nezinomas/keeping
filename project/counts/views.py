@@ -104,14 +104,10 @@ class TabPeriodicity(TabViewMixin, TemplateViewMixin):
 class TabData(TabViewMixin, ListViewMixin):
     tab = TABS["data"]
 
-    @cached_property
-    def service(self) -> CountModelService:
-        return CountModelService(self.request.user)
-
     def get_queryset(self):
-        year = self.request.user.selected_year()
-
-        return self.service.year(year=year, slug=self.object.slug)
+        return CountModelService(self.request.user).counter_year(
+            self.request.user.selected_year(), self.object.slug
+        )
 
 
 class TabHistory(TabViewMixin, TemplateViewMixin):
@@ -219,7 +215,7 @@ class TypeDelete(HxSuccessRedirectMixin, DeleteViewMixin):
         return super().post(*args, **kwargs)
 
     def _warning(self) -> str:
-        records = CountModelService(self.request.user).items(slug=self.object.slug)
+        records = CountModelService(self.request.user).counter_items(self.object.slug)
         first = records.aggregate(first=Min("date"))["first"]
 
         if not first:

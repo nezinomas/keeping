@@ -113,17 +113,23 @@ class TypicalYearChart(UserMixin, HtmxFormRetargetMixin, FormViewMixin):
 
         return self._render(chart, form)
 
-    def _chart(self, pooled: services.PooledRange | services.NoPooledRange):
+    def _chart(
+        self,
+        pooled: services.PooledRange
+        | services.EveryYearPooled
+        | services.NoPooledRange,
+    ) -> services.TypicalYearChartViewModel:
         return services.TypicalYear.build(
             self.user, self.selected_year, self.today, pooled
         )
 
     @staticmethod
-    def _initial(chart) -> dict:
-        if not chart.pooled.has_data:
+    def _initial(chart: services.TypicalYearChartViewModel) -> dict:
+        pooled_range = chart.pooled_range
+        if not pooled_range.has_data:
             return {}
 
-        return {"year_from": chart.year_from, "year_to": chart.year_to}
+        return {"year_from": pooled_range.year_from, "year_to": pooled_range.year_to}
 
     def _render(self, chart, form) -> HttpResponse:
         return render(
@@ -184,7 +190,7 @@ class Compare(UserMixin, TodayMixin, TemplateViewMixin):
             "chart": services.YearComparison.for_recent(
                 self.user,
                 self.selected_year,
-                self.kwargs.get("qty", 0),
+                self.kwargs["qty"],
                 self.today,
             ),
             "form": forms.DrinkCompareForm(user=self.user, today=self.today),
@@ -260,12 +266,6 @@ class TargetUpdate(UpdateViewMixin):
     url_name = "drinks:target_update"
     success_url = reverse_lazy("drinks:tab_index")
     modal_form_title = _("Update goal")
-
-    def get_object(self):
-        obj = super().get_object()
-        obj.quantity = obj.amount.value
-
-        return obj
 
 
 class SelectDrink(UserMixin, RedirectViewMixin):

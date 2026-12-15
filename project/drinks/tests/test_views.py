@@ -649,6 +649,14 @@ def test_tab_renders_its_cards(client_logged, tab, cards):
     assert [label for label, *_ in stat_cards(page)] == cards
 
 
+def test_tab_index_without_drinks_draws_each_card_empty(client_logged):
+    page = client_logged.get(reverse(TABS["index"])).content.decode()
+
+    assert [(figure, note) for _label, figure, note in stat_cards(page)] == [
+        ("&mdash;", "Nėra duomenų"),
+    ] * 5 + [("&mdash;", "Riba nenustatyta")]
+
+
 def test_back_reloads_the_page_rather_than_restoring_a_snapshot(client_logged):
     # htmx 4 has no ajax history restore, so Back is a plain page load
     content = client_logged.get(reverse("drinks:index")).content.decode()

@@ -81,7 +81,7 @@ def test_drink_order(main_user):
 @pytest.mark.parametrize(
     "read, stdav",
     [
-        (methodcaller("sum_by_year"), [5.5, 2.5]),
+        (methodcaller("sum_by_year", date(2000, 12, 31)), [5.5, 2.5]),
         (methodcaller("sum_by_month", 1999), [2.5, 3.0]),
         (methodcaller("sum_by_day", 1999), [2.5, 3.0]),
     ],

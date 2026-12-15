@@ -22,6 +22,30 @@ def test_records_are_the_counters_own_keyed_date_and_qty(main_user):
     assert life.records == [{"date": date(1999, 1, 1), "qty": 3.0}]
 
 
+def test_days_of_year_sum_each_date_of_the_year_earliest_first(main_user, second_user):
+    CountFactory(date=date(1999, 1, 1), quantity=1.0)
+    CountFactory(date=date(1999, 1, 1), quantity=1.5)
+    CountFactory(date=date(1999, 2, 1), quantity=2.0)
+    CountFactory(date=date(1999, 2, 1), quantity=1.0)
+    # another year's Record is no day of this year
+    CountFactory(date=date(1998, 1, 1), quantity=4.0)
+    # nor is another Counter's, or another user's Counter of the same slug
+    CountFactory(date=date(1999, 1, 1), count_type=CountTypeFactory(title="Zzz"))
+    CountFactory(
+        date=date(1999, 2, 1),
+        quantity=100.0,
+        count_type=CountTypeFactory(title="Count Type", user=second_user),
+        user=second_user,
+    )
+
+    life = CounterLife.read(main_user, "count-type", YEAR, TODAY)
+
+    assert life.days_of_year == [
+        {"date": date(1999, 1, 1), "qty": 2.5},
+        {"date": date(1999, 2, 1), "qty": 3.0},
+    ]
+
+
 @pytest.mark.parametrize(
     "dates, expect",
     [

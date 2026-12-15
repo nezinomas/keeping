@@ -17,19 +17,15 @@ class CounterLife:
     """Every Record a Counter holds, read once and shared by everything a Tab
     draws — the Cards and the charts read the same list or they disagree."""
 
-    user: User
-    slug: str
     records: list[dict]
     boundary: YearBoundary
 
     @classmethod
     def read(cls, user: User, slug: str, year: int, today: date) -> "CounterLife":
         return cls(
-            user=user,
-            slug=slug,
             records=list(
                 CountModelService(user)
-                .items(slug=slug)
+                .counter_items(slug)
                 .values("date", qty=F("quantity"))
             ),
             boundary=YearBoundary(year, today),
@@ -54,6 +50,16 @@ class CounterLife:
             totals[record["date"].year] += record["qty"]
 
         return dict(sorted(totals.items()))
+
+    @cached_property
+    def days_of_year(self) -> list[dict]:
+        """The year's Records summed by date, earliest first: the calendar's days."""
+        totals: Counter[date] = Counter()
+        for record in self.records:
+            if record["date"].year == self.boundary.year:
+                totals[record["date"]] += record["qty"]
+
+        return [{"date": day, "qty": qty} for day, qty in sorted(totals.items())]
 
     @property
     def first_year(self) -> int:

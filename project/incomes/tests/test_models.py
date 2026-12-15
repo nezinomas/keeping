@@ -169,9 +169,6 @@ def _account_and_type(rows):
         pytest.param(lambda s: _account_and_type(s.year(1999)), id="year"),
         pytest.param(lambda s: list(s.sum_by_month(1999)), id="sum_by_month"),
         pytest.param(lambda s: list(s.sum_by_year()), id="sum_by_year"),
-        pytest.param(
-            lambda s: list(s.sum_by_year(["salary"])), id="sum_by_year_of_types"
-        ),
     ],
 )
 def test_incomes_query_count_does_not_grow(main_user, read):
@@ -434,38 +431,6 @@ def test_income_post_delete_empty_account_balance_table():
 
     assert actual == [(1974, 0, 5, 0, 5, -5), (1975, 5, 0, 0, 5, -5)]
     assert not others.exists()
-
-
-@pytest.mark.parametrize(
-    "types, expected",
-    [(["x"], 10.0), (["x", "y"], 25.0)],
-    ids=["one_type", "two_types"],
-)
-def test_income_year_sum_filter(main_user, types, expected):
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=5.0,
-        income_type=IncomeTypeFactory(title="1", type="x"),
-    )
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=5.0,
-        income_type=IncomeTypeFactory(title="2", type="x"),
-    )
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=15.0,
-        income_type=IncomeTypeFactory(title="3", type="y"),
-    )
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=20.0,
-        income_type=IncomeTypeFactory(title="4", type="z"),
-    )
-
-    actual = list(IncomeModelService(main_user).sum_by_year(types))
-
-    assert actual == [{"year": 1999, "sum": expected}]
 
 
 def test_income_journal_is_its_accounts(second_user):

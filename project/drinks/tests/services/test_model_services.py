@@ -2,7 +2,11 @@ from datetime import date
 
 import pytest
 
-from ...services.model_services import DrinkModelService, DrinkTargetModelService
+from ...services.model_services import (
+    DrinkModelService,
+    DrinkTargetModelService,
+    NoDrinkTarget,
+)
 from ..factories import DrinkFactory, DrinkTargetFactory
 
 
@@ -24,8 +28,7 @@ def test_years_without_records_is_empty_not_none(main_user):
 def test_get_target_no_data(main_user):
     target_dto = DrinkTargetModelService(user=main_user).get_target(1999)
 
-    assert not target_dto.has_data
-    assert target_dto.target_id == 0
+    assert target_dto == NoDrinkTarget()
     assert target_dto.qty == 0.0
 
 
@@ -69,7 +72,8 @@ def test_target_is_read_in_the_users_drink_type(
 
 @pytest.mark.django_db
 def test_target_amount_is_a_drink_quantity(main_user):
-    DrinkTargetFactory(user=main_user, year=1999, quantity=500)
+    main_user.drink_type = "beer"
+    DrinkTargetFactory(user=main_user, year=1999, quantity=500, drink_type="beer")
 
     actual = DrinkTargetModelService(user=main_user).get_target(1999).amount
 
