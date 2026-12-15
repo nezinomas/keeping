@@ -4,8 +4,6 @@ from functools import partial
 
 import pytest
 import pytz
-from django.db import transaction
-from django.test import Client
 from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
@@ -23,7 +21,6 @@ from ....pensions.tests.factories import (
 from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ....transactions.tests.factories import SavingChangeFactory
-from ....users.tests.factories import UserFactory
 from ..factories import PensionWorthFactory
 from ..helper import (
     FUNDS_TAB,
@@ -116,21 +113,12 @@ SHARES = {
 }
 
 
-def _drawn_alone(django_db_blocker, seed):
-    """The Fondai tab of a user holding only what `seed` saves, its rows rolled back:
-    `main_user` and `client_logged` are function-scoped."""
-    with django_db_blocker.unblock(), transaction.atomic():
-        user = UserFactory()
-        user.journal.first_record = date(1999, 1, 1)
-        user.journal.save()
-        select_year(user, 1999)
+def _drawn_alone(draw_once, seed):
+    """The Fondai tab of a user holding only what `seed` saves."""
+    with draw_once(date(1999, 1, 1), year=1999) as (user, client):
         with quiet_build(user):
             seed()
-        client = Client()
-        client.force_login(user)
-        content = _fondai(client)
-        transaction.set_rollback(True)
-    return content
+        return _fondai(client)
 
 
 def _share_seed(income, savings):
@@ -152,9 +140,9 @@ def _share_seed(income, savings):
 
 
 @pytest.fixture(name="share_tabs", scope="module")
-def fixture_share_tabs(django_db_setup, django_db_blocker):
+def fixture_share_tabs(django_db_setup, draw_once):
     return {
-        case: _drawn_alone(django_db_blocker, partial(_share_seed, income, savings))
+        case: _drawn_alone(draw_once, partial(_share_seed, income, savings))
         for case, (income, savings, _) in SHARES.items()
     }
 
@@ -262,9 +250,9 @@ def _seeded(seeds):
 
 
 @pytest.fixture(name="profit_tabs", scope="module")
-def fixture_profit_tabs(django_db_setup, django_db_blocker):
+def fixture_profit_tabs(django_db_setup, draw_once):
     return {
-        case: _drawn_alone(django_db_blocker, partial(_seeded, seeds))
+        case: _drawn_alone(draw_once, partial(_seeded, seeds))
         for case, (seeds, _, _) in PROFITS.items()
     }
 
