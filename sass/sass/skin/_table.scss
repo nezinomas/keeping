@@ -105,8 +105,8 @@
             white-space: nowrap;
         }
 
-        // a table too wide for a phone folds a column rather than scrolling: the
-        // pinned header (sticky-table-headers.js) follows the window, not a scroller
+        // too wide for a phone, a table folds a column (its pinned head follows the
+        // window) or scrolls in a box (base.html's holdPinnedHeadsInTheirBoxes)
         @include phone {
             .main__fold {
                 display: none;
