@@ -9,7 +9,12 @@ from django.urls import reverse
 from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.browser import FIND_TIP, Browser
+from ...core.tests.browser import (
+    FIND_TIP,
+    PINNED,
+    SCROLL_PAST_THE_TOP_OF,
+    Browser,
+)
 from ...core.tests.utils import MONTH_NAMES, select_year
 from ...expenses.tests.factories import (
     ExpenseFactory,
@@ -229,31 +234,6 @@ def _hovering(selector: str):
 def _is(value):
     """A row's expected `value`, as a function of the test."""
     return lambda _: value
-
-
-# one pixel past the top of the table `selector` names, the scroll event dispatched:
-# a window that draws no frame fires none (Webtests lessons)
-SCROLL_PAST_THE_TOP_OF = """(selector) => {
-const table = document.querySelector(selector);
-window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
-window.dispatchEvent(new Event('scroll'));
-}"""
-# the sticky-table-headers library's own state of each table
-PINNED = """const pinned = selector => {
-    const table = document.querySelector(selector);
-    const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
-    return Boolean(pin && pin.isSticky);
-};"""
-PINNED_HEADS = (
-    "() => {"
-    + PINNED
-    + """
-return {
-    'day table': pinned('.day-table'),
-    'opened day': pinned('.day-table__list .sticky-table'),
-};
-}"""
-)
 
 
 def _press_the_first_day(test):
@@ -1059,10 +1039,10 @@ class BookkeepingMonth(_Webtest):
         self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table__list .sticky-table")
         self.wait_two_frames()
 
-        assert self.page.evaluate(PINNED_HEADS) == {
-            "day table": True,
-            "opened day": False,
-        }
+        assert {
+            "day table": self.page.evaluate(PINNED, ".day-table"),
+            "opened day": self.page.evaluate(PINNED, ".day-table__list .sticky-table"),
+        } == {"day table": True, "opened day": False}
 
     # the swapped-in day table is pinned once: its head pins on a scroll past it, and
     # the swapped-out one's pin is gone with its print style
@@ -1075,14 +1055,10 @@ class BookkeepingMonth(_Webtest):
         self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table")
         self.wait_two_frames()
 
-        assert (
-            self.page.evaluate(
-                "() => {" + PINNED + " return {pinned: pinned('.day-table'),"
-                " print_styles: document.querySelectorAll("
-                "  'head style[media=print]').length}; }"
-            )[role]
-            == expected
-        )
+        assert {
+            "pinned": self.page.evaluate(PINNED, ".day-table"),
+            "print_styles": self.page.locator("head style[media=print]").count(),
+        }[role] == expected
 
     # Planas' money axes read from 100 in thousands (L15)
     @parameterized.expand(
