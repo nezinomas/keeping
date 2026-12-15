@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 
 from ....core.tests.utils import element, hooks_of
@@ -152,12 +153,23 @@ def test_journal_settings_status_code(client_logged):
     assert 'name="lang"' in content
 
 
-def test_journal_settings_form_save(client_logged):
-    data = {"lang": "lt", "title": "xxx"}
+@pytest.mark.parametrize("lang", ["lt", "en"])
+def test_journal_settings_form_saves_reloading_in_its_language(
+    client_logged, main_user, lang
+):
+    data = {"lang": lang, "title": "xxx"}
 
     url = reverse("users:settings_journal")
-    client_logged.post(url, data)
+    # the mutation run counts a crash as survived: read a broken view as its status
+    client_logged.raise_request_exception = False
+    response = client_logged.post(url, data)
 
-    actual = Journal.objects.first()
-    assert actual.lang == "lt"
+    actual = main_user.journal
+    actual.refresh_from_db()
+    assert actual.lang == lang
     assert actual.title == "xxx"
+    assert (
+        response.status_code,
+        response.get("HX-Redirect"),
+        {name: cookie.value for name, cookie in response.cookies.items()},
+    ) == (200, reverse("users:settings_index"), {settings.LANGUAGE_COOKIE_NAME: lang})

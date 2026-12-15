@@ -7,7 +7,7 @@ from django.contrib.auth import views as auth_views
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.mail import EmailMessage
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.http import HttpResponse, HttpResponseRedirect
+from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls.base import reverse, reverse_lazy
@@ -331,7 +331,7 @@ class SettingsJournal(SuperuserOnlyMixin, FormViewMixin):
     def form_valid(self, form):
         form.save()
 
-        response = HttpResponse(status=200, headers={"HX-Redirect": self.success_url})
+        response = HttpResponseClientRedirect(self.success_url)
 
         _set_language_cookie(response, form.cleaned_data["lang"])
 

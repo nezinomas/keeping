@@ -30,7 +30,6 @@ PROJECT_ROOT = BASE_DIR.parent.parent.parent.parent
 SITE_ROOT = BASE_DIR.parent.parent.parent
 
 
-# Take environment variables from .conf file
 with open(PROJECT_ROOT / ".conf", "rb") as f:
     toml = toml.load(f)
 
