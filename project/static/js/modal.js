@@ -6,7 +6,8 @@ class Modal {
         this.id = id;
     }
 
-    // read on each call: imgModal's container arrives with the Duomenys tab
+    // read on each call: imgModal's container arrives with Expenses' Duomenys tab
+    // or Month's Dienos tab
     get container() {
         return document.querySelector(`#${this.id}Container`);
     }
