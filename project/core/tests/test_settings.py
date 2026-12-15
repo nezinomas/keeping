@@ -79,6 +79,10 @@ def test_a_settings_modules_templates_run_the_loaders_it_spells(fresh_import, mo
     assert (spelled, running) == (COTTON_LOADERS, COTTON_LOADERS)
 
 
+def test_production_runs_with_debug_off(import_production):
+    assert import_production().DEBUG is False
+
+
 def test_production_templates_build_an_engine_that_caches(import_production):
     engine = EngineHandler(import_production().TEMPLATES)["django"]
 
