@@ -4,6 +4,7 @@ from django.db.models import Min
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
@@ -125,7 +126,7 @@ class TabHistory(TabViewMixin, TemplateViewMixin):
 
 class New(CountUrlMixin, CreateViewMixin):
     form_class = CountForm
-    modal_form_title = _("Counter")
+    modal_form_title = _("Record")
 
     def get_form(self, data=None, files=None, **kwargs):
         kwargs["counter_pk"] = self.kwargs["pk"]
@@ -145,7 +146,7 @@ class Update(CountUrlMixin, UpdateViewMixin):
     form_class = CountForm
     url_name = "counts:update"
     hx_trigger_django = TABS["data"].reload_trigger
-    modal_form_title = _("Counter")
+    modal_form_title = _("Record")
 
 
 class Delete(CountUrlMixin, DeleteViewMixin):
@@ -161,31 +162,29 @@ class HxSuccessRedirectMixin:
         return self.get_success_url()
 
 
-class TypeUrlMixin(HxSuccessRedirectMixin):
+class TypeFormMixin(HxSuccessRedirectMixin):
+    form_class = CountTypeForm
+    hx_trigger_django = "afterType"
+    modal_form_title = pgettext_lazy("counter form", "Counter")
+
     def get_success_url(self):
         return reverse("counts:index", kwargs={"pk": self.object.pk})
 
 
-class TypeNew(TypeUrlMixin, CreateViewMixin):
-    form_class = CountTypeForm
+class TypeNew(TypeFormMixin, CreateViewMixin):
     url_name = "counts:type_new"
-    hx_trigger_django = "afterType"
-    modal_form_title = _("Count type")
 
 
-class TypeUpdate(TypeUrlMixin, UpdateViewMixin):
+class TypeUpdate(TypeFormMixin, UpdateViewMixin):
     service_class = CountTypeModelService
-    form_class = CountTypeForm
     url_name = "counts:type_update"
-    hx_trigger_django = "afterType"
-    modal_form_title = _("Count type")
 
 
 class TypeDelete(HxSuccessRedirectMixin, DeleteViewMixin):
     service_class = CountTypeModelService
     url_name = "counts:type_delete"
     hx_trigger_django = "afterType"
-    modal_form_title = _("Delete count type")
+    modal_form_title = pgettext_lazy("counter form", "Delete counter")
     # a deleted Counter has no address left: the first Counter left, or the empty page
     success_url = reverse_lazy("counts:redirect")
 

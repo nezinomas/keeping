@@ -200,6 +200,46 @@ def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, a
     }
 
 
+@pytest.mark.parametrize(
+    "url, title",
+    [
+        pytest.param(
+            lambda r: counter_url("counts:new", r.count_type, tab="data"),
+            "Įrašas",
+            id="new",
+        ),
+        pytest.param(
+            lambda r: reverse("counts:update", kwargs={"pk": r.pk}),
+            "Įrašas",
+            id="update",
+        ),
+        pytest.param(
+            lambda r: reverse("counts:delete", kwargs={"pk": r.pk}),
+            "Trinti įrašą",
+            id="delete",
+        ),
+        pytest.param(lambda r: reverse("counts:type_new"), "Skaitiklis", id="type_new"),
+        pytest.param(
+            lambda r: counter_url("counts:type_update", r.count_type),
+            "Skaitiklis",
+            id="type_update",
+        ),
+        pytest.param(
+            lambda r: counter_url("counts:type_delete", r.count_type),
+            "Ištrinti skaitiklį",
+            id="type_delete",
+        ),
+    ],
+)
+def test_a_form_titles_its_modal_with_what_it_edits(client_logged, url, title):
+    # a Record's forms say Record and a Counter's say Counter (counts CONTEXT.md)
+    content = client_logged.get(url(_count())).content.decode()
+
+    assert re.findall(
+        rf"{element('h5', 'modal-title')}[^>]*>([^<]*)</h5>", content
+    ) == [title]
+
+
 def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
     count_type = CountTypeFactory(title="Xxx")
 

@@ -346,7 +346,7 @@ msgid "Fees"
 msgstr "Mokesčiai"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:29
-#: .\project\counts\forms.py:44
+#: .\project\counts\forms.py:45
 #: .\project\counts\templates\counts\tab_data.html:9
 #: .\project\debts\forms.py:66 .\project\debts\forms.py:150
 #: .\project\debts\templates\debts\tab_debts.html:8 .\project\debts\templates\debts\tab_returns.html:8
@@ -573,7 +573,7 @@ msgstr "Baigta skaityti"
 
 #: .\project\books\forms.py:37
 #: .\project\books\templates\books\book_list.html:10
-#: .\project\counts\forms.py:59 .\project\expenses\forms.py:214
+#: .\project\counts\forms.py:60 .\project\expenses\forms.py:214
 #: .\project\plans\templates\cotton\plans_table.html:12
 msgid "Title"
 msgstr "Pavadinimas"
@@ -682,7 +682,7 @@ msgstr "Pridėti knygą"
 msgid "No."
 msgstr "Nr."
 
-#: .\project\counts\services\index.py:45
+#: .\project\counts\services\index.py:41
 #: .\project\counts\templates\counts\includes\notice.html:8
 msgid "No records"
 msgstr "Įrašų nėra"
@@ -761,7 +761,7 @@ msgstr "Įrašyti"
 #: .\project\core\tests\lib\test_calendar_grid.py:116
 #: .\project\core\tests\lib\test_calendar_grid.py:142
 #: .\project\core\tests\lib\test_calendar_grid.py:222
-#: .\project\counts\forms.py:45
+#: .\project\counts\forms.py:46
 #: .\project\counts\templates\counts\tab_data.html:10
 #: .\project\drinks\forms.py:57 .\project\drinks\forms.py:128
 #: .\project\drinks\services\index_tab.py:142
@@ -1051,11 +1051,6 @@ msgstr "Pavadinimas per daug panašus į jau esantį „%(title)s“."
 msgid "“%(title)s” already exists."
 msgstr "„%(title)s“ jau yra."
 
-#: .\project\counts\forms.py:46 .\project\counts\views.py:185
-#: .\project\counts\views.py:177
-msgid "Count type"
-msgstr "Skaitiklis"
-
 #: .\project\counts\services\cards.py:15
 msgid "Total ever"
 msgstr "Iš viso"
@@ -1148,7 +1143,8 @@ msgstr "Mėnesiai"
 msgid "Frequency of gaps, in days"
 msgstr "Tarpų dažnis, dienomis"
 
-#: .\project\counts\services\index.py:47
+#: .\project\counts\services\index.py:42 .\project\counts\views.py:129
+#: .\project\counts\views.py:149
 msgid "Record"
 msgstr "Įrašas"
 
@@ -1186,24 +1182,29 @@ msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
+#: .\project\counts\forms.py:47 .\project\counts\views.py:168
+msgctxt "counter form"
+msgid "Counter"
+msgstr "Skaitiklis"
+
+#: .\project\counts\views.py:187
+msgctxt "counter form"
+msgid "Delete counter"
+msgstr "Ištrinti skaitiklį"
+
 #: .\project\counts\templates\counts\includes\quick_add.html:20
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\counts\views.py:132 .\project\counts\views.py:152
 #: .\project\templates\base.html:73
 msgid "Counter"
 msgstr "Kiek"
 
-#: .\project\counts\views.py:159
+#: .\project\counts\views.py:156
 msgid "Delete record"
 msgstr "Trinti įrašą"
 
-#: .\project\counts\views.py:192
-msgid "Delete count type"
-msgstr "Trinti skaitiklį"
-
-#: .\project\counts\views.py:201
+#: .\project\counts\views.py:196
 msgid "Type the counter's title to confirm"
 msgstr "Įrašykite skaitiklio pavadinimą"
 
@@ -1270,7 +1271,7 @@ msgstr "Gėrimo tipas"
 msgid "%(year)s already has a goal."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\drinks\forms.py:166
+#: .\project\drinks\forms.py:177
 msgid "Years must be in order"
 msgstr "Metai turi būti didėjimo tvarka"
 
@@ -1353,8 +1354,8 @@ msgstr ""
 msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
-#: .\project\drinks\views.py:218
-#: .\project\drinks\views.py:233 .\project\templates\base.html:72
+#: .\project\drinks\views.py:224
+#: .\project\drinks\views.py:239 .\project\templates\base.html:72
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -2465,6 +2466,7 @@ msgstr "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
 msgid "Price must be greater than zero."
 msgstr "Kaina turi būti didesnė už nulį."
 
+#: .\project\drinks\forms.py:120
 #: .\project\expenses\forms.py:1
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."
