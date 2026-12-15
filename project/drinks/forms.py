@@ -113,6 +113,14 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
 
         self.translations()
 
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        # a set Limit cannot carry 0 (DailyLimit raises)
+        if quantity <= 0:
+            raise forms.ValidationError(_("Quantity must be greater than zero."))
+
+        return quantity
+
     def translations(self):
         self.fields["year"].label = _("Year")
         self.fields["quantity"].label = _("Quantity")

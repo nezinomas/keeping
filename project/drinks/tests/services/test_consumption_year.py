@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from ....core.lib.day_stats import NoPastRecord, PastRecord
+from ...lib.daily_limit import NoDailyLimit
 from ...lib.drinks_stats import DataRow
 from ...services.consumption_year import ConsumptionYear
 from ...services.model_services import NoDrinkTarget
@@ -145,3 +146,10 @@ def test_readers_are_cached(main_user, _records, django_assert_num_queries):
         records.daily
         records.daily
         records.daily_rows
+
+
+def test_a_target_of_zero_stored_before_the_form_refused_it_is_no_limit(main_user):
+    # Q23.11: the form refuses 0 now, but a 0 saved before must not reach DailyLimit
+    DrinkTargetFactory(year=1999, quantity=0)
+
+    assert ConsumptionYear(main_user, 1999, TODAY).limit == NoDailyLimit()
