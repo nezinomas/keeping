@@ -1,19 +1,9 @@
 from django.db.models import F, OuterRef, Q, Subquery, Sum, Value
-from django.db.models.functions import Coalesce, ExtractYear, TruncMonth
+from django.db.models.functions import Coalesce, TruncMonth
 
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import DatedModelService, yearly_sums
 from ...users.models import User
 from .. import models
-
-
-def _yearly_sums(objects, key):
-    return (
-        objects.annotate(year=ExtractYear("date"))
-        .values("year", "account__title")
-        .annotate(total=Sum("price"))
-        .values("year", category_id=F("account__pk"), **{key: F("total")})
-        .order_by("year", "category_id")
-    )
 
 
 class _DebtTypeService(DatedModelService):
@@ -23,13 +13,13 @@ class _DebtTypeService(DatedModelService):
         super().__init__(user)
 
     def items(self):
-        return self.objects.all()
+        return self.objects
 
     def incomes(self):
-        return _yearly_sums(self.objects, "incomes")
+        return yearly_sums(self.objects, "account", incomes=Sum("price"))
 
     def expenses(self):
-        return _yearly_sums(self.objects, "expenses")
+        return yearly_sums(self.objects, "account", expenses=Sum("price"))
 
 
 class DebtModelService(_DebtTypeService):
@@ -55,7 +45,7 @@ class DebtModelService(_DebtTypeService):
             returned=Coalesce(Subquery(returns), 0)
         )
 
-    def year(self, year):
+    def year(self, year: int):
         return self.objects.filter(
             Q(date__year=year) | (Q(date__year__lt=year) & Q(closed=False))
         )
@@ -87,7 +77,7 @@ class DebtReturnModelService(_DebtTypeService):
             debt__journal=self.user.journal, debt__debt_type=self.debt_type
         )
 
-    def year(self, year):
+    def year(self, year: int):
         return self.objects.filter(date__year=year)
 
     def of_open_debts(self):

@@ -274,13 +274,14 @@ def test_expense_related(main_user, second_user):
 
 
 @factory.django.mute_signals(post_save)
-def test_expense_year(main_user):
+def test_expense_year_reads_that_year_only(main_user):
     ExpenseFactory(date=date(1999, 1, 1))
     ExpenseFactory(date=date(2000, 1, 1))
+    ExpenseFactory(date=date(2001, 1, 1))
 
     actual = ExpenseModelService(main_user).year(2000)
 
-    assert actual.count() == 1
+    assert [row.date for row in actual] == [date(2000, 1, 1)]
 
 
 def test_expense_year_query_count(main_user, django_assert_max_num_queries):

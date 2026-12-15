@@ -7,73 +7,59 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from django.db.models import F, Sum, Value
-from django.db.models.functions import ExtractYear
 
 from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import DatedModelService, yearly_sums
 from ...savings.models import Saving
 from .. import models
 
 
 class CommonMethodsMixin:
-    def year(self, year):
+    model: type[models.Move]
+
+    def get_queryset(self):
+        return self.model.objects.select_related("from_account", "to_account").filter(
+            from_account__journal=self.user.journal,
+            to_account__journal=self.user.journal,
+        )
+
+    def year(self, year: int):
         return self.objects.filter(date__year=year)
 
     def items(self):
-        return self.objects.all()
+        return self.objects
 
     def incomes(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "to_account__title")
-            .annotate(incomes=Sum("price"))
-            .values("year", "incomes", category_id=F("to_account__pk"))
-            .order_by("year", "category_id")
+        return yearly_sums(self.objects, "to_account", incomes=Sum("price"))
+
+
+class MoveOutOfFundMixin(CommonMethodsMixin):
+    """A Fund sale or Fund switch: the money it takes out of its Fund."""
+
+    def expenses(self):
+        return yearly_sums(
+            self.objects, "from_account", expenses=Sum("price"), fee=Sum("fee")
         )
 
     def moves(self):
         """One row per move out of a fund, with the money `expenses` counts as sold."""
         return self.objects.values("date", "price", category_id=F("from_account__pk"))
 
-    def base_expenses(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "from_account")
-            .annotate(expenses=Sum("price"))
-            .values("year", "expenses", category_id=F("from_account__pk"))
-            .order_by("year", "category_id")
-        )
-
 
 class TransactionModelService(CommonMethodsMixin, DatedModelService):
-    def get_queryset(self):
-        return models.Transaction.objects.select_related(
-            "from_account", "to_account"
-        ).filter(
-            from_account__journal=self.user.journal,
-            to_account__journal=self.user.journal,
-        )
+    model = models.Transaction
 
     def expenses(self):
-        return self.base_expenses()
+        return yearly_sums(self.objects, "from_account", expenses=Sum("price"))
 
 
-class SavingCloseModelService(SumMixin, CommonMethodsMixin, DatedModelService):
-    def get_queryset(self):
-        return models.SavingClose.objects.select_related(
-            "from_account", "to_account"
-        ).filter(
-            from_account__journal=self.user.journal,
-            to_account__journal=self.user.journal,
-        )
+class SavingCloseModelService(SumMixin, MoveOutOfFundMixin, DatedModelService):
+    model = models.SavingClose
 
     def sum_by_month(self, year):
         return self.month_sum(self.objects, year=year).annotate(
             title=Value("savings_close")
         )
-
-    def expenses(self):
-        return self.base_expenses().annotate(fee=Sum("fee"))
 
 
 class Purchase(NamedTuple):
@@ -82,17 +68,8 @@ class Purchase(NamedTuple):
     price: int
 
 
-class SavingChangeModelService(CommonMethodsMixin, DatedModelService):
-    def get_queryset(self):
-        return models.SavingChange.objects.select_related(
-            "from_account", "to_account"
-        ).filter(
-            from_account__journal=self.user.journal,
-            to_account__journal=self.user.journal,
-        )
-
-    def expenses(self):
-        return self.base_expenses().annotate(fee=Sum("fee"))
+class SavingChangeModelService(MoveOutOfFundMixin, DatedModelService):
+    model = models.SavingChange
 
     def switched_within(
         self, year: int, types: list[str], hidden: frozenset[int] = frozenset()

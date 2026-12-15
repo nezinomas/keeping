@@ -30,6 +30,7 @@ from ..helper import quiet_build
     [
         pytest.param("incomes", 65, 70, 65, id="gain"),
         pytest.param("expenses", 25, -20, -25, id="loss"),
+        pytest.param("savings_account_fee", 3, 2, -3, id="account_fee"),
     ],
 )
 def test_year_strip_reads_the_years_start_end_and_balance(column, price, end, balance):

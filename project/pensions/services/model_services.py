@@ -1,7 +1,10 @@
-from django.db.models import F, Sum
-from django.db.models.functions import ExtractYear
+from django.db.models import Sum
 
-from ...core.services.model_services import BaseModelService, DatedModelService
+from ...core.services.model_services import (
+    BaseModelService,
+    DatedModelService,
+    yearly_sums,
+)
 from .. import models
 
 
@@ -10,7 +13,7 @@ class PensionTypeModelService(BaseModelService):
         return models.PensionType.objects.filter(journal=self.user.journal)
 
     def items(self):
-        return self.all()
+        return self.objects
 
     def all(self):
         return self.objects.all()
@@ -26,15 +29,11 @@ class PensionModelService(DatedModelService):
         return self.objects.filter(date__year=year)
 
     def items(self):
-        return self.objects.all()
+        return self.objects
 
     def incomes(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "pension_type__title")
-            .annotate(incomes=Sum("price"), fee=Sum("fee"))
-            .values("year", "incomes", "fee", category_id=F("pension_type__pk"))
-            .order_by("year", "id")
+        return yearly_sums(
+            self.objects, "pension_type", incomes=Sum("price"), fee=Sum("fee")
         )
 
 
@@ -48,7 +47,7 @@ class PensionBalanceModelService(DatedModelService):
         return self.objects.filter(year=year)
 
     def items(self):
-        return self.objects.all()
+        return self.objects
 
     def sum_by_year(self):
         """Per year, summed over the rows that show a profit."""

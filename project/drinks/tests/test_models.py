@@ -40,8 +40,9 @@ def test_service_reads_only_own_rows(
     assert [row.user.username for row in actual] == ["bob"]
 
 
-def test_drink_year(main_user):
-    DrinkFactory()
+def test_drink_year_reads_that_year_only(main_user):
+    for day in [date(1998, 12, 31), date(1999, 1, 1), date(2000, 1, 1)]:
+        DrinkFactory(date=day)
 
     actual = list(DrinkModelService(main_user).year(1999))
 
