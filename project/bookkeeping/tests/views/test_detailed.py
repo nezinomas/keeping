@@ -10,6 +10,7 @@ from django.urls import reverse
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
     OPEN_TAB,
+    PAPER_TABLE_HOOKS,
     SORT_PICK,
     count_queries,
     element,
@@ -20,6 +21,7 @@ from ....core.tests.utils import (
     panel_heads,
     select_year,
     split_class,
+    table_shells,
 )
 from ....expenses.tests.factories import (
     ExpenseFactory,
@@ -636,7 +638,8 @@ def test_view_detailed_type_fragment_is_its_targets_content(client_logged):
 
     fragment = client_logged.get(url, headers=HTMX).content.decode()
 
-    # it opens on the control; its table has its total row and sorts into its target
+    # it opens on the control; its table has its total row and sorts into its target;
+    # its shell is a paper table's whose head is never pinned: no sticky-table
     assert (
         bool(re.match(rf"\s*<div {hook('sort-control')}", fragment)),
         bool(re.search(element("td", "main__figure", "month-table__total"), fragment)),
@@ -644,7 +647,13 @@ def test_view_detailed_type_fragment_is_its_targets_content(client_logged):
             rf'<button type="button" {hook("sort-th")} [^>]*hx-target="([^"]*)"',
             fragment,
         ),
-    ) == (True, True, ["#detailed-maistas-table"] * 14)
+        table_shells(*PAPER_TABLE_HOOKS)(fragment),
+    ) == (
+        True,
+        True,
+        ["#detailed-maistas-table"] * 14,
+        [(("hover", "main", "striped"), "")],
+    )
 
 
 @factory.django.mute_signals(post_save)
