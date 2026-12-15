@@ -17,7 +17,8 @@ from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 pytestmark = pytest.mark.django_db
 
 YEAR, MONTH = 2002, 7
-FIRST_RECORD = date(1999, 1, 1)
+# a first record no default gives, before the year shown
+FIRST_RECORD = date(2000, 1, 1)
 
 TAG = re.compile(r"<\w+\b[^>]*>")
 # a whole page answers a plain request and a history restore; an htmx swap a fragment
@@ -116,8 +117,7 @@ def _legacy_hooks(content):
 
 @pytest.fixture(name="drawn_tabs", scope="module")
 def fixture_drawn_tabs(django_db_setup, draw_once):
-    with draw_once(FIRST_RECORD) as (user, client):
-        _at_year_and_month(user)
+    with draw_once(FIRST_RECORD, year=YEAR, month=MONTH) as (_, client):
         return {
             (tab.url, asked): client.get(tab.url, headers=headers).content.decode()
             for tab in PAPER_TABS
