@@ -16,12 +16,13 @@ DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
 TOOLTIP_HEAD = f"{TOOLTIP_ON_THE_FIRST} const t = {TOOLTIP_SPAN};"
 
 
-def _rule_labels(page, scope, read):
-    """`read`, a JS function of a label's span, for each chart rule label in scope."""
+def _rule_labels(page, scope, read, label="span"):
+    """`read`, a JS function of a label's span, for each chart rule label in scope;
+    `label` narrows the spans read (one rule's state)."""
     return page.evaluate(
-        "(scope) => [...document.querySelectorAll("
-        f"  scope + ' .highcharts-plot-line-label span')].map({read})",
-        scope,
+        "([scope, label]) => [...document.querySelectorAll("
+        f"  scope + ' .highcharts-plot-line-label ' + label)].map({read})",
+        [scope, label],
     )
 
 
@@ -99,24 +100,49 @@ class DrinksHistoryDataLabels(Browser):
 
         shown = self.read_chart(
             "chart-summary-container",
-            "return [c.series.map(s => s.options.dataLabels.enabled),"
+            # a chart its script never drew reads undefined, not a crash
+            "return c && [c.series.map(s => s.options.dataLabels.enabled),"
             "  !!c.container.querySelector('.highcharts-data-label')];",
         )
         assert shown == [enabled, drawn]
 
 
 @pytest.mark.webtest
-class DrinksTrendLimitRule(Browser):
+class DrinksLimitRule(Browser):
+    # 365 Std Av of beer (200 ml) on 1 January: 2355 ml a day, over the Limit of 150,
+    # which one Std Av leaves off the Overview's axis; its Avg rule is not read
     @parameterized.expand(
-        [(lambda: None, []), (lambda: DrinkTargetFactory(quantity=150), ["Riba: 150"])]
+        [
+            ("trends", "#chart-trend-container", "span", 1, False, []),
+            ("trends", "#chart-trend-container", "span", 1, True, ["Riba: 150"]),
+            (
+                "index",
+                "#chart-overview-container",
+                ".chart-rule-label--harm",
+                365,
+                False,
+                [],
+            ),
+            (
+                "index",
+                "#chart-overview-container",
+                ".chart-rule-label--harm",
+                365,
+                True,
+                ["Riba: 150"],
+            ),
+        ]
     )
-    def test_limit_rule_is_drawn_only_with_a_drink_target(self, target, expected):
-        DrinkFactory()
-        target()
+    def test_limit_rule_is_drawn_only_with_a_drink_target(
+        self, tab, container, label, stdav, has_target, expected
+    ):
+        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
+        if has_target:
+            DrinkTargetFactory(year=1999, quantity=150)
         self.open("/drinks/")
-        self.click_tab("trends")
+        self.click_tab(tab)
 
-        labels = _rule_labels(self.page, "#chart-trend-container", "s => s.textContent")
+        labels = _rule_labels(self.page, container, "s => s.textContent", label)
         assert labels == expected
 
 

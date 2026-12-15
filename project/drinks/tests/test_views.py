@@ -688,6 +688,13 @@ def test_tab_index_titles_the_converted_panel(client_logged):
             rf"<caption {hook('visually-hidden')}>",
             id="breakdown_caption_is_visually_hidden",
         ),
+        # the Converted table sits in its scroll wrapper
+        pytest.param(
+            r'id="breakdown">(?:(?!</section>)[\s\S])*?'
+            + element("div", "table-responsive")
+            + r"[^>]*>\s*<table",
+            id="breakdown_table_scrolls_in_its_wrapper",
+        ),
         pytest.param(
             element("section", "panel") + r'[^>]* id="panel-overview">',
             id="overview_keeps_its_frame",
@@ -698,8 +705,11 @@ def test_tab_index_titles_the_converted_panel(client_logged):
         ),
     ],
 )
-def test_tab_index_panels_carry_their_markup(client_logged, markup):
-    DrinkFactory()
+def test_tab_index_panels_carry_their_markup(client_logged, main_user, markup):
+    # the Converted table draws only over the year that holds the drink
+    main_user.year = 1999
+    main_user.save()
+    DrinkFactory(date=date(1999, 1, 1))
 
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
