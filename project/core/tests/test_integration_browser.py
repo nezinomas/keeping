@@ -19,6 +19,8 @@ from ...bookkeeping.tabs import INDEX_TABS
 from . import browser
 from .utils import LOG_OUT
 
+TWO_TABLES = "<table></table><table></table>"
+
 
 @pytest.mark.webtest
 class ChartElement(browser.Browser):
@@ -27,6 +29,27 @@ class ChartElement(browser.Browser):
 
         with pytest.raises(ValueError, match="returns no element"):
             self.chart_element("chart-balance-container", "return 0;")
+
+
+@pytest.mark.webtest
+class OneTable(browser.Browser):
+    # a pinned head's scripts are strict as a locator: a selector matching no table
+    # or two raises, so a wrong one never reads as "not pinned"
+    @parameterized.expand(
+        [
+            (f"{script_name}_{name}", script, tables, f"table matches {count}")
+            for script_name, script in (
+                ("pinned", browser.PINNED),
+                ("scroll", browser.SCROLL_PAST_THE_TOP_OF),
+            )
+            for name, tables, count in (("none", "", 0), ("two", TWO_TABLES, 2))
+        ]
+    )
+    def test_a_selector_matching_no_table_or_two_raises(self, _, script, tables, error):
+        self.page.set_content(tables)
+
+        with pytest.raises(browser.PlaywrightError, match=error):
+            self.page.evaluate(script, "table")
 
 
 @pytest.mark.webtest
