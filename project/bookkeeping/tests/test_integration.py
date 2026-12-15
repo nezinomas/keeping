@@ -16,7 +16,7 @@ from ...expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ...incomes.tests.factories import IncomeFactory
+from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
 from ...pensions.tests.factories import PensionTypeFactory
 from ...plans.tests.factories import (
@@ -1591,6 +1591,27 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
         self.wait_until_idle()
 
         assert self.page.evaluate("() => document.activeElement.id") == part[1:]
+
+    # 1998's 1.200,00 salary and 1.200,00 other over 12 months: 100 and 200 a month;
+    # 2000, Coming, is the second year the chart needs and draws a gap
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_draws_each_years_monthly_incomes_in_euros(self):
+        salary = IncomeTypeFactory(title="Salary", type="salary")
+        other = IncomeTypeFactory(title="Other", type="other")
+        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=salary)
+        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=other)
+        IncomeFactory(date=date(2000, 1, 1), price=120000, income_type=salary)
+        self.open(reverse("bookkeeping:summary"))
+
+        # a chart its script never drew reads undefined
+        drawn = self.read_chart(
+            "chart-incomes-container",
+            "return c && c.series.map(s => [s.name, s.options.data]);",
+        )
+        assert drawn == [
+            ["Vidutinis atlyginimas, €", [100, None]],
+            ["Vidutinės pajamos", [200, None]],
+        ]
 
     # the summary pins a table and loads no pin library
     # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
