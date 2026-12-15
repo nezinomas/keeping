@@ -479,6 +479,13 @@ def test_a_stale_reset_link_offers_a_new_one(_stale_confirm_response):
 
 
 CLOSE_BUTTON = element("button", "button-active", "modal-close")
+# a control that submits its form: invite's submit (`id="submit"`), a button not
+# typed `button` or `reset` (a bare `<button>` submits), a submit or image input
+SUBMIT_CONTROL = (
+    r'\sid="submit"'
+    r'|<button\b(?![^>]*\stype="(?:button|reset)")'
+    r'|<input\b[^>]*\stype="(?:submit|image)"'
+)
 
 
 def _link(url_name, label):
@@ -693,7 +700,7 @@ def _member(request):
         pytest.param(
             _member,
             lambda: reverse("users:invite_done"),
-            lambda: r'<button\b[^>]*\stype="submit"',
+            lambda: SUBMIT_CONTROL,
             0,
             id="invite_done_page_draws_no_submit",
         ),
