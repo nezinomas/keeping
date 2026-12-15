@@ -64,37 +64,15 @@ def test_login_lands_on_the_overview_filling_an_empty_year_month(
     ) == ([("/", 302)], str(user.pk), "ann's books", kept)
 
 
-def _log_in_ann_with(year, month):
-    def _log_in(client):
-        _ann_with(year, month)
-        client.post(reverse("users:login"), ANN_LOGIN)
-
-    return _log_in
-
-
-def _sign_up_ann(client):
-    client.post(reverse("users:signup"), SIGNUP | {"username": "ann"})
-
-
 @pytest.mark.no_main_user
 @time_machine.travel("2000-12-15")
 @override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize(
-    "act, kept",
-    [
-        pytest.param(
-            _log_in_ann_with(None, None), (2000, 12), id="login_empty_year_month"
-        ),
-        pytest.param(_log_in_ann_with(1999, 3), (1999, 3), id="login_set_year_month"),
-        pytest.param(_sign_up_ann, (2000, 12), id="signup"),
-    ],
-)
-def test_a_login_or_signup_saves_the_filled_year_month(client, act, kept):
-    act(client)
+def test_a_signup_saves_the_filled_year_month(client):
+    client.post(reverse("users:signup"), SIGNUP | {"username": "ann"})
 
     user = User.objects.get(username="ann")
 
-    assert (user.year, user.month) == kept
+    assert (user.year, user.month) == (2000, 12)
 
 
 # the footer under a login or sign-up form, and each link in it as (url, label)
@@ -517,7 +495,6 @@ def _submit(label):
     return rf"{element('button', 'button-active')}[^>]*>{re.escape(label)}</button>"
 
 
-# who opens the page: a visitor for the pages before a login, a member for the rest
 def _visitor(request):
     return request.getfixturevalue("client")
 
@@ -804,14 +781,12 @@ def test_invite_link_on_settings_page(main_user, client_logged, is_superuser):
     response = client_logged.get(reverse("users:settings_index"), follow=True)
     content = response.content.decode("utf-8")
 
-    # the button that opens the invite form, the superuser's alone: an ordinary user's
-    # page holds its url nowhere
     url = reverse("users:invite")
     invites = re.findall(
         rf'<button\b[^>]*\shx-get="{re.escape(url)}"[^>]*>([^<]*)</button>', content
     )
-    assert (invites, url in content) == (
-        (["Siųsti pakvietimo nuorodą"], True) if is_superuser else ([], False)
+    assert (invites, content.count(f'"{url}"'), url in content) == (
+        (["Siųsti pakvietimo nuorodą"], 1, True) if is_superuser else ([], 0, False)
     )
 
 
@@ -825,8 +800,8 @@ def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
 
     url = reverse("users:settings_index")
     settings_links = re.findall(rf'<a href="{re.escape(url)}">([^<]*)</a>', content)
-    assert (settings_links, url in content) == (
-        (["Nustatymai"], True) if is_superuser else ([], False)
+    assert (settings_links, content.count(f'"{url}"'), url in content) == (
+        (["Nustatymai"], 1, True) if is_superuser else ([], 0, False)
     )
 
 
@@ -1054,15 +1029,18 @@ def test_a_sign_up_post_creates_the_user_unless_its_invite_is_bad(
 
 @pytest.mark.parametrize(
     "act",
-    [
-        pytest.param(lambda client, url: client.get(url), id="get"),
-        pytest.param(lambda client, url: client.post(url), id="post"),
-    ],
+    [lambda client, url: client.get(url), lambda client, url: client.post(url)],
+    ids=["get", "post"],
 )
-def test_a_user_of_another_journal_is_not_deleted(
-    client_logged, main_user, second_user, act
+@pytest.mark.parametrize(
+    "whose",
+    [lambda main, second: main, lambda main, second: second],
+    ids=["self", "another_journal"],
+)
+def test_a_user_of_another_journal_or_self_is_not_deleted(
+    client_logged, main_user, second_user, act, whose
 ):
-    response = act(client_logged, delete_url(second_user))
+    response = act(client_logged, delete_url(whose(main_user, second_user)))
 
     assert (response.status_code, set(User.objects.values_list("pk", flat=True))) == (
         404,
