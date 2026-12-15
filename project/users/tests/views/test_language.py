@@ -1,10 +1,11 @@
-import importlib
+import re
 
 import pytest
 from django.conf import settings
 from django.test import override_settings
 from django.urls import reverse
 
+from ....config.settings import production
 from ....journals.tests.helpers import set_journal_lang
 from .utils import SIGNUP
 
@@ -66,7 +67,6 @@ def _save_settings_of(client, user):
     return _save_settings(client, "lt")
 
 
-# Language cookie
 @override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
     "act", [_log_in, _sign_up, _save_settings_of], ids=["login", "signup", "settings"]
@@ -88,7 +88,6 @@ def test_a_language_cookie_carries_the_configured_flags(
 
 
 def test_production_hardens_the_language_cookie():
-    production = importlib.import_module("project.config.settings.production")
     hardened = {
         name: getattr(production, name)
         for name in (
@@ -105,49 +104,52 @@ def test_production_hardens_the_language_cookie():
     }
 
 
-# Journal language
+def _lang_label(text):
+    return rf'<label\b[^>]*\sfor="id_lang"[^>]*>\s*{text}<'
+
+
 @pytest.mark.parametrize(
-    "journal_lang, accept",
-    [("lt", "en"), ("en", "lt")],
+    "journal_lang, accept, label",
+    [
+        pytest.param("lt", "en", "Svetainės kalba", id="lt_over_en"),
+        pytest.param("en", "lt", "Journal language", id="en_over_lt"),
+        pytest.param("lt", "de", "Svetainės kalba", id="lt_over_de"),
+        pytest.param("en", "de", "Journal language", id="en_over_de"),
+    ],
 )
 def test_journal_language_beats_accept_language(
-    main_user, client_logged, journal_lang, accept
+    main_user, client_logged, journal_lang, accept, label
 ):
     set_journal_lang(main_user, journal_lang)
 
     response = client_logged.get(
-        reverse("bookkeeping:tab_overview"), HTTP_ACCEPT_LANGUAGE=accept
+        reverse("users:settings_index"), HTTP_ACCEPT_LANGUAGE=accept
     )
+    content = response.content.decode()
 
     assert response["Content-Language"] == journal_lang
-    assert f'<html lang="{journal_lang}">' in response.content.decode()
+    assert f'<html lang="{journal_lang}">' in content
+    assert len(re.findall(_lang_label(label), content)) == 1
+
+
+def _keep_the_cookie(client):
+    pass
+
+
+def _drop_the_cookie(client):
+    del client.cookies[settings.LANGUAGE_COOKIE_NAME]
 
 
 @pytest.mark.parametrize(
-    "journal_lang, label",
-    [("lt", "Svetainės kalba"), ("en", "Journal language")],
+    "after_save", [_keep_the_cookie, _drop_the_cookie], ids=["kept", "dropped"]
 )
-def test_journal_language_translates_the_page(
-    main_user, client_logged, journal_lang, label
-):
-    set_journal_lang(main_user, journal_lang)
-
-    response = client_logged.get(
-        reverse("users:settings_journal"), HTTP_ACCEPT_LANGUAGE="de"
-    )
-
-    assert label in response.content.decode()
-
-
-@pytest.mark.parametrize("keep_cookie", [True, False])
 @pytest.mark.parametrize("old, new", [("en", "lt"), ("lt", "en")])
 def test_saved_language_applies_to_the_next_request(
-    main_user, client_logged, old, new, keep_cookie
+    main_user, client_logged, old, new, after_save
 ):
     set_journal_lang(main_user, old)
     _save_settings(client_logged, new)
-    if not keep_cookie:
-        del client_logged.cookies[settings.LANGUAGE_COOKIE_NAME]
+    after_save(client_logged)
 
     response = client_logged.get(reverse("bookkeeping:tab_overview"))
 
