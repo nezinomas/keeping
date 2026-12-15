@@ -6,6 +6,7 @@ import pytest
 import time_machine
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.signing import TimestampSigner
@@ -17,40 +18,45 @@ from django.utils.http import urlsafe_base64_encode
 from ....core.tests.utils import CSRF, element
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
-from ....users.models import User
-from ....users.tests.factories import UserFactory
-from .utils import delete_url
+from ....journals.tests.factories import JournalFactory
+from ...models import User
+from ..factories import UserFactory
+from .utils import SIGNUP, delete_url
 
 pytestmark = pytest.mark.django_db
 
 
-def test_successful_login(client):
-    url = reverse("users:login")
-    credentials = {"username": "bob", "password": "123"}
-
-    response = client.post(url, credentials, follow=True)
-
-    assert response.status_code == 200
-    assert response.redirect_chain == [("/", 302)]
-    assert response.context["user"].is_authenticated
-    assert response.context["user"].journal.title == "bob Journal"
-
-
 @pytest.mark.no_main_user
 @time_machine.travel("2000-12-15")
-def test_user_year_month_values_fill_on_login_if_empty(client):
-    UserFactory(year=None, month=None)
+@pytest.mark.parametrize(
+    "year, month, kept",
+    [
+        pytest.param(None, None, (2000, 12), id="empty_year_month"),
+        pytest.param(1999, 3, (1999, 3), id="set_year_month"),
+    ],
+)
+def test_login_lands_on_the_overview_filling_an_empty_year_month(
+    client, year, month, kept
+):
+    user = UserFactory(
+        username="ann",
+        password=make_password("ann-pass"),
+        year=year,
+        month=month,
+        journal=JournalFactory(title="ann's books"),
+    )
 
-    url = reverse("users:login")
-    credentials = {"username": "bob", "password": "123"}
+    response = client.post(
+        reverse("users:login"), {"username": "ann", "password": "ann-pass"}, follow=True
+    )
+    user.refresh_from_db()
 
-    response = client.post(url, credentials, follow=True)
-
-    assert response.status_code == 200
-    assert response.context["user"].is_authenticated
-
-    assert response.context["user"].year == 2000
-    assert response.context["user"].month == 12
+    assert (
+        response.redirect_chain,
+        client.session[SESSION_KEY],
+        response.context["user"].journal.title,
+        (user.year, user.month),
+    ) == ([("/", 302)], str(user.pk), "ann's books", kept)
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
@@ -313,25 +319,6 @@ def test_signup_redirects_to_login(client):
 
 REQUIRED = "Šis laukas yra privalomas."
 
-SIGNUP = {
-    "username": "john",
-    "email": "john@dot.com",
-    "password1": "abcdef123456",
-    "password2": "abcdef123456",
-}
-
-
-@override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.no_main_user
-def test_signup_user_authentication(client):
-    client.post(reverse("users:signup"), SIGNUP)
-
-    url = reverse("bookkeeping:tab_overview")
-    response = client.get(url)
-    user = response.context["user"]
-
-    assert user.is_authenticated
-
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
@@ -369,53 +356,59 @@ def test_an_empty_form_is_refused_naming_each_field_required(
     assert saved_nothing()
 
 
-@pytest.mark.parametrize(
-    "email_of, recipients",
-    [(lambda user: user.email, [["known@x.lt"]]), (lambda user: "xxx@xxx.yy", [])],
-    ids=["known_email", "unknown_email"],
+PASTE_HINT = (
+    "If clicking the link above doesn't work, please copy and paste the URL\n"
+    "in a new browser window instead.\n"
 )
-def test_password_reset_lands_on_done_mailing_only_a_known_address(
-    client, email_of, recipients
-):
-    user = UserFactory(username="known", email="known@x.lt")
-    url = reverse("users:password_reset")
-    response = client.post(url, {"email": email_of(user)}, follow=True)
-
-    assert response.status_code == 200
-    assert response.resolver_match.url_name == "password_reset_done"
-    assert [sent.to for sent in mail.outbox] == recipients
 
 
-def test_password_reset_email_subject(client):
-    user = UserFactory()
-    url = reverse("users:password_reset")
-    client.post(url, {"email": user.email})
-    email = mail.outbox[0].subject
-
-    assert email == "Please reset your password"
+def _reset_mail_of(user):
+    return (
+        [user.email],
+        "Please reset your password",
+        "Hi there,\n"
+        "\n"
+        f"Someone asked for a password reset for the email address {user.email}.\n"
+        "Follow the link below:\n"
+        f"http://testserver{_confirm_url_of(user)}\n"
+        "\n"
+        f"In case you forgot your username: {user.username}\n"
+        "\n"
+        f"{PASTE_HINT}"
+        "\n"
+        "If you've received this mail in error, it's likely that another user entered\n"
+        "your email address by mistake while trying to reset a password. If you didn't\n"
+        "initiate the request, you don't need to take any further action and can safely\n"
+        "disregard this email.\n"
+        "\n"
+        "Thanks,\n"
+        "Audrius\n",
+    )
 
 
 @time_machine.travel("2020-01-01 12:00:00", tick=False)
-def test_password_reset_email_body(client):
-    user = UserFactory(username="forgetful", email="forgetful@x.lt")
-    client.post(reverse("users:password_reset"), {"email": "forgetful@x.lt"})
-    email = mail.outbox[0].body
-
-    assert f"\nhttp://testserver{_confirm_url_of(user)}\n" in email
-    assert "In case you forgot your username: forgetful\n" in email
-    assert "for the email address forgetful@x.lt.\n" in email
-
-
 @pytest.mark.parametrize(
-    "url_name",
-    ["users:password_reset_done", "users:password_reset_complete"],
-    ids=["reset_done", "reset_complete"],
+    "email, mails",
+    [
+        pytest.param(
+            "forgetful@x.lt", lambda user: [_reset_mail_of(user)], id="known_email"
+        ),
+        pytest.param("xxx@xxx.yy", lambda user: [], id="unknown_email"),
+    ],
 )
-def test_reset_pages_link_back_to_login(client, url_name):
-    content = client.get(reverse(url_name)).content.decode("utf-8")
+def test_password_reset_lands_on_done_mailing_only_a_known_address(
+    client, email, mails
+):
+    user = UserFactory(username="forgetful", email="forgetful@x.lt")
 
-    login = _link("users:login", "Grįžti į prisijungimo puslapį")
-    assert len(re.findall(login, content)) == 1
+    response = client.post(
+        reverse("users:password_reset"), {"email": email}, follow=True
+    )
+
+    assert (
+        response.resolver_match.url_name,
+        [(sent.to, sent.subject, sent.body) for sent in mail.outbox],
+    ) == ("password_reset_done", mails(user))
 
 
 def _confirm_url_of(user):
@@ -428,28 +421,24 @@ def _confirm_url_of(user):
 
 
 @pytest.fixture
-def _invalid_confirm_response(client):
+def _stale_confirm_response(client):
     user = UserFactory()
-    uid = urlsafe_base64_encode(force_bytes(user.pk))
-    token = default_token_generator.make_token(user)
-
-    # invalidate the token by changing the password
+    url = _confirm_url_of(user)
     user.set_password("xxx")
     user.save()
 
-    url = reverse(
-        "users:password_reset_confirm", kwargs={"uidb64": uid, "token": token}
-    )
     return client.get(url, follow=True)
 
 
-def test_password_reset_confirm_invalid_html(_invalid_confirm_response):
-    response = _invalid_confirm_response
-    url = reverse("users:password_reset")
-    content = response.content.decode("utf-8")
+def test_a_stale_reset_link_offers_a_new_one(_stale_confirm_response):
+    content = _stale_confirm_response.content.decode("utf-8")
+    new_link = (
+        rf"{element('a', 'button-secondary')}"
+        rf'[^>]*\shref="{re.escape(reverse("users:password_reset"))}"[^>]*>'
+        r"Prašyti naujos slaptažodžio atstatymo nuorodos</a>"
+    )
 
-    assert f'href="{url}"' in content
-    assert "Prašyti naujos slaptažodžio atstatymo nuorodos" in content
+    assert len(re.findall(new_link, content)) == 1
 
 
 def _link(url_name, label):
@@ -464,129 +453,204 @@ def _card_text(text):
     return rf"<p>{re.escape(text)}</p>"
 
 
+def _submit(label):
+    return rf"{element('button', 'button-active')}[^>]*>{re.escape(label)}</button>"
+
+
+# who opens the page: a visitor for the pages before a login, a member for the rest
+def _visitor(request):
+    return request.getfixturevalue("client")
+
+
+def _member(request):
+    return request.getfixturevalue("client_logged")
+
+
+@override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
-    "url, markup",
+    "client_of, url, markup, count",
     [
         pytest.param(
+            _member,
             lambda: reverse("users:password_change_done"),
             lambda: _alert_success(r"<strong>Sėkmė!</strong> Slaptažodis pakeistas!"),
+            1,
             id="change_done_alert",
         ),
         pytest.param(
+            _member,
             lambda: reverse("users:password_change_done"),
             lambda: _link("bookkeeping:tab_overview", "Grįžti į pagrindinį puslapį"),
+            1,
             id="change_done_home_link",
         ),
         pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset_complete"),
             lambda: r"<h3>Slaptažodis pakeistas!</h3>",
+            1,
             id="reset_complete_heading",
         ),
         pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset_complete"),
             lambda: _alert_success(
                 re.escape("Sėkmingai pakeitėte slaptažodį! Dabar galite prisijungti.")
             ),
+            1,
             id="reset_complete_alert",
         ),
         pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset_complete"),
             lambda: _link("users:login", "Grįžti į prisijungimo puslapį"),
+            1,
             id="reset_complete_login_link",
         ),
         pytest.param(
+            _visitor,
+            lambda: reverse("users:password_reset_done"),
+            lambda: _link("users:login", "Grįžti į prisijungimo puslapį"),
+            1,
+            id="reset_done_login_link",
+        ),
+        pytest.param(
+            _visitor,
             lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
             lambda: r"<h3>Keisti <b>ana</b> slaptažodį </h3>",
+            1,
             id="reset_confirm_heading",
         ),
         pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset"),
             lambda: _card_text(
                 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad "
                 "atstatytumėte slaptažodį."
             ),
+            1,
             id="reset_card_text",
         ),
         pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset_done"),
             lambda: _card_text(
                 "Patikrinkite el. pašto dėžutę, joje turi būti laiškas su "
                 "slaptažodžio atstatymo nuoroda. Jei laiško negausite per kelias "
                 "minutes, patikrinkite šlamšto aplanką."
             ),
+            1,
             id="reset_done_card_text",
         ),
-    ],
-)
-def test_a_password_page_draws_its_text(client_logged, url, markup):
-    content = client_logged.get(url(), follow=True).content.decode("utf-8")
-
-    assert len(re.findall(markup(), content)) == 1
-
-
-@pytest.mark.parametrize(
-    "url_name, markup, count",
-    [
         pytest.param(
-            "users:invite",
+            _visitor,
+            lambda: reverse("users:login"),
+            lambda: _submit("Prisijungti"),
+            1,
+            id="login_submit",
+        ),
+        pytest.param(
+            _visitor,
+            lambda: reverse("users:signup"),
+            lambda: _submit("Užsiregistruoti"),
+            1,
+            id="signup_submit",
+        ),
+        pytest.param(
+            _visitor,
+            lambda: reverse("users:password_reset"),
+            lambda: _submit("Siųsti slaptažodžio atstatymo nuorodą"),
+            1,
+            id="reset_submit",
+        ),
+        pytest.param(
+            _member,
+            lambda: reverse("users:password_change"),
+            lambda: _submit("Keisti slaptažodį"),
+            1,
+            id="change_submit",
+        ),
+        pytest.param(
+            _visitor,
+            lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
+            lambda: _submit("Užsiregistruoti"),
+            1,
+            id="invite_signup_submit",
+        ),
+        pytest.param(
+            _visitor,
+            lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
+            lambda: _link("users:login", "Prisijungti"),
+            1,
+            id="invite_signup_login_link",
+        ),
+        pytest.param(
+            _member,
+            lambda: reverse("users:invite"),
             lambda: (
                 rf'<form\b[^>]*\sid="invite-form"[^>]*\shx-post="{reverse("users:invite")}"'
             ),
             1,
-            id="posts_to_itself",
+            id="invite_posts_to_itself",
         ),
         pytest.param(
-            "users:invite",
+            _member,
+            lambda: reverse("users:invite"),
             lambda: rf"{element('h5', 'modal-title')}[^>]*>Pakvietimas</h5>",
             1,
-            id="title",
+            id="invite_title",
         ),
         pytest.param(
-            "users:invite",
+            _member,
+            lambda: reverse("users:invite"),
             lambda: (
                 rf"{element('button', 'button-close', 'modal-close')}"
                 r'[^>]*\saria-label="Uždaryti"></button>'
             ),
             1,
-            id="close_mark",
+            id="invite_close_mark",
         ),
         pytest.param(
-            "users:invite",
+            _member,
+            lambda: reverse("users:invite"),
             lambda: (
                 rf"{element('button', 'button-active', 'modal-close')}"
                 r"[^>]*>\s*Uždaryti\s*</button>"
             ),
             1,
-            id="close_button",
+            id="invite_close_button",
         ),
         pytest.param(
-            "users:invite_done",
+            _member,
+            lambda: reverse("users:invite_done"),
             lambda: (
                 rf"{element('div', 'modal-body')}[^>]*>\s*"
                 r"<p>Laiškas išsiųstas</p>\s*</div>"
             ),
             1,
-            id="done_says_the_email_was_sent",
+            id="invite_done_says_the_email_was_sent",
         ),
         pytest.param(
-            "users:invite",
+            _member,
+            lambda: reverse("users:invite"),
             lambda: (
                 r'<button\b[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
                 r"\s*Siųsti pakvietimą\s*</button>"
             ),
             1,
-            id="draws_its_submit",
+            id="invite_draws_its_submit",
         ),
         pytest.param(
-            "users:invite_done",
+            _member,
+            lambda: reverse("users:invite_done"),
             lambda: r'id="submit"',
             0,
-            id="done_draws_no_submit",
+            id="invite_done_draws_no_submit",
         ),
     ],
 )
-def test_invite_modal_draws_its_parts(client_logged, url_name, markup, count):
-    content = client_logged.get(reverse(url_name)).content.decode("utf-8")
+def test_a_users_page_draws_its_parts(request, client_of, url, markup, count):
+    content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
     assert len(re.findall(markup(), content)) == count
 
@@ -660,7 +724,7 @@ def test_password_change_changes_the_password_and_keeps_the_login(
 
     assert response.resolver_match.url_name == "password_change_done"
     assert main_user.check_password("new_password")
-    assert index.context["user"].is_authenticated
+    assert index.context["user"] == main_user
 
 
 @pytest.mark.parametrize("is_superuser", [True, False], ids=["super", "ordinary"])
@@ -696,6 +760,7 @@ def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
 @pytest.fixture
 def ann(main_user):
     main_user.username = "ann"
+    main_user.email = "ann@ann.lt"
     main_user.save()
     main_user.journal.title = "ann's books"
     main_user.journal.save()
@@ -729,12 +794,15 @@ def test_invite_body(client_logged, ann):
     url = reverse("users:invite")
     client_logged.post(url, {"email": "john@test.com"})
 
-    assert mail.outbox[0].body == (
-        f"ann sent an invitation link http://testserver{url}{_invite_token(ann)}\n"
-        "\n"
-        "If clicking the link above doesn't work, please copy and paste the URL\n"
-        "in a new browser window instead.\n"
-    )
+    assert [(sent.to, sent.from_email, sent.body) for sent in mail.outbox] == [
+        (
+            ["john@test.com"],
+            "ann@ann.lt",
+            f"ann sent an invitation link http://testserver{_invite_url(ann)}\n"
+            "\n"
+            f"{PASTE_HINT}",
+        )
+    ]
 
 
 INVITE_EXPIRED = (
@@ -742,14 +810,19 @@ INVITE_EXPIRED = (
 )
 
 
-def _invite_token(user):
-    return TimestampSigner(salt=settings.SALT).sign_object(
-        {"jrn": user.journal.pk, "usr": user.pk}
-    )
+def _signed_url(payload):
+    token = TimestampSigner(salt=settings.SALT).sign_object(payload)
+    return reverse("users:invite_signup", kwargs={"token": token})
 
 
 def _invite_url(user):
-    return reverse("users:invite_signup", kwargs={"token": _invite_token(user)})
+    return _signed_url({"jrn": user.journal.pk, "usr": user.pk})
+
+
+# a token the `token` converter accepts whose signature matches nothing
+EDITED_INVITE_URL = reverse(
+    "users:invite_signup", kwargs={"token": "x" * 23 + ":" + "x" * 5 + ":" + "x" * 43}
+)
 
 
 def test_invite_signup_expired_link(client, main_user):
@@ -771,135 +844,156 @@ def test_invite_signup_valid_link(client, main_user):
 
 
 def test_invite_signup_edited_token(client):
-    url = reverse(
-        "users:invite_signup",
-        kwargs={"token": "x" * 23 + ":" + "x" * 5 + ":" + "x" * 43},
-    )
-    response = client.get(url)
+    response = client.get(EDITED_INVITE_URL)
     content = response.content.decode("utf-8")
 
     assert INVITE_EXPIRED in content
-
-
-@pytest.mark.parametrize(
-    "token",
-    [
-        lambda main_user, second_user: {
-            "jrn": second_user.journal.pk,
-            "usr": main_user.pk,
-        },
-        lambda main_user, second_user: {
-            "jrn": main_user.journal.pk,
-            "usr": main_user.pk + 100,
-        },
-    ],
-    ids=["another_journal", "unknown_user"],
-)
-def test_invite_signup_of_a_missing_inviter_creates_no_user(
-    client, main_user, second_user, token
-):
-    signed = TimestampSigner(salt=settings.SALT).sign_object(
-        token(main_user, second_user)
-    )
-    url = reverse("users:invite_signup", kwargs={"token": signed})
-
-    response = client.post(url, SIGNUP)
-
-    assert response.url == reverse("users:login")
-    assert not User.objects.filter(username="john").exists()
 
 
 def _no_journal(request):
     return {}
 
 
-def _another_journal(request):
+def _other(request):
     other = request.getfixturevalue("second_user")
     other.username = "other"
     other.save()
     other.journal.title = "other Journal"
     other.journal.save()
-    return {"journal": other.journal.pk}
+    return other
+
+
+def _another_journal(request):
+    return {"journal": _other(request).journal.pk}
+
+
+def _expired_invite_url(request, user):
+    with time_machine.travel("1974-1-1 1:0:0"):
+        return _invite_url(user)
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
-    ("url", "posted", "redirect", "is_superuser", "journal_title", "users", "journals"),
+    ("url", "posted", "answer", "logged_in", "users", "johns", "journals"),
     [
         pytest.param(
-            lambda user: reverse("users:signup"),
+            lambda request, user: reverse("users:signup"),
             _no_journal,
-            "bookkeeping:tab_overview",
-            True,
-            "john Journal",
+            lambda: (302, reverse("bookkeeping:tab_overview"), 0),
+            ["john"],
             {"ann", "john"},
+            {"john": (True, "john Journal")},
             ["ann's books", "john Journal"],
             id="signup",
         ),
         pytest.param(
-            _invite_url,
+            lambda request, user: _invite_url(user),
             _no_journal,
-            "users:login",
-            False,
-            "ann's books",
+            lambda: (302, reverse("users:login"), 0),
+            [],
             {"ann", "john"},
+            {"john": (False, "ann's books")},
             ["ann's books"],
             id="invite_signup",
         ),
         pytest.param(
-            lambda user: reverse("users:signup"),
+            lambda request, user: reverse("users:signup"),
             _another_journal,
-            "bookkeeping:tab_overview",
-            True,
-            "john Journal",
+            lambda: (302, reverse("bookkeeping:tab_overview"), 0),
+            ["john"],
             {"ann", "other", "john"},
+            {"john": (True, "john Journal")},
             ["ann's books", "john Journal", "other Journal"],
             id="signup_posting_a_journal",
         ),
         pytest.param(
-            _invite_url,
+            lambda request, user: _invite_url(user),
             _another_journal,
-            "users:login",
-            False,
-            "ann's books",
+            lambda: (302, reverse("users:login"), 0),
+            [],
             {"ann", "other", "john"},
+            {"john": (False, "ann's books")},
             ["ann's books", "other Journal"],
             id="invite_signup_posting_a_journal",
         ),
+        pytest.param(
+            lambda request, user: _signed_url(
+                {"jrn": _other(request).journal.pk, "usr": user.pk}
+            ),
+            _no_journal,
+            lambda: (302, reverse("users:login"), 0),
+            [],
+            {"ann", "other"},
+            {},
+            ["ann's books", "other Journal"],
+            id="invite_of_another_journal",
+        ),
+        pytest.param(
+            lambda request, user: _signed_url(
+                {"jrn": user.journal.pk, "usr": user.pk + 100}
+            ),
+            _no_journal,
+            lambda: (302, reverse("users:login"), 0),
+            [],
+            {"ann"},
+            {},
+            ["ann's books"],
+            id="invite_of_an_unknown_user",
+        ),
+        pytest.param(
+            _expired_invite_url,
+            _no_journal,
+            lambda: (200, "", 1),
+            [],
+            {"ann"},
+            {},
+            ["ann's books"],
+            id="invite_expired",
+        ),
+        pytest.param(
+            lambda request, user: EDITED_INVITE_URL,
+            _no_journal,
+            lambda: (200, "", 1),
+            [],
+            {"ann"},
+            {},
+            ["ann's books"],
+            id="invite_edited",
+        ),
     ],
 )
-def test_signup_creates_the_user(
-    request,
-    client,
-    ann,
-    url,
-    posted,
-    redirect,
-    is_superuser,
-    journal_title,
-    users,
-    journals,
+def test_a_sign_up_post_creates_the_user_unless_its_invite_is_bad(
+    request, client, ann, url, posted, answer, logged_in, users, johns, journals
 ):
-    response = client.post(url(ann), SIGNUP | posted(request))
+    response = client.post(url(request, ann), SIGNUP | posted(request))
+    session_user = client.session.get(SESSION_KEY, 0)
 
-    user = User.objects.get(username="john")
-
-    assert response.url == reverse(redirect)
+    assert (
+        response.status_code,
+        response.get("Location", ""),
+        response.content.decode("utf-8").count(INVITE_EXPIRED),
+    ) == answer()
+    assert (
+        list(User.objects.filter(pk=session_user).values_list("username", flat=True))
+        == logged_in
+    )
     assert set(User.objects.values_list("username", flat=True)) == users
-    assert user.is_superuser is is_superuser
-    assert user.journal.title == journal_title
+    assert {
+        user.username: (user.is_superuser, user.journal.title)
+        for user in User.objects.filter(username="john")
+    } == johns
     assert sorted(Journal.objects.values_list("title", flat=True)) == journals
 
 
 def test_user_delete_other_user_get_form(client_logged, second_user):
-    url = reverse("users:settings_users_delete", kwargs={"pk": second_user.pk})
+    url = delete_url(second_user)
     response = client_logged.get(url)
 
     assert response.status_code == 404
 
 
 def test_user_delete_other_user_post_form(client_logged, second_user):
-    url = reverse("users:settings_users_delete", kwargs={"pk": second_user.pk})
+    url = delete_url(second_user)
     client_logged.post(url)
 
     assert User.objects.all().count() == 2
