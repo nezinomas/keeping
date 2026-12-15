@@ -697,6 +697,8 @@ def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
 def ann(main_user):
     main_user.username = "ann"
     main_user.save()
+    main_user.journal.title = "ann's books"
+    main_user.journal.save()
     return main_user
 
 
@@ -831,7 +833,7 @@ def _another_journal(request):
             True,
             "john Journal",
             {"ann", "john"},
-            {"bob Journal", "john Journal"},
+            ["ann's books", "john Journal"],
             id="signup",
         ),
         pytest.param(
@@ -839,9 +841,9 @@ def _another_journal(request):
             _no_journal,
             "users:login",
             False,
-            "bob Journal",
+            "ann's books",
             {"ann", "john"},
-            {"bob Journal"},
+            ["ann's books"],
             id="invite_signup",
         ),
         pytest.param(
@@ -851,7 +853,7 @@ def _another_journal(request):
             True,
             "john Journal",
             {"ann", "other", "john"},
-            {"bob Journal", "other Journal", "john Journal"},
+            ["ann's books", "john Journal", "other Journal"],
             id="signup_posting_a_journal",
         ),
         pytest.param(
@@ -859,9 +861,9 @@ def _another_journal(request):
             _another_journal,
             "users:login",
             False,
-            "bob Journal",
+            "ann's books",
             {"ann", "other", "john"},
-            {"bob Journal", "other Journal"},
+            ["ann's books", "other Journal"],
             id="invite_signup_posting_a_journal",
         ),
     ],
@@ -886,7 +888,7 @@ def test_signup_creates_the_user(
     assert set(User.objects.values_list("username", flat=True)) == users
     assert user.is_superuser is is_superuser
     assert user.journal.title == journal_title
-    assert set(Journal.objects.values_list("title", flat=True)) == journals
+    assert sorted(Journal.objects.values_list("title", flat=True)) == journals
 
 
 def test_user_delete_other_user_get_form(client_logged, second_user):
