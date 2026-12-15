@@ -6,8 +6,6 @@ DEBUG = False
 
 LANGUAGE_CODE = "lt"
 
-TEMPLATES[0]["OPTIONS"]["debug"] = False
-
 MIDDLEWARE = [
     "project.core.tests.serialize_requests.serialize_requests",
     *MIDDLEWARE,
@@ -30,17 +28,6 @@ CACHES = {
         "BACKEND": "django.core.cache.backends.dummy.DummyCache",
     }
 }
-
-
-TEMPLATES[0]["OPTIONS"]["loaders"] = [
-    [
-        "django.template.loaders.cached.Loader",
-        [
-            "django.template.loaders.filesystem.Loader",
-            "django.template.loaders.app_directories.Loader",
-        ],
-    ],
-]
 
 
 MIGRATION_MODULES = {

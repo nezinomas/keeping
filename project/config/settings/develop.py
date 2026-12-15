@@ -1,5 +1,3 @@
-import copy
-
 from .base import *
 
 DEBUG = True
@@ -21,13 +19,6 @@ SHELL_PLUS_PRINT_SQL = True
 MIDDLEWARE = [
     "debug_toolbar.middleware.DebugToolbarMiddleware",
 ] + MIDDLEWARE
-
-
-TEMPLATES = copy.deepcopy(TEMPLATES)
-TEMPLATES[0]["OPTIONS"]["loaders"] = [
-    "django.template.loaders.filesystem.Loader",
-    "django.template.loaders.app_directories.Loader",
-]
 
 
 DEBUG_TOOLBAR_PANELS = [

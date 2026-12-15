@@ -1,30 +1,12 @@
-import copy
-
 from django.utils.csp import CSP
 
 from .base import *
 
-DEBUG = False
-
-
 ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
 
 
-TEMPLATES = copy.deepcopy(TEMPLATES)
-TEMPLATES[0]["OPTIONS"]["loaders"] = [
-    (
-        "django.template.loaders.cached.Loader",
-        [
-            "django.template.loaders.filesystem.Loader",
-            "django.template.loaders.app_directories.Loader",
-        ],
-    ),
-]
-
-
-# Content-hashed static filenames. Without them a deploy that changes a file in
-# place - htmx.min.js and modal.js both did - leaves cached browsers running the
-# old asset against the new markup.
+# Content-hashed static names: a file changed in place (htmx.min.js, modal.js both
+# were) would leave cached browsers running the old asset against the new markup.
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {
@@ -68,12 +50,6 @@ LANGUAGE_COOKIE_SAMESITE = "Strict"
 X_FRAME_OPTIONS = "DENY"
 
 
-EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-EMAIL_HOST = "localhost"
-EMAIL_PORT = 25
-EMAIL_HOST_USER = ""
-EMAIL_HOST_PASSWORD = ""
-EMAIL_USE_TLS = False
 DEFAULT_FROM_EMAIL = "Invite <invite@bookkeeping.com>"
 
 
