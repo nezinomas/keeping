@@ -262,6 +262,7 @@ def test_saving_years_sum(main_user):
             [{"date": date(1999, 1, 1), "sum": 575, "title": "savings"}],
             id="day",
         ),
+        pytest.param(lambda s: s.sum_by_day(1999, 2), [], id="day_empty_month"),
     ],
 )
 def test_saving_sums_of_the_fixture_savings(
