@@ -1,7 +1,5 @@
 from functools import cached_property
 
-from django.db.models import Sum
-
 from ....expenses.services.model_services import (
     ExpenseModelService,
     ExpenseTypeModelService,
@@ -33,11 +31,7 @@ class MonthDataProvider:
             **self._dienos_fields(),
             last_year_expenses=self._expenses(self.year - 1),
             last_year_savings=self._savings(self.year - 1),
-            incomes=(
-                IncomeModelService(self.user)
-                .objects.filter(date__year=self.year, date__month=self.month)
-                .aggregate(Sum("price", default=0))["price__sum"]
-            ),
+            incomes=IncomeModelService(self.user).sum_of_month(self.year, self.month),
             account_fees=list(
                 SavingModelService(self.user).account_fees_by_day(self.year, self.month)
             ),
@@ -64,7 +58,7 @@ class MonthDataProvider:
         )
 
     def _savings(self, year: int) -> list[dict]:
-        return list(SavingModelService(self.user).sum_by_day(year, self.month))
+        return list(SavingModelService(self.user).sum_by_day_of_month(year, self.month))
 
     def _dienos_fields(self) -> dict:
         return {

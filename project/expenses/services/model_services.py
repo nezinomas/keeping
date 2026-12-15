@@ -22,7 +22,12 @@ from django.db.models.functions import (
 from ...core.lib.date import last_months_window
 from ...core.lib.utils import add_fast_urls
 from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import BaseModelService, DatedModelService
+from ...core.services.model_services import (
+    DatedModelService,
+    JournalTypeModelService,
+    sums_by_type,
+    yearly_sums,
+)
 from ...core.services.span_sums import SpanReadsMixin
 from .. import models
 
@@ -32,14 +37,8 @@ def with_row_urls(rows: list[dict]) -> list[dict]:
     return add_fast_urls(rows, update="expenses:update", delete="expenses:delete")
 
 
-class ExpenseTypeModelService(BaseModelService):
-    def get_queryset(self):
-        return models.ExpenseType.objects.select_related("journal").filter(
-            journal=self.user.journal
-        )
-
-    def items(self):
-        return self.objects
+class ExpenseTypeModelService(JournalTypeModelService):
+    model = models.ExpenseType
 
 
 class ExpenseNameModelService(DatedModelService):
@@ -83,30 +82,13 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
         return self.objects.filter(date__year=year)
 
     def items(self):
-        return self.objects.all()
+        return self.objects
 
     def sum_by_month(self, year: int):
         return self.month_sum(self.objects, year).annotate(title=Value("expenses"))
 
     def sum_by_month_and_type(self, year: int):
-        """
-        Sums expense_types by month
-
-        return:
-        list of dictionaries: {'date': datetime.date, 'sum': float, 'title': str}
-        """
-        return (
-            self.objects.filter(date__year=year)
-            .annotate(month=TruncMonth("date"))
-            .values("month", "expense_type")
-            .annotate(
-                sum=Sum("price"),
-                title=F("expense_type__title"),
-                date=F("month"),
-            )
-            .order_by("month")
-            .values("date", "sum", "title")
-        )
+        return sums_by_type(self.year(year), TruncMonth, "expense_type")
 
     def sum_by_month_and_name(self, year: int):
         return (
@@ -229,10 +211,4 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
         )
 
     def expenses(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "account__title")
-            .annotate(expenses=Sum("price"))
-            .values("year", "expenses", category_id=F("account__pk"))
-            .order_by("year", "category_id")
-        )
+        return yearly_sums(self.objects, "account", expenses=Sum("price"))

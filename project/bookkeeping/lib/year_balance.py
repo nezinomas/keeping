@@ -4,6 +4,7 @@ from functools import cached_property
 import polars as pl
 
 from ...core.lib.year_boundary import YearBoundary
+from ...savings.services.model_services import ACCOUNT_FEE
 from ..lib.make_dataframe import MakeDataFrame
 from .balance_base import BalanceBase
 
@@ -60,8 +61,8 @@ class YearBalance(BalanceBase):
             return df
 
         account_fee = pl.lit(0)
-        if "savings_account_fee" in df.columns:
-            account_fee = pl.col("savings_account_fee")
+        if ACCOUNT_FEE in df.columns:
+            account_fee = pl.col(ACCOUNT_FEE)
 
         def add_amount_start_to_money_flow_first_cell(df):
             df[0, "money_flow"] = df[0, "money_flow"] + self.amount_start

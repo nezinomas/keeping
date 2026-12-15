@@ -80,6 +80,7 @@ A_YEAR_OF_TWO_MONTHS = [
     (125, date(1999, 2, 1), "Income Type"),
 ]
 TWO_TYPES = [
+    (8, date(1999, 3, 1), "I-1"),
     (4, date(1999, 1, 2), "I-2"),
     (3, date(1999, 1, 1), "I-2"),
     (1, date(1974, 1, 1), "I-1"),
@@ -112,6 +113,7 @@ TWO_YEARS = [
             lambda s: s.sum_by_month_and_type(1999),
             [
                 {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
+                {"date": date(1999, 3, 1), "title": "I-1", "sum": 8},
                 {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
             ],
             id="sum_by_month_and_type",
@@ -147,6 +149,35 @@ def test_incomes_items(main_user, second_user):
 
     assert foreign.account.journal == second_user.journal
     assert list(IncomeModelService(main_user).items()) == [income]
+
+
+@factory.django.mute_signals(post_save)
+@pytest.mark.parametrize(
+    "month, expect", [(2, 4), (4, 0)], ids=["february", "an_empty_month"]
+)
+def test_income_sum_of_month_sums_that_months_rows(main_user, month, expect):
+    for day, price in [
+        (date(1998, 2, 1), 1),
+        (date(1999, 1, 31), 2),
+        (date(1999, 2, 1), 4),
+        (date(1999, 3, 1), 8),
+        (date(2000, 2, 1), 16),
+    ]:
+        IncomeFactory(date=day, price=price)
+
+    actual = IncomeModelService(main_user).sum_of_month(1999, month)
+
+    assert actual == expect
+
+
+@factory.django.mute_signals(post_save)
+def test_income_year_reads_that_year_only(main_user):
+    for day in [date(1998, 12, 31), date(1999, 6, 1), date(2000, 1, 1)]:
+        IncomeFactory(date=day)
+
+    actual = IncomeModelService(main_user).year(1999)
+
+    assert [row.date for row in actual] == [date(1999, 6, 1)]
 
 
 def _incomes_each_on_its_own_account_and_type(journal, start, stop):
@@ -209,6 +240,9 @@ def test_income_year_type_sum(main_user):
         price=1, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-1")
     )
     IncomeFactory(
+        price=8, date=date(1999, 3, 1), income_type=IncomeTypeFactory(title="I-1")
+    )
+    IncomeFactory(
         price=3, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-2")
     )
     IncomeFactory(
@@ -217,7 +251,7 @@ def test_income_year_type_sum(main_user):
 
     expect = [
         {"date": date(1974, 1, 1), "title": "I-1", "sum": 1},
-        {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
+        {"date": date(1999, 1, 1), "title": "I-1", "sum": 11},
         {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
     ]
     actual = IncomeModelService(main_user).sum_by_year_and_type()

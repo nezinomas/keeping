@@ -51,7 +51,7 @@ class DrinkModelService(SumMixin, DatedModelService):
     def servings_per_stdav(self) -> float:
         return DrinkConverter(self.user.drink_type).servings_per_stdav
 
-    def year(self, year):
+    def year(self, year: int):
         return self.objects.filter(date__year=year)
 
     def items(self):
@@ -72,8 +72,8 @@ class DrinkModelService(SumMixin, DatedModelService):
         return self._past_record(self.objects.filter(date__year__lt=year))
 
     @staticmethod
-    def _past_record(qs: QuerySet) -> PastRecord | NoPastRecord:
-        latest = qs.order_by("-date").values_list("date", flat=True).first()
+    def _past_record(newest_first: QuerySet) -> PastRecord | NoPastRecord:
+        latest = newest_first.values_list("date", flat=True).first()
         if latest is None:
             return NoPastRecord()
 

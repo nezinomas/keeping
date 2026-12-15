@@ -9,6 +9,7 @@ from ....core.lib.translation import month_names
 from ....core.lib.year_boundary import YearBoundary
 from ....debts.models import Debt
 from ....debts.services.model_services import DebtModelService
+from ....savings.services.model_services import ACCOUNT_FEE
 from ....users.models import User
 from ...lib.balance_base import BalanceBase
 from ...lib.make_dataframe import MakeDataFrame
@@ -22,7 +23,7 @@ INDEX_COLUMNS = (
     "expenses",
     "savings",
     "savings_close",
-    "savings_account_fee",
+    ACCOUNT_FEE,
     "borrow",
     "borrow_return",
     "lend",

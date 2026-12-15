@@ -221,6 +221,16 @@ def test_saving_items(main_user):
 
 
 @factory.django.mute_signals(post_save)
+def test_saving_year_reads_that_year_only(main_user):
+    for day in [date(1998, 12, 31), date(1999, 6, 1), date(2000, 1, 1)]:
+        SavingFactory(date=day)
+
+    actual = SavingModelService(main_user).year(1999)
+
+    assert [row.date for row in actual] == [date(1999, 6, 1)]
+
+
+@factory.django.mute_signals(post_save)
 def test_saving_years_sum(main_user):
     SavingFactory(date=date(1998, 1, 1), price=4.0)
     SavingFactory(date=date(1998, 1, 1), price=4.0)
@@ -233,7 +243,7 @@ def test_saving_years_sum(main_user):
 
 
 @pytest.mark.parametrize(
-    "sums, expect",
+    "sums, expect, added_savings",
     [
         pytest.param(
             lambda s: s.sum_by_month_and_type(1999),
@@ -241,7 +251,23 @@ def test_saving_years_sum(main_user):
                 {"date": date(1999, 1, 1), "sum": 350, "title": "Saving1"},
                 {"date": date(1999, 1, 1), "sum": 225, "title": "Saving2"},
             ],
+            (),
             id="month_and_type",
+        ),
+        pytest.param(
+            lambda s: s.sum_by_month_and_type(1999),
+            [
+                {"date": date(1999, 2, 1), "sum": 8, "title": "A"},
+                {"date": date(1999, 1, 1), "sum": 350, "title": "Saving1"},
+                {"date": date(1999, 1, 1), "sum": 227, "title": "Saving2"},
+                {"date": date(1999, 2, 1), "sum": 4, "title": "Saving2"},
+            ],
+            [
+                (date(1999, 2, 1), 4, "Saving2"),
+                (date(1999, 1, 31), 2, "Saving2"),
+                (date(1999, 2, 1), 8, "A"),
+            ],
+            id="month_and_type_of_two_months",
         ),
         pytest.param(
             lambda s: s.sum_by_day_and_type(1999, 1),
@@ -249,25 +275,35 @@ def test_saving_years_sum(main_user):
                 {"date": date(1999, 1, 1), "sum": 350, "title": "Saving1"},
                 {"date": date(1999, 1, 1), "sum": 225, "title": "Saving2"},
             ],
+            (),
             id="day_and_type",
         ),
-        pytest.param(lambda s: s.sum_by_day_and_type(1999, 2), [], id="empty_month"),
+        pytest.param(
+            lambda s: s.sum_by_day_and_type(1999, 2), [], (), id="empty_month"
+        ),
         pytest.param(
             lambda s: s.sum_by_month(1999),
             [{"date": date(1999, 1, 1), "sum": 575, "title": "savings"}],
+            (),
             id="month",
         ),
         pytest.param(
-            lambda s: s.sum_by_day(1999, 1),
+            lambda s: s.sum_by_day_of_month(1999, 1),
             [{"date": date(1999, 1, 1), "sum": 575, "title": "savings"}],
+            (),
             id="day",
         ),
-        pytest.param(lambda s: s.sum_by_day(1999, 2), [], id="day_empty_month"),
+        pytest.param(
+            lambda s: s.sum_by_day_of_month(1999, 2), [], (), id="day_empty_month"
+        ),
     ],
 )
-def test_saving_sums_of_the_fixture_savings(
-    main_user, quiet_syncs, savings, sums, expect
+def test_saving_sums_of_a_year(
+    main_user, quiet_syncs, savings, sums, expect, added_savings
 ):
+    for day, price, title in added_savings:
+        SavingFactory(date=day, price=price, saving_type=SavingTypeFactory(title=title))
+
     actual = list(sums(SavingModelService(main_user)))
 
     assert expect == actual
@@ -291,7 +327,9 @@ def test_saving_sums_of_the_fixture_savings(
         pytest.param(
             lambda s: s.sum_by_day_and_type(1999, 1).values(), id="day_saving_type"
         ),
-        pytest.param(lambda s: s.sum_by_day(1999, 1).values(), id="day_saving"),
+        pytest.param(
+            lambda s: s.sum_by_day_of_month(1999, 1).values(), id="day_saving"
+        ),
         pytest.param(lambda s: s.sum_by_year(), id="year_sum"),
     ],
 )
@@ -626,7 +664,7 @@ def test_saving_balance_sorting(main_user):
 SAVINGS_SUMS = {
     "sum_by_year": lambda s: list(s.sum_by_year()),
     "sum_by_month": lambda s: list(s.sum_by_month(1999)),
-    "sum_by_day": lambda s: list(s.sum_by_day(1999, 1)),
+    "sum_by_day_of_month": lambda s: list(s.sum_by_day_of_month(1999, 1)),
     "sum_by_month_and_type": lambda s: list(s.sum_by_month_and_type(1999)),
     "sum_by_day_and_type": lambda s: list(s.sum_by_day_and_type(1999, 1)),
 }
@@ -794,7 +832,7 @@ def test_sum_query_count_does_not_grow(main_user, name):
     [
         ("sum_by_year", [900]),
         ("sum_by_month", [900]),
-        ("sum_by_day", [900]),
+        ("sum_by_day_of_month", [900]),
         ("sum_by_month_and_type", [150] * 6),
         ("sum_by_day_and_type", [150] * 6),
         ("account_fees_by_month", [15]),

@@ -6,8 +6,8 @@ class CountModelService(DatedModelService):
     def get_queryset(self):
         return models.Count.objects.filter(user=self.user).order_by("-date")
 
-    def year(self, year):
-        return self.items().filter(date__year=year)
+    def year(self, year: int):
+        return self.objects.filter(date__year=year)
 
     def items(self):
         return self.objects
