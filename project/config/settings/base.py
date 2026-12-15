@@ -1,4 +1,4 @@
-import tomllib as toml
+import tomllib
 from pathlib import Path
 
 from django.utils.translation import gettext_lazy as _
@@ -25,16 +25,15 @@ PROJECT_APPS = [
 AUTH_USER_MODEL = "users.User"
 
 
-BASE_DIR = Path(__file__).absolute()
-PROJECT_ROOT = BASE_DIR.parent.parent.parent.parent
-SITE_ROOT = BASE_DIR.parent.parent.parent
+SITE_ROOT = Path(__file__).absolute().parents[2]
+PROJECT_ROOT = SITE_ROOT.parent
 
 
 with open(PROJECT_ROOT / ".conf", "rb") as f:
-    toml = toml.load(f)
+    conf = tomllib.load(f)
 
-    ENV = toml["django"]
-    DB = toml["database"]
+    ENV = conf["django"]
+    DB = conf["database"]
 
 
 LOGIN_REDIRECT_URL = "bookkeeping:tab_overview"
@@ -55,7 +54,6 @@ STATIC_ROOT = PROJECT_ROOT / "staticfiles"
 
 
 DEBUG = False
-TEMPLATE_DEBUG = DEBUG
 
 
 SECRET_KEY = ENV["SECRET_KEY"]
@@ -80,7 +78,6 @@ LANGUAGE_COOKIE_AGE = 365 * 24 * 60 * 60
 
 TIME_ZONE = "UTC"
 USE_I18N = True
-USE_L10N = True
 USE_TZ = True
 
 

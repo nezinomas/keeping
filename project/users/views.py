@@ -4,13 +4,11 @@ from datetime import datetime, timedelta
 from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth import views as auth_views
-from django.core.exceptions import ObjectDoesNotExist
 from django.core.mail import EmailMessage
 from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
-from django.http import HttpResponseRedirect
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
-from django.urls.base import reverse, reverse_lazy
+from django.urls import reverse, reverse_lazy
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import CreateView
@@ -26,7 +24,6 @@ from ..core.mixins.views import (
     TemplateViewMixin,
 )
 from ..journals.forms import SettingsForm, UnnecessaryForm
-from ..users.models import User
 from . import forms
 from .services.model_services import UserModelService
 
@@ -58,15 +55,20 @@ def _set_language_cookie(response, lang):
     )
 
 
+SIGN_UP_CARD = {"submit_button_text": _("Sign up"), "login_link": True}
+
+
 class Login(auth_views.LoginView):
     template_name = "users/login.html"
+    extra_context = {
+        "submit_button_text": _("Log in"),
+        "reset_link": True,
+        "valid_link": True,
+    }
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["submit_button_text"] = _("Log in")
-        context["reset_link"] = True
         context["signup_link"] = settings.ENV["CAN_SIGN_UP"]
-        context["valid_link"] = True
         return context
 
     def form_valid(self, form):
@@ -75,7 +77,7 @@ class Login(auth_views.LoginView):
 
         _user_settings(user)
 
-        response = HttpResponseRedirect(self.get_success_url())
+        response = redirect(self.get_success_url())
         _set_language_cookie(response, user.journal.lang)
 
         return response
@@ -85,19 +87,13 @@ class Signup(CreateView):
     template_name = "users/login.html"
     success_url = reverse_lazy("bookkeeping:tab_overview")
     form_class = forms.SignUpForm
+    extra_context = SIGN_UP_CARD | {"valid_link": True}
 
     def dispatch(self, request, *args, **kwargs):
         if not settings.ENV["CAN_SIGN_UP"]:
-            return redirect(reverse("users:login"))
+            return redirect("users:login")
 
         return super().dispatch(request, *args, **kwargs)
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["submit_button_text"] = _("Sign up")
-        context["login_link"] = True
-        context["valid_link"] = True
-        return context
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -116,18 +112,16 @@ class Signup(CreateView):
 
 class PasswordReset(auth_views.PasswordResetView):
     template_name = "users/login.html"
-    email_template_name = ("users/password_reset_email.html",)
+    email_template_name = "users/password_reset_email.html"
     subject_template_name = "users/password_reset_subject.txt"
     success_url = reverse_lazy("users:password_reset_done")
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["submit_button_text"] = _("Send password reset email")
-        context["card_text"] = _(
+    extra_context = {
+        "submit_button_text": _("Send password reset email"),
+        "card_text": _(
             "Enter your email address and system will send you a link to reset your pasword."  # noqa: E501
-        )
-        context["valid_link"] = True
-        return context
+        ),
+        "valid_link": True,
+    }
 
 
 class PasswordResetComplete(auth_views.PasswordResetCompleteView):
@@ -136,13 +130,11 @@ class PasswordResetComplete(auth_views.PasswordResetCompleteView):
 
 class PasswordResetDone(auth_views.PasswordResetDoneView):
     template_name = "users/password_reset_done.html"
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["card_text"] = _(
+    extra_context = {
+        "card_text": _(
             "Check your email for a link to reset your password. If it doesn't appear within a few minutes, check your spam folder."  # noqa: E501
         )
-        return context
+    }
 
 
 class PasswordResetConfirm(auth_views.PasswordResetConfirmView):
@@ -153,13 +145,7 @@ class PasswordResetConfirm(auth_views.PasswordResetConfirmView):
 class PasswordChange(auth_views.PasswordChangeView):
     template_name = "users/login.html"
     success_url = reverse_lazy("users:password_change_done")
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context["submit_button_text"] = _("Change password")
-        context["valid_link"] = True
-
-        return context
+    extra_context = {"submit_button_text": _("Change password"), "valid_link": True}
 
 
 class PasswordChangeDone(auth_views.PasswordChangeDoneView):
@@ -190,24 +176,22 @@ class Invite(SuperuserOnlyMixin, FormViewMixin):
 
     def form_valid(self, form):
         user = self.request.user
+        token = TimestampSigner(salt=settings.SALT).sign_object(
+            {"jrn": user.journal.pk, "usr": user.pk}
+        )
+        link = self.request.build_absolute_uri(
+            reverse("users:invite_signup", kwargs={"token": token})
+        )
+        body = render_to_string(
+            "users/invite_email.html", {"username": user.username, "link": link}
+        )
 
-        if form.is_valid():
-            signer = TimestampSigner(salt=settings.SALT)
-            secret = signer.sign_object({"jrn": user.journal.pk, "usr": user.pk})
-            to_ = form.cleaned_data.get("email")
-            from_ = user.email
-            mail_context = {
-                "username": user.username,
-                "link": self.request.build_absolute_uri() + secret,
-            }
-            body_ = render_to_string("users/invite_email.html", mail_context)
-
-            EmailMessage(
-                subject=f"{user.username} invitation",
-                body=body_,
-                from_email=from_,
-                to=[to_],
-            ).send()
+        EmailMessage(
+            subject=f"{user.username} invitation",
+            body=body,
+            from_email=user.email,
+            to=[form.cleaned_data["email"]],
+        ).send()
 
         return super().form_valid(form)
 
@@ -224,42 +208,42 @@ class InviteDone(TemplateViewMixin):
 class InviteSignup(CreateView):
     template_name = "users/login.html"
     form_class = forms.SignUpForm
-    valid_link = False
+    extra_context = SIGN_UP_CARD
     valid_days = 3
 
     def dispatch(self, request, *args, **kwargs):
-        token = kwargs.get("token")
         signer = TimestampSigner(salt=settings.SALT)
 
+        self.invite = {}
         with contextlib.suppress(SignatureExpired, BadSignature):
-            signer.unsign_object(token, max_age=timedelta(days=self.valid_days))
-            self.valid_link = True
+            self.invite = signer.unsign_object(
+                kwargs["token"], max_age=timedelta(days=self.valid_days)
+            )
 
         return super().dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-
-        context["submit_button_text"] = _("Sign up")
-        context["login_link"] = True
-        context["valid_link"] = self.valid_link
+        context["valid_link"] = bool(self.invite)
         return context
 
+    def post(self, request, *args, **kwargs):
+        if not self.invite:
+            return self.get(request, *args, **kwargs)
+
+        return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
-        token = self.kwargs.get("token")
-        signer = TimestampSigner(salt=settings.SALT)
-        orig = signer.unsign_object(token, max_age=timedelta(days=self.valid_days))
+        inviter = models.User.objects.filter(
+            pk=self.invite["usr"], journal__pk=self.invite["jrn"]
+        ).first()
 
-        try:
-            user = User.objects.get(pk=orig["usr"], journal__pk=orig["jrn"])
-        except ObjectDoesNotExist:
-            return HttpResponseRedirect(reverse("users:login"))
+        if inviter:
+            user = form.save(commit=False)
+            user.journal = inviter.journal
+            user.save()
 
-        obj = form.save(commit=False)
-        obj.journal = user.journal
-        obj.save()
-
-        return HttpResponseRedirect(reverse("users:login"))
+        return redirect("users:login")
 
 
 class SettingsIndex(SuperuserOnlyMixin, TemplateViewMixin):
@@ -299,11 +283,7 @@ class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixi
     hx_trigger_django = "delete_user"
     success_url = reverse_lazy("users:settings_users")
     modal_form_title = _("Delete user")
-
-    def url(self):
-        return reverse_lazy(
-            "users:settings_users_delete", kwargs={"pk": self.object.pk}
-        )
+    url_name = "users:settings_users_delete"
 
 
 class SettingsUnnecessary(SuperuserOnlyMixin, FormViewMixin):

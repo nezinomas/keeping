@@ -5,7 +5,6 @@ from django.utils.csp import CSP
 from .base import *
 
 DEBUG = False
-TEMPLATE_DEBUG = DEBUG
 
 
 ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
