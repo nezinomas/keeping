@@ -1,4 +1,5 @@
 import re
+from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
@@ -125,7 +126,8 @@ LINK = re.compile(r'<a href="([^"]*)">([^<]*)</a>')
     ],
 )
 def test_page_links(client, visit, links):
-    content = visit(client).content.decode("utf-8")
+    response = visit(client)
+    content = response.content.decode("utf-8")
     footer = LOGIN_FOOTER.search(content).group(1)
     # of the three urls, the page links to the footer's alone
     on_page = [
@@ -136,7 +138,11 @@ def test_page_links(client, visit, links):
 
     expected = links()
 
-    assert (LINK.findall(footer), on_page) == (expected, [url for url, _ in expected])
+    assert (response.status_code, LINK.findall(footer), on_page) == (
+        HTTPStatus.OK,
+        expected,
+        [url for url, _ in expected],
+    )
 
 
 @pytest.mark.parametrize(
