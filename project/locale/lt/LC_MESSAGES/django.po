@@ -238,7 +238,7 @@ msgstr "Fondai"
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:18
 #: .\project\bookkeeping\templates\bookkeeping\includes\summary_expenses_table.html:14
 #: .\project\bookkeeping\templates\bookkeeping\includes\summary_expenses_table.html:30
-#: .\project\bookkeeping\templates\cotton\detailed_table.html:36
+#: .\project\bookkeeping\templates\cotton\detailed_table.html:35
 #: .\project\bookkeeping\templates\cotton\year_balance.html:37
 #: .\project\bookkeeping\templates\cotton\year_expenses.html:8
 #: .\project\bookkeeping\templates\cotton\year_expenses.html:23
