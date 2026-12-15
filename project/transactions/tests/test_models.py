@@ -426,22 +426,16 @@ def test_str_names_the_day_both_ends_and_the_grouped_amount():
     assert str(move) == "2001-02-03 Ex. Fund -> Ex. Bank: 1.234,56"
 
 
-@pytest.mark.parametrize(
-    "month, sums",
-    [
-        pytest.param(0, [(date(1999, 1, 1), 25), (date(1999, 2, 1), 1)], id="year"),
-        pytest.param(2, [(date(1999, 2, 1), 1)], id="february"),
-    ],
-)
-def test_saving_close_month_sums(main_user, month, sums):
+def test_saving_close_month_sums(main_user):
     SavingCloseFactory(date=date(1999, 1, 1), price=25)
     SavingCloseFactory(date=date(1999, 2, 1), price=1)
     SavingCloseFactory(date=date(1970, 2, 1), price=7)
 
-    actual = SavingCloseModelService(main_user).sum_by_month(1999, month)
+    actual = SavingCloseModelService(main_user).sum_by_month(1999)
 
     assert list(actual) == [
-        {"date": day, "sum": sum_, "title": "savings_close"} for day, sum_ in sums
+        {"date": date(1999, 1, 1), "sum": 25, "title": "savings_close"},
+        {"date": date(1999, 2, 1), "sum": 1, "title": "savings_close"},
     ]
 
 

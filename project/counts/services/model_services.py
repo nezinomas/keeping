@@ -18,14 +18,10 @@ class CountModelService(SumMixin, DatedModelService):
 
         return self.objects.filter(count_type__slug=slug)
 
-    def sum_by_day(self, year, slug="", month=0) -> QuerySet:
+    def sum_by_day(self, year, slug) -> QuerySet:
         return self.day_sum(
-            self.items(slug),
-            year=year,
-            month=month,
-            sum_annotation="qty",
-            sum_column="quantity",
-        ).order_by("date")
+            self.items(slug), year=year, sum_annotation="qty", sum_column="quantity"
+        )
 
 
 class CountTypeModelService(BaseModelService):

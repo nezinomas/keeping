@@ -127,7 +127,7 @@ class SavingModelService(SumMixin, DatedModelService):
         )
 
     def account_fees_by_day(self, year: int, month: int):
-        return self.day_sum(
+        return self.day_sum_of_month(
             self._account_charged(), year, month, sum_column="fee"
         ).annotate(title=Value("savings_account_fee"))
 
@@ -156,12 +156,12 @@ class SavingModelService(SumMixin, DatedModelService):
         )
 
     def sum_by_day_and_type(self, year: int, month: int):
-        return self.day_sum(self.objects, year=year, month=month).values(
+        return self.day_sum_of_month(self.objects, year=year, month=month).values(
             "date", "sum", title=F("saving_type__title")
         )
 
     def sum_by_day(self, year: int, month: int):
-        return self.day_sum(self.objects, year=year, month=month).annotate(
+        return self.day_sum_of_month(self.objects, year=year, month=month).annotate(
             title=Value(SAVINGS)
         )
 

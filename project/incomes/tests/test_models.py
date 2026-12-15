@@ -71,28 +71,70 @@ def test_income_str():
     assert str(i) == "1999-01-01: Income Type"
 
 
+A_YEAR_OF_TWO_MONTHS = [
+    (525, date(1970, 1, 1), "Income Type"),
+    (225, date(1970, 1, 1), "Income Type"),
+    (225, date(1970, 1, 31), "Income Type"),
+    (325, date(1999, 1, 1), "Income Type"),
+    (225, date(1999, 1, 1), "Income Type"),
+    (125, date(1999, 2, 1), "Income Type"),
+]
+TWO_TYPES = [
+    (4, date(1999, 1, 2), "I-2"),
+    (3, date(1999, 1, 1), "I-2"),
+    (1, date(1974, 1, 1), "I-1"),
+    (2, date(1999, 1, 2), "I-1"),
+    (1, date(1999, 1, 1), "I-1"),
+]
+TWO_YEARS = [
+    (4.0, date(1998, 1, 1), "Income Type"),
+    (4.0, date(1998, 1, 1), "Income Type"),
+    (5.0, date(1999, 1, 1), "Income Type"),
+    (5.0, date(1999, 1, 1), "Income Type"),
+]
+
+
+@factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
-    "month, expect",
+    "rows, read, expected",
     [
         pytest.param(
-            0,
+            A_YEAR_OF_TWO_MONTHS,
+            lambda s: s.sum_by_month(1999),
             [
                 {"date": date(1999, 1, 1), "sum": 550, "title": "incomes"},
                 {"date": date(1999, 2, 1), "sum": 125, "title": "incomes"},
             ],
-            id="all_months",
+            id="sum_by_month",
         ),
         pytest.param(
-            1,
-            [{"date": date(1999, 1, 1), "sum": 550, "title": "incomes"}],
-            id="one_month",
+            TWO_TYPES,
+            lambda s: s.sum_by_month_and_type(1999),
+            [
+                {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
+                {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
+            ],
+            id="sum_by_month_and_type",
+        ),
+        pytest.param(
+            TWO_YEARS,
+            lambda s: s.sum_by_year(),
+            [{"year": 1998, "sum": 8.0}, {"year": 1999, "sum": 10.0}],
+            id="sum_by_year",
         ),
     ],
 )
-def test_sum_by_month(main_user, incomes, month, expect):
-    actual = list(IncomeModelService(main_user).sum_by_month(1999, month))
+def test_incomes_sum_each_period_oldest_first(main_user, rows, read, expected):
+    for price, day, type_title in rows:
+        IncomeFactory(
+            price=price, date=day, income_type=IncomeTypeFactory(title=type_title)
+        )
 
-    assert actual == expect
+    summed = read(IncomeModelService(main_user))
+
+    # a model-less QuerySet crashes a list read but counts 1 (Q433)
+    assert summed.count() == len(expected)
+    assert list(summed) == expected
 
 
 @factory.django.mute_signals(post_save)
@@ -156,33 +198,6 @@ def test_balance(main_user, incomes):
         {"year": 1999, "incomes": 325, "category_id": a1},
         {"year": 1999, "incomes": 350, "category_id": a2},
     ]
-
-
-@factory.django.mute_signals(post_save)
-def test_income_month_type_sum(main_user):
-    IncomeFactory(
-        price=4, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-2")
-    )
-    IncomeFactory(
-        price=3, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-2")
-    )
-    IncomeFactory(
-        price=1, date=date(1974, 1, 1), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=2, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=1, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-1")
-    )
-
-    expect = [
-        {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
-        {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
-    ]
-    actual = IncomeModelService(main_user).sum_by_month_and_type(1999)
-
-    assert expect == [*actual]
 
 
 @factory.django.mute_signals(post_save)
@@ -419,17 +434,6 @@ def test_income_post_delete_empty_account_balance_table():
 
     assert actual == [(1974, 0, 5, 0, 5, -5), (1975, 5, 0, 0, 5, -5)]
     assert not others.exists()
-
-
-def test_income_years_sum(main_user):
-    IncomeFactory(date=date(1998, 1, 1), price=4.0)
-    IncomeFactory(date=date(1998, 1, 1), price=4.0)
-    IncomeFactory(date=date(1999, 1, 1), price=5.0)
-    IncomeFactory(date=date(1999, 1, 1), price=5.0)
-
-    actual = list(IncomeModelService(main_user).sum_by_year())
-
-    assert actual == [{"year": 1998, "sum": 8.0}, {"year": 1999, "sum": 10.0}]
 
 
 @pytest.mark.parametrize(
