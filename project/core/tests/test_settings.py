@@ -116,22 +116,24 @@ def test_a_settings_module_serves_the_hosts_the_conf_names(
 
 
 @pytest.mark.parametrize(
-    "module, mailer",
+    "module, backend, options",
     [
         pytest.param(
             PRODUCTION,
-            (smtp.EmailBackend, "localhost"),
+            smtp.EmailBackend,
+            {"host": "localhost"},
             id="production",
         ),
         pytest.param(
             DEVELOP,
-            (console.EmailBackend, None),
+            console.EmailBackend,
+            {},
             id="develop",
         ),
     ],
 )
-def test_production_and_develop_mail_through_the_backend_and_host_they_spell(
-    settings_of, module, mailer
+def test_production_and_develop_mail_through_the_backend_and_options_they_spell(
+    settings_of, module, backend, options
 ):
     with override_settings(MAILERS=settings_of(module).MAILERS):
         try:
@@ -140,7 +142,8 @@ def test_production_and_develop_mail_through_the_backend_and_host_they_spell(
         except mail.InvalidMailer as refused:
             default = refused
 
-    assert (type(default), getattr(default, "host", None)) == mailer
+    spelled = {name: value for name, value in vars(default).items() if name in options}
+    assert (type(default), spelled) == (backend, options)
 
 
 def test_production_asks_browsers_for_https_a_year_subdomains_too_preloaded(

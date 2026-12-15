@@ -746,7 +746,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "django", specifier = ">=6.0.7" },
+    { name = "django", specifier = ">=6.1.1" },
     { name = "django-cotton", specifier = ">=2.7.2" },
     { name = "django-htmx", specifier = ">=1.29.0" },
     { name = "django-vanilla-views", specifier = ">=3.0.0" },
