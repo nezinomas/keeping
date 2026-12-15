@@ -699,11 +699,11 @@ msgstr "Atnaujinti knygą"
 msgid "Delete book"
 msgstr "Trinti knygą"
 
-#: .\project\config\settings\base.py:74
+#: .\project\config\settings\base.py:72
 msgid "English"
 msgstr "Anglų"
 
-#: .\project\config\settings\base.py:75
+#: .\project\config\settings\base.py:73
 msgid "Lithuanian"
 msgstr "Lietuvių"
 
@@ -2205,7 +2205,7 @@ msgstr "Išsiregistruoti"
 
 #: .\project\templates\base.html:111
 #: .\project\users\templates\users\password_reset_confirm.html:14
-#: .\project\users\views.py:159
+#: .\project\users\views.py:148
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
@@ -2291,8 +2291,7 @@ msgstr "Pamiršai slaptažodį?"
 msgid "New to this site?"
 msgstr "Pirmą kartą šioje svetainėje?"
 
-#: .\project\users\templates\users\login.html:33 .\project\users\views.py:97
-#: .\project\users\views.py:243
+#: .\project\users\templates\users\login.html:33 .\project\users\views.py:58
 msgid "Sign up"
 msgstr "Užsiregistruoti"
 
@@ -2300,7 +2299,7 @@ msgstr "Užsiregistruoti"
 msgid "Already have an account?"
 msgstr "Jau turite paskyrą?"
 
-#: .\project\users\templates\users\login.html:38 .\project\users\views.py:66
+#: .\project\users\templates\users\login.html:38 .\project\users\views.py:64
 msgid "Log in"
 msgstr "Prisijungti"
 
@@ -2372,7 +2371,7 @@ msgstr "Siųsti pakvietimo nuorodą"
 msgid "Unneccessary expenses"
 msgstr "Nebūtinos išlaidos"
 
-#: .\project\users\views.py:125
+#: .\project\users\views.py:119
 msgid "Send password reset email"
 msgstr "Siųsti slaptažodžio atstatymo nuorodą"
 
@@ -2393,7 +2392,7 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:301
+#: .\project\users\views.py:285
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 

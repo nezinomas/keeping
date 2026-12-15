@@ -1,7 +1,6 @@
 from .base import *
 
 DEBUG = True
-TEMPLATE_DEBUG = DEBUG
 
 
 ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
