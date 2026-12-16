@@ -764,10 +764,13 @@ FORM = re.compile(r"<form\b.*?</form>", re.S)
 def test_form_inputs(client_logged, url, counts):
     content = client_logged.get(url(), follow=True).content.decode("utf-8")
 
-    assert [
-        {markup: form.count(markup) for markup in counts}
-        for form in FORM.findall(content)
-    ] == [counts]
+    assert (
+        [
+            {markup: form.count(markup) for markup in counts}
+            for form in FORM.findall(content)
+        ],
+        {markup: content.count(markup) for markup in counts},
+    ) == ([counts], counts)
 
 
 NEW_PASSWORD = "Zq7!mxPl93k-new"
