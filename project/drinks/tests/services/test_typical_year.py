@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from ....core.tests.utils import MONTH_NAMES
 from ...lib.drinks_risk import HEAVY_DAY_STDAV
 from ...services.typical_year import (
     EveryYearPooled,
@@ -46,50 +47,74 @@ def test_pool_two_years_of_identical_shape_pool_to_that_shape():
     assert two_years.points[0].intensity == one_year.points[0].intensity
 
 
-def test_pool_sums_both_halves_of_every_month():
-    actual = _profile([_total(2020, 1, 40, 4), _total(2021, 1, 20, 2)])
+@pytest.mark.parametrize(
+    "rows, month, expected",
+    [
+        pytest.param(
+            [_total(2020, 1, 40, 4), _total(2021, 1, 20, 2)],
+            1,
+            (60.0, 6, 62, 0.0968, 10.0),  # two Januaries
+            id="both_halves_of_a_month",
+        ),
+        # 2021 was logged, so its empty January is a January the user did not drink
+        # in — not a January that is missing from the denominator
+        pytest.param(
+            [_total(2020, 1, 20, 2), _total(2020, 2, 20, 2), _total(2021, 2, 20, 2)],
+            1,
+            (20.0, 2, 62, 0.0323, 10.0),
+            id="a_month_absent_from_one_year",
+        ),
+        pytest.param(
+            [_total(2020, 1, 20, 2), _total(2020, 2, 20, 2), _total(2021, 2, 20, 2)],
+            2,
+            (40.0, 4, 57, 0.0702, 10.0),  # 29 in 2020, 28 in 2021
+            id="a_month_in_both_years",
+        ),
+        # the pooled range may span a year the user never logged; counting its days
+        # as dry would push every rate down for a year nobody was recording
+        pytest.param(
+            [_total(2020, 1, 20, 2), _total(2022, 1, 20, 2)],
+            1,
+            (40.0, 4, 62, 0.0645, 10.0),
+            id="a_year_with_no_records_adds_no_days",
+        ),
+        pytest.param(
+            [_total(2026, 7, 30, 3)],
+            7,
+            (30.0, 3, 15, 0.2, 10.0),
+            id="the_running_month_stops_at_today",
+        ),
+        pytest.param(
+            [_total(2026, 7, 30, 3)],
+            8,
+            (0.0, 0, 0, 0.0, 0.0),
+            id="a_month_past_today_has_no_days",
+        ),
+        pytest.param(
+            [_total(2025, 7, 30, 3), _total(2026, 7, 30, 3)],
+            7,
+            (60.0, 6, 46, 0.1304, 10.0),  # all of 2025-07, half of 2026-07
+            id="a_finished_year_beside_the_running_one",
+        ),
+        pytest.param(
+            [_total(2020, 1, 40, 4)],
+            2,
+            (0.0, 0, 29, 0.0, 0.0),  # zero, not a division error
+            id="a_month_with_no_records",
+        ),
+        pytest.param([], 1, (0.0, 0, 0, 0.0, 0.0), id="no_rows"),
+    ],
+)
+def test_pool_sums_each_month_over_the_days_its_years_reached(rows, month, expected):
+    point = _profile(rows).points[month - 1]
 
-    assert actual.points[0].stdav == 60
-    assert actual.points[0].drinking_days == 6
-    assert actual.points[0].calendar_days == 62  # two Januaries
-    assert actual.points[0].intensity == 10
-
-
-def test_pool_a_month_absent_from_one_year_still_counts_its_days():
-    # 2021 was logged, so its empty January is a January the user did not drink
-    # in — not a January that is missing from the denominator
-    actual = _profile(
-        [_total(2020, 1, 20, 2), _total(2020, 2, 20, 2), _total(2021, 2, 20, 2)]
-    )
-
-    assert actual.points[0].drinking_days == 2
-    assert actual.points[0].calendar_days == 62
-    assert actual.points[1].drinking_days == 4
-    assert actual.points[1].calendar_days == 57  # 29 in 2020, 28 in 2021
-
-
-def test_pool_a_year_with_no_records_contributes_no_days():
-    # the pooled range may span a year the user never logged; counting its days
-    # as dry would push every rate down for a year nobody was recording
-    actual = _profile([_total(2020, 1, 20, 2), _total(2022, 1, 20, 2)])
-
-    assert actual.points[0].calendar_days == 62
-
-
-def test_pool_the_running_year_stops_at_today():
-    actual = _profile([_total(2026, 7, 30, 3)], today=date(2026, 7, 15))
-
-    assert actual.points[6].calendar_days == 15
-    assert actual.points[6].drinking_day_share == 0.2
-    assert actual.points[7].calendar_days == 0
-
-
-def test_pool_mixes_a_finished_year_with_the_running_one():
-    actual = _profile(
-        [_total(2025, 7, 30, 3), _total(2026, 7, 30, 3)], today=date(2026, 7, 15)
-    )
-
-    assert actual.points[6].calendar_days == 46  # all of 2025-07, half of 2026-07
+    assert (
+        point.stdav,
+        point.drinking_days,
+        point.calendar_days,
+        round(point.drinking_day_share, 4),
+        point.intensity,
+    ) == expected
 
 
 def test_pool_leaves_a_coming_year_out():
@@ -100,81 +125,60 @@ def test_pool_leaves_a_coming_year_out():
     assert actual.points == _profile(rows, today=date(2026, 7, 15)).points
 
 
-def test_pool_a_month_with_no_records_is_zero_not_a_division_error():
-    actual = _profile([_total(2020, 1, 40, 4)])
+@pytest.mark.parametrize(
+    "rows, pooled_range, has_data",
+    [
+        pytest.param(
+            [_total(2020, 1, 10, 1), _total(2015, 5, 10, 1), _total(2025, 9, 10, 1)],
+            PooledRange(2015, 2025),
+            True,
+            id="years_with_records",
+        ),
+        pytest.param([], NoPooledRange(), False, id="no_rows"),
+    ],
+)
+def test_pool_range_is_the_years_with_records_or_none(rows, pooled_range, has_data):
+    actual = _profile(rows)
 
-    assert actual.points[1].drinking_days == 0
-    assert actual.points[1].drinking_day_share == 0.0
-    assert actual.points[1].intensity == 0.0
-    assert actual.points[1].calendar_days == 29
-
-
-def test_pool_range_is_the_first_and_last_year_with_records():
-    actual = _profile(
-        [_total(2020, 1, 10, 1), _total(2015, 5, 10, 1), _total(2025, 9, 10, 1)]
-    )
-
-    assert actual.pooled_range == PooledRange(2015, 2025)
-    assert actual.has_data
-
-
-def test_pool_without_rows_has_no_data():
-    actual = _profile()
-
-    assert not actual.has_data
-    assert actual.points[0].calendar_days == 0
-    assert actual.points[0].drinking_day_share == 0.0
+    assert (actual.pooled_range, actual.has_data) == (pooled_range, has_data)
 
 
 # TypicalYearBuilder.chart
 def test_chart_categories_are_the_month_names_january_first():
     actual = _chart()
 
-    assert len(actual.categories) == 12
-    assert actual.categories[0] == "Sausis"
-    assert actual.categories[11] == "Gruodis"
+    assert actual.categories == MONTH_NAMES
 
 
-def test_chart_rate_is_a_percentage():
-    # 3 of the 15 days July has reached, so 20.0 rather than 0.2
-    actual = _chart(year_rows=[_total(2026, 7, 30, 3)], today=date(2026, 7, 15))
-
-    assert actual.year.drinking_day_share[6] == 20.0
-
-
-def test_chart_intensity_carries_the_std_av_unit_and_one_decimal():
+def test_chart_intensity_keeps_one_decimal():
     # 33.7 Std Av over 3 drinking days is 11.2333: a Std Av rounded to whole is
-    # destroyed, and the axis is Std Av whatever the drink-type dropdown says
+    # destroyed
     actual = _chart(year_rows=[_total(2020, 8, 33.7, 3)])
 
-    assert actual.year.intensity[7] == 11.2
-    assert actual.text["intensity_unit"] == "Std Av"
-    assert actual.text["share_unit"] == "%"
+    assert actual.year.intensity == [0.0] * 7 + [11.2] + [0.0] * 4
 
 
 @pytest.mark.parametrize(
-    "year, months",
+    "year, share, intensity",
     [
-        # August has not happened, so the series stops at July: plotting it as a
-        # zero would draw the running year as five dry months
-        pytest.param(2026, 7, id="running_year"),
-        pytest.param(2025, 12, id="finished_year"),
+        # Stops at July: August has not come. June, lived through dry, is a zero,
+        # not a gap; July is 3 of its 15 reached days in percent: 20.0, not 0.2
+        pytest.param(2026, [0.0] * 6 + [20.0], [0.0] * 6 + [10.0], id="running_year"),
+        pytest.param(
+            2025,
+            [0.0] * 6 + [9.7] + [0.0] * 5,
+            [0.0] * 6 + [10.0] + [0.0] * 5,
+            id="finished_year",
+        ),
     ],
 )
-def test_chart_ends_at_the_last_month_a_year_has_reached(year, months):
+def test_chart_plots_each_month_a_year_has_reached(year, share, intensity):
     actual = _chart(year_rows=[_total(year, 7, 30, 3)], today=date(2026, 7, 15))
 
-    assert len(actual.year.drinking_day_share) == months
-    assert len(actual.year.intensity) == months
-
-
-def test_chart_plots_a_reached_month_without_records_as_a_zero():
-    # June was lived through and no Drink was recorded: that is abstinence, and
-    # it is the one thing a gap must not be confused with
-    actual = _chart(year_rows=[_total(2026, 7, 30, 3)], today=date(2026, 7, 15))
-
-    assert actual.year.drinking_day_share[5] == 0.0
-    assert actual.year.intensity[5] == 0.0
+    assert (actual.year.drinking_day_share, actual.year.intensity) == (
+        share,
+        intensity,
+    )
 
 
 @pytest.mark.parametrize(
@@ -236,50 +240,54 @@ def test_chart_draws_the_layers_that_have_data_back_to_front(
     assert actual.has_data is bool(drawn)
 
 
-def test_chart_reports_the_pooled_range_for_the_form():
-    # the range boxes open on what was pooled, so the boxes and the legend agree
-    actual = _chart(
-        year_rows=[_total(2025, 1, 10, 1)],
-        pooled_rows=[_total(2015, 1, 10, 1), _total(2025, 1, 10, 1)],
-    )
-
-    assert actual.pooled_range == PooledRange(2015, 2025)
-
-
-def test_chart_as_dict_carries_the_layers_it_draws_and_no_python_only_span():
+def test_chart_as_dict_is_what_the_chart_draws():
+    # no python-only pooled range; the intensity axis is Std Av whatever the
+    # drink-type dropdown says
     actual = _chart(
         year_rows=[_total(2025, 1, 10, 1)],
         pooled_rows=[_total(2015, 1, 10, 1), _total(2025, 1, 10, 1)],
     ).as_dict
 
-    assert sorted(actual) == ["categories", "heavy_threshold", "layers", "text"]
-    assert actual["heavy_threshold"] == HEAVY_DAY_STDAV
-    assert [layer["label"] for layer in actual["layers"]] == [
-        "Apjungti 2015–2025 m.",
-        "2025",
-    ]
+    assert actual == {
+        "categories": MONTH_NAMES,
+        "heavy_threshold": HEAVY_DAY_STDAV,
+        "text": {
+            "share": "Vartojimo dienų dalis",
+            "share_unit": "%",
+            "intensity": "Vienai vartojimo dienai",
+            "intensity_unit": "Std Av",
+            "threshold_label": "Rizikingo vartojimo diena",
+        },
+        "layers": [
+            {
+                "drinking_day_share": [3.2] + [0.0] * 11,
+                "intensity": [10.0] + [0.0] * 11,
+                "label": "Apjungti 2015–2025 m.",
+            },
+            {
+                "drinking_day_share": [3.2] + [0.0] * 11,
+                "intensity": [10.0] + [0.0] * 11,
+                "label": "2025",
+            },
+        ],
+    }
 
 
 # PooledRange.resolve
-def test_resolve_of_zero_pools_every_year_on_record():
-    actual = PooledRange.resolve(2025, 0)
-
-    assert actual == EveryYearPooled()
-
-
 @pytest.mark.parametrize(
     "qty, expected",
     [
+        pytest.param(0, EveryYearPooled(), id="zero_pools_every_year_on_record"),
         pytest.param(
-            3, (2023, 2025), id="resolve_of_a_count_ends_the_span_on_the_header_year"
+            3, PooledRange(2023, 2025), id="a_count_ends_the_range_on_the_header_year"
         ),
-        pytest.param(1, (2025, 2025), id="resolve_of_one_pools_the_header_year_alone"),
+        pytest.param(1, PooledRange(2025, 2025), id="one_pools_the_header_year_alone"),
     ],
 )
-def test_resolve_of_a_count_spans_back_from_the_header_year(qty, expected):
+def test_resolve_turns_a_count_into_the_years_to_pool(qty, expected):
     actual = PooledRange.resolve(2025, qty)
 
-    assert (actual.year_from, actual.year_to) == expected
+    assert actual == expected
 
 
 # TypicalYear.build
@@ -300,8 +308,8 @@ def test_build_draws_the_header_year_alone_until_a_range_is_asked_for(
     actual = TypicalYear.build(main_user, header_year, date(2026, 7, 15))
 
     assert actual.year.label == str(header_year)
-    # one January, the header year's, not the two the records span
-    assert actual.year.drinking_day_share[0] == round(1 / 31 * 100, 1)
+    # one January, the header year's, not the two the records span: 1 of 31 days
+    assert actual.year.drinking_day_share[0] == 3.2
     assert not actual.pooled.has_data
     assert actual.pooled_range == NoPooledRange()
     assert actual.layers == [actual.year]
@@ -329,17 +337,8 @@ def test_build_pools_the_years_the_range_asks_for(
     actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15), pooled)
 
     assert actual.pooled_range == PooledRange(year_from, year_to)
-    assert actual.pooled.drinking_day_share[0] == round(2 / 62 * 100, 1)
-
-
-@pytest.mark.django_db
-def test_build_of_a_header_year_with_no_records_draws_the_pooled_layer_alone(main_user):
-    DrinkFactory(date=date(2015, 1, 5), stdav=5)
-
-    actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15), EveryYearPooled())
-
-    assert not actual.year.has_data
-    assert actual.layers == [actual.pooled]
+    # 2 of 62 days
+    assert actual.pooled.drinking_day_share[0] == 3.2
 
 
 @pytest.mark.django_db
@@ -349,32 +348,28 @@ def test_build_counts_drinking_days_not_rows(main_user):
 
     actual = TypicalYear.build(main_user, 2020, date(2026, 7, 15))
 
-    assert actual.year.drinking_day_share[0] == round(1 / 31 * 100, 1)
+    # 1 of 31 days
+    assert actual.year.drinking_day_share[0] == 3.2
     assert actual.year.intensity[0] == 10.0
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("years", [2, 6])
-def test_build_costs_one_query_when_nothing_is_pooled(
-    main_user, years, django_assert_num_queries
-):
-    for year in range(2020, 2020 + years):
-        DrinkFactory(date=date(year, 3, 5), stdav=5)
-
-    with django_assert_num_queries(1):
-        TypicalYear.build(main_user, 2020, date(2026, 7, 15))
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize("years", [2, 6])
+@pytest.mark.parametrize(
+    "pooled, queries",
+    [
+        pytest.param(NoPooledRange(), 1, id="nothing_pooled"),
+        pytest.param(EveryYearPooled(), 2, id="every_year_pooled"),
+    ],
+)
 def test_build_costs_one_query_per_layer_however_many_years(
-    main_user, years, django_assert_num_queries
+    main_user, pooled, queries, years, django_assert_num_queries
 ):
     for year in range(2020, 2020 + years):
         DrinkFactory(date=date(year, 3, 5), stdav=5)
 
-    with django_assert_num_queries(2):
-        TypicalYear.build(main_user, 2020, date(2026, 7, 15), EveryYearPooled())
+    with django_assert_num_queries(queries):
+        TypicalYear.build(main_user, 2020, date(2026, 7, 15), pooled)
 
 
 @pytest.mark.django_db
@@ -388,15 +383,8 @@ def test_build_is_the_same_chart_under_every_drink_type(drink_type, main_user):
     actual = TypicalYear.build(main_user, 2020, date(2026, 7, 15))
 
     assert actual.year.intensity[7] == 11.2
-    assert actual.year.drinking_day_share[7] == round(1 / 31 * 100, 1)
-
-
-@pytest.mark.django_db
-def test_build_without_records_has_no_data(main_user):
-    actual = TypicalYear.build(main_user, 2020, date(2026, 7, 15), EveryYearPooled())
-
-    assert not actual.has_data
-    assert actual.pooled_range == NoPooledRange()
+    # 1 of 31 days
+    assert actual.year.drinking_day_share[7] == 3.2
 
 
 @pytest.mark.django_db
@@ -414,4 +402,5 @@ def test_build_stops_the_running_year_at_today(main_user, pooled, layer):
 
     actual = TypicalYear.build(main_user, 2026, date(2026, 7, 15), pooled)
 
-    assert len(layer(actual).drinking_day_share) == 7
+    # 1 of the 15 days July has reached
+    assert layer(actual).drinking_day_share == [0.0] * 6 + [6.7]
