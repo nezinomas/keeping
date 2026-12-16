@@ -2,46 +2,102 @@ from datetime import date
 
 import pytest
 
+from ...lib.drink_quantity import DrinkQuantity
 from ...services.model_services import (
     DrinkModelService,
+    DrinkTargetDTO,
     DrinkTargetModelService,
     NoDrinkTarget,
 )
 from ..factories import DrinkFactory, DrinkTargetFactory
 
-
-@pytest.mark.django_db
-def test_years_are_the_years_holding_a_drink_oldest_first(main_user):
-    DrinkFactory(date=date(2005, 3, 1))
-    DrinkFactory(date=date(1999, 1, 1))
-    DrinkFactory(date=date(1999, 6, 1))
-
-    assert DrinkModelService(user=main_user).years() == [1999, 2005]
+pytestmark = pytest.mark.django_db
 
 
-@pytest.mark.django_db
-def test_years_without_records_is_empty_not_none(main_user):
-    assert DrinkModelService(user=main_user).years() == []
+@pytest.mark.parametrize(
+    "dates, expected",
+    [
+        pytest.param(
+            [date(2005, 3, 1), date(1999, 1, 1), date(1999, 6, 1)],
+            [1999, 2005],
+            id="drinks",
+        ),
+        # empty, not None
+        pytest.param([], [], id="no_drinks"),
+    ],
+)
+def test_years_are_the_years_holding_a_drink_oldest_first(dates, expected, main_user):
+    for day in dates:
+        DrinkFactory(date=day)
+
+    assert DrinkModelService(user=main_user).years() == expected
 
 
-@pytest.mark.django_db
-def test_get_target_no_data(main_user):
-    target_dto = DrinkTargetModelService(user=main_user).get_target(1999)
+@pytest.mark.parametrize(
+    "field, values, factory, service",
+    [
+        pytest.param(
+            "date",
+            [date(1998, 12, 31), date(1999, 1, 1), date(2000, 1, 1)],
+            DrinkFactory,
+            DrinkModelService,
+            id="drink",
+        ),
+        pytest.param(
+            "year",
+            [1998, 1999, 2000],
+            DrinkTargetFactory,
+            DrinkTargetModelService,
+            id="target",
+        ),
+    ],
+)
+def test_year_reads_that_year_only(field, values, factory, service, main_user):
+    _before, inside, _after = [
+        factory(user=main_user, **{field: value}) for value in values
+    ]
 
-    assert target_dto == NoDrinkTarget()
-    assert target_dto.qty == 0.0
+    actual = service(user=main_user).year(1999)
+
+    assert list(actual) == [inside]
 
 
-@pytest.mark.django_db
-def test_get_target_with_data(main_user):
-    target = DrinkTargetFactory(user=main_user, year=1999)
-    target_dto = DrinkTargetModelService(user=main_user).get_target(1999)
+@pytest.mark.parametrize(
+    "theirs",
+    [
+        pytest.param([], id="none_set"),
+        pytest.param([1999], id="only_another_users"),
+    ],
+)
+def test_get_target_without_one_of_the_users_own_is_no_target(
+    theirs, main_user, second_user
+):
+    for year in theirs:
+        DrinkTargetFactory(user=second_user, year=year, quantity=500)
 
-    assert target_dto.has_data
-    assert target_dto.target_id == target.id
+    actual = DrinkTargetModelService(user=main_user).get_target(1999)
+
+    assert (actual, actual.has_data, actual.qty) == (NoDrinkTarget(), False, 0.0)
 
 
-@pytest.mark.django_db
+def test_get_target_is_the_years_target_as_a_drink_quantity(main_user):
+    main_user.drink_type = "beer"
+    target = DrinkTargetFactory(
+        user=main_user, year=1999, quantity=500, drink_type="beer"
+    )
+
+    actual = DrinkTargetModelService(user=main_user).get_target(1999)
+
+    assert (actual, actual.has_data, actual.amount.display) == (
+        DrinkTargetDTO(
+            target_id=target.id,
+            amount=DrinkQuantity(stdav=2.5, drink_type="beer", is_volume=True),
+        ),
+        True,
+        "500 ml",
+    )
+
+
 @pytest.mark.parametrize(
     "viewing, target_type, ml, expect_qty",
     [
@@ -68,33 +124,3 @@ def test_target_is_read_in_the_users_drink_type(
     actual = DrinkTargetModelService(user=main_user).get_target(1999)
 
     assert round(actual.qty, 4) == expect_qty
-
-
-@pytest.mark.django_db
-def test_target_amount_is_a_drink_quantity(main_user):
-    main_user.drink_type = "beer"
-    DrinkTargetFactory(user=main_user, year=1999, quantity=500, drink_type="beer")
-
-    actual = DrinkTargetModelService(user=main_user).get_target(1999).amount
-
-    assert actual.is_volume is True
-    assert actual.drink_type == "beer"
-    assert actual.stdav == 2.5
-    assert actual.display == "500 ml"
-
-
-@pytest.mark.django_db
-def test_get_target_only_the_users_own(main_user, second_user):
-    DrinkTargetFactory(user=second_user, year=1999, quantity=500)
-
-    assert DrinkTargetModelService(user=main_user).get_target(1999).has_data is False
-
-
-@pytest.mark.django_db
-def test_year_reads_only_that_years_target(main_user):
-    DrinkTargetFactory(user=main_user, year=1998)
-    target = DrinkTargetFactory(user=main_user, year=1999)
-
-    actual = DrinkTargetModelService(user=main_user).year(1999)
-
-    assert list(actual) == [target]
