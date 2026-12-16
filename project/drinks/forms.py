@@ -10,7 +10,7 @@ from ..core.lib.form_widgets import (
     YearPickerWidget,
 )
 from ..core.mixins.forms import OneTargetAYearMixin, UserTodayMixin, YearBetweenMixin
-from .apps import App_name
+from .apps import APP_NAME
 from .lib.drink_quantity import DrinkQuantity
 from .lib.drinks_options import MAX_BOTTLES
 from .models import Drink, DrinkTarget
@@ -31,7 +31,7 @@ class DrinkForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.instance.counter_type = App_name
+        self.instance.counter_type = APP_NAME
 
         self.date_field_settings()
         pin(self.fields["user"], self.user)

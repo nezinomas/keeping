@@ -1,5 +1,7 @@
 from django.apps import AppConfig
 
+APP_NAME = "pensions"
+
 
 class PensionsConfig(AppConfig):
-    name = "project.pensions"
+    name = f"project.{APP_NAME}"

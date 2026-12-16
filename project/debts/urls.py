@@ -1,9 +1,9 @@
 from django.urls import path, register_converter
 
 from . import converters, views
-from .apps import App_name
+from .apps import APP_NAME
 
-app_name = App_name
+app_name = APP_NAME
 
 register_converter(converters.DebtTypeConverter, "debt_type")
 
