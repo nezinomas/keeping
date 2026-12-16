@@ -29,10 +29,7 @@ def test_account_items_current_journal(main_user, second_user):
 
     actual = AccountModelService(main_user).items()
 
-    assert len(actual) == 1
-    assert str(actual[0]) == "A1"
-    assert actual[0].journal.users.first().username == "bob"
-    assert actual[0].journal.title == "bob Journal"
+    assert [(a.title, a.journal) for a in actual] == [("A1", main_user.journal)]
 
 
 @pytest.mark.parametrize(

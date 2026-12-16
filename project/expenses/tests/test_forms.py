@@ -434,7 +434,6 @@ def test_expense_type_valid_data(main_user):
 
     assert data.title == "Title"
     assert data.necessary
-    assert data.journal.title == "bob Journal"
     assert data.journal == main_user.journal
 
 

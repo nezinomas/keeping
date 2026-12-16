@@ -12,9 +12,9 @@ pytestmark = pytest.mark.django_db
 
 
 def test_journal_str():
-    actual = JournalFactory.build()
+    actual = JournalFactory.build(title="Family")
 
-    assert str(actual) == "bob Journal"
+    assert str(actual) == "Family"
 
 
 def test_a_new_journal_marks_no_expense_type_unnecessary():

@@ -158,18 +158,32 @@ def test_settings_form_languages(main_user):
     assert form.count("<option value=") == 2
 
 
-def test_settings_form_lang_initial(main_user):
-    set_journal_lang(main_user, "en")
+def _titled_family(user):
+    user.journal.title = "Family"
+    user.journal.save()
+
+
+@pytest.mark.parametrize(
+    "journal_set, expected",
+    [
+        pytest.param(
+            lambda user: set_journal_lang(user, "en"),
+            '<option value="en" selected>Anglų</option>',
+            id="lang",
+        ),
+        pytest.param(
+            _titled_family,
+            '<input type="text" name="title" value="Family"',
+            id="title",
+        ),
+    ],
+)
+def test_settings_form_starts_on_the_journals_values(main_user, journal_set, expected):
+    journal_set(main_user)
 
     form = SettingsForm(user=main_user, today=TODAY).as_p()
 
-    assert '<option value="en" selected>Anglų</option>' in form
-
-
-def test_settings_form_title_initial(main_user):
-    form = SettingsForm(user=main_user, today=TODAY).as_p()
-
-    assert '<input type="text" name="title" value="bob Journal"' in form
+    assert expected in form
 
 
 def test_settings_form_save(main_user):
