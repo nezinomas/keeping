@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
-from ...core.tests.utils import count_queries, flat_figure_cells, hook
+from ...core.tests.utils import INVALID_CHOICE, count_queries, flat_figure_cells, hook
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
@@ -152,6 +152,12 @@ def test_import_get_anonymous_redirects_to_login(client):
 def _hook(tag, name):
     """An element of `tag` carrying the class `name` among its classes."""
     return rf"<{tag}\b[^>]*{hook(name)}"
+
+
+# a field's feedback refusing a choice the field does not offer
+_REFUSED_CHOICE = (
+    _hook("div", "invalid-feedback") + r"[^>]*>" + re.escape(INVALID_CHOICE)
+)
 
 
 def test_import_get_200_renders_upload_form(main_user, client_logged):
@@ -526,9 +532,7 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
         pytest.param(
             "account",
             # a form-wide error: it renders first in the form, after the csrf token
-            r'name="csrfmiddlewaretoken" value="[^"]*">\s*'
-            + _hook("div", "invalid-feedback")
-            + r"[^>]*>Pasirinkite tinkamą reikšmę",
+            r'name="csrfmiddlewaretoken" value="[^"]*">\s*' + _REFUSED_CHOICE,
             id="account",
         ),
         pytest.param(
@@ -540,8 +544,7 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
         pytest.param(
             "expense_type",
             r'<select name="form-0-expense_type"[^>]*>(?:(?!</td>).)*</select>\s*'
-            + _hook("div", "invalid-feedback")
-            + r"[^>]*>Pasirinkite tinkamą reikšmę\. Parinkta reikšmė nėra galima\.",
+            + _REFUSED_CHOICE,
             id="expense_type",
         ),
     ],

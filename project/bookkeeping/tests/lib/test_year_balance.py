@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import polars as pl
 import pytest
 
+from ....core.lib.table_columns import ACCOUNT_FEE
 from ...lib.make_dataframe import YearMonths
 from ...lib.year_balance import YearBalance
 
@@ -19,6 +20,7 @@ MONTHLY = [
     "borrow_return",
     "lend",
     "lend_return",
+    ACCOUNT_FEE,
 ]
 
 
@@ -33,19 +35,22 @@ def _year_of(*months):
     )
 
 
+JANUARY = {
+    "incomes": 55,
+    "expenses": 15,
+    "savings": 1,
+    "savings_close": 5,
+    "borrow": 25,
+    "borrow_return": 15,
+    "lend": 10,
+    "lend_return": 5,
+}
+
+
 def _months():
     """1999's rows: January and February hold figures, every later month zero."""
     first = [
-        {
-            "incomes": 55,
-            "expenses": 15,
-            "savings": 1,
-            "savings_close": 5,
-            "borrow": 25,
-            "borrow_return": 15,
-            "lend": 10,
-            "lend_return": 5,
-        },
+        JANUARY,
         {"incomes": 125},
     ]
     return _year_of(*first)
@@ -73,17 +78,26 @@ def _balance_rows():
     ]
 
 
-TOTAL_ROW = {
+# only January holds figures but February's incomes
+TOTAL_ROW = JANUARY | {
     "incomes": 180,
-    "expenses": 15,
     "balance": 165,
-    "savings": 1,
-    "savings_close": 5,
-    "borrow": 25,
-    "borrow_return": 15,
-    "lend": 10,
-    "lend_return": 5,
+    ACCOUNT_FEE: 0,
     "money_flow": 1975,
+}
+# each column's year over twelve months, the year being over
+AVERAGE_ROW = {
+    "incomes": 15,
+    "expenses": 1.25,
+    "balance": 13.75,
+    "savings": 0.0833333,
+    "savings_close": 0.4166667,
+    "borrow": 2.0833333,
+    "borrow_return": 1.25,
+    "lend": 0.8333333,
+    "lend_return": 0.4166667,
+    ACCOUNT_FEE: 0,
+    "money_flow": 164.5833333,
 }
 
 
@@ -94,6 +108,7 @@ TOTAL_ROW = {
         pytest.param(lambda b: b.total_row, TOTAL_ROW, id="total-row"),
         pytest.param(lambda b: b.amount_end, 175, id="amount-end"),
         pytest.param(lambda b: b.amount_balance, 165, id="amount-balance"),
+        pytest.param(lambda b: b.average, pytest.approx(AVERAGE_ROW), id="average"),
     ],
 )
 def test_a_year_balance_reads_its_rows_total_row_and_year_end(
@@ -108,24 +123,17 @@ def test_a_year_balance_reads_its_rows_total_row_and_year_end(
     "read, expect",
     [
         pytest.param(lambda b: b.amount_end, 0, id="amount-end"),
+        pytest.param(lambda b: b.amount_balance, 0, id="amount-balance"),
+        pytest.param(lambda b: b.money_flow, [], id="money-flow"),
         pytest.param(lambda b: (b.avg_incomes, b.avg_expenses), (0, 0), id="averages"),
     ],
 )
-def test_a_year_with_no_rows_ends_at_0_and_averages_0(data, read, expect):
+def test_a_year_with_no_rows_reads_0_and_an_empty_flow(data, read, expect):
     data.data = pl.DataFrame()
 
     actual = YearBalance(data=data, amount_start=0, today=TODAY)
 
     assert read(actual) == expect
-
-
-def test_months_balance_average(data, amount_start):
-    balance = YearBalance(data=data, amount_start=amount_start, today=TODAY)
-
-    # each column's year over twelve months, the year being over
-    expect = {column: total / 12 for column, total in TOTAL_ROW.items()}
-
-    assert balance.average == pytest.approx(expect)
 
 
 @pytest.mark.parametrize(
@@ -155,9 +163,25 @@ def test_months_balance_average(data, amount_start):
             [-7, -4] + [-5] * 10,
             id="a-flow-below-zero",
         ),
+        pytest.param(
+            0,
+            [{"incomes": 3}] + [{}] * 10 + [{"expenses": 1}],
+            [3] * 11 + [2],
+            id="december-ends-the-year",
+        ),
+        pytest.param(
+            1,
+            [
+                JANUARY | {ACCOUNT_FEE: 4},
+                {"incomes": 125},
+            ],
+            [46] + [171] * 11,
+            id="an-account-charged-savings-fee-leaves",
+        ),
+        pytest.param(5, [{ACCOUNT_FEE: 3}], [2] * 12, id="a-fee-alone-leaves"),
     ],
 )
-def test_money_flow_runs_from_the_start_through_every_column(
+def test_money_flow_runs_from_the_start_through_every_column_to_the_end(
     amount_start, months, expect
 ):
     balance = YearBalance(
@@ -166,7 +190,7 @@ def test_money_flow_runs_from_the_start_through_every_column(
         today=TODAY,
     )
 
-    assert balance.money_flow == expect
+    assert (balance.money_flow, balance.amount_end) == (expect, expect[-1])
 
 
 # 180 in over January and February; 1, 2 and 3 out, March's left out until reached
@@ -186,19 +210,6 @@ def test_averages_divide_by_the_months_the_year_has_reached(data, today, expect)
     balance = YearBalance(data=data, amount_start=0, today=today)
 
     assert (balance.avg_incomes, balance.avg_expenses) == expect
-
-
-def test_balance_money_flow_subtracts_account_charged_savings_fees(data, amount_start):
-    without_fee = YearBalance(
-        data=data, amount_start=amount_start, today=TODAY
-    ).money_flow
-
-    fee = [4] + [0] * (len(data.data) - 1)
-    data.data = data.data.with_columns(savings_account_fee=pl.Series(fee))
-    actual = YearBalance(data=data, amount_start=amount_start, today=TODAY)
-
-    assert actual.money_flow == [flow - 4 for flow in without_fee]
-    assert actual.amount_end == without_fee[-1] - 4
 
 
 @pytest.mark.parametrize(

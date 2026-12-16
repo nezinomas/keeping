@@ -3,9 +3,8 @@ from datetime import date
 import pytest
 from django.db import IntegrityError
 from django.db.models import QuerySet
-from django.utils.translation import gettext as _
 
-from ...core.tests.utils import count_queries
+from ...core.tests.utils import TOO_SHORT_OF_3, at_least, count_queries, too_long
 from ..forms import (
     CopyPlanForm,
     IncomePlanForm,
@@ -69,7 +68,9 @@ def test_plan_blank_data(main_user, kind):
     form = kind.form(user=main_user, today=TODAY, data={})
 
     assert not form.is_valid()
-    assert set(form.errors) == BLANK_DATA_ERRORS[kind.model]
+    assert form.errors == {
+        field: ["Šis laukas yra privalomas."] for field in BLANK_DATA_ERRORS[kind.model]
+    }
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
@@ -80,7 +81,7 @@ def test_plan_negative_number(main_user, kind):
     form = kind.form(user=main_user, today=TODAY, data=data)
 
     assert not form.is_valid()
-    assert len(form.errors) == 12
+    assert form.errors == {month: [at_least("0.01")] for month in MONTHS}
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
@@ -128,17 +129,15 @@ def test_plan_save_converts_to_cents(main_user, kind):
     assert form.is_valid()
     form.save()
 
-    assert kind.model.objects.count() == 2
+    grouping = {**kind.extra, **pks}
+    actual = kind.model.objects.order_by("month").values_list(
+        "month", "price", "year", *grouping
+    )
 
-    jan_plan = kind.model.objects.get(month=1)
-    mar_plan = kind.model.objects.get(month=3)
-
-    assert jan_plan.price == 1
-    assert mar_plan.price == 250
-    for plan in (jan_plan, mar_plan):
-        assert plan.year == 1999
-        for field, value in {**kind.extra, **types}.items():
-            assert getattr(plan, field) == value
+    assert list(actual) == [
+        (1, 1, 1999, *grouping.values()),
+        (3, 250, 1999, *grouping.values()),
+    ]
 
 
 def test_income_month_accepts_a_decimal_comma(main_user):
@@ -212,10 +211,10 @@ def test_plan_updates_and_deletes_rows(main_user, kind):
     assert form.is_valid()
     form.save()
 
-    assert kind.model.objects.count() == 2
-    assert kind.model.objects.filter(month=2).exists() is False
-    assert kind.model.objects.get(month=1).price == 15000
-    assert kind.model.objects.get(month=3).price == 30000
+    assert sorted(kind.model.objects.values_list("month", "price")) == [
+        (1, 15000),
+        (3, 30000),
+    ]
 
 
 @pytest.mark.parametrize("kind", GROUPED_KINDS, ids=lambda k: k.model.__name__)
@@ -275,12 +274,7 @@ def test_necessary_form_title_too_short(main_user):
     form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
 
     assert not form.is_valid()
-    assert "title" in form.errors
-
-    assert (
-        "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų (dabartinis ilgis 2)."
-        in form.errors["title"][0]
-    )
+    assert form.errors == {"title": [TOO_SHORT_OF_3.format(2)]}
 
 
 def test_necessary_form_title_too_long(main_user):
@@ -296,11 +290,7 @@ def test_necessary_form_title_too_long(main_user):
     form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
 
     assert not form.is_valid()
-    assert "title" in form.errors
-    assert (
-        "Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip 100 ženklų (dabartinis ilgis 101)."
-        in form.errors["title"][0]
-    )
+    assert form.errors == {"title": [too_long(100, 101)]}
 
 
 @pytest.mark.parametrize(
@@ -325,12 +315,12 @@ def test_necessary_form_title_invalid_characters(main_user, title):
     form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
 
     assert not form.is_valid()
-    assert "title" in form.errors
-
-    assert (
-        _("Title can only contain letters, numbers, spaces, hyphens, and underscores.")
-        in form.errors["title"][0]
-    )
+    assert form.errors == {
+        "title": [
+            "Pavadinimas gali turėti tik raides, skaičius, tarpus, brūkšnelius ir "
+            "pabraukimo simbolius."
+        ]
+    }
 
 
 def test_copy_init(main_user):

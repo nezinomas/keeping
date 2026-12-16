@@ -3,20 +3,19 @@ from django.db.models import Sum
 from ...core.services.model_services import (
     BaseModelService,
     DatedModelService,
+    profit_sums,
     yearly_sums,
 )
 from .. import models
 
 
 class PensionTypeModelService(BaseModelService):
+    # not a JournalTypeModelService: the funds list reads no journal, so none joins
     def get_queryset(self):
         return models.PensionType.objects.filter(journal=self.user.journal)
 
     def items(self):
         return self.objects
-
-    def all(self):
-        return self.objects.all()
 
 
 class PensionModelService(DatedModelService):
@@ -51,15 +50,4 @@ class PensionBalanceModelService(DatedModelService):
 
     def sum_by_year(self):
         """Per year, summed over the rows that show a profit."""
-        return (
-            self.objects.filter(models.PensionBalance.shows_profit_q())
-            .values("year")
-            .annotate(
-                incomes=Sum("incomes"),
-                profit=Sum("profit_sum"),
-                total=Sum("market_value"),
-                fee=Sum("fee"),
-            )
-            .order_by("year")
-            .values("year", "incomes", "profit", "total", "fee")
-        )
+        return profit_sums(self.objects)

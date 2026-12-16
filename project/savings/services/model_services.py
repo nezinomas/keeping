@@ -15,19 +15,19 @@ from django.db.models.expressions import Combinable
 from django.db.models.functions import Coalesce, ExtractYear, TruncMonth
 
 from ...core.lib.date import last_months_window
-from ...core.lib.table_columns import SAVINGS
+from ...core.lib.table_columns import ACCOUNT_FEE, SAVINGS
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import (
     DatedModelService,
     JournalTypeModelService,
     max_year,
+    profit_sums,
     sums_by_type,
     yearly_sums,
 )
 from .. import models
 
 CHARGED = Q(saving_type__fee_source=models.SavingType.FeeSource.ACCOUNT)
-ACCOUNT_FEE = "savings_account_fee"
 YearRows = tuple[tuple[QuerySet, Combinable], ...]
 
 
@@ -146,11 +146,6 @@ class SavingModelService(SumMixin, DatedModelService):
     def sum_by_month_and_type(self, year: int):
         return sums_by_type(self.year(year), TruncMonth, "saving_type")
 
-    def sum_by_day_and_type(self, year: int, month: int):
-        return self.day_sum_of_month(self.objects, year=year, month=month).values(
-            "date", "sum", title=F("saving_type__title")
-        )
-
     def sum_by_day_of_month(self, year: int, month: int):
         return self.day_sum_of_month(self.objects, year=year, month=month).annotate(
             title=Value(SAVINGS)
@@ -197,23 +192,4 @@ class SavingBalanceModelService(DatedModelService):
 
     def sum_by_type(self):
         """Per year and type, summed over the rows that show a profit."""
-        return (
-            self.objects.filter(models.SavingBalance.shows_profit_q())
-            .values("year", type=F("saving_type__type"))
-            .annotate(
-                incomes=Sum("incomes"),
-                profit=Sum("profit_sum"),
-                total=Sum("market_value"),
-                fee=Sum("fee"),
-            )
-            .order_by("year")
-            .values("year", "incomes", "profit", "total", "fee", "type")
-        )
-
-    def sum_by_year(self):
-        return (
-            self.objects.values("year")
-            .annotate(incomes=Sum("incomes"), profit=Sum("profit_sum"))
-            .order_by("year")
-            .values("year", "incomes", "profit")
-        )
+        return profit_sums(self.objects, type=F("saving_type__type"))

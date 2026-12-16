@@ -31,7 +31,7 @@ class MonthDataProvider:
             **self._dienos_fields(),
             last_year_expenses=self._expenses(self.year - 1),
             last_year_savings=self._savings(self.year - 1),
-            incomes=IncomeModelService(self.user).sum_of_month(self.year, self.month),
+            incomes=IncomeModelService(self.user).total_of_month(self.year, self.month),
             account_fees=list(
                 SavingModelService(self.user).account_fees_by_day(self.year, self.month)
             ),
@@ -54,7 +54,9 @@ class MonthDataProvider:
 
     def _expenses(self, year: int) -> list[dict]:
         return list(
-            ExpenseModelService(self.user).sum_by_day_and_type(year, self.month)
+            ExpenseModelService(self.user).sum_by_day_of_month_and_type(
+                year, self.month
+            )
         )
 
     def _savings(self, year: int) -> list[dict]:

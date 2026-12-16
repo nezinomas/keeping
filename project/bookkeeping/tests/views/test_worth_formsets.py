@@ -9,6 +9,7 @@ from django.urls import reverse
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
+    INVALID_CHOICE,
     PICKER_SCRIPT,
     count_queries,
     element,
@@ -179,12 +180,7 @@ def test_worth_form_rejects_an_owner_of_another_journal(
         field_errors(actual.content.decode("utf-8")),
         worth.model.objects.count(),
     ) == (
-        [
-            (
-                f"form-0-{worth.owner_field}",
-                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-            )
-        ],
+        [(f"form-0-{worth.owner_field}", INVALID_CHOICE)],
         0,
     )
 
@@ -327,10 +323,7 @@ def test_post_with_invalid_formset_returns_the_formset_with_its_errors(client_lo
     ) == (
         [
             ("form-0-date", "Įveskite tinkamą datą/laiką."),
-            (
-                "form-0-account",
-                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-            ),
+            ("form-0-account", INVALID_CHOICE),
             ("form-0-price", "Įveskite skaičių."),
         ],
         0,

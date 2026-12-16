@@ -5,11 +5,23 @@ from django.utils.translation import gettext as _
 
 from ....core.lib.money_cells import CARD_PLACES, amount, percent
 from ....core.lib.stat_card import Card, EmptyStatCard, StatCard
+from ....core.lib.table_columns import (
+    ACCOUNT_FEE,
+    BALANCE,
+    BORROW,
+    BORROW_RETURN,
+    EXPENSES,
+    INCOMES,
+    LEND,
+    LEND_RETURN,
+    MONEY_FLOW,
+    SAVINGS,
+    SAVINGS_CLOSE,
+)
 from ....core.lib.translation import month_names
 from ....core.lib.year_boundary import YearBoundary
 from ....debts.models import Debt
 from ....debts.services.model_services import DebtModelService
-from ....savings.services.model_services import ACCOUNT_FEE
 from ....users.models import User
 from ...lib.balance_base import BalanceBase
 from ...lib.make_dataframe import MakeDataFrame
@@ -19,17 +31,17 @@ from ..wealth.presenters import WealthPresenter
 from .providers import IndexDataProvider
 
 INDEX_COLUMNS = (
-    "incomes",
-    "expenses",
-    "savings",
-    "savings_close",
+    INCOMES,
+    EXPENSES,
+    SAVINGS,
+    SAVINGS_CLOSE,
     ACCOUNT_FEE,
-    "borrow",
-    "borrow_return",
-    "lend",
-    "lend_return",
-    "balance",
-    "money_flow",
+    BORROW,
+    BORROW_RETURN,
+    LEND,
+    LEND_RETURN,
+    BALANCE,
+    MONEY_FLOW,
 )
 MONTHS = range(1, 13)
 
@@ -56,13 +68,10 @@ class IndexContextBuilder:
     """What Apžvalga and Balansas read: the year's balance, and the Account balances
     table, whose total the Cash-flow check holds against the year's end."""
 
-    def __init__(self, balance: YearBalance, accounts: dict):
+    def __init__(self, balance: YearBalance, accounts: dict, accounts_total: int):
         self._balance = balance
         self.accounts = accounts
-
-    @property
-    def accounts_total(self) -> int:
-        return self.accounts["total_row"]["balance"]
+        self.accounts_total = accounts_total
 
     def balance_context(self) -> dict:
         return {
@@ -108,9 +117,8 @@ class IndexContextBuilder:
         ]
 
 
-def _profit_card(title: str, table: dict) -> Card:
+def _profit_card(title: str, total: dict) -> Card:
     """A table's total profit or loss, empty at none (no rows, or a total of zero)."""
-    total = table["total_row"]
     if not total["profit_sum"]:
         return EmptyStatCard(title)
 
@@ -136,8 +144,8 @@ def funds_context(savings: dict, pensions: dict) -> dict:
     return {
         "cards": [
             savings["saved_share"],
-            _profit_card(_("Fund profit"), savings),
-            _profit_card(_("Pension profit"), pensions),
+            _profit_card(_("Fund profit"), savings["total_row"]),
+            _profit_card(_("Pension profit"), pensions["total_row"]),
         ],
         "tables": [
             {**savings, "id": "savings", "name_title": _("Fund")},
@@ -152,8 +160,11 @@ def load_service(user: User, year: int, today: date) -> IndexContextBuilder:
     df = MakeDataFrame.for_year(year, dto.monthly_data, INDEX_COLUMNS)
     balance = YearBalance(data=df, amount_start=dto.amount_start, today=today)
 
+    accounts_table = accounts.load_service(user, year)
     return IndexContextBuilder(
-        balance=balance, accounts=accounts.load_service(user, year)
+        balance=balance,
+        accounts=accounts_table,
+        accounts_total=accounts_table["total_row"]["balance"],
     )
 
 
@@ -170,11 +181,11 @@ class MonthCharts:
     @classmethod
     def load(cls, user: User, year: int, today: date) -> "MonthCharts":
         data = IndexDataProvider(user, year).get_incomes_and_expenses()
-        df = MakeDataFrame.for_year(year, data, ("incomes", "expenses")).data
+        df = MakeDataFrame.for_year(year, data, (INCOMES, EXPENSES)).data
         boundary = YearBoundary(year, today)
         return cls(
-            df["incomes"].to_list(),
-            df["expenses"].to_list(),
+            df[INCOMES].to_list(),
+            df[EXPENSES].to_list(),
             BalanceBase(df).average_over(boundary.months_elapsed),
             frozenset(row["date"].month for row in data),
             boundary,
@@ -185,10 +196,10 @@ class MonthCharts:
             "categories": list(month_names().values()),
             "incomes": self._drawn(self.incomes),
             "incomes_title": _("Incomes"),
-            "incomes_average": round(self.averages["incomes"]),
+            "incomes_average": round(self.averages[INCOMES]),
             "expenses": self._drawn(self.expenses),
             "expenses_title": _("Expenses"),
-            "expenses_average": round(self.averages["expenses"]),
+            "expenses_average": round(self.averages[EXPENSES]),
             "current_month": [
                 self.boundary.is_current and month == self.boundary.today.month
                 for month in MONTHS

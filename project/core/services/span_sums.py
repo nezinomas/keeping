@@ -3,6 +3,8 @@ from datetime import date
 from django.db.models import F, Max, Sum
 from django.db.models.functions import TruncMonth
 
+from .model_services import period_sums
+
 
 class SpanReadsMixin:
     """Reads of a dated model service over a span; the caller gives the bounds."""
@@ -18,14 +20,9 @@ class SpanReadsMixin:
         )
 
     def sum_by_month_between(self, start: date, end: date):
-        return (
-            self.objects.filter(date__range=(start, end))
-            .annotate(month=TruncMonth("date"))
-            .values("month")
-            .annotate(sum=Sum("price"))
-            .order_by("month")
-            .values("sum", date=F("month"))
-        )
+        return period_sums(
+            self.objects.filter(date__range=(start, end)), TruncMonth, sum=Sum("price")
+        ).values("sum", date=F("period"))
 
     def last_date_by(self, field: str, end: date):
         return (

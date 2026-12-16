@@ -36,10 +36,10 @@ class ChartSummaryExpensesServiceData:
         return types, names
 
     def _get_types(self, types: list) -> list[dict]:
-        return ExpenseModelService(self.user).sum_by_year_type(types)
+        return ExpenseModelService(self.user).sum_by_year_of_types(types)
 
     def _get_names(self, names: list) -> list[dict]:
-        return ExpenseModelService(self.user).sum_by_year_name(names)
+        return ExpenseModelService(self.user).sum_by_year_of_names(names)
 
 
 @dataclass

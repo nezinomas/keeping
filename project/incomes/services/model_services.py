@@ -1,6 +1,7 @@
 from django.db.models import Sum, Value
 from django.db.models.functions import TruncMonth, TruncYear
 
+from ...core.lib.table_columns import INCOMES
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import (
     DatedModelService,
@@ -32,9 +33,9 @@ class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
         return self.year_sum(self.objects)
 
     def sum_by_month(self, year: int):
-        return self.month_sum(self.objects, year).annotate(title=Value("incomes"))
+        return self.month_sum(self.objects, year).annotate(title=Value(INCOMES))
 
-    def sum_of_month(self, year: int, month: int) -> int:
+    def total_of_month(self, year: int, month: int) -> int:
         return self.objects.filter(date__year=year, date__month=month).aggregate(
             Sum("price", default=0)
         )["price__sum"]

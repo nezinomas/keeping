@@ -168,7 +168,7 @@ def test_incomes_sum_each_period_oldest_first(main_user, rows, read, expected):
 @pytest.mark.parametrize(
     "month, expect", [(2, 4), (4, 0)], ids=["february", "an_empty_month"]
 )
-def test_income_sum_of_month_sums_that_months_rows(main_user, month, expect):
+def test_income_total_of_month_sums_that_months_rows(main_user, month, expect):
     for day, price in [
         (date(1998, 2, 1), 1),
         (date(1999, 1, 31), 2),
@@ -178,7 +178,7 @@ def test_income_sum_of_month_sums_that_months_rows(main_user, month, expect):
     ]:
         IncomeFactory(date=day, price=price)
 
-    actual = IncomeModelService(main_user).sum_of_month(1999, month)
+    actual = IncomeModelService(main_user).total_of_month(1999, month)
 
     assert actual == expect
 

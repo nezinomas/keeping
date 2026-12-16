@@ -5,6 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.tests.utils import too_long
 from ..forms_import import (
     ReceiptUploadForm,
     ReviewFormSet,
@@ -270,10 +271,7 @@ def test_line_form_keyword_too_long(main_user):
     form = ReviewLineForm(user=main_user, year=1999, data=data)
 
     assert not form.is_valid()
-    assert form.errors["keyword"] == [
-        "Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip 100 ženklų "
-        "(dabartinis ilgis 101)."
-    ]
+    assert form.errors == {"keyword": [too_long(100, 101)]}
 
 
 def test_line_form_keyword_of_stored_length_passes(main_user):

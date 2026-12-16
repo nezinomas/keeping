@@ -8,23 +8,25 @@ from django.db.models import (
     F,
     Func,
     Q,
+    QuerySet,
     Sum,
     Value,
     When,
 )
 from django.db.models.functions import (
     Concat,
-    ExtractYear,
     TruncDay,
     TruncMonth,
 )
 
 from ...core.lib.date import last_months_window
+from ...core.lib.table_columns import EXPENSES
 from ...core.lib.utils import add_fast_urls
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import (
     DatedModelService,
     JournalTypeModelService,
+    period_sums,
     sums_by_type,
     yearly_sums,
 )
@@ -85,76 +87,66 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
         return self.objects
 
     def sum_by_month(self, year: int):
-        return self.month_sum(self.objects, year).annotate(title=Value("expenses"))
+        return self.month_sum(self.objects, year).annotate(title=Value(EXPENSES))
 
     def sum_by_month_and_type(self, year: int):
         return sums_by_type(self.year(year), TruncMonth, "expense_type")
 
     def sum_by_month_and_name(self, year: int):
         return (
-            self.objects.filter(date__year=year)
-            .annotate(month=TruncMonth("date"))
-            .values("month", "expense_type", "expense_name")
-            .annotate(
+            period_sums(
+                self.year(year),
+                TruncMonth,
+                "expense_type",
+                "expense_name",
                 sum=Sum("price"),
+            )
+            .annotate(
                 title=F("expense_name__title"),
                 type_title=F("expense_type__title"),
                 type_slug=F("expense_type__slug"),
-                date=F("month"),
+                date=F("period"),
             )
-            .order_by("expense_name__title", "month")
+            .order_by("expense_name__title", "date")
             .values("date", "sum", "title", "type_title", "type_slug")
         )
 
-    def sum_by_day_and_type(self, year: int, month: int):
+    def sum_by_day_of_month_and_type(self, year: int, month: int):
         return (
-            self.objects.filter(date__year=year, date__month=month)
-            .annotate(day=TruncDay("date"))
-            .values("day", "expense_type")
-            .annotate(
+            period_sums(
+                self.objects.filter(date__year=year, date__month=month),
+                TruncDay,
+                "expense_type",
                 sum=Sum("price"),
                 exception_sum=Sum(Case(When(exception=1, then="price"), default=0)),
-                title=F("expense_type__title"),
-                date=F("day"),
             )
-            .order_by("day")
+            .annotate(title=F("expense_type__title"), date=F("period"))
             .values("date", "sum", "exception_sum", "title")
         )
 
     def sum_by_year(self):
         return self.year_sum(self.objects)
 
-    def sum_by_year_type(self, expense_type: Sequence[str] = ()):
-        objects = (
-            self.objects.filter(expense_type__in=expense_type)
-            if expense_type
-            else self.objects
+    def sum_by_year_of_types(self, types: Sequence[int]):
+        """Per year, the sums of each of the Expense types `types` (their ids)."""
+        return self._year_sums(
+            self.objects.filter(expense_type__in=types),
+            "expense_type",
+            F("expense_type__title"),
         )
 
+    def sum_by_year_of_names(self, names: Sequence[int]):
+        """Per year, the sums of each of the Expense names `names` (their ids)."""
+        return self._year_sums(
+            self.objects.filter(expense_name__in=names),
+            "expense_name",
+            Concat("expense_name__parent__title", Value(" / "), "expense_name__title"),
+        )
+
+    def _year_sums(self, expenses, owner: str, title) -> QuerySet:
         return (
-            objects.annotate(year=ExtractYear("date"))
-            .values("year", "expense_type")
-            .annotate(sum=Sum("price"), title=F("expense_type__title"))
-            .order_by("year")
-            .values("year", "sum", "title")
-        )
-
-    def sum_by_year_name(self, expense_name: Sequence[str] = ()):
-        objects = (
-            self.objects.filter(expense_name__in=expense_name)
-            if expense_name
-            else self.objects
-        )
-
-        return (
-            objects.annotate(year=ExtractYear("date"))
-            .values("year", "expense_name")
-            .annotate(
-                sum=Sum("price"),
-                title=Concat(
-                    "expense_name__parent__title", Value(" / "), "expense_name__title"
-                ),
-            )
+            self.year_sum(expenses, owner)
+            .annotate(title=title)
             .values("year", "sum", "title")
         )
 

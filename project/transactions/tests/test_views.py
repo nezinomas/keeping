@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     FILLED_FIGURE,
     FOLD_SWITCH,
     FOLDED,
+    INVALID_CHOICE,
     OPTIONS,
     PAPER_PARTS,
     acts_both_ways,
@@ -553,14 +554,8 @@ def test_save_invalid_data(client_logged, kind):
         0,
         [
             ("date", "Įveskite tinkamą datą."),
-            (
-                "from_account",
-                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-            ),
-            (
-                "to_account",
-                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-            ),
+            ("from_account", INVALID_CHOICE),
+            ("to_account", INVALID_CHOICE),
             ("price", "Įveskite skaičių."),
         ],
     )

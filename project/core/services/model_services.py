@@ -69,15 +69,45 @@ def yearly_sums(objects: QuerySet, owner: str, **sums: Aggregate) -> QuerySet:
     )
 
 
+def period_sums(
+    objects: QuerySet, period: type[TruncBase], *by: str, **sums: Aggregate
+) -> QuerySet:
+    """The `sums` per `period` of the date (and per each field of `by`), oldest
+    first: {"period", *by, **sums}."""
+    # `date` names a model field, so the truncation groups under another name
+    return (
+        objects.annotate(period=period("date"))
+        .values("period", *by)
+        .annotate(**sums)
+        .order_by("period")
+    )
+
+
 def sums_by_type(
     objects: QuerySet, period: type[TruncBase], type_field: str
 ) -> QuerySet:
     """The price per `period` of the date and type (`type_field`, its foreign key), by
     the type's title: {"date", "sum", "title"}."""
     return (
-        objects.annotate(period=period("date"))
-        .values("period", type_field)
-        .annotate(sum=Sum("price"), title=F(f"{type_field}__title"), date=F("period"))
+        period_sums(objects, period, type_field, sum=Sum("price"))
+        .annotate(title=F(f"{type_field}__title"), date=F("period"))
         .order_by(f"{type_field}__title", "date")
         .values("date", "sum", "title")
+    )
+
+
+def profit_sums(objects: QuerySet, **by: Combinable) -> QuerySet:
+    """Balance rows' sums per year (and per each of `by`), over the rows that show
+    a profit: {"year", "incomes", "profit", "total", "fee", *by}."""
+    return (
+        objects.filter(objects.model.shows_profit_q())
+        .values("year", **by)
+        .annotate(
+            incomes=Sum("incomes"),
+            profit=Sum("profit_sum"),
+            total=Sum("market_value"),
+            fee=Sum("fee"),
+        )
+        .order_by("year")
+        .values("year", "incomes", "profit", "total", "fee", *by)
     )

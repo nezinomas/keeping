@@ -257,18 +257,50 @@ def test_pension_balance_year(main_user):
     assert list(actual) == [balance]
 
 
-@time_machine.travel("1999-1-1")
-def test_sum_by_year(main_user):
+def one_fund_carried_a_year():
     PensionFactory(price=1, fee=0)
     PensionFactory(price=2, fee=0)
     PensionWorthFactory(pension_type=PensionType.objects.get(), price=5)
 
+
+def two_funds_of_a_year():
+    # every fund before any balance row: a fund's save re-syncs the table
+    funds = {title: PensionTypeFactory(title=title) for title in ("A", "B")}
+    for title, figure in (("A", 1), ("B", 10)):
+        PensionBalanceFactory(
+            pension_type=funds[title],
+            incomes=figure,
+            profit_sum=2 * figure,
+            market_value=3 * figure,
+            fee=4 * figure,
+        )
+
+
+@time_machine.travel("1999-1-1")
+@pytest.mark.parametrize(
+    "seed, expect",
+    [
+        pytest.param(
+            one_fund_carried_a_year,
+            [
+                {"year": 1999, "incomes": 3, "profit": 2, "total": 5, "fee": 0},
+                {"year": 2000, "incomes": 3, "profit": 2, "total": 5, "fee": 0},
+            ],
+            id="one_fund_carried",
+        ),
+        pytest.param(
+            two_funds_of_a_year,
+            [{"year": 1999, "incomes": 11, "profit": 22, "total": 33, "fee": 44}],
+            id="two_funds_summed",
+        ),
+    ],
+)
+def test_sum_by_year(main_user, seed, expect):
+    seed()
+
     actual = list(PensionBalanceModelService(main_user).sum_by_year())
 
-    assert actual == [
-        {"year": year, "incomes": 3, "profit": 2, "total": 5, "fee": 0}
-        for year in (1999, 2000)
-    ]
+    assert actual == expect
 
 
 def test_pension_balance_sorting(main_user):

@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     FIGURE_STATE,
     FOLD_SWITCH,
     FOLDED,
+    INVALID_CHOICE,
     PAPER_PARTS,
     acts_both_ways,
     both_ways,
@@ -320,14 +321,8 @@ def test_saving_save(client_logged):
             {"date": "x", "price": "x", "fee": "x", "account": "x", "saving_type": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "saving_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("account", INVALID_CHOICE),
+                ("saving_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
                 ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
                 ("fee", "Įveskite skaičių."),
