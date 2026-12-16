@@ -15,6 +15,7 @@ from django.utils.html import escape
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     FIGURE_STATE,
+    INVALID_CHOICE,
     PAPER_PARTS,
     acts_both_ways,
     both_ways,
@@ -554,41 +555,18 @@ def test_plan_new(
 @pytest.mark.parametrize(
     "kind, own_data, error_fields",
     [
-        pytest.param(
-            INCOME,
-            {"income_type": 0},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                (
-                    "income_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-            ],
-            id="income_new_invalid_data",
-        ),
-        pytest.param(
-            EXPENSE,
-            {"expense_type": 0},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                (
-                    "expense_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-            ],
-            id="expense_new_invalid_data",
-        ),
-        pytest.param(
-            SAVING,
-            {"saving_type": 0},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                (
-                    "saving_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-            ],
-            id="saving_new_invalid_data",
+        *(
+            pytest.param(
+                kind,
+                {field: 0},
+                [("year", "Įveskite pilną skaičių."), (field, INVALID_CHOICE)],
+                id=f"{name}_new_invalid_data",
+            )
+            for kind, field, name in (
+                (INCOME, "income_type", "income"),
+                (EXPENSE, "expense_type", "expense"),
+                (SAVING, "saving_type", "saving"),
+            )
         ),
         pytest.param(
             DAY, {}, [("year", "Įveskite pilną skaičių.")], id="day_invalid_data"

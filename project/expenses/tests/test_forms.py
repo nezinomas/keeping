@@ -7,6 +7,7 @@ from django.urls import reverse
 from PIL import Image
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.tests.utils import INVALID_CHOICE
 from ..forms import ExpenseForm, ExpenseNameForm, ExpenseTypeForm
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 
@@ -293,9 +294,7 @@ def test_expense_form_attachment_too_big(main_user, account, expense_name):
             {"expense_type": ""},
             {
                 "expense_type": ["Šis laukas yra privalomas."],
-                "expense_name": [
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."
-                ],
+                "expense_name": [INVALID_CHOICE],
             },
             id="no_type",
         ),

@@ -20,6 +20,8 @@ from .factories import (
 )
 
 LEND, BORROW = Debt.DebtType.LEND, Debt.DebtType.BORROW
+# the refusal to close a debt not yet returned, as its msgstr spells it
+CANT_CLOSE = "Negalite uždaryti dar negrąžintos skolos."
 DEBT_TYPES = [LEND, BORROW]
 
 DEBT_FACTORIES = {Debt.DebtType.LEND: LendFactory, Debt.DebtType.BORROW: BorrowFactory}

@@ -9,7 +9,9 @@ from django.urls import resolve, reverse
 from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
+    INVALID_CHOICE,
     PAPER_PARTS,
+    TOO_SHORT_OF_3,
     acts_both_ways,
     at_least,
     both_ways,
@@ -464,11 +466,7 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
             [
                 ("date", "Įveskite tinkamą datą."),
                 ("account", "Šis laukas yra privalomas."),
-                (
-                    "name",
-                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-                    "(dabartinis ilgis 1).",
-                ),
+                ("name", TOO_SHORT_OF_3.format(1)),
                 ("price", at_least("0.01")),
             ],
             id="debt",
@@ -479,7 +477,7 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
             [
                 ("date", "Šis laukas yra privalomas."),
                 ("account", "Šis laukas yra privalomas."),
-                ("debt", "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."),
+                ("debt", INVALID_CHOICE),
                 ("price", at_least("0.01")),
             ],
             id="return",

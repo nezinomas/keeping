@@ -14,10 +14,12 @@ from project.incomes.models import Income, IncomeType
 from .utils import (
     ATTRIBUTE,
     CSRF,
+    INVALID_CHOICE,
     LOG_OUT,
     SORT_PICK,
     SORT_TH_BUTTON,
     TAB_CONTENT_SYNC,
+    TOO_SHORT_OF_3,
     at_least,
     field_errors,
     hook,
@@ -563,13 +565,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
         pytest.param(
             lambda: reverse("counts:type_new"),
             {"title": "X"},
-            [
-                (
-                    "title",
-                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-                    "(dabartinis ilgis 1).",
-                )
-            ],
+            [("title", TOO_SHORT_OF_3.format(1))],
             CountType,
             id="counts_type_new",
         ),
@@ -584,14 +580,8 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             },
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "expense_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("account", INVALID_CHOICE),
+                ("expense_type", INVALID_CHOICE),
                 ("expense_name", "Šis laukas yra privalomas."),
                 ("quantity", at_least(1)),
                 ("price", "Įveskite skaičių."),
@@ -603,15 +593,8 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             lambda: reverse("expenses:name_new"),
             {"title": "x", "parent": 0},
             [
-                (
-                    "parent",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "title",
-                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-                    "(dabartinis ilgis 1).",
-                ),
+                ("parent", INVALID_CHOICE),
+                ("title", TOO_SHORT_OF_3.format(1)),
             ],
             ExpenseName,
             id="expenses_name_new",
@@ -621,14 +604,8 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             {"date": "x", "price": "x", "account": "x", "income_type": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "income_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("account", INVALID_CHOICE),
+                ("income_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
             ],
             Income,

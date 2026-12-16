@@ -8,6 +8,7 @@ from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ...services.model_services import DebtModelService, DebtReturnModelService
 from ..helpers import (
+    CANT_CLOSE,
     DEBT_FACTORIES,
     DEBT_TYPES,
     FIGURE,
@@ -161,7 +162,7 @@ def test_debt_update(main_user, client_logged, debt_type, existing):
             True,
             (),
             "closed",
-            "Negalite uždaryti dar negrąžintos skolos.",
+            CANT_CLOSE,
             id="cant_close",
         ),
     ],

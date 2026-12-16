@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from ...core.tests.utils import too_long
 from ...expenses.tests.factories import ExpenseTypeFactory
 from ...journals.models import Journal
 from ..forms import SettingsForm, UnnecessaryForm
@@ -234,8 +235,7 @@ def test_settings_form_title_follows_journal_title(title, main_user):
         (
             "x" * 101,
             "en",
-            "Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip 100 ženklų "
-            "(dabartinis ilgis 101).",
+            too_long(100, 101),
         ),
     ],
     ids=["empty_slug", "expanding_character", "too_long_says_so_once"],

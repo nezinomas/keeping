@@ -6,6 +6,7 @@ import time_machine
 from django.urls import reverse
 
 from ...core.tests.utils import (
+    INVALID_CHOICE,
     clean_content,
     closed_fold,
     field_errors,
@@ -55,10 +56,7 @@ def test_pensions_save(client_logged):
             {"date": "x", "price": "x", "pension_type": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "pension_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("pension_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
                 ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
                 ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),

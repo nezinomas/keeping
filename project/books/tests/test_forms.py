@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from ...core.tests.utils import too_long, too_short
 from ..forms import BookForm, BookTargetForm
 from ..models import Book
 from .factories import BookTargetFactory
@@ -113,21 +114,11 @@ def _max_length(field):
 
 
 def _too_long(field, length):
-    return {
-        field: [
-            f"Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip "
-            f"{_max_length(field)} ženklų (dabartinis ilgis {length})."
-        ]
-    }
+    return {field: [too_long(_max_length(field), length)]}
 
 
 def _too_short(field, minimum, length):
-    return {
-        field: [
-            f"Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip {minimum} ženklų "
-            f"(dabartinis ilgis {length})."
-        ]
-    }
+    return {field: [too_short(minimum, length)]}
 
 
 @pytest.mark.parametrize(
