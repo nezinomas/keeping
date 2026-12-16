@@ -5,6 +5,7 @@ import pytest
 from django.core.validators import ValidationError
 from django.db import IntegrityError, transaction
 
+from ...core.tests.utils import at_least, at_most
 from ..models import DrinkTarget
 from ..services.model_services import DrinkModelService, DrinkTargetModelService
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -168,7 +169,7 @@ def test_drink_target_str():
     assert str(actual) == "1999: 100.0"
 
 
-BELOW_THE_FLOOR = "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1974."
+BELOW_THE_FLOOR = at_least(1974)
 
 
 @pytest.mark.parametrize(
@@ -180,9 +181,7 @@ BELOW_THE_FLOOR = "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1974."
             id="negative",
         ),
         pytest.param(1973, BELOW_THE_FLOOR, id="1973"),
-        pytest.param(
-            2051, "Įsitikinkite, kad reikšmė yra mažesnė arba lygi 2050.", id="2051"
-        ),
+        pytest.param(2051, at_most(2050), id="2051"),
     ],
 )
 def test_drink_target_year_is_refused_outside_its_range(year, message, main_user):

@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import at_least
+from ...core.tests.utils import at_least, at_most
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -20,7 +20,7 @@ TODAY = date(1999, 1, 1)
 REQUIRED = "Šis laukas yra privalomas."
 DIFFERENT = "Metai turi būti skirtingi"
 AT_LEAST = at_least(1974)
-AT_MOST = "Įsitikinkite, kad reikšmė yra mažesnė arba lygi 2100."
+AT_MOST = at_most(2100)
 WHOLE = "Įveskite pilną skaičių."
 
 
