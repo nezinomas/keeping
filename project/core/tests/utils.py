@@ -641,6 +641,11 @@ def at_least(limit):
     return f"Įsitikinkite, kad reikšmė yra didesnė arba lygi {limit}."
 
 
+def at_most(limit):
+    """Django's `MaxValueValidator` message, as the Lithuanian locale words it."""
+    return f"Įsitikinkite, kad reikšmė yra mažesnė arba lygi {limit}."
+
+
 # a per-day figure is cents over a month's days, so it can hold a fraction of a cent
 DAY_FIGURE_CENTS = st.builds(
     truediv, st.integers(min_value=-(10**8), max_value=10**8), st.integers(1, 31)

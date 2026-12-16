@@ -5,6 +5,7 @@ import pytest
 from django.core.validators import ValidationError
 from django.db import IntegrityError, transaction
 
+from ...core.tests.utils import at_least, at_most
 from ..models import DrinkTarget
 from ..services.model_services import DrinkModelService, DrinkTargetModelService
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -102,54 +103,68 @@ def test_drink_order(main_user):
     assert [row.date for row in actual] == [date(1999, 12, 1), date(1999, 1, 1)]
 
 
-# the qty of 1999's two months, one drinking day each, in each drink type
-QTY_OF_1999 = {
-    "beer": [1.0, 1.2],
-    "wine": [0.3125, 0.375],
-    "vodka": [0.0625, 0.075],
-    "stdav": [2.5, 3.0],
-}
-
-
-@pytest.mark.parametrize("drink_type", list(QTY_OF_1999))
+@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
 @pytest.mark.parametrize(
-    "read, stdav, qty",
+    "read, periods, stdav, qty",
     [
         pytest.param(
             methodcaller("sum_by_year", date(2000, 12, 31)),
-            [5.5, 2.5],
+            [{"year": 1999}, {"year": 2000}],
+            [6.5, 2.5],
             {
-                "beer": [2.2, 1.0],
-                "wine": [0.6875, 0.3125],
-                "vodka": [0.1375, 0.0625],
-                "stdav": [5.5, 2.5],
+                "beer": [2.6, 1.0],
+                "wine": [0.8125, 0.3125],
+                "vodka": [0.1625, 0.0625],
+                "stdav": [6.5, 2.5],
             },
             id="year",
         ),
+        # January's two drinking days sum into one month
         pytest.param(
             methodcaller("sum_by_month", 1999),
-            [2.5, 3.0],
-            QTY_OF_1999,
+            [{"date": date(1999, 1, 1)}, {"date": date(1999, 2, 1)}],
+            [3.5, 3.0],
+            {
+                "beer": [1.4, 1.2],
+                "wine": [0.4375, 0.375],
+                "vodka": [0.0875, 0.075],
+                "stdav": [3.5, 3.0],
+            },
             id="month",
         ),
         # only another user drank in 1998
         pytest.param(
             methodcaller("sum_by_month", 1998),
             [],
+            [],
             {"beer": [], "wine": [], "vodka": [], "stdav": []},
             id="month-none-mine",
         ),
         pytest.param(
-            methodcaller("sum_by_day", 1999), [2.5, 3.0], QTY_OF_1999, id="day"
+            methodcaller("sum_by_day", 1999),
+            [
+                {"date": date(1999, 1, 1)},
+                {"date": date(1999, 1, 15)},
+                {"date": date(1999, 2, 1)},
+            ],
+            [2.5, 1.0, 3.0],
+            {
+                "beer": [1.0, 0.4, 1.2],
+                "wine": [0.3125, 0.125, 0.375],
+                "vodka": [0.0625, 0.025, 0.075],
+                "stdav": [2.5, 1.0, 3.0],
+            },
+            id="day",
         ),
     ],
 )
-def test_drink_sums(read, stdav, qty, drink_type, main_user, second_user):
+def test_drink_sums(read, periods, stdav, qty, drink_type, main_user, second_user):
     main_user.drink_type = drink_type
     main_user.save()
 
     DrinkFactory(date=date(1999, 1, 1), stdav=1.0, option="beer")
     DrinkFactory(date=date(1999, 1, 1), stdav=1.5, option="beer")
+    DrinkFactory(date=date(1999, 1, 15), stdav=1.0, option="beer")
     DrinkFactory(date=date(2000, 1, 1), stdav=1.5, option="beer")
     DrinkFactory(date=date(1999, 2, 1), stdav=2.0, option="beer")
     DrinkFactory(date=date(1999, 2, 1), stdav=1.0, option="beer")
@@ -158,8 +173,10 @@ def test_drink_sums(read, stdav, qty, drink_type, main_user, second_user):
 
     actual = read(DrinkModelService(main_user))
 
-    assert [x["stdav"] for x in actual] == stdav
-    assert [x["qty"] for x in actual] == pytest.approx(qty[drink_type])
+    assert [{**row, "qty": round(row["qty"], 4)} for row in actual] == [
+        {**period, "stdav": total, "qty": servings}
+        for period, total, servings in zip(periods, stdav, qty[drink_type], strict=True)
+    ]
 
 
 def test_drink_target_str():
@@ -168,7 +185,7 @@ def test_drink_target_str():
     assert str(actual) == "1999: 100.0"
 
 
-BELOW_THE_FLOOR = "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1974."
+BELOW_THE_FLOOR = at_least(1974)
 
 
 @pytest.mark.parametrize(
@@ -180,9 +197,7 @@ BELOW_THE_FLOOR = "Įsitikinkite, kad reikšmė yra didesnė arba lygi 1974."
             id="negative",
         ),
         pytest.param(1973, BELOW_THE_FLOOR, id="1973"),
-        pytest.param(
-            2051, "Įsitikinkite, kad reikšmė yra mažesnė arba lygi 2050.", id="2051"
-        ),
+        pytest.param(2051, at_most(2050), id="2051"),
     ],
 )
 def test_drink_target_year_is_refused_outside_its_range(year, message, main_user):
