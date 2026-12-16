@@ -112,6 +112,28 @@ GAP = [None] * 8
             },
             id="averages_rounded_to_whole_cents",
         ),
+        pytest.param(
+            date(1999, 9, 30),
+            {
+                "incomes": [120] + [0] * 8 + [None] * 2 + [0],
+                "incomes_average": 13,
+                "expenses": [0, 24] + [0] * 7 + [None] * 2 + [36],
+                "expenses_average": 3,
+                "current_month": [False] * 8 + [True] + [False] * 3,
+            },
+            id="expenses_average_of_2_67_rounded_up",
+        ),
+        pytest.param(
+            date(1999, 11, 30),
+            {
+                "incomes": [120] + [0] * 11,
+                "incomes_average": 11,
+                "expenses": [0, 24] + [0] * 9 + [36],
+                "expenses_average": 2,
+                "current_month": [False] * 10 + [True, False],
+            },
+            id="incomes_average_of_10_91_rounded_up",
+        ),
     ],
 )
 def test_month_charts_read_the_months_reached(main_user, today, months):

@@ -128,7 +128,7 @@ def test_a_year_balance_reads_its_rows_total_row_and_year_end(
         pytest.param(lambda b: (b.avg_incomes, b.avg_expenses), (0, 0), id="averages"),
     ],
 )
-def test_a_year_with_no_rows_reads_0_and_an_empty_flow(data, read, expect):
+def test_a_frame_with_no_rows_reads_0_and_an_empty_flow(data, read, expect):
     data.data = pl.DataFrame()
 
     actual = YearBalance(data=data, amount_start=0, today=TODAY)

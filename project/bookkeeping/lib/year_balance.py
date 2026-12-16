@@ -33,7 +33,8 @@ class YearBalance(BalanceBase):
 
     @property
     def is_empty(self) -> bool:
-        """A year with no rows: it has no columns, ends at 0 and averages 0."""
+        """A frame with no rows (`MakeDataFrame.for_year` gives each year 12 rows): no
+        columns, it ends at 0 and averages 0."""
         return self._balance.is_empty()
 
     @property
