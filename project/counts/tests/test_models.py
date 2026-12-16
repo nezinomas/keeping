@@ -10,16 +10,17 @@ from .factories import CountFactory, CountTypeFactory
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture(name="records")
-def fixture_records(second_user):
+@pytest.fixture(name="rows")
+def fixture_rows(second_user):
     kava = CountTypeFactory(title="Kava")
+    arbata = CountTypeFactory(title="Arbata")
 
-    records = {
+    rows = {
+        "kava": kava,
+        "arbata": arbata,
         "kava_1999": CountFactory(date=date(1999, 1, 2), count_type=kava),
         "kava_1998": CountFactory(date=date(1998, 5, 6), count_type=kava),
-        "arbata_1999": CountFactory(
-            date=date(1999, 3, 4), count_type=CountTypeFactory(title="Arbata")
-        ),
+        "arbata_1999": CountFactory(date=date(1999, 3, 4), count_type=arbata),
     }
     CountFactory(
         date=date(1999, 2, 3),
@@ -27,55 +28,65 @@ def fixture_records(second_user):
         user=second_user,
     )
 
-    return records
+    return rows
 
 
 @pytest.mark.parametrize(
     "read, expected",
     [
         pytest.param(
-            lambda service: service.objects,
+            lambda user: CountModelService(user).objects,
             ["arbata_1999", "kava_1999", "kava_1998"],
             id="objects",
         ),
         pytest.param(
-            lambda service: service.items(),
+            lambda user: CountModelService(user).items(),
             ["arbata_1999", "kava_1999", "kava_1998"],
             id="items",
         ),
         pytest.param(
-            lambda service: service.counter_items("kava"),
+            lambda user: CountModelService(user).counter_items("kava"),
             ["kava_1999", "kava_1998"],
             id="items_of_a_counter",
         ),
         pytest.param(
-            lambda service: service.year(1999),
+            lambda user: CountModelService(user).year(1999),
             ["arbata_1999", "kava_1999"],
             id="year",
         ),
         pytest.param(
-            lambda service: service.year(1998),
+            lambda user: CountModelService(user).year(1998),
             ["kava_1998"],
             id="an_earlier_year",
         ),
         pytest.param(
-            lambda service: service.counter_year(1999, "kava"),
+            lambda user: CountModelService(user).counter_year(1999, "kava"),
             ["kava_1999"],
             id="year_of_a_counter",
         ),
         pytest.param(
-            lambda service: service.counter_year(1998, "kava"),
+            lambda user: CountModelService(user).counter_year(1998, "kava"),
             ["kava_1998"],
             id="an_earlier_year_of_a_counter",
         ),
+        pytest.param(
+            lambda user: CountTypeModelService(user).objects,
+            ["arbata", "kava"],
+            id="counters_objects",
+        ),
+        pytest.param(
+            lambda user: CountTypeModelService(user).items(),
+            ["arbata", "kava"],
+            id="counters_items",
+        ),
     ],
 )
-def test_count_service_reads_the_users_own_records_latest_first(
-    main_user, records, read, expected
+def test_the_record_and_counter_services_read_the_users_own_rows_in_order(
+    main_user, rows, read, expected
 ):
-    actual = read(CountModelService(main_user))
+    actual = read(main_user)
 
-    assert list(actual) == [records[name] for name in expected]
+    assert list(actual) == [rows[name] for name in expected]
 
 
 @pytest.mark.parametrize(
@@ -120,24 +131,6 @@ def test_two_users_may_share_a_counters_slug(main_user, second_user):
         (main_user.pk, "bustas"),
         (second_user.pk, "bustas"),
     ]
-
-
-@pytest.mark.parametrize(
-    "read",
-    [
-        pytest.param(lambda service: service.objects, id="objects"),
-        pytest.param(lambda service: service.items(), id="items"),
-    ],
-)
-def test_the_counters_service_reads_the_users_own_counters(
-    main_user, second_user, read
-):
-    mine = CountTypeFactory(title="X1")
-    CountTypeFactory(title="X2", user=second_user)
-
-    actual = read(CountTypeModelService(main_user))
-
-    assert list(actual) == [mine]
 
 
 def _rename(counter):

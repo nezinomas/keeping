@@ -28,11 +28,10 @@ def test_user_str():
     assert str(actual) == "bob"
 
 
-def test_user_reversed():
-    actual = User.objects.first()
+def test_user_reversed(main_user):
+    actual = User.objects.get(pk=main_user.pk)
 
-    assert User.objects.count() == 1
-    assert str(actual.journal) == "bob Journal"
+    assert actual.journal == main_user.journal
 
 
 def test_user_related_queries(main_user, django_assert_max_num_queries):

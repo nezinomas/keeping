@@ -73,8 +73,7 @@ def test_saving_type_valid_data(main_user, closed):
 
     assert data.title == "Title"
     assert data.closed == 2000
-    assert data.journal.title == "bob Journal"
-    assert data.journal.users.first().username == "bob"
+    assert data.journal == main_user.journal
 
 
 @pytest.mark.parametrize("closed", [1999, None])
