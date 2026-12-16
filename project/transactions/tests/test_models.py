@@ -121,14 +121,21 @@ def reloaded(move):
 
 
 @by_kind
-def test_objects_read_both_ends_of_the_journals_own_moves(main_user, second_user, kind):
-    mine_from = kind.from_factory(title="F1")
-    mine_to = kind.to_factory(title="T1")
-    their_from = kind.from_factory(title="F2", journal=second_user.journal)
-    their_to = kind.to_factory(title="T2", journal=second_user.journal)
+@pytest.mark.parametrize("their_end", ["from_account", "to_account"])
+def test_objects_read_both_ends_of_the_journals_own_moves(
+    main_user, second_user, kind, their_end
+):
+    mine = {
+        "from_account": kind.from_factory(title="F1"),
+        "to_account": kind.to_factory(title="T1"),
+    }
+    theirs = {
+        "from_account": kind.from_factory(title="F2", journal=second_user.journal),
+        "to_account": kind.to_factory(title="T2", journal=second_user.journal),
+    }
 
-    kind.factory(to_account=mine_to, from_account=mine_from)
-    kind.factory(to_account=their_to, from_account=their_from)
+    kind.factory(**mine)
+    kind.factory(**{**mine, their_end: theirs[their_end]})
 
     actual = kind.service(main_user).objects
 
@@ -137,12 +144,15 @@ def test_objects_read_both_ends_of_the_journals_own_moves(main_user, second_user
     ]
 
 
-def test_year_reads_the_journals_own_moves_of_that_year(main_user, second_user):
+@pytest.mark.parametrize("their_end", ["from_account", "to_account"])
+def test_year_reads_the_journals_own_moves_of_that_year(
+    main_user, second_user, their_end
+):
     theirs = AccountFactory(title="Theirs", journal=second_user.journal)
 
     mine = TransactionFactory(date=IN_1999)
     TransactionFactory(date=date(2000, 1, 1))
-    TransactionFactory(date=IN_1999, from_account=theirs)
+    TransactionFactory(date=IN_1999, **{their_end: theirs})
 
     actual = TransactionModelService(main_user).year(1999)
 
