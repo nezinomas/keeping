@@ -1,10 +1,11 @@
 from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
+from .apps import APP_NAME
 
 
 class TransactionTab(Tab):
-    app = "transactions"
+    app = APP_NAME
 
 
 TABS = Tabs(

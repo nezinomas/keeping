@@ -1,7 +1,7 @@
 from django.apps import AppConfig
 
-App_name = "journals"
+APP_NAME = "journals"
 
 
 class JournalsConfig(AppConfig):
-    name = f"project.{App_name}"
+    name = f"project.{APP_NAME}"

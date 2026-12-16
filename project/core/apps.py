@@ -1,7 +1,7 @@
 from django.apps import AppConfig
 
-App_name = "core"
+APP_NAME = "core"
 
 
 class CoreConfig(AppConfig):
-    name = f"project.{App_name}"
+    name = f"project.{APP_NAME}"

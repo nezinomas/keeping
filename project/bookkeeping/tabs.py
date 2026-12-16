@@ -4,10 +4,12 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
+from .apps import APP_NAME
 
 
 @dataclass(frozen=True)
 class DetailedTab(Tab):
+    app = APP_NAME
     template: str
 
     @property
@@ -16,7 +18,7 @@ class DetailedTab(Tab):
 
     @property
     def template_name(self) -> str:
-        return f"bookkeeping/detailed/tab_{self.template}.html"
+        return f"{self.app}/detailed/tab_{self.template}.html"
 
 
 DETAILED_TABS = Tabs(
@@ -27,7 +29,7 @@ DETAILED_TABS = Tabs(
 
 
 class IndexTab(Tab):
-    app = "bookkeeping"
+    app = APP_NAME
 
 
 INDEX_TABS = Tabs(
@@ -40,7 +42,7 @@ INDEX_TABS = Tabs(
 
 @dataclass(frozen=True)
 class MonthTab(Tab):
-    app = "bookkeeping"
+    app = APP_NAME
     month_url_name: str
 
     def url_at(self, month: int) -> str:

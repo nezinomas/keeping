@@ -4,8 +4,9 @@ from django.urls import path, register_converter
 
 from ..core import converters
 from . import views
+from .apps import APP_NAME
 
-app_name = "users"
+app_name = APP_NAME
 
 register_converter(converters.SignerConverter, "token")
 

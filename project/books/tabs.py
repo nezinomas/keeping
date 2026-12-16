@@ -2,13 +2,14 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
+from .apps import APP_NAME
 
 YEAR = "year"
 ALL_RECORDS = "all"
 
 
 class BookTab(Tab):
-    app = "books"
+    app = APP_NAME
 
 
 class BookDataTab(BookTab):

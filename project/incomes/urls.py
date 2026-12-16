@@ -1,8 +1,9 @@
 from django.urls import path
 
 from . import views
+from .apps import APP_NAME
 
-app_name = "incomes"
+app_name = APP_NAME
 
 urlpatterns = [
     path("", views.TabIndex.as_view(), name="index"),

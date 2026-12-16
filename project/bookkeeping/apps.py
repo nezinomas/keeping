@@ -1,10 +1,10 @@
 from django.apps import AppConfig
 
-App_name = "bookkeeping"
+APP_NAME = "bookkeeping"
 
 
 class BookkeepingConfig(AppConfig):
-    name = f"project.{App_name}"
+    name = f"project.{APP_NAME}"
 
     def ready(self):
         from . import signals  # noqa: F401

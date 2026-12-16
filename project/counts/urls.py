@@ -1,9 +1,9 @@
 from django.urls import path
 
 from . import views
-from .apps import App_name
+from .apps import APP_NAME
 
-app_name = App_name
+app_name = APP_NAME
 
 urlpatterns = [
     path("", views.Redirect.as_view(), name="redirect"),

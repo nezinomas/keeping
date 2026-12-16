@@ -1,14 +1,15 @@
 from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
+from .apps import APP_NAME
 
 
 class CountTab(Tab):
-    app = "counts"
+    app = APP_NAME
 
     @property
     def url_name(self) -> str:
-        return f"counts:tab_{self.name}"
+        return f"{self.app}:tab_{self.name}"
 
     @property
     def reload_trigger(self) -> str:

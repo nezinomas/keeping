@@ -3,11 +3,12 @@ from datetime import date
 from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
+from .apps import APP_NAME
 from .services.month_filter import MonthFilter
 
 
 class ExpenseTab(Tab):
-    app = "expenses"
+    app = APP_NAME
 
 
 class DataTab(ExpenseTab):

@@ -1,7 +1,7 @@
 from django.apps import AppConfig
 
-App_name = "books"
+APP_NAME = "books"
 
 
 class BooksConfig(AppConfig):
-    name = f"project.{App_name}"
+    name = f"project.{APP_NAME}"
