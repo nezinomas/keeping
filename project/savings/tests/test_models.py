@@ -400,12 +400,25 @@ def test_saving_year_reads_that_year_only(main_user, seed, read, expect):
             [{"date": JAN_1999, "sum": 150, "title": f"T{i}"} for i in range(6)],
             id="month_and_type_of_six_funds",
         ),
-        pytest.param(
-            SAVING_READS["account_fees_by_month"],
-            SIX_FUNDS,
-            [{"date": JAN_1999, "sum": 15, "title": "savings_account_fee"}],
-            id="account_fees_by_month_of_six_funds",
-        ),
+        *[
+            pytest.param(
+                SAVINGS_SUMS[name],
+                [SavingSeed(JAN_1999, price, fee, fee_source=fee_source)],
+                [{**row, "sum": price}],
+                id=f"price_never_the_fee-{case}-{fee_source}-{name}",
+            )
+            for case, price, fee in (
+                ("invested_price", 20000, 300),
+                ("fee_only_row", 0, 100),
+            )
+            for fee_source in SavingType.FeeSource.values
+            for name, row in (
+                ("sum_by_year", {"year": 1999}),
+                ("sum_by_month", {"date": JAN_1999, "title": "savings"}),
+                ("sum_by_day_of_month", {"date": JAN_1999, "title": "savings"}),
+                ("sum_by_month_and_type", {"date": JAN_1999, "title": "Fund"}),
+            )
+        ],
         pytest.param(
             lambda s: sorted(s.cash_flow_by_month(1999), key=lambda r: r["title"]),
             [
@@ -455,7 +468,7 @@ def test_savings_sum_each_period(main_user, read, seeds, expect):
                 (2000, "1", 150, 5, 5, 150),
                 (2000, "2", 250, 5, 5, 250),
             ],
-            id="different_types",
+            id="different_funds",
         ),
     ],
 )
@@ -742,24 +755,6 @@ def test_sum_by_type(main_user):
     ]
 
 
-@factory.django.mute_signals(post_save)
-@pytest.mark.parametrize("name", SAVINGS_SUMS)
-@pytest.mark.parametrize("fee_source", SavingType.FeeSource.values)
-@pytest.mark.parametrize(
-    "price, fee, expect",
-    [(20000, 300, 20000), (0, 100, 0)],
-    ids=["invested_price", "fee_only_row"],
-)
-def test_savings_sums_show_the_price_never_the_fee(
-    main_user, name, fee_source, price, fee, expect
-):
-    _create_savings(SavingSeed(JAN_1999, price, fee, fee_source=fee_source))
-
-    actual = SAVINGS_SUMS[name](SavingModelService(main_user))
-
-    assert [row["sum"] for row in actual] == [expect]
-
-
 ACCOUNT_FEES_READS = {
     "month": SAVING_READS["account_fees_by_month"],
     "day": lambda s: list(s.account_fees_by_day(1999, 1)),
@@ -808,6 +803,11 @@ A_ZERO_ACCOUNT_FEE = [SavingSeed(JAN_1999, 500, 0, "T0", fee_source=FEE_FROM_ACC
             [SavingSeed(date(1999, 2, 1), 0, 300, "T0", fee_source=FEE_FROM_ACCOUNT)],
             [],
         ),
+        (
+            "month",
+            SIX_FUNDS,
+            [{"date": JAN_1999, "sum": 15, "title": "savings_account_fee"}],
+        ),
     ],
     ids=[
         "month_sums_only_account_charged",
@@ -817,6 +817,7 @@ A_ZERO_ACCOUNT_FEE = [SavingSeed(JAN_1999, 500, 0, "T0", fee_source=FEE_FROM_ACC
         "month_empty_without_account_charged",
         "month_reads_only_its_year",
         "day_reads_only_its_month",
+        "month_of_six_funds",
     ],
 )
 def test_account_fees(main_user, read, purchases, expect):
@@ -828,19 +829,33 @@ def test_account_fees(main_user, read, purchases, expect):
 def _queries(user, name):
     with CaptureQueriesContext(connection) as ctx:
         rows = SAVING_READS[name](SavingModelService(user))
-    return len(ctx), rows != []
+    return len(ctx), len(rows)
 
 
 @factory.django.mute_signals(post_save)
-@pytest.mark.parametrize("name", SAVING_READS)
-def test_saving_reads_cost_one_query_for_2_rows_as_for_6(main_user, name):
+@pytest.mark.parametrize(
+    "name, rows_of_2, rows_of_6",
+    [
+        pytest.param("sum_by_year", 1, 1, id="sum_by_year"),
+        pytest.param("sum_by_month", 1, 1, id="sum_by_month"),
+        pytest.param("sum_by_day_of_month", 1, 1, id="sum_by_day_of_month"),
+        pytest.param("sum_by_month_and_type", 2, 6, id="sum_by_month_and_type"),
+        pytest.param("account_fees_by_month", 1, 1, id="account_fees_by_month"),
+        pytest.param("cash_flow_by_month", 2, 2, id="cash_flow_by_month"),
+        pytest.param("items", 2, 6, id="items"),
+        pytest.param("year", 2, 6, id="year"),
+    ],
+)
+def test_saving_reads_cost_one_query_for_2_rows_as_for_6(
+    main_user, name, rows_of_2, rows_of_6
+):
     # each row has a fund and an account of its own
     _create_savings(*SIX_FUNDS[:2])
     two = _queries(main_user, name)
 
     _create_savings(*SIX_FUNDS[2:])
 
-    assert (two, _queries(main_user, name)) == ((1, True), (1, True))
+    assert (two, _queries(main_user, name)) == ((1, rows_of_2), (1, rows_of_6))
 
 
 @factory.django.mute_signals(post_save)
