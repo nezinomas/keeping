@@ -44,14 +44,6 @@ MONTHS = [
 ]
 
 
-BLANK_DATA_ERRORS = {
-    IncomePlan: {"year", "income_type"},
-    ExpensePlan: {"year", "expense_type"},
-    SavingPlan: {"year", "saving_type"},
-    NecessaryPlan: {"year", "expense_type", "title"},
-    DayPlan: {"year"},
-}
-
 DUPLICATE_MESSAGES = {
     IncomePlan: "1999 metai su 'Mine'  jau turi tikslą.",
     ExpensePlan: "1999 metai su 'Mine'  jau turi tikslą.",
@@ -69,7 +61,7 @@ def test_plan_blank_data(main_user, kind):
 
     assert not form.is_valid()
     assert form.errors == {
-        field: ["Šis laukas yra privalomas."] for field in BLANK_DATA_ERRORS[kind.model]
+        field: ["Šis laukas yra privalomas."] for field in ("year", *kind.grouping)
     }
 
 
@@ -97,7 +89,10 @@ def test_plan_duplicate_is_refused(main_user, kind):
     )
 
     assert not form.is_valid()
-    assert form.errors["__all__"] == [DUPLICATE_MESSAGES[kind.model]]
+    assert form.errors == {
+        "__all__": [DUPLICATE_MESSAGES[kind.model]],
+        **{field: [""] for field in ("year", *kind.grouping)},
+    }
 
 
 @pytest.mark.parametrize("kind", GROUPED_KINDS, ids=lambda k: k.model.__name__)
