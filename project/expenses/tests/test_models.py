@@ -570,14 +570,18 @@ def account_balance_rows(*years):
 
 def created(price, account):
     """An act: an expense of `price` on the account titled `account`."""
-    return lambda accounts: ExpenseFactory(price=price, account=accounts[account])
+    return lambda accounts: ExpenseFactory(
+        date=date(1999, 3, 1), price=price, account=accounts[account]
+    )
 
 
 def edited(price, account, new_price, new_account):
     """An act: an expense saved, then read back and saved with the new values."""
 
     def act(accounts):
-        saved = ExpenseFactory(price=price, account=accounts[account])
+        saved = ExpenseFactory(
+            date=date(1999, 3, 1), price=price, account=accounts[account]
+        )
         obj = Expense.objects.get(pk=saved.pk)
         obj.account = accounts[new_account]
         obj.price = new_price
