@@ -16,7 +16,6 @@ from .accounts.tests.factories import AccountFactory
 from .bookkeeping.tests.helper import quiet_syncs
 from .expenses.tests.factories import ExpenseFactory
 from .incomes.tests.factories import IncomeFactory
-from .savings.tests.factories import SavingFactory, SavingTypeFactory
 from .users.tests.factories import UserFactory
 
 hypothesis.settings.register_profile("dev", max_examples=20, deadline=None)
@@ -177,49 +176,6 @@ def expenses_january():
     ExpenseFactory(date=date(1999, 1, 11), price=25, account=a1)
     ExpenseFactory(date=date(1999, 1, 11), price=25, account=a1)
     ExpenseFactory(date=date(1970, 1, 1), price=225, account=a2)
-
-
-@pytest.fixture()
-def savings():
-    a1, a2 = _two_accounts()
-    s1 = SavingTypeFactory(title="Saving1")
-    s2 = SavingTypeFactory(title="Saving2")
-
-    SavingFactory(
-        date=date(1970, 1, 1),
-        price=125,
-        fee=25,
-        account=a1,
-        saving_type=s1,
-    )
-    SavingFactory(
-        date=date(1970, 1, 1),
-        price=25,
-        fee=0,
-        account=a2,
-        saving_type=s2,
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=125,
-        fee=25,
-        account=a1,
-        saving_type=s1,
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=225,
-        fee=25,
-        account=a1,
-        saving_type=s1,
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=225,
-        fee=25,
-        account=a2,
-        saving_type=s2,
-    )
 
 
 @pytest.fixture(name="quiet_syncs")
