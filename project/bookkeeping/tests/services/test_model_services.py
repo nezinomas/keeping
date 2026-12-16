@@ -1,5 +1,5 @@
-from ...services.model_services import CommonMethodsMixin
+from ...services.model_services import WorthModelService
 
 
-def test_common_methods_mixin_promises_no_year():
-    assert not hasattr(CommonMethodsMixin, "year")
+def test_worth_model_service_promises_no_year():
+    assert not hasattr(WorthModelService, "year")

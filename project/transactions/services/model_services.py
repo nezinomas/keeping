@@ -8,13 +8,17 @@ from typing import NamedTuple
 
 from django.db.models import F, Sum, Value
 
+from ...core.lib.table_columns import SAVINGS_CLOSE
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import DatedModelService, yearly_sums
 from ...savings.models import Saving
 from .. import models
 
 
-class CommonMethodsMixin:
+class MoveModelService(DatedModelService):
+    """A Move's service: the journal's own moves, both ends in the journal, and the
+    money each brings into its `to` end."""
+
     model: type[models.Move]
 
     def get_queryset(self):
@@ -33,7 +37,7 @@ class CommonMethodsMixin:
         return yearly_sums(self.objects, "to_account", incomes=Sum("price"))
 
 
-class MoveOutOfFundMixin(CommonMethodsMixin):
+class MoveOutOfFundModelService(MoveModelService):
     """A Fund sale or Fund switch: the money it takes out of its Fund."""
 
     def expenses(self):
@@ -46,19 +50,19 @@ class MoveOutOfFundMixin(CommonMethodsMixin):
         return self.objects.values("date", "price", category_id=F("from_account__pk"))
 
 
-class TransactionModelService(CommonMethodsMixin, DatedModelService):
+class TransactionModelService(MoveModelService):
     model = models.Transaction
 
     def expenses(self):
         return yearly_sums(self.objects, "from_account", expenses=Sum("price"))
 
 
-class SavingCloseModelService(SumMixin, MoveOutOfFundMixin, DatedModelService):
+class SavingCloseModelService(SumMixin, MoveOutOfFundModelService):
     model = models.SavingClose
 
     def sum_by_month(self, year):
         return self.month_sum(self.objects, year=year).annotate(
-            title=Value("savings_close")
+            title=Value(SAVINGS_CLOSE)
         )
 
 
@@ -68,7 +72,7 @@ class Purchase(NamedTuple):
     price: int
 
 
-class SavingChangeModelService(MoveOutOfFundMixin, DatedModelService):
+class SavingChangeModelService(MoveOutOfFundModelService):
     model = models.SavingChange
 
     def switched_within(

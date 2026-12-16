@@ -463,6 +463,8 @@ ATTRIBUTE = re.compile(r'([:@\w.-]+)="([^"]*)"')
 CSRF = 'type="hidden" name="csrfmiddlewaretoken"'
 # the user menu's Log out, as its msgstr spells it
 LOG_OUT = "Išsiregistruoti"
+# Django's translated refusal of a choice the field does not offer
+INVALID_CHOICE = "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."
 
 
 def switch_attributes(model):
@@ -644,6 +646,28 @@ def at_least(limit):
 def at_most(limit):
     """Django's `MaxValueValidator` message, as the Lithuanian locale words it."""
     return f"Įsitikinkite, kad reikšmė yra mažesnė arba lygi {limit}."
+
+
+def too_short(limit, length):
+    """Django's `MinLengthValidator` message for a value of `length` characters, as
+    the Lithuanian locale words it."""
+    return (
+        f"Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip {limit} ženklų "
+        f"(dabartinis ilgis {length})."
+    )
+
+
+# the refusal of a value shorter than 3 characters, its length formatted in
+TOO_SHORT_OF_3 = too_short(3, "{}")
+
+
+def too_long(limit, length):
+    """Django's `MaxLengthValidator` message for a value of `length` characters, as
+    the Lithuanian locale words it."""
+    return (
+        f"Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip {limit} ženklų "
+        f"(dabartinis ilgis {length})."
+    )
 
 
 # a per-day figure is cents over a month's days, so it can hold a fraction of a cent

@@ -1,13 +1,15 @@
 from django.db.models import F, Sum
 from django.db.models.functions import ExtractYear, TruncDay, TruncMonth, TruncYear
 
+from ..services.model_services import period_sums
+
 
 class SumMixin:
-    def year_sum(self, qs, sum_annotation="sum", sum_column="price"):
+    def year_sum(self, qs, *by, sum_annotation="sum", sum_column="price"):
         return (
-            self._sum_by(qs, TruncYear, sum_annotation, sum_column)
+            period_sums(qs, TruncYear, *by, **{sum_annotation: Sum(sum_column)})
             .annotate(year=ExtractYear("period"))
-            .values("year", sum_annotation)
+            .values("year", *by, sum_annotation)
         )
 
     def month_sum(self, qs, year, sum_annotation="sum", sum_column="price"):
@@ -26,16 +28,7 @@ class SumMixin:
 
     def _dated_sum(self, qs, trunc, sum_annotation, sum_column):
         return (
-            self._sum_by(qs, trunc, sum_annotation, sum_column)
+            period_sums(qs, trunc, **{sum_annotation: Sum(sum_column)})
             .annotate(date=F("period"))
             .values("date", sum_annotation)
-        )
-
-    def _sum_by(self, qs, trunc, sum_annotation, sum_column):
-        # `date` names a model field, so the truncation groups under another name
-        return (
-            qs.annotate(period=trunc("date"))
-            .values("period")
-            .annotate(**{sum_annotation: Sum(sum_column)})
-            .order_by("period")
         )

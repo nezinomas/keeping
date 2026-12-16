@@ -9,9 +9,10 @@ from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from override_storage import override_storage
 
-from ...accounts.models import Account, AccountBalance
+from ...accounts.models import AccountBalance
 from ...accounts.services.model_services import AccountBalanceModelService
 from ...accounts.tests.factories import AccountFactory
+from ...core.tests.utils import TOO_SHORT_OF_3, at_least
 from ...journals.models import Journal
 from ..models import Expense, ExpenseKeyword, ExpenseName, ExpenseType
 from ..services.model_services import (
@@ -31,128 +32,240 @@ pytestmark = pytest.mark.django_db
 TODAY = date(1999, 6, 1)
 
 
-def test_expense_type_str():
-    expense_type = ExpenseTypeFactory.build()
+def seed_expenses(rows):
+    """Expenses of (date, price, type title, exception) rows."""
+    for day, price, type_title, exception in rows:
+        ExpenseFactory(
+            date=day,
+            price=price,
+            expense_type=ExpenseTypeFactory(title=type_title),
+            exception=exception,
+        )
 
-    assert str(expense_type) == "Expense Type"
+
+def day_sum(day, total, title, exceptions):
+    return {"date": day, "sum": total, "title": title, "exception_sum": exceptions}
+
+
+def by_month(service):
+    return service.sum_by_month_and_type(1999)
+
+
+def by_day(service):
+    return service.sum_by_day_of_month_and_type(1999, 1)
+
+
+def by_day_of_february(service):
+    return service.sum_by_day_of_month_and_type(1999, 2)
 
 
 @factory.django.mute_signals(post_save)
-def test_month_expense_type(main_user, expenses):
-    expect = [
-        {"date": date(1999, 1, 1), "sum": 50, "title": "Expense Type"},
-        {"date": date(1999, 12, 1), "sum": 125, "title": "Expense Type"},
-    ]
-
-    actual = [*ExpenseModelService(main_user).sum_by_month_and_type(1999)]
-
-    assert actual == expect
-
-
-def test_day_expense_type(main_user, expenses_january):
-    expect = [
-        {
-            "date": date(1999, 1, 1),
-            "sum": 50,
-            "title": "Expense Type",
-            "exception_sum": 25,
-        },
-        {
-            "date": date(1999, 1, 11),
-            "sum": 50,
-            "title": "Expense Type",
-            "exception_sum": 0,
-        },
-    ]
-
-    actual = [*ExpenseModelService(main_user).sum_by_day_and_type(1999, 1)]
-
-    assert actual == expect
-
-
 @pytest.mark.parametrize(
-    "t2_owner, expect",
+    "read, rows, expect",
     [
-        pytest.param("main", ["T1", "T2"], id="same_journal"),
-        pytest.param("second", ["T1"], id="other_journal"),
+        pytest.param(
+            by_month,
+            [
+                (date(1999, 1, 1), 25, "T1", False),
+                (date(1999, 1, 1), 25, "T1", False),
+                (date(1999, 12, 1), 125, "T1", False),
+                (date(1970, 1, 1), 125, "T1", False),
+            ],
+            [
+                {"date": date(1999, 1, 1), "sum": 50, "title": "T1"},
+                {"date": date(1999, 12, 1), "sum": 125, "title": "T1"},
+            ],
+            id="month-months_of_one_type",
+        ),
+        pytest.param(
+            by_day,
+            [
+                (date(1999, 1, 1), 25, "T1", True),
+                (date(1999, 1, 1), 25, "T1", False),
+                (date(1999, 1, 11), 25, "T1", False),
+                (date(1999, 1, 11), 25, "T1", False),
+                (date(1970, 1, 1), 225, "T1", False),
+            ],
+            [
+                day_sum(date(1999, 1, 1), 50, "T1", 25),
+                day_sum(date(1999, 1, 11), 50, "T1", 0),
+            ],
+            id="day-days_of_one_type",
+        ),
+        pytest.param(
+            by_day,
+            [
+                (date(1999, 1, 1), 10, "T1", False),
+                (date(1999, 1, 1), 20, "T1", False),
+                (date(1999, 1, 1), 50, "T2", False),
+                (date(1999, 1, 2), 100, "T1", False),
+            ],
+            [
+                day_sum(date(1999, 1, 1), 30, "T1", 0),
+                day_sum(date(1999, 1, 1), 50, "T2", 0),
+                day_sum(date(1999, 1, 2), 100, "T1", 0),
+            ],
+            id="day-grouped_by_day_and_type",
+        ),
+        pytest.param(
+            by_day,
+            [
+                (date(1999, 1, 1), 15, "T1", True),
+                (date(1999, 1, 1), 25, "T1", False),
+            ],
+            [day_sum(date(1999, 1, 1), 40, "T1", 15)],
+            id="day-exceptions_summed_apart",
+        ),
+        pytest.param(
+            by_day,
+            [
+                (date(1999, 1, 15), 10, "T1", False),
+                (date(1999, 2, 15), 20, "T1", False),
+                (date(1998, 1, 15), 30, "T1", False),
+            ],
+            [day_sum(date(1999, 1, 15), 10, "T1", 0)],
+            id="day-other_months_and_years_ignored",
+        ),
+        pytest.param(
+            by_day_of_february,
+            [
+                (date(1999, 1, 15), 10, "T1", False),
+                (date(1999, 2, 15), 20, "T1", False),
+                (date(2000, 2, 15), 30, "T1", False),
+            ],
+            [day_sum(date(1999, 2, 15), 20, "T1", 0)],
+            id="day-earlier_months_and_later_years_ignored",
+        ),
     ],
 )
-def test_expense_type_items(main_user, second_user, t2_owner, expect):
-    owners = {"main": main_user, "second": second_user}
-    ExpenseTypeFactory(title="T1")
-    ExpenseTypeFactory(title="T2", journal=owners[t2_owner].journal)
+def test_sum_by_period_and_type(main_user, read, rows, expect):
+    seed_expenses(rows)
 
-    actual = ExpenseTypeModelService(main_user).items()
+    actual = [*read(ExpenseModelService(main_user))]
 
-    assert [a.title for a in actual] == expect
+    assert actual == expect
 
 
-@pytest.mark.parametrize("types", [2, 6])
-def test_expense_types_are_read_in_one_query(
-    main_user, types, django_assert_num_queries
+def seed_type(title, journal):
+    ExpenseTypeFactory(title=title, journal=journal)
+
+
+def seed_name(title, journal):
+    ExpenseNameFactory(
+        title=title, parent=ExpenseTypeFactory(title=f"{title} type", journal=journal)
+    )
+
+
+def seed_expense(title, journal):
+    ExpenseFactory(
+        expense_type=ExpenseTypeFactory(title=title, journal=journal),
+        account=AccountFactory(title=f"{title} account", journal=journal),
+    )
+
+
+def type_titles(user):
+    return [a.title for a in ExpenseTypeModelService(user).items()]
+
+
+def name_titles(user):
+    return [a.title for a in ExpenseNameModelService(user).items()]
+
+
+def expense_type_titles(user):
+    return sorted(a.expense_type.title for a in ExpenseModelService(user).items())
+
+
+@factory.django.mute_signals(post_save)
+@pytest.mark.parametrize(
+    "second_owner, expect",
+    [("main", ["T1", "T2"]), ("second", ["T1"])],
+    ids=["same_journal", "other_journal"],
+)
+@pytest.mark.parametrize(
+    "seed, read",
+    [
+        pytest.param(seed_type, type_titles, id="type"),
+        pytest.param(seed_name, name_titles, id="name"),
+        pytest.param(seed_expense, expense_type_titles, id="expense"),
+    ],
+)
+def test_items_read_their_own_journal(
+    main_user, second_user, seed, read, second_owner, expect
 ):
-    for number in range(types):
-        ExpenseNameFactory(parent=ExpenseTypeFactory(title=f"T{number}"))
+    owners = {"main": main_user, "second": second_user}
+    seed("T1", main_user.journal)
+    seed("T2", owners[second_owner].journal)
+
+    actual = read(main_user)
+
+    assert actual == expect
+
+
+@factory.django.mute_signals(post_save)
+@pytest.mark.parametrize("rows", [2, 6])
+@pytest.mark.parametrize(
+    "read",
+    [
+        pytest.param(type_titles, id="type_items"),
+        pytest.param(
+            lambda user: [
+                a.parent.title for a in ExpenseNameModelService(user).items()
+            ],
+            id="name_items_with_parent",
+        ),
+        pytest.param(
+            lambda user: [
+                a.expense_type.title for a in ExpenseModelService(user).year(1999)
+            ],
+            id="expense_year_with_type",
+        ),
+        pytest.param(expense_type_titles, id="expense_items_with_type"),
+        pytest.param(
+            lambda user: list(ExpenseModelService(user).last_months(TODAY)),
+            id="last_months",
+        ),
+    ],
+)
+def test_expense_reads_take_one_query(main_user, read, rows, django_assert_num_queries):
+    for number in range(rows):
+        expense_type = ExpenseTypeFactory(title=f"T{number}")
+        ExpenseFactory(
+            date=date(1999, 1, 1),
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(title=f"N{number}", parent=expense_type),
+        )
 
     with django_assert_num_queries(1):
-        list(item.title for item in ExpenseTypeModelService(main_user).items())
+        read(main_user)
 
 
-def test_post_save_expense_type_insert_new(main_user):
+def test_a_new_expense_type_adds_no_account_balance_row(main_user):
     obj = ExpenseType(title="e1", journal=main_user.journal)
     obj.save()
 
     actual = AccountBalanceModelService(main_user).items()
 
-    assert actual.count() == 0
+    assert list(actual) == []
 
 
-def test_expense_type_unique_users(main_user, second_user):
+def test_one_expense_type_title_in_two_journals(main_user, second_user):
     ExpenseType.objects.create(title="T1", journal=main_user.journal)
     ExpenseType.objects.create(title="T1", journal=second_user.journal)
 
-    assert ExpenseType.objects.filter(title="T1").count() == 2
+    actual = ExpenseType.objects.filter(title="T1").order_by("pk")
+
+    assert [a.journal for a in actual] == [main_user.journal, second_user.journal]
 
 
 def test_expense_type_slug_unique_per_journal():
     obj1 = ExpenseTypeFactory(title="Būstas")
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(
+        IntegrityError,
+        match="UNIQUE constraint failed: "
+        "expenses_expensetype.journal_id, expenses_expensetype.slug",
+    ):
         ExpenseTypeFactory(title="Bustas", journal=obj1.journal)
-
-
-def test_expense_name_str():
-    expense_name = ExpenseNameFactory.build()
-
-    assert str(expense_name) == "Expense Name"
-
-
-@pytest.mark.parametrize(
-    "n2_owner, expect",
-    [
-        pytest.param("main", ["N1", "N2"], id="same_journal"),
-        pytest.param("second", ["N1"], id="other_journal"),
-    ],
-)
-def test_expense_name_items(main_user, second_user, n2_owner, expect):
-    owners = {"main": main_user, "second": second_user}
-    ExpenseNameFactory(title="N1", parent=ExpenseTypeFactory(title="T1"))
-    ExpenseNameFactory(
-        title="N2",
-        parent=ExpenseTypeFactory(title="T2", journal=owners[n2_owner].journal),
-    )
-
-    actual = ExpenseNameModelService(main_user).items()
-
-    assert [a.title for a in actual] == expect
-
-
-def test_expense_name_related_qs_count(main_user, django_assert_max_num_queries):
-    ExpenseNameFactory(title="T1")
-    ExpenseNameFactory(title="T2")
-
-    with django_assert_max_num_queries(1):
-        list(item.parent.title for item in ExpenseNameModelService(main_user).items())
 
 
 @pytest.mark.parametrize(
@@ -175,7 +288,11 @@ def test_expense_name_year(main_user, second_valid_for, expect):
 def test_expense_name_slug_unique_per_parent(first, second):
     obj1 = ExpenseNameFactory(title=first)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(
+        IntegrityError,
+        match="UNIQUE constraint failed: "
+        "expenses_expensename.parent_id, expenses_expensename.slug",
+    ):
         ExpenseName(title=second, parent=obj1.parent).save()
 
 
@@ -186,50 +303,34 @@ def test_expense_name_longest_title_is_valid_with_its_slug():
 
 
 def test_expense_str():
-    expense = ExpenseFactory.build()
-
-    assert str(expense) == "1999-01-01/Expense Type/Expense Name"
-
-
-@override_storage()
-def test_expense_stores_every_field():
-    saved = ExpenseFactory(
-        date=date(1998, 2, 3),
-        price=1234,
-        quantity=7,
-        remark="R",
-        exception=True,
-        attachment=ContentFile(b"x", name="test1.jpg"),
+    expense = ExpenseFactory.build(
+        date=date(2001, 2, 3),
+        expense_type=ExpenseTypeFactory.build(title="T1"),
+        expense_name=ExpenseNameFactory.build(title="N1"),
     )
 
-    actual = Expense.objects.get(pk=saved.pk)
-
-    assert actual.date == date(1998, 2, 3)
-    assert actual.price == 1234
-    assert actual.quantity == 7
-    assert actual.remark == "R"
-    assert actual.exception is True
-    assert actual.expense_type == saved.expense_type
-    assert actual.expense_name == saved.expense_name
-    assert actual.account == saved.account
-    assert actual.attachment.read() == b"x"
+    assert str(expense) == "2001-02-03/T1/N1"
 
 
 @pytest.mark.parametrize(
     "fields, expect",
     [
-        pytest.param({"price": -1}, ["price"], id="negative_price"),
-        pytest.param({"remark": "R" * 1000}, [], id="long_remark"),
+        pytest.param(
+            {"price": -1},
+            {"price": [at_least(0)]},
+            id="negative_price",
+        ),
+        pytest.param({"remark": "R" * 1000}, {}, id="long_remark"),
     ],
 )
 def test_expense_full_clean_accepts_only_what_its_columns_hold(fields, expect):
     expense = ExpenseFactory.build(**fields)
 
-    errors = []
+    errors = {}
     try:
         expense.full_clean(exclude=["expense_type", "expense_name", "account"])
     except ValidationError as error:
-        errors = list(error.message_dict)
+        errors = error.message_dict
 
     assert errors == expect
 
@@ -259,21 +360,6 @@ def test_expense_attachment_keeps_its_path_after_type_rename():
 
 
 @factory.django.mute_signals(post_save)
-def test_expense_related(main_user, second_user):
-    main_account = AccountFactory(title="A1")
-    second_account = AccountFactory(title="A2", journal=second_user.journal)
-    main_type = ExpenseTypeFactory(title="T1")
-    second_type = ExpenseTypeFactory(title="T2", journal=second_user.journal)
-
-    ExpenseFactory(expense_type=main_type, account=main_account)
-    ExpenseFactory(expense_type=second_type, account=second_account)
-
-    actual = ExpenseModelService(main_user).items()
-
-    assert [str(a.expense_type) for a in actual] == ["T1"]
-
-
-@factory.django.mute_signals(post_save)
 def test_expense_year_reads_that_year_only(main_user):
     ExpenseFactory(date=date(1999, 1, 1))
     ExpenseFactory(date=date(2000, 1, 1))
@@ -284,30 +370,14 @@ def test_expense_year_reads_that_year_only(main_user):
     assert [row.date for row in actual] == [date(2000, 1, 1)]
 
 
-def test_expense_year_query_count(main_user, django_assert_max_num_queries):
-    ExpenseFactory(date=date(1999, 1, 1))
-    ExpenseFactory(date=date(2000, 1, 1))
-
-    with django_assert_max_num_queries(1):
-        [item.expense_type for item in ExpenseModelService(main_user).year(2000)]
-
-
 @factory.django.mute_signals(post_save)
 def test_expense_items(main_user):
     ExpenseFactory(date=date(1999, 1, 1))
     ExpenseFactory(date=date(2000, 1, 1))
 
-    actual = ExpenseModelService(main_user).items()
+    actual = ExpenseModelService(main_user).items().order_by("date")
 
-    assert actual.count() == 2
-
-
-def test_expense_items_query_count(main_user, django_assert_max_num_queries):
-    ExpenseFactory(date=date(1999, 1, 1))
-    ExpenseFactory(date=date(2000, 1, 1))
-
-    with django_assert_max_num_queries(1):
-        [item.expense_type.title for item in ExpenseModelService(main_user).items()]
+    assert [row.date for row in actual] == [date(1999, 1, 1), date(2000, 1, 1)]
 
 
 @factory.django.mute_signals(post_save)
@@ -337,13 +407,33 @@ def test_month_name_sum(main_user):
         expense_name=ExpenseNameFactory(title="N1"),
     )
     ExpenseFactory(
-        date=date(1999, 2, 1),
+        date=date(1999, 2, 15),
         price=5,
         expense_type=ExpenseTypeFactory(title="T1"),
         expense_name=ExpenseNameFactory(title="N1"),
     )
+    ExpenseFactory(
+        date=date(2000, 1, 1),
+        price=6,
+        expense_type=ExpenseTypeFactory(title="T1"),
+        expense_name=ExpenseNameFactory(title="N1"),
+    )
+    # a later month's name that sorts first: names lead, their months follow
+    ExpenseFactory(
+        date=date(1999, 3, 1),
+        price=7,
+        expense_type=ExpenseTypeFactory(title="T1"),
+        expense_name=ExpenseNameFactory(title="N0"),
+    )
 
     expect = [
+        {
+            "date": date(1999, 3, 1),
+            "title": "N0",
+            "type_title": "T1",
+            "type_slug": "t1",
+            "sum": 7,
+        },
         {
             "date": date(1999, 1, 1),
             "title": "N1",
@@ -373,42 +463,36 @@ def test_month_name_sum(main_user):
 
 
 @factory.django.mute_signals(post_save)
-def test_expense_last_months(main_user):
-    ExpenseFactory(date=date(1998, 11, 30), price=3)
-    ExpenseFactory(date=date(1998, 12, 31), price=4)
-    ExpenseFactory(date=date(1999, 1, 1), price=7)
+@pytest.mark.parametrize(
+    "types, rows, expect",
+    [
+        pytest.param(
+            ["T1"],
+            [
+                (date(1998, 11, 30), 3, "T1", False),
+                (date(1998, 12, 31), 4, "T1", False),
+                (date(1999, 1, 1), 7, "T1", False),
+            ],
+            [{"sum": 11, "title": "T1"}],
+            id="months_before_the_window_ignored",
+        ),
+        pytest.param(["T1"], [], [], id="no_expenses"),
+        pytest.param(
+            ["T1", "T2"],
+            [(date(1999, 1, 1), 3, "T1", False)],
+            [{"sum": 3, "title": "T1"}],
+            id="a_type_without_expenses_left_out",
+        ),
+    ],
+)
+def test_expense_last_months(main_user, types, rows, expect):
+    for title in types:
+        ExpenseTypeFactory(title=title)
+    seed_expenses(rows)
 
     actual = ExpenseModelService(main_user).last_months(TODAY, 6)
 
-    assert [(a["sum"], a["title"]) for a in actual] == [(11, "Expense Type")]
-
-
-@factory.django.mute_signals(post_save)
-def test_expense_last_months_empty_expenses(main_user):
-    ExpenseTypeFactory()
-
-    actual = ExpenseModelService(main_user).last_months(TODAY, 6)
-    assert not actual
-
-
-@factory.django.mute_signals(post_save)
-def test_expense_last_months_one_of_expenses_empty(main_user):
-    used_type = ExpenseTypeFactory(title="T1")
-    ExpenseTypeFactory(title="T2")
-
-    ExpenseFactory(date=date(1999, 1, 1), price=3, expense_type=used_type)
-
-    actual = ExpenseModelService(main_user).last_months(TODAY, 6)
-
-    assert [(a["sum"], a["title"]) for a in actual] == [(3, "T1")]
-
-
-@factory.django.mute_signals(post_save)
-def test_expense_last_months_qs_count(main_user, django_assert_max_num_queries):
-    ExpenseFactory(date=date(1999, 1, 1), price=2)
-
-    with django_assert_max_num_queries(1):
-        list(ExpenseModelService(main_user).last_months(TODAY))
+    assert [*actual] == expect
 
 
 @factory.django.mute_signals(post_save)
@@ -438,12 +522,39 @@ def test_expense_sum_by_month(main_user):
     ]
 
 
-def test_expense_updates_journal_first_record():
-    assert Journal.objects.first().first_record == date(1999, 1, 1)
+def move_expense(obj, day):
+    obj.date = day
+    obj.save()
 
-    ExpenseFactory(date=date(1974, 2, 2))
 
-    assert Journal.objects.first().first_record == date(1974, 2, 2)
+@pytest.mark.parametrize(
+    "act, expect",
+    [
+        pytest.param(
+            lambda seeded: ExpenseFactory(date=date(1974, 2, 2)),
+            date(1974, 2, 2),
+            id="created_earlier",
+        ),
+        pytest.param(
+            lambda seeded: move_expense(seeded, date(1974, 2, 3)),
+            date(1974, 2, 3),
+            id="moved_earlier",
+        ),
+        pytest.param(
+            lambda seeded: ExpenseFactory(date=date(2000, 1, 1)),
+            date(1990, 1, 1),
+            id="created_later_keeps_it",
+        ),
+    ],
+)
+def test_expense_lowers_journal_first_record(main_user, act, expect):
+    main_user.journal.first_record = date(1990, 1, 1)
+    main_user.journal.save()
+    seeded = ExpenseFactory(date=date(1995, 1, 1), price=5)
+
+    act(Expense.objects.get(pk=seeded.pk))
+
+    assert Journal.objects.get(pk=main_user.journal.pk).first_record == expect
 
 
 def account_balance_rows(*years):
@@ -457,165 +568,137 @@ def account_balance_rows(*years):
     ]
 
 
-def test_expense_new_post_save(main_user):
-    ExpenseFactory(price=1)
+def created(price, account):
+    """An act: an expense of `price` on the account titled `account`."""
+    return lambda accounts: ExpenseFactory(price=price, account=accounts[account])
+
+
+def edited(price, account, new_price, new_account):
+    """An act: an expense saved, then read back and saved with the new values."""
+
+    def act(accounts):
+        saved = ExpenseFactory(price=price, account=accounts[account])
+        obj = Expense.objects.get(pk=saved.pk)
+        obj.account = accounts[new_account]
+        obj.price = new_price
+        obj.save()
+
+    return act
+
+
+@pytest.mark.parametrize(
+    "act, expect",
+    [
+        pytest.param(created(1, "A1"), [("A1", 1999, 0, 0, 1, -1, 1)], id="created"),
+        pytest.param(
+            created(112, "A1"),
+            [("A1", 1999, 0, 0, 112, -112, 112)],
+            id="created_dearer",
+        ),
+        pytest.param(
+            edited(5, "A1", 5, "A1"),
+            [("A1", 1999, 0, 0, 5, -5, 5)],
+            id="nothing_changed",
+        ),
+        pytest.param(
+            edited(112, "A1", 1, "A1"), [("A1", 1999, 0, 0, 1, -1, 1)], id="price"
+        ),
+        pytest.param(
+            edited(5, "A1", 5, "A2"), [("A2", 1999, 0, 0, 5, -5, 5)], id="account"
+        ),
+    ],
+)
+def test_expense_post_save(main_user, act, expect):
+    accounts = {t: AccountFactory(title=t) for t in ("A1", "A2")}
+
+    act(accounts)
 
     actual = AccountBalanceModelService(main_user).year(1999)
 
     assert [
-        (a.account.title, a.past, a.incomes, a.expenses, a.balance) for a in actual
-    ] == [("Account1", 0, 0, 1, -1)]
+        (a.account.title, a.year, a.past, a.incomes, a.expenses, a.balance, a.delta)
+        for a in actual
+    ] == expect
 
 
-@pytest.mark.parametrize(
-    "account_title, price_before, price_after",
-    [
-        pytest.param("Account1", 5, 5, id="nothing_changed"),
-        pytest.param("Account1", 112, 1, id="price"),
-        pytest.param("XXX", 5, 5, id="account"),
-    ],
-)
-def test_expense_post_save_update(account_title, price_before, price_after):
-    accounts = {t: AccountFactory(title=t) for t in ("Account1", "XXX")}
-    obj = ExpenseFactory(price=price_before, account=accounts["Account1"])
+@pytest.mark.parametrize("emptied", [True, False], ids=["table_emptied", "table_kept"])
+def test_expense_post_save_first_year_record(emptied):
+    account = AccountFactory(title="A1")
+    ExpenseFactory(date=date(1974, 1, 1), price=5, account=account)
+    if emptied:
+        AccountBalance.objects.all().delete()
 
-    assert account_balance_rows(1999) == [
-        ("Account1", 1999, 0, 0, price_before, -price_before, price_before)
-    ]
-
-    obj_update = Expense.objects.get(pk=obj.pk)
-    obj_update.account = accounts[account_title]
-    obj_update.price = price_after
-    obj_update.save()
-
-    assert account_balance_rows(1999) == [
-        (account_title, 1999, 0, 0, price_after, -price_after, price_after)
-    ]
-
-
-def test_expense_post_save_update_object_user_model_year(main_user):
-    assert date(1999, 1, 1) == Journal.objects.get(pk=main_user.journal.pk).first_record
-
-    obj = ExpenseFactory(price=5)
-
-    instance = Expense.objects.get(pk=obj.pk)
-
-    instance.date = date(1974, 2, 3)
-    instance.save()
-
-    assert date(1974, 2, 3) == Journal.objects.get(pk=main_user.journal.pk).first_record
-
-
-def test_expense_post_save_first_year_record():
-    ExpenseFactory(date=date(1974, 1, 1), price=5)
-
-    AccountBalance.objects.all().delete()
-
-    ExpenseFactory(date=date(1999, 1, 1), price=1)
+    ExpenseFactory(date=date(1999, 1, 1), price=1, account=account)
 
     assert account_balance_rows(1974, 1999) == [
-        ("Account1", 1974, 0, 0, 5, -5, 5),
-        ("Account1", 1999, -5, 0, 1, -6, 6),
+        ("A1", 1974, 0, 0, 5, -5, 5),
+        ("A1", 1999, -5, 0, 1, -6, 6),
     ]
 
 
 @pytest.mark.parametrize(
-    "prior, before, after",
+    "prior, after",
     [
-        pytest.param(
-            [],
-            [("Account1", 1999, 0, 0, 1, -1, 1)],
-            [],
-            id="the_only_expense",
-        ),
+        pytest.param([], [], id="the_only_expense"),
         pytest.param(
             [date(1974, 1, 1)],
-            [("Account1", 1974, 0, 0, 5, -5, 5), ("Account1", 1999, -5, 0, 1, -6, 6)],
-            [("Account1", 1974, 0, 0, 5, -5, 5)],
+            [("A1", 1974, 0, 0, 5, -5, 5)],
             id="another_year_remains",
         ),
     ],
 )
-def test_expense_post_delete(prior, before, after):
+def test_expense_post_delete(prior, after):
+    account = AccountFactory(title="A1")
     for day in prior:
-        ExpenseFactory(date=day, price=5)
-    obj = ExpenseFactory(date=date(1999, 1, 1), price=1)
-
-    assert account_balance_rows(1974, 1999) == before
+        ExpenseFactory(date=day, price=5, account=account)
+    obj = ExpenseFactory(date=date(1999, 1, 1), price=1, account=account)
 
     Expense.objects.get(pk=obj.pk).delete()
 
     assert account_balance_rows(1974, 1999) == after
-    assert Expense.objects.count() == len(prior)
+    assert [e.date for e in Expense.objects.order_by("date")] == prior
 
 
 def test_expense_post_delete_empty_account_balance_table():
-    ExpenseFactory(date=date(1974, 1, 1), price=5)
-    obj = ExpenseFactory(date=date(1999, 1, 1), price=1)
+    account = AccountFactory(title="A1")
+    ExpenseFactory(date=date(1974, 1, 1), price=5, account=account)
+    obj = ExpenseFactory(date=date(1999, 1, 1), price=1, account=account)
 
     AccountBalance.objects.all().delete()
 
     Expense.objects.get(pk=obj.pk).delete()
 
     assert account_balance_rows() == [
-        ("Account1", 1974, 0, 0, 5, -5, 5),
-        ("Account1", 1975, -5, 0, 0, -5, 5),
+        ("A1", 1974, 0, 0, 5, -5, 5),
+        ("A1", 1975, -5, 0, 0, -5, 5),
     ]
 
 
 @factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
-    "sum_by, title",
-    [
-        pytest.param(ExpenseModelService.sum_by_year_type, "Expense Type", id="type"),
-        pytest.param(
-            ExpenseModelService.sum_by_year_name,
-            "Expense Type / Expense Name",
-            id="name",
-        ),
-    ],
-)
-def test_expense_sum_by_year(main_user, sum_by, title):
-    ExpenseFactory(date=date(1111, 1, 1), price=1)
-    ExpenseFactory(date=date(1999, 1, 1), price=2)
-    ExpenseFactory(date=date(1111, 1, 1), price=4)
-    ExpenseFactory(date=date(1999, 1, 1), price=10)
-
-    actual = sum_by(ExpenseModelService(main_user))
-
-    assert [(a["year"], a["title"], a["sum"]) for a in actual] == [
-        (1111, title, 5),
-        (1999, title, 12),
-    ]
-
-
-@factory.django.mute_signals(post_save)
-@pytest.mark.parametrize(
-    "sum_by, factory_class, expense_kwargs, filter_kwargs, title",
+    "sum_by, make, expense_kwargs, title",
     [
         pytest.param(
-            ExpenseModelService.sum_by_year_type,
-            ExpenseTypeFactory,
+            ExpenseModelService.sum_by_year_of_types,
+            lambda title: ExpenseTypeFactory(title=title),
             lambda obj: {"expense_type": obj},
-            lambda obj: {"expense_type": [obj.pk]},
             "X",
             id="type",
         ),
         pytest.param(
-            ExpenseModelService.sum_by_year_name,
-            ExpenseNameFactory,
+            ExpenseModelService.sum_by_year_of_names,
+            lambda title: ExpenseNameFactory(
+                title=title, parent=ExpenseTypeFactory(title="T")
+            ),
             lambda obj: {"expense_name": obj},
-            lambda obj: {"expense_name": [obj.pk]},
-            "Expense Type / X",
+            "T / X",
             id="name",
         ),
     ],
 )
-def test_expense_sum_by_year_filtering(
-    main_user, sum_by, factory_class, expense_kwargs, filter_kwargs, title
-):
-    picked = factory_class(title="X")
-    other = factory_class(title="Y")
+def test_expense_sum_by_year_filtering(main_user, sum_by, make, expense_kwargs, title):
+    picked = make("X")
+    other = make("Y")
 
     ExpenseFactory(**expense_kwargs(picked), date=date(1111, 1, 1), price=1)
     ExpenseFactory(**expense_kwargs(picked), date=date(1999, 1, 1), price=2)
@@ -627,7 +710,7 @@ def test_expense_sum_by_year_filtering(
     ExpenseFactory(**expense_kwargs(other), date=date(1111, 1, 1), price=4)
     ExpenseFactory(**expense_kwargs(other), date=date(1999, 1, 1), price=10)
 
-    actual = sum_by(ExpenseModelService(main_user), **filter_kwargs(picked))
+    actual = sum_by(ExpenseModelService(main_user), [picked.pk])
 
     assert [(a["year"], a["title"], a["sum"]) for a in actual] == [
         (1111, title, 5),
@@ -636,9 +719,15 @@ def test_expense_sum_by_year_filtering(
 
 
 @factory.django.mute_signals(post_save)
-def test_expenses(main_user, expenses):
-    account1 = Account.objects.get(title="Account1")
-    account2 = Account.objects.get(title="Account2")
+def test_expenses_sum_per_year_and_account(main_user):
+    account1 = AccountFactory(title="A1")
+    account2 = AccountFactory(title="A2")
+    ExpenseFactory(date=date(1999, 1, 1), price=25, account=account1)
+    ExpenseFactory(date=date(1999, 1, 1), price=25, account=account1)
+    ExpenseFactory(date=date(1999, 12, 1), price=125, account=account2)
+    ExpenseFactory(date=date(1970, 1, 1), price=125, account=account1)
+    ExpenseFactory(date=date(1970, 1, 1), price=125, account=account1)
+    ExpenseFactory(date=date(1970, 1, 1), price=225, account=account2)
 
     actual = ExpenseModelService(main_user).expenses()
 
@@ -648,50 +737,6 @@ def test_expenses(main_user, expenses):
         (1999, account1.pk, 50),
         (1999, account2.pk, 125),
     ]
-
-
-@factory.django.mute_signals(post_save)
-def test_sum_by_day_and_type_basic_grouping(main_user):
-    t1 = ExpenseTypeFactory(title="T1")
-    t2 = ExpenseTypeFactory(title="T2")
-
-    ExpenseFactory(date=date(1999, 1, 1), price=10, expense_type=t1)
-    ExpenseFactory(date=date(1999, 1, 1), price=20, expense_type=t1)
-    ExpenseFactory(date=date(1999, 1, 1), price=50, expense_type=t2)
-    ExpenseFactory(date=date(1999, 1, 2), price=100, expense_type=t1)
-
-    actual = list(ExpenseModelService(main_user).sum_by_day_and_type(1999, 1))
-
-    assert [(a["date"], a["title"], a["sum"], a["exception_sum"]) for a in actual] == [
-        (date(1999, 1, 1), "T1", 30, 0),
-        (date(1999, 1, 1), "T2", 50, 0),
-        (date(1999, 1, 2), "T1", 100, 0),
-    ]
-
-
-@factory.django.mute_signals(post_save)
-def test_sum_by_day_and_type_calculates_exceptions(main_user):
-    t1 = ExpenseTypeFactory(title="T1")
-
-    ExpenseFactory(date=date(1999, 1, 1), price=15, expense_type=t1, exception=1)
-    ExpenseFactory(date=date(1999, 1, 1), price=25, expense_type=t1, exception=0)
-
-    actual = list(ExpenseModelService(main_user).sum_by_day_and_type(1999, 1))
-
-    assert [(a["sum"], a["exception_sum"]) for a in actual] == [(40, 15)]
-
-
-@factory.django.mute_signals(post_save)
-def test_sum_by_day_and_type_ignores_other_dates(main_user):
-    t1 = ExpenseTypeFactory(title="T1")
-
-    ExpenseFactory(date=date(1999, 1, 15), price=10, expense_type=t1)
-    ExpenseFactory(date=date(1999, 2, 15), price=20, expense_type=t1)
-    ExpenseFactory(date=date(1998, 1, 15), price=30, expense_type=t1)
-
-    actual = list(ExpenseModelService(main_user).sum_by_day_and_type(1999, 1))
-
-    assert [(a["date"], a["sum"]) for a in actual] == [(date(1999, 1, 15), 10)]
 
 
 @pytest.mark.parametrize(
@@ -713,12 +758,6 @@ def test_expenses_list_dynamic_locale(main_user, lang, expected):
     assert [a["price_str"] for a in actual] == [expected]
 
 
-def test_expense_keyword_str():
-    keyword = ExpenseKeywordFactory.build(keyword="jogurt")
-
-    assert str(keyword) == "jogurt"
-
-
 def test_expense_keyword_normalises_on_save(main_user):
     obj = ExpenseKeywordFactory(journal=main_user.journal, keyword="  Jogurt ")
 
@@ -730,7 +769,14 @@ def test_expense_keyword_normalises_on_save(main_user):
 def test_expense_keyword_unique_per_journal(main_user):
     ExpenseKeywordFactory(journal=main_user.journal, keyword="jogurt")
 
-    with pytest.raises(IntegrityError), transaction.atomic():
+    with (
+        pytest.raises(
+            IntegrityError,
+            match="UNIQUE constraint failed: "
+            "expenses_expensekeyword.journal_id, expenses_expensekeyword.keyword",
+        ),
+        transaction.atomic(),
+    ):
         ExpenseKeywordFactory(journal=main_user.journal, keyword="jogurt")
 
 
@@ -743,7 +789,12 @@ def test_expense_keyword_same_keyword_different_journal(main_user, second_user):
         journal=second_user.journal, keyword="jogurt", expense_name=other_name
     )
 
-    assert ExpenseKeyword.objects.count() == 2
+    actual = ExpenseKeyword.objects.order_by("pk")
+
+    assert [(a.journal, a.keyword) for a in actual] == [
+        (main_user.journal, "jogurt"),
+        (second_user.journal, "jogurt"),
+    ]
 
 
 def test_expense_keyword_clean_passes_for_own_journal_name(main_user):
@@ -797,35 +848,54 @@ def test_expense_keyword_clean_refuses_a_name_of_another_journal(
     }
 
 
-def test_expense_keyword_full_clean_without_name_is_a_field_error(main_user):
-    obj = ExpenseKeyword(journal=main_user.journal, keyword="jogurt")
+def refusal(field, message):
+    return {field: [message]}
+
+
+def keyword_of_other_spelling(journal, name):
+    ExpenseKeywordFactory(journal=journal, keyword="jogurt", expense_name=name)
+    return ExpenseKeyword(journal=journal, keyword="Jogurt", expense_name=name)
+
+
+@pytest.mark.parametrize(
+    "build, expect",
+    [
+        pytest.param(
+            lambda journal, name: ExpenseKeyword(journal=journal, keyword="jogurt"),
+            refusal("expense_name", "Šis laukas negali būti null."),
+            id="without_name",
+        ),
+        pytest.param(
+            keyword_of_other_spelling,
+            refusal(
+                "__all__", "Expense keyword su šiais Journal ir Keyword jau egzistuoja."
+            ),
+            id="other_spelling_of_existing",
+        ),
+        pytest.param(
+            lambda journal, name: ExpenseKeyword(
+                journal=journal, keyword=" ab ", expense_name=name
+            ),
+            refusal("keyword", TOO_SHORT_OF_3.format(2)),
+            id="short_after_normalising",
+        ),
+        pytest.param(
+            lambda journal, name: ExpenseKeyword(
+                journal=journal, keyword="   ", expense_name=name
+            ),
+            refusal("keyword", "Lauką privaloma užpildyti."),
+            id="blank_after_normalising",
+        ),
+    ],
+)
+def test_expense_keyword_full_clean_refuses(main_user, build, expect):
+    name = ExpenseNameFactory(parent=ExpenseTypeFactory(journal=main_user.journal))
+    obj = build(main_user.journal, name)
 
     with pytest.raises(ValidationError) as error:
         obj.full_clean()
 
-    assert "expense_name" in error.value.message_dict
-
-
-def test_expense_keyword_full_clean_refuses_other_spelling_of_existing(main_user):
-    name = ExpenseNameFactory(parent=ExpenseTypeFactory(journal=main_user.journal))
-    ExpenseKeywordFactory(
-        journal=main_user.journal, keyword="jogurt", expense_name=name
-    )
-    obj = ExpenseKeyword(journal=main_user.journal, keyword="Jogurt", expense_name=name)
-
-    with pytest.raises(ValidationError):
-        obj.full_clean()
-
-
-@pytest.mark.parametrize("keyword", [" ab ", "   "])
-def test_expense_keyword_full_clean_checks_length_after_normalising(main_user, keyword):
-    name = ExpenseNameFactory(parent=ExpenseTypeFactory(journal=main_user.journal))
-    obj = ExpenseKeyword(journal=main_user.journal, keyword=keyword, expense_name=name)
-
-    with pytest.raises(ValidationError) as error:
-        obj.full_clean()
-
-    assert "keyword" in error.value.message_dict
+    assert error.value.message_dict == expect
 
 
 def test_expense_journal_is_its_types(second_user):

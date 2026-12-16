@@ -13,7 +13,7 @@ class CountModelService(DatedModelService):
         return self.objects
 
     def counter_year(self, year, slug):
-        return self.counter_items(slug).filter(date__year=year)
+        return self.year(year).filter(count_type__slug=slug)
 
     def counter_items(self, slug):
         return self.objects.filter(count_type__slug=slug)

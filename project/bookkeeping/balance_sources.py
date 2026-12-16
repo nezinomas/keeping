@@ -33,15 +33,15 @@ from .services.model_services import (
 ACCOUNTS = {
     "incomes": (
         lambda user: IncomeModelService(user).incomes(),
-        lambda user: DebtModelService(user, Debt.DebtType.BORROW).incomes(),
-        lambda user: DebtReturnModelService(user, Debt.DebtType.LEND).incomes(),
+        lambda user: DebtModelService(user, Debt.DebtType.BORROW).account_sums(),
+        lambda user: DebtReturnModelService(user, Debt.DebtType.LEND).account_sums(),
         lambda user: TransactionModelService(user).incomes(),
         lambda user: SavingCloseModelService(user).incomes(),
     ),
     "expenses": (
         lambda user: ExpenseModelService(user).expenses(),
-        lambda user: DebtModelService(user, Debt.DebtType.LEND).expenses(),
-        lambda user: DebtReturnModelService(user, Debt.DebtType.BORROW).expenses(),
+        lambda user: DebtModelService(user, Debt.DebtType.LEND).account_sums(),
+        lambda user: DebtReturnModelService(user, Debt.DebtType.BORROW).account_sums(),
         lambda user: TransactionModelService(user).expenses(),
         lambda user: SavingModelService(user).expenses(),
     ),
@@ -71,7 +71,7 @@ SAVINGS = {
 PENSIONS = {
     "incomes": (lambda user: PensionModelService(user).incomes(),),
     "have": (lambda user: PensionWorthModelService(user).have(),),
-    "types": (lambda user: PensionTypeModelService(user).all(),),
+    "types": (lambda user: PensionTypeModelService(user).items(),),
 }
 
 

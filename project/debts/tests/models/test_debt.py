@@ -28,6 +28,8 @@ from ..helpers import (
 
 pytestmark = pytest.mark.django_db
 
+LEND, BORROW = Debt.DebtType.LEND, Debt.DebtType.BORROW
+
 
 def test_debt_str():
     v = LendFactory.build(name="X")
@@ -36,7 +38,12 @@ def test_debt_str():
 
 
 def test_debt_returned_is_never_null():
-    with pytest.raises(IntegrityError), transaction.atomic():
+    with (
+        pytest.raises(
+            IntegrityError, match=r"^NOT NULL constraint failed: debts_debt\.returned$"
+        ),
+        transaction.atomic(),
+    ):
         LendFactory(returned=None)
 
 
@@ -344,7 +351,7 @@ def test_debt_post_delete(debt_type, kept_prices, before, after):
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_name_repeats_in_another_journal(second_user, debt_type):
+def test_debt_name_repeats_in_another_journal(main_user, second_user, debt_type):
     DEBT_FACTORIES[debt_type](name="T1")
     DEBT_FACTORIES[debt_type](
         name="T1",
@@ -352,7 +359,9 @@ def test_debt_name_repeats_in_another_journal(second_user, debt_type):
         account=AccountFactory(journal=second_user.journal, title="a2"),
     )
 
-    assert Debt.objects.filter(name="T1").count() == 2
+    actual = Debt.objects.filter(name="T1").order_by("pk")
+
+    assert [d.journal for d in actual] == [main_user.journal, second_user.journal]
 
 
 @factory.django.mute_signals(post_save)
@@ -369,8 +378,8 @@ def test_debt_sum_all_months(main_user, debt_type):
     actual = list(DebtModelService(main_user, debt_type).sum_by_month(1999))
 
     assert actual == [
-        {"date": dt(1999, 1, 1), "title": debt_type, "sum_debt": 5, "sum_return": 4},
-        {"date": dt(1999, 2, 1), "title": debt_type, "sum_debt": 5, "sum_return": 2},
+        {"date": dt(1999, 1, 1), "title": debt_type, "sum": 5},
+        {"date": dt(1999, 2, 1), "title": debt_type, "sum": 5},
     ]
 
 
@@ -403,48 +412,29 @@ def test_debt_sum_all_not_closed(main_user, debt_type, open_debts, expect):
 
 @factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
-    "factory_, other, service_class, debt_type, sums, key",
+    "factory_, other, service_class, debt_type, key",
     [
-        pytest.param(
-            BorrowFactory,
-            LendFactory,
-            DebtModelService,
-            Debt.DebtType.BORROW,
-            lambda s: s.incomes(),
-            "incomes",
-            id="debt_incomes",
-        ),
-        pytest.param(
-            LendFactory,
-            BorrowFactory,
-            DebtModelService,
-            Debt.DebtType.LEND,
-            lambda s: s.expenses(),
-            "expenses",
-            id="debt_expenses",
-        ),
-        pytest.param(
+        (BorrowFactory, LendFactory, DebtModelService, BORROW, "incomes"),
+        (LendFactory, BorrowFactory, DebtModelService, LEND, "expenses"),
+        (
             LendReturnFactory,
             BorrowReturnFactory,
             DebtReturnModelService,
-            Debt.DebtType.LEND,
-            lambda s: s.incomes(),
+            LEND,
             "incomes",
-            id="return_incomes",
         ),
-        pytest.param(
+        (
             BorrowReturnFactory,
             LendReturnFactory,
             DebtReturnModelService,
-            Debt.DebtType.BORROW,
-            lambda s: s.expenses(),
+            BORROW,
             "expenses",
-            id="return_expenses",
         ),
     ],
+    ids=["debt_incomes", "debt_expenses", "return_incomes", "return_expenses"],
 )
 def test_debt_and_return_yearly_sums_per_account(
-    main_user, factory_, other, service_class, debt_type, sums, key
+    main_user, factory_, other, service_class, debt_type, key
 ):
     a1 = AccountFactory(title="A1", order=20)
     a2 = AccountFactory(title="A2")
@@ -461,7 +451,7 @@ def test_debt_and_return_yearly_sums_per_account(
 
     other(date=dt(1999, 1, 1), account=a2, price=180)
 
-    actual = sums(service_class(main_user, debt_type))
+    actual = service_class(main_user, debt_type).account_sums()
 
     assert [(row["year"], row["category_id"], row[key]) for row in actual] == [
         (1970, 1, 3),

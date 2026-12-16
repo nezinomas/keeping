@@ -1,7 +1,7 @@
 import itertools as it
 from dataclasses import dataclass
 
-from django.db.models import F, QuerySet, Sum
+from django.db.models import Sum
 from django.db.models.functions import Coalesce
 
 from ....accounts.services.model_services import AccountBalanceModelService
@@ -47,17 +47,13 @@ class IndexDataProvider:
                 self.get_incomes_and_expenses(),
                 SavingModelService(self.user).cash_flow_by_month(self.year),
                 SavingCloseModelService(self.user).sum_by_month(self.year),
-                *(self._get_debt_monthly(debt_type) for debt_type in Debt.DebtType),
+                *(
+                    DebtModelService(self.user, debt_type).sum_by_month(self.year)
+                    for debt_type in Debt.DebtType
+                ),
                 *(
                     DebtReturnModelService(self.user, debt_type).sum_by_month(self.year)
                     for debt_type in Debt.DebtType
                 ),
             )
-        )
-
-    def _get_debt_monthly(self, debt_type: Debt.DebtType) -> QuerySet:
-        return (
-            DebtModelService(self.user, debt_type)
-            .sum_by_month(self.year)
-            .values("date", "title", sum=F("sum_debt"))
         )

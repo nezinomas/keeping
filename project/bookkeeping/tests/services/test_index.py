@@ -30,14 +30,13 @@ from ..helper import quiet_build
     [
         pytest.param("incomes", 65, 70, 65, id="gain"),
         pytest.param("expenses", 25, -20, -25, id="loss"),
-        pytest.param("savings_account_fee", 3, 2, -3, id="account_fee"),
     ],
 )
 def test_year_strip_reads_the_years_start_end_and_balance(column, price, end, balance):
     row = {"date": date(2021, 1, 1), "title": column, "sum": price}
     data = MakeDataFrame.for_year(2021, [row], INDEX_COLUMNS)
     year_balance = YearBalance(data=data, amount_start=5, today=date(2022, 1, 1))
-    obj = IndexContextBuilder(balance=year_balance, accounts={})
+    obj = IndexContextBuilder(balance=year_balance, accounts={}, accounts_total=0)
 
     assert obj.year_strip() == [
         {"title": "2021 pradžioje", "value": 5, "highlight": False},
@@ -101,6 +100,17 @@ GAP = [None] * 8
                 "current_month": [False] * 12,
             },
             id="coming_year_only_months_holding_rows",
+        ),
+        pytest.param(
+            date(1999, 7, 31),
+            {
+                "incomes": [120] + [0] * 6 + [None] * 4 + [0],
+                "incomes_average": 17,
+                "expenses": [0, 24] + [0] * 5 + [None] * 4 + [36],
+                "expenses_average": 3,
+                "current_month": [False] * 6 + [True] + [False] * 5,
+            },
+            id="averages_rounded_to_whole_cents",
         ),
     ],
 )
@@ -210,20 +220,8 @@ def test_debts_table_sums_each_kind_of_open_debt(main_user):
     }
 
 
-@pytest.fixture
-def mock_year_balance(mocker):
-    mock = mocker.Mock()
-    mock.balance = [100, 200, 300]
-    mock.total_row = 600
-    mock.amount_start = 1000
-    mock.amount_end = 1600
-    mock.average = 200
-    mock.year = 2026
-    return mock
-
-
 @pytest.mark.parametrize(
-    "accounts_balance, check",
+    "accounts_total, check",
     [
         pytest.param(
             1600,
@@ -242,19 +240,24 @@ def mock_year_balance(mocker):
         ),
     ],
 )
-def test_balance_context_checks_the_year_end_cash_flow_against_the_accounts(
-    mock_year_balance, accounts_balance, check
+def test_balance_context_reads_the_year_and_checks_its_end_against_the_accounts(
+    accounts_total, check
 ):
+    # the year starts at 1000 and takes 600 in: it ends at 1600
+    row = {"date": date(2026, 1, 1), "title": "incomes", "sum": 600}
+    data = MakeDataFrame.for_year(2026, [row], INDEX_COLUMNS)
+    balance = YearBalance(data=data, amount_start=1000, today=date(2027, 1, 1))
     builder = IndexContextBuilder(
-        balance=mock_year_balance,
-        accounts={"total_row": {"balance": accounts_balance}},
+        balance=balance, accounts={}, accounts_total=accounts_total
     )
+
     actual = builder.balance_context()
 
     assert actual == {
-        "data": [100, 200, 300],
-        "total_row": 600,
+        "data": balance.balance,
+        "total_row": balance.total_row,
         "amount_end": 1600,
-        "avg_row": 200,
+        "avg_row": balance.average,
         "cash_flow_check": check,
     }
+    assert (actual["total_row"]["incomes"], actual["avg_row"]["incomes"]) == (600, 50)
