@@ -1,7 +1,6 @@
-from datetime import datetime
+from datetime import UTC, datetime
 
 import factory
-import pytz
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 
@@ -19,7 +18,7 @@ class UserFactory(factory.django.DjangoModelFactory):
     email = "bob@bob.com"
     year = 1999
     month = 12
-    date_joined = datetime(1999, 1, 1, tzinfo=pytz.utc)
+    date_joined = datetime(1999, 1, 1, tzinfo=UTC)
 
     @classmethod
     def _create(cls, model_class, *args, **kwargs):

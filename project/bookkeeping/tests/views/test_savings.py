@@ -1,9 +1,8 @@
 import re
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 
 import pytest
-import pytz
 from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
@@ -52,7 +51,6 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture(autouse=True)
 def _the_year(main_user):
-    # the selected year: the heads and Closes below are read for 1999
     select_year(main_user, 1999)
 
 
@@ -139,40 +137,12 @@ def _share_seed(income, savings):
         )
 
 
-@pytest.fixture(name="share_tabs", scope="module")
-def fixture_share_tabs(django_db_setup, draw_once):
-    return {
-        case: _drawn_alone(draw_once, partial(_share_seed, income, savings))
-        for case, (income, savings, _) in SHARES.items()
-    }
-
-
 def _share_card(content):
     return tab_cards(content)[:1]
 
 
 def _alerts(content):
     return re.findall(hook("alert"), content)
-
-
-# each Fondai tab of SHARES: its Saved share Card, and no alert drawn
-@pytest.mark.parametrize(
-    "case, read, expected",
-    [
-        *(
-            pytest.param(
-                case,
-                _share_card,
-                [("Pajamų dalis pervedama taupymui", *card)],
-                id=f"card-{case}",
-            )
-            for case, (_, _, card) in SHARES.items()
-        ),
-        *(pytest.param(case, _alerts, [], id=f"alerts-{case}") for case in SHARES),
-    ],
-)
-def test_a_saved_share_case_s_fondai_tab_draws(share_tabs, case, read, expected):
-    assert read(share_tabs[case]) == expected
 
 
 def _fund(bought, worth_price):
@@ -249,11 +219,19 @@ def _seeded(seeds):
         seed()
 
 
-@pytest.fixture(name="profit_tabs", scope="module")
-def fixture_profit_tabs(django_db_setup, draw_once):
+@pytest.fixture(name="fondai_tabs", scope="module")
+def fixture_fondai_tabs(django_db_setup, draw_once):
     return {
-        case: _drawn_alone(draw_once, partial(_seeded, seeds))
-        for case, (seeds, _, _) in PROFITS.items()
+        **{
+            ("share", case): _drawn_alone(
+                draw_once, partial(_share_seed, income, savings)
+            )
+            for case, (income, savings, _) in SHARES.items()
+        },
+        **{
+            ("profit", case): _drawn_alone(draw_once, partial(_seeded, seeds))
+            for case, (seeds, _, _) in PROFITS.items()
+        },
     }
 
 
@@ -265,23 +243,34 @@ def _tables(content):
     return re.findall(PANEL_TITLE, content)
 
 
-# each Fondai tab of PROFITS: its profit Cards, and a table for each kind holding a
-# fund
 @pytest.mark.parametrize(
-    "case, read, expected",
+    "tab, read, expected",
     [
         *(
-            pytest.param(case, _profit_cards, cards, id=f"cards-{case}")
+            pytest.param(
+                ("share", case),
+                _share_card,
+                [("Pajamų dalis pervedama taupymui", *card)],
+                id=f"card-{case}",
+            )
+            for case, (_, _, card) in SHARES.items()
+        ),
+        *(
+            pytest.param(("share", case), _alerts, [], id=f"alerts-{case}")
+            for case in SHARES
+        ),
+        *(
+            pytest.param(("profit", case), _profit_cards, cards, id=f"cards-{case}")
             for case, (_, cards, _) in PROFITS.items()
         ),
         *(
-            pytest.param(case, _tables, tables, id=f"tables-{case}")
+            pytest.param(("profit", case), _tables, tables, id=f"tables-{case}")
             for case, (_, _, tables) in PROFITS.items()
         ),
     ],
 )
-def test_a_profit_case_s_fondai_tab_draws(profit_tabs, case, read, expected):
-    assert read(profit_tabs[case]) == expected
+def test_a_case_s_fondai_tab_draws(fondai_tabs, tab, read, expected):
+    assert read(fondai_tabs[tab]) == expected
 
 
 def _a_checked_fund():
@@ -294,8 +283,8 @@ def _a_checked_fund():
 def _a_checked_pension():
     fund = PensionTypeFactory(title="Pensija A")
     PensionFactory(pension_type=fund)
-    PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 3, tzinfo=pytz.utc))
-    PensionWorthFactory(pension_type=fund, date=datetime(1111, 1, 1, tzinfo=pytz.utc))
+    PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 3, tzinfo=UTC))
+    PensionWorthFactory(pension_type=fund, date=datetime(1111, 1, 1, tzinfo=UTC))
 
 
 @pytest.mark.parametrize(
@@ -456,7 +445,7 @@ def _bought_sold_and_worth():
     buy(fund, 100000, fee=100, when=date(1998, 1, 1))
     buy(fund, 20000, fee=200)
     sell(fund, 30000, fee=400)
-    worth(fund, 120000)
+    worth(fund, 120000, month=11, day=30)
 
 
 PAID = ["1.000,00", "1,00", "200,00", "2,00", "1.200,00", "3,00", "300,00", "4,00"]
@@ -464,7 +453,6 @@ PROFIT = ["1.200,00", "297,00", "24,8%"]
 PENSION_PAID = [NOTHING, NOTHING, "6,60", NOTHING, "6,60", NOTHING, NOTHING, NOTHING]
 
 
-# each table's heads, its row and its total; the name column headed by what it lists
 @pytest.mark.parametrize(
     "panel, seed, name, rows",
     [
@@ -472,7 +460,7 @@ PENSION_PAID = [NOTHING, NOTHING, "6,60", NOTHING, "6,60", NOTHING, NOTHING, NOT
             "savings",
             _bought_sold_and_worth,
             "Fondas",
-            [["Fund", *PAID, "1999-12-31", *PROFIT], ["Viso", *PAID, *PROFIT]],
+            [["Fund", *PAID, "1999-11-30", *PROFIT], ["Viso", *PAID, *PROFIT]],
             id="funds",
         ),
         pytest.param(

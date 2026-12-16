@@ -6,7 +6,6 @@ import pytest
 import time_machine
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY
-from django.contrib.auth.hashers import make_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.signing import TimestampSigner
@@ -18,7 +17,6 @@ from django.utils.http import urlsafe_base64_encode
 from ....core.tests.utils import CSRF, element
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
-from ....journals.tests.factories import JournalFactory
 from ...models import User
 from ..factories import UserFactory
 from .utils import SIGNUP, delete_url
@@ -29,53 +27,74 @@ pytestmark = pytest.mark.django_db
 ANN_LOGIN = {"username": "ann", "password": "ann-pass"}
 
 
-def _ann_with(year, month):
-    return UserFactory(
-        username="ann",
-        password=make_password("ann-pass"),
-        year=year,
-        month=month,
-        journal=JournalFactory(title="ann's books"),
-    )
+def _as_ann(user):
+    user.username = "ann"
+    user.email = "ann@ann.lt"
+    user.set_password(ANN_LOGIN["password"])
+    user.save()
+    user.journal.title = "ann's books"
+    user.journal.save()
+    return user
+
+
+@pytest.fixture
+def ann(main_user):
+    return _as_ann(main_user)
+
+
+@pytest.fixture
+def ann_logged(client, ann):
+    client.force_login(ann)
+    return client
+
+
+def _ann_logs_in_with(year, month):
+    def act(client):
+        _as_ann(UserFactory(year=year, month=month))
+        return client.post(reverse("users:login"), ANN_LOGIN, follow=True)
+
+    return act
 
 
 @pytest.mark.no_main_user
 @time_machine.travel("2000-12-15")
+@override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
-    "year, month, kept",
+    "act, title, kept",
     [
-        pytest.param(None, None, (2000, 12), id="empty_year_month"),
-        pytest.param(1999, 3, (1999, 3), id="set_year_month"),
+        pytest.param(
+            _ann_logs_in_with(None, None),
+            "ann's books",
+            (2000, 12),
+            id="empty_year_month",
+        ),
+        pytest.param(
+            _ann_logs_in_with(1999, 3), "ann's books", (1999, 3), id="set_year_month"
+        ),
+        pytest.param(
+            lambda client: client.post(
+                reverse("users:signup"), SIGNUP | {"username": "ann"}, follow=True
+            ),
+            "ann Journal",
+            (2000, 12),
+            id="signup",
+        ),
     ],
 )
-def test_login_lands_on_the_overview_filling_an_empty_year_month(
-    client, year, month, kept
+def test_a_login_or_signup_lands_on_the_overview_filling_an_empty_year_month(
+    client, act, title, kept
 ):
-    user = _ann_with(year, month)
-
-    response = client.post(reverse("users:login"), ANN_LOGIN, follow=True)
-    user.refresh_from_db()
+    response = act(client)
+    user = User.objects.get(username="ann")
 
     assert (
         response.redirect_chain,
         client.session[SESSION_KEY],
         response.context["user"].journal.title,
         (user.year, user.month),
-    ) == ([("/", 302)], str(user.pk), "ann's books", kept)
+    ) == ([("/", 302)], str(user.pk), title, kept)
 
 
-@pytest.mark.no_main_user
-@time_machine.travel("2000-12-15")
-@override_settings(ENV={"CAN_SIGN_UP": True})
-def test_a_signup_saves_the_filled_year_month(client):
-    client.post(reverse("users:signup"), SIGNUP | {"username": "ann"})
-
-    user = User.objects.get(username="ann")
-
-    assert (user.year, user.month) == (2000, 12)
-
-
-# the footer under a login or sign-up form, and each link in it as (url, label)
 LOGIN_FOOTER = re.compile(element("div", "login-footer") + r"[^>]*>(.*?)</div>", re.S)
 LINK = re.compile(r'<a href="([^"]*)">([^<]*)</a>')
 
@@ -107,7 +126,6 @@ def test_page_links(client, visit, links):
     response = visit(client)
     content = response.content.decode("utf-8")
     footer = LOGIN_FOOTER.search(content).group(1)
-    # of the three urls, the page links to the footer's alone
     on_page = [
         url
         for url in map(reverse, ["users:password_reset", "users:signup", "users:login"])
@@ -192,15 +210,22 @@ def test_a_logout_post_without_a_valid_csrf_token_is_refused(main_user, data):
 
 
 @pytest.mark.parametrize(
-    "url_name",
-    ["users:logout", "users:password_change", "users:invite", "users:settings_index"],
-    ids=["logout", "password_change", "invite", "settings_index"],
+    "url_name, can_sign_up",
+    [
+        pytest.param("users:logout", True, id="logout"),
+        pytest.param("users:password_change", True, id="password_change"),
+        pytest.param("users:invite", True, id="invite"),
+        pytest.param("users:settings_index", True, id="settings_index"),
+        pytest.param("users:signup", False, id="signup_closed"),
+    ],
 )
-def test_anonymous_user_is_sent_to_login(client, url_name):
+def test_anonymous_user_is_sent_to_login(client, monkeypatch, url_name, can_sign_up):
+    monkeypatch.setitem(settings.ENV, "CAN_SIGN_UP", can_sign_up)
+
     response = client.get(reverse(url_name), follow=True)
 
     assert response.status_code == 200
-    assert response.resolver_match.url_name == "login"
+    assert response.resolver_match.view_name == "users:login"
 
 
 @pytest.mark.parametrize(
@@ -337,14 +362,6 @@ def test_a_member_is_turned_back_to_the_overview(
     )
 
 
-@override_settings(ENV={"CAN_SIGN_UP": False})
-def test_signup_redirects_to_login(client):
-    url = reverse("users:signup")
-    response = client.get(url, follow=True)
-
-    assert response.resolver_match.view_name == "users:login"
-
-
 REQUIRED = "Šis laukas yra privalomas."
 
 
@@ -362,8 +379,8 @@ REQUIRED = "Šis laukas yra privalomas."
         ),
         pytest.param(
             "users:password_change",
-            lambda request: request.getfixturevalue("client_logged"),
-            lambda: User.objects.get().check_password("123"),
+            lambda request: request.getfixturevalue("ann_logged"),
+            lambda: User.objects.get().check_password(ANN_LOGIN["password"]),
             ["old_password", "new_password1", "new_password2"],
             id="password_change",
         ),
@@ -448,25 +465,12 @@ def _confirm_url_of(user):
     )
 
 
-@pytest.fixture
-def _stale_confirm_response(client):
+def _stale_confirm_url():
     user = UserFactory()
     url = _confirm_url_of(user)
     user.set_password("xxx")
     user.save()
-
-    return client.get(url, follow=True)
-
-
-def test_a_stale_reset_link_offers_a_new_one(_stale_confirm_response):
-    content = _stale_confirm_response.content.decode("utf-8")
-    new_link = (
-        rf"{element('a', 'button-secondary')}"
-        rf'[^>]*\shref="{re.escape(reverse("users:password_reset"))}"[^>]*>'
-        r"Prašyti naujos slaptažodžio atstatymo nuorodos</a>"
-    )
-
-    assert len(re.findall(new_link, content)) == 1
+    return url
 
 
 CLOSE_BUTTON = element("button", "button-active", "modal-close")
@@ -601,6 +605,17 @@ def _member(request):
             id="reset_submit",
         ),
         pytest.param(
+            _visitor,
+            _stale_confirm_url,
+            lambda: (
+                rf"{element('a', 'button-secondary')}"
+                rf'[^>]*\shref="{re.escape(reverse("users:password_reset"))}"[^>]*>'
+                r"Prašyti naujos slaptažodžio atstatymo nuorodos</a>"
+            ),
+            1,
+            id="stale_reset_link_offers_a_new_one",
+        ),
+        pytest.param(
             _member,
             lambda: reverse("users:password_change"),
             lambda: _submit("Keisti slaptažodį"),
@@ -703,6 +718,7 @@ def test_a_users_page_draws_its_parts(request, client_of, url, markup, count):
 
 
 NEXT = 'type="hidden" name="next"'
+FORM = re.compile(r"<form\b.*?</form>", re.S)
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
@@ -746,79 +762,115 @@ NEXT = 'type="hidden" name="next"'
     ],
 )
 def test_form_inputs(client_logged, url, counts):
-    form = client_logged.get(url(), follow=True).content.decode("utf-8")
+    content = client_logged.get(url(), follow=True).content.decode("utf-8")
 
-    assert {markup: form.count(markup) for markup in counts} == counts
+    assert [
+        {markup: form.count(markup) for markup in counts}
+        for form in FORM.findall(content)
+    ] == [counts]
 
 
-def test_password_change_changes_the_password_and_keeps_the_login(
-    client_logged, main_user
-):
-    url = reverse("users:password_change")
-    response = client_logged.post(
-        url,
+NEW_PASSWORD = "Zq7!mxPl93k-new"
+
+
+@pytest.mark.parametrize(
+    "seen, expected",
+    [
+        pytest.param(
+            lambda response, client: response.resolver_match.url_name,
+            "password_change_done",
+            id="lands_on_done",
+        ),
+        pytest.param(
+            lambda response, client: (
+                User.objects.get().check_password(ANN_LOGIN["password"]),
+                User.objects.get().check_password(NEW_PASSWORD),
+            ),
+            (False, True),
+            id="changes_the_password",
+        ),
+        pytest.param(
+            lambda response, client: (
+                client.get(reverse("bookkeeping:tab_overview")).wsgi_request.user
+            ).get_username(),
+            "ann",
+            id="keeps_the_login",
+        ),
+    ],
+)
+def test_a_password_change_post(ann_logged, seen, expected):
+    response = ann_logged.post(
+        reverse("users:password_change"),
         {
-            "old_password": "123",
-            "new_password1": "new_password",
-            "new_password2": "new_password",
+            "old_password": ANN_LOGIN["password"],
+            "new_password1": NEW_PASSWORD,
+            "new_password2": NEW_PASSWORD,
         },
         follow=True,
     )
 
-    main_user.refresh_from_db()
-    index = client_logged.get(reverse("bookkeeping:tab_overview"))
-
-    assert response.resolver_match.url_name == "password_change_done"
-    assert main_user.check_password("new_password")
-    assert index.context["user"] == main_user
+    assert seen(response, ann_logged) == expected
 
 
-@pytest.mark.parametrize("is_superuser", [True, False], ids=["super", "ordinary"])
-def test_invite_link_on_settings_page(main_user, client_logged, is_superuser):
+SETTINGS_LINK = r'<a href="URL">([^<]*)</a>'
+INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
+
+
+@pytest.mark.parametrize(
+    "is_superuser, page, link, pattern, expected",
+    [
+        pytest.param(
+            True,
+            "bookkeeping:tab_overview",
+            "users:settings_index",
+            SETTINGS_LINK,
+            (["Nustatymai"], 1, True),
+            id="settings-super",
+        ),
+        pytest.param(
+            False,
+            "bookkeeping:tab_overview",
+            "users:settings_index",
+            SETTINGS_LINK,
+            ([], 0, False),
+            id="settings-ordinary",
+        ),
+        pytest.param(
+            True,
+            "users:settings_index",
+            "users:invite",
+            INVITE_BUTTON,
+            (["Siųsti pakvietimo nuorodą"], 1, True),
+            id="invite-super",
+        ),
+        pytest.param(
+            False,
+            "users:settings_index",
+            "users:invite",
+            INVITE_BUTTON,
+            ([], 0, False),
+            id="invite-ordinary",
+        ),
+    ],
+)
+def test_a_superusers_link_draws_for_a_superuser_alone(
+    main_user, client_logged, is_superuser, page, link, pattern, expected
+):
     main_user.is_superuser = is_superuser
     main_user.save()
 
-    response = client_logged.get(reverse("users:settings_index"), follow=True)
+    response = client_logged.get(reverse(page), follow=True)
     content = response.content.decode("utf-8")
 
-    url = reverse("users:invite")
-    invites = re.findall(
-        rf'<button\b[^>]*\shx-get="{re.escape(url)}"[^>]*>([^<]*)</button>', content
-    )
-    assert (invites, content.count(f'"{url}"'), url in content) == (
-        (["Siųsti pakvietimo nuorodą"], 1, True) if is_superuser else ([], 0, False)
-    )
-
-
-@pytest.mark.parametrize("is_superuser", [True, False], ids=["super", "ordinary"])
-def test_settings_link_in_the_nav(main_user, client_logged, is_superuser):
-    main_user.is_superuser = is_superuser
-    main_user.save()
-
-    response = client_logged.get(reverse("bookkeeping:tab_overview"))
-    content = response.content.decode("utf-8")
-
-    url = reverse("users:settings_index")
-    settings_links = re.findall(rf'<a href="{re.escape(url)}">([^<]*)</a>', content)
-    assert (settings_links, content.count(f'"{url}"'), url in content) == (
-        (["Nustatymai"], 1, True) if is_superuser else ([], 0, False)
-    )
-
-
-@pytest.fixture
-def ann(main_user):
-    main_user.username = "ann"
-    main_user.email = "ann@ann.lt"
-    main_user.save()
-    main_user.journal.title = "ann's books"
-    main_user.journal.save()
-    return main_user
+    url = reverse(link)
+    labels = re.findall(pattern.replace("URL", re.escape(url)), content)
+    assert (labels, content.count(f'"{url}"'), url in content) == expected
 
 
 @time_machine.travel("2020-01-01 12:00:00", tick=False)
-def test_an_invite_mails_the_invitee_its_signed_link(client_logged, ann):
+def test_an_invite_mails_the_invitee_its_signed_link(ann_logged, ann):
     url = reverse("users:invite")
-    client_logged.post(url, {"email": "john@test.com"})
+    ann_logged.post(url, {"email": "john@test.com"})
 
     assert [
         (sent.to, sent.from_email, sent.subject, sent.body) for sent in mail.outbox
@@ -854,7 +906,6 @@ EDITED_INVITE_URL = reverse(
 )
 
 
-# the sign-up form with its token, drawn for a good invite alone
 SIGN_UP_FORM = re.compile(element("form", "login-form") + rf"[^>]*>\s*<input {CSRF}")
 BROKEN_INVITE = re.compile(
     element("p", "broken-invite-link") + rf"[^>]*>{re.escape(INVITE_EXPIRED)}</p>"
@@ -888,7 +939,6 @@ def test_an_invite_link_draws_the_sign_up_form_unless_it_is_bad(
 ):
     content = client.get(url(main_user)).content.decode("utf-8")
 
-    # each drawn in its element, and nowhere else on the page
     assert (
         len(SIGN_UP_FORM.findall(content)),
         content.count(CSRF),
