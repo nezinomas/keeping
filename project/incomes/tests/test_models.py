@@ -2,7 +2,6 @@ from datetime import date
 
 import factory
 import pytest
-from django.db import IntegrityError
 from django.db.models.signals import post_save
 
 from ...accounts.models import AccountBalance
@@ -11,7 +10,7 @@ from ...accounts.services.model_services import (
 )
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
-from ...core.tests.utils import count_queries
+from ...core.tests.utils import assert_slug_unique_per_journal, count_queries
 from ...journals.models import Journal
 from ..models import Income, IncomeType
 from ..services.model_services import IncomeModelService, IncomeTypeModelService
@@ -55,15 +54,7 @@ def test_incomes_services_read_only_their_journal(main_user, second_user, read):
     ids=["same_title", "same_slug"],
 )
 def test_income_type_slug_unique_per_journal(main_user, first, second):
-    IncomeType.objects.create(title=first, journal=main_user.journal)
-
-    # SQLite names the constraint's columns, not incomes_incometype_unique_slug
-    with pytest.raises(
-        IntegrityError,
-        match=r"^UNIQUE constraint failed: incomes_incometype\.journal_id, "
-        r"incomes_incometype\.slug$",
-    ):
-        IncomeType.objects.create(title=second, journal=main_user.journal)
+    assert_slug_unique_per_journal(IncomeType, first, second, main_user.journal)
 
 
 def test_income_type_unique_for_journals(main_user, second_user):

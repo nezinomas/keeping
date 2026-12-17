@@ -2,10 +2,11 @@ from datetime import date
 
 import pytest
 import time_machine
-from django.db import IntegrityError, connection
+from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from ...bookkeeping.tests.factories import PensionWorthFactory
+from ...core.tests.utils import assert_slug_unique_per_journal
 from ..models import Pension, PensionBalance, PensionType
 from ..services.model_services import (
     PensionBalanceModelService,
@@ -63,14 +64,7 @@ def test_pensions_services_read_only_their_journal(main_user, second_user, read)
     ],
 )
 def test_pension_type_unique_for_journal(main_user, first, second):
-    PensionType.objects.create(title=first, journal=main_user.journal)
-
-    with pytest.raises(
-        IntegrityError,
-        match=r"UNIQUE constraint failed: "
-        r"pensions_pensiontype\.journal_id, pensions_pensiontype\.slug",
-    ):
-        PensionType.objects.create(title=second, journal=main_user.journal)
+    assert_slug_unique_per_journal(PensionType, first, second, main_user.journal)
 
 
 def test_pension_type_unique_for_journals(main_user, second_user):
