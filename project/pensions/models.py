@@ -58,9 +58,6 @@ class PensionBalance(ProfitBalance):
     class Meta:
         ordering = ["year", "pension_type__pk"]
 
-    def __str__(self):
-        return self.pension_type.title
-
     @property
     def owner(self) -> PensionType:
         return self.pension_type

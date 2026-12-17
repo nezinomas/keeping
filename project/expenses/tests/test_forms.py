@@ -335,6 +335,19 @@ def test_expense_form_necessary_type_and_exception(
     assert form.errors == expect
 
 
+def test_expense_form_keeps_the_exception_of_a_type_not_necessary(main_user, account):
+    expense_type = ExpenseTypeFactory(title="Kelionės", necessary=False)
+    expense_name = ExpenseNameFactory(parent=expense_type)
+
+    form = ExpenseForm(
+        user=main_user,
+        today=TODAY,
+        data=_expense_data(account, expense_name, exception=True),
+    )
+
+    assert (form.errors, form.cleaned_data["exception"]) == ({}, True)
+
+
 class _YearOverrideExpenseForm(ExpenseForm):
     def names_year(self):
         return 2005

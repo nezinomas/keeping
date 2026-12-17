@@ -115,6 +115,3 @@ class ExpenseKeyword(models.Model):
     def save(self, *args, **kwargs):
         self.keyword = normalise_keyword(self.keyword)
         super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.keyword
