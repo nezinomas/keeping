@@ -206,9 +206,11 @@ def test_form_fee_is_stored_in_cents(main_user, name, fields, cents):
     assert form.save().fee == cents
 
 
-@pytest.mark.parametrize("year", [1998, 2001])
+@pytest.mark.parametrize("year", [1996, 2001])
 @pytest.mark.parametrize("name", KINDS)
 def test_form_invalid_date(main_user, name, year):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     kind = KINDS[name]
     a_from, a_to = _parents(kind)
 
@@ -218,8 +220,7 @@ def test_form_invalid_date(main_user, name, year):
         data=_post(a_from, a_to, date=f"{year}-01-01", price="1.0"),
     )
 
-    assert not form.is_valid()
-    assert "Metai turi būti tarp 1999 ir 2000" in form.errors["date"]
+    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
 FUND_ERROR = "Fondas uždarytas 1999."
