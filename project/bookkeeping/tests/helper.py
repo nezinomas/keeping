@@ -430,12 +430,12 @@ class _TabContentRequests(HTMLParser):
         target = values.get("hx-target:inherited", handed_target)
         synced = values.get("hx-sync", queue) == TAB_CONTENT_SYNC_VALUE
         for method in ("get", "post", "put", "patch", "delete"):
-            url = values.get(f"hx-{method}")
-            if url is None or (
+            attribute = f"hx-{method}"
+            if attribute not in values or (
                 method == "get" and values.get("hx-target", target) != TAB_CONTENT
             ):
                 continue
-            name = values.get("id") or f"{tag} {url}"
+            name = values.get("id") or f"{tag} {values[attribute]}"
             self.requests.append((name, method, synced))
         if tag not in VOID:
             self.open.append((tag, queue, target))
