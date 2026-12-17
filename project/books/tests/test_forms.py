@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import too_long, too_short
+from ...core.tests.utils import REQUIRED, too_long, too_short
 from ..forms import BookForm, BookTargetForm
 from ..models import Book
 from .factories import BookTargetFactory
@@ -64,8 +64,8 @@ def test_book_date_widgets(main_user, field):
 @pytest.mark.parametrize(
     ("data", "field", "message"),
     [
-        ({"started": "1998-1-1"}, "started", "Metai turi būti tarp 1999 ir 2000"),
-        ({"started": "2001-1-1"}, "started", "Metai turi būti tarp 1999 ir 2000"),
+        ({"started": "1996-1-1"}, "started", "Metai turi būti tarp 1997 ir 2000"),
+        ({"started": "2001-1-1"}, "started", "Metai turi būti tarp 1997 ir 2000"),
         ({"started": "2000-2-3"}, "started", "Data negali būti ateityje"),
         (
             {"started": "1999-1-1", "ended": "2000-2-3"},
@@ -79,7 +79,7 @@ def test_book_date_widgets(main_user, field):
         ),
     ],
     ids=[
-        "invalid_start_year_1998",
+        "invalid_start_year_1996",
         "invalid_start_year_2001",
         "invalid_start_date",
         "invalid_end_date",
@@ -87,6 +87,8 @@ def test_book_date_widgets(main_user, field):
     ],
 )
 def test_book_refuses_a_date(main_user, data, field, message):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     form = BookForm(
         user=main_user, today=TODAY, data={"author": "Author", "title": "Title", **data}
     )
@@ -106,7 +108,7 @@ def test_book_refuses_a_date(main_user, data, field, message):
 def test_blank_data(main_user, form_class, fields):
     form = form_class(user=main_user, today=TODAY, data={})
 
-    assert form.errors == {field: ["Šis laukas yra privalomas."] for field in fields}
+    assert form.errors == {field: [REQUIRED] for field in fields}
 
 
 def _max_length(field):

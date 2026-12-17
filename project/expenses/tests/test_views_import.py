@@ -8,7 +8,13 @@ from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
-from ...core.tests.utils import INVALID_CHOICE, count_queries, flat_figure_cells, hook
+from ...core.tests.utils import (
+    INVALID_CHOICE,
+    REQUIRED,
+    count_queries,
+    flat_figure_cells,
+    hook,
+)
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
@@ -521,7 +527,7 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
     text = response.content.decode()
     assert _is_selected(_select(text, "form-0-expense_name"), pieno.pk)
     assert re.search(
-        _hook("div", "invalid-feedback") + r"[^>]*>\s*Šis laukas yra privalomas\.",
+        _hook("div", "invalid-feedback") + r"[^>]*>\s*" + re.escape(REQUIRED),
         _section(text, "tbody"),
     )
 

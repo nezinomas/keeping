@@ -13,7 +13,7 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
-from ...core.tests.utils import at_least
+from ...core.tests.utils import REQUIRED, at_least
 from ...journals.models import Journal
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
@@ -199,8 +199,8 @@ class Expenses(Browser):
         assert (self._modal_display(), errors) == (
             "block",
             {
-                "expense_type": "Šis laukas yra privalomas.",
-                "expense_name": "Šis laukas yra privalomas.",
+                "expense_type": REQUIRED,
+                "expense_name": REQUIRED,
                 "price": at_least("0.01"),
             },
         )

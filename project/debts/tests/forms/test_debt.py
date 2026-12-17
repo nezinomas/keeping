@@ -4,7 +4,7 @@ import pytest
 from django.forms.models import model_to_dict
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import TOO_SHORT_OF_3, too_long
+from ....core.tests.utils import REQUIRED, TOO_SHORT_OF_3, too_long
 from ....users.tests.factories import UserFactory
 from ... import forms
 from .. import factories
@@ -170,8 +170,10 @@ def test_debt_date_after_the_account_closed(main_user, posted, errors):
     assert form.errors == errors
 
 
-@pytest.mark.parametrize("year", [1998, 2001])
+@pytest.mark.parametrize("year", [1996, 2001])
 def test_debt_invalid_date(year, main_user):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     a = AccountFactory()
 
     form = forms.DebtForm(
@@ -188,8 +190,7 @@ def test_debt_invalid_date(year, main_user):
         },
     )
 
-    assert not form.is_valid()
-    assert form.errors == {"date": ["Metai turi būti tarp 1999 ir 2000"]}
+    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
 def test_debt_blank_data(main_user):
@@ -197,8 +198,7 @@ def test_debt_blank_data(main_user):
 
     assert not form.is_valid()
     assert form.errors == {
-        field: ["Šis laukas yra privalomas."]
-        for field in ("date", "name", "price", "account")
+        field: [REQUIRED] for field in ("date", "name", "price", "account")
     }
 
 

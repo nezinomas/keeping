@@ -4,7 +4,14 @@ import pytest
 from django.db import IntegrityError
 from django.db.models import QuerySet
 
-from ...core.tests.utils import TOO_SHORT_OF_3, at_least, count_queries, too_long
+from ...core.tests.utils import (
+    REQUIRED,
+    TITLE_CHARACTERS,
+    TOO_SHORT_OF_3,
+    at_least,
+    count_queries,
+    too_long,
+)
 from ..forms import (
     CopyPlanForm,
     IncomePlanForm,
@@ -59,10 +66,7 @@ GROUPED_KINDS = [kind for kind in PLAN_KINDS if kind.grouping]
 def test_plan_blank_data(main_user, kind):
     form = kind.form(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-    assert form.errors == {
-        field: ["Šis laukas yra privalomas."] for field in ("year", *kind.grouping)
-    }
+    assert form.errors == {field: [REQUIRED] for field in ("year", *kind.grouping)}
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
@@ -72,7 +76,6 @@ def test_plan_negative_number(main_user, kind):
 
     form = kind.form(user=main_user, today=TODAY, data=data)
 
-    assert not form.is_valid()
     assert form.errors == {month: [at_least("0.01")] for month in MONTHS}
 
 
@@ -88,7 +91,6 @@ def test_plan_duplicate_is_refused(main_user, kind):
         data={"year": 1999, **kind.extra, **pks, "january": 666.00},
     )
 
-    assert not form.is_valid()
     assert form.errors == {
         "__all__": [DUPLICATE_MESSAGES[kind.model]],
         **{field: [""] for field in ("year", *kind.grouping)},
@@ -268,7 +270,6 @@ def test_necessary_form_title_too_short(main_user):
 
     form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
 
-    assert not form.is_valid()
     assert form.errors == {"title": [TOO_SHORT_OF_3.format(2)]}
 
 
@@ -284,7 +285,6 @@ def test_necessary_form_title_too_long(main_user):
 
     form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
 
-    assert not form.is_valid()
     assert form.errors == {"title": [too_long(100, 101)]}
 
 
@@ -309,13 +309,7 @@ def test_necessary_form_title_invalid_characters(main_user, title):
 
     form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
 
-    assert not form.is_valid()
-    assert form.errors == {
-        "title": [
-            "Pavadinimas gali turėti tik raides, skaičius, tarpus, brūkšnelius ir "
-            "pabraukimo simbolius."
-        ]
-    }
+    assert form.errors == {"title": [TITLE_CHARACTERS]}
 
 
 def test_copy_init(main_user):
@@ -358,10 +352,9 @@ def test_copy_checkboxes_keep_their_order_and_labels(main_user):
 def test_copy_blank_data(main_user):
     form = CopyPlanForm(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
     assert form.errors == {
-        "year_from": ["Šis laukas yra privalomas."],
-        "year_to": ["Šis laukas yra privalomas."],
+        "year_from": [REQUIRED],
+        "year_to": [REQUIRED],
     }
 
 
@@ -375,24 +368,17 @@ def test_copy_all_checkboxes_unselected(main_user):
         },
     )
 
-    assert not form.is_valid()
     assert form.errors == {"__all__": ["Reikia pažymėti nors vieną planą."]}
 
 
-def test_copy_empty_from_tables(main_user):
-    form = CopyPlanForm(
-        user=main_user,
-        today=TODAY,
-        data={"year_from": 1999, "year_to": 2000, "income": True},
-    )
-
-    assert not form.is_valid()
-    assert form.errors == {"income": ["Nėra ką kopijuoti."]}
-
-
-def test_copy_to_table_have_records(main_user):
-    IncomePlanFactory(year=1999, journal=main_user.journal)
-    IncomePlanFactory(year=2000, journal=main_user.journal)
+@pytest.mark.parametrize(
+    "seeded_years, message",
+    [([], "Nėra ką kopijuoti."), ([1999, 2000], "2000 metai jau turi planus.")],
+    ids=["empty_from_tables", "to_table_have_records"],
+)
+def test_copy_refuses_a_kind_it_cannot_copy(main_user, seeded_years, message):
+    for year in seeded_years:
+        IncomePlanFactory(year=year, journal=main_user.journal)
 
     form = CopyPlanForm(
         user=main_user,
@@ -400,8 +386,7 @@ def test_copy_to_table_have_records(main_user):
         data={"year_from": 1999, "year_to": 2000, "income": True},
     )
 
-    assert not form.is_valid()
-    assert form.errors == {"income": ["2000 metai jau turi planus."]}
+    assert form.errors == {"income": [message]}
 
 
 def test_copy_to_table_have_records_from_empty(main_user):
@@ -413,7 +398,6 @@ def test_copy_to_table_have_records_from_empty(main_user):
         data={"year_from": 1999, "year_to": 2000, "income": True},
     )
 
-    assert not form.is_valid()
     assert form.errors == {
         "income": ["Nėra ką kopijuoti.", "2000 metai jau turi planus."]
     }
@@ -448,11 +432,13 @@ def test_copy_data(main_user):
 
     copied_data = IncomePlanModelService(main_user).year(2000)
 
-    assert copied_data.count() == 2
-    assert copied_data.get(month=1).price == 100
-    assert copied_data.get(month=3).price == 300
-    assert {row.journal for row in copied_data} == {main_user.journal}
-    assert {row.income_type for row in copied_data} == {income_type}
+    assert [
+        (row.month, row.price, row.journal, row.income_type)
+        for row in copied_data.order_by("month")
+    ] == [
+        (1, 100, main_user.journal, income_type),
+        (3, 300, main_user.journal, income_type),
+    ]
 
 
 COPY_CHECKBOX = {
@@ -502,12 +488,12 @@ def test_copy_a_failing_kind_leaves_no_kind_copied(main_user, mocker):
 
     def fail_on_expenses(qs, objs, *args, **kwargs):
         if qs.model is ExpensePlan:
-            raise IntegrityError
+            raise IntegrityError("the expense plans failed")
         return real(qs, objs, *args, **kwargs)
 
     mocker.patch.object(QuerySet, "bulk_create", fail_on_expenses)
 
-    with pytest.raises(IntegrityError):
+    with pytest.raises(IntegrityError, match="^the expense plans failed$"):
         form.save()
 
     assert not IncomePlan.objects.filter(year=2000).exists()
@@ -519,7 +505,9 @@ def test_copy_query_count_does_not_grow_with_the_rows(main_user, kind):
     many = _copy_queries(main_user, kind, 2003, 6)
 
     assert many == few
-    assert kind.model.objects.filter(year=2004).count() == 6
+    assert sorted(
+        kind.model.objects.filter(year=2004).values_list("month", flat=True)
+    ) == [1, 2, 3, 4, 5, 6]
 
 
 # A posted journal never moves a plan to another journal
@@ -584,8 +572,7 @@ def test_plan_ignores_a_posted_journal(main_user, second_user, kind, editing):
 
     form.save()
 
-    assert kind.model.objects.count() == 1
-    assert kind.model.objects.get().journal == main_user.journal
+    assert [plan.journal for plan in kind.model.objects.all()] == [main_user.journal]
 
 
 @pytest.fixture(params=PLAN_KINDS, ids=lambda k: k.model.__name__)

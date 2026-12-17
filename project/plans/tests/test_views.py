@@ -17,6 +17,7 @@ from ...core.tests.utils import (
     FIGURE_STATE,
     INVALID_CHOICE,
     PAPER_PARTS,
+    REQUIRED,
     acts_both_ways,
     both_ways,
     count_queries,
@@ -576,8 +577,8 @@ def test_plan_new(
             {"title": ""},
             [
                 ("year", "Įveskite pilną skaičių."),
-                ("expense_type", "Šis laukas yra privalomas."),
-                ("title", "Šis laukas yra privalomas."),
+                ("expense_type", REQUIRED),
+                ("title", REQUIRED),
             ],
             id="necessary_invalid_data",
         ),

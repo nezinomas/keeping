@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.utils import too_long
+from ...core.tests.utils import REQUIRED, too_long
 from ..forms_import import (
     ReceiptUploadForm,
     ReviewFormSet,
@@ -195,7 +195,7 @@ def test_line_form_required_field_on_non_skipped_row(main_user, missing):
     form = ReviewLineForm(user=main_user, year=1999, data=data)
 
     assert not form.is_valid()
-    assert form.errors[missing] == ["Šis laukas yra privalomas."]
+    assert form.errors[missing] == [REQUIRED]
 
 
 def test_line_form_skipped_row_blank_is_valid(main_user):

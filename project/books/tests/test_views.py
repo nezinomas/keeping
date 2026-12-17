@@ -13,6 +13,7 @@ from ...core.tests.utils import (
     PAGE_TITLE,
     PAPER_PARTS,
     PAPER_TABLE_HOOKS,
+    REQUIRED,
     SEARCH_FORM,
     acts_both_ways,
     at_least,
@@ -611,7 +612,7 @@ def test_a_saved_form_lands_its_row(
             _new_book_url,
             {"started": "", "author": "AAA", "title": "TT"},
             "started",
-            "Šis laukas yra privalomas.",
+            REQUIRED,
         ),
         (
             _update_book_url,
@@ -623,7 +624,7 @@ def test_a_saved_form_lands_its_row(
                 "remark": "Pastaba",
             },
             "started",
-            "Šis laukas yra privalomas.",
+            REQUIRED,
         ),
         (
             _new_goal_url,
