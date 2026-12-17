@@ -23,12 +23,21 @@ def fixture_records(second_user):
     DrinkFactory(date=date(1999, 3, 5), stdav=3.0, user=second_user)
 
 
-def test_daily_returns_data_rows(main_user, _records):
-    actual = ConsumptionYear(main_user, 1999, TODAY).daily
+@pytest.mark.parametrize(
+    "year, rows",
+    [
+        pytest.param(
+            1999,
+            [(DataRow, date(1999, 1, 1), 2.5), (DataRow, date(1999, 2, 10), 2.0)],
+            id="a_year_with_records",
+        ),
+        pytest.param(2000, [], id="an_empty_year"),
+    ],
+)
+def test_daily_returns_data_rows(year, rows, main_user, _records):
+    actual = ConsumptionYear(main_user, year, TODAY).daily
 
-    assert [type(row) for row in actual] == [DataRow, DataRow]
-    assert [row.date for row in actual] == [date(1999, 1, 1), date(1999, 2, 10)]
-    assert [row.stdav for row in actual] == [2.5, 2.0]
+    assert [(type(row), row.date, row.stdav) for row in actual] == rows
 
 
 def test_daily_rows_stay_dicts_for_core_modules(main_user, _records):
@@ -38,11 +47,17 @@ def test_daily_rows_stay_dicts_for_core_modules(main_user, _records):
     assert set(actual[0]) == {"date", "stdav", "qty"}
 
 
-def test_monthly_returns_data_rows(main_user, _records):
-    actual = ConsumptionYear(main_user, 1999, TODAY).monthly
+@pytest.mark.parametrize(
+    "year, rows",
+    [
+        pytest.param(1999, [(DataRow, 2.5), (DataRow, 2.0)], id="a_year_with_records"),
+        pytest.param(2000, [], id="an_empty_year"),
+    ],
+)
+def test_monthly_returns_data_rows(year, rows, main_user, _records):
+    actual = ConsumptionYear(main_user, year, TODAY).monthly
 
-    assert [type(row) for row in actual] == [DataRow, DataRow]
-    assert [row.stdav for row in actual] == [2.5, 2.0]
+    assert [(type(row), row.stdav) for row in actual] == rows
 
 
 @pytest.mark.parametrize(
@@ -53,11 +68,7 @@ def test_monthly_returns_data_rows(main_user, _records):
     ],
 )
 def test_has_data(year, expect, main_user, _records):
-    records = ConsumptionYear(main_user, year, TODAY)
-
-    assert records.has_data is expect
-    assert bool(records.daily) is expect
-    assert bool(records.monthly) is expect
+    assert ConsumptionYear(main_user, year, TODAY).has_data is expect
 
 
 def test_converter_follows_the_users_drink_type(main_user):
