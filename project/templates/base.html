@@ -149,7 +149,7 @@
             afterThePinIsSizedAndPlaced(holdPinnedHeadsInTheirBoxes);
         }
         {# the plugin pins a head in a timer its listener sets (toggleHeaders), then places it, and on a first pin sizes it, in timers that one sets (setPositionValues, updateWidth) #}
-        {# this page's listeners run first: a first timer runs ahead of toggleHeaders, a second after it, a third after its timers #}
+        {# on a scroll or resize this page's listeners run first: a first timer runs ahead of toggleHeaders, a second after it, a third after its timers; after apply, one is spare #}
         const afterThePinIsSizedAndPlaced = run => setTimeout(() => setTimeout(() => setTimeout(run)));
         const stuckCellsOf = new WeakMap();
         {# the plugin places a pinned head on a window scroll alone, and a fixed head escapes its box's overflow: it follows the box's sideways scroll and is cut at the box's edges #}
