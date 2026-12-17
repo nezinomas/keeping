@@ -5,7 +5,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.utils import REQUIRED, too_long
+from ...core.tests.utils import INVALID_CHOICE, REQUIRED, too_long
 from ..forms_import import (
     ReceiptUploadForm,
     ReviewFormSet,
@@ -39,8 +39,7 @@ def test_upload_form_non_pdf_refused(main_user):
         files={"pdf": f},
     )
 
-    assert not form.is_valid()
-    assert form.errors["pdf"] == ["Galima importuoti tik PDF failus."]
+    assert form.errors == {"pdf": ["Galima importuoti tik PDF failus."]}
 
 
 def test_upload_form_uppercase_pdf_accepted(main_user):
@@ -82,8 +81,7 @@ def test_upload_form_another_journal_account_refused(main_user, second_user):
         files={"pdf": _pdf()},
     )
 
-    assert not form.is_valid()
-    assert "account" in form.errors
+    assert form.errors == {"account": [INVALID_CHOICE]}
 
 
 # ----------------------------------------------------------------------------
@@ -103,8 +101,7 @@ def test_review_receipt_form_another_journal_account_refused(main_user, second_u
         },
     )
 
-    assert not form.is_valid()
-    assert "account" in form.errors
+    assert form.errors == {"account": [INVALID_CHOICE]}
 
 
 def test_review_receipt_form_initial_from_most_expensive_line():
@@ -179,9 +176,27 @@ def test_line_form_names_offered_for_import_year(main_user):
 
 
 @pytest.mark.parametrize(
-    "missing", ["title", "amount", "price", "expense_type", "expense_name", "keyword"]
+    ("missing", "errors"),
+    [
+        (
+            "title",
+            {
+                "title": [REQUIRED],
+                "keyword": ["Raktažodis turi būti prekės pavadinime."],
+            },
+        ),
+        ("amount", {"amount": [REQUIRED]}),
+        ("price", {"price": [REQUIRED]}),
+        (
+            "expense_type",
+            {"expense_type": [REQUIRED], "expense_name": [INVALID_CHOICE]},
+        ),
+        ("expense_name", {"expense_name": [REQUIRED]}),
+        ("keyword", {"keyword": [REQUIRED]}),
+    ],
+    ids=["title", "amount", "price", "expense_type", "expense_name", "keyword"],
 )
-def test_line_form_required_field_on_non_skipped_row(main_user, missing):
+def test_line_form_required_field_on_non_skipped_row(main_user, missing, errors):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
 
@@ -194,8 +209,7 @@ def test_line_form_required_field_on_non_skipped_row(main_user, missing):
 
     form = ReviewLineForm(user=main_user, year=1999, data=data)
 
-    assert not form.is_valid()
-    assert form.errors[missing] == [REQUIRED]
+    assert form.errors == errors
 
 
 def test_line_form_skipped_row_blank_is_valid(main_user):
@@ -214,64 +228,38 @@ def test_line_form_skipped_row_blank_is_valid(main_user):
     assert form.is_valid(), form.errors
 
 
-def test_line_form_price_must_be_greater_than_zero(main_user):
+@pytest.mark.parametrize(
+    ("changes", "errors"),
+    [
+        ({"price": "0"}, {"price": ["Kaina turi būti didesnė už nulį."]}),
+        ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
+        ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
+        (
+            {"title": "a" * 101, "keyword": "a" * 101},
+            {"keyword": [too_long(100, 101)]},
+        ),
+        (
+            {"title": "Bananai", "keyword": "obuoliai"},
+            {"keyword": ["Raktažodis turi būti prekės pavadinime."]},
+        ),
+    ],
+    ids=[
+        "price_of_zero",
+        "amount_of_zero",
+        "keyword_too_short",
+        "keyword_too_long",
+        "keyword_not_in_title",
+    ],
+)
+def test_line_form_refuses_a_value(main_user, changes, errors):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
 
-    data = _line_data(
-        price="0",
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="jogurt",
-    )
+    data = _line_data(expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
 
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
+    form = ReviewLineForm(user=main_user, year=1999, data=data | changes)
 
-    assert not form.is_valid()
-    assert form.errors["price"] == ["Kaina turi būti didesnė už nulį."]
-
-
-def test_line_form_amount_must_be_greater_than_zero(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = _line_data(
-        amount="0",
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="jogurt",
-    )
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert not form.is_valid()
-    assert form.errors["amount"] == ["Kiekis turi būti didesnis už nulį."]
-
-
-def test_line_form_keyword_too_short(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = _line_data(expense_type=t.pk, expense_name=n.pk, keyword="jo")
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert not form.is_valid()
-    assert form.errors["keyword"] == ["Raktažodis turi būti bent 3 simbolių."]
-
-
-def test_line_form_keyword_too_long(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = _line_data(
-        title="a" * 101, expense_type=t.pk, expense_name=n.pk, keyword="a" * 101
-    )
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert not form.is_valid()
-    assert form.errors == {"keyword": [too_long(100, 101)]}
+    assert form.errors == errors
 
 
 def test_line_form_keyword_of_stored_length_passes(main_user):
@@ -285,23 +273,6 @@ def test_line_form_keyword_of_stored_length_passes(main_user):
     form = ReviewLineForm(user=main_user, year=1999, data=data)
 
     assert form.is_valid(), form.errors
-
-
-def test_line_form_keyword_not_in_title(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = _line_data(
-        title="Bananai",
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="obuoliai",
-    )
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert not form.is_valid()
-    assert form.errors["keyword"] == ["Raktažodis turi būti prekės pavadinime."]
 
 
 def test_line_form_keyword_found_only_in_edited_title_passes(main_user):
@@ -345,33 +316,29 @@ def test_line_form_another_journal_type_refused(main_user, second_user):
 
     form = ReviewLineForm(user=main_user, year=1999, data=data)
 
-    assert not form.is_valid()
-    assert "expense_type" in form.errors
+    assert form.errors == {
+        "expense_type": [INVALID_CHOICE],
+        "expense_name": [INVALID_CHOICE],
+    }
 
 
-def test_line_form_name_of_another_type_refused(main_user):
+@pytest.mark.parametrize(
+    ("parent_title", "valid_for"),
+    [("T2", None), ("T1", 2005)],
+    ids=["name_of_another_type", "name_valid_only_in_2005"],
+)
+def test_line_form_refuses_a_name_its_type_and_year_lack(
+    main_user, parent_title, valid_for
+):
     t1 = ExpenseTypeFactory(title="T1")
-    t2 = ExpenseTypeFactory(title="T2")
-    n2 = ExpenseNameFactory(title="N2", parent=t2)
+    parent = ExpenseTypeFactory(title=parent_title)
+    n = ExpenseNameFactory(title="N", parent=parent, valid_for=valid_for)
 
-    data = _line_data(expense_type=t1.pk, expense_name=n2.pk, keyword="jogurt")
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert not form.is_valid()
-    assert "expense_name" in form.errors
-
-
-def test_line_form_name_not_valid_for_import_year_refused(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(title="N-2005", parent=t, valid_for=2005)
-
-    data = _line_data(expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
+    data = _line_data(expense_type=t1.pk, expense_name=n.pk, keyword="jogurt")
 
     form = ReviewLineForm(user=main_user, year=1999, data=data)
 
-    assert not form.is_valid()
-    assert "expense_name" in form.errors
+    assert form.errors == {"expense_name": [INVALID_CHOICE]}
 
 
 # ----------------------------------------------------------------------------
@@ -422,10 +389,8 @@ def test_formset_duplicate_keyword_different_names_errors_both(main_user):
 
     formset = _formset(data, main_user)
 
-    assert not formset.is_valid()
     msg = "Tas pats raktažodis naudojamas skirtingiems išlaidų pavadinimams."
-    assert formset.forms[0].errors["keyword"] == [msg]
-    assert formset.forms[1].errors["keyword"] == [msg]
+    assert formset.errors == [{"keyword": [msg]}, {"keyword": [msg]}]
 
 
 def test_formset_same_keyword_same_name_valid(main_user):
@@ -481,9 +446,8 @@ def test_formset_shop_money_leaves_price_zero_or_below(main_user):
 
     formset = _formset(data, main_user, shop_money=100, shop_money_line=0)
 
-    assert not formset.is_valid()
     msg = "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
-    assert formset.forms[0].errors["price"] == [msg]
+    assert formset.errors == [{"price": [msg]}]
 
 
 def test_formset_disagreeing_totals_still_valid(main_user):
