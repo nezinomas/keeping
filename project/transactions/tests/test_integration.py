@@ -32,8 +32,17 @@ class Transactions(Browser):
         for tab in ("sales", "transactions"):
             self.click_tab(tab)
 
+    def open_transactions_scrolled(self):
+        # the scroll script reads the table's top from wherever the window stands
+        self.open_transactions()
+        self.page.evaluate("window.scrollTo(0, 100)")
+
     @parameterized.expand(
-        [("opened_by_url", open_transactions), ("swapped_back", swap_to_sales_and_back)]
+        [
+            ("opened_by_url", open_transactions),
+            ("swapped_back", swap_to_sales_and_back),
+            ("opened_scrolled", open_transactions_scrolled),
+        ]
     )
     def test_a_tab_pins_its_table_head_on_scroll(self, _, arrive):
         TransactionFactory.create_batch(ROWS_TALLER_THAN_THE_WINDOW)
