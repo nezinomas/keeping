@@ -61,21 +61,20 @@ def test_book_date_widgets(main_user, field):
     assert form[field].widget_type == "datepicker"
 
 
+OUT_OF_YEARS = "Metai turi būti tarp 1997 ir 2000"
+IN_THE_FUTURE = "Data negali būti ateityje"
+
+
 @pytest.mark.parametrize(
-    ("data", "field", "message"),
+    ("data", "errors"),
     [
-        ({"started": "1996-1-1"}, "started", "Metai turi būti tarp 1997 ir 2000"),
-        ({"started": "2001-1-1"}, "started", "Metai turi būti tarp 1997 ir 2000"),
-        ({"started": "2000-2-3"}, "started", "Data negali būti ateityje"),
-        (
-            {"started": "1999-1-1", "ended": "2000-2-3"},
-            "ended",
-            "Data negali būti ateityje",
-        ),
+        ({"started": "1996-1-1"}, {"started": [OUT_OF_YEARS]}),
+        ({"started": "2001-1-1"}, {"started": [OUT_OF_YEARS, IN_THE_FUTURE]}),
+        ({"started": "2000-2-3"}, {"started": [IN_THE_FUTURE]}),
+        ({"started": "1999-1-1", "ended": "2000-2-3"}, {"ended": [IN_THE_FUTURE]}),
         (
             {"started": "1999-1-2", "ended": "1999-1-1"},
-            "ended",
-            "Baigta skaityti negali būti anksčiau nei pradėta skaityti.",
+            {"ended": ["Baigta skaityti negali būti anksčiau nei pradėta skaityti."]},
         ),
     ],
     ids=[
@@ -86,15 +85,14 @@ def test_book_date_widgets(main_user, field):
         "end_date_earlier_than_start_date",
     ],
 )
-def test_book_refuses_a_date(main_user, data, field, message):
+def test_book_refuses_a_date(main_user, data, errors):
     main_user.journal.first_record = date(1997, 1, 1)
     main_user.journal.save()
     form = BookForm(
         user=main_user, today=TODAY, data={"author": "Author", "title": "Title", **data}
     )
 
-    assert not form.is_valid()
-    assert message in form.errors[field]
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(
