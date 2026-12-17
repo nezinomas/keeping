@@ -6,7 +6,7 @@ from django.db.models.functions import ExtractMonth, ExtractYear
 
 from ...core.lib.day_stats import NoPastRecord, PastRecord
 from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import DatedModelService, YearRowModelService
 from .. import models
 from ..lib.drink_quantity import DrinkQuantity
 from ..lib.drinks_options import DrinkConverter
@@ -50,12 +50,6 @@ class DrinkModelService(SumMixin, DatedModelService):
     @property
     def servings_per_stdav(self) -> float:
         return DrinkConverter(self.user.drink_type).servings_per_stdav
-
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
 
     def years(self) -> list[int]:
         """Every calendar year the user has a Drink in, oldest first."""
@@ -139,12 +133,9 @@ class DrinkModelService(SumMixin, DatedModelService):
         ).annotate(qty=F("stdav") * self.servings_per_stdav)
 
 
-class DrinkTargetModelService(DatedModelService):
+class DrinkTargetModelService(YearRowModelService):
     def get_queryset(self):
         return models.DrinkTarget.objects.select_related("user").filter(user=self.user)
-
-    def year(self, year):
-        return self.objects.filter(year=year)
 
     def get_target(self, year: int) -> DrinkTargetDTO | NoDrinkTarget:
         if not (row := self.year(year).first()):
@@ -156,6 +147,3 @@ class DrinkTargetModelService(DatedModelService):
                 row.quantity, self.user.drink_type, is_volume=True
             ),
         )
-
-    def items(self):
-        return self.objects

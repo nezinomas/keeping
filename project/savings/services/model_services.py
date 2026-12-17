@@ -18,8 +18,9 @@ from ...core.lib.date import last_months_window
 from ...core.lib.table_columns import ACCOUNT_FEE, SAVINGS
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import (
+    ClosableOwnerModelService,
     DatedModelService,
-    JournalTypeModelService,
+    YearRowModelService,
     max_year,
     profit_sums,
     sums_by_type,
@@ -31,25 +32,10 @@ CHARGED = Q(saving_type__fee_source=models.SavingType.FeeSource.ACCOUNT)
 YearRows = tuple[tuple[QuerySet, Combinable], ...]
 
 
-class SavingTypeModelService(JournalTypeModelService):
+class SavingTypeModelService(ClosableOwnerModelService):
     # Fondai's two tables; NULL sorts first on SQLite and MariaDB, so never-closed lead
-    ORDER = ("closed", "type", "title")
+    order = ("closed", "type", "title")
     model = models.SavingType
-
-    def all(self):
-        return self.objects.all()
-
-    def none(self):
-        return self.objects.none()
-
-    def items(self):
-        return self.items_in(self.user.selected_year())
-
-    def items_in(self, year: int):
-        return self.objects.filter(Q(closed__isnull=True) | Q(closed__gte=year))
-
-    def closed_before(self, year: int):
-        return self.objects.filter(closed__lt=year).order_by(*self.ORDER)
 
     def latest_row_year(self, fund: models.SavingType) -> int:
         if not fund.pk:
@@ -97,12 +83,6 @@ class SavingModelService(SumMixin, DatedModelService):
         return models.Saving.objects.select_related("account", "saving_type").filter(
             saving_type__journal=self.user.journal
         )
-
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
 
     def sum_by_year(self):
         return self.year_sum(self.objects)
@@ -169,21 +149,18 @@ class SavingModelService(SumMixin, DatedModelService):
         )
 
 
-class SavingBalanceModelService(DatedModelService):
+class SavingBalanceModelService(YearRowModelService):
     def get_queryset(self):
         return models.SavingBalance.objects.select_related("saving_type").filter(
             saving_type__journal=self.user.journal
         )
 
-    def items(self):
-        return self.objects
-
     def year(self, year: int):
-        return self._year_ordered(self.objects.filter(year=year))
+        return self._year_ordered(super().year(year))
 
     def year_of_types(self, year: int, types):
         return self._year_ordered(
-            self.objects.filter(year=year, saving_type__type__in=types)
+            super().year(year).filter(saving_type__type__in=types)
         )
 
     @staticmethod

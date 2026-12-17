@@ -52,12 +52,6 @@ class ExpenseNameModelService(DatedModelService):
     def year(self, year: int):
         return self.objects.filter(Q(valid_for__isnull=True) | Q(valid_for=year))
 
-    def items(self):
-        return self.objects
-
-    def none(self):
-        return self.objects.none()
-
 
 class ExpenseKeywordModelService(DatedModelService):
     def get_queryset(self):
@@ -70,21 +64,12 @@ class ExpenseKeywordModelService(DatedModelService):
             expense_name__in=ExpenseNameModelService(self.user).year(year)
         )
 
-    def items(self):
-        return self.objects
-
 
 class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
     def get_queryset(self):
         return models.Expense.objects.select_related(
             "expense_type", "expense_name", "account"
         ).filter(expense_type__journal=self.user.journal)
-
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
 
     def sum_by_month(self, year: int):
         return self.month_sum(self.objects, year).annotate(title=Value(EXPENSES))
@@ -114,7 +99,7 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
     def sum_by_day_of_month_and_type(self, year: int, month: int):
         return (
             period_sums(
-                self.objects.filter(date__year=year, date__month=month),
+                self.month(year, month),
                 TruncDay,
                 "expense_type",
                 sum=Sum("price"),

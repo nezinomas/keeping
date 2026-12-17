@@ -7,6 +7,3 @@ class UserModelService(BaseModelService):
         return models.User.objects.select_related("journal").filter(
             journal=self.user.journal
         )
-
-    def items(self):
-        raise NotImplementedError("Method items is not implemented.")
