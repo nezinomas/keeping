@@ -1,4 +1,4 @@
-<c-vars row="" :blank_balance="False" end_label="" flow="" check="" />
+<c-vars row="" :blank_balance="False" end_label="" :flow="0" check="" />
 <c-figure-cell :value="row.incomes" />
 <c-figure-cell :value="row.expenses" />
 {% if blank_balance %}<c-figure-cell empty />{% else %}<c-figure-cell :value="row.balance" signed />{% endif %}

@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import flat_figure_cells, render_cotton
 
 # a month's row, each column its own figure in cents
@@ -52,6 +53,11 @@ def test_a_month_row_draws_nothing_it_is_not_given():
             '<c-month-balance-row :row="row" :flow="2000" check="mismatch" />',
             (' data-sign="gain" data-cell="" data-check="mismatch"', "20,00"),
             id="mismatch",
+        ),
+        pytest.param(
+            '<c-month-balance-row :row="row" check="mismatch" />',
+            (' data-cell="empty" data-check="mismatch"', NOTHING),
+            id="mismatch_without_flow",
         ),
         pytest.param(
             '<c-month-balance-row :row="row" :flow="2000" check="" />',
