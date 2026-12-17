@@ -18,10 +18,10 @@ from .dtos import DienosDTO, PlanasDTO
 
 
 class MonthDataProvider:
-    def __init__(self, user: User):
+    def __init__(self, user: User, year: int, month: int):
         self.user = user
-        self.year = user.selected_year()
-        self.month = user.month
+        self.year = year
+        self.month = month
 
     def dienos_data(self) -> DienosDTO:
         return DienosDTO(**self._dienos_fields())

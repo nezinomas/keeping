@@ -713,9 +713,9 @@ def test_expense_sum_by_year_filtering(main_user, sum_by, make, expense_kwargs, 
 
     actual = sum_by(ExpenseModelService(main_user), [picked.pk])
 
-    assert [(a["year"], a["title"], a["sum"]) for a in actual] == [
-        (1111, title, 5),
-        (1999, title, 12),
+    assert list(actual) == [
+        {"year": 1111, "title": title, "sum": 5},
+        {"year": 1999, "title": title, "sum": 12},
     ]
 
 

@@ -8,7 +8,6 @@ from django.db.models import (
     F,
     Func,
     Q,
-    QuerySet,
     Sum,
     Value,
     When,
@@ -114,24 +113,21 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
 
     def sum_by_year_of_types(self, types: Sequence[int]):
         """Per year, the sums of each of the Expense types `types` (their ids)."""
-        return self._year_sums(
-            self.objects.filter(expense_type__in=types),
-            "expense_type",
-            F("expense_type__title"),
+        return (
+            self.year_sum(self.objects.filter(expense_type__in=types), "expense_type")
+            .annotate(title=F("expense_type__title"))
+            .values("year", "sum", "title")
         )
 
     def sum_by_year_of_names(self, names: Sequence[int]):
         """Per year, the sums of each of the Expense names `names` (their ids)."""
-        return self._year_sums(
-            self.objects.filter(expense_name__in=names),
-            "expense_name",
-            Concat("expense_name__parent__title", Value(" / "), "expense_name__title"),
-        )
-
-    def _year_sums(self, expenses, owner: str, title) -> QuerySet:
         return (
-            self.year_sum(expenses, owner)
-            .annotate(title=title)
+            self.year_sum(self.objects.filter(expense_name__in=names), "expense_name")
+            .annotate(
+                title=Concat(
+                    "expense_name__parent__title", Value(" / "), "expense_name__title"
+                )
+            )
             .values("year", "sum", "title")
         )
 

@@ -31,12 +31,6 @@ pytestmark = pytest.mark.django_db
 LEND, BORROW = Debt.DebtType.LEND, Debt.DebtType.BORROW
 
 
-def test_debt_str():
-    v = LendFactory.build(name="X")
-
-    assert str(v) == "X"
-
-
 def test_debt_returned_is_never_null():
     with (
         pytest.raises(

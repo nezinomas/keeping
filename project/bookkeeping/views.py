@@ -237,7 +237,9 @@ class TabDays(MonthTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            **services.month.load_days(self.request.user, self.today),
+            **services.month.load_days(
+                self.request.user, self.year, self.request.user.month, self.today
+            ),
         }
 
 
@@ -247,7 +249,9 @@ class TabPlan(MonthTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            **services.month.load_plan(self.request.user, self.today),
+            **services.month.load_plan(
+                self.request.user, self.year, self.request.user.month, self.today
+            ),
             # the navbar's month list opens Planas, not its default
             "month_url_name": self.tab.month_url_name,
         }
