@@ -20,7 +20,7 @@ urlpatterns = [
     path("<int:pk>/new/<slug:tab>/", views.New.as_view(), name="new"),
     path("update/<int:pk>/", views.Update.as_view(), name="update"),
     path("delete/<int:pk>/", views.Delete.as_view(), name="delete"),
-    path("type/new/", views.TypeNew.as_view(), name="type_new"),
-    path("type/update/<int:pk>/", views.TypeUpdate.as_view(), name="type_update"),
-    path("type/delete/<int:pk>/", views.TypeDelete.as_view(), name="type_delete"),
+    path("type/new/", views.CounterNew.as_view(), name="type_new"),
+    path("type/update/<int:pk>/", views.CounterUpdate.as_view(), name="type_update"),
+    path("type/delete/<int:pk>/", views.CounterDelete.as_view(), name="type_delete"),
 ]

@@ -162,7 +162,7 @@ class HxSuccessRedirectMixin:
         return self.get_success_url()
 
 
-class TypeFormMixin(HxSuccessRedirectMixin):
+class CounterFormMixin(HxSuccessRedirectMixin):
     form_class = CountTypeForm
     hx_trigger_django = "afterType"
     modal_form_title = pgettext_lazy("counter form", "Counter")
@@ -171,16 +171,16 @@ class TypeFormMixin(HxSuccessRedirectMixin):
         return reverse("counts:index", kwargs={"pk": self.object.pk})
 
 
-class TypeNew(TypeFormMixin, CreateViewMixin):
+class CounterNew(CounterFormMixin, CreateViewMixin):
     url_name = "counts:type_new"
 
 
-class TypeUpdate(TypeFormMixin, UpdateViewMixin):
+class CounterUpdate(CounterFormMixin, UpdateViewMixin):
     service_class = CountTypeModelService
     url_name = "counts:type_update"
 
 
-class TypeDelete(HxSuccessRedirectMixin, DeleteViewMixin):
+class CounterDelete(HxSuccessRedirectMixin, DeleteViewMixin):
     service_class = CountTypeModelService
     url_name = "counts:type_delete"
     hx_trigger_django = "afterType"
