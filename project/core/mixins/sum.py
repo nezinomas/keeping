@@ -1,7 +1,7 @@
 from django.db.models import F, Sum
 from django.db.models.functions import ExtractYear, TruncDay, TruncMonth, TruncYear
 
-from ..services.model_services import period_sums
+from ..services.model_services import of_month, of_year, period_sums
 
 
 class SumMixin:
@@ -13,17 +13,17 @@ class SumMixin:
         )
 
     def month_sum(self, qs, year, sum_annotation="sum", sum_column="price"):
-        qs = qs.filter(date__year=year)
-        return self._dated_sum(qs, TruncMonth, sum_annotation, sum_column)
+        return self._dated_sum(
+            of_year(qs, year), TruncMonth, sum_annotation, sum_column
+        )
 
     def day_sum(self, qs, year, sum_annotation="sum", sum_column="price"):
-        qs = qs.filter(date__year=year)
-        return self._dated_sum(qs, TruncDay, sum_annotation, sum_column)
+        return self._dated_sum(of_year(qs, year), TruncDay, sum_annotation, sum_column)
 
     def day_sum_of_month(
         self, qs, year, month, sum_annotation="sum", sum_column="price"
     ):
-        qs = qs.filter(date__year=year).filter(date__month=month)
+        qs = of_month(qs, year, month)
         return self._dated_sum(qs, TruncDay, sum_annotation, sum_column)
 
     def _dated_sum(self, qs, trunc, sum_annotation, sum_column):

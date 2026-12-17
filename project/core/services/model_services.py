@@ -1,17 +1,14 @@
 from abc import ABC, abstractmethod
-from typing import Generic, TypeVar
 
-from django.db.models import Aggregate, F, Max, Model, QuerySet, Sum
+from django.db.models import Aggregate, F, Max, Model, Q, QuerySet, Sum
 from django.db.models.expressions import Combinable
 from django.db.models.functions import Coalesce, ExtractYear
 from django.db.models.functions.datetime import TruncBase
 
 from ...users.models import User
 
-_QS = TypeVar("_QS")
 
-
-class BaseModelService(ABC, Generic[_QS]):
+class BaseModelService(ABC):
     def __init__(self, user: User):
         if not user:
             raise ValueError("User required")
@@ -22,34 +19,73 @@ class BaseModelService(ABC, Generic[_QS]):
         self.user = user
 
     @property
-    def objects(self) -> _QS:
+    def objects(self) -> QuerySet:
         """Returns a freshly constructed base queryset on every access."""
         return self.get_queryset()
 
     @abstractmethod
-    def get_queryset(self) -> _QS: ...
+    def get_queryset(self) -> QuerySet: ...
 
-    @abstractmethod
-    def items(self) -> _QS: ...
+    def items(self) -> QuerySet:
+        return self.objects
+
+    def all(self) -> QuerySet:
+        return self.objects.all()
+
+    def none(self) -> QuerySet:
+        return self.objects.none()
 
 
-class JournalTypeModelService(BaseModelService[_QS]):
+class JournalTypeModelService(BaseModelService):
     """The types of `model` one journal names, its rows read with their journal."""
 
     model: type[Model]
 
-    def get_queryset(self) -> _QS:
+    def get_queryset(self) -> QuerySet:
         return self.model.objects.select_related("journal").filter(
             journal=self.user.journal
         )
 
-    def items(self) -> _QS:
-        return self.objects
+
+class ClosableOwnerModelService(JournalTypeModelService):
+    """An Owner that closes (an Account, a Fund): open in a year, or closed before it,
+    by `order`."""
+
+    order: tuple[str, ...]
+
+    def items(self) -> QuerySet:
+        return self.items_in(self.user.selected_year())
+
+    def items_in(self, year: int) -> QuerySet:
+        return self.objects.filter(Q(closed__isnull=True) | Q(closed__gte=year))
+
+    def closed_before(self, year: int) -> QuerySet:
+        return self.objects.filter(closed__lt=year).order_by(*self.order)
 
 
-class DatedModelService(BaseModelService[_QS]):
-    @abstractmethod
-    def year(self, year: int) -> _QS: ...
+class DatedModelService(BaseModelService):
+    """Rows read by year: by their date here, by their own column or rule where a
+    service says so."""
+
+    def year(self, year: int) -> QuerySet:
+        return of_year(self.objects, year)
+
+
+class YearRowModelService(DatedModelService):
+    """Rows keyed by a `year` column (balances, targets, plans)."""
+
+    def year(self, year: int) -> QuerySet:
+        return self.objects.filter(year=year)
+
+
+def of_year(rows: QuerySet, year: int) -> QuerySet:
+    """The rows dated in `year`."""
+    return rows.filter(date__year=year)
+
+
+def of_month(rows: QuerySet, year: int, month: int) -> QuerySet:
+    """The rows dated in `month` of `year`."""
+    return rows.filter(date__year=year, date__month=month)
 
 
 def max_year(*rows: tuple[QuerySet, Combinable]) -> int:

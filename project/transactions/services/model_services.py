@@ -27,12 +27,6 @@ class MoveModelService(DatedModelService):
             to_account__journal=self.user.journal,
         )
 
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
-
     def incomes(self):
         return yearly_sums(self.objects, "to_account", incomes=Sum("price"))
 
@@ -94,18 +88,31 @@ class SavingChangeModelService(MoveOutOfFundModelService):
         if not years:
             return {}
         # every switch, so money hopping between funds of other types stays traced
-        rows = self.objects.filter(date__year__lte=years[-1]).values_list(
+        rows = self.objects.filter(date__year__lte=years[-1]).values(
             "pk",
             "date",
-            "from_account_id",
-            "to_account_id",
-            "from_account__closed",
-            "to_account__closed",
             "price",
-            "from_account__type",
-            "to_account__type",
+            source=F("from_account_id"),
+            target=F("to_account_id"),
+            source_closed=F("from_account__closed"),
+            target_closed=F("to_account__closed"),
+            source_type=F("from_account__type"),
+            target_type=F("to_account__type"),
         )
-        switches = [Switch(*row[:7], row[7] in types, row[8] in types) for row in rows]
+        switches = [
+            Switch(
+                pk=row["pk"],
+                date=row["date"],
+                source=row["source"],
+                target=row["target"],
+                source_closed=row["source_closed"],
+                target_closed=row["target_closed"],
+                price=row["price"],
+                source_in_group=row["source_type"] in types,
+                target_in_group=row["target_type"] in types,
+            )
+            for row in rows
+        ]
         purchases = self._purchases_loader(switches, years[-1])
         return {
             year: SwitchedWithin.total(

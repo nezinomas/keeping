@@ -13,6 +13,7 @@ from ...services.forecast.calculators import ForecastCalculator
 from ...services.forecast.dtos import ForecastDataDTO
 from ...services.forecast.presenters import get_month, load_service
 from ...services.forecast.providers import ForecastDataProvider, MonthlyDataFormatter
+from ...services.index.presenters import YearStripFigure
 from ..helper import quiet_build, seed_account_balances
 from ..signals.helpers import buy, sell
 
@@ -246,7 +247,7 @@ def test_forecast_reads_the_year_handed_in_not_the_selected_one(main_user):
     actual = load_service(main_user, 1999, date(1999, 3, 15))
 
     assert actual == [
-        {"title": "1999 pradžioje", "value": 1500, "highlight": False},
-        {"title": "1999 pabaigoje", "value": 1600, "highlight": False},
-        {"title": "Balansas", "value": 100, "highlight": True},
+        YearStripFigure("1999 pradžioje", 1500),
+        YearStripFigure("1999 pabaigoje", 1600),
+        YearStripFigure("Balansas", 100, highlight=True),
     ]

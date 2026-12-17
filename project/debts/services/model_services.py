@@ -20,9 +20,6 @@ class _DebtTypeService(SumMixin, DatedModelService):
 
         super().__init__(user)
 
-    def items(self):
-        return self.objects
-
     def account_sums(self):
         """Per year and account, the money this Debt type brings in or takes out."""
         column = self.ACCOUNT_COLUMN[self.debt_type]
@@ -79,9 +76,6 @@ class DebtReturnModelService(_DebtTypeService):
         return models.DebtReturn.objects.select_related("account", "debt").filter(
             debt__journal=self.user.journal, debt__debt_type=self.debt_type
         )
-
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
 
     def of_open_debts(self):
         return self.objects.filter(debt__closed=False)

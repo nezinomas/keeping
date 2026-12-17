@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from django.db.models import Sum
 from django.utils.translation import gettext as _
 
@@ -10,20 +12,19 @@ from ...savings.services.model_services import (
     SavingModelService,
 )
 from ...transactions.services.model_services import SavingChangeModelService
-from ..lib.total_rows import funds_total_row
+from ..lib.total_rows import FundsTotal, funds_total_row
 
 FUND_TYPES = [t for t in SavingType.Types.values if t != SavingType.Types.PENSIONS]
-FUNDS_TABLE_FIELDS = [
-    "past_amount",
-    "past_fee",
-    "per_year_incomes",
-    "per_year_fee",
-    "fee",
-    "incomes",
-    "sold",
-    "sold_fee",
-    "market_value",
-]
+
+
+@dataclass(frozen=True)
+class FundsTable:
+    """The Funds table or the Pensions table: its title, its balance rows and their
+    Total row."""
+
+    title: str
+    object_list: list
+    total_row: FundsTotal
 
 
 def hidden_funds(rows) -> frozenset[int]:
@@ -31,7 +32,7 @@ def hidden_funds(rows) -> frozenset[int]:
     return frozenset(row.saving_type_id for row in rows if not row.shows_profit)
 
 
-def table_total_row(user, year: int, types, rows, saving_rows) -> dict:
+def table_total_row(user, year: int, types, rows, saving_rows) -> FundsTotal:
     """A funds table's Total row, its percent on a base that counts money switched
     between the table's funds of `types` once.
 
@@ -40,7 +41,7 @@ def table_total_row(user, year: int, types, rows, saving_rows) -> dict:
     switched_within = SavingChangeModelService(user).switched_within(
         year, types, hidden=hidden_funds(saving_rows)
     )
-    return funds_total_row(rows, FUNDS_TABLE_FIELDS, switched_within)
+    return funds_total_row(rows, switched_within)
 
 
 def saved_share(savings_total: int, incomes_total: int) -> Card:
@@ -65,17 +66,18 @@ def _year_sum(service, year: int) -> int:
     return service.year(year).aggregate(Sum("price", default=0))["price__sum"]
 
 
-def load_service(user, year: int) -> dict:
-    savings = list(SavingBalanceModelService(user).year_of_types(year, FUND_TYPES))
-    share = saved_share(
+def year_saved_share(user, year: int) -> Card:
+    """Fondai's first Card: the year's savings against its incomes."""
+    return saved_share(
         _year_sum(SavingModelService(user), year),
         _year_sum(IncomeModelService(user), year),
     )
-    return {
-        "title": _("Funds"),
-        "object_list": savings,
-        "saved_share": share,
-        "total_row": table_total_row(
-            user, year, FUND_TYPES, savings, saving_rows=savings
-        ),
-    }
+
+
+def load_service(user, year: int) -> FundsTable:
+    savings = list(SavingBalanceModelService(user).year_of_types(year, FUND_TYPES))
+    return FundsTable(
+        title=_("Funds"),
+        object_list=savings,
+        total_row=table_total_row(user, year, FUND_TYPES, savings, saving_rows=savings),
+    )

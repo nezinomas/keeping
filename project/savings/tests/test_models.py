@@ -229,6 +229,16 @@ def test_saving_type_items_leave_out_the_funds_closed_before_the_year(
     assert [row.title for row in actual] == expect
 
 
+def test_saving_type_all_keeps_the_funds_closed_before_the_year(main_user):
+    main_user.year = 3000
+    SavingTypeFactory(title="S1")
+    SavingTypeFactory(title="S2", closed=2000)
+
+    actual = SavingTypeModelService(main_user).all()
+
+    assert [row.title for row in actual] == ["S1", "S2"]
+
+
 @factory.django.mute_signals(post_save)
 def test_saving_type_closed_before_lists_by_close_year_kind_title(
     main_user, second_user

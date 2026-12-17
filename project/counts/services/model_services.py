@@ -6,12 +6,6 @@ class CountModelService(DatedModelService):
     def get_queryset(self):
         return models.Count.objects.filter(user=self.user).order_by("-date")
 
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
-
     def counter_year(self, year, slug):
         return self.year(year).filter(count_type__slug=slug)
 
@@ -22,6 +16,3 @@ class CountModelService(DatedModelService):
 class CountTypeModelService(BaseModelService):
     def get_queryset(self):
         return models.CountType.objects.filter(user=self.user)
-
-    def items(self):
-        return self.objects

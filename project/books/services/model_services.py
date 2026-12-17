@@ -1,7 +1,7 @@
 from django.db.models import Count
 from django.db.models.functions import ExtractYear
 
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import DatedModelService, YearRowModelService
 from .. import models
 
 
@@ -13,9 +13,6 @@ class BookModelService(DatedModelService):
         """The Book table of a year: its Open books and the Books finished in it."""
         finished = self.finished_books(year).filter(started__year__lte=year)
         return self.open_books(year) | finished
-
-    def items(self):
-        return self.objects
 
     def finished(self):
         """Every year's count of Finished books, by the year they ended."""
@@ -41,12 +38,6 @@ class BookModelService(DatedModelService):
         return self.open_books(year).count()
 
 
-class BookTargetModelService(DatedModelService):
+class BookTargetModelService(YearRowModelService):
     def get_queryset(self):
         return models.BookTarget.objects.filter(user=self.user)
-
-    def year(self, year):
-        return self.objects.filter(year=year)
-
-    def items(self):
-        return self.objects

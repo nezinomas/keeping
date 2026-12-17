@@ -20,9 +20,6 @@ class WorthModelService(BaseModelService):
             **{f"{self.owner}__journal": self.user.journal}
         )
 
-    def items(self):
-        raise NotImplementedError("Method items is not implemented.")
-
     def have(self):
         fld = f"{self.owner}_id"
         qs = [

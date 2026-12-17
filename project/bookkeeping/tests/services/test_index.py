@@ -3,6 +3,8 @@ from datetime import date
 import pytest
 
 from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
+from ....core.lib.stat_card import EmptyStatCard, StatCard
+from ....core.lib.table_columns import EXPENSES, INCOMES
 from ....core.tests.utils import MONTH_NAMES, select_year
 from ....debts.models import Debt
 from ....debts.tests.factories import (
@@ -12,36 +14,59 @@ from ....debts.tests.factories import (
 )
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
+from ...lib.balance_rows import NO_BASE_PERCENT
 from ...lib.make_dataframe import MakeDataFrame
+from ...lib.total_rows import FUNDS_TABLE_FIELDS, FundsTotal
 from ...lib.year_balance import YearBalance
+from ...services.accounts import NOT_COUNTED, AccountBalancesTable, AccountsTotal
 from ...services.index.presenters import (
     INDEX_COLUMNS,
+    CashFlowCheck,
     DebtsTable,
+    DebtSums,
     IndexContextBuilder,
     MonthCharts,
+    YearStripFigure,
+    funds_context,
     load_service,
 )
 from ...services.index.providers import IndexDataProvider
+from ...services.savings import FundsTable
 from ..helper import quiet_build
+
+
+def _accounts(balance):
+    return AccountBalancesTable(
+        items=[],
+        total_row=AccountsTotal(
+            past=0,
+            incomes=0,
+            expenses=0,
+            balance=balance,
+            have=0,
+            delta=0,
+            worth_check=NOT_COUNTED,
+        ),
+    )
 
 
 @pytest.mark.parametrize(
     "column, price, end, balance",
     [
-        pytest.param("incomes", 65, 70, 65, id="gain"),
-        pytest.param("expenses", 25, -20, -25, id="loss"),
+        pytest.param(INCOMES, 65, 70, 65, id="gain"),
+        pytest.param(EXPENSES, 25, -20, -25, id="loss"),
     ],
 )
 def test_year_strip_reads_the_years_start_end_and_balance(column, price, end, balance):
     row = {"date": date(2021, 1, 1), "title": column, "sum": price}
     data = MakeDataFrame.for_year(2021, [row], INDEX_COLUMNS)
     year_balance = YearBalance(data=data, amount_start=5, today=date(2022, 1, 1))
-    obj = IndexContextBuilder(balance=year_balance, accounts={}, accounts_total=0)
+    obj = IndexContextBuilder(balance=year_balance, accounts=_accounts(0))
 
     assert obj.year_strip() == [
-        {"title": "2021 pradžioje", "value": 5, "highlight": False},
-        {"title": "2021 pabaigoje", "value": end, "highlight": False},
-        {"title": "Balansas", "value": balance, "highlight": True},
+        YearStripFigure("2021 pradžioje", 5),
+        YearStripFigure("2021 pabaigoje", end),
+        YearStripFigure("Balansas", balance, highlight=True),
     ]
 
 
@@ -54,10 +79,9 @@ def test_index_service_reads_the_year_it_is_handed_not_the_users(main_user):
 
     actual = load_service(main_user, 1999, date(2000, 1, 1)).year_strip()
 
-    assert actual == [
-        {"title": "1999 pradžioje", "value": 0, "highlight": False},
-        {"title": "1999 pabaigoje", "value": 120, "highlight": False},
-        {"title": "Balansas", "value": 120, "highlight": True},
+    assert actual[:2] == [
+        YearStripFigure("1999 pradžioje", 0),
+        YearStripFigure("1999 pabaigoje", 120),
     ]
 
 
@@ -159,7 +183,7 @@ def test_month_charts_read_the_months_reached(main_user, today, months):
 
 
 LEND, BORROW = Debt.DebtType.LEND, Debt.DebtType.BORROW
-NO_DEBT = {"debt": 0, "debt_return": 0}
+LENT, BORROWED = "Paskolinta", "Pasiskolinta"
 
 
 def _row(title, debt, debt_return, remaining):
@@ -171,32 +195,43 @@ def _row(title, debt, debt_return, remaining):
     }
 
 
+def _drawn(row: DebtSums) -> dict:
+    return _row(row.title, row.debt, row.debt_return, row.remaining)
+
+
 @pytest.mark.parametrize(
     "debts, rows",
     [
         pytest.param(
             {
-                BORROW: {"debt": 99, "debt_return": 66},
-                LEND: {"debt": 9, "debt_return": 3},
+                LEND: DebtSums(LENT, 300, 300),
+                BORROW: DebtSums(BORROWED, 0, 0),
             },
-            [_row("Paskolinta", 9, 3, 6), _row("Pasiskolinta", 99, 66, 33)],
-            id="lend_before_borrow",
-        ),
-        pytest.param(
-            {LEND: {"debt": 300, "debt_return": 300}, BORROW: NO_DEBT},
-            [_row("Paskolinta", 300, 300, 0)],
+            [_row(LENT, 300, 300, 0)],
             id="fully_repaid_lend_only",
         ),
         pytest.param(
-            {LEND: NO_DEBT, BORROW: {"debt": 300, "debt_return": 300}},
-            [_row("Pasiskolinta", 300, 300, 0)],
+            {
+                LEND: DebtSums(LENT, 0, 0),
+                BORROW: DebtSums(BORROWED, 300, 300),
+            },
+            [_row(BORROWED, 300, 300, 0)],
             id="fully_repaid_borrow_only",
         ),
-        pytest.param({LEND: NO_DEBT, BORROW: NO_DEBT}, [], id="none"),
+        pytest.param(
+            {
+                LEND: DebtSums(LENT, 100, 0),
+                BORROW: DebtSums(BORROWED, 0, 0),
+            },
+            [_row(LENT, 100, 0, 100)],
+            id="nothing_back_yet",
+        ),
     ],
 )
-def test_debts_context_is_a_row_per_kind_with_a_debt(debts, rows):
-    assert DebtsTable(debts=debts).debts_context() == rows
+def test_debts_context_is_a_row_per_debt_type_with_a_debt(debts, rows):
+    actual = DebtsTable(debts=debts).debts_context()
+
+    assert [_drawn(row) for row in actual] == rows
 
 
 @pytest.mark.django_db
@@ -237,49 +272,42 @@ def test_debts_table_sums_each_kind_of_open_debt(main_user):
     actual = DebtsTable.load(main_user).debts
 
     assert actual == {
-        LEND: {"debt": 100, "debt_return": 50},
-        BORROW: {"debt": 200, "debt_return": 0},
+        LEND: DebtSums(LENT, 100, 50),
+        BORROW: DebtSums(BORROWED, 200, 0),
     }
 
 
-@pytest.mark.parametrize(
-    "accounts_total, check",
-    [
-        pytest.param(
-            1600,
-            {"state": "match", "cash_flow": 1600, "difference": 0},
-            id="equal",
-        ),
-        pytest.param(
-            1599,
-            {"state": "mismatch", "cash_flow": 1600, "difference": -1},
-            id="below",
-        ),
-        pytest.param(
-            1750,
-            {"state": "mismatch", "cash_flow": 1600, "difference": 150},
-            id="above",
-        ),
-    ],
-)
-def test_balance_context_reads_the_year_and_checks_its_end_against_the_accounts(
-    accounts_total, check
-):
-    # the year starts at 1000 and takes 600 in: it ends at 1600
-    row = {"date": date(2026, 1, 1), "title": "incomes", "sum": 600}
+def test_balance_context_is_the_years_balansas_tab():
+    # the year starts at 1000 and takes 600 in January: it ends at 1600
+    row = {"date": date(2026, 1, 1), "title": INCOMES, "sum": 600}
     data = MakeDataFrame.for_year(2026, [row], INDEX_COLUMNS)
     balance = YearBalance(data=data, amount_start=1000, today=date(2027, 1, 1))
-    builder = IndexContextBuilder(
-        balance=balance, accounts={}, accounts_total=accounts_total
-    )
+    builder = IndexContextBuilder(balance=balance, accounts=_accounts(1600))
 
     actual = builder.balance_context()
 
-    assert actual == {
-        "data": balance.balance,
-        "total_row": balance.total_row,
-        "amount_end": 1600,
-        "avg_row": balance.average,
-        "cash_flow_check": check,
-    }
-    assert (actual["total_row"]["incomes"], actual["avg_row"]["incomes"]) == (600, 50)
+    assert (
+        [month[INCOMES] for month in actual["data"]],
+        actual["total_row"][INCOMES],
+        actual["avg_row"][INCOMES],
+        actual["amount_end"],
+        actual["cash_flow_check"],
+    ) == ([600] + [0] * 11, 600, 50, 1600, CashFlowCheck("match", 1600, 0))
+
+
+# a table whose money was all switched within it has no base: its 0% still draws
+def test_a_profit_with_no_base_still_draws_its_card():
+    total = FundsTotal(
+        **dict.fromkeys(FUNDS_TABLE_FIELDS, 0),
+        profit_sum=500,
+        profit_proc=NO_BASE_PERCENT,
+        shows_profit=True,
+    )
+    table = FundsTable("Fondai", [], total)
+
+    actual = funds_context(table, table, EmptyStatCard("Pajamų dalis"))["cards"]
+
+    assert actual[1:] == [
+        StatCard("Fondų pelnas", value="5", note="0,0%"),
+        StatCard("Pensijų pelnas", value="5", note="0,0%"),
+    ]

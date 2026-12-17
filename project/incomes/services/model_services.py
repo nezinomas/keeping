@@ -23,12 +23,6 @@ class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
             income_type__journal=self.user.journal
         )
 
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
-
     def sum_by_year(self):
         return self.year_sum(self.objects)
 
@@ -36,9 +30,7 @@ class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
         return self.month_sum(self.objects, year).annotate(title=Value(INCOMES))
 
     def total_of_month(self, year: int, month: int) -> int:
-        return self.objects.filter(date__year=year, date__month=month).aggregate(
-            Sum("price", default=0)
-        )["price__sum"]
+        return self.month(year, month).aggregate(Sum("price", default=0))["price__sum"]
 
     def sum_by_month_and_type(self, year: int):
         return sums_by_type(self.year(year), TruncMonth, "income_type")

@@ -62,7 +62,7 @@ class TabFunds(TabViewMixin, ClosedFoldTabMixin, ListViewMixin):
     tab = TABS["funds"]
     service_class = SavingTypeModelService
     closed_key = "closed_funds"
-    order = SavingTypeModelService.ORDER
+    order = SavingTypeModelService.order
 
 
 class TypeNew(CreateViewMixin):

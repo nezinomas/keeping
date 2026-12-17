@@ -3,11 +3,14 @@ from datetime import date
 from django.db.models import F, Max, Sum
 from django.db.models.functions import TruncMonth
 
-from .model_services import period_sums
+from .model_services import of_month, period_sums
 
 
 class SpanReadsMixin:
     """Reads of a dated model service over a span; the caller gives the bounds."""
+
+    def month(self, year: int, month: int):
+        return of_month(self.objects, year, month)
 
     def sum_by_between(self, field: str, start: date, end: date):
         # the explicit order_by: Meta.ordering on a foreign key JOINs into the sum
