@@ -367,7 +367,7 @@ def test_a_worth_counts_by_its_fund_type_and_year_until_it_goes_stale(
     with quiet_build(main_user):
         seed(kind)
 
-    account_sum = accounts.load_service(main_user, 1999)["total_row"]["balance"]
+    account_sum = accounts.load_service(main_user, 1999).total_row.balance
 
     actual = no_incomes.load_service(main_user, 1999, date(1999, 6, 1), account_sum)[
         "no_incomes"

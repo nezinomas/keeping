@@ -6,7 +6,7 @@ from hypothesis import strategies as st
 
 from ...lib import total_rows
 
-_SUMMED_FIELDS = ["incomes", "fee", "market_value"]
+_ZEROS = dict.fromkeys(total_rows.FUNDS_TABLE_FIELDS, 0)
 
 
 class _ComputedRow:
@@ -56,7 +56,11 @@ def test_total_row_raises_on_a_row_without_a_column():
 
 
 def _fund_row(shows_profit, **values):
-    return SimpleNamespace(shows_profit=shows_profit, **values)
+    return SimpleNamespace(shows_profit=shows_profit, **_ZEROS | values)
+
+
+def _funds_total(**values):
+    return total_rows.FundsTotal(**_ZEROS | values)
 
 
 _SHOWN_AND_HIDDEN = [
@@ -69,14 +73,14 @@ _SWITCHED = [
 
 
 def _switched_total(percent):
-    return {
-        "incomes": 230000,
-        "fee": 0,
-        "market_value": 140000,
-        "profit_sum": 10000,
-        "profit_proc": pytest.approx(percent),
-        "shows_profit": True,
-    }
+    return _funds_total(
+        incomes=230000,
+        fee=0,
+        market_value=140000,
+        profit_sum=10000,
+        profit_proc=pytest.approx(percent),
+        shows_profit=True,
+    )
 
 
 # every field summed over all rows; the profit and its % only over the rows showing
@@ -87,27 +91,27 @@ def _switched_total(percent):
         pytest.param(
             _SHOWN_AND_HIDDEN,
             0,
-            {
-                "incomes": 150000,
-                "fee": 12,
-                "market_value": 130000,
-                "profit_sum": 10000,
-                "profit_proc": 10.0,
-                "shows_profit": True,
-            },
+            _funds_total(
+                incomes=150000,
+                fee=12,
+                market_value=130000,
+                profit_sum=10000,
+                profit_proc=10.0,
+                shows_profit=True,
+            ),
             id="profit_of_the_shown_rows_the_rest_summed",
         ),
         pytest.param(
             [_fund_row(False, incomes=50000, fee=0, market_value=0, profit_sum=-3)],
             0,
-            {
-                "incomes": 50000,
-                "fee": 0,
-                "market_value": 0,
-                "profit_sum": 0,
-                "profit_proc": 0.0,
-                "shows_profit": False,
-            },
+            _funds_total(
+                incomes=50000,
+                fee=0,
+                market_value=0,
+                profit_sum=0,
+                profit_proc=0.0,
+                shows_profit=False,
+            ),
             id="no_row_shows_a_profit",
         ),
         pytest.param(_SWITCHED, 100000, _switched_total(7.6923076923), id="switched"),
@@ -116,9 +120,7 @@ def _switched_total(percent):
     ],
 )
 def test_funds_total_row(data, switched_within, expect):
-    actual = total_rows.funds_total_row(
-        data, fields=_SUMMED_FIELDS, switched_within=switched_within
-    )
+    actual = total_rows.funds_total_row(data, switched_within=switched_within)
 
     assert actual == expect
 
@@ -127,8 +129,6 @@ def test_funds_total_row(data, switched_within, expect):
 @given(switched_within=st.integers(min_value=230001, max_value=10**9))
 @example(switched_within=300000)
 def test_a_funds_total_switched_past_its_base_reads_a_0_percent(switched_within):
-    actual = total_rows.funds_total_row(
-        _SWITCHED, fields=_SUMMED_FIELDS, switched_within=switched_within
-    )
+    actual = total_rows.funds_total_row(_SWITCHED, switched_within=switched_within)
 
     assert actual == _switched_total(0.0)

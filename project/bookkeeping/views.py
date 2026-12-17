@@ -73,10 +73,11 @@ class TabFunds(IndexTabMixin, TemplateViewMixin):
         user = self.request.user
         savings = services.savings.load_service(user, self.year)
         pensions = services.pensions.load_service(user, self.year)
+        saved_share = services.savings.year_saved_share(user, self.year)
 
         return {
             **super().get_context_data(**kwargs),
-            **services.index.funds_context(savings, pensions),
+            **services.index.funds_context(savings, pensions, saved_share),
             "refreshed": pop_refreshed(self.request.session),
         }
 
