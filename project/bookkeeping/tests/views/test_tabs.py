@@ -125,9 +125,8 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
         }
 
 
-# each tab's page by request: its parts (Month pins its day table's head, its fragment
-# redraws the steps' row), its title (the year, the month shown or Detali), the marks
-# holding it open, the first year its menu offers, no legacy hook or bundle
+# each tab's page by request: its parts, its title (the year, the month or Detali), the
+# marks holding it open, the first year its menu offers, no legacy hook or bundle
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
