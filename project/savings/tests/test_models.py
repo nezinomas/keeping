@@ -6,7 +6,7 @@ import factory
 import pytest
 import time_machine
 from django.apps import apps
-from django.db import IntegrityError, connection
+from django.db import connection
 from django.db.models.signals import post_save
 from django.test.utils import CaptureQueriesContext
 
@@ -15,6 +15,7 @@ from ...accounts.services.model_services import AccountBalanceModelService
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests import helper
 from ...bookkeeping.tests.factories import SavingWorthFactory
+from ...core.tests.utils import assert_slug_unique_per_journal
 from ...incomes.tests.factories import IncomeFactory
 from ...savings.tests.factories import (
     SavingBalanceFactory,
@@ -260,14 +261,7 @@ def test_saving_type_closed_before_lists_by_close_year_kind_title(
     ],
 )
 def test_saving_type_unique_for_journal(main_user, first, second):
-    SavingType.objects.create(title=first, journal=main_user.journal)
-
-    with pytest.raises(
-        IntegrityError,
-        match=r"UNIQUE constraint failed: "
-        r"savings_savingtype\.journal_id, savings_savingtype\.slug",
-    ):
-        SavingType.objects.create(title=second, journal=main_user.journal)
+    assert_slug_unique_per_journal(SavingType, first, second, main_user.journal)
 
 
 def test_saving_type_unique_for_journals(main_user, second_user):

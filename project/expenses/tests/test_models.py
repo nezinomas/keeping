@@ -12,7 +12,11 @@ from override_storage import override_storage
 from ...accounts.models import AccountBalance
 from ...accounts.services.model_services import AccountBalanceModelService
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.utils import TOO_SHORT_OF_3, at_least
+from ...core.tests.utils import (
+    TOO_SHORT_OF_3,
+    assert_slug_unique_per_journal,
+    at_least,
+)
 from ...journals.models import Journal
 from ..models import Expense, ExpenseKeyword, ExpenseName, ExpenseType
 from ..services.model_services import (
@@ -257,15 +261,8 @@ def test_one_expense_type_title_in_two_journals(main_user, second_user):
     assert [a.journal for a in actual] == [main_user.journal, second_user.journal]
 
 
-def test_expense_type_slug_unique_per_journal():
-    obj1 = ExpenseTypeFactory(title="Būstas")
-
-    with pytest.raises(
-        IntegrityError,
-        match="UNIQUE constraint failed: "
-        "expenses_expensetype.journal_id, expenses_expensetype.slug",
-    ):
-        ExpenseTypeFactory(title="Bustas", journal=obj1.journal)
+def test_expense_type_slug_unique_per_journal(main_user):
+    assert_slug_unique_per_journal(ExpenseType, "Būstas", "Bustas", main_user.journal)
 
 
 @pytest.mark.parametrize(

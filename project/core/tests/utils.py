@@ -3,8 +3,9 @@ import re
 from decimal import Decimal
 from operator import truediv
 
+import pytest
 from django.contrib.sessions.middleware import SessionMiddleware
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -679,3 +680,18 @@ DAY_FIGURE_CENTS = st.builds(
 def drawn_euros(figure):
     """A drawn money figure ("1.234,5", "+17", "planas -588") read back in euros."""
     return Decimal(figure.split()[-1].replace(".", "").replace(",", "."))
+
+
+def assert_slug_unique_per_journal(model, first, second, journal):
+    """A second title slugging to the first one's slug in one journal is refused.
+
+    SQLite names the constraint's columns, not the constraint (permitted-deviations.md).
+    """
+    model.objects.create(title=first, journal=journal)
+
+    table = re.escape(model._meta.db_table)
+    with pytest.raises(
+        IntegrityError,
+        match=rf"^UNIQUE constraint failed: {table}\.journal_id, {table}\.slug$",
+    ):
+        model.objects.create(title=second, journal=journal)
