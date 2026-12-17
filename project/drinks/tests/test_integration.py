@@ -16,14 +16,18 @@ DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
 TOOLTIP_HEAD = f"{TOOLTIP_ON_THE_FIRST} const t = {TOOLTIP_SPAN};"
 
 
+# what `_rule_labels` reads where no chart is drawn, apart from a chart with no labels
+NO_CHART_DRAWN = "no chart drawn"
+
+
 def _rule_labels(page, scope, read):
     """`read`, a JS function of a label's span, for each chart rule label in scope;
-    None when scope holds no drawn chart, so an undrawn chart reads apart from none."""
+    NO_CHART_DRAWN when scope holds no drawn chart."""
     return page.evaluate(
         "(scope) => document.querySelector(scope + ' .highcharts-container')"
         "  ? [...document.querySelectorAll("
         f"    scope + ' .highcharts-plot-line-label span')].map({read})"
-        "  : null",
+        f"  : '{NO_CHART_DRAWN}'",
         scope,
     )
 
