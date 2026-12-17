@@ -6,7 +6,9 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
     EXPANDS,
+    FUND_CLOSED,
     INVALID_CHOICE,
     NO_AMOUNT,
     NO_LATIN_LETTER_OR_DIGIT,
@@ -431,17 +433,11 @@ def test_saving_invalid_date(main_user, year):
     assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
-FUND_ERROR = "Fondas uždarytas 1999."
-ACCOUNT_ERROR = (
-    "Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta 1999."
-)
-
-
 @pytest.mark.parametrize(
     "fund_closed, account_closed, posted, errors",
     [
         pytest.param(
-            1999, None, "2000-01-01", {"date": [FUND_ERROR]}, id="fund_after_closed"
+            1999, None, "2000-01-01", {"date": [FUND_CLOSED]}, id="fund_after_closed"
         ),
         pytest.param(1999, None, "1999-12-31", {}, id="fund_closed_year"),
         pytest.param(1999, None, "1998-12-31", {}, id="fund_before_closed"),
@@ -449,7 +445,7 @@ ACCOUNT_ERROR = (
             None,
             1999,
             "2000-03-01",
-            {"date": [ACCOUNT_ERROR]},
+            {"date": [ACCOUNT_CLOSED]},
             id="account_after_closed",
         ),
         pytest.param(None, 1999, "1999-12-31", {}, id="account_closed_year"),
@@ -457,7 +453,7 @@ ACCOUNT_ERROR = (
             1999,
             1999,
             "2000-03-01",
-            {"date": [FUND_ERROR, ACCOUNT_ERROR]},
+            {"date": [FUND_CLOSED, ACCOUNT_CLOSED]},
             id="fund_and_account_after_closed",
         ),
     ],
@@ -465,6 +461,7 @@ ACCOUNT_ERROR = (
 def test_saving_date_after_the_parent_closed(
     main_user, fund_closed, account_closed, posted, errors
 ):
+    main_user.year = 1999
     main_user.journal.first_record = date(1998, 1, 1)
     main_user.journal.save()
     a = AccountFactory(closed=account_closed)

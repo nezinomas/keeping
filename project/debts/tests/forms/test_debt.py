@@ -4,7 +4,7 @@ import pytest
 from django.forms.models import model_to_dict
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import REQUIRED, TOO_SHORT_OF_3, too_long
+from ....core.tests.utils import ACCOUNT_CLOSED, REQUIRED, TOO_SHORT_OF_3, too_long
 from ....users.tests.factories import UserFactory
 from ... import forms
 from .. import factories
@@ -144,20 +144,12 @@ def test_debt_valid_data(main_user, price, cents):
 @pytest.mark.parametrize(
     "posted, errors",
     [
-        pytest.param(
-            "2000-03-01",
-            {
-                "date": [
-                    "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                    "Sąskaita buvo uždaryta 1999."
-                ]
-            },
-            id="after_closed",
-        ),
+        pytest.param("2000-03-01", {"date": [ACCOUNT_CLOSED]}, id="after_closed"),
         pytest.param("1999-12-31", {}, id="closed_year"),
     ],
 )
 def test_debt_date_after_the_account_closed(main_user, posted, errors):
+    main_user.year = 1999
     a = AccountFactory(closed=1999)
 
     form = forms.DebtForm(
@@ -193,13 +185,19 @@ def test_debt_invalid_date(year, main_user):
     assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
-def test_debt_blank_data(main_user):
-    form = forms.DebtForm(user=main_user, today=TODAY, debt_type="lend", data={})
+@pytest.mark.parametrize(
+    "form_class, fields",
+    [
+        pytest.param(forms.DebtForm, ("date", "name", "price", "account"), id="debt"),
+        pytest.param(
+            forms.DebtReturnForm, ("date", "debt", "account", "price"), id="return"
+        ),
+    ],
+)
+def test_form_blank_data_requires(main_user, form_class, fields):
+    form = form_class(user=main_user, today=TODAY, debt_type="lend", data={})
 
-    assert not form.is_valid()
-    assert form.errors == {
-        field: [REQUIRED] for field in ("date", "name", "price", "account")
-    }
+    assert form.errors == {field: [REQUIRED] for field in fields}
 
 
 def test_debt_same_name_for_diff_journal(main_user, second_user):

@@ -9,6 +9,7 @@ from PIL import Image
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
     EXPANDS,
     INVALID_CHOICE,
     NO_LATIN_LETTER_OR_DIGIT,
@@ -194,12 +195,7 @@ def test_expense_form_valid_data(main_user, account, expense_name, posted, cents
         ("", {"date": [REQUIRED]}),
         (
             "2000-06-01",
-            {
-                "date": [
-                    "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                    "Sąskaita buvo uždaryta 1999."
-                ]
-            },
+            {"date": [ACCOUNT_CLOSED]},
         ),
     ],
 )

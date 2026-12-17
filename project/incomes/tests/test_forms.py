@@ -4,6 +4,7 @@ import pytest
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
     INVALID_CHOICE,
     NO_LATIN_LETTER_OR_DIGIT,
     REQUIRED,
@@ -59,10 +60,28 @@ def test_income_type_valid_data(main_user):
     assert data.journal == main_user.journal
 
 
-def test_income_type_blank_data(main_user):
-    form = IncomeTypeForm(user=main_user, today=TODAY, data={})
+@pytest.mark.parametrize(
+    "form_class, errors",
+    [
+        pytest.param(
+            IncomeForm,
+            {
+                "date": [REQUIRED],
+                "price": [REQUIRED],
+                "account": [REQUIRED],
+                "income_type": [REQUIRED],
+            },
+            id="income",
+        ),
+        pytest.param(
+            IncomeTypeForm, {"title": [REQUIRED], "type": [REQUIRED]}, id="type"
+        ),
+    ],
+)
+def test_form_blank_data_requires(main_user, form_class, errors):
+    form = form_class(user=main_user, today=TODAY, data={})
 
-    assert form.errors == {"title": [REQUIRED], "type": [REQUIRED]}
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(
@@ -158,17 +177,6 @@ def test_income_valid_data(main_user, posted, cents):
     assert data.income_type.title == t.title
 
 
-def test_income_blank_data(main_user):
-    form = IncomeForm(user=main_user, today=TODAY, data={})
-
-    assert form.errors == {
-        "date": [REQUIRED],
-        "price": [REQUIRED],
-        "account": [REQUIRED],
-        "income_type": [REQUIRED],
-    }
-
-
 def test_income_price_null(main_user):
     a = AccountFactory()
     t = IncomeTypeFactory()
@@ -233,17 +241,13 @@ def test_income_rejects_an_account_or_type_of_another_journal(
         ("1999-12-31", {}),
         (
             "2000-03-01",
-            {
-                "date": [
-                    "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                    "Sąskaita buvo uždaryta 1999."
-                ]
-            },
+            {"date": [ACCOUNT_CLOSED]},
         ),
     ],
     ids=["last_open_day", "after_close"],
 )
 def test_income_date_is_valid_up_to_the_accounts_closed_year(main_user, posted, errors):
+    main_user.year = 1999
     form = IncomeForm(
         user=main_user,
         today=TODAY,

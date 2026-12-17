@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import INVALID_CHOICE, REQUIRED
+from ....core.tests.utils import ACCOUNT_CLOSED, INVALID_CHOICE
 from ....users.tests.factories import UserFactory
 from ... import forms
 from .. import factories
@@ -100,18 +100,14 @@ def test_debt_return_valid_data(main_user, debt_type, price, cents):
     [
         pytest.param(
             "2000-03-01",
-            {
-                "date": [
-                    "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                    "Sąskaita buvo uždaryta 1999."
-                ]
-            },
+            {"date": [ACCOUNT_CLOSED]},
             id="after_closed",
         ),
         pytest.param("1999-12-31", {}, id="closed_year"),
     ],
 )
 def test_debt_return_date_after_the_account_closed(main_user, posted, errors):
+    main_user.year = 1999
     a = AccountFactory(closed=1999)
     b = factories.LendFactory(date=date(1999, 1, 1))
 
@@ -159,15 +155,6 @@ def test_debt_return_invalid_date(year, errors, main_user):
     )
 
     assert form.errors == {"date": errors}
-
-
-def test_debt_return_blank_data(main_user):
-    form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type="lend", data={})
-
-    assert not form.is_valid()
-    assert form.errors == {
-        field: [REQUIRED] for field in ("date", "debt", "account", "price")
-    }
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)

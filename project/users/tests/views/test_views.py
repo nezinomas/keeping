@@ -714,41 +714,54 @@ def test_a_users_page_draws_its_parts(request, client_of, url, markup, count):
     assert len(re.findall(markup(), content)) == count
 
 
-NEXT = 'type="hidden" name="next"'
 FORM = re.compile(r"<form\b.*?</form>", re.S)
+
+
+INPUT = re.compile(r"<input\b[^>]*>")
+CSRF_INPUT = ("hidden", "csrfmiddlewaretoken")
+NEXT_INPUT = ("hidden", "next")
+NEW_PASSWORDS = [("password", "new_password1"), ("password", "new_password2")]
+
+
+def _inputs(markup):
+    """Each input's (type, name), in page order."""
+    return [
+        (
+            re.search(r'type="([^"]*)"', tag).group(1),
+            re.search(r'name="([^"]*)"', tag).group(1),
+        )
+        for tag in INPUT.findall(markup)
+    ]
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
-    "url, counts",
+    "url, inputs",
     [
         (
             lambda: reverse("users:signup"),
-            {
-                "<input": 6,
-                CSRF: 1,
-                NEXT: 1,
-                'type="text"': 1,
-                'type="email"': 1,
-                'type="password"': 2,
-            },
+            [
+                CSRF_INPUT,
+                NEXT_INPUT,
+                ("text", "username"),
+                ("email", "email"),
+                ("password", "password1"),
+                ("password", "password2"),
+            ],
         ),
         (
             lambda: reverse("users:password_reset"),
-            {"<input": 3, CSRF: 1, NEXT: 1, 'type="email"': 1},
+            [CSRF_INPUT, NEXT_INPUT, ("email", "email")],
         ),
         (
             lambda: _confirm_url_of(UserFactory()),
-            {"<input": 4, CSRF: 1, 'type="password"': 2},
+            [CSRF_INPUT, NEXT_INPUT, *NEW_PASSWORDS],
         ),
         (
             lambda: reverse("users:password_change"),
-            {"<input": 5, CSRF: 1, 'type="password"': 3},
+            [CSRF_INPUT, NEXT_INPUT, ("password", "old_password"), *NEW_PASSWORDS],
         ),
-        (
-            lambda: reverse("users:invite"),
-            {"<input": 2, CSRF: 1, 'type="email"': 1},
-        ),
+        (lambda: reverse("users:invite"), [CSRF_INPUT, ("email", "email")]),
     ],
     ids=[
         "signup",
@@ -758,16 +771,13 @@ FORM = re.compile(r"<form\b.*?</form>", re.S)
         "invite",
     ],
 )
-def test_form_inputs(client_logged, url, counts):
+def test_form_inputs(client_logged, url, inputs):
     content = client_logged.get(url(), follow=True).content.decode("utf-8")
 
     assert (
-        [
-            {markup: form.count(markup) for markup in counts}
-            for form in FORM.findall(content)
-        ],
-        {markup: content.count(markup) for markup in counts},
-    ) == ([counts], counts)
+        [_inputs(form) for form in FORM.findall(content)],
+        _inputs(content),
+    ) == ([inputs], inputs)
 
 
 NEW_PASSWORD = "Zq7!mxPl93k-new"

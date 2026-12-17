@@ -1,7 +1,7 @@
 import pytest
-from django.db import IntegrityError
 from django.urls import reverse
 
+from ...core.tests.utils import assert_slug_unique_per_journal
 from ...journals.tests.factories import JournalFactory
 from ...users.tests.factories import UserFactory
 from ..models import Account
@@ -97,17 +97,7 @@ def test_account_unique_for_journals():
     ids=["same_title", "same_slug"],
 )
 def test_account_unique_per_journal(first, second):
-    j = JournalFactory()
-    Account.objects.create(title=first, journal=j)
-
-    with pytest.raises(
-        IntegrityError,
-        match=(
-            r"^UNIQUE constraint failed: accounts_account\.journal_id, "
-            r"accounts_account\.slug$"
-        ),
-    ):
-        Account.objects.create(title=second, journal=j)
+    assert_slug_unique_per_journal(Account, first, second, JournalFactory())
 
 
 def test_account_balance_str():
