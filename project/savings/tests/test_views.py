@@ -16,7 +16,9 @@ from ...core.tests.utils import (
     FOLD_SWITCH,
     FOLDED,
     INVALID_CHOICE,
+    NO_AMOUNT,
     PAPER_PARTS,
+    REQUIRED,
     acts_both_ways,
     both_ways,
     closed_fold,
@@ -324,9 +326,9 @@ def test_saving_save(client_logged):
                 ("account", INVALID_CHOICE),
                 ("saving_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
-                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("price", NO_AMOUNT),
                 ("fee", "Įveskite skaičių."),
-                ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("fee", NO_AMOUNT),
             ],
             models.Saving,
             id="saving",
@@ -335,9 +337,9 @@ def test_saving_save(client_logged):
             "/savings/type/new/",
             {"title": ""},
             [
-                ("title", "Šis laukas yra privalomas."),
-                ("type", "Šis laukas yra privalomas."),
-                ("fee_source", "Šis laukas yra privalomas."),
+                ("title", REQUIRED),
+                ("type", REQUIRED),
+                ("fee_source", REQUIRED),
             ],
             models.SavingType,
             id="fund",
@@ -544,7 +546,7 @@ def test_view_saving_delete(client_logged):
 
     client_logged.post(url, follow=True)
 
-    assert models.Saving.objects.all().count() == 0
+    assert list(models.Saving.objects.all()) == []
 
 
 def test_savings_delete_other_journal_post_form(client_logged, second_user):
@@ -558,7 +560,7 @@ def test_savings_delete_other_journal_post_form(client_logged, second_user):
     url = reverse("savings:delete", kwargs={"pk": i2.pk})
     client_logged.post(url, follow=True)
 
-    assert Saving.objects.all().count() == 1
+    assert list(Saving.objects.all()) == [i2]
 
 
 TAB_FUNDS = "/savings/funds/"

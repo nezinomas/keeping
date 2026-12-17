@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import too_long
+from ...core.tests.utils import REQUIRED, too_long
 from ..forms import InviteForm, SignUpForm
 from .factories import UserFactory
 from .views.utils import SIGNUP
@@ -75,7 +75,7 @@ def test_invite_form_cleans_the_email():
             too_long(254, 255),
             id="email_longer_than_a_user_email",
         ),
-        pytest.param("", "Šis laukas yra privalomas.", id="email_missing"),
+        pytest.param("", REQUIRED, id="email_missing"),
     ],
 )
 def test_invite_form_refuses_an_email(email, message):

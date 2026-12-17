@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from ....core.tests.utils import CSRF, element
+from ....core.tests.utils import CSRF, REQUIRED, element
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
@@ -360,9 +360,6 @@ def test_a_member_is_turned_back_to_the_overview(
         ("Mine", "lt", False, "[]"),
         [],
     )
-
-
-REQUIRED = "Šis laukas yra privalomas."
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})

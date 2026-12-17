@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import INVALID_CHOICE
+from ....core.tests.utils import INVALID_CHOICE, REQUIRED
 from ....users.tests.factories import UserFactory
 from ... import forms
 from .. import factories
@@ -129,17 +129,19 @@ def test_debt_return_date_after_the_account_closed(main_user, posted, errors):
     "year, errors",
     [
         pytest.param(
-            1998,
+            1996,
             [
-                "Metai turi būti tarp 1999 ir 2000",
+                "Metai turi būti tarp 1997 ir 2000",
                 "Data yra ankstesnė nei skolos data.",
             ],
             id="before_the_years_and_the_debt",
         ),
-        pytest.param(2001, ["Metai turi būti tarp 1999 ir 2000"], id="after_the_years"),
+        pytest.param(2001, ["Metai turi būti tarp 1997 ir 2000"], id="after_the_years"),
     ],
 )
 def test_debt_return_invalid_date(year, errors, main_user):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     a = AccountFactory()
     b = factories.LendFactory(date=date(1999, 1, 1))
 
@@ -156,7 +158,6 @@ def test_debt_return_invalid_date(year, errors, main_user):
         },
     )
 
-    assert not form.is_valid()
     assert form.errors == {"date": errors}
 
 
@@ -165,8 +166,7 @@ def test_debt_return_blank_data(main_user):
 
     assert not form.is_valid()
     assert form.errors == {
-        field: ["Šis laukas yra privalomas."]
-        for field in ("date", "debt", "account", "price")
+        field: [REQUIRED] for field in ("date", "debt", "account", "price")
     }
 
 

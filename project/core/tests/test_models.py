@@ -4,6 +4,13 @@ from django.core.exceptions import ValidationError
 
 from ..models import TitleAbstract
 from .factories import OwnedTitleDummyFactory, TitleDummyFactory
+from .utils import (
+    NO_LATIN_LETTER_OR_DIGIT,
+    TITLE_CHARACTERS,
+    slug_taken,
+    too_long,
+    too_short,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -25,51 +32,62 @@ def test_title_abstract_valid(title):
 
 
 @pytest.mark.parametrize(
-    "title",
+    "title, message",
     [
-        pytest.param("a", id="too_short_1"),
-        pytest.param("ab", id="too_short_2"),
-        pytest.param("a" * 101, id="too_long"),
-        pytest.param("Drop * table", id="invalid_space_star"),
-        pytest.param("My@Plan", id="invalid_at"),
-        pytest.param("<script>alert('x')</script>", id="invalid_tags"),
-        pytest.param("Insurance/Home", id="invalid_slash"),
-        pytest.param("Newline\nBreak", id="invalid_newline"),
-        pytest.param("", id="blank"),
-        pytest.param(None, id="null"),
+        pytest.param("a", too_short(3, 1), id="too_short_1"),
+        pytest.param("ab", too_short(3, 2), id="too_short_2"),
+        pytest.param(
+            "a" * 101,
+            too_long(100, 101),
+            id="too_long",
+        ),
+        pytest.param("Drop * table", TITLE_CHARACTERS, id="invalid_space_star"),
+        pytest.param("My@Plan", TITLE_CHARACTERS, id="invalid_at"),
+        pytest.param(
+            "<script>alert('x')</script>", TITLE_CHARACTERS, id="invalid_tags"
+        ),
+        pytest.param("Insurance/Home", TITLE_CHARACTERS, id="invalid_slash"),
+        pytest.param("Newline\nBreak", TITLE_CHARACTERS, id="invalid_newline"),
+        pytest.param("", "Lauką privaloma užpildyti.", id="blank"),
+        pytest.param(None, "Šis laukas negali būti null.", id="null"),
     ],
 )
-def test_title_abstract_invalid(title):
+def test_title_abstract_invalid(title, message):
     dummy = TitleDummyFactory.build(title=title)
 
     with pytest.raises(ValidationError) as exc:
         dummy.full_clean()
 
-    assert "title" in exc.value.message_dict
+    assert exc.value.message_dict == {"title": [message]}
 
 
-@pytest.mark.parametrize("title", ["...", "---", "___", "Мясо"])
+@pytest.mark.parametrize(
+    "title",
+    ["...", "---", "___", "Мясо"],
+    ids=["dots", "dashes", "underscores", "cyrillic"],
+)
 def test_title_abstract_empty_slug(title):
     dummy = TitleDummyFactory.build(title=title)
 
     with pytest.raises(ValidationError) as exc:
         dummy.full_clean()
 
-    assert exc.value.message_dict["title"] == [
-        "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."
-    ]
+    assert exc.value.message_dict == {"title": [NO_LATIN_LETTER_OR_DIGIT]}
 
 
-def test_title_abstract_slug_taken_by_owner():
+@pytest.mark.parametrize(
+    "title, message",
+    [("Bustas", slug_taken("Būstas")), ("Būstas", "„Būstas“ jau yra.")],
+    ids=["slug_taken", "identical_title"],
+)
+def test_title_abstract_refuses_a_title_its_owner_holds(title, message):
     existing = OwnedTitleDummyFactory(title="Būstas")
-    dummy = OwnedTitleDummyFactory.build(owner=existing.owner, title="Bustas")
+    dummy = OwnedTitleDummyFactory.build(owner=existing.owner, title=title)
 
     with pytest.raises(ValidationError) as exc:
         dummy.full_clean()
 
-    assert exc.value.message_dict["title"] == [
-        "Pavadinimas per daug panašus į jau esantį „Būstas“."
-    ]
+    assert exc.value.message_dict == {"title": [message]}
 
 
 def test_title_abstract_same_slug_two_owners():
@@ -90,16 +108,6 @@ def test_title_abstract_slug_case_change_is_valid():
     dummy.title = "BUSTAS"
 
     dummy.full_clean()
-
-
-def test_title_abstract_identical_title_names_the_existing_one():
-    existing = OwnedTitleDummyFactory(title="Būstas")
-    dummy = OwnedTitleDummyFactory.build(owner=existing.owner, title="Būstas")
-
-    with pytest.raises(ValidationError) as exc:
-        dummy.full_clean()
-
-    assert exc.value.message_dict == {"title": ["„Būstas“ jau yra."]}
 
 
 def test_title_abstract_without_owner_is_not_checked():

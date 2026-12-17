@@ -4,7 +4,7 @@ import re
 import pytest
 from django.urls import reverse
 
-from ...core.tests.utils import field_errors, form_posts_to, hook, lead_link
+from ...core.tests.utils import REQUIRED, field_errors, form_posts_to, hook, lead_link
 from .factories import AccountFactory
 
 pytestmark = pytest.mark.django_db
@@ -47,7 +47,7 @@ def test_accounts_save_invalid_data(client_logged):
     actual = response.content.decode("utf-8")
 
     assert field_errors(actual) == [
-        ("title", "Šis laukas yra privalomas."),
+        ("title", REQUIRED),
         ("order", "Įveskite pilną skaičių."),
     ]
 

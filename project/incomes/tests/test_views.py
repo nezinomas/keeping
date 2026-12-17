@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     PAGE_TITLE,
     PAPER_PARTS,
     PAPER_TABLE_HOOKS,
+    PICK,
     SEARCH_FORM,
     acts_both_ways,
     both_ways,
@@ -99,7 +100,7 @@ def _selected(content):
             # the one account is picked for a new income; its type is not
             lambda i: {
                 "account": [(str(i.account.pk), "Kasa")],
-                "income_type": [("", "- Pasirinkti -")],
+                "income_type": [("", PICK)],
             },
             [""],
         ),

@@ -3,6 +3,14 @@ from datetime import date
 import pytest
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.tests.utils import (
+    INVALID_CHOICE,
+    NO_LATIN_LETTER_OR_DIGIT,
+    REQUIRED,
+    at_least,
+    too_long,
+    too_short,
+)
 from ..forms import IncomeForm, IncomeTypeForm
 from .factories import IncomeTypeFactory
 
@@ -54,37 +62,19 @@ def test_income_type_valid_data(main_user):
 def test_income_type_blank_data(main_user):
     form = IncomeTypeForm(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-
-    assert len(form.errors) == 2
-    assert "title" in form.errors
-    assert "type" in form.errors
-
-
-@pytest.mark.parametrize(
-    "title",
-    [None, "a" * 255, "aa"],
-    ids=["null", "too_long", "too_short"],
-)
-def test_income_type_title_rejected(main_user, title):
-    form = IncomeTypeForm(user=main_user, today=TODAY, data={"title": title})
-
-    assert not form.is_valid()
-
-    assert "title" in form.errors
+    assert form.errors == {"title": [REQUIRED], "type": [REQUIRED]}
 
 
 @pytest.mark.parametrize(
     ("title", "existing", "message"),
     [
         ("Būstas", ["Būstas"], "„Būstas“ jau yra."),
-        (
-            "...",
-            [],
-            "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo.",
-        ),
+        ("...", [], NO_LATIN_LETTER_OR_DIGIT),
+        (None, [], REQUIRED),
+        ("a" * 255, [], too_long(100, 255)),
+        ("aa", [], too_short(3, 2)),
     ],
-    ids=["identical_title", "empty_slug"],
+    ids=["identical_title", "empty_slug", "null", "too_long", "too_short"],
 )
 def test_income_type_title_error(main_user, title, existing, message):
     for existing_title in existing:
@@ -94,14 +84,15 @@ def test_income_type_title_error(main_user, title, existing, message):
         user=main_user, today=TODAY, data={"title": title, "type": "salary"}
     )
 
-    assert not form.is_valid()
-    assert form.errors["title"] == [message]
+    assert form.errors == {"title": [message]}
 
 
 def test_income_year_initial_value(main_user):
+    main_user.year = 2004
+
     form = IncomeForm(user=main_user, today=date(1974, 1, 1)).as_p()
 
-    assert '<input type="text" name="date" value="1999-01-01"' in form
+    assert '<input type="text" name="date" value="2004-01-01"' in form
 
 
 def test_income_form_widgets(main_user):
@@ -170,12 +161,12 @@ def test_income_valid_data(main_user, posted, cents):
 def test_income_blank_data(main_user):
     form = IncomeForm(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-
-    assert "date" in form.errors
-    assert "price" in form.errors
-    assert "account" in form.errors
-    assert "income_type" in form.errors
+    assert form.errors == {
+        "date": [REQUIRED],
+        "price": [REQUIRED],
+        "account": [REQUIRED],
+        "income_type": [REQUIRED],
+    }
 
 
 def test_income_price_null(main_user):
@@ -194,8 +185,7 @@ def test_income_price_null(main_user):
         },
     )
 
-    assert not form.is_valid()
-    assert "price" in form.errors
+    assert form.errors == {"price": [at_least("0.01")]}
 
 
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])
@@ -234,8 +224,7 @@ def test_income_rejects_an_account_or_type_of_another_journal(
 
     form = IncomeForm(user=main_user, today=TODAY, data=data)
 
-    assert not form.is_valid()
-    assert field in form.errors
+    assert form.errors == {field: [INVALID_CHOICE]}
 
 
 @pytest.mark.parametrize(

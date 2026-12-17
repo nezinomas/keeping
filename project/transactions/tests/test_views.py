@@ -19,6 +19,7 @@ from ...core.tests.utils import (
     INVALID_CHOICE,
     OPTIONS,
     PAPER_PARTS,
+    PICK,
     acts_both_ways,
     both_ways,
     closed_fold,
@@ -561,7 +562,7 @@ def test_save_invalid_data(client_logged, kind):
     )
 
 
-PICK = ("- Pasirinkti -", False)
+UNPICKED = (PICK, False)
 # (label, selected) of each option of each select a form draws
 SELECT = re.compile(r'<select name="(\w+)"[^>]*>(.*?)</select>', re.S)
 
@@ -574,7 +575,7 @@ def _selects(content):
 
 
 # the From and the To a transaction or a switch moves between, both on its From list
-TO_IS_AN_ACCOUNT_TOO = [PICK, ("From", True), ("To", False)]
+TO_IS_AN_ACCOUNT_TOO = [UNPICKED, ("From", True), ("To", False)]
 
 
 @pytest.mark.parametrize(
@@ -591,7 +592,7 @@ TO_IS_AN_ACCOUNT_TOO = [PICK, ("From", True), ("To", False)]
             KINDS["sale"],
             {"price": 1, "fee": 1},
             {"fee": "0.01"},
-            [PICK, ("From", True)],
+            [UNPICKED, ("From", True)],
             id="sale",
         ),
         pytest.param(
@@ -621,7 +622,7 @@ def test_load_update_form(client_logged, kind, kwargs, fees, from_options):
         re.findall(r"<button[^>]*>\s*([^<]*?)\s*</button>", actual),
     ) == (
         {"date": "1999-01-03", "price": "0.01", **fees},
-        {"from_account": from_options, "to_account": [PICK, ("To", True)]},
+        {"from_account": from_options, "to_account": [UNPICKED, ("To", True)]},
         ["", "Atnaujinti ir uždaryti", "Uždaryti"],
     )
 

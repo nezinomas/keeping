@@ -464,8 +464,23 @@ ATTRIBUTE = re.compile(r'([:@\w.-]+)="([^"]*)"')
 CSRF = 'type="hidden" name="csrfmiddlewaretoken"'
 # the user menu's Log out, as its msgstr spells it
 LOG_OUT = "Išsiregistruoti"
+# Django's translated refusal of an empty required field
+REQUIRED = "Šis laukas yra privalomas."
+# Django's translated placeholder of an unpicked select
+PICK = "- Pasirinkti -"
 # Django's translated refusal of a choice the field does not offer
 INVALID_CHOICE = "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."
+# core/validators.py's refusals of a title, as the Lithuanian locale words them
+NO_LATIN_LETTER_OR_DIGIT = (
+    "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."
+)
+TITLE_CHARACTERS = (
+    "Pavadinimas gali turėti tik raides, skaičius, tarpus, brūkšnelius ir "
+    "pabraukimo simbolius."
+)
+EXPANDS = "Pavadinime negali būti „½“."
+# a saving's or pension's refusal of an empty Amount beside an empty Fee
+NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
 
 
 def switch_attributes(model):
@@ -647,6 +662,17 @@ def at_least(limit):
 def at_most(limit):
     """Django's `MaxValueValidator` message, as the Lithuanian locale words it."""
     return f"Įsitikinkite, kad reikšmė yra mažesnė arba lygi {limit}."
+
+
+def slug_taken(title):
+    """core/validators.py's refusal of a title whose slug `title` holds."""
+    return f"Pavadinimas per daug panašus į jau esantį „{title}“."
+
+
+def not_a_choice(value):
+    """Django's refusal of a value a model field's choices lack, as the Lithuanian
+    locale words it."""
+    return f"Nurodykite tinkamą reikšmę. {value} nėra galimas pasirinkimas."
 
 
 def too_short(limit, length):

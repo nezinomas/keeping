@@ -18,6 +18,7 @@ from ...core.tests.utils import (
     PAGE_TITLE,
     PAPER_PARTS,
     PAPER_TABLE_HOOKS,
+    PICK,
     SEARCH_FORM,
     acts_both_ways,
     both_ways,
@@ -1408,7 +1409,7 @@ def test_a_posted_expense_name_is_stored_as_posted(client_logged, url_of):
 def _name_options(response):
     content = response.content.decode()
     # the empty choice opens every rendered dropdown, so a blank page is not "no names"
-    assert content.lstrip().startswith('<option value="">- Pasirinkti -</option>')
+    assert content.lstrip().startswith(f'<option value="">{PICK}</option>')
     return sorted(re.findall(r'<option value="\d+">([^<]*)</option>', content))
 
 

@@ -6,12 +6,13 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ....users.views import Login
+from ..utils import PICK
 
 pytestmark = pytest.mark.django_db
 
 OPTION = re.compile(r'<option value="(\d*)">([^<]*)</option>')
 # the blank row each list opens with, so an empty list is still the dropdown
-BLANK = ("", "- Pasirinkti -")
+BLANK = ("", PICK)
 
 
 @pytest.mark.usefixtures("quiet_syncs")

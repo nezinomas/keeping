@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     NOT_FOUND,
     OPTIONS,
     PAGE_TITLE,
+    PICK,
     acts_both_ways,
     both_ways,
     chart_data,
@@ -248,9 +249,9 @@ def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
     assert head_cells(actual) == [((), "Data"), ((), "Kiekis")]
 
 
-NO_TYPE = ("", "", "- Pasirinkti -")
+NO_TYPE = ("", "", PICK)
 # the blank choice, preselected when no Counter of the user is
-NO_TYPE_SELECTED = ("", " selected", "- Pasirinkti -")
+NO_TYPE_SELECTED = ("", " selected", PICK)
 
 
 def _count_new_form():

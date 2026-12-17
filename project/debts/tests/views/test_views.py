@@ -11,6 +11,7 @@ from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
     INVALID_CHOICE,
     PAPER_PARTS,
+    REQUIRED,
     TOO_SHORT_OF_3,
     acts_both_ways,
     at_least,
@@ -465,7 +466,7 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
             {"date": "x", "name": "A", "price": "0"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                ("account", "Šis laukas yra privalomas."),
+                ("account", REQUIRED),
                 ("name", TOO_SHORT_OF_3.format(1)),
                 ("price", at_least("0.01")),
             ],
@@ -475,8 +476,8 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
             "debts:return_new",
             {"debt": "A", "price": "0"},
             [
-                ("date", "Šis laukas yra privalomas."),
-                ("account", "Šis laukas yra privalomas."),
+                ("date", REQUIRED),
+                ("account", REQUIRED),
                 ("debt", INVALID_CHOICE),
                 ("price", at_least("0.01")),
             ],
