@@ -213,9 +213,10 @@ def test_production_logs_an_error_to_the_file_only(production_logging, name):
     )
 
 
-# the module the test's .conf names, and one it does not: the server's is seen winning
-CONF_MODULE = DEVELOP
-SERVER_MODULE = TESTING
+# a module the repo's .conf does not name (it names develop), so a .conf left unpatched
+# fails the conf rows; the server's is seen winning
+CONF_MODULE = TESTING
+SERVER_MODULE = DEVELOP
 # each entry point runs in a process whose .conf names CONF_MODULE
 CONF_NAMING_THE_MODULE = (
     "from project.core.tests.entry_point_conf import conf_names; "
