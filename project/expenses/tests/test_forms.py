@@ -297,32 +297,42 @@ def test_expense_form_attachment_too_big(main_user, account, expense_name):
 
 
 @pytest.mark.parametrize(
-    "overrides, expect",
+    "necessary, overrides, expect",
     [
         pytest.param(
+            True,
             {},
-            {
-                "exception": [
-                    "Būstas yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimtis'"
-                ]
-            },
+            (
+                {
+                    "exception": [
+                        "Būstas yra 'Būtina', todėl ji negali būti pažymėta kaip "
+                        "'Išimtis'"
+                    ]
+                },
+                None,
+            ),
             id="necessary_type",
         ),
         pytest.param(
+            True,
             {"expense_type": ""},
-            {
-                "expense_type": [REQUIRED],
-                "expense_name": [INVALID_CHOICE],
-            },
+            (
+                {
+                    "expense_type": [REQUIRED],
+                    "expense_name": [INVALID_CHOICE],
+                },
+                True,
+            ),
             id="no_type",
         ),
+        pytest.param(False, {}, ({}, True), id="not_necessary_type"),
     ],
 )
-def test_expense_form_necessary_type_and_exception(
-    main_user, account, overrides, expect
+def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
+    main_user, account, necessary, overrides, expect
 ):
-    necessary_type = ExpenseTypeFactory(title="Būstas", necessary=True)
-    expense_name = ExpenseNameFactory(parent=necessary_type)
+    expense_type = ExpenseTypeFactory(title="Būstas", necessary=necessary)
+    expense_name = ExpenseNameFactory(parent=expense_type)
 
     form = ExpenseForm(
         user=main_user,
@@ -330,22 +340,7 @@ def test_expense_form_necessary_type_and_exception(
         data=_expense_data(account, expense_name, exception=True, **overrides),
     )
 
-    assert not form.is_valid()
-
-    assert form.errors == expect
-
-
-def test_expense_form_keeps_the_exception_of_a_type_not_necessary(main_user, account):
-    expense_type = ExpenseTypeFactory(title="Kelionės", necessary=False)
-    expense_name = ExpenseNameFactory(parent=expense_type)
-
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
-        data=_expense_data(account, expense_name, exception=True),
-    )
-
-    assert (form.errors, form.cleaned_data["exception"]) == ({}, True)
+    assert (form.errors, form.cleaned_data.get("exception")) == expect
 
 
 class _YearOverrideExpenseForm(ExpenseForm):
