@@ -20,6 +20,7 @@ from ...core.tests.utils import (
     PAPER_TABLE_HOOKS,
     PICK,
     SEARCH_FORM,
+    account_closed,
     acts_both_ways,
     both_ways,
     clean_content,
@@ -1220,13 +1221,7 @@ def test_expenses_update_with_closed_account_date_greater_than_closed_value(
         field_errors(response.content.decode()),
         list(models.Expense.objects.values_list("date", "price")),
     ) == (
-        [
-            (
-                "date",
-                "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                "Sąskaita buvo uždaryta 2000.",
-            )
-        ],
+        [("date", account_closed(2000))],
         [(date(1999, 1, 1), 555)],
     )
 

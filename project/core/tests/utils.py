@@ -481,11 +481,19 @@ TITLE_CHARACTERS = (
 EXPANDS = "Pavadinime negali būti „½“."
 # a saving's or pension's refusal of an empty Amount beside an empty Fee
 NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
+
+
+def account_closed(year: int) -> str:
+    """A dated form's refusal of an account closed in `year`."""
+    return (
+        "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
+        f"Sąskaita buvo uždaryta {year}."
+    )
+
+
 # a dated form's refusal of a fund, and of an account, closed in 1999
 FUND_CLOSED = "Fondas uždarytas 1999."
-ACCOUNT_CLOSED = (
-    "Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta 1999."
-)
+ACCOUNT_CLOSED = account_closed(1999)
 
 
 def switch_attributes(model):
