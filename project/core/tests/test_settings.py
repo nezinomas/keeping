@@ -213,24 +213,30 @@ def test_production_logs_an_error_to_the_file_only(production_logging, name):
     )
 
 
+# the module the test's .conf names, and one it does not: the server's is seen winning
+CONF_MODULE = DEVELOP
+SERVER_MODULE = TESTING
+# each entry point runs in a process whose .conf names CONF_MODULE
+CONF_NAMING_THE_MODULE = (
+    "from project.core.tests.entry_point_conf import conf_names; "
+    f"conf_names({CONF_MODULE!r}); "
+)
 WSGI_ARGS = [
     "-c",
-    "from django.conf import settings; from project.config import wsgi; "
+    CONF_NAMING_THE_MODULE
+    + "from django.conf import settings; from project.config import wsgi; "
     "print(type(wsgi.application).__name__, settings.SETTINGS_MODULE)",
 ]
 MANAGE_ARGS = [
-    "manage.py",
-    "shell",
-    "--no-imports",
     "-c",
-    "from django.conf import settings; print(settings.SETTINGS_MODULE)",
+    CONF_NAMING_THE_MODULE
+    + "import runpy, sys; sys.argv = ['manage.py', 'shell', '--no-imports', '-c', "
+    "'from django.conf import settings; print(settings.SETTINGS_MODULE)']; "
+    "runpy.run_path('manage.py', run_name='__main__')",
 ]
 ENV_WITHOUT_SETTINGS_MODULE = {
     k: v for k, v in os.environ.items() if k != "DJANGO_SETTINGS_MODULE"
 }
-CONF_MODULE = base.ENV["DJANGO_SETTINGS_MODULE"]
-# a module .conf does not name, so the server's is seen winning
-SERVER_MODULE = DEVELOP if CONF_MODULE == TESTING else TESTING
 
 
 @pytest.mark.parametrize(
