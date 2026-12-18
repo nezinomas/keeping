@@ -1,42 +1,26 @@
-{% extends 'base.html' %}
+{% extends 'core/paper_page.html' %}
 
 {% load static %}
 
 
-{% block head %}
+{% block head_scripts %}
     {% include 'highcharts.html' %}
-{% endblock head %}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_balance.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}"></script>
+{% endblock head_scripts %}
 
 
-{% block content %}
-
-<main class="grid-one-col">
-
-    {% if chart_balance.records > 1 %}
-    <div id="chart-balance-container">
-        <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_balance.js' %}" defer></script>
-        {{ chart_balance|json_script:"chart-balance-data" }}
-    </div>
-    {% else %}
-    {% include 'core/no_records.html' %}
-    {% endif %}
+{% block page_name %}{{ view.app_title }}{% endblock page_name %}
 
 
-    {% if chart_incomes.records > 1 %}
-    <div id="chart-incomes-container">
-        <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}" defer></script>
-        {{ chart_incomes|json_script:"chart-incomes-data" }}
-    </div>
-    {% else %}
-    {% include 'core/no_records.html' %}
-    {% endif %}
+{% block subnav %}{% include 'bookkeeping/includes/summary_subnav.html' %}{% endblock subnav %}
 
 
-    <div id="chart-incomes-types-container">
-        <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}" defer></script>
-        {{ chart_incomes_types|json_script:"chart-incomes-types-data" }}
-    </div>
-
-</main>
-
-{% endblock content %}
+{% block tab_listeners %}
+<script nonce="{{ csp_nonce }}">
+    onTabContent('chart-balance-data', drawSummaryBalance);
+    onTabContent('chart-incomes-data', drawSummaryIncomes);
+    onTabContent('chart-incomes-types-data', drawSummaryIncomesTypes);
+</script>
+{% endblock tab_listeners %}

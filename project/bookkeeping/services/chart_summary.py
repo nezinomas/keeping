@@ -7,6 +7,7 @@ from django.utils.translation import gettext as _
 from ...expenses.services.model_services import ExpenseModelService
 from ...incomes.services.model_services import IncomeModelService
 from ...users.models import User
+from ..lib.span import AnySpan
 from . import common
 
 
@@ -26,6 +27,27 @@ class Data:
         self.salary = self.incomes.filter(income_type__type="salary")
         self.expenses = ExpenseModelService(self.user).sum_by_year()
 
+    def cut(self, span: AnySpan, running: int) -> "Data":
+        """Each year's sums as computed, only the years `span` keeps."""
+        self.incomes = _cut(self.incomes, span, running, _year)
+        self.incomes_types = _cut(self.incomes_types, span, running, _date_year)
+        self.salary = _cut(self.salary, span, running, _year)
+        self.expenses = _cut(self.expenses, span, running, _year)
+        return self
+
+
+def _year(row: dict) -> int:
+    return row["year"]
+
+
+def _date_year(row: dict) -> int:
+    return row["date"].year
+
+
+def _cut(rows, span: AnySpan, running: int, year_of) -> list:
+    kept = span.cut({year_of(row) for row in rows}, running)
+    return [row for row in rows if year_of(row) in kept]
+
 
 class Charts:
     def __init__(self, data: Data):
@@ -39,7 +61,7 @@ class Charts:
         balance_years = [x["year"] for x in data]
 
         records = len(balance_years)
-        context = {"records": records}
+        context = {"records": records, "drawn": records > 1}
 
         if not records:
             return context
@@ -59,7 +81,7 @@ class Charts:
         salary_years = [x["year"] for x in self._salary]
 
         records = len(salary_years)
-        context = {"records": records}
+        context = {"records": records, "drawn": records > 1}
 
         if not records:
             return context
@@ -94,8 +116,8 @@ class Charts:
         }
 
 
-def load_service(user: User, today: date) -> dict:
-    data = Data(user)
+def load_service(user: User, today: date, span: AnySpan) -> dict:
+    data = Data(user).cut(span, today.year)
     obj = Charts(data)
 
     return {

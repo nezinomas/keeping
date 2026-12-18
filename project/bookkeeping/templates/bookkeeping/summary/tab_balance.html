@@ -1,0 +1,21 @@
+{% load i18n %}
+{% translate 'Data are missing. At least two years of data is required.' as missing_years %}
+
+<c-filter-line :items="spans" target="#tab_content" />
+
+{% if chart_balance.drawn %}
+<div id="chart-balance-container"></div>
+{{ chart_balance|json_script:"chart-balance-data" }}
+{% else %}
+<c-notice>{{ missing_years }}</c-notice>
+{% endif %}
+
+{% if chart_incomes.drawn %}
+<div id="chart-incomes-container"></div>
+{{ chart_incomes|json_script:"chart-incomes-data" }}
+{% else %}
+<c-notice>{{ missing_years }}</c-notice>
+{% endif %}
+
+<div id="chart-incomes-types-container"></div>
+{{ chart_incomes_types|json_script:"chart-incomes-types-data" }}

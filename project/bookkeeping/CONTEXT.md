@@ -438,10 +438,10 @@ The years a Summary Tab draws, one of three on the skin's filter line
 (`<c-filter-line>`) under the Tabs, in this
 order: *5 metai*, *10 metų*, *Visi metai*. The first two keep the last 5 or 10 calendar
 years ending at the running year, whether a year has rows or not, so a chart with fewer
-years draws what it has; *Visi metai* keeps every year, a value of its own, not an
-empty one or a large number. Read once from the path (`5`, `10`, `all`; any other value
-answers 404), carried from Tab to Tab; not saved on the user, so a fresh visit opens on
-5. A service cuts its years to it after each year's figure is computed, so a year's
+years draws what it has, and every year after it (core's *Coming year*, Q04.6);
+*Visi metai* keeps every year, a value of its own, not an empty one or a large number.
+Read once from the path (`5`, `10`, `all`; any other value answers 404), carried from
+Tab to Tab; not saved on the user, so a fresh visit opens on 5. A service cuts its years to it after each year's figure is computed, so a year's
 figure is the same at every Span; no template or script slices. A table's total row sums
 the rows shown. The Cards do not follow it (*Card*).
 _Avoid_: period, range, filter (the line, not the value), Year boundary (core's, a year

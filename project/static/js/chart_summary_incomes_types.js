@@ -1,29 +1,28 @@
-Highcharts.setOptions({
-    colors: [
-        "var(--chart-color-0)",
-        "var(--chart-color-1)",
-        "var(--chart-color-2)",
-        "var(--chart-color-3)",
-        "var(--chart-color-4)",
-        "var(--chart-color-5)",
-        "var(--chart-color-6)",
-        "var(--chart-color-7)",
-        "var(--chart-color-8)",
-        "var(--chart-color-9)",
-    ]
-});
-
-document.addEventListener('DOMContentLoaded', () => {
+// the Summary's Income types chart, drawn on load and on each swap of its Tab
+function drawSummaryIncomesTypes() {
     const chartData = JSON.parse(document.getElementById("chart-incomes-types-data").textContent);
 
     // convert data
-    for (i = 0; i < chartData.data.length; i++) {
-        for (n = 0; n < chartData.data[i].data.length; n++) {
+    for (let i = 0; i < chartData.data.length; i++) {
+        for (let n = 0; n < chartData.data[i].data.length; n++) {
             chartData.data[i].data[n] /= 100
         }
     }
 
     Highcharts.chart("chart-incomes-types-container", {
+        // its own, not setOptions': the page's other charts keep the theme's
+        colors: [
+            "var(--chart-color-0)",
+            "var(--chart-color-1)",
+            "var(--chart-color-2)",
+            "var(--chart-color-3)",
+            "var(--chart-color-4)",
+            "var(--chart-color-5)",
+            "var(--chart-color-6)",
+            "var(--chart-color-7)",
+            "var(--chart-color-8)",
+            "var(--chart-color-9)",
+        ],
         chart: {
             type: "column",
             spacingRight: 25,
@@ -74,4 +73,4 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         series: chartData.data,
     });
-});
+}

@@ -5,6 +5,7 @@ from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
 from .apps import APP_NAME
+from .lib.span import FIVE, AnySpan
 
 
 @dataclass(frozen=True)
@@ -72,3 +73,25 @@ MONTH_TABS = Tabs(
     MonthTab("plan", _("Plan"), "bookkeeping:month_plan"),
 )
 
+
+@dataclass(frozen=True)
+class SummaryTab(WrittenTab):
+    """Core's url name, built from its name, would link the Index's Tab of the same
+    name."""
+
+    @property
+    def url(self) -> str:
+        return self.url_at(FIVE)
+
+    def url_at(self, span: AnySpan) -> str:
+        return reverse(self.url_name, args=[span])
+
+
+SUMMARY_TABS = Tabs(
+    SummaryTab(
+        "balance",
+        _("Incomes and expenses"),
+        "bookkeeping:summary_balance",
+        "bookkeeping/summary/tab_balance.html",
+    ),
+)

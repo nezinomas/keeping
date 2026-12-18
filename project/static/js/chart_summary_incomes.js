@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+// the Summary's Monthly incomes chart, drawn on load and on each swap of its Tab
+function drawSummaryIncomes() {
     const chartData = JSON.parse(document.getElementById("chart-incomes-data").textContent);
 
     // null is a Coming year's gap, and null / 100 would draw it as 0
@@ -85,4 +86,4 @@ document.addEventListener('DOMContentLoaded', () => {
             color: "var(--chart-positive-super-dark)",
         }],
     });
-});
+}

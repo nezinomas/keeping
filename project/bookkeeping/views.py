@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from ..accounts.services.model_services import AccountModelService
+from ..core.lib.filter_line import FilterItem
 from ..core.lib.translation import MONTHS, month_name
 from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
@@ -22,13 +23,21 @@ from ..core.mixins.views import (
 from ..pensions.services.model_services import PensionTypeModelService
 from ..savings.services.model_services import SavingTypeModelService
 from . import balance_sources, forms, services
+from .lib.span import SPANS, AnySpan
 from .services.detailed.shares import with_subtitles
 from .services.model_services import (
     AccountWorthModelService,
     PensionWorthModelService,
     SavingWorthModelService,
 )
-from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, MonthTab
+from .tabs import (
+    DETAILED_TABS,
+    INDEX_TABS,
+    MONTH_TABS,
+    SUMMARY_TABS,
+    MonthTab,
+    SummaryTab,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -326,12 +335,38 @@ class DetailedTable(TodayMixin, TemplateViewMixin):
         return context
 
 
-class Summary(TodayMixin, TemplateViewMixin):
-    template_name = "bookkeeping/summary.html"
+class SummaryTabMixin(CoreTabViewMixin):
+    tabs = SUMMARY_TABS
+    default_tab = SUMMARY_TABS["balance"]
+    app_title = _("Charts")
+    page_template = "bookkeeping/summary.html"
+    fragment_template = "bookkeeping/summary_fragment.html"
+
+    @property
+    def span(self) -> AnySpan:
+        return self.kwargs["span"]
+
+    def tab_url_of(self, tab: SummaryTab) -> str:
+        return tab.url_at(self.span)
 
     def get_context_data(self, **kwargs):
-        context = services.chart_summary.load_service(self.request.user, self.today)
-        return super().get_context_data(**kwargs) | context
+        return {
+            **super().get_context_data(**kwargs),
+            "spans": [
+                FilterItem(span.label, self.tab.url_at(span), span == self.span)
+                for span in SPANS
+            ],
+        }
+
+
+class SummaryBalance(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            **services.chart_summary.load_service(
+                self.request.user, self.today, self.span
+            ),
+        }
 
 
 class SummarySavings(TodayMixin, TemplateViewMixin):

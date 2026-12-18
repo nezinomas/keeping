@@ -14,6 +14,16 @@ from ....counts.tests.factories import CountTypeFactory
 
 pytestmark = pytest.mark.django_db
 
+# an item's menu after its link: the dropdown, its button, then its links
+DROPDOWN_MENU = (
+    element("div", "dropdown")
+    + r"[^>]*>\s*"
+    + element("button", "dropdown__btn")
+    + r"[^>]*></button>\s*"
+    + element("div", "dropdown__menu")
+    + r"[^>]*>(.*?)</div>"
+)
+
 
 def _active_links(client, path: str) -> list[str]:
     content = client.get(path).content.decode()
@@ -46,6 +56,8 @@ def _nav(client, path: str) -> str:
         ("/counts/{counter}/", "counts:redirect"),
         ("/plans/", "plans:index"),
         ("/summary/", "bookkeeping:summary"),
+        ("/summary/balance/10/", "bookkeeping:summary"),
+        ("/summary/balance/all/", "bookkeeping:summary"),
     ],
 )
 def test_the_navbar_marks_each_section_on_its_page(client_logged, path, url_name):
@@ -71,7 +83,9 @@ def test_the_navbar_marks_the_user_menu_on_settings(client_logged, main_user):
 def test_the_navbar_menus_carry_no_flag(client_logged):
     nav = _nav(client_logged, "/")
 
-    assert set(re.findall(r'<div class="(dropdown(?: [^"]*)?)"', nav)) == {"dropdown"}
+    menus = re.findall(element("div", "dropdown") + r'[^>]*\sclass="([^"]*)"', nav)
+
+    assert set(menus) == {"dropdown"}
 
 
 @pytest.mark.parametrize(
@@ -80,28 +94,38 @@ def test_the_navbar_menus_carry_no_flag(client_logged):
         (
             "/transactions/",
             [
-                ("transactions:tab_transactions", "Pervedimai"),
-                ("transactions:tab_sales", "Fondų pardavimai"),
-                ("transactions:tab_switches", "Fondų keitimai"),
-                ("transactions:tab_accounts", "Sąskaitos"),
+                (reverse("transactions:tab_transactions"), "Pervedimai"),
+                (reverse("transactions:tab_sales"), "Fondų pardavimai"),
+                (reverse("transactions:tab_switches"), "Fondų keitimai"),
+                (reverse("transactions:tab_accounts"), "Sąskaitos"),
             ],
         ),
         (
             "/savings/",
             [
-                ("savings:tab_savings", "Taupymas"),
-                ("savings:tab_funds", "Fondai"),
-                ("savings:tab_pensions", "II pakopa"),
-                ("savings:tab_pension_funds", "II pakopos fondai"),
+                (reverse("savings:tab_savings"), "Taupymas"),
+                (reverse("savings:tab_funds"), "Fondai"),
+                (reverse("savings:tab_pensions"), "II pakopa"),
+                (reverse("savings:tab_pension_funds"), "II pakopos fondai"),
             ],
         ),
         (
             "/debts/",
             [
-                ("debts:tab_lend", "Paskolinta"),
-                ("debts:tab_lend_returns", "Grąžino"),
-                ("debts:tab_borrow", "Pasiskolinta"),
-                ("debts:tab_borrow_returns", "Grąžinau"),
+                (reverse("debts:tab_lend"), "Paskolinta"),
+                (reverse("debts:tab_lend_returns"), "Grąžino"),
+                (reverse("debts:tab_borrow"), "Pasiskolinta"),
+                (reverse("debts:tab_borrow_returns"), "Grąžinau"),
+            ],
+        ),
+        # the Summary's Tabs at 5 years, then each legacy page not yet moved
+        (
+            "/summary/",
+            [
+                ("/summary/balance/5/", "Pajamos ir išlaidos"),
+                ("/summary/savings_and_incomes/", "Pajamos & Taupymas"),
+                ("/summary/savings/", "Taupymas"),
+                ("/summary/expenses/", "Išlaidos"),
             ],
         ),
     ],
@@ -109,15 +133,13 @@ def test_the_navbar_menus_carry_no_flag(client_logged):
 def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, tabs):
     nav = _nav(client_logged, "/")
     menus = re.findall(
-        rf'<a href="{item_url}">[^<]*</a>\s*<div class="dropdown">'
-        r'\s*<button class="dropdown__btn"></button>'
-        r'\s*<div class="dropdown__menu">(.*?)</div>',
+        rf'<a href="{item_url}">[^<]*</a>\s*' + DROPDOWN_MENU,
         nav,
         re.S,
     )
 
     assert [re.findall(r'<a href="([^"]+)">([^<]+)</a>', menu) for menu in menus] == [
-        [(reverse(url_name), label) for url_name, label in tabs]
+        tabs
     ]
 
 
@@ -128,9 +150,11 @@ def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, tabs):
         pytest.param("/month/", "/month/", 3, "Kovas", id="month_on_the_month_page"),
         pytest.param("/expenses/", "/month/", 3, "Kovas", id="month_off_it"),
         pytest.param("/expenses/", "/month/", 12, "Gruodis", id="another_month"),
+        # Q23.10 renamed counts' forms, not the app the navbar names
+        pytest.param("/", reverse("counts:redirect"), 3, "Kiek", id="the_counts_app"),
     ],
 )
-def test_the_navbar_names_the_selected_year_and_the_remembered_month(
+def test_the_navbar_names_each_item_by_what_it_holds(
     client_logged, main_user, path, item_url, month, expect
 ):
     main_user.year, main_user.month = 2004, month
@@ -138,20 +162,12 @@ def test_the_navbar_names_the_selected_year_and_the_remembered_month(
 
     nav = _nav(client_logged, path)
 
-    assert (
-        re.search(rf'<a href="{item_url}">\s*([^<]+?)\s*</a>', nav).group(1) == expect
-    )
+    assert re.findall(rf'<a href="{item_url}">\s*([^<]+?)\s*</a>', nav) == [expect]
 
 
 def _month_menu(nav: str) -> str:
     return re.search(
-        r'<div id="nav-month"[^>]*>\s*<a [^>]*>[^<]*</a>\s*'
-        + element("div", "dropdown")
-        + r"[^>]*>\s*"
-        + element("button", "dropdown__btn")
-        + r"[^>]*></button>\s*"
-        + element("div", "dropdown__menu")
-        + r"[^>]*>(.*?)</div>",
+        r'<div id="nav-month"[^>]*>\s*<a [^>]*>[^<]*</a>\s*' + DROPDOWN_MENU,
         nav,
         re.S,
     ).group(1)
@@ -286,12 +302,3 @@ def test_the_navbar_acts_are_buttons_that_open_their_form(client_logged):
         )
         == forms
     )
-
-
-def test_the_counts_item_keeps_its_app_name(client_logged):
-    # Q23.10 renamed counts' forms, not the app the navbar names
-    nav = _nav(client_logged, "/")
-
-    assert re.findall(
-        rf'<a href="{reverse("counts:redirect")}">\s*([^<]*?)\s*<', nav
-    ) == ["Kiek"]

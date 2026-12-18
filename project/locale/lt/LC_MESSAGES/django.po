@@ -96,7 +96,7 @@ msgstr "Sumažinus išlaidas, mėn"
 msgid "Savings"
 msgstr "Taupymas"
 
-#: .\project\bookkeeping\services\chart_summary.py:50
+#: .\project\bookkeeping\services\chart_summary.py:70
 msgid "Incomes and Expenses"
 msgstr "Pajamos ir išlaidos"
 
@@ -108,28 +108,28 @@ msgstr "Balansas per mėnesį"
 msgid "so far"
 msgstr "iki šiol"
 
-#: .\project\bookkeeping\services\chart_summary.py:51
-#: .\project\bookkeeping\services\chart_summary.py:68
-#: .\project\bookkeeping\services\chart_summary.py:91
+#: .\project\bookkeeping\services\chart_summary.py:70
+#: .\project\bookkeeping\services\chart_summary.py:73
+#: .\project\bookkeeping\services\chart_summary.py:90
 #: .\project\bookkeeping\services\detailed\presenters.py:76
 #: .\project\bookkeeping\services\index\presenters.py:237
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
-#: .\project\incomes\views.py:103 .\project\templates\base.html:85
+#: .\project\incomes\views.py:103
 #: .\project\templates\base.html:51 .\project\templates\base.html:86
 msgid "Incomes"
 msgstr "Pajamos"
 
-#: .\project\bookkeeping\services\chart_summary.py:53
+#: .\project\bookkeeping\services\chart_summary.py:75
 #: .\project\bookkeeping\services\index\presenters.py:240
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
 #: .\project\expenses\views\expenses.py:126
 #: .\project\expenses\views\expenses.py:135 .\project\templates\base.html:42
-#: .\project\templates\base.html:85 .\project\templates\base.html:88
+#: .\project\templates\base.html:88
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:11
 msgid "Expenses"
 msgstr "Išlaidos"
@@ -140,12 +140,12 @@ msgstr "Išlaidos"
 msgid "Average"
 msgstr "Vidurkis"
 
-#: .\project\bookkeeping\services\chart_summary.py:74
+#: .\project\bookkeeping\services\chart_summary.py:93
 #: .\project\bookkeeping\services\index\presenters.py:122
 msgid "Average incomes"
 msgstr "Vidutinės pajamos"
 
-#: .\project\bookkeeping\services\chart_summary.py:76
+#: .\project\bookkeeping\services\chart_summary.py:95
 msgid "Average salary"
 msgstr "Vidutinis atlyginimas"
 
@@ -549,15 +549,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:159
+#: .\project\bookkeeping\views.py:168
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:169
+#: .\project\bookkeeping\views.py:178
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:179
+#: .\project\bookkeeping\views.py:188
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
@@ -1773,6 +1773,19 @@ msgstr "5 metų"
 #: .\project\drinks\templates\drinks\tab_history.html:17
 msgid "7 years"
 msgstr "7 metų"
+
+#: .\project\bookkeeping\lib\span.py:34
+msgctxt "span"
+msgid "5 years"
+msgstr "5 metai"
+
+#: .\project\bookkeeping\lib\span.py:35
+msgid "10 years"
+msgstr "10 metų"
+
+#: .\project\bookkeeping\tabs.py:93
+msgid "Incomes and expenses"
+msgstr "Pajamos ir išlaidos"
 
 #: .\project\drinks\templates\drinks\tab_index.html:20
 msgid "What is a standard unit?"

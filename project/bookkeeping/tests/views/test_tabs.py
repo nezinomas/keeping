@@ -12,7 +12,7 @@ from ....core.tests.utils import (
     pills_a_phone_hides,
     quick_add_pills,
 )
-from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
+from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
 
 pytestmark = pytest.mark.django_db
 
@@ -30,7 +30,12 @@ REQUESTS = {
         True,
     ),
 }
-PAPER_TABS = (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
+PAPER_TABS = (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS, *SUMMARY_TABS)
+
+
+def _row_name(tab):
+    # the Summary's tab names repeat the Index's
+    return f"summary_{tab.name}" if tab in SUMMARY_TABS else tab.name
 
 
 def _at_year_and_month(user):
@@ -81,8 +86,8 @@ def _titled(page, tab, whole):
     return [f"<title>{page} | {tab.title}</title>"]
 
 
-def _titled_as(title, whole):
-    return [f"<title>Detali | {title}</title>"]
+def _titled_as(page, title, whole):
+    return [f"<title>{page} | {title}</title>"]
 
 
 # the open Tab: on the skin's element, on any element, as a fragment's mark
@@ -167,15 +172,40 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
         ),
         *(
             pytest.param(
-                tab, _titles, partial(_titled_as, title), id=f"title-{tab.name}"
+                tab,
+                _titles,
+                partial(_titled_as, "Detali", title),
+                id=f"title-{tab.name}",
             )
             for tab, title in zip(
                 DETAILED_TABS, ("Pajamos", "Taupymas", "Išlaidos"), strict=True
             )
         ),
+        # the Summary has no quick add; a Span swap draws its row again out of band
         *(
             pytest.param(
-                tab, _open_tab_marks, partial(_marked_open, tab), id=f"open-{tab.name}"
+                tab,
+                _parts,
+                partial(_drawn_parts, False, True, quick_add=False),
+                id=f"parts-{_row_name(tab)}",
+            )
+            for tab in SUMMARY_TABS
+        ),
+        *(
+            pytest.param(
+                tab,
+                _titles,
+                partial(_titled_as, "Grafikai", title),
+                id=f"title-{_row_name(tab)}",
+            )
+            for tab, title in zip(SUMMARY_TABS, ("Pajamos ir išlaidos",), strict=True)
+        ),
+        *(
+            pytest.param(
+                tab,
+                _open_tab_marks,
+                partial(_marked_open, tab),
+                id=f"open-{_row_name(tab)}",
             )
             for tab in PAPER_TABS
         ),
@@ -191,7 +221,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
                 tab,
                 _legacy_hooks,
                 lambda whole: [],
-                id=f"no-legacy-hook-{tab.name}",
+                id=f"no-legacy-hook-{_row_name(tab)}",
             )
             for tab in PAPER_TABS
         ),
@@ -208,7 +238,7 @@ def test_a_paper_tab_draws_for_each_request(drawn_tabs, tab, read, expected_of, 
 @pytest.mark.parametrize(
     "send, url",
     [
-        *(pytest.param(Client.get, tab.url, id=tab.name) for tab in PAPER_TABS),
+        *(pytest.param(Client.get, tab.url, id=_row_name(tab)) for tab in PAPER_TABS),
         pytest.param(Client.get, reverse("bookkeeping:detailed"), id="detailed"),
         pytest.param(
             Client.get,
@@ -234,13 +264,30 @@ def test_a_bookkeeping_url_sends_the_anonymous_to_the_login(client, send, url):
 @pytest.mark.parametrize(
     "path, url",
     [
-        *(pytest.param(tab.url, tab.url, id=tab.name) for tab in INDEX_TABS),
-        pytest.param(MONTH_TABS["days"].url, f"/month/days/{MONTH}/", id="days"),
-        pytest.param(MONTH_TABS["plan"].url, f"/month/plan/{MONTH}/", id="plan"),
+        *(
+            pytest.param(url, url, id=name)
+            for name, url in (
+                ("overview", "/"),
+                ("funds", "/bookkeeping/funds/"),
+                ("balance", "/bookkeeping/balance/"),
+                ("charts", "/bookkeeping/charts/"),
+            )
+        ),
+        pytest.param("/month/", f"/month/days/{MONTH}/", id="days"),
+        pytest.param("/month/plan/", f"/month/plan/{MONTH}/", id="plan"),
         pytest.param("/month/plan/3/", "/month/plan/3/", id="plan_a_month"),
         *(
-            pytest.param(tab.url, tab.url, id=f"detailed_{tab.name}")
-            for tab in DETAILED_TABS
+            pytest.param(url, url, id=f"detailed_{name}")
+            for name, url in (
+                ("incomes", "/detailed/incomes/"),
+                ("savings", "/detailed/savings/"),
+                ("expenses", "/detailed/expenses/"),
+            )
+        ),
+        # the root is the Tab at 5 years; each Tab reloads at its open Span
+        pytest.param("/summary/", "/summary/balance/5/", id="summary"),
+        pytest.param(
+            "/summary/balance/all/", "/summary/balance/all/", id="summary_all_years"
         ),
     ],
 )

@@ -44,6 +44,11 @@ CHART_ROOTS = (
     " #chart-expenses-container .highcharts-root,"
     " #chart-incomes-expenses-container .highcharts-root"
 )
+SUMMARY_CHART_ROOTS = (
+    "#chart-balance-container .highcharts-root,"
+    " #chart-incomes-container .highcharts-root,"
+    " #chart-incomes-types-container .highcharts-root"
+)
 PLAN_CHART = "chart-plan-container"
 FREE_MONEY_CHART = "chart-free-money-container"
 LAST_YEAR_CHART = "chart-last-year-container"
@@ -215,6 +220,19 @@ def _unnecessary_savings():
 def _three_tips():
     _unnecessary_savings()
     AccountWorthFactory()
+
+
+def _no_rows():
+    """Seeds nothing: the tab draws with no rows."""
+
+
+def _summary_years(count=12):
+    """Incomes and expenses in each of the `count` years up to today's, so each Span
+    draws its own years."""
+    salary = IncomeTypeFactory(title="Salary", type="salary")
+    for year in range(date.today().year - count + 1, date.today().year + 1):
+        IncomeFactory(date=date(year, 1, 1), price=100000 + year, income_type=salary)
+        ExpenseFactory(date=date(year, 1, 1), price=50000 + year)
 
 
 def _draws(reload):
@@ -790,11 +808,22 @@ class BookkeepingChartTabs(_Webtest):
     # opened by its URL is the reload test's row
     @parameterized.expand(
         [
-            ("index", INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
-            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 3),
+            ("index", _no_rows, INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
+            ("month", _no_rows, MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 3),
+            (
+                "summary",
+                _summary_years,
+                "/summary/balance/5/",
+                "balance",
+                SUMMARY_CHART_ROOTS,
+                3,
+            ),
         ]
     )
-    def test_a_charts_tab_draws_its_charts_by_click(self, _, url, tab, roots, drawn):
+    def test_a_charts_tab_draws_its_charts_by_click(
+        self, _, seed, url, tab, roots, drawn
+    ):
+        seed()
         self.open(url)
         self.click_tab(tab)
 
@@ -807,6 +836,7 @@ class BookkeepingChartTabs(_Webtest):
         [
             (
                 "index_overview",
+                _no_rows,
                 INDEX_TABS["overview"].url,
                 CHART_ROOTS,
                 _draws,
@@ -814,6 +844,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "index_charts",
+                _no_rows,
                 INDEX_TABS["charts"].url,
                 CHART_ROOTS,
                 _draws,
@@ -821,6 +852,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "month_days",
+                _no_rows,
                 MONTH_TABS["days"].url,
                 MONTH_CHART_ROOTS,
                 _draws,
@@ -828,6 +860,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "month_plan",
+                _no_rows,
                 MONTH_TABS["plan"].url,
                 MONTH_CHART_ROOTS,
                 _draws,
@@ -835,14 +868,23 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "index_overview_errors",
+                _no_rows,
                 INDEX_TABS["overview"].url,
                 CHART_ROOTS,
                 _errors,
                 [],
             ),
-            ("index_charts_errors", INDEX_TABS["charts"].url, CHART_ROOTS, _errors, []),
+            (
+                "index_charts_errors",
+                _no_rows,
+                INDEX_TABS["charts"].url,
+                CHART_ROOTS,
+                _errors,
+                [],
+            ),
             (
                 "month_days_errors",
+                _no_rows,
                 MONTH_TABS["days"].url,
                 MONTH_CHART_ROOTS,
                 _errors,
@@ -850,14 +892,33 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "month_plan_errors",
+                _no_rows,
                 MONTH_TABS["plan"].url,
                 MONTH_CHART_ROOTS,
                 _errors,
                 [],
             ),
+            # the Summary's Tab opened at a Span other than the root's
+            (
+                "summary_balance",
+                _summary_years,
+                "/summary/balance/10/",
+                SUMMARY_CHART_ROOTS,
+                _draws,
+                [3, ["redrawn"] * 3, 3],
+            ),
+            (
+                "summary_balance_errors",
+                _summary_years,
+                "/summary/balance/10/",
+                SUMMARY_CHART_ROOTS,
+                _errors,
+                [],
+            ),
         ]
     )
-    def test_a_reloaded_tab_redraws_cleanly(self, _, url, roots, read, expected):
+    def test_a_reloaded_tab_redraws_cleanly(self, _, seed, url, roots, read, expected):
+        seed()
         self.open(url)
 
         reloads = [reload_charts(self, roots) for _ in range(2)]
@@ -1568,6 +1629,31 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
         assert self.page.evaluate("() => document.activeElement.id") == part[1:]
 
+    # the last Span clicked wins: Visi metai's twelve years are drawn, and the late
+    # answer to 10 metų, clicked before it, is not drawn over them
+    def test_the_last_span_clicked_is_the_span_drawn(self):
+        _summary_years()
+        drawn = (
+            "() => !!document.querySelector("
+            "'#tab_content .filter-line__item[aria-current]:not([data-old])')"
+        )
+        self.open(reverse("bookkeeping:summary"))
+        self.click_tab("balance")
+        self.race(
+            "/summary/balance/10/",
+            lambda: self.page.locator(".filter-line__item", has_text="10").click(),
+            lambda: self.page.locator(".filter-line__item", has_text="Visi").click(),
+            drawn,
+        )
+
+        assert [
+            self.page.url.removeprefix(self.live_server_url),
+            self.page.locator(".filter-line__item[aria-current]").text_content(),
+            self.read_chart(
+                "chart-balance-container", "return c.xAxis[0].categories.length;"
+            ),
+        ] == ["/summary/balance/all/", "Visi metai", 12]
+
     # 1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
     # all incomes are 200; 2000, Coming, is the chart's second year and draws a gap
     @time_machine.travel("1999-06-15")
@@ -1588,6 +1674,34 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             ["Vidutinis atlyginimas, €", [100, None]],
             ["Vidutinės pajamos", [200, None]],
         ]
+
+    # each series turns from cents to euros by its own length, the longer or the
+    # shorter one alike
+    @parameterized.expand(
+        [
+            ("fewer_expenses", [(1999, 50000)], [[1000, 2000], [500]]),
+            (
+                "more_expenses",
+                [(1997, 30000), (1998, 40000), (1999, 50000)],
+                [[1000, 2000], [300, 400, 500]],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_draws_incomes_and_expenses_in_euros(self, _, expenses, drawn):
+        for year, price in ((1998, 100000), (1999, 200000)):
+            IncomeFactory(date=date(year, 1, 1), price=price)
+        for year, price in expenses:
+            ExpenseFactory(date=date(year, 1, 1), price=price)
+        self.open(reverse("bookkeeping:summary"))
+
+        assert (
+            self.read_chart(
+                "chart-balance-container",
+                "return c && c.series.map(s => s.options.data);",
+            )
+            == drawn
+        )
 
     # the summary pins a table and loads no pin library
     # (test_the_summary_draws_a_pinned_table_with_no_pin_library)

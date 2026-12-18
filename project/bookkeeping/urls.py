@@ -1,12 +1,15 @@
 from django.urls import path, register_converter
 
-from ..core import converters
+from ..core.converters import DateConverter
 from . import views
 from .apps import APP_NAME
+from .converters import SpanConverter
+from .lib.span import FIVE
 
 app_name = APP_NAME
 
-register_converter(converters.DateConverter, "date")
+register_converter(DateConverter, "date")
+register_converter(SpanConverter, "span")
 
 urlpatterns = [
     path("", views.TabOverview.as_view(), name="tab_overview"),
@@ -41,7 +44,12 @@ urlpatterns = [
         {"category": "expenses"},
         name="detailed_type",
     ),
-    path("summary/", views.Summary.as_view(), name="summary"),
+    path("summary/", views.SummaryBalance.as_view(), {"span": FIVE}, name="summary"),
+    path(
+        "summary/balance/<span:span>/",
+        views.SummaryBalance.as_view(),
+        name="summary_balance",
+    ),
     path("summary/savings/", views.SummarySavings.as_view(), name="summary_savings"),
     path(
         "summary/savings_and_incomes/",
