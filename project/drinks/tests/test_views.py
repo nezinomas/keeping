@@ -55,12 +55,6 @@ TABS = {
 }
 
 
-@pytest.fixture(name="index_page", scope="module")
-def fixture_index_page(django_db_setup, draw_once):
-    with draw_once(date(1999, 1, 1)) as (_, client):
-        return client.get(reverse("drinks:index")).content.decode()
-
-
 # IndexView
 @pytest.mark.no_main_user
 def test_index_heads_the_page_where_only_a_reader_hears_it(index_page):
