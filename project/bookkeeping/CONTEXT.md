@@ -55,8 +55,9 @@ figures, *5 metų vidurkis*, the five years ending at the running year's Savings
 their incomes (a sum over a sum, not a mean of shares; its note the years), and
 *Didžiausia dalis*, the year with the largest Saved share (a year with no incomes
 skipped, a tie to the later year; its note the year). *Taupymas*: *Vertė*,
-*Investuota* and *Pelnas* (Value, Invested, Profit) of the last year the *Fondai,
-Akcijos, Pensijos III* Fund chart draws (never one after the running year); *Vertė*'s
+*Investuota* and *Pelnas* (Value, Invested, Profit) of the last year with rows of the
+*Fondai, Akcijos, Pensijos III* group (Q40), even one the Fund chart leaves out: a Value
+of 0 with rows prints 0 €; *Vertė*'s
 and *Investuota*'s notes name that year when it is not the running one, *Pelnas*' note
 is its percent (how it also names the year is ticket 07's). A user with no fund rows
 draws *Vertė* and *Investuota* empty. Apžvalga: *Pinigai*
@@ -521,15 +522,17 @@ balance
 
 **Invested**:
 *Investuota*: a year's Value less its Profit (`Chart._process_dataframe`: `invested =
-total − profit`), that is the rows' money put in, plus their fees, less what their
-sales took out, each a running total to that year (`_add_running_totals`), not that
+total − profit`), that is the rows' money put in, plus their purchase fees, less what
+their sales took out (`sold`, net of the sale fee: `sold_fee` is not subtracted again;
+user, 2026-10-10), each a running total to that year (`_add_running_totals`), not that
 year's flow. The pale part of a Fund chart's bar, up to the Value in a loss year.
 _Avoid_: incomes (the balance row's field, the money put in to that year alone), contributions,
 cost
 
 **Profit**:
 *Pelnas*: a year's sum of its group's balance rows' `profit_sum` (Value plus sales,
-less the money put in and fees, per row, each a running total to that year), signed.
+less the money put in and its purchase fees, per row, each a running total to that
+year; a sale's fee is already out of `sold`), signed.
 Its percent is the profit over the group's money put in to that year, less the money
 switched between Funds within the group up to that year (`switched_within_years`, as
 the Funds table takes it off), one decimal; a base of 0 or less gives `NO_BASE_PERCENT`
