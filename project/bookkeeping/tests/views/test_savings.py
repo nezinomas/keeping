@@ -44,14 +44,15 @@ from ..helper import (
     total_tags,
     view_queries,
 )
-from ..signals.helpers import buy, sell, worth
+from ..signals.helpers import buy, sell, worth, worth_date
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def _the_year(main_user):
-    select_year(main_user, 1999)
+def _the_year(request):
+    if "no_main_user" not in request.keywords:
+        select_year(request.getfixturevalue("main_user"), 1999)
 
 
 def _fondai(client):
@@ -128,13 +129,8 @@ def _share_seed(income, savings):
     buy(SavingTypeFactory(title="Earlier"), 9800, when=date(1998, 1, 1))
     buy(SavingTypeFactory(title="Later"), 9900, when=date(2000, 1, 1))
     for saved, fee, fee_source, kind in savings:
-        SavingFactory(
-            price=saved,
-            fee=fee,
-            saving_type=SavingTypeFactory(
-                title=f"Fund {kind}", fee_source=fee_source, type=kind
-            ),
-        )
+        fund = SavingTypeFactory(title=f"Fund {kind}", fee_source=fee_source, type=kind)
+        buy(fund, saved, fee=fee, when=date(1999, 1, 1))
 
 
 def _share_card(content):
@@ -163,8 +159,8 @@ _gaining_fund = _fund(100000, 130060)
 def _gaining_pension():
     """Bought 600,00, worth 700,00: 100,00 of profit, 16,67 %."""
     pension = PensionTypeFactory(title="Pension")
-    PensionFactory(pension_type=pension, price=60000, fee=0)
-    PensionWorthFactory(pension_type=pension, price=70000)
+    PensionFactory(pension_type=pension, date=date(1999, 1, 1), price=60000, fee=0)
+    PensionWorthFactory(pension_type=pension, date=worth_date(year=1999), price=70000)
 
 
 FUND_PROFIT = ("Fondų pelnas", "301", "30,1%", "neutral")
@@ -269,6 +265,7 @@ def _tables(content):
         ),
     ],
 )
+@pytest.mark.no_main_user
 def test_a_case_s_fondai_tab_draws(fondai_tabs, tab, read, expected):
     assert read(fondai_tabs[tab]) == expected
 

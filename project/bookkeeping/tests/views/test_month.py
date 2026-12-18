@@ -42,6 +42,7 @@ from ...views import TabDays
 from ..helper import (
     inside_div,
     quiet_build,
+    quiet_syncs,
     script_json,
     tab_content_requests,
     tab_reload,
@@ -930,7 +931,9 @@ def test_the_day_table_draws_each_rows_cells(
 ):
     main_user.year, main_user.month = 1999, 1
     main_user.save()
-    seed()
+    # the Month tabs read no balance row
+    with quiet_syncs():
+        seed()
 
     assert read(_january_days(client_logged)) == cells
 
@@ -1120,8 +1123,9 @@ def test_a_month_path_saves_only_a_new_month(
     assert saved == updates
 
 
-def _queries(client, user, url, count, day_of, year):
-    with quiet_build(user):
+def _queries(client, url, count, day_of, year):
+    # the Month tabs read no balance row
+    with quiet_syncs():
         while Expense.objects.count() < count:
             n = Expense.objects.count() + 1
             food = ExpenseTypeFactory(title=f"Type {n}")
@@ -1158,9 +1162,9 @@ def test_view_month_query_count_does_not_grow_with_the_expenses(
     # the tabs draw the user's January 1999, where _queries puts this year's expenses
     main_user.year, main_user.month = 1999, 1
     main_user.save()
-    two = _queries(client_logged, main_user, url, 2, day_of=day_of, year=year)
+    two = _queries(client_logged, url, 2, day_of=day_of, year=year)
 
-    assert _queries(client_logged, main_user, url, 6, day_of=day_of, year=year) == two
+    assert _queries(client_logged, url, 6, day_of=day_of, year=year) == two
 
 
 @pytest.mark.parametrize(

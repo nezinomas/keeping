@@ -39,8 +39,9 @@ def _at_year_and_month(user):
 
 
 @pytest.fixture(autouse=True)
-def _viewed(main_user):
-    _at_year_and_month(main_user)
+def _viewed(request):
+    if "no_main_user" not in request.keywords:
+        _at_year_and_month(request.getfixturevalue("main_user"))
 
 
 def _parts(content):
@@ -197,6 +198,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
     ],
 )
 @pytest.mark.parametrize("asked", REQUESTS)
+@pytest.mark.no_main_user
 def test_a_paper_tab_draws_for_each_request(drawn_tabs, tab, read, expected_of, asked):
     _, whole = REQUESTS[asked]
 
