@@ -76,8 +76,7 @@ MONTH_TABS = Tabs(
 
 @dataclass(frozen=True)
 class SummaryTab(WrittenTab):
-    """Core's url name, built from its name, would link the Index's Tab of the same
-    name."""
+    """Links itself at a Span (`url_at`), at 5 years by default."""
 
     @property
     def url(self) -> str:

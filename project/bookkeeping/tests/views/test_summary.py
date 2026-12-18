@@ -40,6 +40,26 @@ def test_view_renders_the_data_of_its_charts(client_logged, script_id, expected)
     assert {key: data[key] for key in expected} == expected
 
 
+# the balance chart draws the years its Span keeps, the Span read from the path
+@time_machine.travel("2011-06-01")
+@pytest.mark.parametrize(
+    "path, years",
+    [
+        pytest.param("/summary/balance/5/", range(2007, 2012), id="five_years"),
+        pytest.param("/summary/balance/10/", range(2002, 2012), id="ten_years"),
+        pytest.param("/summary/balance/all/", range(2000, 2012), id="all_years"),
+    ],
+)
+def test_the_balance_chart_draws_the_years_of_its_span(client_logged, path, years):
+    for year in range(2000, 2012):
+        IncomeFactory(date=date(year, 1, 1))
+        ExpenseFactory(date=date(year, 1, 1))
+
+    content = client_logged.get(path).content.decode()
+
+    assert script_json(content, "chart-balance-data")["categories"] == list(years)
+
+
 # each chart is a container beside its data, drawn by a script on the page's head;
 # balance and incomes need two years, incomes types draws from one
 @time_machine.travel("2000-1-1")

@@ -108,9 +108,9 @@ msgstr "Balansas per mėnesį"
 msgid "so far"
 msgstr "iki šiol"
 
-#: .\project\bookkeeping\services\chart_summary.py:70
 #: .\project\bookkeeping\services\chart_summary.py:73
 #: .\project\bookkeeping\services\chart_summary.py:90
+#: .\project\bookkeeping\services\chart_summary.py:113
 #: .\project\bookkeeping\services\detailed\presenters.py:76
 #: .\project\bookkeeping\services\index\presenters.py:237
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
@@ -1783,7 +1783,7 @@ msgstr "5 metai"
 msgid "10 years"
 msgstr "10 metų"
 
-#: .\project\bookkeeping\tabs.py:93
+#: .\project\bookkeeping\tabs.py:92
 msgid "Incomes and expenses"
 msgstr "Pajamos ir išlaidos"
 
