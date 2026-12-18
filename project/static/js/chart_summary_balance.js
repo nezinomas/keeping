@@ -20,7 +20,7 @@ function drawSummaryBalance() {
     });
 
     Highcharts.chart("chart-balance-container", Highcharts.merge(paper.base, {
-        chart: { events: { load: paperDropCrowdedLabels } },
+        chart: { events: { render: paperFixEdgesAndDropCrowdedLabels } },
         legend: { enabled: true },
         tooltip: { formatter: summaryTooltip },
         xAxis: paper.xAxis(chartData.categories),

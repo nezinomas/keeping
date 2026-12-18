@@ -7,7 +7,7 @@ function chart_drinks_summary(idData, idContainer) {
         `${name}: <span style="color: {${colourPath}}"><b>{point.y:.1f} L</b></span><br>`;
 
     Highcharts.chart(idContainer, Highcharts.merge(paper.base, {
-        chart: { events: { load: paperDropCrowdedLabels } },
+        chart: { events: { render: paperFixEdgesAndDropCrowdedLabels } },
         xAxis: paper.xAxis(chartData.categories),
         yAxis: [
             Highcharts.merge(paper.paneTop, {

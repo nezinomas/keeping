@@ -1,20 +1,18 @@
 // the Summary's Income types chart, drawn on load and on each swap of its Tab
 
-// the biggest type's share prints inside its bar: a bar too narrow for one prints
-// none in any year (Q05.9), a bar too short for its own drops that year's (Q05.21)
+// on each render, as a redraw shows what it hid: a bar too narrow for its share hides
+// every year's (Q05.9), a bar too short for its own that year's (Q05.21)
 function dropSharesBarsCannotHold() {
     const biggest = this.series[0];
     if (!biggest) {
         return;
     }
     const labelled = biggest.points.filter((point) => point.dataLabel);
-    if (labelled.some((point) => point.dataLabel.getBBox().width > point.shapeArgs.width)) {
-        biggest.update({ dataLabels: { enabled: false } });
-        return;
-    }
-    labelled
-        .filter((point) => point.dataLabel.getBBox().height > point.shapeArgs.height)
-        .forEach((point) => point.dataLabel.hide());
+    const tooNarrow = labelled.some((point) => point.dataLabel.getBBox().width > point.shapeArgs.width);
+    const dropped = tooNarrow
+        ? labelled
+        : labelled.filter((point) => point.dataLabel.getBBox().height > point.shapeArgs.height);
+    dropped.forEach((point) => point.dataLabel.hide());
 }
 
 // the sixth type on: each keeps this share of the last one's fill, the rest paper, so
@@ -50,7 +48,7 @@ function drawSummaryIncomesTypes() {
         chart: {
             type: "column",
             marginBottom: summaryPairMarginBottom(),
-            events: { load: dropSharesBarsCannotHold },
+            events: { render: dropSharesBarsCannotHold },
         },
         legend: { enabled: true },
         xAxis: { categories: chartData.categories },

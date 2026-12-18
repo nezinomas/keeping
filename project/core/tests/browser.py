@@ -224,6 +224,17 @@ class Browser(StaticLiveServerTestCase):
             " requestAnimationFrame(() => requestAnimationFrame(done)))"
         )
 
+    def reflow_to(self, width: int, container: str):
+        """The page resized to `width`, once the chart in `container` has redrawn."""
+        before = self.read_chart(container, "return c.chartWidth;")
+        self.page.set_viewport_size({"width": width, "height": HEIGHT})
+        self.page.wait_for_function(
+            "([id, before]) => Highcharts.charts.some(c => c"
+            " && c.renderTo.id === id && c.chartWidth !== before)",
+            arg=[container, before],
+        )
+        self.wait_two_frames()
+
     def open_at(self, path: str, width: int):
         self.page.set_viewport_size({"width": width, "height": HEIGHT})
         self.open(path)

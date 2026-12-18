@@ -76,13 +76,26 @@ function paperFigure(decimals) {
 // still names them.
 var PAPER_LABEL_ROOM_PX = 30;
 
-// A chart's `load` event: every figure off when its categories are too narrow for them.
+// On each render (load, resize, legend click): the first-printing series' figures off
+// while a category is too narrow, on once roomy; only a change redraws, so it stops.
 function paperDropCrowdedLabels() {
     const axis = this.xAxis[0];
-    if (axis.len / axis.categories.length >= PAPER_LABEL_ROOM_PX) {
+    const roomy = axis.len / axis.categories.length >= PAPER_LABEL_ROOM_PX;
+    this.paperLabelled = this.paperLabelled
+        || this.series.filter((s) => s.options.dataLabels && s.options.dataLabels.enabled);
+    const changing = this.paperLabelled.filter((s) => s.options.dataLabels.enabled !== roomy);
+    if (!changing.length) {
         return;
     }
-    this.series.forEach((s) => s.update({ dataLabels: { enabled: false } }));
+    changing.forEach((s) => s.update({ dataLabels: { enabled: roomy } }, false));
+    this.redraw();
+}
+
+// A two-pane chart's `render` event when it prints figures: Highcharts.merge would
+// replace the base's own `paperFixEdges`, so one event runs both.
+function paperFixEdgesAndDropCrowdedLabels() {
+    paperFixEdges.call(this);
+    paperDropCrowdedLabels.call(this);
 }
 
 // A mark's fill and edge: the data tint, the harm pair over its threshold, a year's

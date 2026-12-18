@@ -89,20 +89,35 @@ class DrinksChartRuleLabel(Browser):
         ]
 
 
+def _as_opened(test):
+    """No redraw: History's chart as its tab drew it."""
+
+
+def _reflowed_to(width: int):
+    """The page resized to `width`, once History's chart has redrawn at it."""
+    return lambda test: test.reflow_to(width, "chart-summary-container")
+
+
 @pytest.mark.webtest
 class DrinksHistoryDataLabels(Browser):
-    # the forecast's hollow bar prints no figure at any width
+    # the forecast's hollow bar prints no figure at any width; a resize checks again
     @parameterized.expand(
-        [(1280, [True, True, False], True), (360, [False] * 3, False)]
+        [
+            (1280, _as_opened, [True, True, False], True),
+            (360, _as_opened, [False] * 3, False),
+            (1280, _reflowed_to(360), [False] * 3, False),
+            (360, _reflowed_to(1280), [True, True, False], True),
+        ]
     )
     def test_data_labels_drop_where_a_year_is_too_narrow_for_them(
-        self, width, enabled, drawn
+        self, width, redraw, enabled, drawn
     ):
         # ten years: about 23 px a year at 360, five times that at 1280
         for year in range(1990, 2000):
             DrinkFactory(date=date(year, 1, 1))
         self.open_at("/drinks/", width)
         self.click_tab("history")
+        redraw(self)
 
         shown = self.read_chart(
             "chart-summary-container",

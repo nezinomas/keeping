@@ -296,6 +296,26 @@ def _one_narrow_share():
         IncomeFactory(date=date(1999, 1, 1), price=333300, income_type=kind)
 
 
+def _as_opened(test, container: str):
+    """No redraw: the chart as its page drew it."""
+
+
+def _toggle_the_second_series(test, container: str):
+    """What a legend click runs: the second series hidden, then shown again."""
+    test.read_chart(
+        container, "c.series[1].setVisible(false); c.series[1].setVisible(true);"
+    )
+    test.wait_two_frames()
+
+
+def _narrow_to_360(test, container: str):
+    test.reflow_to(360, container)
+
+
+def _widen_to_1500(test, container: str):
+    test.reflow_to(1500, container)
+
+
 def _draws(reload):
     """A reload's charts: those drawn on load, each root's state, the draws."""
     return [reload["drawn_on_load"], reload["roots"], reload["draws"]]
@@ -1574,6 +1594,15 @@ def _tab_to(selector: str):
 
 @pytest.mark.webtest
 class BookkeepingMonthDetailedAndSummary(_Webtest):
+    def _printed_figures(self, container: str) -> list[list[str]]:
+        """Each series' data labels a reader sees."""
+        return self.read_chart(
+            container,
+            "return c.series.map(s => s.points.filter(p => p.dataLabel"
+            " && p.dataLabel.visibility !== 'hidden')"
+            ".map(p => p.dataLabel.element.textContent));",
+        )
+
     def _open_detailed(self):
         """Detailed, an income added."""
         IncomeFactory()
@@ -1790,7 +1819,8 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
         )
 
     # no figure its mark cannot hold: Likutis' in years under 30 px (PH-4), every share
-    # if one is wider than its bar (Q05.9), a share taller than its bar alone (Q05.21)
+    # if one is wider than its bar (Q05.9), a share taller than its bar alone (Q05.21);
+    # each redraw checks again, and a figure comes back once its mark holds it
     @parameterized.expand(
         [
             (
@@ -1798,6 +1828,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _summary_years,
                 360,
                 "chart-balance-container",
+                _as_opened,
                 [[], [], []],
             ),
             (
@@ -1805,6 +1836,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _summary_years,
                 360,
                 "chart-incomes-types-container",
+                _as_opened,
                 [[]],
             ),
             # at 560 px 1999's 9,1 % fits its 33 px bar, 1994-1998's 100,0 % does not
@@ -1813,6 +1845,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _one_narrow_share,
                 560,
                 "chart-incomes-types-container",
+                _as_opened,
                 [[], [], [], []],
             ),
             (
@@ -1820,26 +1853,66 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _a_short_bar,
                 1500,
                 "chart-incomes-types-container",
+                _as_opened,
                 [["90,0%", "80,0%"], []],
+            ),
+            (
+                "a_share_taller_than_its_bar_after_a_toggle",
+                _a_short_bar,
+                1500,
+                "chart-incomes-types-container",
+                _toggle_the_second_series,
+                [["90,0%", "80,0%"], []],
+            ),
+            (
+                "shares_wider_than_bars_after_narrowing",
+                _one_narrow_share,
+                1500,
+                "chart-incomes-types-container",
+                _narrow_to_360,
+                [[], [], [], []],
+            ),
+            (
+                "shares_back_after_widening",
+                _one_narrow_share,
+                360,
+                "chart-incomes-types-container",
+                _widen_to_1500,
+                [
+                    ["100,0%", "100,0%", "100,0%", "100,0%", "100,0%", "9,1%"],
+                    [],
+                    [],
+                    [],
+                ],
+            ),
+            (
+                "likutis_crowded_after_narrowing",
+                _summary_years,
+                1500,
+                "chart-balance-container",
+                _narrow_to_360,
+                [[], [], []],
+            ),
+            # each year's net is 1.000,00 + year less 500,00 + year
+            (
+                "likutis_back_after_widening",
+                _summary_years,
+                360,
+                "chart-balance-container",
+                _widen_to_1500,
+                [[], [], ["0,5k"] * 12],
             ),
         ]
     )
     @time_machine.travel("1999-06-15")
     def test_the_summary_prints_no_figure_its_mark_cannot_hold(
-        self, _, seed, width, container, printed
+        self, _, seed, width, container, redraw, printed
     ):
         seed()
         self.open_at("/summary/balance/all/", width)
+        redraw(self, container)
 
-        assert (
-            self.read_chart(
-                container,
-                "return c.series.map(s => s.points.filter(p => p.dataLabel"
-                " && p.dataLabel.visibility !== 'hidden')"
-                ".map(p => p.dataLabel.element.textContent));",
-            )
-            == printed
-        )
+        assert self._printed_figures(container) == printed
 
     # each chart's tooltip on its second year: the year, then each series' sum in
     # euros, a type's share beside it
