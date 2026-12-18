@@ -7,8 +7,6 @@ from ...lib.calendar_grid import CalendarGrid
 from ...lib.day_stats import NoPastRecord, PastRecord
 from ...lib.year_boundary import YearBoundary
 
-pytestmark = pytest.mark.django_db
-
 THRESHOLDS = (2.0, 4.0, 6.0)
 
 
