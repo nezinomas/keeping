@@ -95,33 +95,44 @@ def _figure_cell(**attrs):
     return rf"<td{FIGURE}{held}(?![^>]*\s(?!(?:{'|'.join(names)})=)[\w-]+=)[^>]*>"
 
 
-def _add_items(first, last):
+def _add_items(first, last, year):
+    on = date(year, 1, 1)
     for i in range(first, last):
-        IncomeFactory(income_type=IncomeTypeFactory(title=f"Type {i}"))
-        ExpenseFactory(expense_type=ExpenseTypeFactory(title=f"Type {i}"))
-        SavingFactory(saving_type=SavingTypeFactory(title=f"Type {i}"))
-        PensionFactory(pension_type=PensionTypeFactory(title=f"Type {i}"))
+        IncomeFactory(date=on, income_type=IncomeTypeFactory(title=f"Type {i}"))
+        ExpenseFactory(date=on, expense_type=ExpenseTypeFactory(title=f"Type {i}"))
+        buy(SavingTypeFactory(title=f"Type {i}"), 150, fee=5, when=on)
+        PensionFactory(date=on, pension_type=PensionTypeFactory(title=f"Type {i}"))
         AccountFactory(title=f"Account {i}")
-        BorrowFactory(name=f"Name {i}")
-        LendFactory(name=f"Name {i}")
+        BorrowFactory(date=on, name=f"Name {i}")
+        LendFactory(date=on, name=f"Name {i}")
 
 
 # Balansas' cap holds its one read of the accounts, the Cash-flow check's other side
 QUERY_CAPS = {"overview": 27, "funds": 11, "balance": 16, "charts": 8}
 
 
-def _queries_after(client_logged, main_user, tab, first, last):
-    """The queries the tab runs once rows `first` to `last` are added."""
-    with quiet_build(main_user):
-        _add_items(first, last)
-    return count_queries(lambda: client_logged.get(tab.url))
+def _queries_after(client, user, first, last):
+    """The queries each tab runs once rows `first` to `last` are added."""
+    with quiet_build(user):
+        _add_items(first, last, user.year)
+    return {
+        tab.name: count_queries(lambda url=tab.url: client.get(url))
+        for tab in INDEX_TABS
+    }
+
+
+# built once: no tab's GET writes what the next tab reads
+@pytest.fixture(name="tab_queries", scope="module")
+def fixture_tab_queries(django_db_setup, draw_once):
+    # the items in the year the tabs draw
+    with draw_once(date(1999, 1, 1), year=1999) as (user, client):
+        return _queries_after(client, user, 0, 2), _queries_after(client, user, 2, 6)
 
 
 # six items cost the queries two do, at most the tab's cap
 @pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-def test_an_index_tabs_query_count_is_bounded(client_logged, main_user, tab):
-    two = _queries_after(client_logged, main_user, tab, 0, 2)
-    six = _queries_after(client_logged, main_user, tab, 2, 6)
+def test_an_index_tabs_query_count_is_bounded(tab_queries, tab):
+    two, six = (queries[tab.name] for queries in tab_queries)
 
     assert (six, six <= QUERY_CAPS[tab.name]) == (two, True)
 

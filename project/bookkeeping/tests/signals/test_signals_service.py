@@ -1,4 +1,6 @@
 import pytest
+from django.db.models.signals import post_save
+from factory.django import mute_signals
 
 from ....bookkeeping.tests.factories import (
     AccountWorthFactory,
@@ -46,5 +48,7 @@ def test_journal_user_is_the_first_user_of_the_journal(main_user):
         PensionTypeFactory,
     ],
 )
+# no row's balance sync is read here
+@mute_signals(post_save)
 def test_journal_user_of_every_synced_model_is_the_journals_user(main_user, factory):
     assert journal_user(factory()) == main_user
