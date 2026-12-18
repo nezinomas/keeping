@@ -62,6 +62,7 @@ MIRROR = {"deficit": "surplus", "surplus": "deficit", "even": "even"}
 @example(incomes=1200, expenses=700)
 @example(incomes=900, expenses=900)
 @example(incomes=0, expenses=0)
+@example(incomes=800, expenses=0)
 def test_a_year_net_mirrors_when_incomes_and_expenses_swap(incomes, expenses):
     net, swapped = year_net(incomes, expenses), year_net(expenses, incomes)
 
