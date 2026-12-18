@@ -19,14 +19,16 @@ from ....transactions.tests.factories import (
     TransactionFactory,
 )
 from ....users.tests.factories import UserFactory
+from .helpers import journal_with_users
 
 pytestmark = pytest.mark.django_db
 
 
-def test_journal_user_is_the_first_user_of_the_journal(main_user):
-    UserFactory(username="Y", email="y@y.yy", journal=main_user.journal)
+@pytest.mark.no_main_user
+def test_journal_user_is_the_first_user_of_the_journal():
+    journal, first = journal_with_users()
 
-    assert journal_user(SavingTypeFactory()) == main_user
+    assert journal_user(SavingTypeFactory(journal=journal)) == first
 
 
 @pytest.mark.parametrize(
