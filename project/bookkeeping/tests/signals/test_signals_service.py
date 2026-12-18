@@ -50,5 +50,13 @@ def test_journal_user_is_the_first_user_of_the_journal(main_user):
 )
 # no row's balance sync is read here
 @mute_signals(post_save)
-def test_journal_user_of_every_synced_model_is_the_journals_user(main_user, factory):
-    assert journal_user(factory()) == main_user
+@pytest.mark.no_main_user
+def test_journal_user_of_every_synced_model_is_the_journals_user(factory):
+    # other journals' users, one before and one after: neither the earliest nor the
+    # latest user is the row's
+    UserFactory(username="before", email="before@x.xx")
+    made = factory()
+    owner = UserFactory(username="owner", email="owner@x.xx", journal=made.journal)
+    UserFactory(username="after", email="after@x.xx")
+
+    assert journal_user(made) == owner
