@@ -1,5 +1,5 @@
 // A search's sums, a column per year or month, ruled at their average. No
-// `paperFixEdges`: the mockup's twelve columns overflowed its stack (its trap 3).
+// `paperFixEdges`: twelve columns overflowed a mockup's stack, the cause not found.
 function chartExpensesSearch(idData, idContainer) {
     const chartData = JSON.parse(
         document.getElementById(idData).textContent
