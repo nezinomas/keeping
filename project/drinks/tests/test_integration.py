@@ -114,6 +114,31 @@ class DrinksHistoryDataLabels(Browser):
 
 
 @pytest.mark.webtest
+class DrinksHistoryFewYears(Browser):
+    # whole: no page error, every year drawn, the highest figure inside the value axis.
+    # Under seven years the edges never settled; at two the last year fell off the axis
+    @parameterized.expand([(5, 1500), (5, 360), (2, 1500)])
+    def test_a_few_years_draw_whole(self, count, width):
+        # History runs from the first drink's year to this one
+        years_drunk = list(range(date.today().year - count + 1, date.today().year + 1))
+        # the last year drinks the most
+        for step, year in enumerate(years_drunk, start=1):
+            DrinkFactory(date=date(year, 1, 1), stdav=10 * step)
+        # set before the page loads, so a throw on the first draw is caught
+        errors = []
+        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        self.open_at("/drinks/", width)
+        self.click_tab("history")
+
+        drawn = self.read_chart(
+            "chart-summary-container",
+            "return c && [c.xAxis[0].categories,"
+            "  c.yAxis[0].max >= Math.max(...c.series[0].points.map(p => p.y))];",
+        )
+        assert (errors, drawn) == ([], [years_drunk, True])
+
+
+@pytest.mark.webtest
 class DrinksLimitRule(Browser):
     # 365 Std Av of beer (200 ml) on 1 January: January's 73 000 ml over 31 days lift
     # the Overview's axis over the Limit of 150, and over 1999's 365 days its Avg is 200
