@@ -155,6 +155,9 @@ function paperCategoryAxis(categories) {
         type: "category",
         tickmarkPlacement: "on",
         labels: { formatter() { return categories[this.pos] ?? ""; } },
+        // the default (five categories) stretched back what `paperFixEdges` asks under
+        // seven, so it asked again each render; a 0 reads as unset, so the least above
+        minRange: Number.MIN_VALUE,
     };
 }
 
@@ -169,7 +172,7 @@ function paperFixEdges() {
         return;
     }
 
-    // a column series widens the range by half a category on each side itself
+    // a category axis widens the range by half a category on each side itself
     const pad = PAPER_EDGE_PX * last / (axis.len - 2 * PAPER_EDGE_PX);
     const offset = axis.minPointOffset || 0;
     const min = offset - pad;
@@ -329,6 +332,9 @@ Highcharts.setOptions({
     },
     plotOptions: {
         series: {
+            // `paperFixEdges` cuts the range inside the first and last category: a
+            // column's edge points, or a line's at two categories, would fall out
+            getExtremesFromAll: true,
             lineWidth: PAPER_LINE_WIDTH,
             states: {
                 hover: {
@@ -353,9 +359,6 @@ Highcharts.setOptions({
             borderColor: "var(--skin-paper)",
             // Highcharts rounds column corners from v11; the paper skin's are square
             borderRadius: 0,
-            // `paperFixEdges` cuts the range inside the first and last category, which
-            // would leave their columns out of the value axis' extremes
-            getExtremesFromAll: true,
         },
     },
 });
