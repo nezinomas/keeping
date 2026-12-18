@@ -1,7 +1,7 @@
 {% load i18n ordered_by required %}
 <c-vars picks="" months="" active="" url="" target="" prefix="" push="" />
 
-<div class="sort-control"{% if push %} hx-push-url:inherited="true"{% endif %}>
+<div class="sort-control"{% if push %} hx-push-url:inherited="true"{% endif %}{% if target == "#tab_content" %} hx-sync:inherited="#tab_content:replace"{% endif %}>
     <span class="sort-control__label">{% translate 'Sort:' %}</span>
     {% for pick in picks %}
     <button type="button" class="sort-control__pick"{% if prefix %} id="{{ prefix }}-pick-{{ pick.key }}"{% endif %} aria-pressed="{% if pick.key == active %}true{% else %}false{% endif %}" hx-get="{{ url|required:"url"|ordered_by:pick.key }}" hx-target="{{ target }}">{{ pick.label }}</button>

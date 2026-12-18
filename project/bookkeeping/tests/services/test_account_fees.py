@@ -30,7 +30,7 @@ JAN_1, FEB_1, MAY_10 = date(1999, 1, 1), date(1999, 2, 1), date(1999, 5, 10)
 
 
 def _planas_fact(user):
-    provider = MonthDataProvider(user)
+    provider = MonthDataProvider(user, 1999, 1)
     presenter = PlanasPresenter(
         provider.year, provider.month, provider.planas_data(), TODAY
     )
@@ -38,20 +38,18 @@ def _planas_fact(user):
 
 
 def _month_balance(user):
-    user.month = 1
     return [_planas_fact(user).balance]
 
 
 def _month_savings(user):
-    user.month = 1
     return [
         _planas_fact(user).saving,
-        load_days(user, TODAY)["day_table"]["total_row"]["savings"],
+        load_days(user, 1999, 1, TODAY)["day_table"]["total_row"]["savings"],
     ]
 
 
 def _forecast_end_balance(user):
-    return [forecast_load_service(user, 1999, FORECAST_TODAY)[1]["value"]]
+    return [forecast_load_service(user, 1999, FORECAST_TODAY)[1].value]
 
 
 def _no_incomes_spend(user):
@@ -102,10 +100,18 @@ def test_a_fee_counts_only_when_the_account_is_charged(
     "load, day, user_month, unnecessary_savings",
     [
         pytest.param(
-            lambda user: load_days(user, TODAY), TODAY, 1, False, id="month_days"
+            lambda user: load_days(user, 1999, 1, TODAY),
+            TODAY,
+            1,
+            False,
+            id="month_days",
         ),
         pytest.param(
-            lambda user: load_plan(user, TODAY), TODAY, 1, False, id="month_plan"
+            lambda user: load_plan(user, 1999, 1, TODAY),
+            TODAY,
+            1,
+            False,
+            id="month_plan",
         ),
         pytest.param(
             lambda user: forecast_load_service(user, 1999, FORECAST_TODAY),

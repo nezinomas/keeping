@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from io import BytesIO
 
@@ -7,12 +8,25 @@ from django.urls import reverse
 from PIL import Image
 
 from ...accounts.tests.factories import AccountFactory
+from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
+    EXPANDS,
+    INVALID_CHOICE,
+    NO_LATIN_LETTER_OR_DIGIT,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    slug_taken,
+    too_long,
+    too_short,
+)
 from ..forms import ExpenseForm, ExpenseNameForm, ExpenseTypeForm
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 
 pytestmark = pytest.mark.django_db
 
 TODAY = date(2000, 1, 1)
+
 
 one_pixel_gif = (
     b"\x47\x49\x46\x38\x39\x61\x01\x00\x01\x00\x00\x00\x00\x21\xf9\x04"
@@ -87,26 +101,30 @@ def test_expense_form_widget_attributes(main_user):
 
 
 def test_expense_initial_date_is_today_in_the_users_year(main_user):
-    assert main_user.year == 1999
+    main_user.year = 2003
 
     form = ExpenseForm(user=main_user, today=date(1974, 3, 7)).as_p()
 
-    assert '<input type="text" name="date" value="1999-03-07"' in form
+    assert '<input type="text" name="date" value="2003-03-07"' in form
 
 
 @pytest.mark.parametrize(
-    "form_class", [ExpenseForm, ExpenseNameForm], ids=lambda c: c.__name__
+    "form_class, field",
+    [(ExpenseForm, "expense_type"), (ExpenseNameForm, "parent")],
+    ids=["ExpenseForm", "ExpenseNameForm"],
 )
 def test_form_offers_only_the_current_users_expense_types(
-    main_user, second_user, form_class
+    main_user, second_user, form_class, field
 ):
     t1 = ExpenseTypeFactory(title="T1")
     ExpenseTypeFactory(title="T2", journal=second_user.journal)
 
-    form = form_class(user=main_user, today=TODAY).as_p()
+    form = form_class(user=main_user, today=TODAY)
 
-    assert f'<option value="{t1.pk}">T1</option>' in form
-    assert "T2" not in form
+    assert (OPTIONS.findall(str(form[field])), "T2" in form.as_p()) == (
+        [("", " selected", PICK), (str(t1.pk), "", "T1")],
+        False,
+    )
 
 
 def test_expense_select_first_account(main_user, second_user):
@@ -154,39 +172,37 @@ def test_expense_form_valid_data(main_user, account, expense_name, posted, cents
     form = ExpenseForm(
         user=main_user,
         today=TODAY,
-        data=_expense_data(account, expense_name, price=posted),
+        data=_expense_data(account, expense_name, price=posted, quantity=2),
     )
 
     assert form.is_valid(), form.errors
 
     e = form.save()
-    assert e.date == date(1999, 1, 1)
-    assert e.price == cents
-    assert e.expense_type == expense_name.parent
-    assert e.expense_name == expense_name
-    assert e.account == account
-    assert e.quantity == 1
+    assert (
+        e.date,
+        e.price,
+        e.expense_type,
+        e.expense_name,
+        e.account,
+        e.quantity,
+    ) == (date(1999, 1, 1), cents, expense_name.parent, expense_name, account, 2)
 
 
 @pytest.mark.parametrize(
     ("posted", "errors"),
     [
         ("1999-06-01", {}),
-        ("", {"date": ["Šis laukas yra privalomas."]}),
+        ("", {"date": [REQUIRED]}),
         (
             "2000-06-01",
-            {
-                "date": [
-                    "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                    "Sąskaita buvo uždaryta 1999."
-                ]
-            },
+            {"date": [ACCOUNT_CLOSED]},
         ),
     ],
 )
 def test_expense_date_is_valid_up_to_the_accounts_closed_year(
     main_user, expense_name, posted, errors
 ):
+    main_user.year = 1999
     form = ExpenseForm(
         user=main_user,
         today=TODAY,
@@ -202,9 +218,17 @@ def test_expense_form_quantity_starts_at_one(main_user):
     assert form["quantity"].value() == 1
 
 
-@pytest.mark.parametrize("quantity, valid", [(0, False), (-1, False), (1, True)])
+QUANTITY_UNDER_ONE = {
+    "quantity": ["Įsitikinkite, kad reikšmė yra didesnė arba lygi 1."]
+}
+
+
+@pytest.mark.parametrize(
+    "quantity, errors",
+    [(0, QUANTITY_UNDER_ONE), (-1, QUANTITY_UNDER_ONE), (1, {})],
+)
 def test_expense_form_quantity_is_at_least_one(
-    main_user, account, expense_name, quantity, valid
+    main_user, account, expense_name, quantity, errors
 ):
     form = ExpenseForm(
         user=main_user,
@@ -212,39 +236,32 @@ def test_expense_form_quantity_is_at_least_one(
         data=_expense_data(account, expense_name, price=0.01, quantity=quantity),
     )
 
-    assert form.is_valid() == valid
-    assert ("quantity" in form.errors) == (not valid)
-
-
-def test_expenses_form_blank_data(main_user):
-    form = ExpenseForm(user=main_user, today=TODAY, data={})
-
-    assert not form.is_valid()
-
-    errors = {
-        "date": ["Šis laukas yra privalomas."],
-        "price": ["Šis laukas yra privalomas."],
-        "quantity": ["Šis laukas yra privalomas."],
-        "expense_type": ["Šis laukas yra privalomas."],
-        "expense_name": ["Šis laukas yra privalomas."],
-        "account": ["Šis laukas yra privalomas."],
-    }
     assert form.errors == errors
 
 
+NOT_AN_IMAGE = {
+    "attachment": [
+        "Atsiųskite tinkamą paveiksliuką. Failas, kurį siuntėte nebuvo paveiksliukas, "
+        "arba buvo sugadintas."
+    ]
+}
+
+
 @pytest.mark.parametrize(
-    "content, ext, valid",
+    "content, ext, errors",
     [
-        pytest.param(one_pixel_gif, "gif", True, id="gif"),
-        pytest.param(one_pixel_gif, "jpeg", True, id="jpeg"),
-        pytest.param(one_pixel_gif, "png", True, id="png"),
-        pytest.param(b"x", "pdf", False, id="pdf"),
-        pytest.param(b"x", "txt", False, id="txt"),
-        pytest.param(b"x", "doc", False, id="doc"),
-        pytest.param(b"x", "xls", False, id="xls"),
+        pytest.param(one_pixel_gif, "gif", {}, id="gif"),
+        pytest.param(one_pixel_gif, "jpeg", {}, id="jpeg"),
+        pytest.param(one_pixel_gif, "png", {}, id="png"),
+        pytest.param(b"x", "pdf", NOT_AN_IMAGE, id="pdf"),
+        pytest.param(b"x", "txt", NOT_AN_IMAGE, id="txt"),
+        pytest.param(b"x", "doc", NOT_AN_IMAGE, id="doc"),
+        pytest.param(b"x", "xls", NOT_AN_IMAGE, id="xls"),
     ],
 )
-def test_expenses_form_filefield(main_user, account, expense_name, content, ext, valid):
+def test_expenses_form_filefield(
+    main_user, account, expense_name, content, ext, errors
+):
     attachment = SimpleUploadedFile(f"x.{ext}", content, content_type=f"image/{ext}")
 
     form = ExpenseForm(
@@ -254,7 +271,7 @@ def test_expenses_form_filefield(main_user, account, expense_name, content, ext,
         files={"attachment": attachment},
     )
 
-    assert form.is_valid() == valid
+    assert form.errors == errors
 
 
 def test_expense_form_attachment_too_big(main_user, account, expense_name):
@@ -272,40 +289,46 @@ def test_expense_form_attachment_too_big(main_user, account, expense_name):
         files={"attachment": oversized},
     )
 
-    assert not form.is_valid()
-    assert form.errors["attachment"] == ["Per didelis vaizdo failas ( > 4Mb)"]
+    assert form.errors == {"attachment": ["Per didelis vaizdo failas ( > 4Mb)"]}
 
 
 @pytest.mark.parametrize(
-    "overrides, expect",
+    "necessary, overrides, expect",
     [
         pytest.param(
+            True,
             {},
-            {
-                "exception": [
-                    "Expense Type yra 'Būtina', todėl ji negali būti pažymėta kaip "
-                    "'Išimtis'"
-                ]
-            },
+            (
+                {
+                    "exception": [
+                        "Būstas yra 'Būtina', todėl ji negali būti pažymėta kaip "
+                        "'Išimtis'"
+                    ]
+                },
+                None,
+            ),
             id="necessary_type",
         ),
         pytest.param(
+            True,
             {"expense_type": ""},
-            {
-                "expense_type": ["Šis laukas yra privalomas."],
-                "expense_name": [
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."
-                ],
-            },
+            (
+                {
+                    "expense_type": [REQUIRED],
+                    "expense_name": [INVALID_CHOICE],
+                },
+                True,
+            ),
             id="no_type",
         ),
+        pytest.param(False, {}, ({}, True), id="not_necessary_type"),
     ],
 )
-def test_expense_form_necessary_type_and_exception(
-    main_user, account, overrides, expect
+def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
+    main_user, account, necessary, overrides, expect
 ):
-    necessary_type = ExpenseTypeFactory(necessary=True)
-    expense_name = ExpenseNameFactory(parent=necessary_type)
+    expense_type = ExpenseTypeFactory(title="Būstas", necessary=necessary)
+    expense_name = ExpenseNameFactory(parent=expense_type)
 
     form = ExpenseForm(
         user=main_user,
@@ -313,9 +336,7 @@ def test_expense_form_necessary_type_and_exception(
         data=_expense_data(account, expense_name, exception=True, **overrides),
     )
 
-    assert not form.is_valid()
-
-    assert form.errors == expect
+    assert (form.errors, form.cleaned_data.get("exception")) == expect
 
 
 class _YearOverrideExpenseForm(ExpenseForm):
@@ -335,12 +356,16 @@ class _YearOverrideExpenseForm(ExpenseForm):
 def test_expense_name_choices_mixin_hx_attributes(
     main_user, form_class, kwargs, query, target
 ):
+    main_user.year = 1999
     form = form_class(user=main_user, today=TODAY, **kwargs).as_p()
 
+    select = re.search(r'<select name="[^"]*expense_type"[^>]*>', form)[0]
     url = reverse("expenses:load_expense_name")
-    assert f'hx-get="{url}{query}"' in form
-    assert f'hx-target="#{target}"' in form
-    assert 'hx-trigger="change"' in form
+    assert dict(re.findall(r'(hx-[a-z]+)="([^"]*)"', select)) == {
+        "hx-get": f"{url}{query}",
+        "hx-target": f"#{target}",
+        "hx-trigger": "change",
+    }
 
 
 def test_expense_name_choices_mixin_keeps_translated_name_label(main_user):
@@ -362,63 +387,51 @@ def test_expense_name_choices_mixin_names_year_filters_names(main_user):
 
 
 @pytest.mark.parametrize(
-    ("posted", "expect"),
-    [(False, "N1"), (True, "N2")],
-    ids=["initial", "posted_overrides_initial"],
+    ("form_kwargs", "expect"),
+    [
+        pytest.param(
+            lambda t1, t2: {"initial": {"expense_type": t1.pk}}, "N1", id="initial"
+        ),
+        pytest.param(
+            lambda t1, t2: {
+                "initial": {"expense_type": t1.pk},
+                "data": {"expense_type": t2.pk},
+            },
+            "N2",
+            id="posted_overrides_initial",
+        ),
+        pytest.param(
+            lambda t1, t2: {"instance": ExpenseFactory(expense_type=t2)},
+            "N2",
+            id="instance",
+        ),
+    ],
 )
-def test_expense_name_choices_mixin_type_fills_names(main_user, posted, expect):
+def test_expense_name_choices_mixin_type_fills_names(main_user, form_kwargs, expect):
     t1 = ExpenseTypeFactory(title="T1")
     t2 = ExpenseTypeFactory(title="T2")
     names = {
         "N1": ExpenseNameFactory(title="N1", parent=t1),
         "N2": ExpenseNameFactory(title="N2", parent=t2),
     }
-    kwargs = {}
-    if posted:
-        kwargs["data"] = {"expense_type": t2.pk}
 
-    form = ExpenseForm(
-        user=main_user, today=TODAY, initial={"expense_type": t1.pk}, **kwargs
-    )
+    form = ExpenseForm(user=main_user, today=TODAY, **form_kwargs(t1, t2))
 
     assert list(form.fields["expense_name"].queryset) == [names[expect]]
 
 
-def test_expense_name_choices_mixin_instance_type_fills_names(main_user):
-    t = ExpenseTypeFactory(title="T")
-    n = ExpenseNameFactory(title="N", parent=t)
-    ExpenseNameFactory(title="Other", parent=ExpenseTypeFactory(title="Other"))
-
-    form = ExpenseForm(
-        user=main_user, today=TODAY, instance=ExpenseFactory(expense_type=t)
-    )
-
-    assert list(form.fields["expense_name"].queryset) == [n]
-
-
 @pytest.mark.parametrize(
-    ("field", "label"),
+    ("form_class", "field", "label"),
     [
-        ("title", "Pavadinimas"),
-        ("necessary", "Būtina"),
+        pytest.param(ExpenseTypeForm, "title", "Pavadinimas", id="type-title"),
+        pytest.param(ExpenseTypeForm, "necessary", "Būtina", id="type-necessary"),
+        pytest.param(ExpenseNameForm, "parent", "Išlaidų rūšis", id="name-parent"),
+        pytest.param(ExpenseNameForm, "title", "Išlaidų pavadinimas", id="name-title"),
+        pytest.param(ExpenseNameForm, "valid_for", "Galioja", id="name-valid_for"),
     ],
 )
-def test_expense_type_form_labels(main_user, field, label):
-    form = ExpenseTypeForm(user=main_user, today=TODAY)
-
-    assert form[field].label == label
-
-
-@pytest.mark.parametrize(
-    ("field", "label"),
-    [
-        ("parent", "Išlaidų rūšis"),
-        ("title", "Išlaidų pavadinimas"),
-        ("valid_for", "Galioja"),
-    ],
-)
-def test_expense_name_form_labels(main_user, field, label):
-    form = ExpenseNameForm(user=main_user, today=TODAY)
+def test_expense_type_and_name_form_labels(main_user, form_class, field, label):
+    form = form_class(user=main_user, today=TODAY)
 
     assert form[field].label == label
 
@@ -434,66 +447,105 @@ def test_expense_type_valid_data(main_user):
 
     assert data.title == "Title"
     assert data.necessary
-    assert data.journal.title == "bob Journal"
     assert data.journal == main_user.journal
 
 
 @pytest.mark.parametrize(
-    "form_class, required_fields",
+    "form_class, errors",
     [
-        pytest.param(ExpenseTypeForm, {"title"}, id="type"),
-        pytest.param(ExpenseNameForm, {"title", "parent"}, id="name"),
+        pytest.param(
+            ExpenseForm,
+            {
+                "date": [REQUIRED],
+                "price": [REQUIRED],
+                "quantity": [REQUIRED],
+                "expense_type": [REQUIRED],
+                "expense_name": [REQUIRED],
+                "account": [REQUIRED],
+            },
+            id="expense",
+        ),
+        pytest.param(ExpenseTypeForm, {"title": [REQUIRED]}, id="type"),
+        pytest.param(
+            ExpenseNameForm, {"parent": [REQUIRED], "title": [REQUIRED]}, id="name"
+        ),
     ],
 )
-def test_form_blank_data_requires(main_user, form_class, required_fields):
+def test_form_blank_data_requires(main_user, form_class, errors):
     form = form_class(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-
-    assert set(form.errors) == required_fields
+    assert form.errors == errors
 
 
 # Posted to both forms: ExpenseTypeForm has no `parent` field and ignores it.
 @pytest.mark.parametrize(
-    "form_class, title",
+    "form_class, existing, title, message",
     [
-        pytest.param(ExpenseTypeForm, "aa", id="type-title_too_short"),
-        pytest.param(ExpenseTypeForm, "a" * 255, id="type-title_too_long"),
-        pytest.param(ExpenseNameForm, "x", id="name-title_too_short"),
-        pytest.param(ExpenseNameForm, "a" * 255, id="name-title_too_long"),
+        pytest.param(
+            ExpenseTypeForm, [], "aa", too_short(3, 2), id="type-title_too_short"
+        ),
+        pytest.param(
+            ExpenseTypeForm, [], "a" * 255, too_long(100, 255), id="type-title_too_long"
+        ),
+        pytest.param(
+            ExpenseNameForm, [], "x", too_short(3, 1), id="name-title_too_short"
+        ),
+        pytest.param(
+            ExpenseNameForm, [], "a" * 255, too_long(254, 255), id="name-title_too_long"
+        ),
+        pytest.param(
+            ExpenseTypeForm, [], "...", NO_LATIN_LETTER_OR_DIGIT, id="type-no_latin"
+        ),
+        pytest.param(
+            ExpenseNameForm, [], "...", NO_LATIN_LETTER_OR_DIGIT, id="name-no_latin"
+        ),
+        pytest.param(
+            ExpenseNameForm,
+            [],
+            "Pienas ½ l",
+            EXPANDS,
+            id="name-expanding_character",
+        ),
+        pytest.param(
+            ExpenseTypeForm,
+            ["Būstas"],
+            "Būstas",
+            "„Būstas“ jau yra.",
+            id="type-identical",
+        ),
+        pytest.param(
+            ExpenseNameForm,
+            ["Pienas"],
+            "Pienas",
+            "„Pienas“ jau yra.",
+            id="name-identical",
+        ),
+        pytest.param(
+            ExpenseTypeForm,
+            ["Būstas"],
+            "Bustas",
+            slug_taken("Būstas"),
+            id="type-slug_taken",
+        ),
+        pytest.param(
+            ExpenseNameForm,
+            ["Pienas"],
+            "PIENAS ",
+            slug_taken("Pienas"),
+            id="name-slug_taken",
+        ),
     ],
 )
-def test_form_rejects_a_bad_title(main_user, form_class, title):
-    parent = ExpenseTypeFactory()
+def test_form_rejects_a_bad_title(main_user, form_class, existing, title, message):
+    parent = ExpenseTypeFactory(title="Maistas")
+    for existing_title in existing:
+        _saved_with_title(form_class, existing_title, parent)
 
     form = form_class(
         user=main_user, today=TODAY, data={"title": title, "parent": parent.pk}
     )
 
-    assert not form.is_valid()
-
-    assert "title" in form.errors
-
-
-@pytest.mark.parametrize(
-    "form_class",
-    [
-        pytest.param(ExpenseTypeForm, id="type"),
-        pytest.param(ExpenseNameForm, id="name"),
-    ],
-)
-def test_form_rejects_a_title_with_no_latin_letter_or_digit(main_user, form_class):
-    parent = ExpenseTypeFactory()
-
-    form = form_class(
-        user=main_user, today=TODAY, data={"title": "...", "parent": parent.pk}
-    )
-
-    assert not form.is_valid()
-
-    assert form.errors["title"] == [
-        "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."
-    ]
+    assert form.errors == {"title": [message]}
 
 
 @pytest.mark.parametrize(
@@ -511,17 +563,6 @@ def test_expense_type_form_reserves_the_month_table_keys(main_user, title, error
     assert form.is_valid() == (not errors)
 
     assert form.errors.get("title", []) == errors
-
-
-def test_expense_name_title_expanding_character(main_user):
-    parent = ExpenseTypeFactory()
-    form = ExpenseNameForm(
-        user=main_user, today=TODAY, data={"title": "Pienas ½ l", "parent": parent.pk}
-    )
-
-    assert not form.is_valid()
-
-    assert form.errors["title"] == ["Pavadinime negali būti „½“."]
 
 
 @pytest.mark.parametrize(
@@ -543,60 +584,6 @@ def test_expense_name_valid_data(main_user, valid_for):
 
     assert data.title == "Title"
     assert data.valid_for == 2000
-
-
-@pytest.mark.parametrize(
-    "form_class, title, message",
-    [
-        pytest.param(ExpenseTypeForm, "Būstas", "„Būstas“ jau yra.", id="type"),
-        pytest.param(ExpenseNameForm, "Pienas", "„Pienas“ jau yra.", id="name"),
-    ],
-)
-def test_form_identical_title_names_the_existing_one(
-    main_user, form_class, title, message
-):
-    parent = ExpenseTypeFactory(title="Maistas")
-    _saved_with_title(form_class, title, parent)
-
-    form = form_class(
-        user=main_user, today=TODAY, data={"title": title, "parent": parent.pk}
-    )
-
-    assert not form.is_valid()
-    assert form.errors["title"] == [message]
-
-
-@pytest.mark.parametrize(
-    "form_class, existing_title, title, message",
-    [
-        pytest.param(
-            ExpenseTypeForm,
-            "Būstas",
-            "Bustas",
-            "Pavadinimas per daug panašus į jau esantį „Būstas“.",
-            id="type",
-        ),
-        pytest.param(
-            ExpenseNameForm,
-            "Pienas",
-            "PIENAS ",
-            "Pavadinimas per daug panašus į jau esantį „Pienas“.",
-            id="name",
-        ),
-    ],
-)
-def test_form_slug_taken_names_the_existing_one(
-    main_user, form_class, existing_title, title, message
-):
-    parent = ExpenseTypeFactory(title="Maistas")
-    _saved_with_title(form_class, existing_title, parent)
-
-    form = form_class(
-        user=main_user, today=TODAY, data={"title": title, "parent": parent.pk}
-    )
-
-    assert not form.is_valid()
-    assert form.errors["title"] == [message]
 
 
 def test_expense_type_same_slug_in_second_journal_is_valid(main_user, second_user):
@@ -639,9 +626,17 @@ def test_expense_type_ignores_a_posted_journal(main_user, second_user, edit):
     assert saved.journal == main_user.journal
 
 
-@pytest.mark.parametrize("field", ["account", "expense_type", "expense_name"])
+@pytest.mark.parametrize(
+    "field, refused",
+    [
+        ("account", ["account"]),
+        # a foreign type leaves its name no parent to belong to
+        ("expense_type", ["expense_type", "expense_name"]),
+        ("expense_name", ["expense_type", "expense_name"]),
+    ],
+)
 def test_expense_rejects_an_account_type_or_name_of_another_journal(
-    main_user, second_user, field
+    main_user, second_user, field, refused
 ):
     mine_type = ExpenseTypeFactory(title="Mine", journal=main_user.journal)
     theirs_type = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
@@ -668,8 +663,7 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
 
     form = ExpenseForm(user=main_user, today=TODAY, data=data | foreign[field])
 
-    assert not form.is_valid()
-    assert field in form.errors
+    assert form.errors == {name: [INVALID_CHOICE] for name in refused}
 
 
 def test_expense_name_rejects_a_type_of_another_journal(main_user, second_user):
@@ -681,5 +675,4 @@ def test_expense_name_rejects_a_type_of_another_journal(main_user, second_user):
         data={"parent": theirs.pk, "title": "Name", "valid_for": ""},
     )
 
-    assert not form.is_valid()
-    assert "parent" in form.errors
+    assert form.errors == {"parent": [INVALID_CHOICE]}

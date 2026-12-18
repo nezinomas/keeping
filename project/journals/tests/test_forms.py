@@ -1,8 +1,18 @@
 import json
+import re
 from datetime import date
 
 import pytest
 
+from ...core.tests.utils import (
+    EXPANDS,
+    NO_LATIN_LETTER_OR_DIGIT,
+    OPTIONS,
+    TITLE_CHARACTERS,
+    not_a_choice,
+    too_long,
+    too_short,
+)
 from ...expenses.tests.factories import ExpenseTypeFactory
 from ...journals.models import Journal
 from ..forms import SettingsForm, UnnecessaryForm
@@ -10,79 +20,123 @@ from .helpers import set_journal_lang
 
 TODAY = date(1999, 2, 2)
 
+NOT_A_LANGUAGE = not_a_choice("x")
+
 pytestmark = pytest.mark.django_db
 
 
-def test_form_fields(main_user):
-    ExpenseTypeFactory(title="X")
-    ExpenseTypeFactory(title="Y")
-    form = UnnecessaryForm(user=main_user, today=TODAY).as_p()
+UNNECESSARY_TYPE = re.compile(
+    r'<input type="checkbox" name="choices" value="\d+" id="[^"]*"( checked)?>'
+    r"\s*([^<]*)</label>"
+)
+UNNECESSARY_SAVINGS = re.compile(
+    r'<input type="checkbox" name="savings" id="id_savings"( checked)?>'
+)
 
-    assert form.count('<input type="checkbox"') == 3
+
+def _ticks(form):
+    """Each expense type's (title, ticked), and whether savings is ticked."""
+    types = [(title, bool(ticked)) for ticked, title in UNNECESSARY_TYPE.findall(form)]
+    return types, bool(UNNECESSARY_SAVINGS.search(form)[1])
 
 
-def test_form_selected_expenses(main_user):
-    e1 = ExpenseTypeFactory(title="X")
-    e2 = ExpenseTypeFactory(title="Y")
+def _tick_both_types(journal, types):
+    journal.unnecessary_expenses = json.dumps([t.pk for t in types])
 
-    main_user.journal.unnecessary_expenses = json.dumps([e1.pk, e2.pk])
+
+def _bad_json(journal, types):
+    journal.unnecessary_expenses = "None"
+
+
+def _tick_savings(journal, types):
+    journal.unnecessary_savings = True
+
+
+def _tick_nothing(journal, types):
+    pass
+
+
+@pytest.mark.parametrize(
+    "journal_set, expected",
+    [
+        pytest.param(
+            _tick_nothing,
+            ([("X", False), ("Y", False)], False),
+            id="none_ticked",
+        ),
+        pytest.param(
+            _tick_both_types,
+            ([("X", True), ("Y", True)], False),
+            id="expenses_ticked",
+        ),
+        pytest.param(
+            _bad_json,
+            ([("X", False), ("Y", False)], False),
+            id="bad_json",
+        ),
+        pytest.param(
+            _tick_savings,
+            ([("X", False), ("Y", False)], True),
+            id="savings_ticked",
+        ),
+    ],
+)
+def test_unnecessary_form_ticks_the_journals_choices(main_user, journal_set, expected):
+    types = [ExpenseTypeFactory(title="X"), ExpenseTypeFactory(title="Y")]
+    journal_set(main_user.journal, types)
     main_user.journal.save()
 
     form = UnnecessaryForm(user=main_user, today=TODAY).as_p()
 
-    assert form.count("checked") == 2
+    assert _ticks(form) == expected
 
 
-def test_form_bad_json_for_expenses(main_user):
-    ExpenseTypeFactory(title="X")
-    ExpenseTypeFactory(title="Y")
-
-    main_user.journal.unnecessary_expenses = "None"
+@pytest.mark.parametrize(
+    "before, posted, expected",
+    [
+        pytest.param(([], False), ([0, 1], True), ([0, 1], True), id="checked_all"),
+        pytest.param(([0, 1], True), ([], False), ([], False), id="checked_none"),
+        pytest.param(([0], False), ([], False), ([], False), id="unchecked_expenses"),
+    ],
+)
+def test_unnecessary_form_saves_the_ticked_choices(main_user, before, posted, expected):
+    types = [ExpenseTypeFactory(title="X"), ExpenseTypeFactory(title="Y")]
+    ticked_before, savings_before = before
+    posted_ticks, posted_savings = posted
+    expected_ticks, expected_savings = expected
+    main_user.journal.unnecessary_expenses = json.dumps(
+        [types[i].pk for i in ticked_before]
+    )
+    main_user.journal.unnecessary_savings = savings_before
     main_user.journal.save()
-
-    form = UnnecessaryForm(user=main_user, today=TODAY).as_p()
-
-    assert form.count("checked") == 0
-
-
-def test_form_selected_savings(main_user):
-    main_user.journal.unnecessary_savings = True
-    main_user.journal.save()
-
-    form = UnnecessaryForm(user=main_user, today=TODAY).as_p()
-
-    assert form.count("checked") == 1
-
-
-def test_form_save_checked_all(main_user):
-    e1 = ExpenseTypeFactory(title="X")
-    e2 = ExpenseTypeFactory(title="Y")
     form = UnnecessaryForm(
         user=main_user,
         today=TODAY,
-        data={"savings": True, "choices": {e1.pk: True, e2.pk: True}},
+        data={
+            "savings": posted_savings,
+            "choices": {types[i].pk: True for i in posted_ticks},
+        },
     )
 
-    assert form.is_valid()
-
+    valid = form.is_valid()
     form.save()
 
-    actual = Journal.objects.first()
-    assert actual.unnecessary_expenses == json.dumps([e1.pk, e2.pk])
-    assert actual.unnecessary_savings
+    actual = Journal.objects.get(pk=main_user.journal.pk)
+    assert (valid, actual.unnecessary_expenses, actual.unnecessary_savings) == (
+        True,
+        json.dumps([types[i].pk for i in expected_ticks]),
+        expected_savings,
+    )
 
 
 def test_form_refuses_more_expenses_than_the_column_holds(main_user):
     ticked = [ExpenseTypeFactory(title=f"T{i}").pk for i in range(100)]
-    max_length = Journal._meta.get_field("unnecessary_expenses").max_length
-    assert len(json.dumps(ticked)) > max_length
 
     form = UnnecessaryForm(
         user=main_user, today=TODAY, data={"savings": True, "choices": ticked}
     )
 
-    assert not form.is_valid()
-    assert form.errors["choices"] == ["Pažymėta per daug išlaidų rūšių."]
+    assert form.errors == {"choices": ["Pažymėta per daug išlaidų rūšių."]}
 
 
 @pytest.mark.parametrize(
@@ -102,135 +156,88 @@ def test_form_takes_choices_up_to_the_column_length(
     assert form.is_valid() is valid
 
 
-def test_form_save_checked_none(main_user):
-    ExpenseTypeFactory(title="X")
-    ExpenseTypeFactory(title="Y")
-    form = UnnecessaryForm(
-        user=main_user, today=TODAY, data={"savings": False, "choices": {}}
-    )
+def test_settings_form_languages(main_user):
+    form = SettingsForm(user=main_user, today=TODAY)
 
-    assert form.is_valid()
-
-    form.save()
-
-    actual = Journal.objects.first()
-    assert actual.unnecessary_expenses == "[]"
-    assert not actual.unnecessary_savings
+    assert OPTIONS.findall(str(form["lang"])) == [
+        ("en", "", "Anglų"),
+        ("lt", " selected", "Lietuvių"),
+    ]
 
 
-def test_form_save_unchecked_expenses(main_user):
-    e1 = ExpenseTypeFactory(title="X")
+LANG_LABEL = '<label for="id_lang">Svetainės kalba:</label>'
+TITLE_LABEL = '<label for="id_title">Svetainės pavadinimas:</label>'
 
-    main_user.journal.unnecessary_expenses = json.dumps([e1.pk])
-    main_user.journal.save()
 
-    form = UnnecessaryForm(
-        user=main_user, today=TODAY, data={"savings": False, "choices": {}}
-    )
+def _unchanged(user):
+    pass
 
-    assert form.is_valid()
 
-    form.save()
-
-    actual = Journal.objects.first()
-    assert actual.unnecessary_expenses == "[]"
-    assert not actual.unnecessary_savings
+def _titled_family(user):
+    user.journal.title = "Family"
+    user.journal.save()
 
 
 @pytest.mark.parametrize(
-    "expected",
+    "journal_set, expected",
     [
-        ('<select name="lang"', '<input type="text" name="title"'),
-        ("Svetainės kalba:", "Svetainės pavadinimas:"),
+        pytest.param(_unchanged, LANG_LABEL, id="lang_label"),
+        pytest.param(_unchanged, '<select name="lang" id="id_lang">', id="lang_field"),
+        pytest.param(_unchanged, TITLE_LABEL, id="title_label"),
+        pytest.param(_unchanged, '<input type="text" name="title"', id="title_field"),
+        pytest.param(
+            lambda user: set_journal_lang(user, "en"),
+            '<option value="en" selected>Anglų</option>',
+            id="lang",
+        ),
+        pytest.param(
+            _titled_family,
+            '<input type="text" name="title" value="Family"',
+            id="title",
+        ),
     ],
-    ids=["fields", "translation"],
 )
-def test_settings_form_fields(expected, main_user):
-    form = SettingsForm(user=main_user, today=TODAY).as_p()
-
-    for substring in expected:
-        assert substring in form
-
-
-def test_settings_form_languages(main_user):
-    form = SettingsForm(user=main_user, today=TODAY).as_p()
-
-    assert form.count("<option value=") == 2
-
-
-def test_settings_form_lang_initial(main_user):
-    set_journal_lang(main_user, "en")
+def test_settings_form_draws_its_fields_on_the_journals_values(
+    main_user, journal_set, expected
+):
+    journal_set(main_user)
 
     form = SettingsForm(user=main_user, today=TODAY).as_p()
 
-    assert '<option value="en" selected>Anglų</option>' in form
-
-
-def test_settings_form_title_initial(main_user):
-    form = SettingsForm(user=main_user, today=TODAY).as_p()
-
-    assert '<input type="text" name="title" value="bob Journal"' in form
+    assert expected in form
 
 
 def test_settings_form_save(main_user):
     form = SettingsForm(
-        user=main_user, today=TODAY, data={"title": "zzz", "lang": "lt"}
+        user=main_user, today=TODAY, data={"title": "zzz", "lang": "en"}
     )
 
     assert form.is_valid()
 
     form.save()
 
-    actual = Journal.objects.first()
+    actual = Journal.objects.get(pk=main_user.journal.pk)
 
-    assert actual.lang == "lt"
-    assert actual.title == "zzz"
-
-
-def test_settings_form_save_lang_invalid(main_user):
-    form = SettingsForm(user=main_user, today=TODAY, data={"title": "zzz", "lang": "x"})
-
-    assert not form.is_valid()
+    assert (actual.lang, actual.title) == ("en", "zzz")
 
 
 @pytest.mark.parametrize(
-    "title",
-    ["xx", "x" * 255, "x" * 101, "My@Journal"],
-    ids=["too_short", "255_chars", "101_chars", "bad_char"],
-)
-def test_settings_form_title_follows_journal_title(title, main_user):
-    form = SettingsForm(
-        user=main_user, today=TODAY, data={"title": title, "lang": "en"}
-    )
-
-    assert not form.is_valid()
-
-    assert "title" in form.errors
-
-
-@pytest.mark.parametrize(
-    "title, lang, message",
+    "title, lang, field, message",
     [
-        (
-            "...",
-            "lt",
-            "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo.",
+        pytest.param("...", "lt", "title", NO_LATIN_LETTER_OR_DIGIT, id="empty_slug"),
+        pytest.param("Pienas ½ l", "lt", "title", EXPANDS, id="expanding_character"),
+        pytest.param(
+            "x" * 101, "en", "title", too_long(100, 101), id="too_long_says_so_once"
         ),
-        ("Pienas ½ l", "lt", "Pavadinime negali būti „½“."),
-        (
-            "x" * 101,
-            "en",
-            "Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip 100 ženklų "
-            "(dabartinis ilgis 101).",
-        ),
+        pytest.param("x" * 255, "en", "title", too_long(100, 255), id="255_chars"),
+        pytest.param("xx", "en", "title", too_short(3, 2), id="too_short"),
+        pytest.param("My@Journal", "en", "title", TITLE_CHARACTERS, id="bad_char"),
+        pytest.param("zzz", "x", "lang", NOT_A_LANGUAGE, id="lang_invalid"),
     ],
-    ids=["empty_slug", "expanding_character", "too_long_says_so_once"],
 )
-def test_settings_title_error_message(title, lang, message, main_user):
+def test_settings_form_names_each_refusal(title, lang, field, message, main_user):
     form = SettingsForm(
         user=main_user, today=TODAY, data={"title": title, "lang": lang}
     )
 
-    assert not form.is_valid()
-
-    assert form.errors["title"] == [message]
+    assert form.errors == {field: [message]}

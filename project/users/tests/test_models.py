@@ -1,7 +1,7 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from ...drinks.lib.drink_types import DrinkType
+from ...core.tests.utils import count_queries
 from ..models import User
 from ..services.model_services import UserModelService
 from .factories import UserFactory
@@ -9,35 +9,52 @@ from .factories import UserFactory
 pytestmark = pytest.mark.django_db
 
 
-def test_drink_type_offers_the_declared_types():
+def _drink_type_errors(value):
     field = User._meta.get_field("drink_type")
+    try:
+        field.clean(value, UserFactory.build())
+    except ValidationError as error:
+        return error.messages
+    return []
 
-    assert field.choices == DrinkType.choices
 
-
-def test_an_undeclared_drink_type_does_not_validate():
-    field = User._meta.get_field("drink_type")
-
-    with pytest.raises(ValidationError):
-        field.clean("grog", UserFactory.build())
+@pytest.mark.parametrize(
+    "value, errors",
+    [
+        ("beer", []),
+        ("wine", []),
+        ("vodka", []),
+        ("stdav", []),
+        ("grog", ["Reikšmės 'grog' rinktis negalima."]),
+    ],
+    ids=["beer", "wine", "vodka", "stdav", "grog"],
+)
+def test_drink_type_takes_only_the_declared_types(value, errors):
+    assert _drink_type_errors(value) == errors
 
 
 def test_user_str():
-    actual = UserFactory.build()
+    actual = UserFactory.build(username="jonas")
 
-    assert str(actual) == "bob"
-
-
-def test_user_reversed():
-    actual = User.objects.first()
-
-    assert User.objects.count() == 1
-    assert str(actual.journal) == "bob Journal"
+    assert str(actual) == "jonas"
 
 
-def test_user_related_queries(main_user, django_assert_max_num_queries):
-    with django_assert_max_num_queries(1):
-        list(x.journal.title for x in UserModelService(main_user).objects)
+def test_user_reversed(main_user):
+    actual = User.objects.get(pk=main_user.pk)
+
+    assert actual.journal == main_user.journal
+
+
+def test_user_related_queries(main_user):
+    def queries(users):
+        for name in users:
+            UserFactory(username=name, email=f"{name}@x.x", journal=main_user.journal)
+        return count_queries(
+            lambda: [x.journal.title for x in UserModelService(main_user).objects]
+        )
+
+    # 2 users in the journal, then 6
+    assert (queries(["u1"]), queries(["u2", "u3", "u4", "u5"])) == (1, 1)
 
 
 def test_signup_with_long_username_gives_journal_a_valid_title():

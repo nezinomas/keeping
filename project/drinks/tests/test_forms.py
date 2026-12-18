@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import at_least
+from ...core.tests.utils import REQUIRED, at_least, at_most
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -17,10 +17,9 @@ from .factories import DrinkFactory, DrinkTargetFactory
 pytestmark = pytest.mark.django_db
 
 TODAY = date(1999, 1, 1)
-REQUIRED = "Šis laukas yra privalomas."
 DIFFERENT = "Metai turi būti skirtingi"
 AT_LEAST = at_least(1974)
-AT_MOST = "Įsitikinkite, kad reikšmė yra mažesnė arba lygi 2100."
+AT_MOST = at_most(2100)
 WHOLE = "Įveskite pilną skaičių."
 
 
@@ -285,6 +284,7 @@ def test_drink_target_year_initial_value(main_user):
         (1974, "vodka", 1000, (1974, 40)),
         ("2000", "beer", 1, (2000, 0.005)),
         (2000, "beer", 1, (2000, 0.005)),
+        pytest.param(2000, "stdav", 0.5, (2000, 0.5), id="just_above_zero"),
     ],
 )
 def test_drink_target_valid_data(main_user, year, type, qty, expect):
@@ -294,9 +294,23 @@ def test_drink_target_valid_data(main_user, year, type, qty, expect):
         data={"year": year, "quantity": qty, "drink_type": type},
     )
 
+    assert form.errors == {}
     saved = form.save()
-
     assert (saved.year, saved.quantity, saved.user) == (*expect, main_user)
+
+
+@pytest.mark.parametrize(
+    "qty", [pytest.param(0, id="zero"), pytest.param(-1, id="below_zero")]
+)
+def test_drink_target_quantity_must_be_above_zero(main_user, qty):
+    # a set Limit cannot carry 0 (DailyLimit raises), so the target cannot either
+    form = DrinkTargetForm(
+        user=main_user,
+        today=TODAY,
+        data={"year": 2000, "quantity": qty, "drink_type": "beer"},
+    )
+
+    assert form.errors == {"quantity": ["Kiekis turi būti didesnis už nulį."]}
 
 
 def test_drink_target_year_validation(main_user):

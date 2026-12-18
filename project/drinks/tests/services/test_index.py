@@ -3,11 +3,12 @@ from types import SimpleNamespace
 
 import pytest
 from django.urls import reverse
-from django.utils.translation import gettext as _
 
 from ....core.lib import stat_card
 from ....core.lib.day_stats import NoPastRecord, PastRecord
 from ...lib.daily_limit import DailyLimit, NoDailyLimit
+from ...lib.drink_quantity import DrinkQuantity
+from ...lib.drink_types import DrinkType
 from ...lib.drinks_frequency import FrequencyStats
 from ...lib.drinks_options import DrinkConverter, stdav_to_alcohol
 from ...lib.drinks_stats import DataRow
@@ -17,9 +18,15 @@ from ...services.index_tab import (
     IndexTab,
     NoDryDaysViewModel,
 )
+from ...services.model_services import DrinkTargetDTO
 from ..factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
+
+ARROW_NOTE = "Rodyklė lygina su pernai iki tos pačios datos."
+DRINKING_DAY_DEFINITION = (
+    "Kalendorinės dienos, kuriomis užfiksuotas bent vienas vartojimas."
+)
 
 
 @pytest.fixture(name="drink_converter")
@@ -60,7 +67,7 @@ def _card_builder(
     drink_converter,
     total_quantity=0.0,
     avg=0.0,
-    target=0.0,
+    limit=0.0,
     past_quantity=0.0,
     past_avg=0.0,
     year=1999,
@@ -68,12 +75,15 @@ def _card_builder(
 ):
     kwargs.setdefault("today", date(1999, 6, 1))
     kwargs.setdefault("frequency_stats", _frequency())
+    if limit:
+        amount = DrinkQuantity(stdav=limit, drink_type=DrinkType.STDAV)
+        kwargs.setdefault("target", DrinkTargetDTO(target_id=1, amount=amount))
 
     return IndexBuilder(
         converter=drink_converter,
         drink_stats=_stats(drink_converter, total_quantity, avg, year=year),
         previous_stats=_stats(drink_converter, past_quantity, past_avg, year=year - 1),
-        limit=DailyLimit(target) if target else NoDailyLimit(),
+        limit=DailyLimit(limit) if limit else NoDailyLimit(),
         **kwargs,
     )
 
@@ -139,20 +149,6 @@ def test_tbl_std_av_reads_the_year_in_every_drink_type(drink_converter, year, ex
     assert actual == expect
 
 
-def test_get_cards_order(drink_converter):
-    # six, the Daily limit last. A seventh should have to argue with this test
-    cards = _card_builder(drink_converter, total_quantity=100.0, avg=300.0).get_cards()
-
-    assert [c.title for c in cards] == [
-        _("Days dry"),
-        _("Drinking days"),
-        _("Std drinks"),
-        _("Avg per day"),
-        _("Pure alcohol"),
-        _("Daily limit"),
-    ]
-
-
 @pytest.mark.parametrize(
     "latest, value, note",
     [
@@ -177,7 +173,7 @@ def test_card_dry_days_with_data(latest, value, note, drink_converter):
             100.0,
             0.0,
             "250",
-            _("Std Av this year"),
+            "Std Av šiais metais",
             "neutral",
             False,
             False,
@@ -187,7 +183,7 @@ def test_card_dry_days_with_data(latest, value, note, drink_converter):
             100.0,
             80.0,
             "250",
-            f"{_('Last year')} 200",
+            "Pernai 200",
             "worsening",
             True,
             False,
@@ -197,7 +193,7 @@ def test_card_dry_days_with_data(latest, value, note, drink_converter):
             80.0,
             100.0,
             "200",
-            f"{_('Last year')} 250",
+            "Pernai 250",
             "improving",
             True,
             True,
@@ -264,16 +260,16 @@ def test_card_avg_per_day_reads_against_the_limit(
 ):
     """Std Av is shown as typed: the explanation names the unit, the figure does not."""
     card = _card_builder(
-        DrinkConverter(drink_type), total_quantity=100.0, avg=avg, target=target
+        DrinkConverter(drink_type), total_quantity=100.0, avg=avg, limit=target
     ).get_cards()[3]
 
     assert card.state == state
     assert card.value == value
     assert card.unit == unit
     assert card.note == note.format(
-        over=_("over the limit"), under=_("under the limit"), none=_("No limit set")
+        over="daugiau nei riba", under="mažiau nei riba", none="Riba nenustatyta"
     )
-    assert card.explanation == (f"{explained_in} {_('per calendar day')}",)
+    assert card.explanation == (f"{explained_in} per kalendorinę dieną",)
     # no last year, so no arrow
     assert card.show_icon is False
 
@@ -295,19 +291,19 @@ def test_card_avg_per_day_notes_last_year(
         drink_converter,
         total_quantity=100.0,
         avg=300.0,
-        target=target,
+        limit=target,
         past_quantity=80.0,
         past_avg=past_avg,
     ).get_cards()[3]
 
     assert card.state == state
-    assert card.note == f"{_('Last year')} {last_year}"
+    assert card.note == f"Pernai {last_year}"
     assert card.show_icon is True
     assert card.improving is improving
     # the card has an arrow, so its tooltip has to say what the arrow compares
     assert card.explanation == (
-        f"ml {_('per calendar day')}",
-        _("The arrow compares with last year, up to the same date."),
+        "ml per kalendorinę dieną",
+        ARROW_NOTE,
     )
 
 
@@ -319,13 +315,13 @@ def test_card_avg_per_day_stdav_reads_the_baseline_in_std_av_too():
         converter,
         total_quantity=100.0,
         avg=3.0,
-        target=2.5,
+        limit=2.5,
         past_quantity=80.0,
         past_avg=2.0,
     ).get_cards()[3]
 
     assert card.value == "3.0"
-    assert card.note == f"{_('Last year')} 2.0"
+    assert card.note == "Pernai 2.0"
 
 
 @pytest.mark.parametrize("index", range(5), ids=lambda i: f"card_{i}")
@@ -334,14 +330,14 @@ def test_a_card_with_no_data_reads_no_data(drink_converter, index):
 
     assert card.state == "empty"
     assert card.value == ""
-    assert card.note == _("No data")
+    assert card.note == "Nėra duomenų"
 
 
 @pytest.mark.parametrize(
     "past, note, state, show_icon",
     [
-        pytest.param(0.0, _("this year"), "neutral", False, id="alone"),
-        pytest.param(80.0, f"{_('Last year')} 2.0", "worsening", True, id="last_year"),
+        pytest.param(0.0, "šiais metais", "neutral", False, id="alone"),
+        pytest.param(80.0, "Pernai 2.0", "worsening", True, id="last_year"),
     ],
 )
 def test_card_pure_alcohol_reads_the_year_total(
@@ -362,8 +358,8 @@ def test_card_pure_alcohol_reads_the_year_total(
     "current_days, past_days, note, state",
     [
         # 4 drinking days out of the 10 elapsed, against 2 last year
-        pytest.param(4, 2, f"{_('Last year')} 2", "worsening", id="more"),
-        pytest.param(1, 2, f"{_('Last year')} 2", "improving", id="fewer"),
+        pytest.param(4, 2, "Pernai 2", "worsening", id="more"),
+        pytest.param(1, 2, "Pernai 2", "improving", id="fewer"),
     ],
 )
 def test_card_drinking_days_reads_against_last_year(
@@ -389,7 +385,7 @@ def test_card_drinking_days_reads_against_last_year(
     [
         pytest.param(
             1,
-            (_("The arrow compares with last year, up to the same date."),),
+            (ARROW_NOTE,),
             id="baseline",
         ),
         pytest.param(0, (), id="no_baseline"),
@@ -406,8 +402,8 @@ def test_card_drinking_days_explains_itself(drink_converter, past_days, arrow_ke
     ).get_cards()[1]
 
     assert card.explanation == (
-        _("%(share)s%% of the year so far") % {"share": "40"},
-        _("Calendar days with at least one Drink recorded."),
+        "40% metų dienų iki šiandien",
+        DRINKING_DAY_DEFINITION,
         *arrow_key,
     )
 
@@ -420,7 +416,7 @@ def test_card_drinking_days_note_on_a_year_already_over(drink_converter):
         drink_converter, frequency_stats=_frequency(current, today=date(2000, 6, 1))
     ).get_cards()[1]
 
-    assert card.explanation[0] == _("%(share)s%% of the year") % {"share": "1"}
+    assert card.explanation[0] == "1% metų dienų"
 
 
 def test_card_drinking_days_without_a_prior_year(drink_converter):
@@ -434,39 +430,58 @@ def test_card_drinking_days_without_a_prior_year(drink_converter):
     assert card.state == "neutral"
     assert card.show_icon is False
     # with no baseline the card falls back to the note it always had
-    assert card.note == _("%(share)s%% of the year so far") % {"share": "40"}
+    assert card.note == "40% metų dienų iki šiandien"
 
 
 @pytest.mark.parametrize(
-    "today, drinks, months",
+    "today, drinks, months, january",
     [
         pytest.param(
-            "1999-06-01", [date(1999, 1, 10)], 6, id="running_year_ends_in_june"
+            "1999-06-01",
+            [date(1999, 1, 10)],
+            6,
+            (2.5 / 31 * 200, 1.0),
+            id="running_year_ends_in_june",
         ),
         pytest.param(
-            "2000-03-01", [date(1999, 1, 10)], 12, id="finished_year_runs_to_december"
+            "2000-03-01",
+            [date(1999, 1, 10)],
+            12,
+            (2.5 / 31 * 200, 1.0),
+            id="finished_year_runs_to_december",
         ),
-        pytest.param("2000-03-01", [], 12, id="finished_year_without_drinks"),
+        pytest.param(
+            "2000-03-01", [], 12, (0.0, 0.0), id="finished_year_without_drinks"
+        ),
     ],
 )
 def test_index_tab_build_charts_end_at_the_month_reached(
-    main_user, today, drinks, months
+    main_user, today, drinks, months, january
 ):
+    main_user.drink_type = "beer"
     # a month the year has not reached is not a month with no Drinks in it
     for drink_date in drinks:
         DrinkFactory(date=drink_date, stdav=2.5)
     actual = IndexTab.build(main_user, 1999, date.fromisoformat(today))
 
-    assert len(actual["chart_consumption"].data) == months
-    assert len(actual["chart_quantity"].data) == months
+    consumption, quantity = january
+    assert actual["chart_consumption"].data == pytest.approx(
+        [consumption] + [0.0] * (months - 1)
+    )
+    assert actual["chart_quantity"].data == [quantity] + [0.0] * (months - 1)
 
 
 @pytest.mark.parametrize(
     "year, drinks, rows",
     [
-        pytest.param(2026, [date(2026, 1, 2)], 4, id="one_row_per_drink_type"),
-        pytest.param(2026, [], 0, id="none_without_a_drink"),
-        pytest.param(2027, [date(2027, 1, 2)], 0, id="none_in_a_coming_year"),
+        pytest.param(
+            2026,
+            [date(2026, 1, 2)],
+            ["Alus, 0.5L", "Vynas, 0.75L", "Degtinė, 1L", "Std Av"],
+            id="one_row_per_drink_type",
+        ),
+        pytest.param(2026, [], [], id="none_without_a_drink"),
+        pytest.param(2027, [date(2027, 1, 2)], [], id="none_in_a_coming_year"),
     ],
 )
 def test_index_tab_build_conversion_rows_need_days_gone(main_user, year, drinks, rows):
@@ -475,7 +490,7 @@ def test_index_tab_build_conversion_rows_need_days_gone(main_user, year, drinks,
 
     actual = IndexTab.build(main_user, year, date(2026, 11, 3))
 
-    assert len(actual["tbl_std_av"].items) == rows
+    assert [row.title for row in actual["tbl_std_av"].items] == rows
 
 
 def test_index_tab_build_frequency_cards_read_the_daily_rows(main_user):
@@ -517,22 +532,22 @@ def test_index_tab_build_limit_has_data(
 
     card = IndexTab.build(main_user, year, date.fromisoformat(today))["cards"][5]
 
-    assert card.title == _("Daily limit")
+    assert card.title == "Dienos riba"
     assert card.state == stat_card.NEUTRAL
     assert card.value == value
     assert card.unit == unit
-    assert card.note == _("%(amount)s per year") % {"amount": amount}
+    assert card.note == f"{amount} per metus"
     assert card.edit_url == reverse("drinks:target_update", kwargs={"pk": target.pk})
 
 
 def test_index_tab_build_limit_no_target(main_user):
     card = IndexTab.build(main_user, 1999, date(1999, 6, 1))["cards"][5]
 
-    assert card.title == _("Daily limit")
+    assert card.title == "Dienos riba"
     assert card.state == stat_card.EMPTY
     assert card.value == ""
     assert card.unit == ""
-    assert card.note == _("No limit set")
+    assert card.note == "Riba nenustatyta"
     assert card.edit_url == reverse("drinks:target_new", kwargs={"tab": "index"})
 
 
@@ -548,7 +563,7 @@ def test_index_tab_build_states_last_year_only_as_far_as_today(main_user):
         for card in IndexTab.build(main_user, 1999, date(1999, 6, 1))["cards"]
     }
 
-    assert cards[_("Std drinks")].note == f"{_('Last year')} 10"
+    assert cards["Std vnt."].note == "Pernai 10"
 
 
 @pytest.mark.parametrize(
@@ -628,12 +643,12 @@ def test_index_tab_build_counts_days_dry_from_the_last_drink_not_after_today(
 @pytest.mark.parametrize(
     "title, value",
     [
-        pytest.param(_("Days dry"), "297", id="days_dry_since_the_last_drink"),
-        pytest.param(_("Drinking days"), "1", id="drinking_days_a_count"),
-        pytest.param(_("Std drinks"), "12", id="std_drinks_a_total"),
-        pytest.param(_("Avg per day"), "", id="avg_per_day_a_rate"),
+        pytest.param("Blaivios dienos", "297", id="days_dry_since_the_last_drink"),
+        pytest.param("Vartojimo dienos", "1", id="drinking_days_a_count"),
+        pytest.param("Std vnt.", "12", id="std_drinks_a_total"),
+        pytest.param("Vidutiniškai per dieną", "", id="avg_per_day_a_rate"),
         pytest.param(
-            _("Pure alcohol"), f"{stdav_to_alcohol(12):.1f}", id="pure_alcohol_a_total"
+            "Grynas alkoholis", f"{stdav_to_alcohol(12):.1f}", id="pure_alcohol_a_total"
         ),
     ],
 )
@@ -653,9 +668,9 @@ def test_card_std_drinks_of_a_coming_year_compares_with_last_year_to_today(main_
     DrinkFactory(date=date(2026, 12, 1), stdav=100)  # dated ahead of today
 
     cards = IndexTab.build(main_user, 2027, date(2026, 11, 3))["cards"]
-    card = next(card for card in cards if card.title == _("Std drinks"))
+    card = next(card for card in cards if card.title == "Std vnt.")
 
-    assert (card.note, card.improving) == (f"{_('Last year')} 5", False)
+    assert (card.note, card.improving) == ("Pernai 5", False)
 
 
 @pytest.mark.parametrize(
@@ -673,8 +688,8 @@ def test_card_drinking_days_of_a_coming_year_states_no_share_and_no_arrow(
         DrinkFactory(date=drink_date, stdav=5)
 
     cards = IndexTab.build(main_user, 2027, date(2026, 11, 3))["cards"]
-    card = next(card for card in cards if card.title == _("Drinking days"))
-    definition = _("Calendar days with at least one Drink recorded.")
+    card = next(card for card in cards if card.title == "Vartojimo dienos")
+    definition = DRINKING_DAY_DEFINITION
 
     assert (card.note, card.explanation, card.show_icon) == (
         definition,

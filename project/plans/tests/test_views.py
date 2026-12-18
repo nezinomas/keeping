@@ -15,7 +15,9 @@ from django.utils.html import escape
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     FIGURE_STATE,
+    INVALID_CHOICE,
     PAPER_PARTS,
+    REQUIRED,
     acts_both_ways,
     both_ways,
     count_queries,
@@ -500,11 +502,11 @@ def test_plan_form_loads_posting_to_its_own_url(
     url = form_url(kind)
     actual = client_logged.get(url).content.decode()
 
+    assert form_posts_to(actual, "generic-form") == url
     assert (
-        form_posts_to(actual, "generic-form", url),
         bool(re.search(element("div", "plans-form"), actual)),
         re.findall(r'<input type="(\w+)" name="year" value="([^"]*)"', actual),
-    ) == (True, True, [("text", "1998")])
+    ) == (True, [("text", "1998")])
 
 
 SAVE_RESPONSES = [
@@ -554,41 +556,18 @@ def test_plan_new(
 @pytest.mark.parametrize(
     "kind, own_data, error_fields",
     [
-        pytest.param(
-            INCOME,
-            {"income_type": 0},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                (
-                    "income_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-            ],
-            id="income_new_invalid_data",
-        ),
-        pytest.param(
-            EXPENSE,
-            {"expense_type": 0},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                (
-                    "expense_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-            ],
-            id="expense_new_invalid_data",
-        ),
-        pytest.param(
-            SAVING,
-            {"saving_type": 0},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                (
-                    "saving_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-            ],
-            id="saving_new_invalid_data",
+        *(
+            pytest.param(
+                kind,
+                {field: 0},
+                [("year", "Įveskite pilną skaičių."), (field, INVALID_CHOICE)],
+                id=f"{name}_new_invalid_data",
+            )
+            for kind, field, name in (
+                (INCOME, "income_type", "income"),
+                (EXPENSE, "expense_type", "expense"),
+                (SAVING, "saving_type", "saving"),
+            )
         ),
         pytest.param(
             DAY, {}, [("year", "Įveskite pilną skaičių.")], id="day_invalid_data"
@@ -598,8 +577,8 @@ def test_plan_new(
             {"title": ""},
             [
                 ("year", "Įveskite pilną skaičių."),
-                ("expense_type", "Šis laukas yra privalomas."),
-                ("title", "Šis laukas yra privalomas."),
+                ("expense_type", REQUIRED),
+                ("title", REQUIRED),
             ],
             id="necessary_invalid_data",
         ),
@@ -826,10 +805,8 @@ def test_plan_delete_load_form(client_logged, kind, owned_by, extra, shown):
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    assert (form_posts_to(actual, "delete-form", url), delete_question(actual)) == (
-        True,
-        [shown],
-    )
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == [shown]
 
 
 def _other_journal_plan(kind, second_user):
@@ -1080,7 +1057,7 @@ def test_copy_load_form(client_logged):
 
     content = client_logged.get(url).content.decode()
 
-    assert form_posts_to(content, "generic-form", url)
+    assert form_posts_to(content, "generic-form") == url
     fields = re.findall(r'<(?:input|select)[^>]* name="(\w+)"', content)
     assert [name for name in fields if name != "csrfmiddlewaretoken"] == [
         "year_from",

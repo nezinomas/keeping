@@ -107,7 +107,7 @@
         <c-day-of-year />
         <c-nav-item section="settings">{{ user.username }}
           <c-slot name="menu">
-            <a href="{% url 'users:logout' %}">{% translate 'Log out' %}</a>
+            <button type="submit" form="logout">{% translate 'Log out' %}</button>
             <a href="{% url 'users:password_change' %}">{% translate 'Change password' %}</a>
             {% if user.is_superuser %}
             <span class="dropdown-divider"></span>
@@ -116,6 +116,7 @@
           </c-slot>
         </c-nav-item>
       </nav>
+      <form id="logout" method="post" action="{% url 'users:logout' %}">{% csrf_token %}</form>
 
       <div class="htmx-indicator loader loader-default is-active" id="indicator"></div>
 
@@ -145,10 +146,11 @@
             if (pinnedTables.length) stickyThead.apply(pinnedTables);
             {# the plugin pins the head itself and leaves a hidden copy as its placeholder, which would double its ids; htmx gives the focus back by id #}
             document.querySelectorAll('.tableFloatingHeader [id]').forEach(copy => copy.removeAttribute('id'));
-            afterThePlugin(holdPinnedHeadsInTheirBoxes);
+            afterThePinIsSizedAndPlaced(holdPinnedHeadsInTheirBoxes);
         }
-        {# the plugin places a head in a timer its listener sets, and sizes it in timers that one sets: a third timer runs after them #}
-        const afterThePlugin = run => setTimeout(() => setTimeout(() => setTimeout(run)));
+        {# the plugin pins a head in a timer its listener sets (toggleHeaders), then places it, and on a first pin sizes it, in timers that one sets (setPositionValues, updateWidth) #}
+        {# on a scroll or resize this page's listeners run first: a first timer runs ahead of toggleHeaders, a second after it, a third after its timers; after apply, one is spare #}
+        const afterThePinIsSizedAndPlaced = run => setTimeout(() => setTimeout(() => setTimeout(run)));
         const stuckCellsOf = new WeakMap();
         {# the plugin places a pinned head on a window scroll alone, and a fixed head escapes its box's overflow: it follows the box's sideways scroll and is cut at the box's edges #}
         function holdPinnedHeadsInTheirBoxes() {
@@ -177,10 +179,10 @@
         document.addEventListener('htmx:after:swap', pinTableHeads);
         {# captured, so a box's scroll reaches it too; the plugin acts on the window's scroll and resize alone, so a box's scroll is followed in its own frame #}
         window.addEventListener('scroll', event => {
-            if (event.target === document || event.target === window) afterThePlugin(holdPinnedHeadsInTheirBoxes);
+            if (event.target === document || event.target === window) afterThePinIsSizedAndPlaced(holdPinnedHeadsInTheirBoxes);
             else holdPinnedHeadsInTheirBoxes();
         }, true);
-        window.addEventListener('resize', () => afterThePlugin(holdPinnedHeadsInTheirBoxes));
+        window.addEventListener('resize', () => afterThePinIsSizedAndPlaced(holdPinnedHeadsInTheirBoxes));
       </script>
     </footer>
   </body>

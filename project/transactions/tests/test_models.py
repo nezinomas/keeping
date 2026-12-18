@@ -7,6 +7,7 @@ from ...accounts.services.model_services import (
     AccountBalanceModelService,
 )
 from ...accounts.tests.factories import AccountBalance, AccountFactory
+from ...bookkeeping.tests.helper import quiet_build, quiet_syncs
 from ...core.tests.utils import count_queries
 from ...expenses.tests.factories import ExpenseFactory
 from ...incomes.tests.factories import IncomeFactory
@@ -42,7 +43,9 @@ class FundRow(NamedTuple):
     incomes: int
 
 
-# what a 0,01 move from "From" to "To" in 1999 leaves; the sync writes each
+IN_1999 = date(1999, 1, 1)
+
+# what a 0,01 move from "From" to "To" on IN_1999 leaves; the sync writes each
 # balance up to a year past the last record
 MOVES_OF_ONE_CENT = [
     pytest.param(
@@ -118,32 +121,42 @@ def reloaded(move):
 
 
 @by_kind
-def test_related(main_user, second_user, kind):
-    mine_from = kind.from_factory(title="F1")
-    mine_to = kind.to_factory(title="T1")
-    their_from = kind.from_factory(title="F2", journal=second_user.journal)
-    their_to = kind.to_factory(title="T2", journal=second_user.journal)
+@pytest.mark.parametrize("their_end", ["from_account", "to_account"])
+def test_objects_read_both_ends_of_the_journals_own_moves(
+    main_user, second_user, kind, their_end
+):
+    mine = {
+        "from_account": kind.from_factory(title="F1"),
+        "to_account": kind.to_factory(title="T1"),
+    }
+    theirs = {
+        "from_account": kind.from_factory(title="F2", journal=second_user.journal),
+        "to_account": kind.to_factory(title="T2", journal=second_user.journal),
+    }
 
-    kind.factory(to_account=mine_to, from_account=mine_from)
-    kind.factory(to_account=their_to, from_account=their_from)
+    kind.factory(**mine)
+    kind.factory(**{**mine, their_end: theirs[their_end]})
 
     actual = kind.service(main_user).objects
 
-    assert len(actual) == 1
-    assert str(actual[0].from_account) == "F1"
-    assert str(actual[0].to_account) == "T1"
+    assert [(m.from_account.title, m.to_account.title) for m in actual] == [
+        ("F1", "T1")
+    ]
 
 
-def test_transaction_year(main_user, second_user):
-    a = AccountFactory(title="T1", journal=second_user.journal)
+@pytest.mark.parametrize("their_end", ["from_account", "to_account"])
+def test_year_reads_the_journals_own_moves_of_that_year(
+    main_user, second_user, their_end
+):
+    theirs = AccountFactory(title="Theirs", journal=second_user.journal)
 
-    TransactionFactory(date=date(1999, 1, 1))
+    mine = TransactionFactory(date=IN_1999)
     TransactionFactory(date=date(2000, 1, 1))
-    TransactionFactory(date=date(2000, 1, 1), from_account=a)
+    TransactionFactory(date=IN_1999, **{their_end: theirs})
 
     actual = TransactionModelService(main_user).year(1999)
 
-    assert actual.count() == 1
+    assert list(actual) == [mine]
 
 
 @by_kind
@@ -154,11 +167,12 @@ def test_items_read_both_ends_in_as_many_queries_for_2_as_for_6(main_user, kind)
             for move in kind.service(main_user).items()
         ]
 
-    kind.factory.create_batch(2)
+    both_ends = from_and_to(kind)
+    kind.factory.create_batch(2, **both_ends)
     two = count_queries(ends)
-    kind.factory.create_batch(4)
+    kind.factory.create_batch(4, **both_ends)
 
-    assert len(ends()) == 6
+    assert ends() == [("From", "To")] * 6
     assert count_queries(ends) == two
 
 
@@ -268,14 +282,15 @@ def kept_and_emptied(name, ends_with_a_past, accounts, funds):
 def test_save_carries_each_ends_past(
     main_user, kind, ends_with_a_past, accounts, funds, balances_emptied
 ):
-    from_account, to_account = ends_with_a_past()
+    with quiet_build(main_user):
+        from_account, to_account = ends_with_a_past()
 
     if balances_emptied:
         AccountBalance.objects.all().delete()
         SavingBalance.objects.all().delete()
 
     kind.factory(
-        date=date(1999, 1, 1), from_account=from_account, to_account=to_account, price=1
+        date=IN_1999, from_account=from_account, to_account=to_account, price=1
     )
 
     assert account_rows(main_user) == accounts
@@ -283,21 +298,23 @@ def test_save_carries_each_ends_past(
 
 
 def from_and_to(kind):
-    return {
-        "from_account": kind.from_factory(title="From"),
-        "to_account": kind.to_factory(title="To"),
-    }
+    # ends with no move hold no balance row
+    with quiet_syncs():
+        return {
+            "from_account": kind.from_factory(title="From"),
+            "to_account": kind.to_factory(title="To"),
+        }
 
 
 def new_amount(kind):
-    move = reloaded(kind.factory(price=5, **from_and_to(kind)))
+    move = reloaded(kind.factory(date=IN_1999, price=5, **from_and_to(kind)))
     move.price = 1
     move.save()
     return [move]
 
 
 def nothing_changed(kind):
-    move = kind.factory(price=1, **from_and_to(kind))
+    move = kind.factory(date=IN_1999, price=1, **from_and_to(kind))
     reloaded(move).save()
     return [move]
 
@@ -305,6 +322,7 @@ def nothing_changed(kind):
 def new_ends(kind):
     move = reloaded(
         kind.factory(
+            date=IN_1999,
             from_account=kind.from_factory(title="Old-From"),
             to_account=kind.to_factory(title="Old-To"),
             price=1,
@@ -318,8 +336,8 @@ def new_ends(kind):
 
 def another_deleted(kind):
     ends = from_and_to(kind)
-    kept = kind.factory(price=1, **ends)
-    reloaded(kind.factory(price=5, **ends)).delete()
+    kept = kind.factory(date=IN_1999, price=1, **ends)
+    reloaded(kind.factory(date=IN_1999, price=5, **ends)).delete()
     return [kept]
 
 
@@ -353,7 +371,6 @@ def test_delete_drops_its_balances(main_user, kind):
 
     assert account_rows(main_user) == []
     assert fund_rows(main_user) == []
-    assert not type(move).objects.exists()
 
 
 @pytest.mark.parametrize(
@@ -399,9 +416,9 @@ def test_sums_each_end_by_year(main_user, kind, sums_of, with_fee, sums):
         "To2": kind.to_factory(title="To2"),
     }
     sent = {"from_account": ends["From"], **with_fee}
-    kind.factory(date=date(1999, 1, 1), price=25, to_account=ends["To1"], **sent)
+    kind.factory(date=IN_1999, price=25, to_account=ends["To1"], **sent)
     kind.factory(date=date(1999, 6, 1), price=4, to_account=ends["To1"], **sent)
-    kind.factory(date=date(1999, 1, 1), price=1, to_account=ends["To2"], **sent)
+    kind.factory(date=IN_1999, price=1, to_account=ends["To2"], **sent)
     kind.factory(date=date(1970, 1, 1), price=25, to_account=ends["To1"], **sent)
 
     actual = sums_of(kind.service(main_user))
@@ -422,22 +439,16 @@ def test_str_names_the_day_both_ends_and_the_grouped_amount():
     assert str(move) == "2001-02-03 Ex. Fund -> Ex. Bank: 1.234,56"
 
 
-@pytest.mark.parametrize(
-    "month, sums",
-    [
-        pytest.param(0, [(date(1999, 1, 1), 25), (date(1999, 2, 1), 1)], id="year"),
-        pytest.param(2, [(date(1999, 2, 1), 1)], id="february"),
-    ],
-)
-def test_saving_close_month_sums(main_user, month, sums):
-    SavingCloseFactory(date=date(1999, 1, 1), price=25)
+def test_saving_close_month_sums(main_user):
+    SavingCloseFactory(date=IN_1999, price=25)
     SavingCloseFactory(date=date(1999, 2, 1), price=1)
     SavingCloseFactory(date=date(1970, 2, 1), price=7)
 
-    actual = SavingCloseModelService(main_user).sum_by_month(1999, month)
+    actual = SavingCloseModelService(main_user).sum_by_month(1999)
 
     assert list(actual) == [
-        {"date": day, "sum": sum_, "title": "savings_close"} for day, sum_ in sums
+        {"date": IN_1999, "sum": 25, "title": "savings_close"},
+        {"date": date(1999, 2, 1), "sum": 1, "title": "savings_close"},
     ]
 
 

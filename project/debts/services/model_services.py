@@ -1,39 +1,40 @@
-from django.db.models import F, OuterRef, Q, Subquery, Sum, Value
-from django.db.models.functions import Coalesce, ExtractYear, TruncMonth
+from django.db.models import OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 
+from ...core.lib.table_columns import BORROW, BORROW_RETURN, LEND, LEND_RETURN
 from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import DatedModelService, yearly_sums
 from ...users.models import User
 from .. import models
 
-
-def _yearly_sums(objects, key):
-    return (
-        objects.annotate(year=ExtractYear("date"))
-        .values("year", "account__title")
-        .annotate(total=Sum("price"))
-        .values("year", category_id=F("account__pk"), **{key: F("total")})
-        .order_by("year", "category_id")
-    )
+DebtType = models.Debt.DebtType
 
 
-class _DebtTypeService(DatedModelService):
-    def __init__(self, user: User, debt_type: models.Debt.DebtType):
+class _DebtTypeService(SumMixin, DatedModelService):
+    # per Debt type: the account column its money fills, and the Index series it draws
+    ACCOUNT_COLUMN: dict[DebtType, str]
+    INDEX_COLUMN: dict[DebtType, str]
+
+    def __init__(self, user: User, debt_type: DebtType):
         self.debt_type = debt_type
 
         super().__init__(user)
 
-    def items(self):
-        return self.objects.all()
+    def account_sums(self):
+        """Per year and account, the money this Debt type brings in or takes out."""
+        column = self.ACCOUNT_COLUMN[self.debt_type]
+        return yearly_sums(self.objects, "account", **{column: Sum("price")})
 
-    def incomes(self):
-        return _yearly_sums(self.objects, "incomes")
-
-    def expenses(self):
-        return _yearly_sums(self.objects, "expenses")
+    def sum_by_month(self, year: int):
+        return self.month_sum(self.objects, year).annotate(
+            title=Value(self.INDEX_COLUMN[self.debt_type])
+        )
 
 
 class DebtModelService(_DebtTypeService):
+    ACCOUNT_COLUMN = {DebtType.BORROW: "incomes", DebtType.LEND: "expenses"}
+    INDEX_COLUMN = {DebtType.BORROW: BORROW, DebtType.LEND: LEND}
+
     def get_queryset(self):
         return models.Debt.objects.select_related("account").filter(
             journal=self.user.journal, debt_type=self.debt_type
@@ -43,7 +44,7 @@ class DebtModelService(_DebtTypeService):
         return self.objects.filter(closed=False)
 
     @classmethod
-    def sync_returned(cls, journal_id: int, debt_type: models.Debt.DebtType):
+    def sync_returned(cls, journal_id: int, debt_type: DebtType):
         returns = (
             models.DebtReturn.objects.filter(debt=OuterRef("pk"))
             .order_by()
@@ -56,24 +57,9 @@ class DebtModelService(_DebtTypeService):
             returned=Coalesce(Subquery(returns), 0)
         )
 
-    def year(self, year):
+    def year(self, year: int):
         return self.objects.filter(
             Q(date__year=year) | (Q(date__year__lt=year) & Q(closed=False))
-        )
-
-    def sum_by_month(self, year):
-        return (
-            self.objects.filter(date__year=year)
-            .annotate(month=TruncMonth("date"))
-            .values("month")
-            .annotate(
-                sum_debt=Sum("price"),
-                sum_return=Sum("returned"),
-                title=Value(self.debt_type),
-                date=F("month"),
-            )
-            .order_by("month")
-            .values("date", "title", "sum_debt", "sum_return")
         )
 
     def sum_all(self):
@@ -82,35 +68,27 @@ class DebtModelService(_DebtTypeService):
         )
 
 
-class DebtReturnModelService(SumMixin, _DebtTypeService):
+class DebtReturnModelService(_DebtTypeService):
+    ACCOUNT_COLUMN = {DebtType.LEND: "incomes", DebtType.BORROW: "expenses"}
+    INDEX_COLUMN = {DebtType.BORROW: BORROW_RETURN, DebtType.LEND: LEND_RETURN}
+
     def get_queryset(self):
         return models.DebtReturn.objects.select_related("account", "debt").filter(
             debt__journal=self.user.journal, debt__debt_type=self.debt_type
         )
 
-    def year(self, year):
-        return self.objects.filter(date__year=year)
-
     def of_open_debts(self):
         return self.objects.filter(debt__closed=False)
 
-    def sum_by_month(self, year):
-        return (
-            self.objects.filter(date__year=year)
-            .annotate(month=TruncMonth("date"))
-            .values("month")
-            .annotate(
-                sum=Sum("price"),
-                title=Value(f"{self.debt_type}_return"),
-                date=F("month"),
-            )
-            .order_by("month")
-            .values("date", "sum", "title")
-        )
+    def total_returned_for_debt(self, debt: models.Debt) -> int:
+        return self._total(self.objects.filter(debt=debt))
 
-    def total_returned_for_debt(self, debt, leaving_out_pk=0):
-        return (
-            self.objects.filter(debt=debt)
-            .exclude(pk=leaving_out_pk)
-            .aggregate(total=Coalesce(Sum("price"), 0))["total"]
-        )
+    def total_returned_for_debt_but(
+        self, debt: models.Debt, debt_return: models.DebtReturn
+    ) -> int:
+        """What came back on `debt` but `debt_return`, the one being edited."""
+        return self._total(self.objects.filter(debt=debt).exclude(pk=debt_return.pk))
+
+    @staticmethod
+    def _total(returns) -> int:
+        return returns.aggregate(total=Coalesce(Sum("price"), 0))["total"]

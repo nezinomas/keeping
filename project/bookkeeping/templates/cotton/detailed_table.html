@@ -4,8 +4,9 @@
 {% firstof target "#"|add:table_id as sort_target %}
 <c-sort-control :picks="sort.picks" :months="sort.months" :active="order" :url="url" :target="sort_target" :prefix="table_id" />
 <div class="month-table">
-<table class="main striped hover">
-    <thead>
+{# its own class: the default's sticky-table would pin Detailed's head, which scrolls #}
+<c-paper-table class="main striped hover">
+    <c-slot name="head">
         <tr>
             <th></th>
             <c-quarter-band />
@@ -20,23 +21,21 @@
             <c-sort-th :key="total.key" :descending="total.descending" :active="order" :url="url" :target="sort_target" :prefix="table_id" column="total">{{ total.label }}</c-sort-th>
             {% endwith %}
         </tr>
-    </thead>
+    </c-slot>
 
-    <tbody>
-        {% for row in data %}
-        <tr>
-            <td>{{ row.title }}</td>
-            {% include 'bookkeeping/detailed/figure_cells.html' with row=row months=months %}
-        </tr>
-        {% endfor %}
-    </tbody>
+    {% for row in data %}
+    <tr>
+        <td>{{ row.title }}</td>
+        {% include 'bookkeeping/detailed/figure_cells.html' with row=row months=months %}
+    </tr>
+    {% endfor %}
 
-    <tfoot>
+    <c-slot name="foot">
         <tr class="main__total">
             <td>{% translate 'Total' %}</td>
             {% include 'bookkeeping/detailed/figure_cells.html' with row=total months=months %}
         </tr>
-    </tfoot>
-</table>
+    </c-slot>
+</c-paper-table>
 </div>
 {% endif %}

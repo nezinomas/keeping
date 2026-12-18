@@ -19,6 +19,24 @@ from ...users.tests.factories import UserFactory
 CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
 # the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
+# the one table `selector` names, strict as a locator: a second match or none raises
+_ONE_TABLE = """const found = document.querySelectorAll(selector);
+if (found.length !== 1) throw new Error(`${selector} matches ${found.length}`);
+const table = found[0];"""
+# one pixel past the top of the table `selector` names, the scroll event dispatched:
+# a window that draws no frame fires none (Webtests lessons)
+SCROLL_PAST_THE_TOP_OF = f"""(selector) => {{
+{_ONE_TABLE}
+window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
+window.dispatchEvent(new Event('scroll'));
+}}"""
+# whether the head of the table `selector` names is pinned: the sticky-table-headers
+# library's own state of it
+PINNED = f"""(selector) => {{
+{_ONE_TABLE}
+const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
+return Boolean(pin && pin.isSticky);
+}}"""
 # a streak of quiet polls, counted afresh for each wait (its token) and after a load
 IDLE = """([token, needed]) => {
     const idle = document.readyState === 'complete'
@@ -41,9 +59,8 @@ _waits = itertools.count()
 
 @functools.cache
 def _browser():
-    """The test process's one browser, Playwright's headless shell (ticket 30: it
-    asks Windows nothing, so a run fails no sign-in), closed when the process
-    exits."""
+    """The test process's one browser, Playwright's headless shell, which asks
+    Windows nothing, so a run fails no sign-in, closed when the process exits."""
     # Playwright's loop runs in the test thread, where every ORM call (a factory,
     # client.force_login) would otherwise raise SynchronousOnlyOperation
     os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"
@@ -224,6 +241,35 @@ class Browser(StaticLiveServerTestCase):
     def click_tab(self, name: str):
         self.page.locator(f"#tab-{name}").click()
         self.wait_until_idle()
+
+    def race(self, held: str, first, second, drawn: str):
+        """`first` sends a GET whose url holds `held`: the server answers it at once,
+        the page only once `second`'s answer is drawn (`drawn`, a JS predicate), so
+        the first answer arrives last. What `#tab_content` held before `second` is
+        marked `data-old`."""
+        answers = []
+        self.page.route(
+            lambda url: held in url,
+            lambda route: answers.append((route, route.fetch())),
+            times=1,
+        )
+        first()
+        # the route's handler runs only while Playwright waits
+        for _ in range(250):
+            if answers:
+                break
+            self.page.wait_for_timeout(20)
+        assert len(answers) == 1, f"no GET to {held} reached its route"
+        self.page.evaluate(
+            "() => document.querySelectorAll('#tab_content *')"
+            ".forEach(element => { element.dataset.old = ''; })"
+        )
+        second()
+        self.page.wait_for_function(drawn)
+        route, response = answers[0]
+        route.fulfill(response=response)
+        self.wait_until_idle()
+        self.wait_two_frames()
 
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""

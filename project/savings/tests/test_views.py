@@ -2,24 +2,28 @@ import json
 import re
 from contextlib import nullcontext
 from datetime import date
+from functools import cache
 
 import pytest
 import time_machine
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
-from ...bookkeeping.tests.helper import quiet_build
+from ...bookkeeping.tests.helper import quiet_build, quiet_syncs
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     FIGURE_STATE,
     FOLD_SWITCH,
     FOLDED,
+    INVALID_CHOICE,
+    NO_AMOUNT,
     PAPER_PARTS,
+    REQUIRED,
     acts_both_ways,
     both_ways,
-    clean_content,
     closed_fold,
     count_queries,
+    delete_question,
     divider,
     element,
     field_errors,
@@ -32,6 +36,7 @@ from ...core.tests.utils import (
     lead_text,
     paper_page_parts,
     quick_add_pills,
+    select_year,
     tab_fragment,
     view_for,
 )
@@ -236,13 +241,15 @@ def _pension(on, name, price, **owner):
     ],
 )
 def test_a_dated_tab_lists_the_years_rows_newest_first(
-    client_logged, second_user, tab, build, head, rows
+    client_logged, main_user, second_user, tab, build, head, rows
 ):
-    build("1999-01-05", "C", 300)
-    build("1999-03-09", "A", 100)
-    build("1999-03-02", "B", 200)
-    build("2000-01-01", "D", 400)
-    build("1999-02-01", "E", 500, journal=second_user.journal)
+    select_year(main_user, 1999)
+    with quiet_syncs():
+        build("1999-01-05", "C", 300)
+        build("1999-03-09", "A", 100)
+        build("1999-03-02", "B", 200)
+        build("2000-01-01", "D", 400)
+        build("1999-02-01", "E", 500, journal=second_user.journal)
     tab_url, _, row = DATED_TABS[tab]
 
     content = tab_fragment(client_logged, tab_url)
@@ -276,12 +283,12 @@ def test_saving_load_new_form(client_logged, main_user):
 
     actual = response.content.decode("utf-8")
 
+    assert form_posts_to(actual, "generic-form") == url
     assert (
-        form_posts_to(actual, "generic-form", url),
         field_value(actual, "date"),
         field_value(actual, "price"),
         field_value(actual, "fee"),
-    ) == (True, "1999-01-01", "", "")
+    ) == ("1999-01-01", "", "")
 
 
 @time_machine.travel("1999-1-1")
@@ -316,18 +323,12 @@ def test_saving_save(client_logged):
             {"date": "x", "price": "x", "fee": "x", "account": "x", "saving_type": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "saving_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("account", INVALID_CHOICE),
+                ("saving_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
-                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("price", NO_AMOUNT),
                 ("fee", "Įveskite skaičių."),
-                ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("fee", NO_AMOUNT),
             ],
             models.Saving,
             id="saving",
@@ -336,9 +337,9 @@ def test_saving_save(client_logged):
             "/savings/type/new/",
             {"title": ""},
             [
-                ("title", "Šis laukas yra privalomas."),
-                ("type", "Šis laukas yra privalomas."),
-                ("fee_source", "Šis laukas yra privalomas."),
+                ("title", REQUIRED),
+                ("type", REQUIRED),
+                ("fee_source", REQUIRED),
             ],
             models.SavingType,
             id="fund",
@@ -363,10 +364,10 @@ def test_savings_load_update_form(client_logged):
     response = client_logged.get(url)
     form = response.content.decode("utf-8")
 
-    assert (
-        form_posts_to(form, "generic-form", url),
-        "Atnaujinti ir uždaryti</button>" in clean_content(form),
-    ) == (True, True)
+    assert form_posts_to(form, "generic-form") == url
+    assert re.findall(
+        r'<button type="submit" id="_close"[^>]*>\s*([^<]*?)\s*</button>', form
+    ) == ["Atnaujinti ir uždaryti"]
 
 
 # a stored zero shows as an empty field
@@ -534,8 +535,8 @@ def test_view_saving_delete_load_form(client_logged):
 
     form = response.content.decode("utf-8")
 
-    assert form_posts_to(form, "delete-form", url)
-    assert "Ar tikrai norite ištrinti: <strong>1999-01-03: Fondas A</strong>?" in form
+    assert form_posts_to(form, "delete-form") == url
+    assert delete_question(form) == ["1999-01-03: Fondas A"]
 
 
 def test_view_saving_delete(client_logged):
@@ -545,7 +546,7 @@ def test_view_saving_delete(client_logged):
 
     client_logged.post(url, follow=True)
 
-    assert models.Saving.objects.all().count() == 0
+    assert list(models.Saving.objects.all()) == []
 
 
 def test_savings_delete_other_journal_post_form(client_logged, second_user):
@@ -559,7 +560,7 @@ def test_savings_delete_other_journal_post_form(client_logged, second_user):
     url = reverse("savings:delete", kwargs={"pk": i2.pk})
     client_logged.post(url, follow=True)
 
-    assert Saving.objects.all().count() == 1
+    assert list(Saving.objects.all()) == [i2]
 
 
 TAB_FUNDS = "/savings/funds/"
@@ -622,19 +623,19 @@ def _open(*titles):
 def test_the_funds_tab_lists_the_open_then_folds_the_closed(
     client_logged, main_user, second_user, year, parts
 ):
-    main_user.year = year
-    main_user.save()
-    SavingTypeFactory(title="Alpha", type="shares")
-    SavingTypeFactory(title="Zeta", type="funds")
-    SavingTypeFactory(title="Delta", type="funds")
-    SavingTypeFactory(title="Beta", type="pensions")
-    SavingTypeFactory(title="Late", type="funds", closed=2025)
-    SavingTypeFactory(title="Mid", type="shares", closed=2024)
-    SavingTypeFactory(title="Edge", type="pensions", closed=2022)
-    SavingTypeFactory(title="Ancient", type="shares", closed=2021)
-    SavingTypeFactory(title="Old", type="pensions", closed=2021)
-    SavingTypeFactory(title="Young", type="funds", closed=2019)
-    SavingTypeFactory(title="Foreign", journal=second_user.journal)
+    select_year(main_user, year)
+    with quiet_syncs():
+        SavingTypeFactory(title="Alpha", type="shares")
+        SavingTypeFactory(title="Zeta", type="funds")
+        SavingTypeFactory(title="Delta", type="funds")
+        SavingTypeFactory(title="Beta", type="pensions")
+        SavingTypeFactory(title="Late", type="funds", closed=2025)
+        SavingTypeFactory(title="Mid", type="shares", closed=2024)
+        SavingTypeFactory(title="Edge", type="pensions", closed=2022)
+        SavingTypeFactory(title="Ancient", type="shares", closed=2021)
+        SavingTypeFactory(title="Old", type="pensions", closed=2021)
+        SavingTypeFactory(title="Young", type="funds", closed=2019)
+        SavingTypeFactory(title="Foreign", journal=second_user.journal)
 
     content = client_logged.get(TAB_FUNDS).content.decode()
 
@@ -659,7 +660,7 @@ def test_a_fund_form_loads(client_logged, url_of):
 
     actual = client_logged.get(url).content.decode()
 
-    assert form_posts_to(actual, "generic-form", url)
+    assert form_posts_to(actual, "generic-form") == url
 
 
 @pytest.mark.parametrize("url_of", FUND_SAVES)
@@ -826,40 +827,42 @@ def test_quick_add_offers_its_pill(client_logged):
     ]
 
 
-def _saving_data(saving):
+def _saving_data(saving_once):
     return {
         "date": "1999-01-01",
         "price": "1",
         "fee": "0",
-        "account": saving.account.pk,
-        "saving_type": saving.saving_type.pk,
+        "account": saving_once().account.pk,
+        "saving_type": saving_once().saving_type.pk,
     }
 
 
 SAVES = [
-    pytest.param(lambda saving: reverse("savings:new"), _saving_data, id="new"),
+    pytest.param(lambda saving_once: reverse("savings:new"), _saving_data, id="new"),
     pytest.param(
-        lambda saving: reverse("savings:update", kwargs={"pk": saving.pk}),
+        lambda saving_once: reverse("savings:update", kwargs={"pk": saving_once().pk}),
         _saving_data,
         id="update",
     ),
 ]
 DELETE = pytest.param(
-    lambda saving: reverse("savings:delete", kwargs={"pk": saving.pk}),
-    lambda saving: {},
+    lambda saving_once: reverse("savings:delete", kwargs={"pk": saving_once().pk}),
+    lambda saving_once: {},
     id="delete",
 )
 
 
-def _fund_data(saving):
+def _fund_data(saving_once):
     return {"title": "TTT", "type": "funds", "fee_source": "investment"}
 
 
 FUND_FORMS = [
-    pytest.param(lambda saving: reverse("savings:type_new"), _fund_data, id="fund_new"),
     pytest.param(
-        lambda saving: reverse(
-            "savings:type_update", kwargs={"pk": saving.saving_type.pk}
+        lambda saving_once: reverse("savings:type_new"), _fund_data, id="fund_new"
+    ),
+    pytest.param(
+        lambda saving_once: reverse(
+            "savings:type_update", kwargs={"pk": saving_once().saving_type.pk}
         ),
         _fund_data,
         id="fund_update",
@@ -867,20 +870,22 @@ FUND_FORMS = [
 ]
 
 
-def _pension_data(saving):
+def _pension_data(saving_once):
     return {"date": "1999-01-01", "price": "1", "pension_type": PensionTypeFactory().pk}
 
 
-def _pension_fund_data(saving):
+def _pension_fund_data(saving_once):
     return {"title": "TTT"}
 
 
 PENSION_SAVES = [
     pytest.param(
-        lambda saving: reverse("pensions:new"), _pension_data, id="pension_new"
+        lambda saving_once: reverse("pensions:new"), _pension_data, id="pension_new"
     ),
     pytest.param(
-        lambda saving: reverse("pensions:update", kwargs={"pk": PensionFactory().pk}),
+        lambda saving_once: reverse(
+            "pensions:update", kwargs={"pk": PensionFactory().pk}
+        ),
         _pension_data,
         id="pension_update",
     ),
@@ -888,17 +893,19 @@ PENSION_SAVES = [
 PENSION_FORMS = [
     *PENSION_SAVES,
     pytest.param(
-        lambda saving: reverse("pensions:delete", kwargs={"pk": PensionFactory().pk}),
-        lambda saving: {},
+        lambda saving_once: reverse(
+            "pensions:delete", kwargs={"pk": PensionFactory().pk}
+        ),
+        lambda saving_once: {},
         id="pension_delete",
     ),
     pytest.param(
-        lambda saving: reverse("pensions:type_new"),
+        lambda saving_once: reverse("pensions:type_new"),
         _pension_fund_data,
         id="pension_fund_new",
     ),
     pytest.param(
-        lambda saving: reverse(
+        lambda saving_once: reverse(
             "pensions:type_update", kwargs={"pk": PensionTypeFactory().pk}
         ),
         _pension_fund_data,
@@ -911,10 +918,11 @@ PENSION_FORMS = [
     "url_of, data_of", [*SAVES, DELETE, *FUND_FORMS, *PENSION_FORMS]
 )
 def test_a_form_on_the_page_fires_reload(client_logged, url_of, data_of):
-    saving = SavingFactory()
+    # built on a row's first read: the pension rows and `fund_new` never read it
+    saving_once = cache(SavingFactory)
 
     response = client_logged.post(
-        url_of(saving), data_of(saving), headers={"HX-Request": "true"}
+        url_of(saving_once), data_of(saving_once), headers={"HX-Request": "true"}
     )
 
     assert json.loads(response.headers.get("HX-Trigger", "null")) == {"reload": {}}
@@ -932,8 +940,9 @@ def _landing(saves, tab_url):
 def test_a_saving_or_pension_save_without_htmx_lands_on_its_tab(
     client_logged, url_of, data_of, tab_url
 ):
-    saving = SavingFactory()
+    # built on a row's first read: the pension rows never read it
+    saving_once = cache(SavingFactory)
 
-    response = client_logged.post(url_of(saving), data_of(saving))
+    response = client_logged.post(url_of(saving_once), data_of(saving_once))
 
     assert response.url == tab_url

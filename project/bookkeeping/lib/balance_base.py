@@ -35,8 +35,9 @@ class BalanceBase:
         if self._data.is_empty():
             return []
 
-        df = self.sum_cols(self._data, "total")
-        return [] if df.is_empty() else df.to_dicts()
+        # summed from 0, so a frame of dates alone (no expense types) totals 0
+        total = pl.sum_horizontal(pl.lit(0), pl.exclude("date")).alias("total")
+        return self._data.select(pl.col("date"), total).to_dicts()
 
     @property
     def total_row(self) -> dict[str, float]:
@@ -58,11 +59,3 @@ class BalanceBase:
 
         # a frame of dates alone has no column to average
         return {} if means.is_empty() else means.to_dicts()[0]
-
-    def sum_cols(self, df: pl.DataFrame, sum_col_name: str = "sum") -> pl.DataFrame:
-        if df.shape[1] <= 1:
-            return df.with_columns(sum_col_name=pl.lit(0))
-
-        return df.select(
-            [pl.col("date"), pl.sum_horizontal(pl.exclude("date")).alias(sum_col_name)]
-        )

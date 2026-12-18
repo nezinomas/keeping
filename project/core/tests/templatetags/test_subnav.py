@@ -4,13 +4,19 @@ import pytest
 from django.template.loader import render_to_string
 
 from ...tabs import Tab
-from ..utils import hook, hooks_of, render_cotton
+from ..utils import TAB_CONTENT_SYNC, WRITES, hook, hooks_of, render_cotton
 
-TABS = [(Tab("index", "Apžvalga"), "/t/index/"), (Tab("data", "Duomenys"), "/t/")]
+# each Tab beside its url and whether it is open
+TABS = [
+    (Tab("index", "Apžvalga"), "/t/index/", False),
+    (Tab("data", "Duomenys"), "/t/", True),
+]
 BUTTON = re.compile(r"<button\b([^>]*)>\s*([^<]*?)\s*</button>")
 # what the subnav draws before its `.tabs` box and after it
 AROUND_TABS = re.compile(
-    rf"<nav {hook('subnav')}>(.*?)<div {hook('tabs')}[^>]*>.*?</div>(.*?)</nav>", re.S
+    rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>"
+    rf"(.*?)<div {hook('tabs')}[^>]*>.*?</div>(.*?)</nav>",
+    re.S,
 )
 
 
@@ -24,9 +30,11 @@ def tab_attributes(name, url, state):
         "aria-controls": "tab_content",
         "aria-selected": selected,
         "tabindex": tabindex,
-        ":class": f"{{ active: tab === '{name}' }}",
-        ":aria-selected": f"tab === '{name}'",
-        ":tabindex": f"tab === '{name}' ? 0 : -1",
+        # the three bindings the one x-bind replaced
+        ":class": "",
+        ":aria-selected": "",
+        ":tabindex": "",
+        "x-bind": f"marks('{name}')",
         "@click": f"tab = '{name}'",
         "hx-get": url,
         "hx-push-url": "true",
@@ -42,7 +50,7 @@ def tab_reads(drawn):
 
 
 def test_each_tab_is_a_button_that_loads_its_url_into_the_tab_content():
-    content = render_to_string("cotton/subnav.html", {"tabs": TABS, "active": "data"})
+    content = render_to_string("cotton/subnav.html", {"tabs": TABS})
 
     # the attributes a Tab draws, read by name: one added beside them is no change
     actual = [
@@ -56,7 +64,7 @@ def test_each_tab_is_a_button_that_loads_its_url_into_the_tab_content():
 
 
 def test_the_subnav_scrolls_its_open_tab_into_view():
-    content = render_to_string("cotton/subnav.html", {"tabs": TABS, "active": "data"})
+    content = render_to_string("cotton/subnav.html", {"tabs": TABS})
 
     row = re.search(
         rf'<div\b(?=[^>]*\s{hook("tabs")})(?=[^>]*\srole="tablist")[^>]*>', content
@@ -96,12 +104,19 @@ def test_the_subnav_draws_only_the_controls_it_is_given_around_its_tabs(
 ):
     # a page's own `before` and `after` must not leak into a subnav given none
     content = render_cotton(
-        f'<c-subnav :tabs="tabs" active="data">{slots}</c-subnav>',
+        f'<c-subnav :tabs="tabs">{slots}</c-subnav>',
         tabs=TABS,
         before="the page's before",
         after="the page's after",
     )
 
-    assert tuple(part.strip() for part in AROUND_TABS.search(content).groups()) == (
-        expected
-    )
+    assert [
+        tuple(part.strip() for part in parts) for parts in AROUND_TABS.findall(content)
+    ] == [expected]
+
+
+def test_nothing_the_subnav_draws_writes_under_its_sync():
+    # a write under the nav would join the GETs' queue and be aborted by the next
+    content = render_to_string("cotton/subnav.html", {"tabs": TABS})
+
+    assert WRITES.findall(content) == []

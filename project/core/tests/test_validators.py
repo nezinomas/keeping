@@ -5,6 +5,7 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 
 from ..validators import title_characters_in, validate_title_slug
+from .utils import EXPANDS, NO_LATIN_LETTER_OR_DIGIT
 
 
 def _refusal(title: str) -> tuple[str, list[str]]:
@@ -22,7 +23,7 @@ def _refusal(title: str) -> tuple[str, list[str]]:
         pytest.param(
             "Pienas ½ l",
             "expanding_characters",
-            ["Pavadinime negali būti „½“."],
+            [EXPANDS],
             id="an_expanding_character",
         ),
         pytest.param(
@@ -34,7 +35,7 @@ def _refusal(title: str) -> tuple[str, list[str]]:
         pytest.param(
             "€€€",
             "empty_slug",
-            ["Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."],
+            [NO_LATIN_LETTER_OR_DIGIT],
             id="no_latin_letter_or_digit",
         ),
     ],

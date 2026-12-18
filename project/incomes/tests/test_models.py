@@ -2,16 +2,15 @@ from datetime import date
 
 import factory
 import pytest
-from django.db import IntegrityError
 from django.db.models.signals import post_save
 
-from ...accounts.models import Account, AccountBalance
+from ...accounts.models import AccountBalance
 from ...accounts.services.model_services import (
     AccountBalanceModelService,
 )
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
-from ...core.tests.utils import count_queries
+from ...core.tests.utils import assert_slug_unique_per_journal, count_queries
 from ...journals.models import Journal
 from ..models import Income, IncomeType
 from ..services.model_services import IncomeModelService, IncomeTypeModelService
@@ -20,27 +19,33 @@ from .factories import IncomeFactory, IncomeTypeFactory
 pytestmark = pytest.mark.django_db
 
 
-def test_income_type_str():
-    i = IncomeTypeFactory.build()
-
-    assert str(i) == "Income Type"
-
-
 @factory.django.mute_signals(post_save)
-def test_income_type_items_journal(main_user, second_user):
-    IncomeTypeFactory(title="T1")
-    IncomeTypeFactory(title="T2", journal=second_user.journal)
+@pytest.mark.parametrize(
+    "read",
+    [
+        pytest.param(
+            lambda user: [
+                (t.title, t.journal) for t in IncomeTypeModelService(user).items()
+            ],
+            id="income_type",
+        ),
+        pytest.param(
+            lambda user: [
+                (i.income_type.title, i.income_type.journal)
+                for i in IncomeModelService(user).items()
+            ],
+            id="income",
+        ),
+    ],
+)
+def test_incomes_services_read_only_their_journal(main_user, second_user, read):
+    for user, title in ((main_user, "T1"), (second_user, "T2")):
+        IncomeFactory(
+            account=AccountFactory(title=f"A-{title}", journal=user.journal),
+            income_type=IncomeTypeFactory(title=title, journal=user.journal),
+        )
 
-    actual = IncomeTypeModelService(main_user).items()
-
-    assert [t.title for t in actual] == ["T1"]
-
-
-def test_income_type_items_journal_queries(main_user, django_assert_max_num_queries):
-    IncomeTypeFactory(title="T1")
-    IncomeTypeFactory(title="T2")
-    with django_assert_max_num_queries(1):
-        [t.journal for t in IncomeTypeModelService(main_user).items()]
+    assert read(main_user) == [("T1", main_user.journal)]
 
 
 @pytest.mark.parametrize(
@@ -49,10 +54,7 @@ def test_income_type_items_journal_queries(main_user, django_assert_max_num_quer
     ids=["same_title", "same_slug"],
 )
 def test_income_type_slug_unique_per_journal(main_user, first, second):
-    IncomeType.objects.create(title=first, journal=main_user.journal)
-
-    with pytest.raises(IntegrityError, match=r"incomes_incometype\.slug"):
-        IncomeType.objects.create(title=second, journal=main_user.journal)
+    assert_slug_unique_per_journal(IncomeType, first, second, main_user.journal)
 
 
 def test_income_type_unique_for_journals(main_user, second_user):
@@ -66,50 +68,126 @@ def test_income_type_unique_for_journals(main_user, second_user):
 
 
 def test_income_str():
-    i = IncomeFactory.build()
+    i = IncomeFactory.build(
+        date=date(1999, 2, 3), income_type=IncomeTypeFactory.build(title="Salary")
+    )
 
-    assert str(i) == "1999-01-01: Income Type"
+    assert str(i) == "1999-02-03: Salary"
 
 
+# (price, date, account): two years, the later one of two months, on two accounts
+SIX_INCOMES = [
+    (525, date(1970, 1, 1), "Account1"),
+    (225, date(1970, 1, 1), "Account2"),
+    (225, date(1970, 1, 31), "Account2"),
+    (325, date(1999, 1, 1), "Account1"),
+    (225, date(1999, 1, 1), "Account2"),
+    (125, date(1999, 2, 1), "Account2"),
+]
+A_YEAR_OF_TWO_MONTHS = [(price, day, "Salary") for price, day, _ in SIX_INCOMES]
+TWO_TYPES = [
+    (8, date(1999, 3, 1), "I-1"),
+    (4, date(1999, 1, 2), "I-2"),
+    (3, date(1999, 1, 1), "I-2"),
+    (1, date(1974, 1, 1), "I-1"),
+    (2, date(1999, 1, 2), "I-1"),
+    (1, date(1999, 1, 1), "I-1"),
+]
+TWO_YEARS = [
+    (4.0, date(1998, 1, 1), "Income Type"),
+    (4.0, date(1998, 1, 1), "Income Type"),
+    (5.0, date(1999, 1, 1), "Income Type"),
+    (5.0, date(1999, 1, 1), "Income Type"),
+]
+
+
+@factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
-    "month, expect",
+    "rows, read, expected",
     [
         pytest.param(
-            0,
+            A_YEAR_OF_TWO_MONTHS,
+            lambda s: s.sum_by_month(1999),
             [
                 {"date": date(1999, 1, 1), "sum": 550, "title": "incomes"},
                 {"date": date(1999, 2, 1), "sum": 125, "title": "incomes"},
             ],
-            id="all_months",
+            id="sum_by_month",
         ),
         pytest.param(
-            1,
-            [{"date": date(1999, 1, 1), "sum": 550, "title": "incomes"}],
-            id="one_month",
+            TWO_TYPES,
+            lambda s: s.sum_by_month_and_type(1999),
+            [
+                {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
+                {"date": date(1999, 3, 1), "title": "I-1", "sum": 8},
+                {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
+            ],
+            id="sum_by_month_and_type",
+        ),
+        pytest.param(
+            TWO_TYPES,
+            lambda s: s.sum_by_year_and_type(),
+            [
+                {"date": date(1974, 1, 1), "title": "I-1", "sum": 1},
+                {"date": date(1999, 1, 1), "title": "I-1", "sum": 11},
+                {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
+            ],
+            id="sum_by_year_and_type",
+        ),
+        pytest.param(
+            TWO_YEARS,
+            lambda s: s.sum_by_year(),
+            [{"year": 1998, "sum": 8.0}, {"year": 1999, "sum": 10.0}],
+            id="sum_by_year",
         ),
     ],
 )
-def test_sum_by_month(main_user, incomes, month, expect):
-    actual = list(IncomeModelService(main_user).sum_by_month(1999, month))
+def test_incomes_sum_each_period_oldest_first(main_user, rows, read, expected):
+    for price, day, type_title in rows:
+        IncomeFactory(
+            price=price, date=day, income_type=IncomeTypeFactory(title=type_title)
+        )
+
+    summed = read(IncomeModelService(main_user))
+
+    # a model-less QuerySet crashes a list read but counts 1 (Q433)
+    assert summed.count() == len(expected)
+    assert list(summed) == expected
+
+
+@factory.django.mute_signals(post_save)
+@pytest.mark.parametrize(
+    "month, expect", [(2, 4), (4, 0)], ids=["february", "an_empty_month"]
+)
+def test_income_total_of_month_sums_that_months_rows(main_user, month, expect):
+    for day, price in [
+        (date(1998, 2, 1), 1),
+        (date(1999, 1, 31), 2),
+        (date(1999, 2, 1), 4),
+        (date(1999, 3, 1), 8),
+        (date(2000, 2, 1), 16),
+    ]:
+        IncomeFactory(date=day, price=price)
+
+    actual = IncomeModelService(main_user).total_of_month(1999, month)
 
     assert actual == expect
 
 
 @factory.django.mute_signals(post_save)
-def test_incomes_items(main_user, second_user):
-    income = IncomeFactory()
-    foreign = IncomeFactory(
-        account=AccountFactory(title="Account2", journal=second_user.journal),
-        income_type=IncomeTypeFactory(title="T2", journal=second_user.journal),
-    )
+def test_income_year_reads_that_year_only(main_user):
+    for day in [date(1998, 12, 31), date(1999, 6, 1), date(2000, 1, 1)]:
+        IncomeFactory(date=day)
 
-    assert foreign.account.journal == second_user.journal
-    assert list(IncomeModelService(main_user).items()) == [income]
+    actual = IncomeModelService(main_user).year(1999)
+
+    assert [row.date for row in actual] == [date(1999, 6, 1)]
 
 
 def _incomes_each_on_its_own_account_and_type(journal, start, stop):
     for i in range(start, stop):
         IncomeFactory(
+            date=date(1999, 1, 1),
             account=AccountFactory(title=f"A{i}", journal=journal),
             income_type=IncomeTypeFactory(title=f"T{i}", journal=journal),
         )
@@ -123,30 +201,44 @@ def _account_and_type(rows):
 @pytest.mark.parametrize(
     "read",
     [
-        pytest.param(lambda s: _account_and_type(s.items()), id="items"),
-        pytest.param(lambda s: _account_and_type(s.year(1999)), id="year"),
-        pytest.param(lambda s: list(s.sum_by_month(1999)), id="sum_by_month"),
-        pytest.param(lambda s: list(s.sum_by_year()), id="sum_by_year"),
         pytest.param(
-            lambda s: list(s.sum_by_year(["salary"])), id="sum_by_year_of_types"
+            lambda u: _account_and_type(IncomeModelService(u).items()), id="items"
+        ),
+        pytest.param(
+            lambda u: _account_and_type(IncomeModelService(u).year(1999)), id="year"
+        ),
+        pytest.param(
+            lambda u: list(IncomeModelService(u).sum_by_month(1999)),
+            id="sum_by_month",
+        ),
+        pytest.param(
+            lambda u: list(IncomeModelService(u).sum_by_year()), id="sum_by_year"
+        ),
+        pytest.param(
+            lambda u: [t.journal.title for t in IncomeTypeModelService(u).items()],
+            id="type_items",
         ),
     ],
 )
 def test_incomes_query_count_does_not_grow(main_user, read):
     journal = main_user.journal
-    service = IncomeModelService(main_user)
 
     _incomes_each_on_its_own_account_and_type(journal, 0, 2)
-    two = count_queries(lambda: read(service))
+    two = count_queries(lambda: read(main_user))
     _incomes_each_on_its_own_account_and_type(journal, 2, 6)
-    six = count_queries(lambda: read(service))
+    six = count_queries(lambda: read(main_user))
 
     assert (two, six) == (1, 1)
 
 
-def test_balance(main_user, incomes):
-    a1 = Account.objects.get(title="Account1").pk
-    a2 = Account.objects.get(title="Account2").pk
+@factory.django.mute_signals(post_save)
+def test_incomes_sum_each_accounts_years(main_user):
+    accounts = {
+        title: AccountFactory(title=title) for title in ("Account1", "Account2")
+    }
+    for price, day, account in SIX_INCOMES:
+        IncomeFactory(price=price, date=day, account=accounts[account])
+    a1, a2 = (accounts[title].pk for title in ("Account1", "Account2"))
 
     actual = list(IncomeModelService(main_user).incomes())
 
@@ -158,62 +250,7 @@ def test_balance(main_user, incomes):
     ]
 
 
-@factory.django.mute_signals(post_save)
-def test_income_month_type_sum(main_user):
-    IncomeFactory(
-        price=4, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-2")
-    )
-    IncomeFactory(
-        price=3, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-2")
-    )
-    IncomeFactory(
-        price=1, date=date(1974, 1, 1), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=2, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=1, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-1")
-    )
-
-    expect = [
-        {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
-        {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
-    ]
-    actual = IncomeModelService(main_user).sum_by_month_and_type(1999)
-
-    assert expect == [*actual]
-
-
-@factory.django.mute_signals(post_save)
-def test_income_year_type_sum(main_user):
-    IncomeFactory(
-        price=1, date=date(1974, 1, 1), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=2, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=1, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-1")
-    )
-    IncomeFactory(
-        price=3, date=date(1999, 1, 2), income_type=IncomeTypeFactory(title="I-2")
-    )
-    IncomeFactory(
-        price=4, date=date(1999, 1, 1), income_type=IncomeTypeFactory(title="I-2")
-    )
-
-    expect = [
-        {"date": date(1974, 1, 1), "title": "I-1", "sum": 1},
-        {"date": date(1999, 1, 1), "title": "I-1", "sum": 3},
-        {"date": date(1999, 1, 1), "title": "I-2", "sum": 7},
-    ]
-    actual = IncomeModelService(main_user).sum_by_year_and_type()
-
-    assert expect == [*actual]
-
-
-def _created(income):
+def _left_alone(*_):
     pass
 
 
@@ -226,62 +263,99 @@ def _saved_unchanged(income):
     income.save()
 
 
+def _another_account_saved(income):
+    IncomeFactory(price=50, date=date(1999, 1, 1), account=AccountFactory(title="Bank"))
+
+
+def _account_changed(income):
+    income.account = AccountFactory(title="Bank")
+    income.save()
+
+
+def _deleted(income):
+    income.delete()
+
+
+def _another_saved_beside(income):
+    IncomeFactory(price=1, date=date(1999, 1, 1), account=income.account)
+
+
+def _deleted_beside_another(income):
+    _another_saved_beside(income)
+    income.delete()
+
+
+# (account, year, incomes, balance): an income of 5 or of 1 on Cash in 1999
+CASH_OF_5 = [("Cash", 1999, 5, 5), ("Cash", 2000, 0, 5)]
+CASH_OF_1 = [("Cash", 1999, 1, 1), ("Cash", 2000, 0, 1)]
+
+
 @pytest.mark.parametrize(
-    "save, expected",
-    [(_created, 5), (_price_changed, 1), (_saved_unchanged, 5)],
-    ids=["new", "update", "nothing_changed"],
+    "act, expected",
+    [
+        pytest.param(_left_alone, CASH_OF_5, id="new"),
+        pytest.param(
+            _price_changed,
+            CASH_OF_1,
+            id="update",
+        ),
+        pytest.param(
+            _saved_unchanged,
+            CASH_OF_5,
+            id="nothing_changed",
+        ),
+        pytest.param(
+            _another_account_saved,
+            [
+                ("Bank", 1999, 50, 50),
+                ("Bank", 2000, 0, 50),
+                *CASH_OF_5,
+            ],
+            id="different_accounts",
+        ),
+        pytest.param(
+            _account_changed,
+            [("Bank", 1999, 5, 5), ("Bank", 2000, 0, 5)],
+            id="change_account",
+        ),
+        pytest.param(
+            _another_saved_beside,
+            [("Cash", 1999, 6, 6), ("Cash", 2000, 0, 6)],
+            id="another_saved_beside",
+        ),
+        pytest.param(_deleted, [], id="delete"),
+        pytest.param(
+            _deleted_beside_another,
+            CASH_OF_1,
+            id="delete_beside_another",
+        ),
+    ],
 )
-def test_income_save_syncs_its_balance_row(main_user, save, expected):
-    save(IncomeFactory(price=5))
+def test_an_income_syncs_the_balance_of_its_account(main_user, act, expected):
+    act(
+        IncomeFactory(
+            price=5, date=date(1999, 1, 1), account=AccountFactory(title="Cash")
+        )
+    )
 
     actual = [
-        (row.account.title, row.incomes, row.balance)
-        for row in AccountBalanceModelService(main_user).year(1999)
+        (row.account.title, row.year, row.incomes, row.balance)
+        for row in AccountBalanceModelService(main_user)
+        .items()
+        .order_by("account__title", "year")
     ]
 
-    assert actual == [("Account1", expected, expected)]
+    assert actual == expected
 
 
-def test_income_post_save_different_accounts():
-    IncomeFactory(price=5, account=AccountFactory(title="X"))
-    IncomeFactory(price=50, account=AccountFactory(title="Z"))
-
-    actual = [
-        (row.account.title, row.year, row.incomes)
-        for row in AccountBalance.objects.order_by("account__title", "year")
-    ]
-
-    assert actual == [("X", 1999, 5), ("X", 2000, 0), ("Z", 1999, 50), ("Z", 2000, 0)]
+def _created_in_1974(journal):
+    IncomeFactory(date=date(1974, 2, 3), account=AccountFactory(journal=journal))
 
 
-def test_income_post_save_change_account():
-    account_old = AccountFactory()
-    account_new = AccountFactory(title="XXX")
-
-    obj = IncomeFactory(price=5, account=account_old)
-
-    actual = AccountBalance.objects.get(account_id=account_old.pk, year=1999)
-    assert actual.account.title == "Account1"
-    assert actual.incomes == 5.0
-    assert actual.balance == 5.0
-
-    obj.account = account_new
-    obj.save()
-
-    assert not AccountBalance.objects.filter(account_id=account_old.pk).exists()
-
-    actual = AccountBalance.objects.get(account_id=account_new.pk, year=1999)
-    assert actual.account.title == "XXX"
-    assert actual.incomes == 5.0
-    assert actual.balance == 5.0
-
-
-def _created_in_1974():
-    IncomeFactory(date=date(1974, 2, 3))
-
-
-def _moved_to_1974():
-    income = IncomeFactory()
+def _moved_to_1974(journal):
+    income = IncomeFactory(
+        date=date(1999, 1, 1), account=AccountFactory(journal=journal)
+    )
     income.date = date(1974, 2, 3)
     income.save()
 
@@ -290,39 +364,13 @@ def _moved_to_1974():
     "save", [_created_in_1974, _moved_to_1974], ids=["new", "update"]
 )
 def test_income_save_lowers_the_first_record(main_user, save):
-    assert Journal.objects.get(pk=main_user.journal.pk).first_record == date(1999, 1, 1)
+    journal = main_user.journal
+    journal.first_record = date(1998, 6, 1)
+    journal.save()
 
-    save()
+    save(journal)
 
-    assert Journal.objects.get(pk=main_user.journal.pk).first_record == date(1974, 2, 3)
-
-
-def test_income_post_delete(main_user):
-    IncomeFactory().delete()
-
-    actual = AccountBalanceModelService(main_user).year(1999)
-
-    assert actual.count() == 0
-    assert Income.objects.all().count() == 0
-
-
-def test_income_post_delete_with_update():
-    IncomeFactory(price=1)
-
-    obj = IncomeFactory(price=5)
-    actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert actual.account.title == "Account1"
-    assert actual.incomes == 6.0
-    assert actual.balance == 6.0
-
-    obj.delete()
-
-    actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert actual.account.title == "Account1"
-    assert actual.incomes == 1.0
-    assert actual.balance == 1.0
-
-    assert list(Income.objects.values_list("price", flat=True)) == [1]
+    assert Journal.objects.get(pk=journal.pk).first_record == date(1974, 2, 3)
 
 
 def _new_income(income):
@@ -334,8 +382,12 @@ def _new_income(income):
     )
 
 
-def _new_income_into_no_balances(income):
+def _balances_emptied():
     AccountBalance.objects.all().delete()
+
+
+def _new_income_into_no_balances(income):
+    _balances_emptied()
     _new_income(income)
 
 
@@ -363,105 +415,53 @@ def test_an_income_save_costs_as_many_queries_with_2_years_as_with_6(main_user, 
     assert six == two
 
 
-def test_income_post_save_first_year_record():
-    obj1 = IncomeFactory(date=date(1974, 1, 1), price=5)
-
-    AccountBalance.objects.all().delete()
-
-    obj2 = IncomeFactory(date=date(1999, 1, 1), price=1)
-
-    actual = AccountBalance.objects.get(account_id=obj2.account.pk, year=1999)
-    assert actual.past == 5
-    assert actual.incomes == 1
-    assert actual.expenses == 0
-    assert actual.balance == 6
-    assert actual.delta == -6
-
-    actual = AccountBalance.objects.get(account_id=obj1.account.pk, year=1974)
-    assert actual.past == 0
-    assert actual.incomes == 5
-    assert actual.expenses == 0
-    assert actual.balance == 5
-    assert actual.delta == -5
-
-
-def test_income_post_delete_new_signal():
-    IncomeFactory(date=date(1974, 1, 1), price=5)
-    obj = IncomeFactory(date=date(1999, 1, 1), price=1)
-
-    actual = AccountBalance.objects.get(account_id=obj.account.pk, year=1999)
-    assert actual.past == 5
-    assert actual.incomes == 1
-    assert actual.expenses == 0
-    assert actual.balance == 6
-    assert actual.delta == -6
-
-    obj.delete()
-
-    assert not AccountBalance.objects.filter(
-        account_id=obj.account.pk, year=1999
-    ).exists()
-
-
-def test_income_post_delete_empty_account_balance_table():
-    obj_stay = IncomeFactory(date=date(1974, 1, 1), price=5)
-    obj_del = IncomeFactory(date=date(1999, 1, 1), price=1)
-
-    AccountBalance.objects.all().delete()
-
-    obj_del.delete()
-
-    actual = [
-        (row.year, row.past, row.incomes, row.expenses, row.balance, row.delta)
-        for row in AccountBalance.objects.filter(account=obj_stay.account)
-    ]
-    others = AccountBalance.objects.exclude(account=obj_stay.account)
-
-    assert actual == [(1974, 0, 5, 0, 5, -5), (1975, 5, 0, 0, 5, -5)]
-    assert not others.exists()
-
-
-def test_income_years_sum(main_user):
-    IncomeFactory(date=date(1998, 1, 1), price=4.0)
-    IncomeFactory(date=date(1998, 1, 1), price=4.0)
-    IncomeFactory(date=date(1999, 1, 1), price=5.0)
-    IncomeFactory(date=date(1999, 1, 1), price=5.0)
-
-    actual = list(IncomeModelService(main_user).sum_by_year())
-
-    assert actual == [{"year": 1998, "sum": 8.0}, {"year": 1999, "sum": 10.0}]
+# (year, past, incomes, expenses, balance, delta) of the account's balance rows
+SAVED_FROM_1974 = [
+    (1974, 0, 5, 0, 5, -5),
+    *[(year, 5, 0, 0, 5, -5) for year in range(1975, 1999)],
+    (1999, 5, 1, 0, 6, -6),
+    (2000, 6, 0, 0, 6, -6),
+]
 
 
 @pytest.mark.parametrize(
-    "types, expected",
-    [(["x"], 10.0), (["x", "y"], 25.0)],
-    ids=["one_type", "two_types"],
+    "before, act, expected",
+    [
+        pytest.param(_left_alone, _left_alone, SAVED_FROM_1974, id="save"),
+        pytest.param(
+            _balances_emptied,
+            _left_alone,
+            SAVED_FROM_1974,
+            id="save_into_no_balances",
+        ),
+        pytest.param(
+            _left_alone,
+            _deleted,
+            [(1974, 0, 5, 0, 5, -5), (1975, 5, 0, 0, 5, -5)],
+            id="delete",
+        ),
+        pytest.param(
+            _balances_emptied,
+            _deleted,
+            [(1974, 0, 5, 0, 5, -5), (1975, 5, 0, 0, 5, -5)],
+            id="delete_from_no_balances",
+        ),
+    ],
 )
-def test_income_year_sum_filter(main_user, types, expected):
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=5.0,
-        income_type=IncomeTypeFactory(title="1", type="x"),
-    )
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=5.0,
-        income_type=IncomeTypeFactory(title="2", type="x"),
-    )
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=15.0,
-        income_type=IncomeTypeFactory(title="3", type="y"),
-    )
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=20.0,
-        income_type=IncomeTypeFactory(title="4", type="z"),
-    )
+def test_an_income_rebuilds_its_accounts_years_from_the_first(
+    main_user, before, act, expected
+):
+    cash = AccountFactory(title="Cash")
+    IncomeFactory(date=date(1974, 1, 1), price=5, account=cash)
+    before()
+    later = IncomeFactory(date=date(1999, 1, 1), price=1, account=cash)
 
-    actual = list(IncomeModelService(main_user).sum_by_year(types))
+    act(later)
 
-    assert actual == [{"year": 1999, "sum": expected}]
+    assert [
+        (row.year, row.past, row.incomes, row.expenses, row.balance, row.delta)
+        for row in AccountBalanceModelService(main_user).items().order_by("year")
+    ] == expected
 
 
 def test_income_journal_is_its_accounts(second_user):

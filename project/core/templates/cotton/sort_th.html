@@ -2,6 +2,6 @@
 
 {% with direction=descending|yesno:"descending,ascending" %}
 <th{% if column == "total" %} class="month-table__total"{% endif %}{% if key == active %} aria-sort="{{ direction }}"{% endif %}>
-    <button type="button" class="sort-th"{% if prefix %} id="{{ prefix }}-sort-{{ key }}"{% endif %} data-sort="{{ direction }}" hx-get="{{ url|required:"url"|ordered_by:key }}" hx-target="{{ target }}">{{ slot }}</button>
+    <button type="button" class="sort-th"{% if prefix %} id="{{ prefix }}-sort-{{ key }}"{% endif %} data-sort="{{ direction }}" hx-get="{{ url|required:"url"|ordered_by:key }}" hx-target="{{ target }}"{% if target == "#tab_content" %} hx-sync="#tab_content:replace"{% endif %}>{{ slot }}</button>
 </th>
 {% endwith %}

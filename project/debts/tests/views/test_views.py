@@ -9,7 +9,10 @@ from django.urls import resolve, reverse
 from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
+    INVALID_CHOICE,
     PAPER_PARTS,
+    REQUIRED,
+    TOO_SHORT_OF_3,
     acts_both_ways,
     at_least,
     both_ways,
@@ -448,11 +451,11 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
 
     content = client_logged.get(url).content.decode("utf-8")
 
+    assert form_posts_to(content, form_id) == url
     assert (
-        form_posts_to(content, form_id, url),
         re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", content),
         [pattern for pattern in expected if not re.search(pattern, content)],
-    ) == (True, [title], [])
+    ) == ([title], [])
 
 
 @pytest.mark.parametrize(
@@ -463,12 +466,8 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
             {"date": "x", "name": "A", "price": "0"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                ("account", "Šis laukas yra privalomas."),
-                (
-                    "name",
-                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-                    "(dabartinis ilgis 1).",
-                ),
+                ("account", REQUIRED),
+                ("name", TOO_SHORT_OF_3.format(1)),
                 ("price", at_least("0.01")),
             ],
             id="debt",
@@ -477,9 +476,9 @@ def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
             "debts:return_new",
             {"debt": "A", "price": "0"},
             [
-                ("date", "Šis laukas yra privalomas."),
-                ("account", "Šis laukas yra privalomas."),
-                ("debt", "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."),
+                ("date", REQUIRED),
+                ("account", REQUIRED),
+                ("debt", INVALID_CHOICE),
                 ("price", at_least("0.01")),
             ],
             id="return",

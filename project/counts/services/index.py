@@ -6,7 +6,6 @@ from ...core.lib.day_stats import Stats
 from ...core.lib.translation import MONTH_ABBREVIATIONS
 from ..lib.rhythm import GapBin
 from .counter_life import CounterLife
-from .model_services import CountModelService
 
 
 class IndexService:
@@ -33,14 +32,10 @@ class IndexService:
 
 
 def load_index_service(life: CounterLife) -> dict:
-    daily = list(
-        CountModelService(life.user).sum_by_day(year=life.boundary.year, slug=life.slug)
-    )
-
     return {
         "calendar": CalendarGrid.build(
             life.boundary,
-            daily_data=daily,
+            daily_data=life.days_of_year,
             earlier=life.earlier,
             empty_title=_("No records"),
             low_title=_("No records"),

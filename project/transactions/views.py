@@ -86,15 +86,17 @@ class TransactionsMixin:
 
 
 class New(TransactionsMixin, CreateViewMixin):
-    pass
+    url_name = "transactions:new"
 
 
 class Update(TransactionsMixin, PriceToFloatViewMixin, UpdateViewMixin):
     service_class = TransactionModelService
+    url_name = "transactions:update"
 
 
 class Delete(TransactionsMixin, DeleteViewMixin):
     service_class = TransactionModelService
+    url_name = "transactions:delete"
     modal_form_title = _("Delete transaction")
 
 
@@ -106,17 +108,17 @@ class SalesMixin:
 
 
 class SavingsCloseNew(SalesMixin, CreateViewMixin):
-    url_name = "savings_close_new"
+    url_name = "transactions:savings_close_new"
 
 
 class SavingsCloseUpdate(SalesMixin, PriceToFloatViewMixin, UpdateViewMixin):
     service_class = SavingCloseModelService
-    url_name = "savings_close_update"
+    url_name = "transactions:savings_close_update"
 
 
 class SavingsCloseDelete(SalesMixin, DeleteViewMixin):
     service_class = SavingCloseModelService
-    url_name = "savings_close_delete"
+    url_name = "transactions:savings_close_delete"
     modal_form_title = _("Delete transaction")
 
 
@@ -128,15 +130,15 @@ class SwitchesMixin:
 
 
 class SavingsChangeNew(SwitchesMixin, CreateViewMixin):
-    url_name = "savings_change_new"
+    url_name = "transactions:savings_change_new"
 
 
 class SavingsChangeUpdate(SwitchesMixin, PriceToFloatViewMixin, UpdateViewMixin):
     service_class = SavingChangeModelService
-    url_name = "savings_change_update"
+    url_name = "transactions:savings_change_update"
 
 
 class SavingsChangeDelete(SwitchesMixin, DeleteViewMixin):
     service_class = SavingChangeModelService
-    url_name = "savings_change_delete"
+    url_name = "transactions:savings_change_delete"
     modal_form_title = _("Delete transaction")

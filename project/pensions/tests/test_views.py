@@ -6,6 +6,9 @@ import time_machine
 from django.urls import reverse
 
 from ...core.tests.utils import (
+    INVALID_CHOICE,
+    NO_AMOUNT,
+    REQUIRED,
     clean_content,
     closed_fold,
     field_errors,
@@ -55,13 +58,10 @@ def test_pensions_save(client_logged):
             {"date": "x", "price": "x", "pension_type": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "pension_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("pension_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
-                ("price", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
-                ("fee", "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."),
+                ("price", NO_AMOUNT),
+                ("fee", NO_AMOUNT),
             ],
             models.Pension,
             id="pension",
@@ -69,7 +69,7 @@ def test_pensions_save(client_logged):
         pytest.param(
             "/pensions/type/new/",
             {"title": ""},
-            [("title", "Šis laukas yra privalomas.")],
+            [("title", REQUIRED)],
             models.PensionType,
             id="pension_type",
         ),
@@ -188,7 +188,7 @@ def test_view_pensions_delete(client_logged):
 
     client_logged.post(url, follow=True)
 
-    assert models.Pension.objects.all().count() == 0
+    assert list(models.Pension.objects.all()) == []
 
 
 def _other_journals_pension(journal):
@@ -227,7 +227,7 @@ def test_pensions_delete_other_journal_post_form(client_logged, second_user):
     url = reverse("pensions:delete", kwargs={"pk": i2.pk})
     client_logged.post(url)
 
-    assert Pension.objects.all().count() == 1
+    assert list(Pension.objects.all()) == [i2]
 
 
 # the update renames a fund of its own, so either save leaves one fund

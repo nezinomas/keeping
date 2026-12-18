@@ -87,9 +87,6 @@ class SavingBalance(ProfitBalance):
     class Meta:
         ordering = ["year", "saving_type__pk"]
 
-    def __str__(self):
-        return self.saving_type.title
-
     @property
     def owner(self) -> SavingType:
         return self.saving_type

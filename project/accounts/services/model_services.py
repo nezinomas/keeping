@@ -1,34 +1,16 @@
-from django.db.models import Q
 from django.db.models.functions import ExtractYear
 
 from ...core.services.model_services import (
-    BaseModelService,
-    DatedModelService,
+    ClosableOwnerModelService,
+    YearRowModelService,
     max_year,
 )
 from .. import models
 
 
-class AccountModelService(BaseModelService):
-    def get_queryset(self):
-        return models.Account.objects.select_related("journal").filter(
-            journal=self.user.journal
-        )
-
-    def items(self):
-        return self.items_in(self.user.selected_year())
-
-    def items_in(self, year: int):
-        return self.objects.filter(Q(closed__isnull=True) | Q(closed__gte=year))
-
-    def closed_before(self, year: int):
-        return self.objects.filter(closed__lt=year).order_by("closed", "title")
-
-    def all(self):
-        return self.objects.all()
-
-    def none(self):
-        return self.objects.none()
+class AccountModelService(ClosableOwnerModelService):
+    model = models.Account
+    order = ("closed", "title")
 
     def latest_row_year(self, account: models.Account) -> int:
         if not account.pk:
@@ -48,14 +30,11 @@ class AccountModelService(BaseModelService):
         )
 
 
-class AccountBalanceModelService(DatedModelService):
+class AccountBalanceModelService(YearRowModelService):
     def get_queryset(self):
         return models.AccountBalance.objects.select_related("account").filter(
             account__journal=self.user.journal
         )
 
-    def items(self):
-        return self.objects.all()
-
     def year(self, year: int):
-        return self.objects.filter(year=year).order_by("account__title")
+        return super().year(year).order_by("account__title")

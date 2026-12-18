@@ -15,12 +15,16 @@ from django.db.models.expressions import Combinable
 from django.db.models.functions import Coalesce, ExtractYear, TruncMonth
 
 from ...core.lib.date import last_months_window
-from ...core.lib.table_columns import SAVINGS
+from ...core.lib.table_columns import ACCOUNT_FEE, SAVINGS
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import (
-    BaseModelService,
+    ClosableOwnerModelService,
     DatedModelService,
+    YearRowModelService,
     max_year,
+    profit_sums,
+    sums_by_type,
+    yearly_sums,
 )
 from .. import models
 
@@ -28,29 +32,10 @@ CHARGED = Q(saving_type__fee_source=models.SavingType.FeeSource.ACCOUNT)
 YearRows = tuple[tuple[QuerySet, Combinable], ...]
 
 
-class SavingTypeModelService(BaseModelService):
+class SavingTypeModelService(ClosableOwnerModelService):
     # Fondai's two tables; NULL sorts first on SQLite and MariaDB, so never-closed lead
-    ORDER = ("closed", "type", "title")
-
-    def get_queryset(self):
-        return models.SavingType.objects.select_related("journal").filter(
-            journal=self.user.journal
-        )
-
-    def all(self):
-        return self.objects.all()
-
-    def none(self):
-        return self.objects.none()
-
-    def items(self):
-        return self.items_in(self.user.selected_year())
-
-    def items_in(self, year: int):
-        return self.objects.filter(Q(closed__isnull=True) | Q(closed__gte=year))
-
-    def closed_before(self, year: int):
-        return self.objects.filter(closed__lt=year).order_by(*self.ORDER)
+    order = ("closed", "type", "title")
+    model = models.SavingType
 
     def latest_row_year(self, fund: models.SavingType) -> int:
         if not fund.pk:
@@ -99,12 +84,6 @@ class SavingModelService(SumMixin, DatedModelService):
             saving_type__journal=self.user.journal
         )
 
-    def year(self, year):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects
-
     def sum_by_year(self):
         return self.year_sum(self.objects)
 
@@ -123,13 +102,13 @@ class SavingModelService(SumMixin, DatedModelService):
     def account_fees_by_month(self, year: int):
         """Fees the accounts paid on top of the invested price, for the cash flow."""
         return self.month_sum(self._account_charged(), year, sum_column="fee").annotate(
-            title=Value("savings_account_fee")
+            title=Value(ACCOUNT_FEE)
         )
 
     def account_fees_by_day(self, year: int, month: int):
-        return self.day_sum(
+        return self.day_sum_of_month(
             self._account_charged(), year, month, sum_column="fee"
-        ).annotate(title=Value("savings_account_fee"))
+        ).annotate(title=Value(ACCOUNT_FEE))
 
     def spent_last_months(self, today: date, months: int = 6):
         """The savings of the `months` whole months before `today`'s, with the
@@ -145,43 +124,20 @@ class SavingModelService(SumMixin, DatedModelService):
         return self.objects.filter(date__range=last_months_window(today, months))
 
     def sum_by_month_and_type(self, year: int):
-        return (
-            self.objects.filter(date__year=year)
-            .values("saving_type")
-            .annotate(date=TruncMonth("date"))
-            .values("date")
-            .annotate(sum=Sum("price"))
-            .order_by("saving_type__title", "date")
-            .values("date", "sum", title=F("saving_type__title"))
-        )
+        return sums_by_type(self.year(year), TruncMonth, "saving_type")
 
-    def sum_by_day_and_type(self, year: int, month: int):
-        return self.day_sum(self.objects, year=year, month=month).values(
-            "date", "sum", title=F("saving_type__title")
-        )
-
-    def sum_by_day(self, year: int, month: int):
-        return self.day_sum(self.objects, year=year, month=month).annotate(
+    def sum_by_day_of_month(self, year: int, month: int):
+        return self.day_sum_of_month(self.objects, year=year, month=month).annotate(
             title=Value(SAVINGS)
         )
 
     def incomes(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "saving_type__title")
-            .annotate(incomes=Sum("price"), fee=Sum("fee"))
-            .values("year", "incomes", "fee", category_id=F("saving_type__pk"))
-            .order_by("year", "category_id")
+        return yearly_sums(
+            self.objects, "saving_type", incomes=Sum("price"), fee=Sum("fee")
         )
 
     def expenses(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "account__title")
-            .annotate(expenses=Sum(self._cash_out()))
-            .values("year", "expenses", category_id=F("account__pk"))
-            .order_by("year", "category_id")
-        )
+        return yearly_sums(self.objects, "account", expenses=Sum(self._cash_out()))
 
     @staticmethod
     def _cash_out():
@@ -193,21 +149,18 @@ class SavingModelService(SumMixin, DatedModelService):
         )
 
 
-class SavingBalanceModelService(DatedModelService):
+class SavingBalanceModelService(YearRowModelService):
     def get_queryset(self):
         return models.SavingBalance.objects.select_related("saving_type").filter(
             saving_type__journal=self.user.journal
         )
 
-    def items(self):
-        return self.objects
-
     def year(self, year: int):
-        return self._year_ordered(self.objects.filter(year=year))
+        return self._year_ordered(super().year(year))
 
     def year_of_types(self, year: int, types):
         return self._year_ordered(
-            self.objects.filter(year=year, saving_type__type__in=types)
+            super().year(year).filter(saving_type__type__in=types)
         )
 
     @staticmethod
@@ -216,24 +169,4 @@ class SavingBalanceModelService(DatedModelService):
 
     def sum_by_type(self):
         """Per year and type, summed over the rows that show a profit."""
-        return (
-            self.objects.filter(models.SavingBalance.shows_profit_q())
-            .values("year", type=F("saving_type__type"))
-            .annotate(
-                incomes=Sum("incomes"),
-                profit=Sum("profit_sum"),
-                total=Sum("market_value"),
-                fee=Sum("fee"),
-            )
-            .order_by("year")
-            .values("year", "incomes", "profit", "total", "fee", "type")
-        )
-
-    def sum_by_year(self):
-        return (
-            self.objects.annotate(y=F("year"))
-            .values("y")
-            .annotate(incomes=Sum("incomes"), profit=Sum("profit_sum"))
-            .order_by("year")
-            .values("year", "incomes", "profit")
-        )
+        return profit_sums(self.objects, type=F("saving_type__type"))

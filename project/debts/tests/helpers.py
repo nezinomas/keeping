@@ -20,6 +20,8 @@ from .factories import (
 )
 
 LEND, BORROW = Debt.DebtType.LEND, Debt.DebtType.BORROW
+# the refusal to close a debt not yet returned, as its msgstr spells it
+CANT_CLOSE = "Negalite uždaryti dar negrąžintos skolos."
 DEBT_TYPES = [LEND, BORROW]
 
 DEBT_FACTORIES = {Debt.DebtType.LEND: LendFactory, Debt.DebtType.BORROW: BorrowFactory}
@@ -71,11 +73,22 @@ def figure_cells(content):
     ]
 
 
+def balance_fields(row):
+    return {
+        "title": row.account.title,
+        "incomes": row.incomes,
+        "expenses": row.expenses,
+        "balance": row.balance,
+    }
+
+
 def assert_balance(actual, *, title, incomes, expenses, balance):
-    assert actual.account.title == title
-    assert actual.incomes == incomes
-    assert actual.expenses == expenses
-    assert actual.balance == balance
+    assert balance_fields(actual) == {
+        "title": title,
+        "incomes": incomes,
+        "expenses": expenses,
+        "balance": balance,
+    }
 
 
 def account_read_queries(service):

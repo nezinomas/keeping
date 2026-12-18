@@ -349,6 +349,7 @@ def test_search_totals(quantities, expect):
         pytest.param([], date(1999, 6, 15), {}, id="no_match"),
     ],
 )
+@factory.django.mute_signals(post_save)
 def test_a_search_charts_its_sums(rows, today, expected):
     for when, cents in rows:
         ExpenseFactory(date=when, price=cents)

@@ -1,7 +1,7 @@
 from datetime import date
 
 from ....users.models import User
-from ..index.presenters import year_strip_rows
+from ..index.presenters import YearStripFigure, year_strip_rows
 from .calculators import ForecastCalculator
 from .providers import ForecastDataProvider
 
@@ -13,7 +13,7 @@ def get_month(year: int, today: date) -> int:
     return 12 if year < today.year else today.month
 
 
-def load_service(user: User, year: int, today: date) -> list[dict]:
+def load_service(user: User, year: int, today: date) -> list[YearStripFigure]:
     month = get_month(year, today)
 
     provider = ForecastDataProvider(user, year)

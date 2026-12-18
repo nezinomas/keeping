@@ -2,6 +2,15 @@ from datetime import date
 
 import pytest
 
+from ...core.tests.utils import (
+    INVALID_CHOICE,
+    NO_AMOUNT,
+    NO_LATIN_LETTER_OR_DIGIT,
+    REQUIRED,
+    at_least,
+    too_long,
+    too_short,
+)
 from ..forms import PensionForm, PensionTypeForm
 from .factories import PensionTypeFactory
 
@@ -35,38 +44,24 @@ def test_pension_type_valid_data(main_user):
 
 
 @pytest.mark.parametrize(
-    "data",
-    [{}, {"title": None}, {"title": "a" * 255}, {"title": "aa"}],
-    ids=["blank", "null", "too_long", "too_short"],
-)
-def test_pension_type_invalid_title(main_user, data):
-    form = PensionTypeForm(user=main_user, today=TODAY, data=data)
-
-    assert not form.is_valid()
-
-    assert list(form.errors) == ["title"]
-
-
-@pytest.mark.parametrize(
-    ("title", "existing", "message"),
+    ("data", "existing", "message"),
     [
-        ("Būstas", ["Būstas"], "„Būstas“ jau yra."),
-        (
-            "...",
-            [],
-            "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo.",
-        ),
+        ({"title": "Būstas"}, ["Būstas"], "„Būstas“ jau yra."),
+        ({"title": "..."}, [], NO_LATIN_LETTER_OR_DIGIT),
+        ({}, [], REQUIRED),
+        ({"title": None}, [], REQUIRED),
+        ({"title": "a" * 255}, [], too_long(100, 255)),
+        ({"title": "aa"}, [], too_short(3, 2)),
     ],
-    ids=["identical_title", "empty_slug"],
+    ids=["identical_title", "empty_slug", "blank", "null", "too_long", "too_short"],
 )
-def test_pension_type_title_error(main_user, title, existing, message):
+def test_pension_type_title_error(main_user, data, existing, message):
     for existing_title in existing:
         PensionTypeFactory(title=existing_title)
 
-    form = PensionTypeForm(user=main_user, today=TODAY, data={"title": title})
+    form = PensionTypeForm(user=main_user, today=TODAY, data=data)
 
-    assert not form.is_valid()
-    assert form.errors["title"] == [message]
+    assert form.errors == {"title": [message]}
 
 
 def test_pension_init_fields(main_user):
@@ -116,8 +111,10 @@ def test_pension_saves_price_and_fee_in_cents(main_user, posted, price, fee):
     assert data.pension_type.title == t.title
 
 
-@pytest.mark.parametrize("year", [1998, 2001])
+@pytest.mark.parametrize("year", [1996, 2001])
 def test_pension_invalid_date(main_user, year):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     t = PensionTypeFactory()
 
     form = PensionForm(
@@ -132,16 +129,15 @@ def test_pension_invalid_date(main_user, year):
         },
     )
 
-    assert not form.is_valid()
-    assert "Metai turi būti tarp 1999 ir 2000" in form.errors["date"]
+    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
 def test_pension_initial_date_is_today_in_the_users_year(main_user):
-    assert main_user.year == 1999
+    main_user.year = 2003
 
     form = PensionForm(user=main_user, today=date(2005, 3, 4)).as_p()
 
-    assert '<input type="text" name="date" value="1999-03-04"' in form
+    assert '<input type="text" name="date" value="2003-03-04"' in form
 
 
 def test_pension_date_widget(main_user):
@@ -153,20 +149,27 @@ def test_pension_date_widget(main_user):
 def test_pension_blank_data(main_user):
     form = PensionForm(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
+    assert form.errors == {
+        "date": [REQUIRED],
+        "price": [NO_AMOUNT],
+        "fee": [NO_AMOUNT],
+        "pension_type": [REQUIRED],
+    }
 
-    assert "date" in form.errors
-    assert "price" in form.errors
-    assert "fee" in form.errors
-    assert "pension_type" in form.errors
+
+NOT_NEGATIVE = at_least(0)
 
 
 @pytest.mark.parametrize(
-    "posted",
-    [{"price": "0", "fee": "0"}, {"price": "-10"}, {"fee": "-10"}],
+    "posted, errors",
+    [
+        ({"price": "0", "fee": "0"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
+        ({"price": "-10"}, {"price": [NOT_NEGATIVE, NO_AMOUNT], "fee": [NO_AMOUNT]}),
+        ({"fee": "-10"}, {"price": [NO_AMOUNT], "fee": [NOT_NEGATIVE, NO_AMOUNT]}),
+    ],
     ids=["zero", "negative_price", "negative_fee"],
 )
-def test_pension_price_and_fee_need_a_positive_one(main_user, posted):
+def test_pension_price_and_fee_need_a_positive_one(main_user, posted, errors):
     t = PensionTypeFactory()
 
     form = PensionForm(
@@ -180,9 +183,7 @@ def test_pension_price_and_fee_need_a_positive_one(main_user, posted):
         },
     )
 
-    assert not form.is_valid()
-    assert "price" in form.errors
-    assert "fee" in form.errors
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])
@@ -216,5 +217,4 @@ def test_pension_rejects_a_type_of_another_journal(main_user, second_user):
         },
     )
 
-    assert not form.is_valid()
-    assert "pension_type" in form.errors
+    assert form.errors == {"pension_type": [INVALID_CHOICE]}

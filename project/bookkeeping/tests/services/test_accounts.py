@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from ...services.accounts import load_service
+from ...services.accounts import AccountsTotal, load_service
 from ..helper import seed_account_balances
 
 pytestmark = pytest.mark.django_db
@@ -36,6 +36,14 @@ def test_total_row(main_user, seeded, expect):
         ]
     )
 
-    actual = load_service(main_user, 1999)["total_row"]
+    actual = load_service(main_user, 1999).total_row
 
-    assert actual == expect
+    assert actual == AccountsTotal(**expect)
+
+
+def test_the_rows_read_by_account_title(main_user):
+    seed_account_balances([("B", 1999, {}), ("A", 1999, {})])
+
+    actual = load_service(main_user, 1999).items
+
+    assert [row.account.title for row in actual] == ["A", "B"]

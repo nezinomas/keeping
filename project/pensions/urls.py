@@ -1,8 +1,9 @@
 from django.urls import path
 
 from . import views
+from .apps import APP_NAME
 
-app_name = "pensions"
+app_name = APP_NAME
 
 urlpatterns = [
     path("new/", views.New.as_view(), name="new"),

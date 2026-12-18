@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from django_htmx.http import trigger_client_event
 
 from ..core.tabs import Tab, Tabs
+from .apps import APP_NAME
 from .lib.drink_type_control import (
     DrinkTypeControl,
     DrinkTypeSelector,
@@ -17,7 +18,7 @@ from .lib.drink_type_control import (
 
 @dataclass(frozen=True)
 class DrinkTab(Tab):
-    app = "drinks"
+    app = APP_NAME
     control: Callable[[str], DrinkTypeControl]
 
     @property

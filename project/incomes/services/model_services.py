@@ -1,22 +1,20 @@
-from collections.abc import Sequence
+from django.db.models import Sum, Value
+from django.db.models.functions import TruncMonth, TruncYear
 
-from django.db.models import F, Sum, Value
-from django.db.models.functions import ExtractYear, TruncMonth, TruncYear
-
+from ...core.lib.table_columns import INCOMES
 from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import BaseModelService, DatedModelService
+from ...core.services.model_services import (
+    DatedModelService,
+    JournalTypeModelService,
+    sums_by_type,
+    yearly_sums,
+)
 from ...core.services.span_sums import SpanReadsMixin
 from .. import models
 
 
-class IncomeTypeModelService(BaseModelService):
-    def get_queryset(self):
-        return models.IncomeType.objects.select_related("journal").filter(
-            journal=self.user.journal
-        )
-
-    def items(self):
-        return self.objects.all()
+class IncomeTypeModelService(JournalTypeModelService):
+    model = models.IncomeType
 
 
 class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
@@ -25,57 +23,20 @@ class IncomeModelService(SpanReadsMixin, SumMixin, DatedModelService):
             income_type__journal=self.user.journal
         )
 
-    def year(self, year: int):
-        return self.items().filter(date__year=year)
+    def sum_by_year(self):
+        return self.year_sum(self.objects)
 
-    def items(self):
-        return self.objects.all()
+    def sum_by_month(self, year: int):
+        return self.month_sum(self.objects, year).annotate(title=Value(INCOMES))
 
-    def sum_by_year(self, income_type: Sequence[str] = ()):
-        qs = self.objects
-
-        if income_type:
-            qs = qs.filter(income_type__type__in=income_type)
-
-        return self.year_sum(qs)
-
-    def sum_by_month(self, year: int, month: int = 0):
-        return self.month_sum(self.objects, year, month).annotate(
-            title=Value("incomes")
-        )
+    def total_of_month(self, year: int, month: int) -> int:
+        return self.month(year, month).aggregate(Sum("price", default=0))["price__sum"]
 
     def sum_by_month_and_type(self, year: int):
-        return (
-            self.objects.filter(date__year=year)
-            .annotate(month=TruncMonth("date"))
-            .values("month", "income_type")
-            .annotate(
-                sum=Sum("price"),
-                title=F("income_type__title"),
-                date=F("month"),
-            )
-            .order_by("income_type__title", "date")
-            .values("date", "sum", "title")
-        )
+        return sums_by_type(self.year(year), TruncMonth, "income_type")
 
     def sum_by_year_and_type(self):
-        return (
-            self.objects.annotate(year=TruncYear("date"))
-            .values("year", "income_type")
-            .annotate(
-                sum=Sum("price"),
-                title=F("income_type__title"),
-                date=F("year"),
-            )
-            .order_by("income_type__title", "date")
-            .values("date", "sum", "title")
-        )
+        return sums_by_type(self.objects, TruncYear, "income_type")
 
     def incomes(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "account__title")
-            .annotate(incomes=Sum("price"))
-            .values("year", "incomes", category_id=F("account__pk"))
-            .order_by("year", "account")
-        )
+        return yearly_sums(self.objects, "account", incomes=Sum("price"))

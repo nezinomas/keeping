@@ -1,7 +1,5 @@
 from functools import cached_property
 
-from django.db.models import Sum
-
 from ....expenses.services.model_services import (
     ExpenseModelService,
     ExpenseTypeModelService,
@@ -20,10 +18,10 @@ from .dtos import DienosDTO, PlanasDTO
 
 
 class MonthDataProvider:
-    def __init__(self, user: User):
+    def __init__(self, user: User, year: int, month: int):
         self.user = user
-        self.year = user.selected_year()
-        self.month = user.month
+        self.year = year
+        self.month = month
 
     def dienos_data(self) -> DienosDTO:
         return DienosDTO(**self._dienos_fields())
@@ -33,11 +31,7 @@ class MonthDataProvider:
             **self._dienos_fields(),
             last_year_expenses=self._expenses(self.year - 1),
             last_year_savings=self._savings(self.year - 1),
-            incomes=(
-                IncomeModelService(self.user)
-                .objects.filter(date__year=self.year, date__month=self.month)
-                .aggregate(Sum("price", default=0))["price__sum"]
-            ),
+            incomes=IncomeModelService(self.user).total_of_month(self.year, self.month),
             account_fees=list(
                 SavingModelService(self.user).account_fees_by_day(self.year, self.month)
             ),
@@ -60,11 +54,13 @@ class MonthDataProvider:
 
     def _expenses(self, year: int) -> list[dict]:
         return list(
-            ExpenseModelService(self.user).sum_by_day_and_type(year, self.month)
+            ExpenseModelService(self.user).sum_by_day_of_month_and_type(
+                year, self.month
+            )
         )
 
     def _savings(self, year: int) -> list[dict]:
-        return list(SavingModelService(self.user).sum_by_day(year, self.month))
+        return list(SavingModelService(self.user).sum_by_day_of_month(year, self.month))
 
     def _dienos_fields(self) -> dict:
         return {

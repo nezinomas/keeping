@@ -16,8 +16,10 @@ from ...core.tests.utils import (
     FILLED_FIGURE,
     FOLD_SWITCH,
     FOLDED,
+    INVALID_CHOICE,
     OPTIONS,
     PAPER_PARTS,
+    PICK,
     acts_both_ways,
     both_ways,
     closed_fold,
@@ -497,10 +499,10 @@ def test_a_form_posts_to_its_own_url_under_the_kinds_title(client_logged, kind, 
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert (
-        form_posts_to(actual, "generic-form", url),
-        re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
-    ) == (True, [kind.modal_title])
+    assert form_posts_to(actual, "generic-form") == url
+    assert re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual) == [
+        kind.modal_title
+    ]
 
 
 def _post_new(client_logged, kind, **extra):
@@ -553,20 +555,14 @@ def test_save_invalid_data(client_logged, kind):
         0,
         [
             ("date", "Įveskite tinkamą datą."),
-            (
-                "from_account",
-                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-            ),
-            (
-                "to_account",
-                "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-            ),
+            ("from_account", INVALID_CHOICE),
+            ("to_account", INVALID_CHOICE),
             ("price", "Įveskite skaičių."),
         ],
     )
 
 
-PICK = ("- Pasirinkti -", False)
+UNPICKED = (PICK, False)
 # (label, selected) of each option of each select a form draws
 SELECT = re.compile(r'<select name="(\w+)"[^>]*>(.*?)</select>', re.S)
 
@@ -579,7 +575,7 @@ def _selects(content):
 
 
 # the From and the To a transaction or a switch moves between, both on its From list
-TO_IS_AN_ACCOUNT_TOO = [PICK, ("From", True), ("To", False)]
+TO_IS_AN_ACCOUNT_TOO = [UNPICKED, ("From", True), ("To", False)]
 
 
 @pytest.mark.parametrize(
@@ -596,7 +592,7 @@ TO_IS_AN_ACCOUNT_TOO = [PICK, ("From", True), ("To", False)]
             KINDS["sale"],
             {"price": 1, "fee": 1},
             {"fee": "0.01"},
-            [PICK, ("From", True)],
+            [UNPICKED, ("From", True)],
             id="sale",
         ),
         pytest.param(
@@ -626,7 +622,7 @@ def test_load_update_form(client_logged, kind, kwargs, fees, from_options):
         re.findall(r"<button[^>]*>\s*([^<]*?)\s*</button>", actual),
     ) == (
         {"date": "1999-01-03", "price": "0.01", **fees},
-        {"from_account": from_options, "to_account": [PICK, ("To", True)]},
+        {"from_account": from_options, "to_account": [UNPICKED, ("To", True)]},
         ["", "Atnaujinti ir uždaryti", "Uždaryti"],
     )
 
@@ -695,11 +691,11 @@ def test_delete_load_form(client_logged, kind):
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
+    assert form_posts_to(actual, "delete-form") == url
     assert (
-        form_posts_to(actual, "delete-form", url),
         re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
         delete_question(actual),
-    ) == (True, ["Trint pervedimą"], ["1999-01-03 From -&gt; To: 2,00"])
+    ) == (["Trint pervedimą"], ["1999-01-03 From -&gt; To: 2,00"])
 
 
 @by_kind

@@ -3,8 +3,9 @@ import re
 from decimal import Decimal
 from operator import truediv
 
+import pytest
 from django.contrib.sessions.middleware import SessionMiddleware
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.template import engines
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -54,7 +55,8 @@ SORT_PICK = re.compile(
 # a Sort header's button: its id, direction, url, target and label
 SORT_TH_BUTTON = (
     rf'<button type="button" {hook("sort-th")} id="([^"]*)" data-sort="([^"]*)"'
-    r' hx-get="([^"]*)" hx-target="([^"]*)">([^<]*)</button>'
+    r' hx-get="([^"]*)" hx-target="([^"]*)" hx-sync="#tab_content:replace">'
+    r"([^<]*)</button>"
 )
 
 
@@ -152,6 +154,11 @@ def split_class(attrs, *meant):
     return hooks_of(classes, *meant), re.sub(r'\s+class="[^"]*"', "", attrs)
 
 
+# the classes a paper table's shell carries by default; an app's own table adds its
+# hook
+PAPER_TABLE_HOOKS = ("hover", "main", "sticky-table", "striped")
+
+
 def table_shells(*meant):
     """A reader of each table's (hooks of `meant` its class holds, its other
     attributes)."""
@@ -204,7 +211,6 @@ ROW_ACT = re.compile(
 )
 
 
-# it also lists an old column's buttons, so a row drawing one fails
 def row_acts(content):
     """(the url a double click opens, [(url, label) of each Lead cell act anywhere
     in the row, then (column, url) of each button]) of each row: the whole `<tr>`,
@@ -287,6 +293,11 @@ def tab_fragment(client, url):
     return client.get(url, headers={"HX-Request": "true"}).content.decode()
 
 
+# an inherited sync: a GET under it replaces one into the tab panel still in flight
+TAB_CONTENT_SYNC = 'hx-sync:inherited="#tab_content:replace"'
+# an htmx attribute that writes: one under a sync would join its queue of GETs
+WRITES = re.compile(r"hx-(?:post|put|patch|delete)=")
+
 PAPER_PARTS = ("bundle", "subnav", "quick-add", "sticky headers", "tab panel")
 
 
@@ -294,7 +305,7 @@ def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
         '<link rel="stylesheet" href="/static/css/paper.min.css">' in content,
-        bool(re.search(rf"<nav {hook('subnav')}>", content)),
+        bool(re.search(rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>", content)),
         bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),
         bool(re.search(r'<main id="tab_content"', content)),
@@ -348,15 +359,51 @@ def delete_question(content):
     )
 
 
-def form_posts_to(content, form_id, url):
-    form = rf'<form method="POST" id="{form_id}"[^>]* hx-post="{re.escape(url)}"'
-    return bool(re.search(form, content))
+def form_posts_to(content, form_id):
+    """The url the form `form_id` posts to, "" when no such form posts: its
+    `hx-post` read after a space, so a `data-hx-post` never stands in for it."""
+    found = re.search(
+        rf'<form method="POST" id="{re.escape(form_id)}"[^>]* hx-post="([^"]*)"',
+        content,
+    )
+    return found[1] if found else ""
+
+
+# the name of each Tab the server marks open
+OPEN_TAB = re.compile(r'<button\s+id="tab-(\w+)"[^>]*aria-selected="true"')
+
+
+PAGING = re.compile(rf"<ul {hook('pagination')}[^>]*>(.*?)</ul>", re.S)
+PAGE_LINK = re.compile(r'<a role="button"([^>]*)>(.*?)</a>', re.S)
+PAGE_ARROWS = ("bi-chevron-double-left", "bi-chevron-double-right")
+
+
+def page_links(content):
+    """Each link the paging draws, in page order: its url, text, title, target,
+    the arrow hooks on it and those on its icon. An arrow's text is ""."""
+    return [
+        _page_link(dict(ATTRIBUTE.findall(attrs)), inner)
+        for paging in PAGING.findall(content)
+        for attrs, inner in PAGE_LINK.findall(paging)
+    ]
+
+
+def _page_link(attributes, inner):
+    icon = " ".join(re.findall(r'<i class="([^"]*)"', inner))
+    return {
+        "url": attributes.get("hx-get", ""),
+        "text": re.sub(r"<[^>]*>", "", inner).strip(),
+        "title": attributes.get("title", ""),
+        "target": attributes.get("hx-target", ""),
+        "hooks": hooks_of(attributes.get("class", ""), *PAGE_ARROWS),
+        "icon": hooks_of(icon, *PAGE_ARROWS),
+    }
 
 
 def nav_tabs(content):
     """(name, url, label) of each tab the subnav offers."""
     return re.findall(
-        r'<button\s+id="tab-(\w+)"[^>]*hx-get="([^"]*)"[^>]*>'
+        r'<button\s+id="tab-(\w+)"[^>]*\shx-get="([^"]*)"[^>]*>'
         r"\s*([^<]*?)\s*</button>",
         content,
     )
@@ -413,6 +460,40 @@ SWITCH = re.compile(
     rf"<span {hook('switch__label')}>([^<]*)</span>\s*</button>"
 )
 ATTRIBUTE = re.compile(r'([:@\w.-]+)="([^"]*)"')
+# the input {% csrf_token %} draws, before its value
+CSRF = 'type="hidden" name="csrfmiddlewaretoken"'
+# the user menu's Log out, as its msgstr spells it
+LOG_OUT = "Išsiregistruoti"
+# Django's translated refusal of an empty required field
+REQUIRED = "Šis laukas yra privalomas."
+# Django's translated placeholder of an unpicked select
+PICK = "- Pasirinkti -"
+# Django's translated refusal of a choice the field does not offer
+INVALID_CHOICE = "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima."
+# core/validators.py's refusals of a title, as the Lithuanian locale words them
+NO_LATIN_LETTER_OR_DIGIT = (
+    "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."
+)
+TITLE_CHARACTERS = (
+    "Pavadinimas gali turėti tik raides, skaičius, tarpus, brūkšnelius ir "
+    "pabraukimo simbolius."
+)
+EXPANDS = "Pavadinime negali būti „½“."
+# a saving's or pension's refusal of an empty Amount beside an empty Fee
+NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
+
+
+def account_closed(year: int) -> str:
+    """A dated form's refusal of an account closed in `year`."""
+    return (
+        "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
+        f"Sąskaita buvo uždaryta {year}."
+    )
+
+
+# a dated form's refusal of a fund, and of an account, closed in 1999
+FUND_CLOSED = "Fondas uždarytas 1999."
+ACCOUNT_CLOSED = account_closed(1999)
 
 
 def switch_attributes(model):
@@ -446,34 +527,36 @@ def _is_fold_switch(head, label):
     return switches(head) == [(switch_attributes("shown"), label)]
 
 
+def _owner_table(part):
+    """(attributes, header cells, (title, struck, closed label) of each owner) of a
+    fold's table."""
+    owners = OWNER_NAME.findall(part["body"])
+    return (
+        part["attrs"],
+        head_cells(part["body"]),
+        [(title, bool(struck), closed) for struck, title, closed in owners],
+    )
+
+
 def closed_fold(content, label):
     """The tab's tables, notice, the fold's head, and any filter line or switch
     outside it, in page order; `label` is the switch that unfolds the closed owners,
     and a head holding anything else reads as its markup."""
-    parts = []
-    for part in FOLD_PART.finditer(content):
-        if part["notice"] is not None:
-            parts.append(part["notice"])
-        elif part["head"] is not None:
-            parts.append(
-                FOLD_SWITCH if _is_fold_switch(part["head"], label) else part["head"]
-            )
-        elif part["filter_line"] is not None:
-            parts.append(OTHER_FILTER_LINE)
-        elif part["switch"] is not None:
-            parts.append(OTHER_SWITCH)
-        else:
-            parts.append(
-                (
-                    part["attrs"],
-                    head_cells(part["body"]),
-                    [
-                        (title, bool(struck), label)
-                        for struck, title, label in OWNER_NAME.findall(part["body"])
-                    ],
-                )
-            )
-    return parts
+    readers = {
+        "notice": lambda part: part["notice"],
+        "head": lambda part: (
+            FOLD_SWITCH if _is_fold_switch(part["head"], label) else part["head"]
+        ),
+        "filter_line": lambda part: OTHER_FILTER_LINE,
+        "switch": lambda part: OTHER_SWITCH,
+    }
+    return [
+        next(
+            (read for name, read in readers.items() if part[name] is not None),
+            _owner_table,
+        )(part)
+        for part in FOLD_PART.finditer(content)
+    ]
 
 
 # an empty Card's figure is its bare dash; stop at the next label, never pair Cards
@@ -589,6 +672,44 @@ def at_least(limit):
     return f"Įsitikinkite, kad reikšmė yra didesnė arba lygi {limit}."
 
 
+def at_most(limit):
+    """Django's `MaxValueValidator` message, as the Lithuanian locale words it."""
+    return f"Įsitikinkite, kad reikšmė yra mažesnė arba lygi {limit}."
+
+
+def slug_taken(title):
+    """core/validators.py's refusal of a title whose slug `title` holds."""
+    return f"Pavadinimas per daug panašus į jau esantį „{title}“."
+
+
+def not_a_choice(value):
+    """Django's refusal of a value a model field's choices lack, as the Lithuanian
+    locale words it."""
+    return f"Nurodykite tinkamą reikšmę. {value} nėra galimas pasirinkimas."
+
+
+def too_short(limit, length):
+    """Django's `MinLengthValidator` message for a value of `length` characters, as
+    the Lithuanian locale words it."""
+    return (
+        f"Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip {limit} ženklų "
+        f"(dabartinis ilgis {length})."
+    )
+
+
+# the refusal of a value shorter than 3 characters, its length formatted in
+TOO_SHORT_OF_3 = too_short(3, "{}")
+
+
+def too_long(limit, length):
+    """Django's `MaxLengthValidator` message for a value of `length` characters, as
+    the Lithuanian locale words it."""
+    return (
+        f"Įsitikinkite, kad reikšmė sudaryta iš nedaugiau kaip {limit} ženklų "
+        f"(dabartinis ilgis {length})."
+    )
+
+
 # a per-day figure is cents over a month's days, so it can hold a fraction of a cent
 DAY_FIGURE_CENTS = st.builds(
     truediv, st.integers(min_value=-(10**8), max_value=10**8), st.integers(1, 31)
@@ -598,3 +719,18 @@ DAY_FIGURE_CENTS = st.builds(
 def drawn_euros(figure):
     """A drawn money figure ("1.234,5", "+17", "planas -588") read back in euros."""
     return Decimal(figure.split()[-1].replace(".", "").replace(",", "."))
+
+
+def assert_slug_unique_per_journal(model, first, second, journal):
+    """A second title slugging to the first one's slug in one journal is refused.
+
+    SQLite names the constraint's columns, not the constraint (permitted-deviations.md).
+    """
+    model.objects.create(title=first, journal=journal)
+
+    table = re.escape(model._meta.db_table)
+    with pytest.raises(
+        IntegrityError,
+        match=rf"^UNIQUE constraint failed: {table}\.journal_id, {table}\.slug$",
+    ):
+        model.objects.create(title=second, journal=journal)

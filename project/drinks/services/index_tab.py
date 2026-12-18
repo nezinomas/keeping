@@ -34,6 +34,7 @@ from ..lib.drinks_stats import (
 )
 from ..tabs import TABS
 from .consumption_year import ConsumptionYear
+from .model_services import DrinkTargetDTO, NoDrinkTarget
 
 
 @dataclass(frozen=True)
@@ -106,7 +107,7 @@ class IndexTab:
                 today=boundary.today,
             ),
             limit=records.limit,
-            target_id=records.target.target_id,
+            target=records.target,
             latest=records.latest,
             today=boundary.today,
         )
@@ -139,11 +140,11 @@ class IndexBuilder:
         previous_stats: DrinkStats,
         frequency_stats: FrequencyStats,
         limit: DailyLimit | NoDailyLimit = NoDailyLimit(),
-        target_id: int = 0,
+        target: DrinkTargetDTO | NoDrinkTarget = NoDrinkTarget(),
         latest: PastRecord | NoPastRecord = NoPastRecord(),
     ):
         self._limit = limit
-        self._target_id = target_id
+        self._target = target
         self._latest = latest
         self._today = today
         self._drink_stats = drink_stats
@@ -206,12 +207,20 @@ class IndexBuilder:
 
         return YearOverYear(current, previous)
 
+    @property
+    def _no_drinks_this_year(self) -> bool:
+        return not self._drink_stats.yearly.total_quantity
+
+    @staticmethod
+    def _no_data(title: str) -> Card:
+        return EmptyStatCard(title, _("No data"))
+
     def _card_dry_days(self) -> Card:
         title = _("Days dry")
         dry = self.tbl_dry_days()
 
         if not dry.has_data:
-            return EmptyStatCard(title, _("No data"))
+            return self._no_data(title)
 
         return StatCard(
             title=title,
@@ -224,7 +233,7 @@ class IndexBuilder:
         frequency = self._frequency_stats
 
         if not frequency.drinking_days:
-            return EmptyStatCard(title, _("No data"))
+            return self._no_data(title)
 
         value = str(frequency.drinking_days)
         definition = _("Calendar days with at least one Drink recorded.")
@@ -264,8 +273,8 @@ class IndexBuilder:
     def _card_std_drinks(self) -> Card:
         title = _("Std drinks")
 
-        if not self._drink_stats.yearly.total_quantity:
-            return EmptyStatCard(title, _("No data"))
+        if self._no_drinks_this_year:
+            return self._no_data(title)
 
         stdav = self._drink_stats.yearly.stdav
         value = f"{stdav:.0f}"
@@ -285,11 +294,8 @@ class IndexBuilder:
     def _card_avg_per_day(self) -> Card:
         title = _("Avg per day")
 
-        if (
-            not self._drink_stats.yearly.total_quantity
-            or not self._boundary.days_elapsed
-        ):
-            return EmptyStatCard(title, _("No data"))
+        if self._no_drinks_this_year or not self._boundary.days_elapsed:
+            return self._no_data(title)
 
         avg = self._avg_daily(self._drink_stats)
         comparison = self._against_last_year(avg, self._avg_daily(self._previous_stats))
@@ -353,8 +359,8 @@ class IndexBuilder:
     def _card_pure_alcohol(self) -> Card:
         title = _("Pure alcohol")
 
-        if not self._drink_stats.yearly.total_quantity:
-            return EmptyStatCard(title, _("No data"))
+        if self._no_drinks_this_year:
+            return self._no_data(title)
 
         liters = self._drink_stats.yearly.pure_alcohol_liters
         value = f"{liters:.1f}"
@@ -393,7 +399,9 @@ class IndexBuilder:
             value=f"{self._limit.amount:.{decimals}f}",
             unit=self._converter.figure_unit,
             note=_("%(amount)s per year") % {"amount": self._target_a_year()},
-            edit_url=reverse("drinks:target_update", kwargs={"pk": self._target_id}),
+            edit_url=reverse(
+                "drinks:target_update", kwargs={"pk": self._target.target_id}
+            ),
             edit_label=label,
         )
 

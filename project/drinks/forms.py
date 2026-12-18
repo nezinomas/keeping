@@ -10,7 +10,7 @@ from ..core.lib.form_widgets import (
     YearPickerWidget,
 )
 from ..core.mixins.forms import OneTargetAYearMixin, UserTodayMixin, YearBetweenMixin
-from .apps import App_name
+from .apps import APP_NAME
 from .lib.drink_quantity import DrinkQuantity
 from .lib.drinks_options import MAX_BOTTLES
 from .models import Drink, DrinkTarget
@@ -31,7 +31,7 @@ class DrinkForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.instance.counter_type = App_name
+        self.instance.counter_type = APP_NAME
 
         self.date_field_settings()
         pin(self.fields["user"], self.user)
@@ -105,10 +105,21 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         self.fields["year"].initial = self.user.selected_year()
+        # stored in Std Av, edited as the volume the user typed
+        if self.instance.pk:
+            self.initial["quantity"] = self.instance.amount.value
 
         pin(self.fields["user"], self.user)
 
         self.translations()
+
+    def clean_quantity(self):
+        quantity = self.cleaned_data["quantity"]
+        # a set Limit cannot carry 0 (DailyLimit raises)
+        if quantity <= 0:
+            raise forms.ValidationError(_("Quantity must be greater than zero."))
+
+        return quantity
 
     def translations(self):
         self.fields["year"].label = _("Year")

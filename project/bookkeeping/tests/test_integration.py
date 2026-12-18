@@ -9,14 +9,19 @@ from django.urls import reverse
 from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.browser import FIND_TIP, Browser
+from ...core.tests.browser import (
+    FIND_TIP,
+    PINNED,
+    SCROLL_PAST_THE_TOP_OF,
+    Browser,
+)
 from ...core.tests.utils import MONTH_NAMES, select_year
 from ...expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ...incomes.tests.factories import IncomeFactory
+from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
 from ...pensions.tests.factories import PensionTypeFactory
 from ...plans.tests.factories import (
@@ -221,10 +226,6 @@ def _errors(reload):
     return reload["errors"]
 
 
-def _as_loaded(test):
-    pass
-
-
 def _hovering(selector: str):
     """A row's act: DevTools holds `:hover` on `selector`."""
     return lambda test: test.force_hover(selector)
@@ -233,33 +234,6 @@ def _hovering(selector: str):
 def _is(value):
     """A row's expected `value`, as a function of the test."""
     return lambda _: value
-
-
-# one pixel past the top of the table `selector` names, the scroll event dispatched:
-# a window that draws no frame fires none (Webtests lessons)
-SCROLL_PAST_THE_TOP_OF = """(selector) => {
-const table = document.querySelector(selector);
-window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
-window.dispatchEvent(new Event('scroll'));
-}"""
-# the sticky-table-headers library's own state of each table
-PINNED = """const pinned = selector => {
-    const table = document.querySelector(selector);
-    const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
-    return Boolean(pin && pin.isSticky);
-};"""
-PINNED_HEADS = (
-    "() => {"
-    + PINNED
-    + """
-const list = document.querySelector('.day-table__list .sticky-table');
-return {
-    'past the list top': list.getBoundingClientRect().top < 0,
-    'day table': pinned('.day-table'),
-    'opened day': pinned('.day-table__list .sticky-table'),
-};
-}"""
-)
 
 
 def _press_the_first_day(test):
@@ -1017,6 +991,36 @@ class BookkeepingMonth(_Webtest):
             "() => [document.activeElement.id, window.errors]"
         ) == [focused, []]
 
+    # the last click into the row wins: a step's answer is drawn, and the late answer
+    # to a step or Tab clicked before it is not drawn over it
+    @parameterized.expand(
+        [
+            ("after_a_step", "/month/days/4/", "#month-step-after"),
+            ("after_a_tab", "/month/plan/", "#tab-plan"),
+        ]
+    )
+    # Dienos draws from today: a fixed day draws the same page on any run's date
+    @time_machine.travel("1999-03-15")
+    def test_the_last_month_step_clicked_is_the_month_drawn(self, _, held, first):
+        drawn = (
+            "() => !!document.querySelector("
+            "'#tab_content .day-table__band:not([data-old])')"
+        )
+        self.open(reverse("bookkeeping:month_days", args=[3]))
+        self.race(
+            held,
+            lambda: self.page.locator(first).click(),
+            lambda: self.page.locator("#month-step-before").click(),
+            drawn,
+        )
+
+        assert [
+            *self._shown_month(),
+            self.page.locator("#nav-month > a").text_content().strip(),
+            # a late Planas answer would leave no day band
+            self.page.evaluate(drawn),
+        ] == ["/month/days/2/", "Vasaris", "Vasaris", True]
+
     def _shown_month(self):
         """The page's path and its heading's month."""
         return [
@@ -1035,11 +1039,10 @@ class BookkeepingMonth(_Webtest):
         self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table__list .sticky-table")
         self.wait_two_frames()
 
-        assert self.page.evaluate(PINNED_HEADS) == {
-            "past the list top": True,
-            "day table": True,
-            "opened day": False,
-        }
+        assert {
+            "day table": self.page.evaluate(PINNED, ".day-table"),
+            "opened day": self.page.evaluate(PINNED, ".day-table__list .sticky-table"),
+        } == {"day table": True, "opened day": False}
 
     # the swapped-in day table is pinned once: its head pins on a scroll past it, and
     # the swapped-out one's pin is gone with its print style
@@ -1052,14 +1055,10 @@ class BookkeepingMonth(_Webtest):
         self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".day-table")
         self.wait_two_frames()
 
-        assert (
-            self.page.evaluate(
-                "() => {" + PINNED + " return {pinned: pinned('.day-table'),"
-                " print_styles: document.querySelectorAll("
-                "  'head style[media=print]').length}; }"
-            )[role]
-            == expected
-        )
+        assert {
+            "pinned": self.page.evaluate(PINNED, ".day-table"),
+            "print_styles": self.page.locator("head style[media=print]").count(),
+        }[role] == expected
 
     # Planas' money axes read from 100 in thousands (L15)
     @parameterized.expand(
@@ -1428,7 +1427,6 @@ class BookkeepingMonth(_Webtest):
 
 
 # the table opens by Viso; January's header is then unsorted
-SORTED_HEADER = ".month-table th[aria-sort] > .sort-th"
 JANUARY_HEADER = ".month-table thead tr:last-child > th:nth-child(2) > .sort-th"
 
 
@@ -1456,30 +1454,25 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
         IncomeFactory()
         self.open_at(reverse("bookkeeping:detailed"), 1280)
 
-    # the sorted header keeps its arrow; another's shows on hover or Tab alone
+    # an unsorted header's arrow, hidden as loaded, shows on hover or Tab
     @parameterized.expand(
         [
-            ("sorted", _as_loaded, SORTED_HEADER, "visible"),
-            ("other", _as_loaded, JANUARY_HEADER, "hidden"),
-            ("hovered", _hovering(JANUARY_HEADER), JANUARY_HEADER, "visible"),
-            ("tabbed", _tab_to(JANUARY_HEADER), JANUARY_HEADER, "visible"),
+            ("hovered", _hovering(JANUARY_HEADER)),
+            ("tabbed", _tab_to(JANUARY_HEADER)),
         ]
     )
     @time_machine.travel("1999-06-15")
-    def test_a_sort_header_shows_its_arrow_sorted_hovered_or_tabbed(
-        self, _, act, header, shown
-    ):
+    def test_a_sort_headers_arrow_shows_on_hover_or_tab(self, _, act):
         self._open_detailed()
-        act(self)
-
-        assert (
-            self.page.evaluate(
-                "(header) => { const own = document.querySelector(header);"
-                " return own && getComputedStyle(own, '::before').visibility; }",
-                header,
-            )
-            == shown
+        arrow = (
+            "(header) => getComputedStyle("
+            "document.querySelector(header), '::before').visibility"
         )
+        shown = [self.page.evaluate(arrow, JANUARY_HEADER)]
+        act(self)
+        shown.append(self.page.evaluate(arrow, JANUARY_HEADER))
+
+        assert shown == ["hidden", "visible"]
 
     # A11: a pick, a header or the month list swaps the control with its table on
     # Išlaidos, where each type's Panel is its own target
@@ -1575,17 +1568,30 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
         assert self.page.evaluate("() => document.activeElement.id") == part[1:]
 
+    # 1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
+    # all incomes are 200; 2000, Coming, is the chart's second year and draws a gap
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_draws_each_years_monthly_incomes_in_euros(self):
+        salary = IncomeTypeFactory(title="Salary", type="salary")
+        other = IncomeTypeFactory(title="Other", type="other")
+        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=salary)
+        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=other)
+        IncomeFactory(date=date(2000, 1, 1), price=120000, income_type=salary)
+        self.open(reverse("bookkeeping:summary"))
+
+        # a chart its script never drew reads undefined
+        drawn = self.read_chart(
+            "chart-incomes-container",
+            "return c && c.series.map(s => [s.name, s.options.data]);",
+        )
+        assert drawn == [
+            ["Vidutinis atlyginimas, €", [100, None]],
+            ["Vidutinės pajamos", [200, None]],
+        ]
+
     # the summary pins a table and loads no pin library
     # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
-    @parameterized.expand(
-        [
-            ("form", "form", True),
-            ("errors", "errors", []),
-        ]
-    )
-    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(
-        self, _, role, expected
-    ):
+    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
         self.open(reverse("bookkeeping:summary_savings_and_incomes"))
         self.page.evaluate(
             "() => {"
@@ -1593,12 +1599,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal'); }}"
         )
         self.wait_until_idle()
-        # a swap that never lands throws nothing either: each row reads after it
+        # the errors are read once the swap has landed
         self.page.locator("#mainModal .modal-form").wait_for(state="attached")
 
-        swap = self.page.evaluate(
-            "() => {"
-            "return {form: !!document.querySelector('#mainModal .modal-form'), errors};"
-            " }"
-        )
-        assert swap[role] == expected
+        assert self.page.evaluate("() => errors") == []

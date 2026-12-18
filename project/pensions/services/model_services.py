@@ -1,67 +1,39 @@
-from django.db.models import F, Sum
-from django.db.models.functions import ExtractYear
+from django.db.models import Sum
 
-from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import BaseModelService, DatedModelService
+from ...core.services.model_services import (
+    BaseModelService,
+    DatedModelService,
+    YearRowModelService,
+    profit_sums,
+    yearly_sums,
+)
 from .. import models
 
 
 class PensionTypeModelService(BaseModelService):
+    # not a JournalTypeModelService: the funds list reads no journal, so none joins
     def get_queryset(self):
         return models.PensionType.objects.filter(journal=self.user.journal)
 
-    def items(self):
-        return self.all()
 
-    def all(self):
-        return self.objects.all()
-
-
-class PensionModelService(SumMixin, DatedModelService):
+class PensionModelService(DatedModelService):
     def get_queryset(self):
         return models.Pension.objects.select_related("pension_type").filter(
             pension_type__journal=self.user.journal
         )
 
-    def year(self, year: int):
-        return self.objects.filter(date__year=year)
-
-    def items(self):
-        return self.objects.all()
-
     def incomes(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "pension_type__title")
-            .annotate(incomes=Sum("price"), fee=Sum("fee"))
-            .values("year", "incomes", "fee", category_id=F("pension_type__pk"))
-            .order_by("year", "id")
+        return yearly_sums(
+            self.objects, "pension_type", incomes=Sum("price"), fee=Sum("fee")
         )
 
 
-class PensionBalanceModelService(DatedModelService):
+class PensionBalanceModelService(YearRowModelService):
     def get_queryset(self):
         return models.PensionBalance.objects.select_related("pension_type").filter(
             pension_type__journal=self.user.journal
         )
 
-    def year(self, year: int):
-        return self.objects.filter(year=year)
-
-    def items(self):
-        return self.objects.all()
-
     def sum_by_year(self):
         """Per year, summed over the rows that show a profit."""
-        return (
-            self.objects.filter(models.PensionBalance.shows_profit_q())
-            .values("year")
-            .annotate(
-                incomes=Sum("incomes"),
-                profit=Sum("profit_sum"),
-                total=Sum("market_value"),
-                fee=Sum("fee"),
-            )
-            .order_by("year")
-            .values("year", "incomes", "profit", "total", "fee")
-        )
+        return profit_sums(self.objects)

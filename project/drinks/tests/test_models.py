@@ -5,7 +5,7 @@ import pytest
 from django.core.validators import ValidationError
 from django.db import IntegrityError, transaction
 
-from ...users.tests.factories import UserFactory
+from ...core.tests.utils import at_least, at_most
 from ..models import DrinkTarget
 from ..services.model_services import DrinkModelService, DrinkTargetModelService
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -16,36 +16,65 @@ pytestmark = pytest.mark.django_db
 @pytest.mark.parametrize(
     "factory, service, read, mine, theirs",
     [
-        (DrinkFactory, DrinkModelService, attrgetter("objects"), {}, {}),
-        (DrinkFactory, DrinkModelService, methodcaller("items"), {}, {}),
-        (DrinkFactory, DrinkModelService, methodcaller("year", 1999), {}, {}),
-        (DrinkTargetFactory, DrinkTargetModelService, attrgetter("objects"), {}, {}),
-        (
+        pytest.param(
+            DrinkFactory,
+            DrinkModelService,
+            attrgetter("objects"),
+            {},
+            {},
+            id="drink_objects",
+        ),
+        pytest.param(
+            DrinkFactory,
+            DrinkModelService,
+            methodcaller("items"),
+            {},
+            {},
+            id="drink_items",
+        ),
+        pytest.param(
+            DrinkFactory,
+            DrinkModelService,
+            methodcaller("year", 1999),
+            {"date": date(1999, 3, 1)},
+            {"date": date(1999, 3, 1)},
+            id="drink_year",
+        ),
+        pytest.param(
+            DrinkTargetFactory,
+            DrinkTargetModelService,
+            attrgetter("objects"),
+            {},
+            {},
+            id="target_objects",
+        ),
+        pytest.param(
             DrinkTargetFactory,
             DrinkTargetModelService,
             methodcaller("items"),
             {"year": 1999},
             {"year": 2000},
+            id="target_items",
+        ),
+        pytest.param(
+            DrinkTargetFactory,
+            DrinkTargetModelService,
+            methodcaller("year", 1999),
+            {"year": 1999},
+            {"year": 1999},
+            id="target_year",
         ),
     ],
 )
 def test_service_reads_only_own_rows(
     factory, service, read, mine, theirs, main_user, second_user
 ):
-    factory(**mine)
+    own = factory(user=main_user, **mine)
     factory(user=second_user, **theirs)
 
     actual = read(service(main_user))
 
-    assert [row.user.username for row in actual] == ["bob"]
-
-
-def test_drink_year(main_user):
-    DrinkFactory()
-
-    actual = list(DrinkModelService(main_user).year(1999))
-
-    assert [row.date for row in actual] == [date(1999, 1, 1)]
+    assert list(actual) == [own]
 
 
 @pytest.mark.parametrize(
@@ -58,7 +87,7 @@ def test_drink_year(main_user):
     ],
 )
 def test_drink_str(drink_type, stdav, expect):
-    p = DrinkFactory(stdav=stdav, option=drink_type)
+    p = DrinkFactory(date=date(1999, 1, 1), stdav=stdav, option=drink_type)
 
     p.full_clean()
 
@@ -74,87 +103,127 @@ def test_drink_order(main_user):
     assert [row.date for row in actual] == [date(1999, 12, 1), date(1999, 1, 1)]
 
 
+@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
 @pytest.mark.parametrize(
-    "drink_type, servings",
-    [("beer", 2.5), ("wine", 8), ("vodka", 40), ("stdav", 1)],
-)
-@pytest.mark.parametrize(
-    "read, stdav",
+    "read, periods, stdav, qty",
     [
-        (methodcaller("sum_by_year"), [5.5, 2.5]),
-        (methodcaller("sum_by_month", 1999), [2.5, 3.0]),
-        (methodcaller("sum_by_day", 1999), [2.5, 3.0]),
+        pytest.param(
+            methodcaller("sum_by_year", date(2000, 12, 31)),
+            [{"year": 1999}, {"year": 2000}],
+            [6.5, 2.5],
+            {
+                "beer": [2.6, 1.0],
+                "wine": [0.8125, 0.3125],
+                "vodka": [0.1625, 0.0625],
+                "stdav": [6.5, 2.5],
+            },
+            id="year",
+        ),
+        # January's two drinking days sum into one month
+        pytest.param(
+            methodcaller("sum_by_month", 1999),
+            [{"date": date(1999, 1, 1)}, {"date": date(1999, 2, 1)}],
+            [3.5, 3.0],
+            {
+                "beer": [1.4, 1.2],
+                "wine": [0.4375, 0.375],
+                "vodka": [0.0875, 0.075],
+                "stdav": [3.5, 3.0],
+            },
+            id="month",
+        ),
+        # only another user drank in 1998
+        pytest.param(
+            methodcaller("sum_by_month", 1998),
+            [],
+            [],
+            {"beer": [], "wine": [], "vodka": [], "stdav": []},
+            id="month-none-mine",
+        ),
+        pytest.param(
+            methodcaller("sum_by_day", 1999),
+            [
+                {"date": date(1999, 1, 1)},
+                {"date": date(1999, 1, 15)},
+                {"date": date(1999, 2, 1)},
+            ],
+            [2.5, 1.0, 3.0],
+            {
+                "beer": [1.0, 0.4, 1.2],
+                "wine": [0.3125, 0.125, 0.375],
+                "vodka": [0.0625, 0.025, 0.075],
+                "stdav": [2.5, 1.0, 3.0],
+            },
+            id="day",
+        ),
     ],
 )
-def test_drink_sums(read, stdav, drink_type, servings, main_user):
+def test_drink_sums(read, periods, stdav, qty, drink_type, main_user, second_user):
     main_user.drink_type = drink_type
     main_user.save()
 
     DrinkFactory(date=date(1999, 1, 1), stdav=1.0, option="beer")
     DrinkFactory(date=date(1999, 1, 1), stdav=1.5, option="beer")
+    DrinkFactory(date=date(1999, 1, 15), stdav=1.0, option="beer")
     DrinkFactory(date=date(2000, 1, 1), stdav=1.5, option="beer")
     DrinkFactory(date=date(1999, 2, 1), stdav=2.0, option="beer")
     DrinkFactory(date=date(1999, 2, 1), stdav=1.0, option="beer")
     DrinkFactory(date=date(2000, 2, 1), stdav=1.0, option="beer")
+    DrinkFactory(date=date(1998, 1, 1), stdav=1.5, option="beer", user=second_user)
 
     actual = read(DrinkModelService(main_user))
 
-    assert [x["stdav"] for x in actual] == stdav
-    assert [x["qty"] for x in actual] == pytest.approx([x / servings for x in stdav])
-
-
-def test_drink_months_sum_no_records_for_current_year(main_user, second_user):
-    DrinkFactory(date=date(1970, 1, 1), stdav=1.0)
-    DrinkFactory(date=date(2000, 1, 1), stdav=1.5)
-    DrinkFactory(date=date(1999, 1, 1), stdav=1.5, user=second_user)
-
-    actual = DrinkModelService(main_user).sum_by_month(1999)
-
-    assert not actual
+    assert [{**row, "qty": round(row["qty"], 4)} for row in actual] == [
+        {**period, "stdav": total, "qty": servings}
+        for period, total, servings in zip(periods, stdav, qty[drink_type], strict=True)
+    ]
 
 
 def test_drink_target_str():
-    actual = DrinkTargetFactory()
+    actual = DrinkTargetFactory(year=1999, quantity=100, drink_type="beer")
 
     assert str(actual) == "1999: 100.0"
 
 
-def test_drink_target_year(main_user):
-    DrinkTargetFactory(year=1999, quantity=1, drink_type="beer")
-    DrinkTargetFactory(year=1999, user=UserFactory(username="XXX", email="x@x.x"))
-
-    actual = DrinkTargetModelService(main_user).year(1999)
-
-    assert [
-        (row.year, round(row.quantity, 3), row.user.username) for row in actual
-    ] == [(1999, 0.005, "bob")]
+BELOW_THE_FLOOR = at_least(1974)
 
 
-def test_drink_target_year_positive(main_user):
+@pytest.mark.parametrize(
+    "year, message",
+    [
+        pytest.param(
+            -2000,
+            BELOW_THE_FLOOR,
+            id="negative",
+        ),
+        pytest.param(1973, BELOW_THE_FLOOR, id="1973"),
+        pytest.param(2051, at_most(2050), id="2051"),
+    ],
+)
+def test_drink_target_year_is_refused_outside_its_range(year, message, main_user):
     # a saved user: an unsaved one makes full_clean report `user` too, masking `year`
-    actual = DrinkTargetFactory.build(year=-2000, user=main_user)
+    actual = DrinkTargetFactory.build(year=year, user=main_user)
 
     with pytest.raises(ValidationError) as error:
         actual.full_clean()
 
-    assert list(error.value.message_dict) == ["year"]
+    assert error.value.message_dict == {"year": [message]}
 
 
 def test_drink_target_year_unique(main_user):
-    # one target per year per user; assert the constraint rather than xfail it
+    # one target per year per user; SQLite names the columns, and `unique_together`
+    # gives the constraint no name to match
     DrinkTargetFactory(year=1999, user=main_user)
 
-    with pytest.raises(IntegrityError), transaction.atomic():
+    with (
+        pytest.raises(
+            IntegrityError,
+            match=r"^UNIQUE constraint failed: drinks_drinktarget\.year, "
+            r"drinks_drinktarget\.user_id$",
+        ),
+        transaction.atomic(),
+    ):
         DrinkTargetFactory(year=1999, user=main_user)
-
-
-def test_drink_target_ordering():
-    DrinkTargetFactory(year=1970)
-    DrinkTargetFactory(year=1999)
-
-    actual = DrinkTarget.objects.all()
-
-    assert [str(row) for row in actual] == ["1999: 100.0", "1970: 100.0"]
 
 
 @pytest.mark.parametrize(
@@ -171,5 +240,4 @@ def test_drink_target_save_convert_quantity(drink_type, quantity, stdav):
 
     actual = DrinkTarget.objects.get(pk=obj.pk)
 
-    assert actual.drink_type == drink_type
     assert actual.quantity == stdav

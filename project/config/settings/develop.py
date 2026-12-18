@@ -1,45 +1,22 @@
 from .base import *
 
 DEBUG = True
-TEMPLATE_DEBUG = DEBUG
 
 
-ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
-
-
-INSTALLED_APPS += [
+INSTALLED_APPS = [
+    *INSTALLED_APPS,
     "debug_toolbar",
     "django_extensions",
-    # "silk",
 ]
 
 
-STATIC_ROOT = None
-
-# print SQL queries in shell_plus
 SHELL_PLUS_PRINT_SQL = True
 
 
 MIDDLEWARE = [
     "debug_toolbar.middleware.DebugToolbarMiddleware",
-    # "silk.middleware.SilkyMiddleware",
-    # 'pyinstrument.middleware.ProfilerMiddleware',
-] + MIDDLEWARE
-
-
-# PYINSTRUMENT_PROFILE_DIR = 'profiles'
-
-# disabled template cashing
-TEMPLATES[0]["OPTIONS"]["loaders"] = [
-    "django.template.loaders.filesystem.Loader",
-    "django.template.loaders.app_directories.Loader",
+    *MIDDLEWARE,
 ]
-
-
-INTERNAL_IPS = (
-    "127.0.0.1",
-    "localhost",
-)
 
 
 DEBUG_TOOLBAR_PANELS = [
@@ -53,28 +30,15 @@ DEBUG_TOOLBAR_PANELS = [
     "debug_toolbar.panels.templates.TemplatesPanel",
     "debug_toolbar.panels.cache.CachePanel",
     "debug_toolbar.panels.signals.SignalsPanel",
-    "debug_toolbar.panels.logging.LoggingPanel",
-    "debug_toolbar.panels.redirects.RedirectsPanel",
     "debug_toolbar.panels.profiling.ProfilingPanel",
 ]
 
 
 DEBUG_TOOLBAR_CONFIG = {
-    "SHOW_TEMPLATE_CONTEXT": True,
-    "INTERCEPT_REDIRECTS": False,
     "SHOW_TOOLBAR_CALLBACK": lambda request: True,
-    # 'INSERT_BEFORE': '</head>',
 }
 
 
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.dummy.DummyCache",
-    }
+MAILERS = {
+    "default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"},
 }
-
-
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-
-
-# SILKY_PYTHON_PROFILER = True

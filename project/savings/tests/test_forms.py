@@ -5,12 +5,27 @@ import pytest
 from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
-from ...core.tests.utils import count_queries
+from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
+    EXPANDS,
+    FUND_CLOSED,
+    INVALID_CHOICE,
+    NO_AMOUNT,
+    NO_LATIN_LETTER_OR_DIGIT,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    count_queries,
+    not_a_choice,
+    slug_taken,
+    too_long,
+    too_short,
+)
 from ...journals.tests.factories import JournalFactory
 from ...plans.tests.factories import SavingPlanFactory
 from ...transactions.tests.factories import SavingChangeFactory, SavingCloseFactory
 from ..forms import SavingForm, SavingTypeForm
-from ..models import SavingType
+from ..models import Saving, SavingType
 from .factories import SavingFactory, SavingTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -73,8 +88,7 @@ def test_saving_type_valid_data(main_user, closed):
 
     assert data.title == "Title"
     assert data.closed == 2000
-    assert data.journal.title == "bob Journal"
-    assert data.journal.users.first().username == "bob"
+    assert data.journal == main_user.journal
 
 
 @pytest.mark.parametrize("closed", [1999, None])
@@ -173,7 +187,7 @@ def test_saving_type_fee_source_field(main_user):
     form = SavingTypeForm(user=main_user, today=TODAY).as_p()
 
     assert '<select name="fee_source"' in form
-    assert "Mokestis nuskaitomas" in form
+    assert '<label for="id_fee_source">Mokestis nuskaitomas:</label>' in form
     assert '<option value="investment" selected>iš investicijos</option>' in form
     assert '<option value="account">iš sąskaitos</option>' in form
 
@@ -197,32 +211,7 @@ def test_saving_type_rejects_unknown_fee_source(main_user):
         data={"title": "Title", "type": "funds", "fee_source": "bank"},
     )
 
-    assert not form.is_valid()
-    assert "fee_source" in form.errors
-
-
-def test_saving_type_blank_data(main_user):
-    form = SavingTypeForm(user=main_user, today=TODAY, data={})
-
-    assert not form.is_valid()
-
-    assert len(form.errors) == 3
-    assert "title" in form.errors
-    assert "type" in form.errors
-    assert "fee_source" in form.errors
-
-
-@pytest.mark.parametrize(
-    "title",
-    [None, "aa", "a" * 255],
-    ids=["null", "too_short", "too_long"],
-)
-def test_saving_type_title_rejected(main_user, title):
-    form = SavingTypeForm(user=main_user, today=TODAY, data={"title": title})
-
-    assert not form.is_valid()
-
-    assert "title" in form.errors
+    assert form.errors == {"fee_source": [not_a_choice("bank")]}
 
 
 def test_saving_type_title_max_symbols(main_user):
@@ -246,11 +235,15 @@ def test_saving_type_title_max_symbols(main_user):
 
 
 @pytest.mark.parametrize(
-    "user_year, closed_listed",
-    [(3000, False), (1000, True), (2000, True)],
+    "user_year, expect",
+    [
+        (3000, [PICK, "S1"]),
+        (1000, [PICK, "S1", "S2"]),
+        (2000, [PICK, "S1", "S2"]),
+    ],
     ids=["after_closed", "before_closed", "closed_year"],
 )
-def test_saving_type_closed(main_user, user_year, closed_listed):
+def test_saving_type_closed(main_user, user_year, expect):
     main_user.year = user_year
     main_user.save()
 
@@ -259,32 +252,38 @@ def test_saving_type_closed(main_user, user_year, closed_listed):
 
     form = SavingForm(user=main_user, today=TODAY, data={})
 
-    assert "S1" in str(form["saving_type"])
-    assert ("S2" in str(form["saving_type"])) is closed_listed
+    options = OPTIONS.findall(str(form["saving_type"]))
+    assert [text for _value, _selected, text in options] == expect
 
 
 @pytest.mark.parametrize(
     "existing, title, message",
     [
-        pytest.param("Finbee", "Finbee", "„Finbee“ jau yra.", id="title_taken"),
+        pytest.param([], None, REQUIRED, id="null"),
+        pytest.param([], "aa", too_short(3, 2), id="too_short"),
+        pytest.param([], "a" * 255, too_long(50, 255), id="too_long"),
+        pytest.param(["Finbee"], "Finbee", "„Finbee“ jau yra.", id="title_taken"),
         pytest.param(
-            "Būstas",
+            ["Būstas"],
             "Bustas",
-            "Pavadinimas per daug panašus į jau esantį „Būstas“.",
+            slug_taken("Būstas"),
             id="slug_taken",
         ),
+        pytest.param([], "Fondas ½", EXPANDS, id="expanding"),
+        pytest.param([], "€€€", NO_LATIN_LETTER_OR_DIGIT, id="empty_slug"),
     ],
 )
-def test_saving_type_title_taken(main_user, existing, title, message):
-    SavingType.objects.create(title=existing, journal=main_user.journal)
+def test_saving_type_title_refused(main_user, existing, title, message):
+    for existing_title in existing:
+        SavingType.objects.create(title=existing_title, journal=main_user.journal)
 
     form = SavingTypeForm(
-        user=main_user, today=TODAY, data={"title": title, "type": "funds"}
+        user=main_user,
+        today=TODAY,
+        data={"title": title, "type": "funds", "fee_source": "investment"},
     )
 
-    assert not form.is_valid()
-
-    assert form.errors["title"] == [message]
+    assert form.errors == {"title": [message]}
 
 
 def test_saving_type_title_taken_in_other_journal(main_user, second_user):
@@ -326,27 +325,12 @@ def test_saving_type_title_without_character_rule(main_user):
     assert form.is_valid()
 
 
-@pytest.mark.parametrize(
-    "title, message",
-    [
-        ("Fondas ½", "Pavadinime negali būti „½“."),
-        ("€€€", "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."),
-    ],
-)
-def test_saving_type_title_slug_rules(main_user, title, message):
-    form = SavingTypeForm(
-        user=main_user, today=TODAY, data={"title": title, "type": "funds"}
-    )
-
-    assert not form.is_valid()
-
-    assert form.errors["title"] == [message]
-
-
 def test_saving_year_initial_value(main_user):
+    main_user.year = 2003
+
     form = SavingForm(user=main_user, today=date(1974, 1, 1)).as_p()
 
-    assert '<input type="text" name="date" value="1999-01-01"' in form
+    assert '<input type="text" name="date" value="2003-01-01"' in form
 
 
 def test_saving_form_widgets(main_user):
@@ -391,6 +375,9 @@ def test_saving_select_first_account(main_user, second_user):
         pytest.param({"price": None, "fee": 0.01}, 0, 1, id="only_fee_none_price"),
         pytest.param({"price": 0, "fee": 0.01}, 0, 1, id="only_fee_zero_price"),
         pytest.param({"price": 0.01}, 1, 0, id="no_fee"),
+        pytest.param({"price": 0.01, "fee": ""}, 1, 0, id="empty_fee"),
+        pytest.param({"price": 0.01, "fee": None}, 1, 0, id="none_fee"),
+        pytest.param({"price": "12,1", "fee": "0,55"}, 1210, 55, id="decimal_comma"),
     ],
 )
 def test_saving_valid_data(main_user, amounts, expect_price, expect_fee):
@@ -409,90 +396,24 @@ def test_saving_valid_data(main_user, amounts, expect_price, expect_fee):
         | amounts,
     )
 
-    assert form.is_valid()
-
-    data = form.save()
-
-    assert data.date == date(1999, 1, 1)
-    assert data.price == expect_price
-    assert data.fee == expect_fee
-    assert data.remark == "remark"
-    assert data.account.title == a.title
-    assert data.saving_type.title == t.title
-
-
-@pytest.mark.parametrize("empty", ["", None])
-def test_saving_empty_fee_saves_zero(main_user, empty):
-    form = SavingForm(
-        user=main_user,
-        today=TODAY,
-        data={
-            "date": "1999-01-01",
-            "price": 0.01,
-            "fee": empty,
-            "account": AccountFactory().pk,
-            "saving_type": SavingTypeFactory().pk,
-        },
-    )
-
-    assert form.is_valid()
-
-    actual = form.save()
-
-    actual.refresh_from_db()
-    assert actual.price == 1
-    assert actual.fee == 0
-
-
-@pytest.mark.parametrize("empty", ["", None])
-def test_saving_empty_price_beside_a_fee_saves_zero(main_user, empty):
-    form = SavingForm(
-        user=main_user,
-        today=TODAY,
-        data={
-            "date": "1999-01-01",
-            "price": empty,
-            "fee": 0.01,
-            "account": AccountFactory().pk,
-            "saving_type": SavingTypeFactory().pk,
-        },
-    )
-
-    assert form.is_valid()
-
-    actual = form.save()
-
-    actual.refresh_from_db()
-    assert actual.price == 0
-    assert actual.fee == 1
-
-
-def test_saving_price_and_fee_accept_a_decimal_comma(main_user):
-    a = AccountFactory()
-    t = SavingTypeFactory()
-
-    form = SavingForm(
-        user=main_user,
-        today=TODAY,
-        data={
-            "date": "1999-01-01",
-            "price": "12,1",
-            "fee": "0,55",
-            "account": a.pk,
-            "saving_type": t.pk,
-        },
-    )
-
     assert form.is_valid(), form.errors
 
-    data = form.save()
+    actual = Saving.objects.get(pk=form.save().pk)
 
-    assert data.price == 1210
-    assert data.fee == 55
+    assert (
+        actual.date,
+        actual.price,
+        actual.fee,
+        actual.remark,
+        actual.account,
+        actual.saving_type,
+    ) == (date(1999, 1, 1), expect_price, expect_fee, "remark", a, t)
 
 
-@pytest.mark.parametrize("year", [1998, 2001])
+@pytest.mark.parametrize("year", [1996, 2001])
 def test_saving_invalid_date(main_user, year):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     a = AccountFactory()
     t = SavingTypeFactory()
 
@@ -509,22 +430,14 @@ def test_saving_invalid_date(main_user, year):
         },
     )
 
-    assert not form.is_valid()
-    assert "date" in form.errors
-    assert "Metai turi būti tarp 1999 ir 2000" in form.errors["date"]
-
-
-FUND_ERROR = "Fondas uždarytas 1999."
-ACCOUNT_ERROR = (
-    "Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta 1999."
-)
+    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
 @pytest.mark.parametrize(
     "fund_closed, account_closed, posted, errors",
     [
         pytest.param(
-            1999, None, "2000-01-01", {"date": [FUND_ERROR]}, id="fund_after_closed"
+            1999, None, "2000-01-01", {"date": [FUND_CLOSED]}, id="fund_after_closed"
         ),
         pytest.param(1999, None, "1999-12-31", {}, id="fund_closed_year"),
         pytest.param(1999, None, "1998-12-31", {}, id="fund_before_closed"),
@@ -532,7 +445,7 @@ ACCOUNT_ERROR = (
             None,
             1999,
             "2000-03-01",
-            {"date": [ACCOUNT_ERROR]},
+            {"date": [ACCOUNT_CLOSED]},
             id="account_after_closed",
         ),
         pytest.param(None, 1999, "1999-12-31", {}, id="account_closed_year"),
@@ -540,7 +453,7 @@ ACCOUNT_ERROR = (
             1999,
             1999,
             "2000-03-01",
-            {"date": [FUND_ERROR, ACCOUNT_ERROR]},
+            {"date": [FUND_CLOSED, ACCOUNT_CLOSED]},
             id="fund_and_account_after_closed",
         ),
     ],
@@ -548,6 +461,7 @@ ACCOUNT_ERROR = (
 def test_saving_date_after_the_parent_closed(
     main_user, fund_closed, account_closed, posted, errors
 ):
+    main_user.year = 1999
     main_user.journal.first_record = date(1998, 1, 1)
     main_user.journal.save()
     a = AccountFactory(closed=account_closed)
@@ -567,17 +481,6 @@ def test_saving_date_after_the_parent_closed(
     assert form.errors == errors
 
 
-def test_saving_blank_data(main_user):
-    form = SavingForm(user=main_user, today=TODAY, data={})
-
-    assert not form.is_valid()
-
-    assert "date" in form.errors
-    assert "price" in form.errors
-    assert "account" in form.errors
-    assert "saving_type" in form.errors
-
-
 def test_saving_price_null_and_fee_null(main_user):
     a = AccountFactory()
     t = SavingTypeFactory()
@@ -595,8 +498,34 @@ def test_saving_price_null_and_fee_null(main_user):
         },
     )
 
-    assert not form.is_valid()
-    assert "price" in form.errors
+    assert form.errors == {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}
+
+
+@pytest.mark.parametrize(
+    "form_class, errors",
+    [
+        pytest.param(
+            SavingTypeForm,
+            {"title": [REQUIRED], "type": [REQUIRED], "fee_source": [REQUIRED]},
+            id="saving_type",
+        ),
+        pytest.param(
+            SavingForm,
+            {
+                "date": [REQUIRED],
+                "price": [NO_AMOUNT],
+                "fee": [NO_AMOUNT],
+                "account": [REQUIRED],
+                "saving_type": [REQUIRED],
+            },
+            id="saving",
+        ),
+    ],
+)
+def test_form_blank_data_requires(main_user, form_class, errors):
+    form = form_class(user=main_user, today=TODAY, data={})
+
+    assert form.errors == errors
 
 
 def _saving_type_data(second_user, title):
@@ -645,5 +574,4 @@ def test_saving_rejects_a_fund_or_account_of_another_journal(
 
     form = SavingForm(user=main_user, today=TODAY, data=data)
 
-    assert not form.is_valid()
-    assert field in form.errors
+    assert form.errors == {field: [INVALID_CHOICE]}

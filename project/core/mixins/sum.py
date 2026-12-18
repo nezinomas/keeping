@@ -1,68 +1,34 @@
-from django.db.models import Count, F, Sum
+from django.db.models import F, Sum
 from django.db.models.functions import ExtractYear, TruncDay, TruncMonth, TruncYear
+
+from ..services.model_services import of_month, of_year, period_sums
 
 
 class SumMixin:
-    def year_filter(self, qs, year):
-        return qs.filter(date__year=year) if year else qs
-
-    def month_filter(self, qs, month):
-        return qs.filter(date__month=month) if month else qs
-
-    def year_sum(
-        self, qs, year=0, sum_annotation="sum", groupby="id", sum_column="price"
-    ):
-        qs = self.year_filter(qs, year)
+    def year_sum(self, qs, *by, sum_annotation="sum", sum_column="price"):
         return (
-            qs.annotate(cnt=Count(groupby))
-            .values(groupby)
-            .annotate(date=TruncYear("date"))
-            .values("date")
-            .annotate(c=Count("id"))
-            .annotate(**{sum_annotation: Sum(sum_column)})
-            .order_by("date")
-            .annotate(year=ExtractYear(F("date")))
-            .values("year", sum_annotation)
+            period_sums(qs, TruncYear, *by, **{sum_annotation: Sum(sum_column)})
+            .annotate(year=ExtractYear("period"))
+            .values("year", *by, sum_annotation)
         )
 
-    def month_sum(
-        self,
-        qs,
-        year,
-        month=0,
-        sum_annotation="sum",
-        sum_column="price",
-        groupby="id",
-    ):
-        qs = self.year_filter(qs, year)
-        qs = self.month_filter(qs, month)
-        return (
-            qs.annotate(cnt=Count(groupby))
-            .values(groupby)
-            .annotate(date=TruncMonth("date"))
-            .values("date")
-            .annotate(c=Count("id"))
-            .annotate(**{sum_annotation: Sum(sum_column)})
-            .order_by("date")
-            .values("date", sum_annotation)
+    def month_sum(self, qs, year, sum_annotation="sum", sum_column="price"):
+        return self._dated_sum(
+            of_year(qs, year), TruncMonth, sum_annotation, sum_column
         )
 
-    def day_sum(
-        self,
-        qs,
-        year,
-        month=0,
-        sum_annotation="sum",
-        sum_column="price",
-        groupby="id",
+    def day_sum(self, qs, year, sum_annotation="sum", sum_column="price"):
+        return self._dated_sum(of_year(qs, year), TruncDay, sum_annotation, sum_column)
+
+    def day_sum_of_month(
+        self, qs, year, month, sum_annotation="sum", sum_column="price"
     ):
-        qs = self.year_filter(qs, year)
-        qs = self.month_filter(qs, month)
+        qs = of_month(qs, year, month)
+        return self._dated_sum(qs, TruncDay, sum_annotation, sum_column)
+
+    def _dated_sum(self, qs, trunc, sum_annotation, sum_column):
         return (
-            qs.annotate(c=Count(groupby))
-            .values("c")
-            .annotate(date=TruncDay("date"))
-            .annotate(**{sum_annotation: Sum(sum_column)})
-            .order_by("date")
+            period_sums(qs, trunc, **{sum_annotation: Sum(sum_column)})
+            .annotate(date=F("period"))
             .values("date", sum_annotation)
         )

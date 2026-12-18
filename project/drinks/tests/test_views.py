@@ -19,8 +19,10 @@ from ...core.tests.utils import (
     both_ways,
     chart_data,
     count_queries,
+    delete_question,
     divider,
     element,
+    field_value,
     flat_figure_cells,
     form_posts_to,
     head_cells,
@@ -199,7 +201,7 @@ def test_index_nav_tracks_the_open_tab_in_alpine(client_logged):
     active = element("button", "tab", "active")
     assert (
         "@click=\"tab = 'habits'\"" in habits,
-        ":class=\"{ active: tab === 'habits' }\"" in habits,
+        "x-bind=\"marks('habits')\"" in habits,
         [tab for tab in TABS if re.match(active, tab_button(content, tab))],
     ) == (True, True, ["index"])
 
@@ -647,6 +649,14 @@ def test_tab_renders_its_cards(client_logged, tab, cards):
     assert [label for label, *_ in stat_cards(page)] == cards
 
 
+def test_tab_index_without_drinks_draws_each_card_empty(client_logged):
+    page = client_logged.get(reverse(TABS["index"])).content.decode()
+
+    assert [(figure, note) for _label, figure, note in stat_cards(page)] == [
+        ("&mdash;", "Nėra duomenų"),
+    ] * 5 + [("&mdash;", "Riba nenustatyta")]
+
+
 def test_back_reloads_the_page_rather_than_restoring_a_snapshot(client_logged):
     # htmx 4 has no ajax history restore, so Back is a plain page load
     content = client_logged.get(reverse("drinks:index")).content.decode()
@@ -686,6 +696,13 @@ def test_tab_index_titles_the_converted_panel(client_logged):
             rf"<caption {hook('visually-hidden')}>",
             id="breakdown_caption_is_visually_hidden",
         ),
+        # the Converted table sits in its scroll wrapper
+        pytest.param(
+            r'id="breakdown">(?:(?!</section>)[\s\S])*?'
+            + element("div", "table-responsive")
+            + r"[^>]*>\s*<table",
+            id="breakdown_table_scrolls_in_its_wrapper",
+        ),
         pytest.param(
             element("section", "panel") + r'[^>]* id="panel-overview">',
             id="overview_keeps_its_frame",
@@ -696,8 +713,11 @@ def test_tab_index_titles_the_converted_panel(client_logged):
         ),
     ],
 )
-def test_tab_index_panels_carry_their_markup(client_logged, markup):
-    DrinkFactory()
+def test_tab_index_panels_carry_their_markup(client_logged, main_user, markup):
+    # the Converted table draws only over the year that holds the drink
+    main_user.year = 1999
+    main_user.save()
+    DrinkFactory(date=date(1999, 1, 1))
 
     content = client_logged.get(reverse("drinks:tab_index")).content.decode()
 
@@ -1381,9 +1401,7 @@ def test_a_new_form_posts_to_its_tab_or_the_index(
     content = client_logged.get(url).content.decode()
 
     posted = reverse(url_name, kwargs={"tab": posts_to})
-    assert re.findall(
-        r'<form method="POST" id="generic-form"[^>]* hx-post="([^"]*)"', content
-    ) == [posted]
+    assert form_posts_to(content, "generic-form") == posted
 
 
 @pytest.mark.parametrize(
@@ -1406,6 +1424,14 @@ def test_a_new_form_opens_on_the_users_year(
     assert re.findall(
         rf'<input type="text" name="{field}" value="([^"]*)"', content
     ) == [value]
+
+
+def test_an_update_form_posts_to_its_own_url(client_logged):
+    url = reverse("drinks:update", kwargs={"pk": DrinkFactory().pk})
+
+    content = client_logged.get(url).content.decode()
+
+    assert form_posts_to(content, "generic-form") == url
 
 
 @pytest.mark.parametrize(
@@ -1458,10 +1484,8 @@ def test_view_drinks_delete_load_form(client_logged):
     response = client_logged.get(url, {})
     actual = response.content.decode()
 
-    assert form_posts_to(actual, "delete-form", url)
-    assert (
-        "Ar tikrai norite ištrinti: <strong>1999-02-03, beer, 500ml</strong>?" in actual
-    )
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == ["1999-02-03, beer, 500ml"]
 
 
 @pytest.mark.parametrize(
@@ -1519,10 +1543,8 @@ def test_target_update_load_form_convert_quantity(drink_type, expect, client_log
     url = reverse("drinks:target_update", kwargs={"pk": p.pk})
     content = client_logged.get(url).content.decode()
 
-    assert (
-        form_posts_to(content, "generic-form", url),
-        f'name="quantity" value="{expect}"' in content,
-    ) == (True, True)
+    assert form_posts_to(content, "generic-form") == url
+    assert field_value(content, "quantity") == f"{expect}"
 
 
 # SelectDrink View

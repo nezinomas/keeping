@@ -1,8 +1,7 @@
 from datetime import date, datetime, timedelta
 
 import pytest
-import pytz
-from hypothesis import example, given
+from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
 from ...lib import date as lib_date
@@ -11,28 +10,42 @@ from ...lib import date as lib_date
 def test_year_month_list():
     actual = lib_date.year_month_list(1970)
 
-    assert len(actual) == 12
-    assert actual[0] == date(1970, 1, 1)
-    assert actual[11] == date(1970, 12, 1)
+    assert actual == [
+        date(1970, 1, 1),
+        date(1970, 2, 1),
+        date(1970, 3, 1),
+        date(1970, 4, 1),
+        date(1970, 5, 1),
+        date(1970, 6, 1),
+        date(1970, 7, 1),
+        date(1970, 8, 1),
+        date(1970, 9, 1),
+        date(1970, 10, 1),
+        date(1970, 11, 1),
+        date(1970, 12, 1),
+    ]
 
 
 DATES = st.dates(min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
 
 
-@given(today=DATES, other=DATES, same_month=st.booleans())
-@example(date(1970, 1, 11), date(1970, 1, 1), True)
-@example(date(1970, 1, 11), date(1970, 12, 1), False)
-@example(date(1970, 1, 11), date(2020, 2, 1), False)
-def test_current_day(today, other, same_month):
-    shown = today if same_month else other
-    month_end = date(shown.year + shown.month // 12, shown.month % 12 + 1, 1)
+@given(today=DATES)
+@example(date(1970, 1, 11))
+def test_current_day_of_todays_month_is_today(today):
+    actual = lib_date.current_day(today.year, today.month, today)
+
+    assert actual == today.day
+
+
+@given(today=DATES, shown=DATES)
+@example(date(1970, 1, 11), date(1970, 12, 1))
+@example(date(1970, 1, 11), date(2020, 2, 1))
+def test_current_day_of_another_month_is_its_last(today, shown):
+    assume((shown.year, shown.month) != (today.year, today.month))
 
     actual = lib_date.current_day(shown.year, shown.month, today)
 
-    expect = (month_end - timedelta(days=1)).day
-    if (shown.year, shown.month) == (today.year, today.month):
-        expect = today.day
-    assert actual == expect
+    assert (date(shown.year, shown.month, actual) + timedelta(days=1)).day == 1
 
 
 @pytest.mark.parametrize(
@@ -46,65 +59,47 @@ def test_current_day_literals(year, month, expect):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("years_of", "expected"),
-    [
-        (lib_date.years, [1999, 2000, 2001, 2002]),
-        (lib_date.years_to_date, [1999, 2000, 2001]),
-    ],
-    ids=["years", "years_to_date"],
-)
-def test_years_user_logged(main_user, years_of, expected):
-    main_user.journal.first_record = datetime(1999, 1, 1, tzinfo=pytz.utc)
+def test_years_to_date_run_from_the_first_record_to_this_year(main_user):
+    main_user.journal.first_record = date(1997, 5, 6)
 
-    actual = years_of(main_user, date(2001, 1, 1))
+    actual = lib_date.years_to_date(main_user, date(2001, 1, 1))
 
-    assert actual == expected
+    assert actual == [1997, 1998, 1999, 2000, 2001]
 
 
 def test_monthnames():
     actual = lib_date.monthnames()
 
-    assert len(actual) == 12
-    assert actual[0] == "january"
-    assert actual[1] == "february"
-    assert actual[11] == "december"
+    assert actual == [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ]
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "today, expect",
     [
-        pytest.param(date(1974, 1, 1), datetime(1999, 1, 1), id="same_day"),
+        pytest.param(date(1974, 1, 1), datetime(2003, 1, 1), id="same_day"),
         pytest.param(
-            date(2028, 2, 29), datetime(1999, 2, 28), id="leap_day_in_common_year"
+            date(2028, 2, 29), datetime(2003, 2, 28), id="leap_day_in_common_year"
         ),
     ],
 )
 def test_set_year_for_month(main_user, today, expect):
+    main_user.year = 2003
+
     actual = lib_date.set_date_with_user_year(main_user, today)
-
-    assert actual == expect
-
-
-@pytest.mark.parametrize(
-    "year, expect",
-    [
-        (1999, (365, 365)),
-        (2016, (366, 366)),
-        (2020, (158, 366)),
-        (2021, (0, 365)),
-    ],
-)
-def test_yday(year, expect):
-    actual = lib_date.yday(year, date(2020, 6, 6))
-
-    assert actual == expect
-
-
-@pytest.mark.parametrize("year, expect", [(2020, 366), (2019, 365)])
-def test_ydays(year, expect):
-    actual = lib_date.ydays(year)
 
     assert actual == expect
 

@@ -7,73 +7,57 @@ from types import MappingProxyType
 from typing import NamedTuple
 
 from django.db.models import F, Sum, Value
-from django.db.models.functions import ExtractYear
 
+from ...core.lib.table_columns import SAVINGS_CLOSE
 from ...core.mixins.sum import SumMixin
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import DatedModelService, yearly_sums
 from ...savings.models import Saving
 from .. import models
 
 
-class CommonMethodsMixin:
-    def year(self, year):
-        return self.objects.filter(date__year=year)
+class MoveModelService(DatedModelService):
+    """A Move's service: the journal's own moves, both ends in the journal, and the
+    money each brings into its `to` end."""
 
-    def items(self):
-        return self.objects.all()
+    model: type[models.Move]
+
+    def get_queryset(self):
+        return self.model.objects.select_related("from_account", "to_account").filter(
+            from_account__journal=self.user.journal,
+            to_account__journal=self.user.journal,
+        )
 
     def incomes(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "to_account__title")
-            .annotate(incomes=Sum("price"))
-            .values("year", "incomes", category_id=F("to_account__pk"))
-            .order_by("year", "category_id")
+        return yearly_sums(self.objects, "to_account", incomes=Sum("price"))
+
+
+class MoveOutOfFundModelService(MoveModelService):
+    """A Fund sale or Fund switch: the money it takes out of its Fund."""
+
+    def expenses(self):
+        return yearly_sums(
+            self.objects, "from_account", expenses=Sum("price"), fee=Sum("fee")
         )
 
     def moves(self):
         """One row per move out of a fund, with the money `expenses` counts as sold."""
         return self.objects.values("date", "price", category_id=F("from_account__pk"))
 
-    def base_expenses(self):
-        return (
-            self.objects.annotate(year=ExtractYear(F("date")))
-            .values("year", "from_account")
-            .annotate(expenses=Sum("price"))
-            .values("year", "expenses", category_id=F("from_account__pk"))
-            .order_by("year", "category_id")
-        )
 
-
-class TransactionModelService(CommonMethodsMixin, DatedModelService):
-    def get_queryset(self):
-        return models.Transaction.objects.select_related(
-            "from_account", "to_account"
-        ).filter(
-            from_account__journal=self.user.journal,
-            to_account__journal=self.user.journal,
-        )
+class TransactionModelService(MoveModelService):
+    model = models.Transaction
 
     def expenses(self):
-        return self.base_expenses()
+        return yearly_sums(self.objects, "from_account", expenses=Sum("price"))
 
 
-class SavingCloseModelService(SumMixin, CommonMethodsMixin, DatedModelService):
-    def get_queryset(self):
-        return models.SavingClose.objects.select_related(
-            "from_account", "to_account"
-        ).filter(
-            from_account__journal=self.user.journal,
-            to_account__journal=self.user.journal,
+class SavingCloseModelService(SumMixin, MoveOutOfFundModelService):
+    model = models.SavingClose
+
+    def sum_by_month(self, year):
+        return self.month_sum(self.objects, year=year).annotate(
+            title=Value(SAVINGS_CLOSE)
         )
-
-    def sum_by_month(self, year, month=0):
-        return self.month_sum(self.objects, year=year, month=month).annotate(
-            title=Value("savings_close")
-        )
-
-    def expenses(self):
-        return self.base_expenses().annotate(fee=Sum("fee"))
 
 
 class Purchase(NamedTuple):
@@ -82,17 +66,8 @@ class Purchase(NamedTuple):
     price: int
 
 
-class SavingChangeModelService(CommonMethodsMixin, DatedModelService):
-    def get_queryset(self):
-        return models.SavingChange.objects.select_related(
-            "from_account", "to_account"
-        ).filter(
-            from_account__journal=self.user.journal,
-            to_account__journal=self.user.journal,
-        )
-
-    def expenses(self):
-        return self.base_expenses().annotate(fee=Sum("fee"))
+class SavingChangeModelService(MoveOutOfFundModelService):
+    model = models.SavingChange
 
     def switched_within(
         self, year: int, types: list[str], hidden: frozenset[int] = frozenset()
@@ -113,18 +88,31 @@ class SavingChangeModelService(CommonMethodsMixin, DatedModelService):
         if not years:
             return {}
         # every switch, so money hopping between funds of other types stays traced
-        rows = self.objects.filter(date__year__lte=years[-1]).values_list(
+        rows = self.objects.filter(date__year__lte=years[-1]).values(
             "pk",
             "date",
-            "from_account_id",
-            "to_account_id",
-            "from_account__closed",
-            "to_account__closed",
             "price",
-            "from_account__type",
-            "to_account__type",
+            source=F("from_account_id"),
+            target=F("to_account_id"),
+            source_closed=F("from_account__closed"),
+            target_closed=F("to_account__closed"),
+            source_type=F("from_account__type"),
+            target_type=F("to_account__type"),
         )
-        switches = [Switch(*row[:7], row[7] in types, row[8] in types) for row in rows]
+        switches = [
+            Switch(
+                pk=row["pk"],
+                date=row["date"],
+                source=row["source"],
+                target=row["target"],
+                source_closed=row["source_closed"],
+                target_closed=row["target_closed"],
+                price=row["price"],
+                source_in_group=row["source_type"] in types,
+                target_in_group=row["target_type"] in types,
+            )
+            for row in rows
+        ]
         purchases = self._purchases_loader(switches, years[-1])
         return {
             year: SwitchedWithin.total(

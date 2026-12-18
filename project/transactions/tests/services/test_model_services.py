@@ -168,6 +168,20 @@ def test_switched_within_same_day_does_not_hang_on_entry_order(main_user):
     assert SavingChangeModelService(main_user).switched_within(1999, FUNDS) == 50000
 
 
+def test_switched_within_walks_a_same_day_chain_off_the_table_in_entry_order(
+    main_user,
+):
+    a, c = _fund("A"), _fund("C")
+    x, y, z = (_fund(title, closed=1998) for title in ("X", "Y", "Z"))
+    _move(a, x, 10000)
+    # cheaper Y->Z lists first (Meta.ordering): only the pk walks X->Y before it
+    _move(x, y, 10000, date(1998, 7, 1))
+    _move(y, z, 5000, date(1998, 7, 1))
+    _move(z, c, 5000, date(1998, 8, 1))
+
+    assert SavingChangeModelService(main_user).switched_within(1999, FUNDS) == 5000
+
+
 def _buy(fund, price, date_=date(1998, 6, 1)):
     return SavingFactory(saving_type=fund, price=price, fee=0, date=date_)
 

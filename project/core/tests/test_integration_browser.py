@@ -7,14 +7,19 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import urlparse
 
 import pytest
+from django.urls import reverse
 from parameterized import parameterized
-from playwright.sync_api import BrowserContext
+from playwright.sync_api import BrowserContext, expect
 from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
 from . import browser
+from .utils import LOG_OUT
+
+TWO_TABLES = "<table></table><table></table>"
 
 
 @pytest.mark.webtest
@@ -24,6 +29,41 @@ class ChartElement(browser.Browser):
 
         with pytest.raises(ValueError, match="returns no element"):
             self.chart_element("chart-balance-container", "return 0;")
+
+
+@pytest.mark.webtest
+class OneTable(browser.Browser):
+    # a pinned head's scripts are strict as a locator: a selector matching no table
+    # or two raises, so a wrong one never reads as "not pinned"
+    @parameterized.expand(
+        [
+            (f"{script_name}_{name}", script, tables, f"table matches {count}")
+            for script_name, script in (
+                ("pinned", browser.PINNED),
+                ("scroll", browser.SCROLL_PAST_THE_TOP_OF),
+            )
+            for name, tables, count in (("none", "", 0), ("two", TWO_TABLES, 2))
+        ]
+    )
+    def test_a_selector_matching_no_table_or_two_raises(self, _, script, tables, error):
+        self.page.set_content(tables)
+
+        with pytest.raises(browser.PlaywrightError, match=error):
+            self.page.evaluate(script, "table")
+
+
+@pytest.mark.webtest
+class LogOut(browser.Browser):
+    def test_the_user_menus_log_out_lands_on_the_login_page(self):
+        self.open("/")
+        # the user menu, the navbar's last item
+        user_menu = self.page.locator("#main-nav > :last-child")
+        user_menu.locator(".dropdown__btn").click()
+        user_menu.get_by_role("button", name=LOG_OUT).click()
+        # a wait for the post's redirect: an AssertionError when nothing posts
+        expect(self.page).not_to_have_url(f"{self.live_server_url}/")
+
+        assert urlparse(self.page.url).path == reverse("users:login")
 
 
 # each launch of a process fails, the second being the next class's: a missing

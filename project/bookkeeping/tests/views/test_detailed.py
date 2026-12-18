@@ -9,15 +9,19 @@ from django.urls import reverse
 
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
+    OPEN_TAB,
+    PAPER_TABLE_HOOKS,
     SORT_PICK,
-    SORT_TH_BUTTON,
     count_queries,
     element,
     flat_figure_cells,
     hook,
+    nav_tabs,
+    page_headings,
     panel_heads,
     select_year,
     split_class,
+    table_shells,
 )
 from ....expenses.tests.factories import (
     ExpenseFactory,
@@ -27,10 +31,19 @@ from ....expenses.tests.factories import (
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...tabs import DETAILED_TABS
+from ..helper import TAB_CONTENT_SYNC_VALUE, tab_content_requests, tab_reload
 
 pytestmark = pytest.mark.django_db
 
 HTMX = {"hx-request": "true"}
+
+
+@pytest.fixture(autouse=True)
+def _the_year(main_user):
+    # the selected year: the seeds below are dated 1999, unless a test selects its own
+    select_year(main_user, 1999)
+
+
 PANEL = element("section", "panel", "panel--table")
 FIGURE_CELL = rf"<td {hook('main__figure')}"
 
@@ -69,7 +82,7 @@ PANEL_PARTS = {
     "target": rf'<div {hook("sorted-table")} id="detailed-maistas-table">',
     "control": rf"<div {hook('sort-control')}",
     "box": rf"<div {hook('month-table')}>",
-    "table": r"<table\b",
+    "table": element("table", "main", "striped", "hover") + r"[^>]*>\s*<thead>",
 }
 
 
@@ -79,40 +92,47 @@ def _sequence(content, parts):
     return [match.lastgroup for match in re.finditer(found, content)]
 
 
+DETAILED_TABS_ROW = [(f"tab-{tab.name}", "get", True) for tab in DETAILED_TABS]
+# the table's sort control (its picks, this month's among them, and its month list),
+# then its headers
+INCOMES_SORTS = [
+    (f"detailed-income-table-{control}", "get", True)
+    for control in (
+        "pick-title",
+        "pick-total_col",
+        "pick-3",
+        "months",
+        "sort-title",
+        *(f"sort-{month}" for month in range(1, 13)),
+        "sort-total_col",
+    )
+]
+
+
+# a GET into the Tab content replaces the one in flight, so the last click is drawn
 @pytest.mark.parametrize(
-    "headers, page",
-    [pytest.param({}, True, id="page"), pytest.param(HTMX, False, id="fragment")],
-)
-def test_view_detailed_tab_url_draws_its_page_plainly_and_its_fragment_to_htmx(
-    client_logged, headers, page
-):
-    content = client_logged.get("/detailed/savings/", headers=headers).content.decode()
-
-    drawn = {
-        "subnav": bool(re.search(rf"<nav {hook('subnav')}>", content)),
-        "any subnav mark": bool(re.search(hook("subnav"), content)),
-        "html": "<html" in content,
-        "open tab": "x-data=\"{ tab: 'savings' }\"" in content,
-        "tab button": bool(
-            re.search(r'id="tab-savings"[^>]*hx-get="/detailed/savings/"', content)
-        ),
-    }
-    assert drawn == dict.fromkeys(drawn, page)
-    assert "<title>Detali | Taupymas</title>" in content
-
-
-@pytest.mark.parametrize(
-    "url, title",
+    "headers, requests",
     [
-        pytest.param("/detailed/incomes/", "Pajamos", id="incomes"),
-        pytest.param("/detailed/savings/", "Taupymas", id="savings"),
-        pytest.param("/detailed/expenses/", "Išlaidos", id="expenses"),
+        pytest.param(
+            {},
+            [*DETAILED_TABS_ROW, tab_reload("/detailed/incomes/"), *INCOMES_SORTS],
+            id="page",
+        ),
+        pytest.param(
+            HTMX, [tab_reload("/detailed/incomes/"), *INCOMES_SORTS], id="fragment"
+        ),
     ],
 )
-def test_view_detailed_browser_title_names_the_open_tab(client_logged, url, title):
-    content = client_logged.get(url).content.decode()
+@time_machine.travel("1999-03-15")
+def test_each_get_into_the_tab_content_replaces_the_one_in_flight(
+    client_logged, headers, requests
+):
+    # in the user's year, so the table and its sorts are drawn
+    _one_income()
 
-    assert f"<title>Detali | {title}</title>" in content
+    response = client_logged.get("/detailed/incomes/", headers=headers)
+
+    assert tab_content_requests(response.content.decode()) == requests
 
 
 def _name_of_food(i):
@@ -130,11 +150,7 @@ def _name_of_food(i):
         pytest.param("/detailed/expenses/maistas/", _name_of_food, id="sorted_table"),
     ],
 )
-def test_view_detailed_query_count_does_not_grow(
-    client_logged, main_user, url, add_row
-):
-    select_year(main_user, 1999)
-
+def test_view_detailed_query_count_does_not_grow(client_logged, url, add_row):
     def queries():
         return count_queries(lambda: client_logged.get(url))
 
@@ -148,15 +164,6 @@ def test_view_detailed_query_count_does_not_grow(
         six = queries()
 
     assert two == six
-
-
-def test_view_detailed_page_wears_the_paper_bundle(client_logged):
-    content = client_logged.get(reverse("bookkeeping:detailed")).content.decode()
-
-    assert '<link rel="stylesheet" href="/static/css/paper.min.css">' in content
-    assert '<link rel="stylesheet" href="/static/css/main.min.css">' not in content
-    assert re.search(hook("paper-skin"), content)
-    assert not re.search(r'class="(?:[^"]* )?quick-add[" ]', content)
 
 
 @pytest.mark.parametrize(
@@ -199,12 +206,31 @@ def test_view_detailed_tab_is_open_and_holds_only_its_own_table(
     content = client_logged.get(reverse(url_name)).content.decode()
 
     assert (
+        OPEN_TAB.findall(content),
         re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
         re.findall(TITLE_COLUMN.format(title="([^<]*)"), content),
         re.findall(ROW_TITLE.format(title="([^<]*)"), content),
         panel_heads(content),
         content.count("<table"),
-    ) == ([tab], [title], [*rows, "Viso"], panels, 1)
+    ) == ([tab], [tab], [title], [*rows, "Viso"], panels, 1)
+
+
+# the page heads itself once by its name, and each Tab carries its label and loads its
+# own URL
+def test_view_detailed_page_names_itself_and_each_tabs_url(client_logged):
+    content = client_logged.get("/detailed/").content.decode()
+
+    assert (
+        page_headings(content),
+        nav_tabs(content),
+    ) == (
+        [(("visually-hidden",), "Detali")],
+        [
+            ("incomes", "/detailed/incomes/", "Pajamos"),
+            ("savings", "/detailed/savings/", "Taupymas"),
+            ("expenses", "/detailed/expenses/", "Išlaidos"),
+        ],
+    )
 
 
 @factory.django.mute_signals(post_save)
@@ -261,12 +287,13 @@ def test_view_detailed_total_row_sums_its_rows(client_logged, url, add_rows):
 
     total_row = re.search(r"<tfoot>(.*?)</tfoot>", content, re.S).group(1)
     figures = re.findall(rf"{FIGURE_CELL}[^>]*>\s*(\S+)\s*</td>", total_row)
-    assert (figures[0], figures[-1]) == ("3,35", "3,35")
+    # January's two rows, eleven empty months, the year's total
+    assert figures == ["3,35", *[NOTHING] * 11, "3,35"]
 
 
 @factory.django.mute_signals(post_save)
 def test_view_detailed_one_income_leaves_its_other_months_empty(client_logged):
-    IncomeFactory()
+    _one_income()
 
     content = flat_figure_cells(
         client_logged.get("/detailed/incomes/").content.decode()
@@ -313,10 +340,7 @@ def test_view_detailed_heads_the_months_with_the_quarter_band(client_logged):
         pytest.param("bookkeeping:detailed_expenses", id="expenses"),
     ],
 )
-def test_view_detailed_tab_without_rows_shows_the_alert(
-    client_logged, main_user, url_name
-):
-    select_year(main_user, 1999)
+def test_view_detailed_tab_without_rows_shows_the_alert(client_logged, url_name):
     ExpenseTypeFactory()
 
     content = client_logged.get(reverse(url_name)).content.decode("utf-8")
@@ -329,40 +353,76 @@ def test_view_detailed_tab_without_rows_shows_the_alert(
 
 
 SORT_KEYS = ["title", *map(str, range(1, 13)), "total_col"]
-
-
-@pytest.mark.parametrize(
-    "order, sorted_as",
-    [
-        pytest.param("title", "ascending", id="title"),
-        *(
-            pytest.param(str(month), "descending", id=str(month))
-            for month in range(1, 13)
-        ),
-        pytest.param("total_col", "descending", id="total_col"),
-    ],
+# (url, target, header id prefix, the headers' own hx-sync) of the incomes Tab's sorts
+INCOMES_TAB = (
+    "/detailed/incomes/",
+    "#tab_content",
+    "detailed-income-table",
+    TAB_CONTENT_SYNC_VALUE,
 )
+# a Panel's header swaps only its Panel: no queue on the Tab content
+FOOD_TABLE = (
+    "/detailed/expenses/maistas/",
+    "#detailed-maistas-table",
+    "detailed-maistas-table",
+    "",
+)
+
+
+def _one_income():
+    IncomeFactory(date=date(1999, 1, 1))
+
+
+def _food():
+    _expense("Alpha", 1, ExpenseTypeFactory(title="Maistas"))
+
+
+# (its th's aria-sort, id, url, target, hx-sync) of each sort header
+SORT_HEADER = re.compile(
+    r'<th[^>]*?(?: aria-sort="([^"]*)")?>\s*'
+    rf'<button type="button" {hook("sort-th")} id="([^"]*)"[^>]*? hx-get="([^"]*)"'
+    r' hx-target="([^"]*)"(?: hx-sync="([^"]*)")?>'
+)
+
+
+# every header sorts its own table (on Išlaidos, its Panel's); the shown order's
+# alone states it: the name ascends, every figure descends, and a table opens by Viso
+@pytest.mark.parametrize(
+    "page, add_row, sorts, order, sorted_key, sorted_as",
+    [
+        pytest.param(
+            "/detailed/incomes/", _one_income, INCOMES_TAB, "title", "title",
+            "ascending", id="title",
+        ),
+        *(
+            pytest.param(
+                "/detailed/incomes/", _one_income, INCOMES_TAB, key, key,
+                "descending", id=key,
+            )
+            for key in (*map(str, range(1, 13)), "total_col")
+        ),
+        pytest.param(
+            "/detailed/expenses/", _food, FOOD_TABLE, "", "total_col", "descending",
+            id="panel_opens_by_total",
+        ),
+    ],
+)  # fmt: skip
 @factory.django.mute_signals(post_save)
 def test_view_detailed_every_header_sorts_by_its_column(
-    client_logged, order, sorted_as
+    client_logged, page, add_row, sorts, order, sorted_key, sorted_as
 ):
-    IncomeFactory()
-    url = "/detailed/incomes/"
+    url, target, prefix, sync = sorts
+    add_row()
 
-    content = client_logged.get(url, {"order": order}).content.decode()
+    content = client_logged.get(page, {"order": order}).content.decode()
 
-    headers = re.findall(
-        r'<th[^>]*?( aria-sort="[^"]*")?>\s*' + SORT_TH_BUTTON, content
-    )
-
-    # every header sorts; the shown order's alone states it: the name ascends, every
-    # figure descends
+    headers = SORT_HEADER.findall(content)
     assert (
-        [(href, target) for _, _, _, href, target, _ in headers],
+        [(href, to, synced) for _, _, href, to, synced in headers],
         [(header_id, sort) for sort, header_id, *_ in headers if sort],
     ) == (
-        [(f"{url}?order={key}", "#tab_content") for key in SORT_KEYS],
-        [(f"detailed-income-table-sort-{order}", f' aria-sort="{sorted_as}"')],
+        [(f"{url}?order={key}", target, sync) for key in SORT_KEYS],
+        [(f"{prefix}-sort-{sorted_key}", sorted_as)],
     )
 
 
@@ -373,12 +433,6 @@ MONTH_NAMES = {
 }  # fmt: skip
 
 MONTH_OPTION = re.compile(r'<option value="(\d+)"( selected)?>([^<]*)</option>')
-INCOMES_TAB = ("/detailed/incomes/", "#tab_content", "detailed-income-table")
-FOOD_TABLE = (
-    "/detailed/expenses/maistas/",
-    "#detailed-maistas-table",
-    "detailed-maistas-table",
-)
 
 
 # each pick's aria-pressed: name, Viso, this month
@@ -388,7 +442,7 @@ NONE_PRESSED = ("false", "false", "false")
 
 
 def _picks(this_month, pressed, sorts=INCOMES_TAB):
-    url, target, prefix = sorts
+    url, target, prefix, _ = sorts
     picks = [("title", "Pavadinimas"), ("total_col", "Viso"), (this_month, "Šis mėnuo")]
     return [
         (
@@ -501,30 +555,6 @@ def test_view_detailed_sort_control_picks(
 
 
 @factory.django.mute_signals(post_save)
-def test_view_detailed_a_type_table_sorts_inside_its_own_panel(client_logged):
-    _expense("Alpha", 1, ExpenseTypeFactory(title="Maistas"))
-
-    content = client_logged.get("/detailed/expenses/").content.decode()
-
-    # each header sorts the Panel's own table; the Panel opens by Viso
-    assert (
-        re.findall(
-            rf'<button type="button" {hook("sort-th")} [^>]*hx-get="([^"]*)"'
-            r' hx-target="#detailed-maistas-table">',
-            content,
-        ),
-        re.findall(
-            r'<th[^>]*? aria-sort="([^"]*)">\s*'
-            rf'<button type="button" {hook("sort-th")} id="([^"]*)"',
-            content,
-        ),
-    ) == (
-        [f"/detailed/expenses/maistas/?order={key}" for key in SORT_KEYS],
-        [("descending", "detailed-maistas-table-sort-total_col")],
-    )
-
-
-@factory.django.mute_signals(post_save)
 def test_view_detailed_expenses_one_panel_per_type(client_logged):
     _expense("Alpha", 1, expense_type=ExpenseTypeFactory(title="Beta"))
     _expense("Omega", 1, expense_type=ExpenseTypeFactory(title="Zeta"))
@@ -554,21 +584,34 @@ def test_view_detailed_escapes_expense_name(client_logged):
     assert "<b>B</b>" not in content
 
 
+# the control sits above the one box that scrolls, both inside what a sort swaps; the
+# fragment is the target's content without the target, so a swap nests no second id
+@pytest.mark.parametrize(
+    "url, headers, parts, panel, targets",
+    [
+        pytest.param(
+            "/detailed/expenses/", {}, list(PANEL_PARTS), True, 1, id="page"
+        ),
+        pytest.param(
+            "/detailed/expenses/maistas/", HTMX, ["control", "box", "table"], False,
+            0, id="fragment",
+        ),
+    ],
+)  # fmt: skip
 @factory.django.mute_signals(post_save)
 def test_view_detailed_sort_target_holds_the_control_over_the_scroll_box(
-    client_logged,
+    client_logged, url, headers, parts, panel, targets
 ):
-    _expense("Alpha", 1, ExpenseTypeFactory(title="Maistas"))
+    _food()
 
-    content = client_logged.get(
-        reverse("bookkeeping:detailed_expenses")
-    ).content.decode()
+    content = client_logged.get(url, headers=headers).content.decode()
 
-    # the control sits above the one box that scrolls, both inside what a sort swaps
     assert (
         _sequence(content, PANEL_PARTS),
         len(re.findall(element("div", "month-table"), content)),
-    ) == (list(PANEL_PARTS), 1)
+        bool(re.search(hook(r"panel[\w-]*"), content)),
+        content.count('id="detailed-maistas-table"'),
+    ) == (parts, 1, panel, targets)
 
 
 # the order reaches the sorted table; each order's rows are services'
@@ -595,23 +638,22 @@ def test_view_detailed_type_fragment_is_its_targets_content(client_logged):
 
     fragment = client_logged.get(url, headers=HTMX).content.decode()
 
-    # the target's content without the target, so a swap nests no second id
-    parts = {
-        "target": r'id="detailed-maistas-table"',
-        "panel": hook(r"panel[\w-]*"),
-        "control": rf"<div {hook('sort-control')}",
-        "box": rf"<div {hook('month-table')}>",
-        "table": element("table", "main", "striped", "hover") + r"[^>]*>\s*<thead>",
-    }
+    # it opens on the control; its table has its total row and sorts into its target;
+    # its shell is a paper table's whose head is never pinned: no sticky-table
     assert (
-        bool(re.match(r"\s*" + parts["control"], fragment)),
-        _sequence(fragment, parts),
+        bool(re.match(rf"\s*<div {hook('sort-control')}", fragment)),
         bool(re.search(element("td", "main__figure", "month-table__total"), fragment)),
         re.findall(
             rf'<button type="button" {hook("sort-th")} [^>]*hx-target="([^"]*)"',
             fragment,
         ),
-    ) == (True, ["control", "box", "table"], True, ["#detailed-maistas-table"] * 14)
+        table_shells(*PAPER_TABLE_HOOKS)(fragment),
+    ) == (
+        True,
+        True,
+        ["#detailed-maistas-table"] * 14,
+        [(("hover", "main", "striped"), "")],
+    )
 
 
 @factory.django.mute_signals(post_save)

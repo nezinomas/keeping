@@ -106,6 +106,7 @@ class TabData(TabViewMixin, Lists):
 
 class New(CreateViewMixin):
     form_class = forms.BookForm
+    url_name = "books:new"
     hx_trigger_django = "reload"
     modal_form_title = _("New book")
     success_url = SAVED_URL
@@ -114,6 +115,7 @@ class New(CreateViewMixin):
 class Update(UpdateViewMixin):
     service_class = BookModelService
     form_class = forms.BookForm
+    url_name = "books:update"
     hx_trigger_django = "reload"
     modal_form_title = _("Update book")
     success_url = SAVED_URL
@@ -121,6 +123,7 @@ class Update(UpdateViewMixin):
 
 class Delete(DeleteViewMixin):
     service_class = BookModelService
+    url_name = "books:delete"
     modal_form_title = _("Delete book")
     success_url = SAVED_URL
 
@@ -157,7 +160,7 @@ class Search(SearchViewMixin):
 class TargetNew(CreateViewMixin):
     hx_trigger_django = "reload"
     form_class = forms.BookTargetForm
-    url_name = "target_new"
+    url_name = "books:target_new"
     modal_form_title = _("New goal")
 
 
@@ -165,5 +168,5 @@ class TargetUpdate(UpdateViewMixin):
     service_class = BookTargetModelService
     hx_trigger_django = "reload"
     form_class = forms.BookTargetForm
-    url_name = "target_update"
+    url_name = "books:target_update"
     modal_form_title = _("Update goal")

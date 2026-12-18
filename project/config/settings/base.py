@@ -1,4 +1,4 @@
-import tomllib as toml
+import tomllib
 from pathlib import Path
 
 from django.utils.translation import gettext_lazy as _
@@ -25,20 +25,17 @@ PROJECT_APPS = [
 AUTH_USER_MODEL = "users.User"
 
 
-BASE_DIR = Path(__file__).absolute()
-PROJECT_ROOT = BASE_DIR.parent.parent.parent.parent
-SITE_ROOT = BASE_DIR.parent.parent.parent
+SITE_ROOT = Path(__file__).absolute().parents[2]
+PROJECT_ROOT = SITE_ROOT.parent
 
 
-# Take environment variables from .conf file
 with open(PROJECT_ROOT / ".conf", "rb") as f:
-    toml = toml.load(f)
+    conf = tomllib.load(f)
 
-    ENV = toml["django"]
-    DB = toml["database"]
+    ENV = conf["django"]
+    DB = conf["database"]
 
 
-LOGOUT_REDIRECT_URL = "bookkeeping:tab_overview"
 LOGIN_REDIRECT_URL = "bookkeeping:tab_overview"
 LOGIN_URL = "users:login"
 
@@ -48,23 +45,17 @@ MEDIA_URL = "/media/"
 
 
 STATIC_URL = "/static/"
-# Source files live in project/static and are found through STATICFILES_DIRS.
-# collectstatic copies them to STATIC_ROOT, which must be a DIFFERENT directory
-# (staticfiles.E002). ManifestStaticFilesStorage in production writes the hashed
-# copies and staticfiles.json there; nginx serves /static/ from it.
+# collectstatic copies project/static to STATIC_ROOT, which nginx serves; Django
+# refuses a STATIC_ROOT among the STATICFILES_DIRS (staticfiles.E002).
 STATICFILES_DIRS = [SITE_ROOT / "static"]
 STATIC_ROOT = PROJECT_ROOT / "staticfiles"
-
-
-DEBUG = False
-TEMPLATE_DEBUG = DEBUG
 
 
 SECRET_KEY = ENV["SECRET_KEY"]
 SALT = ENV["SALT"]
 
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ENV["ALLOWED_HOSTS"]
 
 
 DATABASES = {"default": DB}
@@ -77,13 +68,11 @@ LANGUAGES = [
     ("lt", _("Lithuanian")),
 ]
 LOCALE_PATHS = [SITE_ROOT / "locale"]
-LANGUAGE_COOKIE_AGE = 365 * 24 * 60 * 60
+A_YEAR_IN_SECONDS = 365 * 24 * 60 * 60
+LANGUAGE_COOKIE_AGE = A_YEAR_IN_SECONDS
 
 
 TIME_ZONE = "UTC"
-USE_I18N = True
-USE_L10N = True
-USE_TZ = True
 
 
 TEMPLATES = [
@@ -92,11 +81,8 @@ TEMPLATES = [
         "DIRS": [SITE_ROOT / "templates"],
         "OPTIONS": {
             "context_processors": [
-                "django.template.context_processors.debug",
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-                "django.template.context_processors.static",
                 "project.core.context.years",
                 "project.core.context.yday",
                 "project.core.context.context_months",
@@ -105,6 +91,17 @@ TEMPLATES = [
                 "project.counts.context.counts_menu",
                 "project.bookkeeping.context.nav_tab_menus",
                 "django.template.context_processors.csp",
+            ],
+            # cotton's ready() replaces a list not opening on cached(its loader, ...)
+            "loaders": [
+                (
+                    "django.template.loaders.cached.Loader",
+                    [
+                        "django_cotton.cotton_loader.Loader",
+                        "django.template.loaders.filesystem.Loader",
+                        "django.template.loaders.app_directories.Loader",
+                    ],
+                )
             ],
         },
     },
@@ -120,28 +117,22 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "project.users.middleware.JournalLanguageMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
 ]
 
 
-SESSION_SERIALIZER = "django.contrib.sessions.serializers.JSONSerializer"
-
-
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
-    "django.contrib.messages",
     "django.contrib.staticfiles",
-    "django.contrib.humanize",
     "django_htmx",
     "django_cotton",
     "widget_tweaks",
+    *(f"project.{app}" for app in PROJECT_APPS),
 ]
-INSTALLED_APPS.extend(f"project.{app}" for app in PROJECT_APPS)
 
 
 ROOT_URLCONF = "project.config.urls"
@@ -164,3 +155,12 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
+
+
+# testing's mail goes to locmem: Django's test setup swaps every mailer
+MAILERS = {
+    "default": {
+        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+        "OPTIONS": {"host": "localhost"},
+    }
+}

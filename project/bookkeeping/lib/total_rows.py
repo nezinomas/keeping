@@ -1,28 +1,61 @@
+from dataclasses import dataclass, field, fields
+
 from .balance_rows import NO_BASE_PERCENT
 
+# a total row's field that is not its rows' column summed
+_SUMMED = "summed"
+NOT_SUMMED = {_SUMMED: False}
 
-def total_row(data, fields: list[str]) -> dict:
+
+def summed_fields(total: type) -> tuple[str, ...]:
+    """The fields of a total row's dataclass that sum a column of its rows."""
+    return tuple(f.name for f in fields(total) if f.metadata.get(_SUMMED, True))
+
+
+@dataclass(frozen=True)
+class FundsTotal:
+    """The Total row of the Funds table or the Pensions table."""
+
+    past_amount: int
+    past_fee: int
+    per_year_incomes: int
+    per_year_fee: int
+    fee: int
+    incomes: int
+    sold: int
+    sold_fee: int
+    market_value: int
+    profit_sum: int = field(metadata=NOT_SUMMED)
+    profit_proc: float = field(metadata=NOT_SUMMED)
+    shows_profit: bool = field(metadata=NOT_SUMMED)
+
+
+FUNDS_TABLE_FIELDS = summed_fields(FundsTotal)
+
+
+def total_row(data, fields: tuple[str, ...]) -> dict[str, int]:
     """Each of `fields`, an attribute of every row, summed over the rows; a row
     without one raises AttributeError."""
     row = dict.fromkeys(fields, 0)
 
     for obj in data:
-        for field in fields:
-            row[field] += getattr(obj, field)
+        for name in fields:
+            row[name] += getattr(obj, name)
 
     return row
 
 
-def funds_total_row(data, fields: list[str], switched_within: int = 0) -> dict:
-    """The funds tables' Total row: `fields` summed over every row, and the profit
+def funds_total_row(data, switched_within: int = 0) -> FundsTotal:
+    """The funds tables' Total row: its columns summed over every row, and the profit
     and its % read only from the rows showing one."""
-    row = total_row(data, fields)
     shown = [obj for obj in data if obj.shows_profit]
-    shown_row = total_row(shown, ["incomes", "profit_sum"])
-    row["profit_sum"] = shown_row["profit_sum"]
-    row["profit_proc"] = profit_percent(shown_row, switched_within)
-    row["shows_profit"] = bool(shown)
-    return row
+    shown_row = total_row(shown, ("incomes", "profit_sum"))
+    return FundsTotal(
+        **total_row(data, FUNDS_TABLE_FIELDS),
+        profit_sum=shown_row["profit_sum"],
+        profit_proc=profit_percent(shown_row, switched_within),
+        shows_profit=bool(shown),
+    )
 
 
 def profit_percent(row: dict, switched_within: int = 0) -> float:

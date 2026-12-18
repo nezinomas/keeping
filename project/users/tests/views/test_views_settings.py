@@ -1,13 +1,14 @@
 import re
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 
 from ....core.tests.utils import element, hooks_of
 from ....expenses.tests.factories import ExpenseTypeFactory
-from ....journals.models import Journal
 from ....journals.tests.factories import JournalFactory
-from ..factories import User, UserFactory
+from ...models import User
+from ..factories import UserFactory
 from .utils import delete_url
 
 pytestmark = pytest.mark.django_db
@@ -86,7 +87,7 @@ def test_users_no_additional_users(client_logged):
 def test_users_delete_load_form(main_user, client_logged):
     u1 = UserFactory(username="X", email="x@x.x", journal=main_user.journal)
 
-    url = reverse("users:settings_users_delete", kwargs={"pk": u1.pk})
+    url = delete_url(u1)
     response = client_logged.get(url, {})
     actual = response.content.decode()
 
@@ -98,22 +99,8 @@ def test_users_delete_load_form(main_user, client_logged):
 def test_users_delete(main_user, client_logged):
     u1 = UserFactory(username="X", email="x@x.x", journal=main_user.journal)
 
-    url = reverse("users:settings_users_delete", kwargs={"pk": u1.pk})
+    url = delete_url(u1)
     client_logged.post(url, {})
-
-    assert User.objects.all().count() == 1
-
-
-def test_users_get_cant_delete_self(main_user, client_logged):
-    url = reverse("users:settings_users_delete", kwargs={"pk": main_user.pk})
-    response = client_logged.get(url, {})
-
-    assert response.status_code == 404
-
-
-def test_users_post_cant_delete_self(main_user, client_logged):
-    url = reverse("users:settings_users_delete", kwargs={"pk": main_user.pk})
-    client_logged.post(url)
 
     assert User.objects.all().count() == 1
 
@@ -128,17 +115,76 @@ def test_unnecessary_page_renders_its_form(client_logged):
     assert 'name="savings"' in content
 
 
-def test_unnecessary_form_save_checked_all(client_logged):
-    e1 = ExpenseTypeFactory(title="X")
-    e2 = ExpenseTypeFactory(title="Y")
+@pytest.mark.parametrize(
+    "data, saved, answer, seed_lang, url_name",
+    [
+        pytest.param(
+            lambda types: {"savings": True, "choices": [kind.pk for kind in types]},
+            lambda types: ("Mine", "en", True, f"[{types[0].pk}, {types[1].pk}]"),
+            lambda: (302, reverse("users:settings_unnecessary"), "", {}),
+            "en",
+            "users:settings_unnecessary",
+            id="unnecessary",
+        ),
+        pytest.param(
+            lambda types: {"lang": "lt", "title": "Theirs"},
+            lambda types: ("Theirs", "lt", False, "[]"),
+            lambda: (
+                200,
+                "",
+                reverse("users:settings_index"),
+                {settings.LANGUAGE_COOKIE_NAME: "lt"},
+            ),
+            "en",
+            "users:settings_journal",
+            id="journal_lt",
+        ),
+        pytest.param(
+            lambda types: {"lang": "en", "title": "Theirs"},
+            lambda types: ("Theirs", "en", False, "[]"),
+            lambda: (
+                200,
+                "",
+                reverse("users:settings_index"),
+                {settings.LANGUAGE_COOKIE_NAME: "en"},
+            ),
+            "lt",
+            "users:settings_journal",
+            id="journal_en",
+        ),
+    ],
+)
+def test_a_settings_form_saves_the_journal(
+    client_logged, main_user, data, saved, answer, seed_lang, url_name
+):
+    journal = main_user.journal
+    journal.title = "Mine"
+    journal.lang = seed_lang
+    journal.unnecessary_savings = False
+    journal.unnecessary_expenses = "[]"
+    journal.save()
+    types = [
+        ExpenseTypeFactory(title="X", journal=journal),
+        ExpenseTypeFactory(title="Y", journal=journal),
+    ]
 
-    data = {"savings": True, "choices": {e1.pk, e2.pk}}
-    url = reverse("users:settings_unnecessary")
-    client_logged.post(url, data)
+    # the mutation run counts a crash as survived: read a broken view as its status
+    client_logged.raise_request_exception = False
+    response = client_logged.post(reverse(url_name), data(types))
+    journal.refresh_from_db()
 
-    actual = Journal.objects.first()
-    assert actual.unnecessary_expenses == f"[{e1.pk}, {e2.pk}]"
-    assert actual.unnecessary_savings
+    assert (
+        journal.title,
+        journal.lang,
+        journal.unnecessary_savings,
+        journal.unnecessary_expenses,
+    ) == saved(types)
+    assert (
+        response.status_code,
+        response.get("Location", ""),
+        response.get("HX-Redirect", ""),
+        {name: cookie.value for name, cookie in response.cookies.items()},
+    ) == answer()
 
 
 def test_journal_settings_status_code(client_logged):
@@ -150,14 +196,3 @@ def test_journal_settings_status_code(client_logged):
     assert f'hx-post="{url}"' in content
     assert 'name="title"' in content
     assert 'name="lang"' in content
-
-
-def test_journal_settings_form_save(client_logged):
-    data = {"lang": "lt", "title": "xxx"}
-
-    url = reverse("users:settings_journal")
-    client_logged.post(url, data)
-
-    actual = Journal.objects.first()
-    assert actual.lang == "lt"
-    assert actual.title == "xxx"

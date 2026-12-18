@@ -1,5 +1,7 @@
 from django.apps import AppConfig
 
+APP_NAME = "users"
+
 
 class AuthConfig(AppConfig):
-    name = "project.users"
+    name = f"project.{APP_NAME}"

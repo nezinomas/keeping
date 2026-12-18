@@ -7,15 +7,9 @@ register = template.Library()
 
 @register.filter
 def price(value):
-    try:
-        return int_cents_to_float(value)
-    except TypeError:
-        return value
+    return int_cents_to_float(value)
 
 
 @register.filter
 def sub(a, b):
-    try:
-        return a - b
-    except TypeError:
-        return 0
+    return a - b

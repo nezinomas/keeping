@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from ....accounts.tests.factories import AccountFactory
+from ....core.tests.utils import FUND_CLOSED
 from ....pensions.tests.factories import PensionTypeFactory
 from ...forms import AccountWorthForm, PensionWorthForm, SavingWorthForm
 from ...services.model_services import SavingWorthModelService
@@ -96,7 +97,7 @@ def test_worth_form_blank_data(main_user, form_class, factory, field):
             SavingWorthForm,
             SavingTypeFactory,
             "saving_type",
-            "Fondas uždarytas 1999.",
+            FUND_CLOSED,
             id="saving",
         ),
         pytest.param(
@@ -119,6 +120,7 @@ def test_worth_form_blank_data(main_user, form_class, factory, field):
 def test_worth_form_date_after_the_fund_closed(
     main_user, form_class, factory, field, message, date, closed_error
 ):
+    main_user.year = 1999
     fund = factory(closed=1999)
 
     form = worth_form(

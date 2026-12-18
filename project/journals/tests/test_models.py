@@ -3,7 +3,6 @@ from datetime import date
 import pytest
 
 from ...expenses.tests.factories import ExpenseFactory
-from ...users.tests.factories import UserFactory
 from ..models import Journal
 from .factories import JournalFactory
 from .helpers import validation_errors
@@ -12,27 +11,9 @@ pytestmark = pytest.mark.django_db
 
 
 def test_journal_str():
-    actual = JournalFactory.build()
+    actual = JournalFactory.build(title="Family")
 
-    assert str(actual) == "bob Journal"
-
-
-def test_a_new_journal_marks_no_expense_type_unnecessary():
-    actual = Journal.objects.create(title="New Journal")
-
-    assert actual.unnecessary_expenses == "[]"
-
-
-@pytest.mark.no_main_user
-def test_journal_has_many_users():
-    jr = JournalFactory(title="T")
-
-    UserFactory(username="X", email="x@x.x", journal=jr)
-    UserFactory(username="Y", email="y@y.y", journal=jr)
-
-    actual = Journal.objects.get(pk=jr.pk)
-
-    assert actual.users.count() == 2
+    assert str(actual) == "Family"
 
 
 def test_journal_first_record_update_on_expense_save():

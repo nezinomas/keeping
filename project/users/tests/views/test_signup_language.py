@@ -4,56 +4,33 @@ from django.test import override_settings
 from django.urls import reverse
 
 from ...models import User
+from .utils import SIGNUP
 
 pytestmark = pytest.mark.django_db
 
-SIGNUP = {
-    "username": "newbie",
-    "email": "newbie@newbie.com",
-    "password1": "Zq7!mxPl93k",
-    "password2": "Zq7!mxPl93k",
-}
-
-
-def _sign_up(client, **headers):
-    return client.post(reverse("users:signup"), SIGNUP, **headers)
-
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize("lang", ["lt", "en"])
-def test_signup_journal_takes_accept_language(client, lang):
-    _sign_up(client, HTTP_ACCEPT_LANGUAGE=lang)
+@pytest.mark.parametrize(
+    "cookies, accept, lang",
+    [
+        pytest.param({}, "lt", "lt", id="accept_lt"),
+        pytest.param({}, "en", "en", id="accept_en"),
+        pytest.param(
+            {settings.LANGUAGE_COOKIE_NAME: "en"}, "lt", "en", id="cookie_en_over_lt"
+        ),
+        pytest.param(
+            {settings.LANGUAGE_COOKIE_NAME: "lt"}, "en", "lt", id="cookie_lt_over_en"
+        ),
+    ],
+)
+def test_signup_takes_the_language_its_request_reads(client, cookies, accept, lang):
+    client.cookies.load(cookies)
 
-    assert User.objects.get(username="newbie").journal.lang == lang
-
-
-@override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize("cookie, accept", [("en", "lt"), ("lt", "en")])
-def test_signup_journal_takes_language_cookie_over_accept_language(
-    client, cookie, accept
-):
-    client.cookies[settings.LANGUAGE_COOKIE_NAME] = cookie
-
-    _sign_up(client, HTTP_ACCEPT_LANGUAGE=accept)
-
-    assert User.objects.get(username="newbie").journal.lang == cookie
-
-
-@override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize("lang", ["lt", "en"])
-def test_signup_sets_the_language_cookie(client, lang):
-    response = _sign_up(client, HTTP_ACCEPT_LANGUAGE=lang)
-
-    cookie = response.cookies[settings.LANGUAGE_COOKIE_NAME]
-    assert cookie.value == User.objects.get(username="newbie").journal.lang == lang
-    assert cookie["max-age"] == settings.LANGUAGE_COOKIE_AGE
-
-
-@override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize("lang", ["lt", "en"])
-def test_signup_next_page_reads_that_language(client, lang):
-    response = _sign_up(client, HTTP_ACCEPT_LANGUAGE=lang)
-
+    response = client.post(reverse("users:signup"), SIGNUP, HTTP_ACCEPT_LANGUAGE=accept)
     follow = client.get(response["Location"])
 
-    assert follow["Content-Language"] == lang
+    assert (
+        User.objects.get(username="john").journal.lang,
+        response.cookies[settings.LANGUAGE_COOKIE_NAME].value,
+        follow["Content-Language"],
+    ) == (lang, lang, lang)

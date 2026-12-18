@@ -1,19 +1,21 @@
 import shutil
 import tempfile
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
 import hypothesis
 import pytest
 from django.conf import settings
+from django.db import transaction
 from django.db.backends.signals import connection_created
+from django.test import Client
 from django.utils import translation
 
 from .accounts.tests.factories import AccountFactory
 from .bookkeeping.tests.helper import quiet_syncs
 from .expenses.tests.factories import ExpenseFactory
 from .incomes.tests.factories import IncomeFactory
-from .savings.tests.factories import SavingFactory, SavingTypeFactory
 from .users.tests.factories import UserFactory
 
 hypothesis.settings.register_profile("dev", max_examples=20, deadline=None)
@@ -39,11 +41,33 @@ def _user(request, **kwargs):
     if "django_db" not in request.keywords:
         return UserFactory.build(**kwargs)
 
+    return _journal_user(date(1999, 1, 1), **kwargs)
+
+
+def _journal_user(first_record, **kwargs):
     user = UserFactory(**kwargs)
-    user.journal.first_record = date(1999, 1, 1)
+    user.journal.first_record = first_record
     user.journal.save()
 
     return user
+
+
+@pytest.fixture(scope="module")
+def draw_once(django_db_blocker):
+    """For a module-scoped fixture to seed and draw its pages once: a user like
+    `main_user` with the first record and fields asked, logged in on a client; every
+    row rolled back after, as `main_user` and `client_logged` are function-scoped."""
+
+    @contextmanager
+    def drawn(first_record, **fields):
+        with django_db_blocker.unblock(), transaction.atomic():
+            user = _journal_user(first_record, **fields)
+            client = Client()
+            client.force_login(user)
+            yield user, client
+            transaction.set_rollback(True)
+
+    return drawn
 
 
 @pytest.fixture()
@@ -152,49 +176,6 @@ def expenses_january():
     ExpenseFactory(date=date(1999, 1, 11), price=25, account=a1)
     ExpenseFactory(date=date(1999, 1, 11), price=25, account=a1)
     ExpenseFactory(date=date(1970, 1, 1), price=225, account=a2)
-
-
-@pytest.fixture()
-def savings():
-    a1, a2 = _two_accounts()
-    s1 = SavingTypeFactory(title="Saving1")
-    s2 = SavingTypeFactory(title="Saving2")
-
-    SavingFactory(
-        date=date(1970, 1, 1),
-        price=125,
-        fee=25,
-        account=a1,
-        saving_type=s1,
-    )
-    SavingFactory(
-        date=date(1970, 1, 1),
-        price=25,
-        fee=0,
-        account=a2,
-        saving_type=s2,
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=125,
-        fee=25,
-        account=a1,
-        saving_type=s1,
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=225,
-        fee=25,
-        account=a1,
-        saving_type=s1,
-    )
-    SavingFactory(
-        date=date(1999, 1, 1),
-        price=225,
-        fee=25,
-        account=a2,
-        saving_type=s2,
-    )
 
 
 @pytest.fixture(name="quiet_syncs")

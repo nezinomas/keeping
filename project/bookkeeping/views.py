@@ -73,10 +73,11 @@ class TabFunds(IndexTabMixin, TemplateViewMixin):
         user = self.request.user
         savings = services.savings.load_service(user, self.year)
         pensions = services.pensions.load_service(user, self.year)
+        saved_share = services.savings.year_saved_share(user, self.year)
 
         return {
             **super().get_context_data(**kwargs),
-            **services.index.funds_context(savings, pensions),
+            **services.index.funds_context(savings, pensions, saved_share),
             "refreshed": pop_refreshed(self.request.session),
         }
 
@@ -236,7 +237,9 @@ class TabDays(MonthTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            **services.month.load_days(self.request.user, self.today),
+            **services.month.load_days(
+                self.request.user, self.year, self.request.user.month, self.today
+            ),
         }
 
 
@@ -246,7 +249,9 @@ class TabPlan(MonthTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         return {
             **super().get_context_data(**kwargs),
-            **services.month.load_plan(self.request.user, self.today),
+            **services.month.load_plan(
+                self.request.user, self.year, self.request.user.month, self.today
+            ),
             # the navbar's month list opens Planas, not its default
             "month_url_name": self.tab.month_url_name,
         }

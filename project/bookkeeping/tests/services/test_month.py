@@ -497,7 +497,7 @@ def test_a_presenter_reads_the_month(month_dto, savings, presenter, read, expect
     ],
 )
 def test_provider_reads_the_months_expense_types(main_user, read, expected):
-    main_user.year, main_user.month = 2003, 3
+    main_user.year, main_user.month = 1999, 1
     ExpenseTypeFactory(title="Food")
     ExpenseTypeFactory(title="Tax", necessary=True)
     ExpensePlanFactory(
@@ -507,7 +507,7 @@ def test_provider_reads_the_months_expense_types(main_user, read, expected):
         price=7,
     )
 
-    assert read(MonthDataProvider(main_user).planas_data()) == expected
+    assert read(MonthDataProvider(main_user, 2003, 3).planas_data()) == expected
 
 
 # April's free money is 2700, its Day plan 40; Food spends 10 on the 1st
@@ -696,7 +696,7 @@ def _seed_aprils(user, spent, saved):
 def _plan_of_aprils(user, today, records):
     this_spent, this_saved, last_spent, last_saved = records
     _seed_aprils(user, [*this_spent, *last_spent], [*this_saved, *last_saved])
-    return load_plan(user, today)
+    return load_plan(user, 1999, 4, today)
 
 
 # the Plan chart's rows, each year's cents over the span: today's month to today's day,
@@ -774,9 +774,7 @@ def test_planas_hands_the_last_year_chart_each_row_its_two_years(
 
 @pytest.mark.django_db
 def test_planas_reads_a_leap_february_to_its_29th_as_todays_month(main_user):
-    main_user.year, main_user.month = 2024, 2
-
-    actual = load_plan(main_user, date(2024, 2, 29))
+    actual = load_plan(main_user, 2024, 2, date(2024, 2, 29))
 
     assert [
         actual.get(chart, {}).get("state")

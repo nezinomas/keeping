@@ -1,9 +1,9 @@
 from django.urls import path
 
-from .apps import App_name
+from .apps import APP_NAME
 from .views import expenses, expenses_import, expenses_name, expenses_type
 
-app_name = App_name
+app_name = APP_NAME
 
 
 urlpatterns = [

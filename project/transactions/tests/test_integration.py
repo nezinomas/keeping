@@ -3,26 +3,13 @@ from django.urls import reverse
 from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.browser import Browser
+from ...core.tests.browser import PINNED, SCROLL_PAST_THE_TOP_OF, Browser
 from .factories import SavingCloseFactory, TransactionFactory
 
 pytestmark = pytest.mark.django_db
 
 ROWS_TALLER_THAN_THE_WINDOW = 30
 
-# the scroll event dispatched: a window that draws no frame fires none (Webtests
-# lessons)
-SCROLL_PAST_THE_TABLE_TOP = """() => {
-const table = document.querySelector('.sticky-table');
-window.scrollTo(0, table.getBoundingClientRect().top + window.scrollY + 1);
-window.dispatchEvent(new Event('scroll'));
-}"""
-# the sticky-table-headers library's own state of the page's table
-PINNED = """() => {
-const table = document.querySelector('.sticky-table');
-const pin = window.dataStore && window.dataStore.get(table, 'stickyThead');
-return Boolean(pin && pin.isSticky);
-}"""
 CLOSED_FOLD_SWITCH = "#tab_content .switch"
 # the closed accounts' table is the second
 CLOSED_FOLD = """(selector) => {
@@ -45,17 +32,26 @@ class Transactions(Browser):
         for tab in ("sales", "transactions"):
             self.click_tab(tab)
 
+    def open_transactions_scrolled(self):
+        # the scroll script reads the table's top from wherever the window stands
+        self.open_transactions()
+        self.page.evaluate("window.scrollTo(0, 100)")
+
     @parameterized.expand(
-        [("opened_by_url", open_transactions), ("swapped_back", swap_to_sales_and_back)]
+        [
+            ("opened_by_url", open_transactions),
+            ("swapped_back", swap_to_sales_and_back),
+            ("opened_scrolled", open_transactions_scrolled),
+        ]
     )
     def test_a_tab_pins_its_table_head_on_scroll(self, _, arrive):
         TransactionFactory.create_batch(ROWS_TALLER_THAN_THE_WINDOW)
         arrive(self)
 
-        self.page.evaluate(SCROLL_PAST_THE_TABLE_TOP)
+        self.page.evaluate(SCROLL_PAST_THE_TOP_OF, ".sticky-table")
         self.wait_two_frames()
 
-        assert self.page.evaluate(PINNED) is True
+        assert self.page.evaluate(PINNED, ".sticky-table") is True
 
     def test_a_tab_swap_keeps_no_pin_of_the_swapped_out_table(self):
         TransactionFactory()

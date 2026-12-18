@@ -1,4 +1,6 @@
 import re
+from datetime import date
+from functools import partial
 
 import pytest
 from django.test import Client
@@ -15,6 +17,8 @@ from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
 pytestmark = pytest.mark.django_db
 
 YEAR, MONTH = 2002, 7
+# a first record no default gives, before the year shown
+FIRST_RECORD = date(2000, 1, 1)
 
 TAG = re.compile(r"<\w+\b[^>]*>")
 # a whole page answers a plain request and a history restore; an htmx swap a fragment
@@ -26,82 +30,183 @@ REQUESTS = {
         True,
     ),
 }
-EACH_REQUEST = pytest.mark.parametrize(
-    "headers", [headers for headers, _ in REQUESTS.values()], ids=REQUESTS.keys()
-)
-PAPER_TABS = (*INDEX_TABS, *MONTH_TABS)
+PAPER_TABS = (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
+
+
+def _at_year_and_month(user):
+    user.year, user.month = YEAR, MONTH
+    user.save()
 
 
 @pytest.fixture(autouse=True)
 def _viewed(main_user):
-    main_user.year, main_user.month = YEAR, MONTH
-    main_user.save()
+    _at_year_and_month(main_user)
 
 
-# the page each tab heads: the viewed year on the Index, the shown month on Month
-@pytest.mark.parametrize(
-    "tab, page",
-    [
-        *(pytest.param(tab, str(YEAR), id=tab.name) for tab in INDEX_TABS),
-        *(pytest.param(tab, "Liepa", id=tab.name) for tab in MONTH_TABS),
-    ],
-)
-@EACH_REQUEST
-def test_a_tab_titles_its_page(client_logged, tab, page, headers):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
-
-    assert f"<title>{page} | {tab.title}</title>" in content
-
-
-# Month's day table pins its head; its fragment draws the Month steps' row again
-@pytest.mark.parametrize(
-    "tab, pins, own_subnav",
-    [
-        *(pytest.param(tab, False, False, id=tab.name) for tab in INDEX_TABS),
-        *(pytest.param(tab, True, True, id=tab.name) for tab in MONTH_TABS),
-    ],
-)
-@pytest.mark.parametrize("headers, whole", REQUESTS.values(), ids=REQUESTS.keys())
-def test_a_tab_is_the_whole_paper_page_but_for_an_htmx_swap(
-    client_logged, tab, pins, own_subnav, headers, whole
-):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
-
-    assert (
+def _parts(content):
+    return (
         paper_page_parts(content),
+        {
+            mark: bool(re.search(hook(mark), content))
+            for mark in ("subnav", "quick-add")
+        },
+        "<html" in content,
         '<nav id="main-nav">' in content,
         bool(re.search(r'<script\b[^>]*src="[^"]*js/modal\.js"', content)),
-    ) == (
+    )
+
+
+def _drawn_parts(pins, own_subnav, whole, quick_add=True):
+    return (
         {
             "bundle": whole,
             "subnav": whole or own_subnav,
-            "quick-add": whole,
+            "quick-add": whole and quick_add,
             "sticky headers": whole and pins,
             "tab panel": whole,
         },
+        {"subnav": whole or own_subnav, "quick-add": whole and quick_add},
+        whole,
         whole,
         whole,
     )
 
 
-@pytest.mark.parametrize("tab", [pytest.param(tab, id=tab.name) for tab in PAPER_TABS])
-@EACH_REQUEST
-def test_a_tab_draws_no_legacy_page_hook(client_logged, tab, headers):
-    content = client_logged.get(tab.url, headers=headers).content.decode()
+def _titles(content):
+    return re.findall(r"<title>[^<]*</title>", content)
 
-    assert (
-        re.findall(rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content)
-        == []
+
+def _titled(page, tab, whole):
+    return [f"<title>{page} | {tab.title}</title>"]
+
+
+def _titled_as(title, whole):
+    return [f"<title>Detali | {title}</title>"]
+
+
+# the open Tab: on the skin's element, on any element, as a fragment's mark
+def _open_tab_marks(content):
+    return (
+        re.findall(
+            rf"<div {hook('paper-skin')} x-data=\"\{{ tab: '(\w+)' \}}\">", content
+        ),
+        re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
+        re.findall(r"<div hidden x-init=\"tab = '(\w+)'\">", content),
     )
+
+
+def _marked_open(tab, whole):
+    marks = ([], [], [tab.name])
+    if whole:
+        marks = ([tab.name], [tab.name], [])
+    return marks
+
+
+def _first_year_offered(content):
+    # the year menu's links, newest first, end at the first record's year
+    year_link = reverse("core:set_year", args=[0]).removesuffix("0/")
+    return re.findall(rf'<a href="{year_link}(\d+)/">', content)[-1:]
+
+
+def _legacy_hooks(content):
+    return re.findall(
+        rf'id="month-page"|hx-target="body"|{hook("month-grid")}|/css/main\.min\.css',
+        content,
+    )
+
+
+@pytest.fixture(name="drawn_tabs", scope="module")
+def fixture_drawn_tabs(django_db_setup, draw_once):
+    with draw_once(FIRST_RECORD, year=YEAR, month=MONTH) as (_, client):
+        return {
+            (tab.url, asked): client.get(tab.url, headers=headers).content.decode()
+            for tab in PAPER_TABS
+            for asked, (headers, _) in REQUESTS.items()
+        }
+
+
+# each tab's page by request: its parts, its title (the year, the month or Detali), the
+# marks holding it open, the first year its menu offers, no legacy hook or bundle
+@pytest.mark.parametrize(
+    "tab, read, expected_of",
+    [
+        *(
+            pytest.param(
+                tab, _parts, partial(_drawn_parts, False, False), id=f"parts-{tab.name}"
+            )
+            for tab in INDEX_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _parts, partial(_drawn_parts, True, True), id=f"parts-{tab.name}"
+            )
+            for tab in MONTH_TABS
+        ),
+        # Detailed has no quick add
+        *(
+            pytest.param(
+                tab,
+                _parts,
+                partial(_drawn_parts, False, False, quick_add=False),
+                id=f"parts-{tab.name}",
+            )
+            for tab in DETAILED_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _titles, partial(_titled, str(YEAR), tab), id=f"title-{tab.name}"
+            )
+            for tab in INDEX_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _titles, partial(_titled, "Liepa", tab), id=f"title-{tab.name}"
+            )
+            for tab in MONTH_TABS
+        ),
+        *(
+            pytest.param(
+                tab, _titles, partial(_titled_as, title), id=f"title-{tab.name}"
+            )
+            for tab, title in zip(
+                DETAILED_TABS, ("Pajamos", "Taupymas", "Išlaidos"), strict=True
+            )
+        ),
+        *(
+            pytest.param(
+                tab, _open_tab_marks, partial(_marked_open, tab), id=f"open-{tab.name}"
+            )
+            for tab in PAPER_TABS
+        ),
+        # the page's year menu reaches back to its user's first record
+        pytest.param(
+            INDEX_TABS[0],
+            _first_year_offered,
+            lambda whole: [str(FIRST_RECORD.year)] if whole else [],
+            id=f"first-year-{INDEX_TABS[0].name}",
+        ),
+        *(
+            pytest.param(
+                tab,
+                _legacy_hooks,
+                lambda whole: [],
+                id=f"no-legacy-hook-{tab.name}",
+            )
+            for tab in PAPER_TABS
+        ),
+    ],
+)
+@pytest.mark.parametrize("asked", REQUESTS)
+def test_a_paper_tab_draws_for_each_request(drawn_tabs, tab, read, expected_of, asked):
+    _, whole = REQUESTS[asked]
+
+    assert read(drawn_tabs[tab.url, asked]) == expected_of(whole)
 
 
 @pytest.mark.parametrize(
     "send, url",
     [
-        *(
-            pytest.param(Client.get, tab.url, id=tab.name)
-            for tab in (*INDEX_TABS, *MONTH_TABS, *DETAILED_TABS)
-        ),
+        *(pytest.param(Client.get, tab.url, id=tab.name) for tab in PAPER_TABS),
         pytest.param(Client.get, reverse("bookkeeping:detailed"), id="detailed"),
         pytest.param(
             Client.get,

@@ -20,19 +20,23 @@ from .search import SearchMixin
 class CreateViewMixin(FormKwargsMixin, CreateUpdateMixin, CreateView):
     template_name = "core/generic_form.html"
     form_action = "insert"
-    url_name = "new"
 
     def url(self):
-        app = self.request.resolver_match.app_name
-        return reverse_lazy(f"{app}:{self.url_name}")
+        return reverse_lazy(self.url_name)
 
 
 class ObjectUrlMixin:
-    """The view's url for its own object, under the request's app."""
+    """The view's url for its own object."""
 
     def url(self):
-        app = self.request.resolver_match.app_name
-        return reverse_lazy(f"{app}:{self.url_name}", kwargs={"pk": self.object.pk})
+        return reverse_lazy(self.url_name, kwargs={"pk": self.object.pk})
+
+
+class RouteKwargsUrlMixin:
+    """The view's url under its route's own kwargs."""
+
+    def url(self):
+        return reverse_lazy(self.url_name, kwargs=self.kwargs)
 
 
 class UpdateViewMixin(
@@ -40,14 +44,12 @@ class UpdateViewMixin(
 ):
     template_name = "core/generic_form.html"
     form_action = "update"
-    url_name = "update"
 
 
 class DeleteViewMixin(
     ObjectUrlMixin, FormKwargsMixin, GetQuerysetMixin, DeleteMixin, DeleteView
 ):
     template_name = "core/generic_delete_form.html"
-    url_name = "delete"
 
 
 class RedirectViewMixin(RedirectView):

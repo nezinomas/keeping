@@ -125,7 +125,7 @@ def test_the_funds_charts_take_a_switch_off_their_percent_as_the_funds_table_doe
     with quiet_build(main_user):
         _switch_scene()
 
-    table = savings.load_service(main_user, YEAR)["total_row"]["profit_proc"]
+    table = savings.load_service(main_user, YEAR).total_row.profit_proc
     chart = _figures(_chart(main_user, pointer))
 
     assert chart["proc"] == round(table, 1) == 15.0

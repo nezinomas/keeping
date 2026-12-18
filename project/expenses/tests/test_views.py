@@ -17,7 +17,10 @@ from ...core.tests.utils import (
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
+    PAPER_TABLE_HOOKS,
+    PICK,
     SEARCH_FORM,
+    account_closed,
     acts_both_ways,
     both_ways,
     clean_content,
@@ -28,6 +31,7 @@ from ...core.tests.utils import (
     element,
     field_errors,
     flat_figure_cells,
+    form_posts_to,
     hook,
     hooks_of,
     lead_cell_forms,
@@ -35,10 +39,12 @@ from ...core.tests.utils import (
     lead_link,
     lead_text,
     nav_tabs,
+    page_links,
     panel_heads,
     paper_page_parts,
     quick_add_pills,
     render_cotton,
+    select_year,
     split_class,
     stat_card_tooltips,
     stat_cards,
@@ -1215,13 +1221,7 @@ def test_expenses_update_with_closed_account_date_greater_than_closed_value(
         field_errors(response.content.decode()),
         list(models.Expense.objects.values_list("date", "price")),
     ) == (
-        [
-            (
-                "date",
-                "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-                "Sąskaita buvo uždaryta 2000.",
-            )
-        ],
+        [("date", account_closed(2000))],
         [(date(1999, 1, 1), 555)],
     )
 
@@ -1337,12 +1337,8 @@ def test_view_expenses_delete_load_form(client_logged):
 
     actual = response.content.decode("utf-8")
 
-    assert (
-        re.findall(
-            r'<form method="POST" id="delete-form"[^>]*hx-post="([^"]*)"', actual
-        ),
-        delete_question(actual),
-    ) == ([url], ["1999-01-03/Maistas/Duona"])
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == ["1999-01-03/Maistas/Duona"]
 
 
 @pytest.mark.parametrize(
@@ -1384,7 +1380,7 @@ def test_each_form_posts_to_its_url(client_logged, url_of):
     url = url_of()
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert re.findall(r'id="generic-form"[^>]*hx-post="([^"]*)"', actual) == [url]
+    assert form_posts_to(actual, "generic-form") == url
 
 
 @pytest.mark.parametrize(
@@ -1408,7 +1404,7 @@ def test_a_posted_expense_name_is_stored_as_posted(client_logged, url_of):
 def _name_options(response):
     content = response.content.decode()
     # the empty choice opens every rendered dropdown, so a blank page is not "no names"
-    assert content.lstrip().startswith('<option value="">- Pasirinkti -</option>')
+    assert content.lstrip().startswith(f'<option value="">{PICK}</option>')
     return sorted(re.findall(r'<option value="\d+">([^<]*)</option>', content))
 
 
@@ -1595,26 +1591,12 @@ def test_search_found(client_logged):
     ]
 
 
-PAGE_LINK = re.compile(r'<a role="button"([^>]*)>([^<]*)')
-
-
-def _attribute(attrs, name):
-    found = re.search(rf'\s{name}="([^"]*)"', attrs)
-    return found[1] if found else ""
-
-
 def _page_links(content):
-    """(url, label, target) of each page link: an arrow's label is its title. A page
-    of only a query lands on the Duomenys url the search was pushed to, and reloads
-    its tab."""
+    """(url, text, title, target) of each page link. A page of only a query lands on
+    the Duomenys url the search was pushed to, and reloads its tab."""
     return [
-        (
-            _attribute(attrs, "hx-get"),
-            _attribute(attrs, "title") or text,
-            _attribute(attrs, "hx-target"),
-        )
-        for attrs, text in PAGE_LINK.findall(content)
-        if _attribute(attrs, "hx-get").startswith("?page=")
+        (link["url"], link["text"], link["title"], link["target"])
+        for link in page_links(content)
     ]
 
 
@@ -1830,8 +1812,8 @@ def _search_chart(content):
             {"search": "maistas"},
             _page_links,
             [
-                ("?page=2&search=maistas", "2", "#tab_content"),
-                ("?page=2&search=maistas", "Kitas puslapis", "#tab_content"),
+                ("?page=2&search=maistas", "2", "", "#tab_content"),
+                ("?page=2&search=maistas", "", "Kitas puslapis", "#tab_content"),
             ],
             id="page_links",
         ),
@@ -1840,8 +1822,8 @@ def _search_chart(content):
             {"page": 2, "search": "maistas"},
             _page_links,
             [
-                ("?page=1&search=maistas", "Ankstesnis puslapis", "#tab_content"),
-                ("?page=1&search=maistas", "1", "#tab_content"),
+                ("?page=1&search=maistas", "", "Ankstesnis puslapis", "#tab_content"),
+                ("?page=1&search=maistas", "1", "", "#tab_content"),
             ],
             id="second_page_links",
         ),
@@ -2154,22 +2136,20 @@ def test_a_listed_expense_draws_its_first_cell_as_the_lead_cell_would(
     assert _markup(drawn) == _markup(component)
 
 
-TABLE_HOOKS = ("expenses-table", "hover", "main", "sticky-table", "striped")
+TABLE_HOOKS = ("expenses-table", *PAPER_TABLE_HOOKS)
 
 
 @pytest.mark.parametrize(
     ("url", "hooks"),
     [
         (reverse_lazy("expenses:list", kwargs={"month": 1}), TABLE_HOOKS),
-        (
-            reverse_lazy("expenses:tab_types"),
-            ("hover", "main", "sticky-table", "striped"),
-        ),
+        (reverse_lazy("expenses:tab_types"), PAPER_TABLE_HOOKS),
     ],
     ids=["list", "types"],
 )
-def test_each_list_draws_its_table_shell(client_logged, url, hooks):
-    ExpenseFactory()
+def test_each_list_draws_its_table_shell(client_logged, main_user, url, hooks):
+    select_year(main_user, 1999)
+    ExpenseFactory(date=date(1999, 1, 1))
 
     actual = client_logged.get(url).content.decode("utf-8")
 

@@ -156,8 +156,8 @@ class PlanasPresenter(DienosPresenter):
         )
 
 
-def load_days(user: User, today: date) -> dict:
-    provider = MonthDataProvider(user)
+def load_days(user: User, year: int, month: int, today: date) -> dict:
+    provider = MonthDataProvider(user, year, month)
     dto = provider.dienos_data()
     presenter = DienosPresenter(provider.year, provider.month, dto, today)
 
@@ -170,8 +170,8 @@ def load_days(user: User, today: date) -> dict:
     }
 
 
-def load_plan(user: User, today: date) -> dict:
-    provider = MonthDataProvider(user)
+def load_plan(user: User, year: int, month: int, today: date) -> dict:
+    provider = MonthDataProvider(user, year, month)
     presenter = PlanasPresenter(
         provider.year, provider.month, provider.planas_data(), today
     )

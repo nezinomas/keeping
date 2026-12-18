@@ -15,6 +15,8 @@ from ...core.tests.utils import (
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
+    PAPER_TABLE_HOOKS,
+    PICK,
     SEARCH_FORM,
     acts_both_ways,
     both_ways,
@@ -28,13 +30,14 @@ from ...core.tests.utils import (
     flat_figure_cells,
     form_posts_to,
     hook,
-    hooks_of,
     lead_cell_forms,
     lead_link,
     lead_text,
     nav_tabs,
+    page_links,
     paper_page_parts,
     quick_add_pills,
+    select_year,
     stat_card_tooltips,
     stat_cards,
     table_shells,
@@ -97,7 +100,7 @@ def _selected(content):
             # the one account is picked for a new income; its type is not
             lambda i: {
                 "account": [(str(i.account.pk), "Kasa")],
-                "income_type": [("", "- Pasirinkti -")],
+                "income_type": [("", PICK)],
             },
             [""],
         ),
@@ -339,10 +342,8 @@ def test_view_incomes_delete_load_form(client_logged):
 
     actual = response.content.decode("utf-8")
 
-    assert (
-        form_posts_to(actual, "delete-form", url),
-        delete_question(actual),
-    ) == (True, ["1999-01-03: Alga"])
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == ["1999-01-03: Alga"]
 
 
 @pytest.mark.parametrize(
@@ -396,15 +397,10 @@ def _alga_rows(content):
 
 
 def _page_links(content):
-    """(url, text, arrow) of the other page's number and the next arrow."""
-    page_link = (
-        r'<a role="button"[^>]*hx-get="(/incomes/search/\?page=2&search=alga)"'
-        r'[^>]* hx-target="#data"[^>]*>\s*([^<]*?)\s*'
-        r'(?:<i class="([^"]*)"></i>)?\s*</a>'
-    )
+    """(url, text, target, its icon's arrow hooks) of each page link."""
     return [
-        (url, text, hooks_of(icon, "bi-chevron-double-right"))
-        for url, text, icon in re.findall(page_link, content)
+        (link["url"], link["text"], link["target"], link["icon"])
+        for link in page_links(content)
     ]
 
 
@@ -418,10 +414,11 @@ def _page_links(content):
             {"search": "alga"},
             _page_links,
             [
-                ("/incomes/search/?page=2&search=alga", "2", ()),
+                ("/incomes/search/?page=2&search=alga", "2", "#data", ()),
                 (
                     "/incomes/search/?page=2&search=alga",
                     "",
+                    "#data",
                     ("bi-chevron-double-right",),
                 ),
             ],
@@ -752,9 +749,6 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-TABLE_HOOKS = ("hover", "main", "sticky-table", "striped")
-
-
 def _column_heads(content):
     """(label, whether it reads left) of each column head."""
     return [
@@ -770,7 +764,7 @@ SUBNAV = re.compile(rf"<nav {hook('subnav')}>")
 RELOAD_LISTENERS = re.compile(
     r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"'
 )
-WHOLE_TABLE_SHELL = [(TABLE_HOOKS, "")]
+WHOLE_TABLE_SHELL = [(PAPER_TABLE_HOOKS, "")]
 # an Income row's double click and its Lead cell's acts; a type's, its edit alone
 INCOME_ACTS = lead_cell_forms("incomes:update", "incomes:delete")
 TYPE_ACTS = lead_cell_forms("incomes:type_update")
@@ -788,6 +782,10 @@ def _head_row_and_foot_cells(content):
     }
 
 
+def _income_of_1999():
+    return IncomeFactory(date=date(1999, 1, 1))
+
+
 def _whole_page(content):
     return (
         paper_page_parts(content),
@@ -802,7 +800,7 @@ def _whole_page(content):
         pytest.param(
             reverse_lazy("incomes:list"),
             {},
-            IncomeFactory,
+            _income_of_1999,
             acts_both_ways,
             lambda drawn: both_ways(INCOME_ACTS(drawn.pk)),
             id="list_row_first_cell_opens_its_own_forms",
@@ -826,7 +824,7 @@ def _whole_page(content):
         pytest.param(
             reverse_lazy("incomes:list"),
             {},
-            IncomeFactory,
+            _income_of_1999,
             _column_heads,
             lambda drawn: [
                 ("Data", True),
@@ -840,8 +838,8 @@ def _whole_page(content):
         pytest.param(
             reverse_lazy("incomes:list"),
             {},
-            IncomeFactory,
-            table_shells(*TABLE_HOOKS),
+            _income_of_1999,
+            table_shells(*PAPER_TABLE_HOOKS),
             lambda drawn: WHOLE_TABLE_SHELL,
             id="list_table_shell",
         ),
@@ -849,14 +847,14 @@ def _whole_page(content):
             reverse_lazy("incomes:tab_types"),
             {},
             IncomeTypeFactory,
-            table_shells(*TABLE_HOOKS),
+            table_shells(*PAPER_TABLE_HOOKS),
             lambda drawn: WHOLE_TABLE_SHELL,
             id="types_table_shell",
         ),
         pytest.param(
             reverse_lazy("incomes:list"),
             {},
-            IncomeFactory,
+            _income_of_1999,
             SUBNAV.findall,
             lambda drawn: [],
             id="list_draws_no_subnav",
@@ -864,7 +862,7 @@ def _whole_page(content):
         pytest.param(
             reverse_lazy("incomes:tab_data"),
             {},
-            IncomeFactory,
+            _income_of_1999,
             SEARCH_FORM.findall,
             lambda drawn: [("/incomes/search/", "#data", "search")],
             id="tab_data_searches_from_its_form",
@@ -874,7 +872,7 @@ def _whole_page(content):
             pytest.param(
                 reverse_lazy("incomes:tab_data"),
                 headers,
-                IncomeFactory,
+                _income_of_1999,
                 RELOAD_LISTENERS.findall,
                 lambda drawn: [("/incomes/data/", "#tab_content", "reload from:body")],
                 id=f"tab_data_reloads_alone_{name}",
@@ -884,8 +882,9 @@ def _whole_page(content):
     ],
 )
 def test_an_incomes_response_draws(
-    client_logged, url, headers, factory, read, expected_of
+    client_logged, main_user, url, headers, factory, read, expected_of
 ):
+    select_year(main_user, 1999)
     drawn = factory()
 
     content = client_logged.get(url, headers=headers).content.decode("utf-8")

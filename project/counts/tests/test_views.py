@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     NOT_FOUND,
     OPTIONS,
     PAGE_TITLE,
+    PICK,
     acts_both_ways,
     both_ways,
     chart_data,
@@ -152,12 +153,11 @@ def test_view_new_form_initial(client_logged, main_user, tab_sent, tab_actual):
 
     url = counter_url("counts:new", x, tab=tab_actual)
 
+    assert form_posts_to(actual, "generic-form") == url
     assert (
-        form_posts_to(actual, "generic-form", url),
         _inputs(actual, "date", "quantity"),
         re.findall(r'<select name="([^"]*)"', actual),
     ) == (
-        True,
         {"date": ("text", "1997-01-01"), "quantity": ("number", "1")},
         ["count_type"],
     )
@@ -201,6 +201,46 @@ def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, a
     }
 
 
+@pytest.mark.parametrize(
+    "url, title",
+    [
+        pytest.param(
+            lambda r: counter_url("counts:new", r.count_type, tab="data"),
+            "Įrašas",
+            id="new",
+        ),
+        pytest.param(
+            lambda r: reverse("counts:update", kwargs={"pk": r.pk}),
+            "Įrašas",
+            id="update",
+        ),
+        pytest.param(
+            lambda r: reverse("counts:delete", kwargs={"pk": r.pk}),
+            "Trinti įrašą",
+            id="delete",
+        ),
+        pytest.param(lambda r: reverse("counts:type_new"), "Skaitiklis", id="type_new"),
+        pytest.param(
+            lambda r: counter_url("counts:type_update", r.count_type),
+            "Skaitiklis",
+            id="type_update",
+        ),
+        pytest.param(
+            lambda r: counter_url("counts:type_delete", r.count_type),
+            "Ištrinti skaitiklį",
+            id="type_delete",
+        ),
+    ],
+)
+def test_a_form_titles_its_modal_with_what_it_edits(client_logged, url, title):
+    # a Record's forms say Record and a Counter's say Counter (counts CONTEXT.md)
+    content = client_logged.get(url(_count())).content.decode()
+
+    assert re.findall(
+        rf"{element('h5', 'modal-title')}[^>]*>([^<]*)</h5>", content
+    ) == [title]
+
+
 def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
     count_type = CountTypeFactory(title="Xxx")
 
@@ -209,9 +249,9 @@ def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
     assert head_cells(actual) == [((), "Data"), ((), "Kiekis")]
 
 
-NO_TYPE = ("", "", "- Pasirinkti -")
+NO_TYPE = ("", "", PICK)
 # the blank choice, preselected when no Counter of the user is
-NO_TYPE_SELECTED = ("", " selected", "- Pasirinkti -")
+NO_TYPE_SELECTED = ("", " selected", PICK)
 
 
 def _count_new_form():
@@ -321,7 +361,8 @@ def test_a_form_loads_posting_to_its_own_url_holding_its_record(
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert (form_posts_to(actual, form_id, url), read(actual)) == (True, expected)
+    assert form_posts_to(actual, form_id) == url
+    assert read(actual) == expected
 
 
 @pytest.mark.parametrize(
@@ -527,11 +568,12 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
     content = client_logged.get(url, headers=headers).content.decode()
 
     listeners = re.findall(
-        r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*) from:body">',
+        r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*) from:body"'
+        r' hx-sync="([^"]*)">',
         content,
     )
     assert (listeners, content.count(" from:body")) == (
-        [(url, "#tab_content", tab.reload_trigger)],
+        [(url, "#tab_content", tab.reload_trigger, "#tab_content:replace")],
         1,
     )
 
@@ -656,6 +698,19 @@ def _empty_day_label(content):
     )
 
 
+@pytest.fixture(name="counters_overview", scope="module")
+def fixture_counters_overview(django_db_setup, draw_once):
+    with (
+        time_machine.travel(datetime(1999, 7, 1)),
+        draw_once(date(1999, 1, 1), year=1999) as (_, client),
+    ):
+        opened = CountTypeFactory(title="Rūkymas")
+        other = CountTypeFactory(title="Yyy")
+        CountFactory(count_type=opened, date=date(1999, 1, 2), quantity=99)
+        content = client.get(counter_url("counts:index", opened)).content.decode()
+        return content, opened, other
+
+
 # each read of one Counter's overview: Rūkymas open, 99 counted on Jan 2, beside Yyy
 @pytest.mark.parametrize(
     "read, expected_of",
@@ -756,15 +811,8 @@ def _empty_day_label(content):
         ),
     ],
 )
-@time_machine.travel(datetime(1999, 7, 1))
-def test_a_counters_overview_draws(client_logged, main_user, read, expected_of):
-    select_year(main_user, 1999)
-    opened = CountTypeFactory(title="Rūkymas")
-    other = CountTypeFactory(title="Yyy")
-    CountFactory(count_type=opened, date=date(1999, 1, 2), quantity=99)
-
-    url = counter_url("counts:index", opened)
-    content = client_logged.get(url).content.decode("utf-8")
+def test_a_counters_overview_draws(counters_overview, read, expected_of):
+    content, opened, other = counters_overview
 
     assert read(content) == expected_of(opened, other)
 

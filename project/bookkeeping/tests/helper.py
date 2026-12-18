@@ -2,6 +2,7 @@ import json
 import re
 from contextlib import contextmanager
 from datetime import date
+from html.parser import HTMLParser
 from unittest.mock import DEFAULT, patch
 
 from django.urls import reverse
@@ -10,6 +11,7 @@ from django_htmx.middleware import HtmxDetails
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountBalanceFactory, AccountFactory
 from ...core.tests.utils import (
+    TAB_CONTENT_SYNC,
     count_queries,
     element,
     flat_figure_cells,
@@ -400,3 +402,57 @@ def view_queries(client, user, name, build, count):
         while SavingType.objects.count() < count:
             build(SavingType.objects.count())
     return count_queries(lambda: client.get(reverse(name)))
+
+
+TAB_CONTENT = "#tab_content"
+# the `hx-sync` value core's `TAB_CONTENT_SYNC` hands down: its queue and strategy
+TAB_CONTENT_SYNC_VALUE = re.search(r'"([^"]*)"', TAB_CONTENT_SYNC)[1]
+# an element htmx reads no end tag for
+VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source"}
+
+
+class _TabContentRequests(HTMLParser):
+    """(name, method, synced) of each GET into `#tab_content` and of each write, in
+    page order: named by its id, or by its tag and url; synced when its own `hx-sync`,
+    or else the nearest `hx-sync:inherited` around it, names the Tab content's
+    queue."""
+
+    def __init__(self):
+        super().__init__()
+        # (tag, the queue it hands down, the target it hands down) of each open element
+        self.open = []
+        self.requests = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        handed_queue, handed_target = self.open[-1][1:] if self.open else ("", "")
+        queue = values.get("hx-sync:inherited", handed_queue)
+        target = values.get("hx-target:inherited", handed_target)
+        synced = values.get("hx-sync", queue) == TAB_CONTENT_SYNC_VALUE
+        for method in ("get", "post", "put", "patch", "delete"):
+            attribute = f"hx-{method}"
+            if attribute not in values or (
+                method == "get" and values.get("hx-target", target) != TAB_CONTENT
+            ):
+                continue
+            name = values.get("id") or f"{tag} {values[attribute]}"
+            self.requests.append((name, method, synced))
+        if tag not in VOID:
+            self.open.append((tag, queue, target))
+
+    def handle_endtag(self, tag):
+        tags = [open_tag for open_tag, *_ in self.open]
+        if tag in tags:
+            del self.open[len(tags) - 1 - tags[::-1].index(tag) :]
+
+
+def tab_content_requests(content):
+    """(name, method, synced) of each GET into `#tab_content` and each write."""
+    parser = _TabContentRequests()
+    parser.feed(content)
+    return parser.requests
+
+
+def tab_reload(url):
+    """The Tabs' reload of `url`, as `tab_content_requests` reads it: synced."""
+    return (f"div {url}", "get", True)

@@ -1,10 +1,17 @@
+import re
 from datetime import UTC, date, datetime
 
 import pytest
 
 from ...bookkeeping.tests.factories import AccountWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
-from ...core.tests.utils import count_queries
+from ...core.tests.utils import (
+    NO_LATIN_LETTER_OR_DIGIT,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    count_queries,
+)
 from ...debts.tests.factories import BorrowFactory, BorrowReturnFactory
 from ...expenses.forms import ExpenseForm
 from ...expenses.tests.factories import ExpenseFactory
@@ -22,13 +29,19 @@ TODAY = date(1999, 2, 2)
 pytestmark = pytest.mark.django_db
 
 
+# each form control's tag, type (a select has none) and name
+CONTROL = r'<(input|select|textarea)\b(?:[^>]*?\btype="(\w+)")?[^>]*?\bname="(\w+)"'
+
+
 def test_account_form_has_fields(main_user):
     form = AccountForm(user=main_user, today=TODAY).as_p()
 
-    assert '<input type="text" name="title"' in form
-    assert '<input type="number" name="order"' in form
-    assert '<input type="text" name="closed"' in form
-    assert '<select name="user"' not in form
+    assert re.findall(CONTROL, form) == [
+        ("input", "text", "title"),
+        ("input", "number", "order"),
+        ("input", "text", "closed"),
+        ("input", "hidden", "journal"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -64,10 +77,12 @@ def test_account_valid_data(main_user, closed):
 
     data = form.save()
 
-    assert data.title == "Title"
-    assert data.order == 1
-    assert data.closed == 2000
-    assert data.journal.users.first().username == "bob"
+    assert (data.title, data.order, data.closed, data.journal) == (
+        "Title",
+        1,
+        2000,
+        main_user.journal,
+    )
 
 
 ACCOUNT_ROWS = {
@@ -145,19 +160,17 @@ def test_account_close_year_query_count(main_user):
 def test_account_blank_data(main_user):
     form = AccountForm(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-
-    assert "title" in form.errors
-    assert "order" in form.errors
+    assert form.errors == {"title": [REQUIRED], "order": [REQUIRED]}
 
 
 def test_account_identical_title_names_the_existing_one(main_user):
     AccountFactory(title="Būstas")
 
-    form = AccountForm(user=main_user, today=TODAY, data={"title": "Būstas"})
+    form = AccountForm(
+        user=main_user, today=TODAY, data={"title": "Būstas", "order": 10}
+    )
 
-    assert not form.is_valid()
-    assert form.errors["title"] == ["„Būstas“ jau yra."]
+    assert form.errors == {"title": ["„Būstas“ jau yra."]}
 
 
 @pytest.mark.parametrize(
@@ -172,25 +185,29 @@ def test_account_identical_title_names_the_existing_one(main_user):
     ids=["incomes", "expenses", "transactions", "saving_close", "saving"],
 )
 @pytest.mark.parametrize(
-    "year, closed_listed",
+    "year, titles",
     [
-        (3000, False),
-        (1000, True),
-        (2000, True),
+        (3000, ["S1"]),
+        (1000, ["S1", "S2"]),
+        (2000, ["S1", "S2"]),
     ],
     ids=["after_closed", "before_closed", "closed_year"],
 )
-def test_account_closed_in_year(main_user, form_class, field, year, closed_listed):
+def test_account_closed_in_year(main_user, form_class, field, year, titles):
     main_user.year = year
 
     with quiet_syncs():
-        AccountFactory(title="S1")
-        AccountFactory(title="S2", closed=2000)
+        pks = {
+            "S1": AccountFactory(title="S1").pk,
+            "S2": AccountFactory(title="S2", closed=2000).pk,
+        }
 
     actual = str(form_class(user=main_user, today=TODAY, data={})[field])
 
-    assert "S1" in actual
-    assert ("S2" in actual) is closed_listed
+    assert [(value, title) for value, _, title in OPTIONS.findall(actual)] == [
+        ("", PICK),
+        *[(str(pks[title]), title) for title in titles],
+    ]
 
 
 @pytest.mark.parametrize(
@@ -207,18 +224,13 @@ def test_transaction_to_account_lists_no_account(main_user, year):
 
     actual = str(TransactionForm(user=main_user, today=TODAY, data={})["to_account"])
 
-    assert "S1" not in actual
-    assert "S2" not in actual
+    assert OPTIONS.findall(actual) == [("", " selected", PICK)]
 
 
 def test_account_title_empty_slug(main_user):
-    form = AccountForm(user=main_user, today=TODAY, data={"title": "..."})
+    form = AccountForm(user=main_user, today=TODAY, data={"title": "...", "order": 10})
 
-    assert not form.is_valid()
-
-    assert form.errors["title"] == [
-        "Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."
-    ]
+    assert form.errors == {"title": [NO_LATIN_LETTER_OR_DIGIT]}
 
 
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])

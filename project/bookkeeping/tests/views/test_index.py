@@ -1,4 +1,3 @@
-import operator
 import re
 from collections import Counter
 from datetime import date, datetime
@@ -6,8 +5,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
-from django.db import transaction
-from django.test import Client
 
 from ....accounts.models import AccountBalance
 from ....accounts.tests.factories import AccountFactory
@@ -38,7 +35,6 @@ from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
-from ....users.tests.factories import UserFactory
 from ...tabs import INDEX_TABS
 from ...views import TabBalance, TabCharts, TabOverview
 from ..factories import AccountWorthFactory
@@ -59,6 +55,7 @@ from ..helper import (
     panel_table,
     panels_titled,
     quiet_build,
+    quiet_syncs,
     rendered_on,
     row_cells,
     script_json,
@@ -110,7 +107,7 @@ def _add_items(first, last):
 
 
 # Balansas' cap holds its one read of the accounts, the Cash-flow check's other side
-QUERY_CAPS = {"overview": 28, "funds": 11, "balance": 16, "charts": 8}
+QUERY_CAPS = {"overview": 27, "funds": 11, "balance": 16, "charts": 8}
 
 
 def _queries_after(client_logged, main_user, tab, first, last):
@@ -120,29 +117,13 @@ def _queries_after(client_logged, main_user, tab, first, last):
     return count_queries(lambda: client_logged.get(tab.url))
 
 
-def _two_against_six(client, user, tab):
-    return (
-        _queries_after(client, user, tab, 0, 2),
-        _queries_after(client, user, tab, 2, 6),
-    )
-
-
-def _six_against_the_cap(client, user, tab):
-    return _queries_after(client, user, tab, 0, 6), QUERY_CAPS[tab.name]
-
-
+# six items cost the queries two do, at most the tab's cap
 @pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-@pytest.mark.parametrize(
-    "measure, holds",
-    [
-        pytest.param(_two_against_six, operator.eq, id="does_not_grow"),
-        pytest.param(_six_against_the_cap, operator.le, id="keeps_under_its_cap"),
-    ],
-)
-def test_an_index_tabs_query_count_is_bounded(
-    client_logged, main_user, measure, holds, tab
-):
-    assert holds(*measure(client_logged, main_user, tab))
+def test_an_index_tabs_query_count_is_bounded(client_logged, main_user, tab):
+    two = _queries_after(client_logged, main_user, tab, 0, 2)
+    six = _queries_after(client_logged, main_user, tab, 2, 6)
+
+    assert (six, six <= QUERY_CAPS[tab.name]) == (two, True)
 
 
 def test_overview_reads_the_accounts_balances_for_no_card_or_table_of_its_own(
@@ -176,25 +157,15 @@ def _seed_the_tabs_year(user):
         worth(fund, 500, year=2000)
 
 
-# built once for the module's read-only tests, its rows rolled back:
-# `main_user` and `client_logged` are function-scoped
 @pytest.fixture(name="tab_contents", scope="module")
-def fixture_tab_contents(django_db_setup, django_db_blocker):
-    with django_db_blocker.unblock(), transaction.atomic():
-        user = UserFactory()
-        user.journal.first_record = date(1999, 1, 1)
-        user.journal.save()
-        # the year every tab reads, and the titles and heads below name
-        select_year(user, 1999)
+def fixture_tab_contents(django_db_setup, draw_once):
+    # the year every tab reads, and the titles and heads below name
+    with draw_once(date(1999, 1, 1), year=1999) as (user, client):
         _seed_the_tabs_year(user)
-        client = Client()
-        client.force_login(user)
-        contents = {
+        return {
             tab.name: flat_figure_cells(tab_fragment(client, tab.url))
             for tab in INDEX_TABS
         }
-        transaction.set_rollback(True)
-    return contents
 
 
 CARD = (
@@ -482,24 +453,92 @@ def test_expenses_by_type_head_cuts_a_long_type_with_its_tip_in_full(client_logg
     ]
 
 
-# the clock in February: March is drawn and counted in Viso; the average's figures
-# are test_an_index_tab_averages_over_the_months_its_views_today_reached's
-def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
+def _seed_food_and_rent():
+    food, rent = (ExpenseTypeFactory(title=title) for title in ("Food", "Rent"))
+    for expense_type, price, month in (
+        (food, 20000, 1),
+        (rent, 40000, 1),
+        (rent, 70000, 2),
+        (rent, 90000, 3),
+    ):
+        ExpenseFactory(
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(parent=expense_type),
+            price=price,
+            date=date(1999, month, 1),
+        )
+
+
+def _label(text):
+    return ((), {}, text)
+
+
+def _figure(text, state=""):
+    return (("main__figure",), {"data-cell": state}, text)
+
+
+_NONE = _figure(NOTHING, "empty")
+
+
+@pytest.mark.parametrize(
+    "seed, expect",
+    [
+        # Food, Rent, then the total; February's clock draws March, counted in Viso
+        pytest.param(
+            _seed_food_and_rent,
+            (
+                [
+                    [
+                        _label(MONTH_NAMES[0]),
+                        _figure("200,00"),
+                        _figure("400,00"),
+                        _figure("600,00"),
+                    ],
+                    [
+                        _label(MONTH_NAMES[1]),
+                        _NONE,
+                        _figure("700,00"),
+                        _figure("700,00"),
+                    ],
+                    [
+                        _label(MONTH_NAMES[2]),
+                        _NONE,
+                        _figure("900,00"),
+                        _figure("900,00"),
+                    ],
+                    *(
+                        [_label(month), _NONE, _NONE, _NONE]
+                        for month in MONTH_NAMES[3:]
+                    ),
+                ],
+                _label("Vidurkis"),
+                [_figure("")[:2]] * 3,
+                [
+                    _label("Viso"),
+                    _figure("200,00"),
+                    _figure("2.000,00"),
+                    _figure("2.200,00"),
+                ],
+            ),
+            id="food-and-rent",
+        ),
+        # a user with no expense types: each Total cell draws the empty mark (Q05.3)
+        pytest.param(
+            lambda: None,
+            (
+                [[_label(month), _NONE] for month in MONTH_NAMES],
+                _label("Vidurkis"),
+                [_NONE[:2]],
+                [_label("Viso"), _NONE],
+            ),
+            id="no-expense-types",
+        ),
+    ],
+)
+def test_expenses_by_type_table_draws_each_cell(client_logged, main_user, seed, expect):
     select_year(main_user, 1999)
     with quiet_build(main_user):
-        food, rent = (ExpenseTypeFactory(title=title) for title in ("Food", "Rent"))
-        for expense_type, price, month in (
-            (food, 20000, 1),
-            (rent, 40000, 1),
-            (rent, 70000, 2),
-            (rent, 90000, 3),
-        ):
-            ExpenseFactory(
-                expense_type=expense_type,
-                expense_name=ExpenseNameFactory(parent=expense_type),
-                price=price,
-                date=date(1999, month, 1),
-            )
+        seed()
 
     with time_machine.travel("1999-02-15", tick=False):
         content = flat_figure_cells(
@@ -517,31 +556,10 @@ def test_expenses_by_type_table_draws_each_cell(client_logged, main_user):
         )
     ]
 
-    def label(text):
-        return ((), {}, text)
-
-    def figure(text, state=""):
-        return (("main__figure",), {"data-cell": state}, text)
-
-    # each figure cell with its state, Food, Rent, then the row's total
-    none = figure(NOTHING, "empty")
+    # the average's figures are another test's:
+    # test_an_index_tab_averages_over_the_months_its_views_today_reached
     *months, (average_label, *average), total = rows
-    assert (months, average_label, [cell[:2] for cell in average], total) == (
-        [
-            [
-                label(MONTH_NAMES[0]),
-                figure("200,00"),
-                figure("400,00"),
-                figure("600,00"),
-            ],
-            [label(MONTH_NAMES[1]), none, figure("700,00"), figure("700,00")],
-            [label(MONTH_NAMES[2]), none, figure("900,00"), figure("900,00")],
-            *([label(month), none, none, none] for month in MONTH_NAMES[3:]),
-        ],
-        label("Vidurkis"),
-        [figure("")[:2]] * 3,
-        [label("Viso"), figure("200,00"), figure("2.000,00"), figure("2.200,00")],
-    )
+    assert (months, average_label, [cell[:2] for cell in average], total) == expect
 
 
 def _accounts_and_debts(content):
@@ -913,7 +931,7 @@ def test_a_balance_tab_after_a_refresh_says_once_what_the_refresh_found(
     client_logged, main_user, tab, skews, between, first, ordinary
 ):
     select_year(main_user, 1999)
-    with quiet_build(main_user):
+    with quiet_syncs():
         IncomeFactory(date=date(1999, 1, 1), price=100000)
     client_logged.post(REFRESH_URL, {"tab": REFRESH_TABS[tab]})
     for skew in skews:

@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 import pytest
@@ -19,7 +20,7 @@ TEMPLATES = [
                         "fragment.html": "fragment {{ content }}",
                         "page.html": (
                             "page {{ page_title }}"
-                            "{% for tab, url in tabs %} {{ tab.name }}={{ url }}"
+                            "{% for tab, url, open in tabs %} {{ tab.name }}={{ url }}"
                             "{% endfor %} {{ content }}"
                         ),
                     },
@@ -99,25 +100,47 @@ def test_a_view_without_a_tab_gets_the_default_one(rf, view, expected):
     assert _get(rf, view, HX_Request="true").endswith(expected)
 
 
-def test_the_fragment_defaults_to_the_core_one(rf):
-    content = _get(rf, Shop, HX_Request="true")
-
-    assert "<title>Shop | Overview</title>" in content
-    assert (
-        '<div hx-get="/index/" hx-target="#tab_content" '
-        'hx-trigger="reload from:body"></div>'
-    ) in content
-    assert content.endswith("tab=index /index/")
-
-
 class OwnTrigger(Shop):
     tab = Tab("data", "Data", reload_trigger="reloadData")
 
 
-def test_the_fragment_listens_on_the_tabs_own_trigger(rf):
-    content = _get(rf, OwnTrigger, HX_Request="true")
+# what the core fragment draws of its Tab, each part read on its own
+FRAGMENT_PARTS = {
+    "title": lambda content: re.findall(r"<title>([^<]*)</title>", content),
+    "reload": lambda content: re.findall(r"<div [^>]*from:body[^>]*></div>", content),
+    "body": lambda content: content.rsplit("\n", 1)[-1],
+}
 
-    assert (
-        '<div hx-get="/data/" hx-target="#tab_content" '
-        'hx-trigger="reloadData from:body"></div>'
-    ) in content
+
+@pytest.mark.parametrize(
+    "view, part, expected",
+    [
+        pytest.param(Shop, "title", ["Shop | Overview"], id="core_trigger-title"),
+        pytest.param(
+            Shop,
+            "reload",
+            [
+                '<div hx-get="/index/" hx-target="#tab_content" '
+                'hx-trigger="reload from:body" hx-sync="#tab_content:replace"></div>'
+            ],
+            id="core_trigger-reload",
+        ),
+        pytest.param(Shop, "body", "tab=index /index/", id="core_trigger-body"),
+        pytest.param(OwnTrigger, "title", ["Shop | Data"], id="own_trigger-title"),
+        pytest.param(
+            OwnTrigger,
+            "reload",
+            [
+                '<div hx-get="/data/" hx-target="#tab_content" '
+                'hx-trigger="reloadData from:body" hx-sync="#tab_content:replace">'
+                "</div>"
+            ],
+            id="own_trigger-reload",
+        ),
+        pytest.param(OwnTrigger, "body", "tab=data /data/", id="own_trigger-body"),
+    ],
+)
+def test_the_core_fragment_draws_each_part_of_its_tab(rf, view, part, expected):
+    content = _get(rf, view, HX_Request="true")
+
+    assert FRAGMENT_PARTS[part](content) == expected

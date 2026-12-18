@@ -1,3 +1,5 @@
+from functools import partial
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
@@ -152,9 +154,13 @@ class DebtReturnForm(DebtFormMixin, forms.ModelForm):
         if not debt:
             return price
 
-        returned = DebtReturnModelService(
-            self.user, self.debt_type
-        ).total_returned_for_debt(debt, leaving_out_pk=self.instance.pk or 0)
+        returns = DebtReturnModelService(self.user, self.debt_type)
+        returned_on = returns.total_returned_for_debt
+        if self.instance.pk:
+            returned_on = partial(
+                returns.total_returned_for_debt_but, debt_return=self.instance
+            )
+        returned = returned_on(debt)
 
         # euros here: PriceToCentsFormMixin converts the field later, in clean()
         if float_to_int_cents(price) > debt.price - returned:

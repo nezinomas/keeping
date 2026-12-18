@@ -2,9 +2,9 @@ from django.urls import path, register_converter
 
 from ..core import converters
 from . import views
-from .apps import App_name
+from .apps import APP_NAME
 
-app_name = App_name
+app_name = APP_NAME
 
 register_converter(converters.DateConverter, "date")
 

@@ -9,8 +9,11 @@ from django.urls import reverse, reverse_lazy
 from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
     MAIN_NAV,
+    OPEN_TAB,
     PAGE_TITLE,
     PAPER_PARTS,
+    PAPER_TABLE_HOOKS,
+    REQUIRED,
     SEARCH_FORM,
     acts_both_ways,
     at_least,
@@ -19,12 +22,14 @@ from ...core.tests.utils import (
     element,
     field_errors,
     field_value,
+    form_posts_to,
     head_cells,
     hook,
     hooks_of,
     lead_cell_forms,
     lead_text,
     nav_tabs,
+    page_links,
     paper_page_parts,
     parts_in_order,
     quick_add_pills,
@@ -62,7 +67,7 @@ def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
     reload_url = reverse(url_name, kwargs=reloaded_kwargs)
     listener = (
         f'<div hx-get="{reload_url}" hx-target="#tab_content" '
-        'hx-trigger="reload from:body"></div>'
+        'hx-trigger="reload from:body" hx-sync="#tab_content:replace"></div>'
     )
     assert re.findall(r"<[^>]*reload from:body[^>]*>(?:</div>)?", content) == [listener]
 
@@ -359,12 +364,10 @@ def test_page_links_keep_their_query(
 
     link_url = reverse(link[0], kwargs=link[1])
     # the other page's number and the next or previous arrow, as (title, label)
-    page_link = (
-        r'<a role="button"(?=(?:[^>]* title="([^"]*)")?)'
-        rf'[^>]* hx-get="{re.escape(f"{link_url}?{query}")}" hx-target="#data"'
-        r"[^>]*>([^<]*)<"
-    )
-    assert re.findall(page_link, content) == links
+    assert [
+        (drawn["url"], drawn["target"], drawn["title"], drawn["text"])
+        for drawn in page_links(content)
+    ] == [(f"{link_url}?{query}", "#data", title, text) for title, text in links]
 
 
 NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
@@ -501,11 +504,8 @@ def test_books_load_form(client_logged, main_user, make_url, form_id, expected):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    posts_to = rf'<form method="POST" id="{form_id}"[^>]* hx-post="([^"]*)"'
-    assert (
-        re.findall(posts_to, actual),
-        [pattern for pattern in expected if not re.search(pattern, actual)],
-    ) == ([url], [])
+    assert form_posts_to(actual, form_id) == url
+    assert [pattern for pattern in expected if not re.search(pattern, actual)] == []
 
 
 def _saved_goal_url():
@@ -612,7 +612,7 @@ def test_a_saved_form_lands_its_row(
             _new_book_url,
             {"started": "", "author": "AAA", "title": "TT"},
             "started",
-            "Šis laukas yra privalomas.",
+            REQUIRED,
         ),
         (
             _update_book_url,
@@ -624,7 +624,7 @@ def test_a_saved_form_lands_its_row(
                 "remark": "Pastaba",
             },
             "started",
-            "Šis laukas yra privalomas.",
+            REQUIRED,
         ),
         (
             _new_goal_url,
@@ -890,7 +890,7 @@ def test_a_saved_goal_triggers_reload(client_logged, make_url):
 RESET_BUTTON = re.compile(
     element("button", "button-secondary") + r'[^>]*hx-get="([^"]*)"'
 )
-TABLE_HOOKS = ("book-table", "hover", "main", "sticky-table", "striped")
+TABLE_HOOKS = ("book-table", *PAPER_TABLE_HOOKS)
 
 
 def _whole_paper_page(content):
@@ -1041,9 +1041,7 @@ HEADS = [
         pytest.param(
             DATA,
             _no_books,
-            lambda content: re.findall(
-                r'id="tab-(\w+)"[^>]*aria-selected="true"', content
-            ),
+            OPEN_TAB.findall,
             lambda _: ["data"],
             id="nav_selects_the_open_tab",
         ),
@@ -1155,7 +1153,9 @@ HEADS = [
         ),
     ],
 )
-def test_a_books_response_draws(client_logged, url, seed, read, expected_of):
+def test_a_books_response_draws(client_logged, main_user, url, seed, read, expected_of):
+    # the Data Tab lists the selected year's books; the seeds are dated 1999
+    select_year(main_user, 1999)
     seeded = seed()
 
     content = client_logged.get(url).content.decode("utf-8")

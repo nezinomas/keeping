@@ -20,22 +20,18 @@ INCOMES = [
     {"date": date(2000, 5, 10), "price": 100},
     {"date": date(2000, 6, 15), "price": 50},
 ]
-EVERY_PRICE = [10, 25, 30, 50, 100]
 ZERO_INCOMES = [
     {"date": date(2026, 1, 1), "price": 0},
     {"date": date(2026, 1, 2), "price": 0},
 ]
 SAVINGS = [{"date": date(1999, 1, 15), "price": 150, "fee": 5}]
+INCOME_SOURCE = (IncomeFactory, Income)
+SAVING_SOURCE = (SavingFactory, Saving)
 
 
 @pytest.fixture
 def service():
     return DummySumService()
-
-
-@pytest.fixture
-def base_qs():
-    return Income.objects.all()
 
 
 @pytest.fixture
@@ -49,129 +45,194 @@ def populate_data(quiet_syncs):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "rows, filters, expected",
+    "method, source, rows, kwargs, expected",
     [
-        (INCOMES, {}, [{"year": 1999, "sum": 65}, {"year": 2000, "sum": 150}]),
-        (INCOMES, {"year": 1999}, [{"year": 1999, "sum": 65}]),
-        ([], {}, []),
-        (ZERO_INCOMES, {}, [{"year": 2026, "sum": 0}]),
-    ],
-    ids=["every_year", "one_year", "no_rows", "zero_prices"],
-)
-def test_year_sum_sums_the_years_asked_oldest_first(
-    service, base_qs, populate_data, rows, filters, expected
-):
-    populate_data(IncomeFactory, rows)
-
-    assert list(service.year_sum(qs=base_qs, **filters)) == expected
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "method, filters, expected",
-    [
-        (
+        pytest.param(
+            SumMixin.year_sum,
+            INCOME_SOURCE,
+            INCOMES,
+            {},
+            [{"year": 1999, "sum": 65}, {"year": 2000, "sum": 150}],
+            id="year_sum-every_year",
+        ),
+        pytest.param(
+            SumMixin.year_sum, INCOME_SOURCE, [], {}, [], id="year_sum-no_rows"
+        ),
+        pytest.param(
+            SumMixin.year_sum,
+            INCOME_SOURCE,
+            ZERO_INCOMES,
+            {},
+            [{"year": 2026, "sum": 0}],
+            id="year_sum-zero_prices",
+        ),
+        pytest.param(
+            SumMixin.year_sum,
+            INCOME_SOURCE,
+            INCOMES,
+            {"sum_annotation": "total"},
+            [{"year": 1999, "total": 65}, {"year": 2000, "total": 150}],
+            id="year_sum-named_sum",
+        ),
+        pytest.param(
+            SumMixin.year_sum,
+            SAVING_SOURCE,
+            SAVINGS,
+            {"sum_column": "fee"},
+            [{"year": 1999, "sum": 5}],
+            id="year_sum-fee_column",
+        ),
+        pytest.param(
             SumMixin.month_sum,
+            INCOME_SOURCE,
+            INCOMES,
             {"year": 1999},
             [{"date": date(1999, 1, 1), "sum": 65}],
+            id="month_sum-rows_on_two_days_of_a_month",
         ),
-        (
+        pytest.param(
             SumMixin.month_sum,
+            INCOME_SOURCE,
+            INCOMES,
             {"year": 2000},
             [
                 {"date": date(2000, 5, 1), "sum": 100},
                 {"date": date(2000, 6, 1), "sum": 50},
             ],
+            id="month_sum-every_month",
         ),
-        (
+        pytest.param(
             SumMixin.month_sum,
-            {"year": 2000, "month": 5},
-            [{"date": date(2000, 5, 1), "sum": 100}],
+            INCOME_SOURCE,
+            INCOMES,
+            {"year": 1999, "sum_annotation": "total"},
+            [{"date": date(1999, 1, 1), "total": 65}],
+            id="month_sum-named_sum",
         ),
-        (
+        pytest.param(
+            SumMixin.month_sum,
+            SAVING_SOURCE,
+            SAVINGS,
+            {"year": 1999, "sum_column": "fee"},
+            [{"date": date(1999, 1, 1), "sum": 5}],
+            id="month_sum-fee_column",
+        ),
+        pytest.param(
             SumMixin.day_sum,
+            INCOME_SOURCE,
+            INCOMES,
             {"year": 1999},
             [
                 {"date": date(1999, 1, 15), "sum": 55},
                 {"date": date(1999, 1, 20), "sum": 10},
             ],
+            id="day_sum-two_rows_on_one_day_one_on_another",
         ),
-        (
+        pytest.param(
             SumMixin.day_sum,
+            INCOME_SOURCE,
+            INCOMES,
             {"year": 2000},
             [
                 {"date": date(2000, 5, 10), "sum": 100},
                 {"date": date(2000, 6, 15), "sum": 50},
             ],
+            id="day_sum-every_day",
         ),
-        (
+        *[
+            pytest.param(
+                sum_,
+                INCOME_SOURCE,
+                INCOMES,
+                {"year": 2001},
+                [],
+                id=f"{name}-empty_year",
+            )
+            for name, sum_ in [
+                ("month_sum", SumMixin.month_sum),
+                ("day_sum", SumMixin.day_sum),
+            ]
+        ],
+        pytest.param(
             SumMixin.day_sum,
+            SAVING_SOURCE,
+            SAVINGS,
+            {"year": 1999, "sum_annotation": "total"},
+            [{"date": date(1999, 1, 15), "total": 150}],
+            id="day_sum-named_sum",
+        ),
+        pytest.param(
+            SumMixin.day_sum,
+            SAVING_SOURCE,
+            SAVINGS,
+            {"year": 1999, "sum_column": "fee"},
+            [{"date": date(1999, 1, 15), "sum": 5}],
+            id="day_sum-fee_column",
+        ),
+        pytest.param(
+            SumMixin.day_sum_of_month,
+            INCOME_SOURCE,
+            INCOMES,
             {"year": 2000, "month": 5},
             [{"date": date(2000, 5, 10), "sum": 100}],
+            id="day_sum_of_month-one_month",
+        ),
+        pytest.param(
+            SumMixin.day_sum_of_month,
+            INCOME_SOURCE,
+            INCOMES,
+            {"year": 1999, "month": 2},
+            [],
+            id="day_sum_of_month-empty_month",
+        ),
+        pytest.param(
+            SumMixin.day_sum_of_month,
+            INCOME_SOURCE,
+            INCOMES,
+            {"year": 2000, "month": 6},
+            [{"date": date(2000, 6, 15), "sum": 50}],
+            id="day_sum_of_month-the_last_month",
+        ),
+        pytest.param(
+            SumMixin.day_sum_of_month,
+            INCOME_SOURCE,
+            [
+                {"date": date(1998, 5, 10), "price": 1},
+                {"date": date(1999, 5, 10), "price": 3},
+                {"date": date(2000, 5, 10), "price": 7},
+            ],
+            {"year": 1999, "month": 5},
+            [{"date": date(1999, 5, 10), "sum": 3}],
+            id="day_sum_of_month-the_month_of_one_year",
+        ),
+        pytest.param(
+            SumMixin.day_sum_of_month,
+            INCOME_SOURCE,
+            INCOMES,
+            {"year": 2000, "month": 5, "sum_annotation": "total"},
+            [{"date": date(2000, 5, 10), "total": 100}],
+            id="day_sum_of_month-named_sum",
+        ),
+        pytest.param(
+            SumMixin.day_sum_of_month,
+            SAVING_SOURCE,
+            SAVINGS,
+            {"year": 1999, "month": 1, "sum_column": "fee"},
+            [{"date": date(1999, 1, 15), "sum": 5}],
+            id="day_sum_of_month-fee_column",
         ),
     ],
-    ids=[
-        "month_sum-rows_on_two_days_of_a_month",
-        "month_sum-every_month",
-        "month_sum-one_month",
-        "day_sum-two_rows_on_one_day_one_on_another",
-        "day_sum-every_day",
-        "day_sum-one_month",
-    ],
 )
-def test_a_sum_within_a_year_sums_the_spans_asked_oldest_first(
-    service, base_qs, populate_data, method, filters, expected
+def test_a_sum_totals_each_period_oldest_first(
+    service, populate_data, method, source, rows, kwargs, expected
 ):
-    populate_data(IncomeFactory, INCOMES)
+    factory, model = source
+    populate_data(factory, rows)
 
-    assert list(method(service, qs=base_qs, **filters)) == expected
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "method, expected",
-    [
-        (SumMixin.year_sum, [{"year": 1999, "sum": 5}]),
-        (SumMixin.month_sum, [{"date": date(1999, 1, 1), "sum": 5}]),
-        (SumMixin.day_sum, [{"date": date(1999, 1, 15), "sum": 5}]),
-    ],
-    ids=["year_sum", "month_sum", "day_sum"],
-)
-def test_a_sum_reads_the_column_it_is_given(service, populate_data, method, expected):
-    populate_data(SavingFactory, SAVINGS)
-
-    actual = method(service, qs=Saving.objects.all(), year=1999, sum_column="fee")
-
-    assert list(actual) == expected
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "method, span, expected",
-    [
-        (SumMixin.year_filter, 1999, [10, 25, 30]),
-        (SumMixin.year_filter, 2000, [50, 100]),
-        (SumMixin.year_filter, 0, EVERY_PRICE),
-        (SumMixin.month_filter, 1, [10, 25, 30]),
-        (SumMixin.month_filter, 6, [50]),
-        (SumMixin.month_filter, 0, EVERY_PRICE),
-    ],
-    ids=[
-        "year_filter-one_year",
-        "year_filter-the_last_year",
-        "year_filter-no_year",
-        "month_filter-one_month",
-        "month_filter-the_last_month",
-        "month_filter-no_month",
-    ],
-)
-def test_a_filter_keeps_the_rows_of_the_span_asked(
-    service, base_qs, populate_data, method, span, expected
-):
-    populate_data(IncomeFactory, INCOMES)
-
-    kept = method(service, base_qs, span)
+    summed = method(service, qs=model.objects.all(), **kwargs)
 
     # a model-less QuerySet crashes a list read but counts 1 (Q433)
-    assert kept.count() == len(expected)
-    assert sorted(kept.values_list("price", flat=True)) == expected
+    assert summed.count() == len(expected)
+    assert list(summed) == expected
+    # SQLite's GROUP BY tends to return its groups sorted; only an ORDER BY promises it
+    assert summed.ordered is True

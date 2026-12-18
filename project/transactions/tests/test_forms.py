@@ -12,6 +12,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping import balance_sources
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_build
+from ...core.tests.utils import ACCOUNT_CLOSED, FUND_CLOSED
 from ...plans.tests.factories import SavingPlanFactory
 from ...savings.forms import SavingTypeForm
 from ...savings.models import SavingBalance, SavingType
@@ -206,9 +207,11 @@ def test_form_fee_is_stored_in_cents(main_user, name, fields, cents):
     assert form.save().fee == cents
 
 
-@pytest.mark.parametrize("year", [1998, 2001])
+@pytest.mark.parametrize("year", [1996, 2001])
 @pytest.mark.parametrize("name", KINDS)
 def test_form_invalid_date(main_user, name, year):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     kind = KINDS[name]
     a_from, a_to = _parents(kind)
 
@@ -218,14 +221,7 @@ def test_form_invalid_date(main_user, name, year):
         data=_post(a_from, a_to, date=f"{year}-01-01", price="1.0"),
     )
 
-    assert not form.is_valid()
-    assert "Metai turi būti tarp 1999 ir 2000" in form.errors["date"]
-
-
-FUND_ERROR = "Fondas uždarytas 1999."
-ACCOUNT_ERROR = (
-    "Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta 1999."
-)
+    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
 
 
 @pytest.mark.parametrize(
@@ -235,49 +231,49 @@ ACCOUNT_ERROR = (
             "switch",
             ["to_account"],
             "2000-03-01",
-            {"to_account": [FUND_ERROR]},
+            {"to_account": [FUND_CLOSED]},
             id="switch_into",
         ),
         pytest.param(
             "switch",
             ["from_account"],
             "2000-03-01",
-            {"date": [FUND_ERROR]},
+            {"date": [FUND_CLOSED]},
             id="switch_out_of",
         ),
         pytest.param(
             "sale",
             ["from_account"],
             "2000-03-01",
-            {"date": [FUND_ERROR]},
+            {"date": [FUND_CLOSED]},
             id="sell_out_of",
         ),
         pytest.param(
             "sale",
             ["to_account"],
             "2000-03-01",
-            {"date": [ACCOUNT_ERROR]},
+            {"date": [ACCOUNT_CLOSED]},
             id="sell_into",
         ),
         pytest.param(
             "transaction",
             ["from_account"],
             "2000-03-01",
-            {"date": [ACCOUNT_ERROR]},
+            {"date": [ACCOUNT_CLOSED]},
             id="transfer_from",
         ),
         pytest.param(
             "transaction",
             ["to_account"],
             "2000-03-01",
-            {"date": [ACCOUNT_ERROR]},
+            {"date": [ACCOUNT_CLOSED]},
             id="transfer_to",
         ),
         pytest.param(
             "transaction",
             ["from_account", "to_account"],
             "2000-03-01",
-            {"date": [ACCOUNT_ERROR, ACCOUNT_ERROR]},
+            {"date": [ACCOUNT_CLOSED, ACCOUNT_CLOSED]},
             id="transfer_both",
         ),
         pytest.param(
@@ -293,6 +289,7 @@ ACCOUNT_ERROR = (
     ],
 )
 def test_form_date_after_the_parent_closed(main_user, name, fields, posted, errors):
+    main_user.year = 1999
     kind = KINDS[name]
     a_from, a_to = _parents(kind)
     for field in fields:
@@ -449,6 +446,7 @@ def _saved_move(main_user, move, fund, receiver, day, close, instance=None):
 def test_form_closing_move_edited_past_the_close_year_is_rejected(
     main_user, move, fund, receiver
 ):
+    main_user.year = 1999
     row = _saved_move(main_user, move, fund, receiver, "1999-01-01", True)
     assert SavingType.objects.get(pk=fund.pk).closed == 1999
 
@@ -459,7 +457,7 @@ def test_form_closing_move_edited_past_the_close_year_is_rejected(
         data=_move_data(fund, receiver, "2000-01-01", True),
     )
 
-    assert form.errors == {"date": ["Fondas uždarytas 1999."]}
+    assert form.errors == {"date": [FUND_CLOSED]}
     assert SavingType.objects.get(pk=fund.pk).closed == 1999
 
 

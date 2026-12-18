@@ -1,7 +1,7 @@
 import pytest
-from django.db import IntegrityError
 from django.urls import reverse
 
+from ...core.tests.utils import assert_slug_unique_per_journal
 from ...journals.tests.factories import JournalFactory
 from ...users.tests.factories import UserFactory
 from ..models import Account
@@ -9,12 +9,6 @@ from ..services.model_services import AccountBalanceModelService, AccountModelSe
 from .factories import AccountBalanceFactory, AccountFactory
 
 pytestmark = pytest.mark.django_db
-
-
-def test_account_model_str():
-    actual = AccountFactory.build()
-
-    assert str(actual) == "Account1"
 
 
 def test_get_absolute_url():
@@ -29,39 +23,57 @@ def test_account_items_current_journal(main_user, second_user):
 
     actual = AccountModelService(main_user).items()
 
-    assert len(actual) == 1
-    assert str(actual[0]) == "A1"
-    assert actual[0].journal.users.first().username == "bob"
-    assert actual[0].journal.title == "bob Journal"
+    assert [(a.title, a.journal) for a in actual] == [("A1", main_user.journal)]
+
+
+OPEN_AND_CLOSED_IN_2000 = [("A1", None), ("A2", 2000)]
 
 
 @pytest.mark.parametrize(
-    "year, expected",
+    "accounts, read, expect",
     [
-        (3000, 1),
-        (1000, 2),
-        (2000, 2),
-        (1999, 2),
+        pytest.param(
+            OPEN_AND_CLOSED_IN_2000,
+            lambda service: service.items_in(3000),
+            ["A1"],
+            id="after_closed",
+        ),
+        pytest.param(
+            OPEN_AND_CLOSED_IN_2000,
+            lambda service: service.items_in(1000),
+            ["A1", "A2"],
+            id="before_closed",
+        ),
+        pytest.param(
+            OPEN_AND_CLOSED_IN_2000,
+            lambda service: service.items_in(2000),
+            ["A1", "A2"],
+            id="closed_year",
+        ),
+        pytest.param(
+            OPEN_AND_CLOSED_IN_2000,
+            lambda service: service.items_in(1999),
+            ["A1", "A2"],
+            id="just_before_closed",
+        ),
+        pytest.param(
+            [("Open", None), ("Closed this year", 2005), ("Closed last year", 2004)],
+            lambda service: service.items(),
+            ["Closed this year", "Open"],
+            id="selected_year",
+        ),
     ],
-    ids=["after_closed", "before_closed", "closed_year", "just_before_closed"],
 )
-def test_account_closed_in_year(main_user, year, expected):
-    AccountFactory(title="A1", journal=main_user.journal)
-    AccountFactory(title="A2", journal=main_user.journal, closed=2000)
+def test_account_items_leave_out_the_accounts_closed_before_the_year(
+    main_user, accounts, read, expect
+):
+    main_user.year = 2005
+    for title, closed in accounts:
+        AccountFactory(title=title, journal=main_user.journal, closed=closed)
 
-    actual = AccountModelService(main_user).items_in(year)
+    actual = read(AccountModelService(main_user))
 
-    assert actual.count() == expected
-
-
-def test_account_items_keep_the_accounts_open_in_the_users_year(main_user):
-    AccountFactory(title="Open", journal=main_user.journal)
-    AccountFactory(title="Closed this year", journal=main_user.journal, closed=1999)
-    AccountFactory(title="Closed last year", journal=main_user.journal, closed=1998)
-
-    actual = AccountModelService(main_user).items()
-
-    assert {x.title for x in actual} == {"Open", "Closed this year"}
+    assert [account.title for account in actual] == expect
 
 
 def test_account_unique_for_journals():
@@ -71,7 +83,9 @@ def test_account_unique_for_journals():
         UserFactory(username=title, email=f"{title}@u.u", journal=journal)
         Account.objects.create(title="T1", journal=journal)
 
-    assert Account.objects.filter(title="T1").count() == 2
+    actual = Account.objects.filter(title="T1").order_by("journal__title")
+
+    assert [account.journal.title for account in actual] == ["J1", "J2"]
 
 
 @pytest.mark.parametrize(
@@ -83,59 +97,21 @@ def test_account_unique_for_journals():
     ids=["same_title", "same_slug"],
 )
 def test_account_unique_per_journal(first, second):
-    j = JournalFactory()
-    Account.objects.create(title=first, journal=j)
-
-    with pytest.raises(IntegrityError):
-        Account.objects.create(title=second, journal=j)
+    assert_slug_unique_per_journal(Account, first, second, JournalFactory())
 
 
 def test_account_balance_str():
-    actual = AccountBalanceFactory.build()
+    actual = AccountBalanceFactory.build(account=AccountFactory.build(title="Cash"))
 
-    assert str(actual) == "Account1"
-
-
-def test_account_balance_init():
-    actual = AccountBalanceFactory.build()
-
-    assert str(actual.account) == "Account1"
-
-    assert actual.year == 1999
-    assert actual.past == 1
-    assert actual.incomes == 675
-    assert actual.expenses == 65
-    assert actual.balance == 125
-    assert actual.have == 20
-    assert actual.delta == -105
+    assert str(actual) == "Cash"
 
 
 def test_account_balance_items(main_user):
-    AccountBalanceFactory(year=1998)
-    AccountBalanceFactory(year=1999)
-    AccountBalanceFactory(year=2000)
+    account = AccountFactory(title="Cash")
+    AccountBalanceFactory(year=1998, account=account)
+    AccountBalanceFactory(year=1999, account=account)
+    AccountBalanceFactory(year=2000, account=account)
 
     actual = AccountBalanceModelService(main_user).year(1999)
 
-    assert len(actual) == 1
-
-
-def test_account_balance_sorting(main_user):
-    a1 = AccountFactory(title="A1")
-    a2 = AccountFactory(title="A2")
-
-    AccountBalanceFactory(year=2000, account=a2)
-    AccountBalanceFactory(year=1999, account=a2)
-    AccountBalanceFactory(year=2000, account=a1)
-    AccountBalanceFactory(year=1999, account=a1)
-
-    actual = AccountBalanceModelService(main_user).objects
-
-    assert actual[0].year == 1999
-    assert actual[0].account == a1
-    assert actual[1].year == 1999
-    assert actual[1].account == a2
-    assert actual[2].year == 2000
-    assert actual[2].account == a1
-    assert actual[3].year == 2000
-    assert actual[3].account == a2
+    assert [(balance.account, balance.year) for balance in actual] == [(account, 1999)]

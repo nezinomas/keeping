@@ -7,20 +7,14 @@ from django.db.models import F, QuerySet, Sum
 from django.utils.translation import gettext_lazy as _
 
 from ...core.lib.table_columns import SAVINGS
-from ...core.services.model_services import DatedModelService
+from ...core.services.model_services import YearRowModelService
 from .. import models
 from ..lib.month_states import MONTH_NUMS
 from .plan_rows import PlanRow, PlanUrls
 
 
-class PlanModelService(DatedModelService):
+class PlanModelService(YearRowModelService):
     urls: PlanUrls
-
-    def year(self, year):
-        return self.objects.filter(year=year)
-
-    def items(self):
-        return self.objects
 
     def generic_pivot_table(self, year: int, key_func: Callable[[Any], Hashable]):
         grouped = defaultdict(dict)

@@ -40,12 +40,11 @@ class TypicalYearProfile:
     """Twelve months pooled across a span of years. Pure: rows and ``today`` in."""
 
     points: list[MonthPoint]
-    year_from: int = 0
-    year_to: int = 0
+    pooled_range: "PooledRange | NoPooledRange"
 
     @property
     def has_data(self) -> bool:
-        return bool(self.year_to)
+        return self.pooled_range.has_data
 
     @property
     def reached_points(self) -> list[MonthPoint]:
@@ -80,10 +79,15 @@ class TypicalYearProfile:
             )
 
         return cls(
-            points=list(by_month.values()),
-            year_from=years[0] if years else 0,
-            year_to=years[-1] if years else 0,
+            points=list(by_month.values()), pooled_range=cls._pooled_range(years)
         )
+
+    @staticmethod
+    def _pooled_range(years: list[int]) -> "PooledRange | NoPooledRange":
+        if not years:
+            return NoPooledRange()
+
+        return PooledRange(years[0], years[-1])
 
     @staticmethod
     def _days_reached(year: int, month: int, today: date) -> int:
@@ -101,16 +105,17 @@ class TypicalYearProfile:
 
 @dataclass(frozen=True)
 class PooledRange:
-    """The years a pooled layer is drawn from, the user's explicit ask; zeros mean
-    every year on record."""
+    """The years a pooled layer is drawn from: as an ask, the user's; on a profile,
+    the first and last of them that held records."""
 
-    year_from: int = 0
-    year_to: int = 0
+    year_from: int
+    year_to: int
+    has_data = True
 
     @classmethod
-    def resolve(cls, year: int, qty: int) -> "PooledRange":
+    def resolve(cls, year: int, qty: int) -> "PooledRange | EveryYearPooled":
         if not qty:
-            return cls()
+            return EveryYearPooled()
 
         return cls(year - qty + 1, year)
 
@@ -125,9 +130,22 @@ class PooledRange:
 
 
 @dataclass(frozen=True)
+class EveryYearPooled:
+    """Every year on record pooled, the range a count of 0 asks for."""
+
+    def profile(self, service: DrinkModelService, today: date) -> TypicalYearProfile:
+        rows = [MonthTotal(**row) for row in service.sum_by_year_month_of_every_year()]
+
+        return TypicalYearProfile.pool(rows, today)
+
+
+@dataclass(frozen=True)
 class NoPooledRange:
-    """Nothing pooled: the chart opens on the header year alone, at no query.
-    Pooling a decade behind the year is a reading to ask for, not to be given."""
+    """Nothing pooled: as an ask, the chart opens on the header year alone, at no
+    query; on a profile, no year asked for held records. Pooling a decade behind
+    the year is a reading to ask for, not to be given."""
+
+    has_data = False
 
     def profile(self, service: DrinkModelService, today: date) -> TypicalYearProfile:
         return TypicalYearProfile.pool([], today)
@@ -140,10 +158,9 @@ class TypicalYearChartViewModel:
     pooled: ProfileLayer  # the range the user asked to pool, behind it
     heavy_threshold: float
     text: dict[str, str]
-    # the span actually pooled, for the range boxes — not plotted, so `as_dict`
+    # the range actually pooled, for the range boxes — not plotted, so `as_dict`
     # leaves it out
-    year_from: int = 0
-    year_to: int = 0
+    pooled_range: PooledRange | NoPooledRange
 
     @property
     def has_data(self) -> bool:
@@ -170,7 +187,7 @@ class TypicalYear:
         user,
         year: int,
         today: date,
-        pooled: PooledRange | NoPooledRange = NoPooledRange(),
+        pooled: PooledRange | EveryYearPooled | NoPooledRange = NoPooledRange(),
     ) -> TypicalYearChartViewModel:
         """The header year, and the pooled range behind it if one was asked for.
         A query a layer: the range may not contain the header year."""
@@ -193,8 +210,7 @@ class TypicalYearBuilder:
             year=self._layer(self._year),
             pooled=self._layer(self._pooled),
             heavy_threshold=HEAVY_DAY_STDAV,
-            year_from=self._pooled.year_from,
-            year_to=self._pooled.year_to,
+            pooled_range=self._pooled.pooled_range,
             text=profile_chart_text(),
         )
 
@@ -209,7 +225,10 @@ class TypicalYearBuilder:
     def _label(profile: TypicalYearProfile) -> str:
         """The span this layer was drawn from, so a narrowed range never reads as
         everything and neither of two layers reads as the other."""
-        year_from, year_to = profile.year_from, profile.year_to
+        year_from, year_to = (
+            profile.pooled_range.year_from,
+            profile.pooled_range.year_to,
+        )
 
         if year_from == year_to:
             return str(year_to)

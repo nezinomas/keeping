@@ -1,8 +1,10 @@
-from django.db.models import Case, Value, When
+from dataclasses import dataclass, field
+
+from django.db.models import Case, QuerySet, Value, When
 
 from ...accounts.services.model_services import AccountBalanceModelService
 from ...users.models import User
-from ..lib.total_rows import total_row
+from ..lib.total_rows import NOT_SUMMED, summed_fields, total_row
 
 # the Worth check's states: a Have equal to its Balance, one that is not, and an
 # account with no Worth to read (`latest_check` empty)
@@ -11,7 +13,32 @@ MISMATCH = "mismatch"
 NOT_COUNTED = "not_counted"
 
 
-def load_service(user: User, year: int) -> dict:
+@dataclass(frozen=True)
+class AccountsTotal:
+    """The Account balances table's total row: its columns summed, the Delta over the
+    counted rows and the Worth check of them all."""
+
+    past: int
+    incomes: int
+    expenses: int
+    balance: int
+    have: int
+    delta: int = field(metadata=NOT_SUMMED)
+    worth_check: str = field(metadata=NOT_SUMMED)
+
+
+ACCOUNTS_TABLE_FIELDS = summed_fields(AccountsTotal)
+
+
+@dataclass(frozen=True)
+class AccountBalancesTable:
+    """Apžvalga's Account balances table: a row per account, and its total row."""
+
+    items: QuerySet
+    total_row: AccountsTotal
+
+
+def load_service(user: User, year: int) -> AccountBalancesTable:
     data = (
         AccountBalanceModelService(user)
         .year(year)
@@ -23,21 +50,24 @@ def load_service(user: User, year: int) -> dict:
             )
         )
     )
-    fields = ["past", "incomes", "expenses", "balance", "have"]
+    counted = [row for row in data if row.worth_check != NOT_COUNTED]
 
-    return {
-        "items": data,
-        "total_row": total_row(data, fields) | _total_worth_check(data),
-    }
+    return AccountBalancesTable(
+        items=data,
+        total_row=AccountsTotal(
+            **total_row(data, ACCOUNTS_TABLE_FIELDS),
+            delta=sum(row.delta for row in counted),
+            worth_check=_total_worth_check(counted),
+        ),
+    )
 
 
-def _total_worth_check(rows) -> dict:
-    """The Total's Delta sums the counted rows; its check mark needs each to match."""
-    counted = [row for row in rows if row.worth_check != NOT_COUNTED]
-    worth_check = MISMATCH
+def _total_worth_check(counted) -> str:
+    """The Total's check mark needs each counted row to match."""
     if not counted:
-        worth_check = NOT_COUNTED
-    elif all(row.worth_check == MATCH for row in counted):
-        worth_check = MATCH
+        return NOT_COUNTED
 
-    return {"delta": sum(row.delta for row in counted), "worth_check": worth_check}
+    if all(row.worth_check == MATCH for row in counted):
+        return MATCH
+
+    return MISMATCH

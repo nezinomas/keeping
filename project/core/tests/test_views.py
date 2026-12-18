@@ -13,8 +13,14 @@ from project.incomes.models import Income, IncomeType
 
 from .utils import (
     ATTRIBUTE,
+    CSRF,
+    INVALID_CHOICE,
+    LOG_OUT,
+    REQUIRED,
     SORT_PICK,
     SORT_TH_BUTTON,
+    TAB_CONTENT_SYNC,
+    TOO_SHORT_OF_3,
     at_least,
     field_errors,
     hook,
@@ -68,49 +74,76 @@ def test_base_reads_the_htmx_config_before_htmx(client_logged):
 
 
 @pytest.mark.parametrize(
-    "url",
+    "url, times",
     [
-        pytest.param("bookkeeping:tab_overview", id="base"),
-        pytest.param("expenses:import", id="import_page"),
+        pytest.param("bookkeeping:tab_overview", 1, id="base"),
+        pytest.param("expenses:import", 1, id="import_page"),
+        pytest.param("expenses:new", 0, id="form"),
     ],
 )
-def test_the_date_picker_translation_loads_once_on_the_page(client_logged, url):
-    page = client_logged.get(reverse(url)).content.decode()
-    form = client_logged.get(reverse("expenses:new")).content.decode()
+def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
+    client_logged, url, times
+):
+    response = client_logged.get(reverse(url))
+    page = response.content.decode()
 
     script = r"<script[^>]*src=\"[^\"]*litepicker/translations/"
     head = page.split("</head>")[0]
-    assert len(re.findall(script + r"lt\.js\"", head)) == 1
-    assert len(re.findall(script, page)) == 1
-    assert not re.search(script, form)
+    assert response.status_code == 200
+    assert (
+        len(re.findall(script + r"lt\.js\"", head)),
+        len(re.findall(script, page)),
+    ) == (times, times)
 
 
 @pytest.mark.parametrize(
-    "pattern",
+    "pattern, times",
     [
         pytest.param(
             HTMX_CONFIG + re.escape('"includeIndicatorCSS": false'),
+            1,
             id="no_indicator_css",
         ),
         pytest.param(
             HTMX_CONFIG + re.escape('"noSwap": [204, 304, "4xx", "5xx"]'),
+            1,
             id="no_swap",
         ),
         pytest.param(
-            HTMX_CONFIG + re.escape('"history": "reload"'), id="history_reload"
+            HTMX_CONFIG + re.escape('"history": "reload"'),
+            1,
+            id="history_reload",
         ),
         pytest.param(
             rf"<div {hook('day-of-year')}><span>34 / <b>365</b></span></div>",
+            # the navbar's and the quick-add bar's; CSS shows one
+            2,
             id="day_of_year",
         ),
+        pytest.param(
+            rf"<div {hook('dropdown__menu')}>\s*"
+            rf'<button type="submit" form="logout">{LOG_OUT}</button>',
+            1,
+            id="log_out_button",
+        ),
+        pytest.param(
+            r'</nav>\s*<form id="logout" method="post" action="/logout/">\s*'
+            rf'<input {re.escape(CSRF)} value="\w+">\s*</form>',
+            1,
+            id="log_out_form",
+        ),
+        pytest.param('id="logout"', 1, id="one_log_out_form"),
+        pytest.param('href="/logout/"', 0, id="no_log_out_link"),
     ],
 )
 @time_machine.travel("1999-02-03")
-def test_base_draws_each_shared_part_on_a_page(main_user, client_logged, pattern):
+def test_base_draws_each_shared_part_on_a_page(
+    main_user, client_logged, pattern, times
+):
     select_year(main_user, 1999)
     content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
 
-    assert re.search(pattern, content)
+    assert len(re.findall(pattern, content)) == times
 
 
 @pytest.mark.parametrize(
@@ -153,28 +186,31 @@ def test_a_paper_page_draws_its_own_subnav_in_place_of_the_shared_one(source, ex
     above_panel = r'>(?=.*<main id="tab_content")'
     assert (
         re.findall(rf'<nav id="(own-subnav)"{above_panel}', content, re.S),
-        len(re.findall(rf"<nav {hook('subnav')}{above_panel}", content, re.S)),
+        len(
+            re.findall(
+                rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}{above_panel}", content, re.S
+            )
+        ),
     ) == expected
 
 
 @pytest.mark.parametrize(
-    "url, args",
+    "url, make_args",
     [
-        pytest.param("expenses:index", [], id="expenses"),
-        pytest.param("incomes:index", [], id="incomes"),
-        pytest.param("books:index", [], id="books"),
-        pytest.param("plans:index", [], id="plans"),
-        # {counter} is the test's Counter's pk
-        pytest.param("counts:index", ["{counter}"], id="counts"),
-        pytest.param("drinks:index", [], id="drinks"),
-        pytest.param("bookkeeping:tab_overview", [], id="bookkeeping"),
-        pytest.param("bookkeeping:tab_days", [], id="month"),
+        pytest.param("expenses:index", lambda: [], id="expenses"),
+        pytest.param("incomes:index", lambda: [], id="incomes"),
+        pytest.param("books:index", lambda: [], id="books"),
+        pytest.param("plans:index", lambda: [], id="plans"),
+        pytest.param("counts:index", lambda: [CountTypeFactory().pk], id="counts"),
+        pytest.param("drinks:index", lambda: [], id="drinks"),
+        pytest.param("bookkeeping:tab_overview", lambda: [], id="bookkeeping"),
+        pytest.param("bookkeeping:tab_days", lambda: [], id="month"),
     ],
 )
-def test_every_script_a_paper_page_runs_carries_the_csp_nonce(client_logged, url, args):
-    counter = CountTypeFactory()
-    args = [arg.format(counter=counter.pk) for arg in args]
-    response = client_logged.get(reverse(url, args=args))
+def test_every_script_a_paper_page_runs_carries_the_csp_nonce(
+    client_logged, url, make_args
+):
+    response = client_logged.get(reverse(url, args=make_args()))
     content = response.content.decode()
 
     # a chart's json_script is data, which CSP never runs
@@ -227,9 +263,15 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
     assert {
         # pushed from the head and the control, so a reload keeps the sort
         "pushed": [
-            bool(re.search(rf"<{start} hx-push-url:inherited=\"true\">", content))
+            bool(re.search(rf"<{start} hx-push-url:inherited=\"true\"[ >]", content))
             for start in ("thead", f"div {hook('sort-control')}")
         ],
+        # the control's last pick is the one drawn
+        "synced": bool(
+            re.search(
+                rf"<div {hook('sort-control')} [^>]*?{TAB_CONTENT_SYNC}>", content
+            )
+        ),
         # every header a button; the sorted one states its order
         "columns": [
             header
@@ -259,6 +301,7 @@ def test_a_types_tab_keeps_only_its_order_wherever_it_points(
         in content,
     } == {
         "pushed": [True, True],
+        "synced": True,
         "columns": [
             [
                 f"types-sort-{key}",
@@ -490,7 +533,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             {"date": -2, "stdav": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                ("option", "Šis laukas yra privalomas."),
+                ("option", REQUIRED),
                 ("stdav", "Įveskite skaičių."),
             ],
             Drink,
@@ -501,7 +544,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             {"year": -2, "quantity": "x"},
             [
                 ("year", at_least(0)),
-                ("drink_type", "Šis laukas yra privalomas."),
+                ("drink_type", REQUIRED),
                 ("quantity", "Įveskite skaičių."),
             ],
             DrinkTarget,
@@ -514,7 +557,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             {"date": -2, "quantity": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                ("count_type", "Šis laukas yra privalomas."),
+                ("count_type", REQUIRED),
                 ("quantity", "Įveskite skaičių."),
             ],
             Count,
@@ -523,13 +566,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
         pytest.param(
             lambda: reverse("counts:type_new"),
             {"title": "X"},
-            [
-                (
-                    "title",
-                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-                    "(dabartinis ilgis 1).",
-                )
-            ],
+            [("title", TOO_SHORT_OF_3.format(1))],
             CountType,
             id="counts_type_new",
         ),
@@ -544,15 +581,9 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             },
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "expense_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                ("expense_name", "Šis laukas yra privalomas."),
+                ("account", INVALID_CHOICE),
+                ("expense_type", INVALID_CHOICE),
+                ("expense_name", REQUIRED),
                 ("quantity", at_least(1)),
                 ("price", "Įveskite skaičių."),
             ],
@@ -563,15 +594,8 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             lambda: reverse("expenses:name_new"),
             {"title": "x", "parent": 0},
             [
-                (
-                    "parent",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "title",
-                    "Įsitikinkite, kad reikšmė sudaryta iš nemažiau kaip 3 ženklų "
-                    "(dabartinis ilgis 1).",
-                ),
+                ("parent", INVALID_CHOICE),
+                ("title", TOO_SHORT_OF_3.format(1)),
             ],
             ExpenseName,
             id="expenses_name_new",
@@ -581,14 +605,8 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             {"date": "x", "price": "x", "account": "x", "income_type": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
-                (
-                    "account",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
-                (
-                    "income_type",
-                    "Pasirinkite tinkamą reikšmę. Parinkta reikšmė nėra galima.",
-                ),
+                ("account", INVALID_CHOICE),
+                ("income_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
             ],
             Income,
@@ -598,8 +616,8 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             lambda: reverse("incomes:type_new"),
             {"title": ""},
             [
-                ("title", "Šis laukas yra privalomas."),
-                ("type", "Šis laukas yra privalomas."),
+                ("title", REQUIRED),
+                ("type", REQUIRED),
             ],
             IncomeType,
             id="incomes_type_new",

@@ -3,12 +3,19 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import OPTIONS, field_value
+from ...core.tests.utils import (
+    EXPANDS,
+    NO_LATIN_LETTER_OR_DIGIT,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    field_value,
+    slug_taken,
+)
 from ..forms import CountForm, CountTypeForm
 from .factories import CountTypeFactory
 
 TODAY = date(2000, 2, 2)
-REQUIRED = ["Šis laukas yra privalomas."]
 
 pytestmark = pytest.mark.django_db
 
@@ -105,16 +112,16 @@ def test_form_invalid_date(year, main_user):
         pytest.param(
             CountForm,
             {},
-            {"date": REQUIRED, "quantity": REQUIRED, "count_type": REQUIRED},
+            {"date": [REQUIRED], "quantity": [REQUIRED], "count_type": [REQUIRED]},
             id="count_blank_data",
         ),
         pytest.param(
             CountForm,
             {"date": "1999-01-01", "quantity": 1.0},
-            {"count_type": REQUIRED},
+            {"count_type": [REQUIRED]},
             id="count_no_counter",
         ),
-        pytest.param(CountTypeForm, {}, {"title": REQUIRED}, id="counter_blank"),
+        pytest.param(CountTypeForm, {}, {"title": [REQUIRED]}, id="counter_blank"),
     ],
 )
 def test_form_names_each_missing_field(main_user, form_class, data, errors):
@@ -129,13 +136,13 @@ def test_form_names_each_missing_field(main_user, form_class, data, errors):
         pytest.param(
             [],
             "---",
-            ["Pavadinime turi būti bent viena lotyniška raidė arba skaitmuo."],
+            [NO_LATIN_LETTER_OR_DIGIT],
             id="empty_slug",
         ),
         pytest.param(
             [],
             "Pienas ½ l",
-            ["Pavadinime negali būti „½“."],
+            [EXPANDS],
             id="expanding_character",
         ),
         pytest.param(
@@ -147,7 +154,7 @@ def test_form_names_each_missing_field(main_user, form_class, data, errors):
         pytest.param(
             ["Būstas"],
             "Bustas",
-            ["Pavadinimas per daug panašus į jau esantį „Būstas“."],
+            [slug_taken("Būstas")],
             id="slug_taken",
         ),
     ],
@@ -158,8 +165,7 @@ def test_count_type_title_rejected(existing, title, errors, main_user):
 
     form = CountTypeForm(user=main_user, today=TODAY, data={"title": title})
 
-    assert not form.is_valid()
-    assert form.errors["title"] == errors
+    assert form.errors == {"title": errors}
 
 
 ROUTE_NAMES = [
@@ -212,7 +218,7 @@ def test_form_offers_only_the_users_own_counters(main_user, second_user):
     form = CountForm(user=main_user, today=TODAY, data={}).as_p()
 
     assert OPTIONS.findall(form) == [
-        ("", " selected", "- Pasirinkti -"),
+        ("", " selected", PICK),
         (str(own.pk), "", "T1"),
     ]
 
@@ -243,3 +249,12 @@ def test_a_posted_user_is_ignored(main_user, second_user, form_class):
 
     # save() raises on an invalid form, so its user is read only on a valid one
     assert form.save().user == main_user
+
+
+def test_the_record_form_labels_its_counter_field_counter(main_user):
+    # Q23.10: the Counter the Record belongs to, not a "count type"
+    form = CountForm(user=main_user, today=TODAY).as_p()
+
+    assert re.findall(r'<label for="id_count_type">([^<]*)</label>', form) == [
+        "Skaitiklis:"
+    ]
