@@ -5,6 +5,9 @@
 
 {% block head_scripts %}
     {% include 'highcharts.html' %}
+    {# the paper theme after the chart theme it overrides; both before the charts #}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_paper.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_balance.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}"></script>

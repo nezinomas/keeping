@@ -459,8 +459,8 @@ one of the selected year's months)
 expenses, a bar per year with its figure in ink above it. A year that spent more than
 it earned is a **deficit** year (only expenses is one): its bar `$harm`, under the zero
 rule, its figure read by its minus, the state from Python. A year with neither incomes
-nor expenses, or with both equal, draws a 0 bar with no figure and no deficit state;
-only incomes is a surplus.
+nor expenses between the first and last years holding them (Q05.14), or with both
+equal, draws a 0 bar with no figure and no deficit state; only incomes is a surplus.
 _Avoid_: Year balance (`lib/year_balance.py`'s `YearBalance`; the Month balance table
 avoids it), Running left (Month's *Likutis*), Residual (Plans' *Likutis*), balance,
 Loss (a fund's, not a year's spending)
@@ -468,15 +468,18 @@ Loss (a fund's, not a year's spending)
 **Monthly incomes chart**:
 *Pajamos ir išlaidos*' Panel *Vidutinės pajamos per mėnesį*: per year, the average
 per month of the salary (incomes of type `salary`) as a pale area and of all incomes as
-a line, the running year's over its months reached; only the last year's two
-figures are printed, the rest in the tooltip. A year without salary draws salary 0.
+a line (*Atlyginimas*, *Visos pajamos*), the running year's over its months reached;
+only the two figures of the last year holding them are printed (a Coming year draws a
+gap, so the year before it prints; Q05.4), the rest in the tooltip. A year without
+salary draws salary 0.
 _Avoid_: salary chart, Pajamos (the legacy page's title of two charts)
 
 **Income types chart**:
 *Pajamos ir išlaidos*' Panel *Pajamų rūšys*: per year a 100 % stack of the income
 types; the biggest type over the shown Span (a tie by the Lithuanian key) at the bottom
-in `$data`, the rest by descending total in paler steps of it; only the biggest type's
-share is printed, inside its bar, when the bar is wide enough. A year with no incomes
+a `$data` fill inside an ink edge (Q05.12), the rest by descending total in paler steps
+of it; only the biggest type's share is printed, inside its bar, when every such bar is
+wide enough and in a year it earned (Q05.15). A year with no incomes
 draws no bar. The legend sits under the chart.
 _Avoid_: Share (Detailed's), types chart
 

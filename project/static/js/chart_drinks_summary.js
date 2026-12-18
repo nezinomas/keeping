@@ -1,14 +1,3 @@
-// A year narrower than this cannot hold its figures apart; the tooltip still names them.
-var SUMMARY_LABEL_ROOM_PX = 30;
-
-function dropCrowdedLabels() {
-    const axis = this.xAxis[0];
-    if (axis.len / axis.categories.length >= SUMMARY_LABEL_ROOM_PX) {
-        return;
-    }
-    this.series.forEach((s) => s.update({ dataLabels: { enabled: false } }));
-}
-
 function chart_drinks_summary(idData, idContainer) {
     const chartData = JSON.parse(document.getElementById(idData).textContent);
     const paper = paperTwoPanes();
@@ -18,7 +7,7 @@ function chart_drinks_summary(idData, idContainer) {
         `${name}: <span style="color: {${colourPath}}"><b>{point.y:.1f} L</b></span><br>`;
 
     Highcharts.chart(idContainer, Highcharts.merge(paper.base, {
-        chart: { events: { load: dropCrowdedLabels } },
+        chart: { events: { load: paperDropCrowdedLabels } },
         xAxis: paper.xAxis(chartData.categories),
         yAxis: [
             Highcharts.merge(paper.paneTop, {

@@ -13,51 +13,91 @@ from ..helper import quiet_build, script_json
 pytestmark = pytest.mark.django_db
 
 
+SPENT_MORE = ((1999, 1, 3), (2000, 2, 4))
+ELEVEN_YEARS = tuple((year, 1, 1) for year in range(1990, 2001))
+
+
+# the root draws 5 years; a Span path draws the years of its Span
 @time_machine.travel("2000-1-1")
 @pytest.mark.parametrize(
-    "script_id, expected",
+    "path, years, script_id, expected",
     [
         pytest.param(
+            "/summary/",
+            SPENT_MORE,
             "chart-balance-data",
             {"categories": [1999, 2000], "incomes": [1, 2], "expenses": [3, 4]},
             id="balance",
         ),
         pytest.param(
+            "/summary/",
+            SPENT_MORE,
             "chart-incomes-data",
             {"categories": [1999, 2000], "incomes": [1 / 12, 2], "salary": [1 / 12, 2]},
             id="incomes",
         ),
+        # a deficit year and a surplus year, each named by its state
+        pytest.param(
+            "/summary/",
+            ((1999, 5, 8), (2000, 7, 3)),
+            "chart-balance-data",
+            {"year_net": [-3, 4], "year_net_states": ["deficit", "surplus"]},
+            id="year_net",
+        ),
+        # Q05.14: 1999 had neither incomes nor expenses, yet it is a year, net 0, even
+        pytest.param(
+            "/summary/",
+            ((1998, 5, 3), (2000, 7, 4)),
+            "chart-balance-data",
+            {
+                "categories": [1998, 1999, 2000],
+                "year_net": [2, 0, 3],
+                "year_net_states": ["surplus", "even", "surplus"],
+            },
+            id="a_year_with_neither",
+        ),
+        # Q05.15: 1999's one cent is an earned year, its share printed
+        pytest.param(
+            "/summary/",
+            SPENT_MORE,
+            "chart-incomes-types-data",
+            {"share_shown": [True, True]},
+            id="share_shown",
+        ),
+        pytest.param(
+            "/summary/balance/5/",
+            ELEVEN_YEARS,
+            "chart-balance-data",
+            {"categories": list(range(1996, 2001))},
+            id="five_years",
+        ),
+        pytest.param(
+            "/summary/balance/10/",
+            ELEVEN_YEARS,
+            "chart-balance-data",
+            {"categories": list(range(1991, 2001))},
+            id="ten_years",
+        ),
+        pytest.param(
+            "/summary/balance/all/",
+            ELEVEN_YEARS,
+            "chart-balance-data",
+            {"categories": list(range(1990, 2001))},
+            id="all_years",
+        ),
     ],
 )
-def test_view_renders_the_data_of_its_charts(client_logged, script_id, expected):
-    for year, income, expense in ((1999, 1, 3), (2000, 2, 4)):
-        IncomeFactory(date=date(year, 1, 1), price=income)
+def test_view_renders_the_data_of_its_charts(
+    client_logged, path, years, script_id, expected
+):
+    salary = IncomeTypeFactory(title="Alga", type="salary")
+    for year, income, expense in years:
+        IncomeFactory(date=date(year, 1, 1), price=income, income_type=salary)
         ExpenseFactory(date=date(year, 1, 1), price=expense)
 
-    content = client_logged.get(reverse("bookkeeping:summary")).content.decode()
-    data = script_json(content, script_id)
+    data = script_json(client_logged.get(path).content.decode(), script_id)
 
     assert {key: data[key] for key in expected} == expected
-
-
-# the balance chart draws the years its Span keeps, the Span read from the path
-@time_machine.travel("2011-06-01")
-@pytest.mark.parametrize(
-    "path, years",
-    [
-        pytest.param("/summary/balance/5/", range(2007, 2012), id="five_years"),
-        pytest.param("/summary/balance/10/", range(2002, 2012), id="ten_years"),
-        pytest.param("/summary/balance/all/", range(2000, 2012), id="all_years"),
-    ],
-)
-def test_the_balance_chart_draws_the_years_of_its_span(client_logged, path, years):
-    for year in range(2000, 2012):
-        IncomeFactory(date=date(year, 1, 1))
-        ExpenseFactory(date=date(year, 1, 1))
-
-    content = client_logged.get(path).content.decode()
-
-    assert script_json(content, "chart-balance-data")["categories"] == list(years)
 
 
 # each chart is a container beside its data, drawn by a script on the page's head;
@@ -98,10 +138,11 @@ def test_each_chart_is_drawn_from_its_data_by_a_page_script(
             r'<script id="(chart-[\w-]+-data)" type="application/json">',
             content,
         ),
-        re.findall(r'<script\b[^>]*src="[^"]*/(chart_summary_\w+\.js)"', head),
+        re.findall(r'<script\b[^>]*src="[^"]*/(chart_summary\w*\.js)"', head),
     ) == (
         expected,
         [
+            "chart_summary.js",
             "chart_summary_balance.js",
             "chart_summary_incomes.js",
             "chart_summary_incomes_types.js",
@@ -109,29 +150,52 @@ def test_each_chart_is_drawn_from_its_data_by_a_page_script(
     )
 
 
-# the notice in place of the balance chart, then of the incomes chart, on paper
+# each chart sits in its Panel under a title of its own, drawn or not
+@time_machine.travel("2000-1-1")
+@pytest.mark.parametrize(
+    "years",
+    [pytest.param((2000,), id="one_year"), pytest.param((1999, 2000), id="drawn")],
+)
+def test_each_chart_panel_has_a_title_of_its_own(client_logged, years):
+    for year in years:
+        IncomeFactory(date=date(year, 1, 1), price=1)
+        ExpenseFactory(date=date(year, 1, 1), price=1)
+
+    content = client_logged.get(reverse("bookkeeping:summary")).content.decode()
+
+    assert re.findall(element("h2", "panel__title") + r"[^>]*>([^<]*)<", content) == [
+        "Pajamos ir išlaidos",
+        "Vidutinės pajamos per mėnesį",
+        "Pajamų rūšys",
+    ]
+
+
+# a paper notice's text: the Tab's, or one in place of a chart
 NOTICE = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
 MISSING_YEARS = "Trūksta duomenų. Reikia bent dviejų metų duomenų."
 
 
-# one year lies inside the 5 years the root draws
+# Q05.6, Q05.7: no rows at all draws the no-records notice alone; one year, inside the
+# 5 years the root draws, the missing-data notice in place of each line chart
 @time_machine.travel("2000-1-1")
 @pytest.mark.parametrize(
-    "years", [pytest.param(0, id="no_data"), pytest.param(1, id="one_year")]
+    "years, notices",
+    [
+        pytest.param(0, ["Įrašų nėra"], id="no_data"),
+        pytest.param(1, [MISSING_YEARS] * 2, id="one_year"),
+    ],
 )
-def test_fewer_than_two_years_draw_the_missing_data_notice(client_logged, years):
+def test_a_tab_short_of_two_years_draws_its_notices(client_logged, years, notices):
     for _ in range(years):
         IncomeFactory(date=date(2000, 1, 1))
         ExpenseFactory(date=date(2000, 1, 1))
 
-    url = reverse("bookkeeping:summary")
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
+    actual = client_logged.get(reverse("bookkeeping:summary")).content.decode()
 
     assert (
         re.findall(NOTICE, actual),
         len(re.findall(hook("alert-warning"), actual)),
-    ) == ([MISSING_YEARS] * 2, 0)
+    ) == (notices, 0)
 
 
 # the Span is spelled 5, 10 or all; any other value is no page
@@ -192,25 +256,40 @@ def test_the_summary_is_named_grafikai_at_each_span(client_logged, path):
     ) == (["Grafikai | Pajamos ir išlaidos"], ["Grafikai"])
 
 
+SUBNAV_OOB = re.compile(
+    r'<div id="summary-subnav" hx-swap-oob="true">(.*?)</div>\s*$', re.S
+)
+HEADING_OOB = re.compile(
+    element("h1", "visually-hidden")
+    + r'[^>]*\shx-swap-oob="outerHTML:h1.visually-hidden"[^>]*>([^<]*)</h1>'
+)
+
+
 # a Span swap: the row's Tabs link the new Span, the heading is named again, and the
 # swapped body is not #tab_content itself
-def test_a_span_swap_draws_the_row_and_the_heading_out_of_band(client_logged):
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(
+            lambda content: [
+                re.findall(r'role="tab"[^>]*hx-get="([^"]+)"', row)
+                for row in SUBNAV_OOB.findall(content)
+            ],
+            [["/summary/balance/10/"]],
+            id="row",
+        ),
+        pytest.param(HEADING_OOB.findall, ["Grafikai"], id="heading"),
+        pytest.param(
+            lambda content: 'id="tab_content"' in content, False, id="no_target"
+        ),
+    ],
+)
+def test_a_span_swap_redraws_out_of_band(client_logged, read, expected):
     content = client_logged.get(
         "/summary/balance/10/", headers={"HX-Request": "true"}
     ).content.decode()
-    row = re.search(
-        r'<div id="summary-subnav" hx-swap-oob="true">(.*?)</div>\s*$', content, re.S
-    )
 
-    assert (
-        re.findall(r'role="tab"[^>]*hx-get="([^"]+)"', row.group(1) if row else ""),
-        re.findall(
-            element("h1", "visually-hidden")
-            + r'[^>]*\shx-swap-oob="outerHTML:h1.visually-hidden"[^>]*>([^<]*)</h1>',
-            content,
-        ),
-        'id="tab_content"' in content,
-    ) == (["/summary/balance/10/"], ["Grafikai"], False)
+    assert read(content) == expected
 
 
 def _add_years(years):

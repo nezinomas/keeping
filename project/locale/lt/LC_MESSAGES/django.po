@@ -96,7 +96,7 @@ msgstr "Sumažinus išlaidas, mėn"
 msgid "Savings"
 msgstr "Taupymas"
 
-#: .\project\bookkeeping\services\chart_summary.py:70
+#: .\project\bookkeeping\templates\bookkeeping\tab_charts.html:13
 msgid "Incomes and Expenses"
 msgstr "Pajamos ir išlaidos"
 
@@ -108,9 +108,7 @@ msgstr "Balansas per mėnesį"
 msgid "so far"
 msgstr "iki šiol"
 
-#: .\project\bookkeeping\services\chart_summary.py:73
-#: .\project\bookkeeping\services\chart_summary.py:90
-#: .\project\bookkeeping\services\chart_summary.py:113
+#: .\project\bookkeeping\services\chart_summary.py:132
 #: .\project\bookkeeping\services\detailed\presenters.py:76
 #: .\project\bookkeeping\services\index\presenters.py:237
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:58
@@ -122,7 +120,7 @@ msgstr "iki šiol"
 msgid "Incomes"
 msgstr "Pajamos"
 
-#: .\project\bookkeeping\services\chart_summary.py:75
+#: .\project\bookkeeping\services\chart_summary.py:134
 #: .\project\bookkeeping\services\index\presenters.py:240
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
@@ -140,14 +138,9 @@ msgstr "Išlaidos"
 msgid "Average"
 msgstr "Vidurkis"
 
-#: .\project\bookkeeping\services\chart_summary.py:93
 #: .\project\bookkeeping\services\index\presenters.py:122
 msgid "Average incomes"
 msgstr "Vidutinės pajamos"
-
-#: .\project\bookkeeping\services\chart_summary.py:95
-msgid "Average salary"
-msgstr "Vidutinis atlyginimas"
 
 #: .\project\bookkeeping\services\chart_summary_expenses.py:114
 #: .\project\core\mixins\search.py:49
@@ -684,6 +677,7 @@ msgstr "Nr."
 
 #: .\project\counts\services\index.py:41
 #: .\project\counts\templates\counts\includes\notice.html:8
+#: .\project\bookkeeping\templates\bookkeeping\summary\tab_balance.html:7
 msgid "No records"
 msgstr "Įrašų nėra"
 
@@ -943,6 +937,7 @@ msgid "Data missing."
 msgstr "Trūksta duomenų."
 
 #: .\project\core\templates\core\no_records.html:7
+#: .\project\bookkeeping\templates\bookkeeping\summary\tab_balance.html:2
 msgid "Data are missing. At least two years of data is required."
 msgstr "Trūksta duomenų. Reikia bent dviejų metų duomenų."
 
@@ -1784,8 +1779,29 @@ msgid "10 years"
 msgstr "10 metų"
 
 #: .\project\bookkeeping\tabs.py:92
+#: .\project\bookkeeping\templates\bookkeeping\summary\tab_balance.html:9
 msgid "Incomes and expenses"
 msgstr "Pajamos ir išlaidos"
+
+#: .\project\bookkeeping\templates\bookkeeping\summary\tab_balance.html:19
+msgid "Average incomes per month"
+msgstr "Vidutinės pajamos per mėnesį"
+
+#: .\project\bookkeeping\templates\bookkeeping\summary\tab_balance.html:28
+msgid "Income types"
+msgstr "Pajamų rūšys"
+
+#: .\project\bookkeeping\services\chart_summary.py:137
+msgid "Year net"
+msgstr "Likutis"
+
+#: .\project\bookkeeping\services\chart_summary.py:155
+msgid "All incomes"
+msgstr "Visos pajamos"
+
+#: .\project\bookkeeping\services\chart_summary.py:138
+msgid "€ a year"
+msgstr "€ per metus"
 
 #: .\project\drinks\templates\drinks\tab_index.html:20
 msgid "What is a standard unit?"
@@ -1936,6 +1952,7 @@ msgid "Type"
 msgstr "Tipas"
 
 #: .\project\incomes\models.py:11
+#: .\project\bookkeeping\services\chart_summary.py:157
 msgid "Salary"
 msgstr "Atlyginimas"
 

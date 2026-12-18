@@ -72,6 +72,19 @@ function paperFigure(decimals) {
     };
 }
 
+// A category narrower than this cannot hold its figures apart (PH-4); the tooltip
+// still names them.
+var PAPER_LABEL_ROOM_PX = 30;
+
+// A chart's `load` event: every figure off when its categories are too narrow for them.
+function paperDropCrowdedLabels() {
+    const axis = this.xAxis[0];
+    if (axis.len / axis.categories.length >= PAPER_LABEL_ROOM_PX) {
+        return;
+    }
+    this.series.forEach((s) => s.update({ dataLabels: { enabled: false } }));
+}
+
 // A mark's fill and edge: the data tint, the harm pair over its threshold, a year's
 // tint inside its own step's edge, last year the palest (Q359).
 var PAPER_MARK_COLOURS = {

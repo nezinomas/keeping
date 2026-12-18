@@ -226,13 +226,51 @@ def _no_rows():
     """Seeds nothing: the tab draws with no rows."""
 
 
-def _summary_years(count=12):
-    """Incomes and expenses in each of the `count` years up to today's, so each Span
-    draws its own years."""
+def _summary_years():
+    """Incomes and expenses in each of the 12 years up to today's, so each Span draws
+    its own years."""
     salary = IncomeTypeFactory(title="Salary", type="salary")
-    for year in range(date.today().year - count + 1, date.today().year + 1):
+    for year in range(date.today().year - 11, date.today().year + 1):
         IncomeFactory(date=date(year, 1, 1), price=100000 + year, income_type=salary)
         ExpenseFactory(date=date(year, 1, 1), price=50000 + year)
+
+
+def _monthly_incomes():
+    """1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
+    all incomes are 200; 1999 over its 6 months reached: 720,00 of salary is 120, with
+    360,00 other all incomes 180; 2000 is Coming and draws a gap."""
+    salary = IncomeTypeFactory(title="Salary", type="salary")
+    other = IncomeTypeFactory(title="Other", type="other")
+    for year, salary_price, other_price in (
+        (1998, 120000, 120000),
+        (1999, 72000, 36000),
+    ):
+        IncomeFactory(date=date(year, 1, 1), price=salary_price, income_type=salary)
+        IncomeFactory(date=date(year, 1, 1), price=other_price, income_type=other)
+    IncomeFactory(date=date(2000, 1, 1), price=120000, income_type=salary)
+
+
+def _incomes_and_expenses(expenses):
+    """1.000,00 of incomes in 1998 and 2.000,00 in 1999, and `expenses`."""
+
+    def seed():
+        for year, price in ((1998, 100000), (1999, 200000)):
+            IncomeFactory(date=date(year, 1, 1), price=price)
+        for year, price in expenses:
+            ExpenseFactory(date=date(year, 1, 1), price=price)
+
+    return seed
+
+
+def _income_types():
+    """Alga, the biggest over 1997-1999, earned 900,00 and 800,00 and nothing in 1999;
+    Kita 100,00, 200,00 and 300,00."""
+    alga = IncomeTypeFactory(title="Alga")
+    kita = IncomeTypeFactory(title="Kita")
+    for year, price in ((1997, 90000), (1998, 80000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=alga)
+    for year, price in ((1997, 10000), (1998, 20000), (1999, 30000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
 
 
 def _draws(reload):
@@ -824,10 +862,13 @@ class BookkeepingChartTabs(_Webtest):
         self, _, seed, url, tab, roots, drawn
     ):
         seed()
+        # set before the page loads, so a throw on the first draw is caught
+        errors = []
+        self.page.on("pageerror", lambda error: errors.append(str(error)))
         self.open(url)
         self.click_tab(tab)
 
-        assert drawn_charts(self.page, roots) == drawn
+        assert (drawn_charts(self.page, roots), errors) == (drawn, [])
 
     # opened by its URL and reloaded twice: a chart drawn by a script inside the tab
     # would draw again on every swap; a tab with no chart must find none to redraw;
@@ -1654,54 +1695,107 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             ),
         ] == ["/summary/balance/all/", "Visi metai", 12]
 
-    # 1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
-    # all incomes are 200; 2000, Coming, is the chart's second year and draws a gap
-    @time_machine.travel("1999-06-15")
-    def test_the_summary_draws_each_years_monthly_incomes_in_euros(self):
-        salary = IncomeTypeFactory(title="Salary", type="salary")
-        other = IncomeTypeFactory(title="Other", type="other")
-        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=salary)
-        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=other)
-        IncomeFactory(date=date(2000, 1, 1), price=120000, income_type=salary)
-        self.open(reverse("bookkeeping:summary"))
-
-        # a chart its script never drew reads undefined
-        drawn = self.read_chart(
-            "chart-incomes-container",
-            "return c && c.series.map(s => [s.name, s.options.data]);",
-        )
-        assert drawn == [
-            ["Vidutinis atlyginimas, €", [100, None]],
-            ["Vidutinės pajamos", [200, None]],
-        ]
-
-    # each series in euros by its own length; both rows pin the known misalignment
-    # (an expense under another year, three on two years) until the series match by year
+    # each series' name, euros a year and printed figures: the averages only 1999's
+    # (2000 is Coming), Likutis all but an even year's, a type's share where it earned
     @parameterized.expand(
         [
-            ("fewer_expenses", [(1999, 50000)], [[1000, 2000], [500]]),
             (
-                "more_expenses",
-                [(1997, 30000), (1998, 40000), (1999, 50000)],
-                [[1000, 2000], [300, 400, 500]],
+                "monthly_incomes",
+                _monthly_incomes,
+                "chart-incomes-container",
+                [
+                    ["Atlyginimas", [100, 120, None], ["0,1k"]],
+                    ["Visos pajamos", [200, 180, None], ["0,2k"]],
+                ],
+            ),
+            (
+                "expenses_in_one_year",
+                _incomes_and_expenses([(1999, 50000)]),
+                "chart-balance-container",
+                [
+                    ["Pajamos", [1000, 2000], []],
+                    ["Išlaidos", [0, 500], []],
+                    ["Likutis", [1000, 1500], ["1,0k", "1,5k"]],
+                ],
+            ),
+            (
+                "expenses_in_a_year_without_incomes",
+                _incomes_and_expenses([(1997, 30000), (1998, 40000), (1999, 50000)]),
+                "chart-balance-container",
+                [
+                    ["Pajamos", [0, 1000, 2000], []],
+                    ["Išlaidos", [300, 400, 500], []],
+                    ["Likutis", [-300, 600, 1500], ["-0,3k", "0,6k", "1,5k"]],
+                ],
+            ),
+            (
+                "an_even_year",
+                _incomes_and_expenses([(1998, 100000), (1999, 50000)]),
+                "chart-balance-container",
+                [
+                    ["Pajamos", [1000, 2000], []],
+                    ["Išlaidos", [1000, 500], []],
+                    ["Likutis", [0, 1500], ["1,5k"]],
+                ],
+            ),
+            (
+                "income_types",
+                _income_types,
+                "chart-incomes-types-container",
+                [
+                    ["Alga", [900, 800, 0], ["90,0%", "80,0%"]],
+                    ["Kita", [100, 200, 300], []],
+                ],
             ),
         ]
     )
     @time_machine.travel("1999-06-15")
-    def test_the_summary_draws_incomes_and_expenses_in_euros(self, _, expenses, drawn):
-        for year, price in ((1998, 100000), (1999, 200000)):
-            IncomeFactory(date=date(year, 1, 1), price=price)
-        for year, price in expenses:
-            ExpenseFactory(date=date(year, 1, 1), price=price)
+    def test_the_summary_draws_each_years_figures_in_euros(
+        self, _, seed, container, drawn
+    ):
+        seed()
         self.open(reverse("bookkeeping:summary"))
 
         assert (
             self.read_chart(
-                "chart-balance-container",
-                "return c && c.series.map(s => s.options.data);",
+                container,
+                "return c && c.series.map(s => [s.name, s.points.map(p => p.y),"
+                " s.points.filter(p => p.dataLabel)"
+                ".map(p => p.dataLabel.element.textContent)]);",
             )
             == drawn
         )
+
+    # each chart's tooltip on its second year: the year, then each series' sum in
+    # euros, a type's share beside it
+    @parameterized.expand(
+        [
+            (
+                "balance",
+                _incomes_and_expenses([(1999, 50000)]),
+                "chart-balance-container",
+                ["1999", "Pajamos: 2.000€", "Išlaidos: 500€", "Likutis: 1.500€"],
+            ),
+            (
+                "monthly_incomes",
+                _monthly_incomes,
+                "chart-incomes-container",
+                ["1999", "Atlyginimas: 120€", "Visos pajamos: 180€"],
+            ),
+            (
+                "income_types",
+                _income_types,
+                "chart-incomes-types-container",
+                ["1998", "Alga: 80,0%, 800€", "Kita: 20,0%, 200€"],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_tooltips_name_each_series(self, _, seed, container, tip):
+        seed()
+        self.open(reverse("bookkeeping:summary"))
+
+        assert self.read_chart(container, tooltip_at(1) + " return tip;") == tip
 
     # the summary pins a table and loads no pin library
     # (test_the_summary_draws_a_pinned_table_with_no_pin_library)

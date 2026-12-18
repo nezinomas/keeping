@@ -4,11 +4,12 @@ from datetime import date
 
 from django.utils.translation import gettext as _
 
+from ...core.lib.collation import lt_title
+from ...core.lib.year_boundary import YearBoundary
 from ...expenses.services.model_services import ExpenseModelService
 from ...incomes.services.model_services import IncomeModelService
 from ...users.models import User
 from ..lib.span import AnySpan
-from . import common
 
 
 @dataclass
@@ -21,11 +22,12 @@ class Data:
 
     def __post_init__(self):
         incomes = IncomeModelService(self.user)
+        by_year = incomes.sum_by_year()
 
-        self.incomes = incomes.sum_by_year()
-        self.incomes_types = incomes.sum_by_year_and_type()
-        self.salary = self.incomes.filter(income_type__type="salary")
-        self.expenses = ExpenseModelService(self.user).sum_by_year()
+        self.incomes = list(by_year)
+        self.incomes_types = list(incomes.sum_by_year_and_type())
+        self.salary = list(by_year.filter(income_type__type="salary"))
+        self.expenses = list(ExpenseModelService(self.user).sum_by_year())
 
     def cut(self, span: AnySpan, running: int) -> "Data":
         """Each year's sums as computed, only the years `span` keeps."""
@@ -49,6 +51,65 @@ def _cut(rows, span: AnySpan, running: int, year_of) -> list:
     return [row for row in rows if year_of(row) in kept]
 
 
+@dataclass(frozen=True)
+class YearNet:
+    figure: int
+    state: str
+
+
+def year_net(incomes: int, expenses: int) -> YearNet:
+    """What a year's incomes leave once its expenses are paid; spending more is its
+    deficit, spending less its surplus, and nothing left over either way is even."""
+    figure = incomes - expenses
+    state = "even"
+    if figure:
+        state = "deficit" if figure < 0 else "surplus"
+    return YearNet(figure, state)
+
+
+def monthly_means(sums: dict, years: list[int], today: date) -> list[float | None]:
+    """Each year's sum as a mean a month, a year with no sum 0; a running year divided
+    by the months of it that have happened. A Coming year has had none, so its mean is
+    Highcharts' `null` gap."""
+    return [
+        _monthly_mean(sums.get(year, 0), YearBoundary(year, today)) for year in years
+    ]
+
+
+def _monthly_mean(total: int, boundary: YearBoundary) -> float | None:
+    if boundary.is_coming:
+        return None
+
+    return float(total) / boundary.months_elapsed
+
+
+def _sums(rows: list) -> dict:
+    return {row["year"]: row["sum"] for row in rows}
+
+
+def _years(*sums: dict) -> list[int]:
+    """The years of every series together, each series read by year."""
+    return sorted(set().union(*sums))
+
+
+def _every_year(years: list[int]) -> list[int]:
+    """Each year from the first to the last, one with no rows too (Q05.14)."""
+    if not years:
+        return []
+
+    return list(range(years[0], years[-1] + 1))
+
+
+def _records(years: list[int]) -> dict:
+    """How many years a chart holds; a line needs two to draw."""
+    return {"records": len(years), "drawn": len(years) > 1}
+
+
+def _biggest_first(kind: tuple[str, list]) -> tuple:
+    title, values = kind
+    return -sum(values), lt_title(title)
+
+
 class Charts:
     def __init__(self, data: Data):
         self._incomes = data.incomes
@@ -57,42 +118,45 @@ class Charts:
         self._expenses = data.expenses
 
     def chart_balance(self) -> dict:
-        data = self._incomes or self._expenses
-        balance_years = [x["year"] for x in data]
+        incomes, expenses = _sums(self._incomes), _sums(self._expenses)
+        years = _every_year(_years(incomes, expenses))
+        context = _records(years)
 
-        records = len(balance_years)
-        context = {"records": records, "drawn": records > 1}
-
-        if not records:
+        if not years:
             return context
 
+        nets = [year_net(incomes.get(year, 0), expenses.get(year, 0)) for year in years]
         context |= {
-            "chart_title": _("Incomes and Expenses"),
-            "categories": balance_years,
-            "incomes": [*map(lambda x: float(x["sum"]), self._incomes)],
+            "categories": years,
+            "incomes": [incomes.get(year, 0) for year in years],
             "incomes_title": _("Incomes"),
-            "expenses": [*map(lambda x: float(x["sum"]), self._expenses)],
+            "expenses": [expenses.get(year, 0) for year in years],
             "expenses_title": _("Expenses"),
+            "year_net": [net.figure for net in nets],
+            "year_net_states": [net.state for net in nets],
+            "year_net_title": _("Year net"),
+            "amounts_title": _("€ a year"),
         }
 
         return context
 
     def chart_incomes(self, today: date) -> dict:
-        salary_years = [x["year"] for x in self._salary]
+        incomes, salary = _sums(self._incomes), _sums(self._salary)
+        years = _years(incomes, salary)
+        context = _records(years)
 
-        records = len(salary_years)
-        context = {"records": records, "drawn": records > 1}
-
-        if not records:
+        if not years:
             return context
 
+        begun = sum(not YearBoundary(year, today).is_coming for year in years)
         context |= {
-            "chart_title": _("Incomes"),
-            "categories": salary_years,
-            "incomes": common.average(self._incomes, today),
-            "incomes_title": _("Average incomes"),
-            "salary": common.average(self._salary, today),
-            "salary_title": _("Average salary") + ", €",
+            "categories": years,
+            "incomes": monthly_means(incomes, years, today),
+            "incomes_title": _("All incomes"),
+            "salary": monthly_means(salary, years, today),
+            "salary_title": _("Salary"),
+            # the last year with figures prints them; a Coming year has none
+            "figures_at": begun - 1,
         }
 
         return context
@@ -106,13 +170,18 @@ class Charts:
             data_values[item["title"]][idx] = item["sum"]
 
         data = [
-            {"name": title, "data": values} for title, values in data_values.items()
+            {"name": title, "data": values}
+            for title, values in sorted(data_values.items(), key=_biggest_first)
         ]
+        # the biggest type's share prints only in a year it earned (Q05.15)
+        biggest = []
+        if data:
+            biggest = data[0]["data"]
 
         return {
-            "chart_title": _("Incomes"),
             "categories": categories,
             "data": data,
+            "share_shown": [value > 0 for value in biggest],
         }
 
 
