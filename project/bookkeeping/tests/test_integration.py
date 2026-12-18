@@ -273,6 +273,29 @@ def _income_types():
         IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
 
 
+def _a_short_bar():
+    """Alga, the biggest over 1997-1999, earned 900,00, 800,00 and 30,00, the last 3 %
+    of 1999; Kita 100,00, 200,00 and 970,00."""
+    alga = IncomeTypeFactory(title="Alga")
+    kita = IncomeTypeFactory(title="Kita")
+    for year, price in ((1997, 90000), (1998, 80000), (1999, 3000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=alga)
+    for year, price in ((1997, 10000), (1998, 20000), (1999, 97000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
+
+
+def _one_narrow_share():
+    """Alga earned 1.000,00 in each of 1994-1999, all of five years' incomes; in 1999
+    Kita, Nuoma and Dovanos 3.333,00 each beside it, so its 1999 share is 9,1 %, a
+    label narrower than 1994-1998's 100,0 %."""
+    alga = IncomeTypeFactory(title="Alga")
+    for year in range(1994, 2000):
+        IncomeFactory(date=date(year, 1, 1), price=100000, income_type=alga)
+    for title in ("Kita", "Nuoma", "Dovanos"):
+        kind = IncomeTypeFactory(title=title)
+        IncomeFactory(date=date(1999, 1, 1), price=333300, income_type=kind)
+
+
 def _draws(reload):
     """A reload's charts: those drawn on load, each root's state, the draws."""
     return [reload["drawn_on_load"], reload["roots"], reload["draws"]]
@@ -1764,6 +1787,58 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 ".map(p => p.dataLabel.element.textContent)]);",
             )
             == drawn
+        )
+
+    # no figure its mark cannot hold: Likutis' in years under 30 px (PH-4), every share
+    # if one is wider than its bar (Q05.9), a share taller than its bar alone (Q05.21)
+    @parameterized.expand(
+        [
+            (
+                "likutis_crowded",
+                _summary_years,
+                360,
+                "chart-balance-container",
+                [[], [], []],
+            ),
+            (
+                "shares_wider_than_bars",
+                _summary_years,
+                360,
+                "chart-incomes-types-container",
+                [[]],
+            ),
+            # at 560 px 1999's 9,1 % fits its 33 px bar, 1994-1998's 100,0 % does not
+            (
+                "one_share_wider_than_its_bar",
+                _one_narrow_share,
+                560,
+                "chart-incomes-types-container",
+                [[], [], [], []],
+            ),
+            (
+                "a_share_taller_than_its_bar",
+                _a_short_bar,
+                1500,
+                "chart-incomes-types-container",
+                [["90,0%", "80,0%"], []],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_prints_no_figure_its_mark_cannot_hold(
+        self, _, seed, width, container, printed
+    ):
+        seed()
+        self.open_at("/summary/balance/all/", width)
+
+        assert (
+            self.read_chart(
+                container,
+                "return c.series.map(s => s.points.filter(p => p.dataLabel"
+                " && p.dataLabel.visibility !== 'hidden')"
+                ".map(p => p.dataLabel.element.textContent));",
+            )
+            == printed
         )
 
     # each chart's tooltip on its second year: the year, then each series' sum in

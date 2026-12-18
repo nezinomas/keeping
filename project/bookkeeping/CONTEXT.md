@@ -478,9 +478,9 @@ _Avoid_: salary chart, Pajamos (the legacy page's title of two charts)
 *Pajamos ir išlaidos*' Panel *Pajamų rūšys*: per year a 100 % stack of the income
 types; the biggest type over the shown Span (a tie by the Lithuanian key) at the bottom
 a `$data` fill inside an ink edge (Q05.12), the rest by descending total in paler steps
-of it; only the biggest type's share is printed, inside its bar, when every such bar is
-wide enough and in a year it earned (Q05.15). A year with no incomes
-draws no bar. The legend sits under the chart.
+of it, each type its own; only the biggest type's share is printed, inside its bar, when
+every such bar is wide enough, in a year it earned (Q05.15) and whose bar is tall enough
+(Q05.21). A year with no incomes draws no bar. The legend sits under the chart.
 _Avoid_: Share (Detailed's), types chart
 
 **Saved chart**:
