@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 from django.utils import translation
@@ -11,27 +11,33 @@ THRESHOLDS = (2.0, 4.0, 6.0)
 
 
 def test_build_empty_returns_full_year():
-    grid = CalendarGrid.build(YearBoundary(1999, date(1999, 6, 15)), daily_data=[])
+    today = date(1999, 6, 15)
+    grid = CalendarGrid.build(
+        YearBoundary(1999, today), daily_data=[], earlier=NoPastRecord()
+    )
+    year = [date(1999, 1, 1) + timedelta(days=n) for n in range(365)]
+    cells = [((m.number, d.day), d) for m in grid.months for d in m.days]
 
-    assert len(grid.months) == 12
-    assert all(d.level == 0 for m in grid.months for d in m.days)
-    assert all(d.label == "" for m in grid.months for d in m.days if d.is_future)
-    assert grid.months[5].days[14].label == "1999-06-15\nTarpas: 0d."
+    assert (
+        [(day, d.level) for day, d in cells],
+        [(day, d.label) for day, d in cells if d.is_future],
+        grid.months[5].days[14].label,
+    ) == (
+        [((day.month, day.day), 0) for day in year],
+        [((day.month, day.day), "") for day in year if day >= date(1999, 6, 16)],
+        "1999-06-15\nTarpas: 0d.",
+    )
 
 
 def test_build_month_metadata():
     grid = CalendarGrid.build(YearBoundary(1999, date(1999, 12, 31)), daily_data=[])
 
-    jan = grid.months[0]
-    assert jan.number == 1
-    assert jan.name == "Sausis"
-    assert len(jan.days) == 31
-    assert jan.leading_blanks == 4  # 1999-01-01 is a Friday
-
-    feb = grid.months[1]
-    assert feb.number == 2
-    assert len(feb.days) == 28
-    assert feb.leading_blanks == 0  # 1999-02-01 is a Monday
+    assert [
+        (m.number, m.name, len(m.days), m.leading_blanks) for m in grid.months[:2]
+    ] == [
+        (1, "Sausis", 31, 4),  # 1999-01-01 is a Friday
+        (2, "Vasaris", 28, 0),  # 1999-02-01 is a Monday
+    ]
 
 
 @pytest.mark.parametrize(
