@@ -640,6 +640,17 @@ def test_index_tab_build_counts_days_dry_from_the_last_drink_not_after_today(
     assert card.note == "1999-01-10"
 
 
+@pytest.fixture(name="coming_year_cards", scope="module")
+def fixture_coming_year_cards(django_db_setup, draw_once):
+    with draw_once(date(1999, 1, 1)) as (user, _):
+        DrinkFactory(user=user, date=date(2027, 1, 2), stdav=12)
+        DrinkFactory(user=user, date=date(2026, 1, 10), stdav=5)
+
+        cards = IndexTab.build(user, 2027, date(2026, 11, 3))["cards"]
+
+        return [(card.title, card.value) for card in cards]
+
+
 @pytest.mark.parametrize(
     "title, value",
     [
@@ -648,18 +659,17 @@ def test_index_tab_build_counts_days_dry_from_the_last_drink_not_after_today(
         pytest.param("Std vnt.", "12", id="std_drinks_a_total"),
         pytest.param("Vidutiniškai per dieną", "", id="avg_per_day_a_rate"),
         pytest.param(
-            "Grynas alkoholis", f"{stdav_to_alcohol(12):.1f}", id="pure_alcohol_a_total"
+            # 12 Std Av of 10 g each: 0.12 l of pure alcohol
+            "Grynas alkoholis",
+            "0.1",
+            id="pure_alcohol_a_total",
         ),
     ],
 )
-def test_index_tab_build_cards_of_a_coming_year(main_user, title, value):
-    DrinkFactory(date=date(2027, 1, 2), stdav=12)
-    DrinkFactory(date=date(2026, 1, 10), stdav=5)
-
-    cards = IndexTab.build(main_user, 2027, date(2026, 11, 3))["cards"]
-    card = next(card for card in cards if card.title == title)
-
-    assert card.value == value
+@pytest.mark.no_main_user
+def test_index_tab_build_cards_of_a_coming_year(coming_year_cards, title, value):
+    # one card of the title, so a second copy fails too
+    assert [card for card in coming_year_cards if card[0] == title] == [(title, value)]
 
 
 def test_card_std_drinks_of_a_coming_year_compares_with_last_year_to_today(main_user):
