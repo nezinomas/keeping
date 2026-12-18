@@ -6,6 +6,7 @@ from django.core.validators import ValidationError
 from django.db import IntegrityError, transaction
 
 from ...core.tests.utils import at_least, at_most
+from ...users.tests.factories import UserFactory
 from ..models import DrinkTarget
 from ..services.model_services import DrinkModelService, DrinkTargetModelService
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -103,75 +104,89 @@ def test_drink_order(main_user):
     assert [row.date for row in actual] == [date(1999, 12, 1), date(1999, 1, 1)]
 
 
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-@pytest.mark.parametrize(
-    "read, periods, stdav, qty",
-    [
-        pytest.param(
-            methodcaller("sum_by_year", date(2000, 12, 31)),
-            [{"year": 1999}, {"year": 2000}],
-            [6.5, 2.5],
-            {
-                "beer": [2.6, 1.0],
-                "wine": [0.8125, 0.3125],
-                "vodka": [0.1625, 0.0625],
-                "stdav": [6.5, 2.5],
-            },
-            id="year",
-        ),
-        # January's two drinking days sum into one month
-        pytest.param(
-            methodcaller("sum_by_month", 1999),
-            [{"date": date(1999, 1, 1)}, {"date": date(1999, 2, 1)}],
-            [3.5, 3.0],
-            {
-                "beer": [1.4, 1.2],
-                "wine": [0.4375, 0.375],
-                "vodka": [0.0875, 0.075],
-                "stdav": [3.5, 3.0],
-            },
-            id="month",
-        ),
-        # only another user drank in 1998
-        pytest.param(
-            methodcaller("sum_by_month", 1998),
-            [],
-            [],
-            {"beer": [], "wine": [], "vodka": [], "stdav": []},
-            id="month-none-mine",
-        ),
-        pytest.param(
-            methodcaller("sum_by_day", 1999),
-            [
-                {"date": date(1999, 1, 1)},
-                {"date": date(1999, 1, 15)},
-                {"date": date(1999, 2, 1)},
-            ],
-            [2.5, 1.0, 3.0],
-            {
-                "beer": [1.0, 0.4, 1.2],
-                "wine": [0.3125, 0.125, 0.375],
-                "vodka": [0.0625, 0.025, 0.075],
-                "stdav": [2.5, 1.0, 3.0],
-            },
-            id="day",
-        ),
-    ],
-)
-def test_drink_sums(read, periods, stdav, qty, drink_type, main_user, second_user):
-    main_user.drink_type = drink_type
-    main_user.save()
+SUMS = [
+    pytest.param(
+        methodcaller("sum_by_year", date(2000, 12, 31)),
+        [{"year": 1999}, {"year": 2000}],
+        [6.5, 2.5],
+        {
+            "beer": [2.6, 1.0],
+            "wine": [0.8125, 0.3125],
+            "vodka": [0.1625, 0.0625],
+            "stdav": [6.5, 2.5],
+        },
+        id="year",
+    ),
+    # January's two drinking days sum into one month
+    pytest.param(
+        methodcaller("sum_by_month", 1999),
+        [{"date": date(1999, 1, 1)}, {"date": date(1999, 2, 1)}],
+        [3.5, 3.0],
+        {
+            "beer": [1.4, 1.2],
+            "wine": [0.4375, 0.375],
+            "vodka": [0.0875, 0.075],
+            "stdav": [3.5, 3.0],
+        },
+        id="month",
+    ),
+    # only another user drank in 1998
+    pytest.param(
+        methodcaller("sum_by_month", 1998),
+        [],
+        [],
+        {"beer": [], "wine": [], "vodka": [], "stdav": []},
+        id="month-none-mine",
+    ),
+    pytest.param(
+        methodcaller("sum_by_day", 1999),
+        [
+            {"date": date(1999, 1, 1)},
+            {"date": date(1999, 1, 15)},
+            {"date": date(1999, 2, 1)},
+        ],
+        [2.5, 1.0, 3.0],
+        {
+            "beer": [1.0, 0.4, 1.2],
+            "wine": [0.3125, 0.125, 0.375],
+            "vodka": [0.0625, 0.025, 0.075],
+            "stdav": [2.5, 1.0, 3.0],
+        },
+        id="day",
+    ),
+]
+DRINK_TYPES = ["beer", "wine", "vodka", "stdav"]
 
-    DrinkFactory(date=date(1999, 1, 1), stdav=1.0, option="beer")
-    DrinkFactory(date=date(1999, 1, 1), stdav=1.5, option="beer")
-    DrinkFactory(date=date(1999, 1, 15), stdav=1.0, option="beer")
-    DrinkFactory(date=date(2000, 1, 1), stdav=1.5, option="beer")
-    DrinkFactory(date=date(1999, 2, 1), stdav=2.0, option="beer")
-    DrinkFactory(date=date(1999, 2, 1), stdav=1.0, option="beer")
-    DrinkFactory(date=date(2000, 2, 1), stdav=1.0, option="beer")
-    DrinkFactory(date=date(1998, 1, 1), stdav=1.5, option="beer", user=second_user)
 
-    actual = read(DrinkModelService(main_user))
+@pytest.fixture(name="drink_sums", scope="module")
+def fixture_drink_sums(django_db_setup, draw_once):
+    with draw_once(date(1999, 1, 1)) as (user, _):
+        DrinkFactory(user=user, date=date(1999, 1, 1), stdav=1.0, option="beer")
+        DrinkFactory(user=user, date=date(1999, 1, 1), stdav=1.5, option="beer")
+        DrinkFactory(user=user, date=date(1999, 1, 15), stdav=1.0, option="beer")
+        DrinkFactory(user=user, date=date(2000, 1, 1), stdav=1.5, option="beer")
+        DrinkFactory(user=user, date=date(1999, 2, 1), stdav=2.0, option="beer")
+        DrinkFactory(user=user, date=date(1999, 2, 1), stdav=1.0, option="beer")
+        DrinkFactory(user=user, date=date(2000, 2, 1), stdav=1.0, option="beer")
+        other = UserFactory(username="X", email="x@x.xx")
+        DrinkFactory(user=other, date=date(1998, 1, 1), stdav=1.5, option="beer")
+
+        sums = {}
+        for drink_type in DRINK_TYPES:
+            user.drink_type = drink_type
+            user.save()
+            for row in SUMS:
+                read = row.values[0]
+                sums[read, drink_type] = list(read(DrinkModelService(user)))
+
+        return sums
+
+
+@pytest.mark.parametrize("drink_type", DRINK_TYPES)
+@pytest.mark.parametrize("read, periods, stdav, qty", SUMS)
+@pytest.mark.no_main_user
+def test_drink_sums(drink_sums, read, periods, stdav, qty, drink_type):
+    actual = drink_sums[read, drink_type]
 
     assert [{**row, "qty": round(row["qty"], 4)} for row in actual] == [
         {**period, "stdav": total, "qty": servings}

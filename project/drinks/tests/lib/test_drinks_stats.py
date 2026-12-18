@@ -10,8 +10,6 @@ from ...lib.drinks_stats import (
     YearOverYear,
 )
 
-pytestmark = pytest.mark.django_db
-
 
 @pytest.fixture(name="drink_converter")
 def fixture_drink_converter():

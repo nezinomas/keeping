@@ -107,6 +107,12 @@ def quantity_attributes(html):
     ]
 
 
+@pytest.fixture(name="index_page", scope="module")
+def fixture_index_page(django_db_setup, draw_once):
+    with draw_once(date(1999, 1, 1)) as (_, client):
+        return client.get(reverse("drinks:index")).content.decode("utf-8")
+
+
 @pytest.mark.parametrize(
     "attribute, value",
     [
@@ -123,12 +129,13 @@ def quantity_attributes(html):
         pytest.param("@keydown.down.prevent", "step(-1)", id="down_steps_down"),
     ],
 )
+@pytest.mark.no_main_user
 def test_the_quick_add_quantity_input_takes_a_typed_number(
-    client_logged, attribute, value
+    index_page, attribute, value
 ):
-    html = client_logged.get(reverse("drinks:index")).content.decode("utf-8")
-
-    assert [v for name, v in quantity_attributes(html) if name == attribute] == [value]
+    assert [v for name, v in quantity_attributes(index_page) if name == attribute] == [
+        value
+    ]
 
 
 def test_quick_add_quantity_arrows_step_by_drink_type(client_logged):
