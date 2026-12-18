@@ -8,23 +8,41 @@ from .apps import APP_NAME
 
 
 @dataclass(frozen=True)
-class DetailedTab(Tab):
+class WrittenTab(Tab):
+    """Its url name and template written out, not built from its name as core's."""
+
     app = APP_NAME
+    url_name: str
     template: str
 
     @property
     def url(self) -> str:
-        return reverse(f"bookkeeping:detailed_{self.name}")
+        return reverse(self.url_name)
 
     @property
     def template_name(self) -> str:
-        return f"{self.app}/detailed/tab_{self.template}.html"
+        return self.template
 
 
 DETAILED_TABS = Tabs(
-    DetailedTab("incomes", _("Incomes"), "table"),
-    DetailedTab("savings", _("Savings"), "table"),
-    DetailedTab("expenses", _("Expenses"), "expenses"),
+    WrittenTab(
+        "incomes",
+        _("Incomes"),
+        "bookkeeping:detailed_incomes",
+        "bookkeeping/detailed/tab_table.html",
+    ),
+    WrittenTab(
+        "savings",
+        _("Savings"),
+        "bookkeeping:detailed_savings",
+        "bookkeeping/detailed/tab_table.html",
+    ),
+    WrittenTab(
+        "expenses",
+        _("Expenses"),
+        "bookkeeping:detailed_expenses",
+        "bookkeeping/detailed/tab_expenses.html",
+    ),
 )
 
 
@@ -53,3 +71,4 @@ MONTH_TABS = Tabs(
     MonthTab("days", _("Days"), "bookkeeping:month_days"),
     MonthTab("plan", _("Plan"), "bookkeeping:month_plan"),
 )
+
