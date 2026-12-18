@@ -1675,10 +1675,8 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             ["Vidutinės pajamos", [200, None]],
         ]
 
-    # each series turns from cents to euros by its own length, the longer or the
-    # shorter one alike; both rows pin the series' known misalignment until the series
-    # match by year (an expense under another year's category, three expenses on two
-    # categories)
+    # each series in euros by its own length; both rows pin the known misalignment
+    # (an expense under another year, three on two years) until the series match by year
     @parameterized.expand(
         [
             ("fewer_expenses", [(1999, 50000)], [[1000, 2000], [500]]),
