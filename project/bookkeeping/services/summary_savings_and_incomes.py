@@ -94,8 +94,8 @@ class Service:
         return [row for row in self._rows if row.year in kept]
 
     def cards(self, running: int) -> list[Card]:
-        """The running year's Saved share, the five years' and the largest; every
-        year counts, whatever the Span."""
+        """The running year's Saved share, the five years' and the largest; no
+        Card reads a Coming year, whatever the Span (Q34, Q06.20)."""
         title = _("Saved in %(year)s") % {"year": running}
         average_title, largest_title = _("5-year average"), _("Largest share")
         if not self.records:
@@ -106,16 +106,19 @@ class Service:
             ]
 
         running_row = next(row for row in self._rows if row.year == running)
+        lived = [row for row in self._rows if row.year <= running]
         return [
             saved_share(running_row.savings, running_row.incomes, title),
-            self._average_card(average_title, running),
-            self._largest_card(largest_title),
+            self._average_card(average_title, lived, running),
+            self._largest_card(largest_title, lived),
         ]
 
-    def _average_card(self, title: str, running: int) -> Card:
-        """The five calendar years ending at the running year (Q34), a sum over a
-        sum, never a mean of shares; a year with no incomes adds its Savings."""
-        rows = [row for row in self.chart_data(FIVE, running) if row.year <= running]
+    @staticmethod
+    def _average_card(title: str, lived: list[SavedYear], running: int) -> Card:
+        """The five calendar years ending at the running year, a sum over a sum,
+        never a mean of shares; a year with no incomes adds its Savings."""
+        kept = FIVE.cut([row.year for row in lived], running)
+        rows = [row for row in lived if row.year in kept]
         share = _share(
             sum(row.savings for row in rows), sum(row.incomes for row in rows)
         )
@@ -125,9 +128,10 @@ class Service:
             note=_years_note([row.year for row in rows]),
         )
 
-    def _largest_card(self, title: str) -> Card:
+    @staticmethod
+    def _largest_card(title: str, lived: list[SavedYear]) -> Card:
         """A year with no incomes has no share; of two alike, the later year."""
-        earned = [row for row in self._rows if row.has_incomes]
+        earned = [row for row in lived if row.has_incomes]
         if not earned:
             return EmptyStatCard(title)
 

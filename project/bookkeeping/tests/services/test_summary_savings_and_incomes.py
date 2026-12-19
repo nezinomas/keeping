@@ -134,8 +134,8 @@ FIVE_YEARS = _year_sums(
 )
 
 
-# the three Cards read all years whatever the Span: the running year's Saved share,
-# the five years' savings over their incomes, the largest share and its year
+# the three Cards read the years to the running one whatever the Span: the running
+# year's Saved share, the five years' Savings over incomes, the largest share
 @pytest.mark.parametrize(
     "sums, years, expected",
     [
@@ -173,6 +173,21 @@ FIVE_YEARS = _year_sums(
                 StatCard("Didžiausia dalis", value="10,0%", note="2001"),
             ],
             id="coming_year",
+        ),
+        # Q06.20: a Coming year's share never tops the largest
+        pytest.param(
+            _year_sums(
+                (2000, 100_000, 10_000),
+                (2001, 100_000, 20_000),
+                (2002, 100_000, 90_000),
+            ),
+            [2000, 2001],
+            [
+                StatCard("Sutaupyta 2001", value="200", note="20,0%"),
+                StatCard("5 metų vidurkis", value="15,0%", note="2000–2001"),
+                StatCard("Didžiausia dalis", value="20,0%", note="2001"),
+            ],
+            id="largest_before_a_coming_year",
         ),
         pytest.param(
             _year_sums((2001, 300_000, 30_000)),
@@ -235,5 +250,5 @@ FIVE_YEARS = _year_sums(
         ),
     ],
 )
-def test_the_cards_read_every_year(sums, years, expected):
+def test_the_cards_read_the_years_to_the_running_one(sums, years, expected):
     assert _service(*sums, years).cards(RUNNING) == expected

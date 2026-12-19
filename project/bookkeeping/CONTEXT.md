@@ -53,8 +53,9 @@ The Summary's Cards do not follow the Span. *Pajamos ir taupymas*:
 year (not the header's selected year); and two new
 figures, *5 metų vidurkis*, the five years ending at the running year's Savings over
 their incomes (a sum over a sum, not a mean of shares; its note the years), and
-*Didžiausia dalis*, the year with the largest Saved share (a year with no incomes
-skipped, a tie to the later year; its note the year). *Taupymas*: *Vertė*,
+*Didžiausia dalis*, the year to the running one with the largest Saved share (a
+year with no incomes skipped, a tie to the later year, a Coming year never: Q06.20;
+its note the year). *Taupymas*: *Vertė*,
 *Investuota* and *Pelnas* (Value, Invested, Profit) of the last year with rows of the
 *Fondai, Akcijos, Pensijos III* group (Q40), even one the Fund chart leaves out: a Value
 of 0 with rows prints 0 €; *Vertė*'s
