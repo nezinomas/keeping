@@ -579,12 +579,32 @@ def _span_reading(content):
 # Span, each year's figures as every Span draws them, its total the rows shown
 @time_machine.travel(SAVED_DAY)
 @pytest.mark.parametrize(
-    "path, read, expected",
+    "years, path, read, expected",
     [
-        pytest.param("/summary/saved/5/", tab_cards, SAVED_CARDS, id="cards_5"),
-        pytest.param("/summary/saved/10/", tab_cards, SAVED_CARDS, id="cards_10"),
-        pytest.param("/summary/saved/all/", tab_cards, SAVED_CARDS, id="cards_all"),
         pytest.param(
+            TWELVE_YEARS, "/summary/saved/5/", tab_cards, SAVED_CARDS, id="cards_5"
+        ),
+        pytest.param(
+            TWELVE_YEARS, "/summary/saved/10/", tab_cards, SAVED_CARDS, id="cards_10"
+        ),
+        pytest.param(
+            TWELVE_YEARS, "/summary/saved/all/", tab_cards, SAVED_CARDS, id="cards_all"
+        ),
+        # the largest share before the Span's years
+        pytest.param(
+            [(1990, 100_000, 90_000)]
+            + [(year, 100_000, 10_000) for year in range(1997, 2002)],
+            "/summary/saved/5/",
+            tab_cards,
+            [
+                ("Sutaupyta 2001", "100", "10,0%", "neutral"),
+                ("5 metų vidurkis", "10,0%", "1997–2001", "neutral"),
+                ("Didžiausia dalis", "90,0%", "1990", "neutral"),
+            ],
+            id="cards_5_largest_before_the_span",
+        ),
+        pytest.param(
+            TWELVE_YEARS,
             "/summary/saved/5/",
             _span_reading,
             (
@@ -595,6 +615,7 @@ def _span_reading(content):
             id="table_5",
         ),
         pytest.param(
+            TWELVE_YEARS,
             "/summary/saved/10/",
             _span_reading,
             (
@@ -605,6 +626,7 @@ def _span_reading(content):
             id="table_10",
         ),
         pytest.param(
+            TWELVE_YEARS,
             "/summary/saved/all/",
             _span_reading,
             (
@@ -617,10 +639,44 @@ def _span_reading(content):
     ],
 )
 def test_the_saved_tab_reads_its_years_at_each_span(
-    main_user, client_logged, path, read, expected
+    main_user, client_logged, years, path, read, expected
 ):
     with quiet_build(main_user):
-        _saved(TWELVE_YEARS)
+        _saved(years)
+
+    assert read(client_logged.get(path).content.decode()) == expected
+
+
+def _saving_before_first_record():
+    buy(SavingTypeFactory(title=FUND), 100_000, when=date(1997, 1, 1))
+
+
+# the years come from the rows too: a Coming year's (Q04.6), a Saving's before the
+# first record
+@time_machine.travel(SAVED_DAY)
+@pytest.mark.parametrize(
+    "seed, path, read, expected",
+    [
+        pytest.param(
+            lambda: _saved([(2001, 400_000, 100_000), (2002, 200_000, 0)]),
+            "/summary/saved/5/",
+            lambda content: _saved_rows(content)["2002"],
+            [("2.000,00", ""), ("", "empty"), ("", "empty")],
+            id="coming_year",
+        ),
+        pytest.param(
+            _saving_before_first_record,
+            "/summary/saved/all/",
+            lambda content: _saved_rows(content)["1997"],
+            [("", "empty"), ("1.000,00", ""), ("", "empty")],
+            id="saving_before_first_record",
+        ),
+    ],
+)
+def test_the_saved_tab_reads_every_year_of_rows(
+    client_logged, seed, path, read, expected
+):
+    seed()
 
     assert read(client_logged.get(path).content.decode()) == expected
 

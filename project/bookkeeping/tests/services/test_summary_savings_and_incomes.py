@@ -160,6 +160,20 @@ FIVE_YEARS = _year_sums(
             ],
             id="fewer_years",
         ),
+        # Q34: a Coming year's rows are past the five years
+        pytest.param(
+            _year_sums(
+                *[(year, 100_000, 10_000) for year in range(1997, 2002)],
+                (2002, 100_000, 5_000),
+            ),
+            list(range(1997, 2002)),
+            [
+                StatCard("Sutaupyta 2001", value="100", note="10,0%"),
+                StatCard("5 metų vidurkis", value="10,0%", note="1997–2001"),
+                StatCard("Didžiausia dalis", value="10,0%", note="2001"),
+            ],
+            id="coming_year",
+        ),
         pytest.param(
             _year_sums((2001, 300_000, 30_000)),
             [2001],

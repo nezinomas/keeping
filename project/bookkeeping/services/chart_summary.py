@@ -9,7 +9,7 @@ from ...core.lib.year_boundary import YearBoundary
 from ...expenses.services.model_services import ExpenseModelService
 from ...incomes.services.model_services import IncomeModelService
 from ...users.models import User
-from ..lib.span import AnySpan
+from ..lib.span import AnySpan, every_year
 
 
 @dataclass
@@ -92,14 +92,6 @@ def _years(*sums: dict) -> list[int]:
     return sorted(set().union(*sums))
 
 
-def _every_year(years: list[int]) -> list[int]:
-    """Each year from the first to the last, one with no rows too (Q05.14)."""
-    if not years:
-        return []
-
-    return list(range(years[0], years[-1] + 1))
-
-
 def _records(years: list[int]) -> dict:
     """How many years a chart holds; a line needs two to draw."""
     return {"records": len(years), "drawn": len(years) > 1}
@@ -119,7 +111,7 @@ class Charts:
 
     def chart_balance(self) -> dict:
         incomes, expenses = _sums(self._incomes), _sums(self._expenses)
-        years = _every_year(_years(incomes, expenses))
+        years = every_year(_years(incomes, expenses))
         context = _records(years)
 
         if not years:

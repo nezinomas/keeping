@@ -10,7 +10,7 @@ from ...incomes.services.model_services import IncomeModelService
 from ...savings.services.model_services import SavingModelService
 from ...users.models import User
 from ..lib.balance_rows import NO_BASE_PERCENT
-from ..lib.span import FIVE, AnySpan
+from ..lib.span import FIVE, AnySpan, every_year
 from .savings import saved_share
 
 
@@ -78,12 +78,14 @@ def _years_note(years: list[int]) -> str:
 
 
 class Service:
-    def __init__(self, data: Data, years: list[int]):
+    def __init__(self, data: Data, to_date: list[int]):
+        """A row for each year from the first record to the running one, widened to
+        the rows: a Coming year's (Q04.6), a Saving's before the first record."""
         incomes, savings = _sums(data.incomes), _sums(data.savings)
         self.records = bool(incomes or savings)
         self._rows = [
             saved_year(year, incomes.get(year, 0), savings.get(year, 0))
-            for year in years
+            for year in every_year([*incomes, *savings, *to_date])
         ]
 
     def chart_data(self, span: AnySpan, running: int) -> list[SavedYear]:
@@ -113,7 +115,7 @@ class Service:
     def _average_card(self, title: str, running: int) -> Card:
         """The five calendar years ending at the running year (Q34), a sum over a
         sum, never a mean of shares; a year with no incomes adds its Savings."""
-        rows = self.chart_data(FIVE, running)
+        rows = [row for row in self.chart_data(FIVE, running) if row.year <= running]
         share = _share(
             sum(row.savings for row in rows), sum(row.incomes for row in rows)
         )

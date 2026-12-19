@@ -37,5 +37,13 @@ ALL = AllYears("all", _("All years"))
 SPANS = (FIVE, TEN, ALL)
 
 
+def every_year(years: list[int]) -> list[int]:
+    """Each year from the first to the last, one with no rows too (Q05.14)."""
+    if not years:
+        return []
+
+    return list(range(min(years), max(years) + 1))
+
+
 def resolve(path: str) -> AnySpan:
     return {span.path: span for span in SPANS}[path]

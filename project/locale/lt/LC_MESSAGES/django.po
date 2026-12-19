@@ -86,7 +86,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
 #: .\project\bookkeeping\services\no_incomes.py:28
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:162
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:164
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
@@ -107,10 +107,10 @@ msgstr "Balansas per mėnesį"
 msgid "so far"
 msgstr "iki šiol"
 
-#: .\project\bookkeeping\services\chart_summary.py:132
+#: .\project\bookkeeping\services\chart_summary.py:124
 #: .\project\bookkeeping\services\detailed\presenters.py:76
 #: .\project\bookkeeping\services\index\presenters.py:237
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:161
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:163
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
@@ -119,7 +119,7 @@ msgstr "iki šiol"
 msgid "Incomes"
 msgstr "Pajamos"
 
-#: .\project\bookkeeping\services\chart_summary.py:134
+#: .\project\bookkeeping\services\chart_summary.py:126
 #: .\project\bookkeeping\services\index\presenters.py:240
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:9
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
@@ -1808,15 +1808,15 @@ msgstr "Vidutinės pajamos per mėnesį"
 msgid "Income types"
 msgstr "Pajamų rūšys"
 
-#: .\project\bookkeeping\services\chart_summary.py:137
+#: .\project\bookkeeping\services\chart_summary.py:129
 msgid "Year net"
 msgstr "Likutis"
 
-#: .\project\bookkeeping\services\chart_summary.py:155
+#: .\project\bookkeeping\services\chart_summary.py:147
 msgid "All incomes"
 msgstr "Visos pajamos"
 
-#: .\project\bookkeeping\services\chart_summary.py:138
+#: .\project\bookkeeping\services\chart_summary.py:130
 msgid "€ a year"
 msgstr "€ per metus"
 
@@ -1969,7 +1969,7 @@ msgid "Type"
 msgstr "Tipas"
 
 #: .\project\incomes\models.py:11
-#: .\project\bookkeeping\services\chart_summary.py:157
+#: .\project\bookkeeping\services\chart_summary.py:149
 msgid "Salary"
 msgstr "Atlyginimas"
 
