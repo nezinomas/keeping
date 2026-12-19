@@ -64,3 +64,11 @@
     font-weight: 400;
     color: $ink-muted;
 }
+
+// Pajamos ir taupymas' four-column table, centred under its chart: a phone takes the
+// page's width
+.paper-skin .saved-table {
+    max-width: 44rem;
+    width: 100%;
+    margin-inline: auto;
+}

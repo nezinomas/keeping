@@ -5,7 +5,7 @@ function drawIndexExpenses() {
     const total = chartData.reduce((sum, type) => sum + type.y, 0) / 100;
     // a type that spent nothing prints no figure
     const sumAndShare = (y) => (
-        y ? `${paperEuros(y)} · ${Highcharts.numberFormat(y / total * 100, 1)}%` : ""
+        y ? `${paperEuros(y)} · ${paperPercent(y / total * 100)}` : ""
     );
 
     Highcharts.chart("chart-expenses-container", {

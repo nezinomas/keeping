@@ -1,0 +1,47 @@
+{% load i18n %}
+
+<c-filter-line :items="spans" target="#tab_content" />
+
+<div class="stat-cards">
+    <c-stat-cards :cards="cards" />
+</div>
+
+{% if not records %}
+<c-notice>{% translate 'No records' %}</c-notice>
+{% else %}
+<c-panel title="{% translate 'Incomes and savings' %}">
+    <div id="chart-saved-container"></div>
+    {{ chart_saved|json_script:"chart-saved-data" }}
+</c-panel>
+
+<div class="saved-table">
+    <c-panel table title="{% translate 'Incomes and savings by year' %}">
+        <c-paper-table>
+            <c-slot name="head">
+                <tr>
+                    <th>{% translate 'Year' %}</th>
+                    <th>{% translate 'Incomes' %}</th>
+                    <th>{% translate 'Savings' %}</th>
+                    <th>{% translate 'Share' %}</th>
+                </tr>
+            </c-slot>
+            {% for row in saved_rows %}
+            <tr>
+                <td>{{ row.year }}</td>
+                {% if row.has_incomes %}<c-figure-cell :value="row.incomes" />{% else %}<c-figure-cell empty />{% endif %}
+                {% if row.has_savings %}<c-figure-cell :value="row.savings" />{% else %}<c-figure-cell empty />{% endif %}
+                {% if row.has_share %}<c-figure-cell :percent="row.share" />{% else %}<c-figure-cell empty />{% endif %}
+            </tr>
+            {% endfor %}
+            <c-slot name="foot">
+                <tr class="main__total">
+                    <td>{% translate 'Total' %}</td>
+                    <c-figure-cell :value="saved_total.incomes" />
+                    <c-figure-cell :value="saved_total.savings" />
+                    <c-figure-cell :percent="saved_total.share" />
+                </tr>
+            </c-slot>
+        </c-paper-table>
+    </c-panel>
+</div>
+{% endif %}

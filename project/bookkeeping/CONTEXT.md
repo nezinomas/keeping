@@ -484,10 +484,11 @@ every such bar is wide enough, in a year it earned (Q05.15) and whose bar is tal
 _Avoid_: Share (Detailed's), types chart
 
 **Saved chart**:
-*Pajamos ir taupymas*' chart, two panes: on top each year's incomes, a pale bar, with
-its Savings, a `$data` bar, inside it; below, the year's Saved share, a bar with its
-figure. A year with incomes and no Savings draws a 0 share bar with no figure; one with
-Savings and no incomes draws no share bar.
+*Pajamos ir taupymas*' chart, two panes: on top each year's incomes, an outlined bar,
+with its Savings inside it, the data tint within its edge (Q06.9); below, ticked
+every 25, the year's Saved share, a bar with its bare figure (Q06.8). A year with
+incomes and no Savings draws a 0 share bar with no figure; one with Savings and no
+incomes, or with neither, draws no share bar.
 _Avoid_: savings chart, Fund chart (Taupymas')
 
 **Saved table**:
@@ -497,9 +498,10 @@ Pajamos, Taupymas, Dalis*, then a total row. Its *Dalis* is the year's Saved sha
 row's *Dalis* is the shown rows' Savings over their incomes, a sum over a sum, not
 a sum of shares; a zero base gives `NO_BASE_PERCENT` (0.0), drawn as a 0 percent is
 (granted, *Avoid None* 4). Its *Taupymas* column is the year's Savings, not the Tab of
-that name. A year with no Savings
-leaves *Taupymas* and *Dalis* blank; one with no incomes leaves *Pajamos* and *Dalis*
-blank.
+that name. A year with no Savings leaves *Taupymas* and *Dalis* blank; one with no
+incomes leaves *Pajamos* and *Dalis* blank; one with neither (an expense only) leaves
+all three blank (Q06.1). A blank is a cell in the `empty` state with no text; the
+total row's *Pajamos* and *Dalis* on a zero base draw the Empty mark.
 _Avoid_: Share (Detailed's, a Type table's part of the Išlaidos tab, also *Dalis*),
 savings table (the Funds table avoids it), year table
 

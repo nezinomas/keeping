@@ -117,6 +117,11 @@ function paperEuros(value) {
     return paperWhole(value) + "€";
 }
 
+// A share, one decimal and a bare "%" ("25,9%", Q36)
+function paperPercent(value) {
+    return Highcharts.numberFormat(value, 1) + "%";
+}
+
 // A money figure: from 100 either way in thousands ("0,1k", "-2,5k"), below it whole.
 function paperMoney(value) {
     if (Math.abs(value) >= 100) {

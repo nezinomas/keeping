@@ -82,10 +82,6 @@ def _titles(content):
     return re.findall(r"<title>[^<]*</title>", content)
 
 
-def _titled(page, tab, whole):
-    return [f"<title>{page} | {tab.title}</title>"]
-
-
 def _titled_as(page, title, whole):
     return [f"<title>{page} | {title}</title>"]
 
@@ -160,13 +156,19 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
         ),
         *(
             pytest.param(
-                tab, _titles, partial(_titled, str(YEAR), tab), id=f"title-{tab.name}"
+                tab,
+                _titles,
+                partial(_titled_as, str(YEAR), tab.title),
+                id=f"title-{tab.name}",
             )
             for tab in INDEX_TABS
         ),
         *(
             pytest.param(
-                tab, _titles, partial(_titled, "Liepa", tab), id=f"title-{tab.name}"
+                tab,
+                _titles,
+                partial(_titled_as, "Liepa", tab.title),
+                id=f"title-{tab.name}",
             )
             for tab in MONTH_TABS
         ),
@@ -186,7 +188,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
             pytest.param(
                 tab,
                 _parts,
-                partial(_drawn_parts, False, True, quick_add=False),
+                partial(_drawn_parts, True, True, quick_add=False),
                 id=f"parts-{_row_name(tab)}",
             )
             for tab in SUMMARY_TABS
@@ -198,7 +200,11 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
                 partial(_titled_as, "Grafikai", title),
                 id=f"title-{_row_name(tab)}",
             )
-            for tab, title in zip(SUMMARY_TABS, ("Pajamos ir išlaidos",), strict=True)
+            for tab, title in zip(
+                SUMMARY_TABS,
+                ("Pajamos ir išlaidos", "Pajamos ir taupymas"),
+                strict=True,
+            )
         ),
         *(
             pytest.param(
@@ -240,11 +246,6 @@ def test_a_paper_tab_draws_for_each_request(drawn_tabs, tab, read, expected_of, 
     [
         *(pytest.param(Client.get, tab.url, id=_row_name(tab)) for tab in PAPER_TABS),
         pytest.param(Client.get, reverse("bookkeeping:detailed"), id="detailed"),
-        pytest.param(
-            Client.get,
-            reverse("bookkeeping:summary_savings_and_incomes"),
-            id="summary_savings_and_incomes",
-        ),
         pytest.param(
             Client.post,
             reverse("bookkeeping:regenerate_balances"),

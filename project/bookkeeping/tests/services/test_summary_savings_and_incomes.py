@@ -1,13 +1,14 @@
-from datetime import date
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
-from ....core.lib.date import years_to_date
+from ....core.lib.stat_card import EmptyStatCard, StatCard
+from ...lib.span import ALL, FIVE, TEN
 from ...services.summary_savings_and_incomes import Data, Service
 
-TODAY = date(2001, 1, 1)
+YEARS = [1999, 2000, 2001]
+RUNNING = 2001
 
 I99, I00, I01 = (
     {"year": 1999, "sum": 10},
@@ -21,43 +22,204 @@ S99, S00, S01 = (
 )
 
 
-def _chart_data(user, incomes, savings):
+def _service(incomes, savings, years=YEARS):
     data = cast(Data, SimpleNamespace(incomes=incomes, savings=savings))
-    return Service(data, years_to_date(user, TODAY)).chart_data()
+    return Service(data, years)
 
 
-@pytest.mark.django_db
-def test_chart_data_categories(main_user):
-    actual = _chart_data(main_user, [], [])["categories"]
+def _figures(rows):
+    """Each row but its share, and the shares apart, as a share is a float."""
+    return (
+        [(row.year, row.incomes, row.savings, row.state) for row in rows],
+        [row.share for row in rows],
+    )
 
-    assert actual == [1999, 2000, 2001]
 
-
-@pytest.mark.django_db
+# a row per year: its incomes, its savings, their share and the row's state (Q39);
+# a year with no rows is a row too, its sums 0
 @pytest.mark.parametrize(
-    "incomes, savings, key, expect",
+    "incomes, savings, expected",
     [
-        pytest.param([I99, I00, I01], [], "incomes", [10, 11, 12], id="incomes"),
-        pytest.param([I99, I01], [], "incomes", [10, 0, 12], id="incomes_no_record"),
-        pytest.param(
-            [I99, I00, I01], [S99, S00, S01], "savings", [20, 21, 22], id="savings"
-        ),
-        pytest.param(
-            [I99, I00, I01], [S99, S01], "savings", [20, 0, 22], id="savings_no_record"
-        ),
         pytest.param(
             [I99, I00, I01],
             [S99, S00, S01],
-            "percents",
-            pytest.approx([200, 190.91, 183.33], 0.01),
-            id="percents",
+            (
+                [
+                    (1999, 10, 20, "saved"),
+                    (2000, 11, 21, "saved"),
+                    (2001, 12, 22, "saved"),
+                ],
+                pytest.approx([200, 190.91, 183.33], 0.01),
+            ),
+            id="saved",
         ),
         pytest.param(
-            [I99, I01], [S99, S00], "percents", [200, 0, 0], id="percents_no_record"
+            [I99, I01],
+            [],
+            (
+                [
+                    (1999, 10, 0, "no_savings"),
+                    (2000, 0, 0, "neither"),
+                    (2001, 12, 0, "no_savings"),
+                ],
+                [0.0, 0.0, 0.0],
+            ),
+            id="incomes_alone",
+        ),
+        pytest.param(
+            [I99],
+            [S99, S00],
+            (
+                [
+                    (1999, 10, 20, "saved"),
+                    (2000, 0, 21, "no_incomes"),
+                    (2001, 0, 0, "neither"),
+                ],
+                [200, 0.0, 0.0],
+            ),
+            id="savings_with_no_incomes",
         ),
     ],
 )
-def test_chart_data(main_user, incomes, savings, key, expect):
-    actual = _chart_data(main_user, incomes, savings)[key]
+def test_a_year_row_holds_its_sums_their_share_and_its_state(
+    incomes, savings, expected
+):
+    rows = _service(incomes, savings).chart_data(ALL, RUNNING)
 
-    assert actual == expect
+    assert _figures(rows) == expected
+
+
+ELEVEN_YEARS = list(range(1991, 2002))
+
+
+# C8: a Span keeps its years, each year's figures as all years compute them
+@pytest.mark.parametrize(
+    "span, years",
+    [
+        pytest.param(FIVE, list(range(1997, 2002)), id="five_years"),
+        pytest.param(TEN, list(range(1992, 2002)), id="ten_years"),
+        pytest.param(ALL, ELEVEN_YEARS, id="all_years"),
+    ],
+)
+def test_a_span_keeps_its_years_figures(span, years):
+    incomes = [{"year": year, "sum": 4 * (year - 1990)} for year in ELEVEN_YEARS]
+    savings = [{"year": year, "sum": year - 1990} for year in ELEVEN_YEARS]
+
+    rows = _service(incomes, savings, ELEVEN_YEARS).chart_data(span, RUNNING)
+
+    assert [(row.year, row.incomes, row.savings, row.share) for row in rows] == [
+        (year, 4 * (year - 1990), year - 1990, 25.0) for year in years
+    ]
+
+
+def _year(year, incomes, savings):
+    return {"year": year, "sum": incomes}, {"year": year, "sum": savings}
+
+
+def _year_sums(*years):
+    """Each (year, incomes, savings) as the two lists Data holds."""
+    pairs = [_year(*year) for year in years]
+    return [i for i, _ in pairs if i["sum"]], [s for _, s in pairs if s["sum"]]
+
+
+# 1997–2001's shares are 50, 50, 50, 50 and 16,7: their mean 43,3, a sum over a sum
+# 30,0; 1996's 90 % is outside the five years
+FIVE_YEARS = _year_sums(
+    (1996, 100_000, 90_000),
+    (1997, 100_000, 50_000),
+    (1998, 100_000, 50_000),
+    (1999, 100_000, 50_000),
+    (2000, 100_000, 50_000),
+    (2001, 600_000, 100_000),
+)
+
+
+# the three Cards read all years whatever the Span: the running year's Saved share,
+# the five years' savings over their incomes, the largest share and its year
+@pytest.mark.parametrize(
+    "sums, years, expected",
+    [
+        pytest.param(
+            FIVE_YEARS,
+            list(range(1996, 2002)),
+            [
+                StatCard("Sutaupyta 2001", value="1.000", note="16,7%"),
+                StatCard("5 metų vidurkis", value="30,0%", note="1997–2001"),
+                StatCard("Didžiausia dalis", value="90,0%", note="1996"),
+            ],
+            id="sum_over_sum",
+        ),
+        # Q34: fewer years of rows read what there is, the note naming them
+        pytest.param(
+            _year_sums((2000, 100_000, 10_000), (2001, 300_000, 30_000)),
+            [2000, 2001],
+            [
+                StatCard("Sutaupyta 2001", value="300", note="10,0%"),
+                StatCard("5 metų vidurkis", value="10,0%", note="2000–2001"),
+                StatCard("Didžiausia dalis", value="10,0%", note="2001"),
+            ],
+            id="fewer_years",
+        ),
+        pytest.param(
+            _year_sums((2001, 300_000, 30_000)),
+            [2001],
+            [
+                StatCard("Sutaupyta 2001", value="300", note="10,0%"),
+                StatCard("5 metų vidurkis", value="10,0%", note="2001"),
+                StatCard("Didžiausia dalis", value="10,0%", note="2001"),
+            ],
+            id="one_year",
+        ),
+        # Q19: a tie goes to the later year; 1999's savings with no incomes is no share
+        pytest.param(
+            _year_sums(
+                (1998, 100_000, 20_000),
+                (1999, 0, 900_000),
+                (2000, 200_000, 40_000),
+                (2001, 100_000, 10_000),
+            ),
+            [1998, 1999, 2000, 2001],
+            [
+                StatCard("Sutaupyta 2001", value="100", note="10,0%"),
+                StatCard("5 metų vidurkis", value="242,5%", note="1998–2001"),
+                StatCard("Didžiausia dalis", value="20,0%", note="2000"),
+            ],
+            id="a_tie_and_no_incomes",
+        ),
+        # Q18: savings with no incomes: the money and no note, the empty percent mark,
+        # and no year with incomes for the largest share
+        pytest.param(
+            _year_sums((2001, 0, 30_000)),
+            [2001],
+            [
+                StatCard("Sutaupyta 2001", value="300"),
+                StatCard("5 metų vidurkis", value="–", note="2001"),
+                EmptyStatCard("Didžiausia dalis"),
+            ],
+            id="no_incomes",
+        ),
+        # incomes with no savings: the running year's Card empty, the shares 0
+        pytest.param(
+            _year_sums((2001, 300_000, 0)),
+            [2001],
+            [
+                EmptyStatCard("Sutaupyta 2001"),
+                StatCard("5 metų vidurkis", value="–", note="2001"),
+                StatCard("Didžiausia dalis", value="–", note="2001"),
+            ],
+            id="no_savings",
+        ),
+        pytest.param(
+            ([], []),
+            [2001],
+            [
+                EmptyStatCard("Sutaupyta 2001"),
+                EmptyStatCard("5 metų vidurkis"),
+                EmptyStatCard("Didžiausia dalis"),
+            ],
+            id="no_rows",
+        ),
+    ],
+)
+def test_the_cards_read_every_year(sums, years, expected):
+    assert _service(*sums, years).cards(RUNNING) == expected

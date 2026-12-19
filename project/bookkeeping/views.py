@@ -377,14 +377,16 @@ class SummarySavings(TodayMixin, TemplateViewMixin):
         return super().get_context_data(**kwargs) | context
 
 
-class SummarySavingsAndIncomes(TodayMixin, TemplateViewMixin):
-    template_name = "bookkeeping/summary_savings_and_incomes.html"
+class SummarySaved(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    tab = SUMMARY_TABS["saved"]
 
     def get_context_data(self, **kwargs):
-        context = services.summary_savings_and_incomes.load_service(
-            self.request.user, self.today
-        )
-        return super().get_context_data(**kwargs) | context
+        return {
+            **super().get_context_data(**kwargs),
+            **services.summary_savings_and_incomes.load_service(
+                self.request.user, self.today, self.span
+            ),
+        }
 
 
 class SummaryExpenses(FormViewMixin):

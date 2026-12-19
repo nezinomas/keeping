@@ -36,6 +36,7 @@ from .. import balance_sources
 from ..tabs import INDEX_TABS, MONTH_TABS
 from .factories import AccountWorthFactory
 from .helper import FAILED_REFRESH, REFRESH_URL
+from .signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
 
@@ -49,6 +50,21 @@ SUMMARY_CHART_ROOTS = (
     " #chart-incomes-container .highcharts-root,"
     " #chart-incomes-types-container .highcharts-root"
 )
+SAVED_CHART_ROOT = "#chart-saved-container .highcharts-root"
+# a Summary chart's `read_chart` script: each series' name, points and printed
+# figures
+SUMMARY_FIGURES = (
+    "return c && c.series.map(s => [s.name, s.points.map(p => p.y),"
+    " s.points.filter(p => p.dataLabel)"
+    ".map(p => p.dataLabel.element.textContent)]);"
+)
+# the Summary Tab each chart is on, opened at a Span by its path
+SUMMARY_TAB_PATHS = {
+    "chart-balance-container": "/summary/balance/",
+    "chart-incomes-container": "/summary/balance/",
+    "chart-incomes-types-container": "/summary/balance/",
+    "chart-saved-container": "/summary/saved/",
+}
 PLAN_CHART = "chart-plan-container"
 FREE_MONEY_CHART = "chart-free-money-container"
 LAST_YEAR_CHART = "chart-last-year-container"
@@ -184,7 +200,7 @@ def _zero_part(key: str) -> str:
 
 
 def tooltip_at(x: int) -> str:
-    """A `read_chart` script's start: the tooltip opened on month `x`, its lines `tip`,
+    """A `read_chart` script's start: the tooltip opened on point `x`, its lines `tip`,
     none while it is hidden."""
     return (
         f"const at = c.series.map(s => s.points[{x}]);"
@@ -271,6 +287,26 @@ def _income_types():
         IncomeFactory(date=date(year, 1, 1), price=price, income_type=alga)
     for year, price in ((1997, 10000), (1998, 20000), (1999, 30000)):
         IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
+
+
+def _saved_years():
+    """1996: an expense alone, neither incomes nor savings; 1997: 1.000,00 of incomes
+    and no savings; 1998: 2.000,00 of incomes and 500,00 of savings, 25,0 %; 1999:
+    300,00 of savings and no incomes."""
+    ExpenseFactory(date=date(1996, 1, 1))
+    fund = SavingTypeFactory(title="Fondas A")
+    for year, price in ((1997, 100000), (1998, 200000)):
+        IncomeFactory(date=date(year, 1, 1), price=price)
+    for year, price in ((1998, 50000), (1999, 30000)):
+        buy(fund, price, when=date(year, 1, 1))
+
+
+def _saved_every_year():
+    """Incomes and savings in each of the 12 years up to today's."""
+    fund = SavingTypeFactory(title="Fondas A")
+    for year in range(date.today().year - 11, date.today().year + 1):
+        IncomeFactory(date=date(year, 1, 1), price=100000)
+        buy(fund, 25000, when=date(year, 1, 1))
 
 
 def _a_short_bar():
@@ -899,6 +935,14 @@ class BookkeepingChartTabs(_Webtest):
                 SUMMARY_CHART_ROOTS,
                 3,
             ),
+            (
+                "summary_saved",
+                _saved_years,
+                "/summary/balance/5/",
+                "saved",
+                SAVED_CHART_ROOT,
+                1,
+            ),
         ]
     )
     def test_a_charts_tab_draws_its_charts_by_click(
@@ -996,6 +1040,22 @@ class BookkeepingChartTabs(_Webtest):
                 _summary_years,
                 "/summary/balance/10/",
                 SUMMARY_CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            (
+                "summary_saved",
+                _saved_years,
+                "/summary/saved/10/",
+                SAVED_CHART_ROOT,
+                _draws,
+                [1, ["redrawn"], 1],
+            ),
+            (
+                "summary_saved_errors",
+                _saved_years,
+                "/summary/saved/10/",
+                SAVED_CHART_ROOT,
                 _errors,
                 [],
             ),
@@ -1747,14 +1807,15 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             ),
         ] == ["/summary/balance/all/", "Visi metai", 12]
 
-    # each series' name, euros a year and printed figures: the averages only 1999's
-    # (2000 is Coming), Likutis all but an even year's, a type's share where it earned
+    # each series' euros and figures (averages 1999's: 2000 is Coming; Likutis all but
+    # an even year's; a share where earned), then a year's tooltip lines
     @parameterized.expand(
         [
             (
                 "monthly_incomes",
                 _monthly_incomes,
                 "chart-incomes-container",
+                SUMMARY_FIGURES,
                 [
                     ["Atlyginimas", [100, 120, None], ["0,1k"]],
                     ["Visos pajamos", [200, 180, None], ["0,2k"]],
@@ -1764,6 +1825,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "expenses_in_one_year",
                 _incomes_and_expenses([(1999, 50000)]),
                 "chart-balance-container",
+                SUMMARY_FIGURES,
                 [
                     ["Pajamos", [1000, 2000], []],
                     ["Išlaidos", [0, 500], []],
@@ -1774,6 +1836,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "expenses_in_a_year_without_incomes",
                 _incomes_and_expenses([(1997, 30000), (1998, 40000), (1999, 50000)]),
                 "chart-balance-container",
+                SUMMARY_FIGURES,
                 [
                     ["Pajamos", [0, 1000, 2000], []],
                     ["Išlaidos", [300, 400, 500], []],
@@ -1784,6 +1847,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "an_even_year",
                 _incomes_and_expenses([(1998, 100000), (1999, 50000)]),
                 "chart-balance-container",
+                SUMMARY_FIGURES,
                 [
                     ["Pajamos", [1000, 2000], []],
                     ["Išlaidos", [1000, 500], []],
@@ -1794,29 +1858,63 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "income_types",
                 _income_types,
                 "chart-incomes-types-container",
+                SUMMARY_FIGURES,
                 [
                     ["Alga", [900, 800, 0], ["90,0%", "80,0%"]],
                     ["Kita", [100, 200, 300], []],
                 ],
             ),
+            # Q39, Q06.1: incomes alone a 0 share with no figure; savings alone or
+            # neither no share
+            (
+                "saved",
+                _saved_years,
+                "chart-saved-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Pajamos", [0, 1000, 2000, 0], []],
+                    ["Taupymas", [0, 0, 500, 300], []],
+                    ["Dalis", [None, 0, 25, None], ["25,0"]],
+                ],
+            ),
+            (
+                "tooltip_balance",
+                _incomes_and_expenses([(1999, 50000)]),
+                "chart-balance-container",
+                tooltip_at(1) + " return tip;",
+                ["1999", "Pajamos: 2.000€", "Išlaidos: 500€", "Likutis: 1.500€"],
+            ),
+            (
+                "tooltip_monthly_incomes",
+                _monthly_incomes,
+                "chart-incomes-container",
+                tooltip_at(1) + " return tip;",
+                ["1999", "Atlyginimas: 120€", "Visos pajamos: 180€"],
+            ),
+            (
+                "tooltip_income_types",
+                _income_types,
+                "chart-incomes-types-container",
+                tooltip_at(1) + " return tip;",
+                ["1998", "Alga: 80,0%, 800€", "Kita: 20,0%, 200€"],
+            ),
+            (
+                "tooltip_saved",
+                _saved_years,
+                "chart-saved-container",
+                tooltip_at(2) + " return tip;",
+                ["1998", "Pajamos: 2.000€", "Taupymas: 500€", "Dalis: 25,0%"],
+            ),
         ]
     )
     @time_machine.travel("1999-06-15")
-    def test_the_summary_draws_each_years_figures_in_euros(
-        self, _, seed, container, drawn
+    def test_the_summary_draws_each_years_figures_and_tooltips(
+        self, _, seed, container, read, expected
     ):
         seed()
-        self.open(reverse("bookkeeping:summary"))
+        self.open(f"{SUMMARY_TAB_PATHS[container]}5/")
 
-        assert (
-            self.read_chart(
-                container,
-                "return c && c.series.map(s => [s.name, s.points.map(p => p.y),"
-                " s.points.filter(p => p.dataLabel)"
-                ".map(p => p.dataLabel.element.textContent)]);",
-            )
-            == drawn
-        )
+        assert self.read_chart(container, read) == expected
 
     # no figure its mark cannot hold: Likutis' in years under 30 px (PH-4), every share
     # if one is wider than its bar (Q05.9), a share taller than its bar alone (Q05.21);
@@ -1902,6 +2000,23 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _widen_to_1500,
                 [[], [], ["0,5k"] * 12],
             ),
+            # each year's share is 250,00 of 1.000,00
+            (
+                "saved_crowded",
+                _saved_every_year,
+                360,
+                "chart-saved-container",
+                _as_opened,
+                [[], [], []],
+            ),
+            (
+                "saved_back_after_widening",
+                _saved_every_year,
+                360,
+                "chart-saved-container",
+                _widen_to_1500,
+                [[], [], ["25,0"] * 12],
+            ),
         ]
     )
     @time_machine.travel("1999-06-15")
@@ -1909,53 +2024,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
         self, _, seed, width, container, redraw, printed
     ):
         seed()
-        self.open_at("/summary/balance/all/", width)
+        self.open_at(f"{SUMMARY_TAB_PATHS[container]}all/", width)
         redraw(self, container)
 
         assert self._printed_figures(container) == printed
-
-    # each chart's tooltip on its second year: the year, then each series' sum in
-    # euros, a type's share beside it
-    @parameterized.expand(
-        [
-            (
-                "balance",
-                _incomes_and_expenses([(1999, 50000)]),
-                "chart-balance-container",
-                ["1999", "Pajamos: 2.000€", "Išlaidos: 500€", "Likutis: 1.500€"],
-            ),
-            (
-                "monthly_incomes",
-                _monthly_incomes,
-                "chart-incomes-container",
-                ["1999", "Atlyginimas: 120€", "Visos pajamos: 180€"],
-            ),
-            (
-                "income_types",
-                _income_types,
-                "chart-incomes-types-container",
-                ["1998", "Alga: 80,0%, 800€", "Kita: 20,0%, 200€"],
-            ),
-        ]
-    )
-    @time_machine.travel("1999-06-15")
-    def test_the_summary_tooltips_name_each_series(self, _, seed, container, tip):
-        seed()
-        self.open(reverse("bookkeeping:summary"))
-
-        assert self.read_chart(container, tooltip_at(1) + " return tip;") == tip
-
-    # the summary pins a table and loads no pin library
-    # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
-    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
-        self.open(reverse("bookkeeping:summary_savings_and_incomes"))
-        self.page.evaluate(
-            "() => {"
-            + CATCH_ERRORS
-            + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal'); }}"
-        )
-        self.wait_until_idle()
-        # the errors are read once the swap has landed
-        self.page.locator("#mainModal .modal-form").wait_for(state="attached")
-
-        assert self.page.evaluate("() => errors") == []

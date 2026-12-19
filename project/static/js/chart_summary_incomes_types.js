@@ -62,7 +62,7 @@ function drawSummaryIncomesTypes() {
             shared: true,
             formatter() {
                 return summaryTooltipOf(this.points, (point) =>
-                    `${point.series.name}: <b>${Highcharts.numberFormat(point.percentage, 1)}%</b>, ${paperEuros(point.y)}`,
+                    `${point.series.name}: <b>${paperPercent(point.percentage)}</b>, ${paperEuros(point.y)}`,
                 );
             },
         },
@@ -77,7 +77,7 @@ function drawSummaryIncomesTypes() {
                     // no share in a year the biggest type earned nothing (Q05.15)
                     formatter() {
                         return chartData.share_shown[this.point.index]
-                            ? `${Highcharts.numberFormat(this.percentage, 1)}%`
+                            ? paperPercent(this.percentage)
                             : "";
                     },
                 },

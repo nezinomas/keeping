@@ -52,9 +52,9 @@ urlpatterns = [
     ),
     path("summary/savings/", views.SummarySavings.as_view(), name="summary_savings"),
     path(
-        "summary/savings_and_incomes/",
-        views.SummarySavingsAndIncomes.as_view(),
-        name="summary_savings_and_incomes",
+        "summary/saved/<span:span>/",
+        views.SummarySaved.as_view(),
+        name="summary_saved",
     ),
     path("summary/expenses/", views.SummaryExpenses.as_view(), name="summary_expenses"),
     path("month/", views.TabDays.as_view(), name="tab_days"),

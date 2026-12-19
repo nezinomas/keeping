@@ -4,9 +4,14 @@ from datetime import date
 from django.utils.translation import gettext as _
 
 from ...core.lib.date import years_to_date
+from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
+from ...core.templatetags.cell_format import percentformat
 from ...incomes.services.model_services import IncomeModelService
 from ...savings.services.model_services import SavingModelService
 from ...users.models import User
+from ..lib.balance_rows import NO_BASE_PERCENT
+from ..lib.span import FIVE, AnySpan
+from .savings import saved_share
 
 
 @dataclass
@@ -20,47 +25,155 @@ class Data:
         self.savings = SavingModelService(self.user).sum_by_year()
 
 
+@dataclass(frozen=True)
+class SavedYear:
+    """A year's incomes and Savings, the Saved share and which of them it holds:
+    `saved` both, `no_savings` incomes alone, `no_incomes` Savings alone, `neither`.
+    A year with no incomes has no share: `NO_BASE_PERCENT` (Q39)."""
+
+    year: int
+    incomes: int
+    savings: int
+    share: float
+    state: str
+
+    @property
+    def has_incomes(self) -> bool:
+        return self.state in ("saved", "no_savings")
+
+    @property
+    def has_savings(self) -> bool:
+        return self.state in ("saved", "no_incomes")
+
+    @property
+    def has_share(self) -> bool:
+        return self.state == "saved"
+
+
+def _share(savings: int, incomes: int) -> float:
+    if not incomes:
+        return NO_BASE_PERCENT
+    return savings / incomes * 100
+
+
+def saved_year(year: int, incomes: int, savings: int) -> SavedYear:
+    state = "neither"
+    if incomes and savings:
+        state = "saved"
+    elif incomes:
+        state = "no_savings"
+    elif savings:
+        state = "no_incomes"
+    return SavedYear(year, incomes, savings, _share(savings, incomes), state)
+
+
+def _sums(rows: list) -> dict:
+    return {row["year"]: row["sum"] for row in rows}
+
+
+def _years_note(years: list[int]) -> str:
+    if len(years) == 1:
+        return str(years[0])
+    return f"{years[0]}–{years[-1]}"
+
+
 class Service:
     def __init__(self, data: Data, years: list[int]):
-        self._years = years
-        self._incomes = data.incomes
-        self._savings = data.savings
+        incomes, savings = _sums(data.incomes), _sums(data.savings)
+        self.records = bool(incomes or savings)
+        self._rows = [
+            saved_year(year, incomes.get(year, 0), savings.get(year, 0))
+            for year in years
+        ]
 
-    def chart_data(self):
-        incomes_by_year = {x["year"]: x["sum"] for x in self._incomes}
-        savings_by_year = {x["year"]: x["sum"] for x in self._savings}
+    def chart_data(self, span: AnySpan, running: int) -> list[SavedYear]:
+        """Each year's row as every Span computes it, only the years `span` keeps."""
+        kept = span.cut([row.year for row in self._rows], running)
+        return [row for row in self._rows if row.year in kept]
 
-        incomes, savings, percents = [], [], []
-        for year in self._years:
-            income = incomes_by_year.get(year, 0)
-            saving = savings_by_year.get(year, 0)
-            percent = (saving * 100) / income if income else 0
+    def cards(self, running: int) -> list[Card]:
+        """The running year's Saved share, the five years' and the largest; every
+        year counts, whatever the Span."""
+        title = _("Saved in %(year)s") % {"year": running}
+        average_title, largest_title = _("5-year average"), _("Largest share")
+        if not self.records:
+            return [
+                EmptyStatCard(title),
+                EmptyStatCard(average_title),
+                EmptyStatCard(largest_title),
+            ]
 
-            incomes.append(income)
-            savings.append(saving)
-            percents.append(percent)
+        running_row = next(row for row in self._rows if row.year == running)
+        return [
+            saved_share(running_row.savings, running_row.incomes, title),
+            self._average_card(average_title, running),
+            self._largest_card(largest_title),
+        ]
 
-        return {
-            "categories": self._years,
-            "incomes": incomes,
-            "savings": savings,
-            "percents": percents,
-        }
+    def _average_card(self, title: str, running: int) -> Card:
+        """The five calendar years ending at the running year (Q34), a sum over a
+        sum, never a mean of shares; a year with no incomes adds its Savings."""
+        rows = self.chart_data(FIVE, running)
+        share = _share(
+            sum(row.savings for row in rows), sum(row.incomes for row in rows)
+        )
+        return StatCard(
+            title,
+            value=percentformat(share),
+            note=_years_note([row.year for row in rows]),
+        )
+
+    def _largest_card(self, title: str) -> Card:
+        """A year with no incomes has no share; of two alike, the later year."""
+        earned = [row for row in self._rows if row.has_incomes]
+        if not earned:
+            return EmptyStatCard(title)
+
+        largest = max(earned, key=lambda row: (row.share, row.year))
+        return StatCard(
+            title, value=percentformat(largest.share), note=str(largest.year)
+        )
 
 
-def load_service(user: User, today: date) -> dict:
-    data = Data(user)
-    obj = Service(data, years_to_date(user, today))
+@dataclass(frozen=True)
+class SavedTotal:
+    """The rows shown summed, its share a sum over a sum (Q9)."""
 
-    text = {
-        "text": {
-            "title": _("Incomes and Savings"),
-            "incomes": _("Incomes"),
-            "savings": _("Savings"),
-            "percents": _("Percents"),
-        }
+    incomes: int
+    savings: int
+    share: float
+
+
+def saved_total(rows: list[SavedYear]) -> SavedTotal:
+    incomes = sum(row.incomes for row in rows)
+    savings = sum(row.savings for row in rows)
+    return SavedTotal(incomes, savings, _share(savings, incomes))
+
+
+def _chart(rows: list[SavedYear]) -> dict:
+    return {
+        "categories": [row.year for row in rows],
+        "incomes": [row.incomes for row in rows],
+        "savings": [row.savings for row in rows],
+        # a year with no incomes has no share: Highcharts' null gap (Avoid None 5)
+        "shares": [row.share if row.has_incomes else None for row in rows],
+        "states": [row.state for row in rows],
+        "incomes_title": _("Incomes"),
+        "savings_title": _("Savings"),
+        "share_title": _("Share"),
+        "amounts_title": _("€ a year"),
+        "shares_title": _("Saved share of incomes, %"),
     }
 
+
+def load_service(user: User, today: date, span: AnySpan) -> dict:
+    service = Service(Data(user), years_to_date(user, today))
+    rows = service.chart_data(span, today.year)
+
     return {
-        "chart_data": obj.chart_data() | text,
+        "records": service.records,
+        "cards": service.cards(today.year),
+        "chart_saved": _chart(rows),
+        "saved_rows": rows[::-1],
+        "saved_total": saved_total(rows),
     }

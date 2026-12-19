@@ -4,6 +4,7 @@
 
 
 {% block head_scripts %}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/sticky-table-headers.js' %}"></script>
     {% include 'highcharts.html' %}
     {# the paper theme after the chart theme it overrides; both before the charts #}
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_paper.js' %}"></script>
@@ -11,6 +12,7 @@
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_balance.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_savings_and_incomes.js' %}"></script>
 {% endblock head_scripts %}
 
 
@@ -25,5 +27,6 @@
     onTabContent('chart-balance-data', drawSummaryBalance);
     onTabContent('chart-incomes-data', drawSummaryIncomes);
     onTabContent('chart-incomes-types-data', drawSummaryIncomesTypes);
+    onTabContent('chart-saved-data', drawSummarySaved);
 </script>
 {% endblock tab_listeners %}

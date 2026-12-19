@@ -1,96 +1,70 @@
-document.addEventListener('DOMContentLoaded', () => {
-    const chartData = JSON.parse(document.getElementById("chart-data").textContent);
+// The Summary's Saved chart: the incomes bar an edge alone, so the savings inside it
+// read darker (Q06.9), its legend dot an edge too (`.saved-incomes`, skin/_chart.scss)
+var SAVED_INCOMES_MARK = {
+    color: "none",
+    borderColor: "var(--skin-data-edge)",
+    className: "saved-incomes",
+};
 
-    // convert data
-    for (i = 0; i < chartData.categories.length; i++) {
-        chartData.incomes[i] /= 100
-        chartData.savings[i] /= 100
-    }
-
-    Highcharts.chart("chart-container", {
-        title: {
-            text: chartData.text.title,
-        },
-        xAxis: {
-            categories: chartData.categories,
-            crosshair: true,
-            gridLineWidth: 0,
-        },
-        yAxis: {
-            labels: {
-                formatter: function () {
-                    return Highcharts.numberFormat(this.value / 1000, 0) + "k";
-                },
-            },
-            title: {
-                text: ""
-            },
-        },
-        legend: {
-            enabled: true,
-        },
-        tooltip: {
-            formatter: function () {
-                let i = this.series.data.indexOf(this.point);
-                return `
-                    <table class="hightcharts-tooltip">
-                    <tr><td class="head" colspan="2"><b>${chartData.categories[this.x]}</b></td></tr>
-                    <tr><td>${chartData.text.incomes}:</td><td>${Highcharts.numberFormat(chartData.incomes[i], 0)}€</td></tr>
-                    <tr><td>${chartData.text.savings}:</td><td>${Highcharts.numberFormat(chartData.savings[i], 0)}€</td></tr>
-                    <tr><td>${chartData.text.percents}:</td><td>${Highcharts.numberFormat(chartData.percents[i], 1)}%</td></tr>
-                    </table>
-                `
-            }
-        },
-        plotOptions: {
-            column: {
-                pointPadding: 0.2,
-                borderWidth: 0
-            }
-        },
-        series: [{
-            name: chartData.text.incomes,
-            data: chartData.incomes,
-            color: "var(--chart-positive)",
-            opacity: 0.8,
-            type: "column",
-            borderRadius: 0,
-            borderWidth: 0.5,
-            dataLabels: {
-                enabled: true,
-                x: 3,
-                style: {
-                    color: "var(--positive-text)",
-                    textOutline: false
-                },
-                formatter: function () {
-                    let i = this.series.data.indexOf(this.point);
-                    return `${Highcharts.numberFormat(chartData.incomes[i] / 1000, 1)}`;
-                },
-            }
-        }, {
-            name: chartData.text.savings,
-            data: chartData.savings,
-            type: "line",
-            color: "var(--chart-positive-super-dark)",
-            lineWidth: 2,
-            marker: {
-                lineWidth: 2,
-            },
-            dataLabels: {
-                enabled: true,
-                y: -3,
-                x: 4.5,
-                style: {
-                    fontWeight: "normal",
-                    textOutline: false,
-                    color: "var(--positive-text)",
-                },
-                formatter: function () {
-                    let i = this.series.data.indexOf(this.point);
-                    return `${Highcharts.numberFormat(chartData.percents[i], 1)}%`;
-                },
-            }
-        }]
+function drawSummarySaved() {
+    const chartData = JSON.parse(
+        document.getElementById("chart-saved-data").textContent
+    );
+    const paper = paperTwoPanes();
+    // the savings bar as wide as its income bar, over its foot (Q06.5)
+    const bar = (name, data, mark) => ({
+        type: "column",
+        yAxis: 0,
+        name: name,
+        data: data.map(summaryEuros),
+        grouping: false,
+        borderWidth: 1,
+        pointPadding: 0.1,
+        maxPointWidth: PAPER_MAX_POINT_WIDTH,
+        ...mark,
     });
-});
+    const tipLine = (point) =>
+        point.series.options.id === "share"
+            ? `${point.series.name}: <b>${paperPercent(point.y)}</b>`
+            : `${point.series.name}: <b>${paperEuros(point.y)}</b>`;
+
+    Highcharts.chart("chart-saved-container", Highcharts.merge(paper.base, {
+        chart: { events: { render: paperFixEdgesAndDropCrowdedLabels } },
+        legend: { enabled: true },
+        tooltip: {
+            formatter() {
+                return summaryTooltipOf(this.points, tipLine);
+            },
+        },
+        xAxis: paper.xAxis(chartData.categories),
+        yAxis: [
+            Highcharts.merge(paper.paneTop, paperMoneyAxis(), {
+                title: { text: chartData.amounts_title },
+            }),
+            Highcharts.merge(paper.paneBottom, {
+                tickInterval: 25,
+                title: { text: chartData.shares_title },
+            }),
+        ],
+        series: [
+            bar(chartData.incomes_title, chartData.incomes, SAVED_INCOMES_MARK),
+            bar(chartData.savings_title, chartData.savings, PAPER_MARK_COLOURS.data),
+            Highcharts.merge(paper.bottomBars, {
+                id: "share",
+                name: chartData.share_title,
+                borderWidth: 1,
+                ...PAPER_MARK_COLOURS.data,
+                data: chartData.shares,
+                dataLabels: {
+                    // a year with incomes and no savings draws its 0 bar with no
+                    // figure (Q39)
+                    formatter() {
+                        return chartData.states[this.point.index] === "saved"
+                            ? Highcharts.numberFormat(this.y, 1)
+                            : "";
+                    },
+                },
+            }),
+        ],
+    }));
+}

@@ -72,6 +72,12 @@ from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
                     "/summary/balance/5/",
                     "bookkeeping/summary/tab_balance.html",
                 ),
+                (
+                    "saved",
+                    "Pajamos ir taupymas",
+                    "/summary/saved/5/",
+                    "bookkeeping/summary/tab_saved.html",
+                ),
             ],
             id="summary",
         ),
