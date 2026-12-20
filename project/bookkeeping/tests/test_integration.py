@@ -2173,8 +2173,8 @@ def _picked_items():
 
 PICKER_BOX = "#expense-picker input[value='{}']"
 RESULT_COLUMNS = (
-    "() => [...document.querySelector('#expense-results thead').querySelectorAll('th')]"
-    ".map(th => th.textContent.trim()).slice(1, -1)"
+    "() => [...(document.querySelector('#expense-results thead')?.querySelectorAll('th')"
+    " ?? [])].map(th => th.textContent.trim()).slice(1, -1)"
 )
 SEARCH = "#expense-picker-search"
 SHOWN_ROWS = (
@@ -2189,6 +2189,11 @@ PICKER_OPEN = "document.querySelector('details.picker').open"
 def _untick(test, items, title):
     test.page.locator(PICKER_BOX.format(items[title])).uncheck()
     test.wait_until_idle()
+
+
+def _untick_every_box(test, items, title):
+    for each in items:
+        _untick(test, items, each)
 
 
 def _untick_by_chip(test, items, title):
@@ -2222,8 +2227,8 @@ class BookkeepingSummaryExpenses(_Webtest):
         self.click_tab("expenses")
         return items
 
-    # A8: a tick, a chip's ×, Back and a save's reload each draw the results of the
-    # selection the URL holds
+    # A8: a tick, a chip's ×, Back, a save's reload and the last box unticked (nothing
+    # ticked, not the six biggest) each draw the results of the selection the URL holds
     @parameterized.expand(
         [
             (
@@ -2245,6 +2250,7 @@ class BookkeepingSummaryExpenses(_Webtest):
                 ["Duona", "Žaislai"],
                 "?types={Duona}&types={Žaislai}",
             ),
+            ("every_box", _untick_every_box, [], "?types="),
         ]
     )
     def test_an_act_draws_the_results_of_the_selection_in_the_url(

@@ -157,6 +157,12 @@ def _types(*values):
     return "?" + "&".join(f"types={value}" for value in values)
 
 
+def _two_names_of_one_title():
+    home, home_other = _spent("Būstas", "Kita", 100)
+    food, food_other = _spent("Maistas", "Kita", 200)
+    return _types(f"{home.pk}:{home_other.pk}", f"{food.pk}:{food_other.pk}")
+
+
 # Q3: a chosen value is one column, drawn once; one the picker does not list is
 # dropped; `types=` alone is nothing ticked; no button submits the picker (A12)
 @pytest.mark.parametrize(
@@ -193,6 +199,13 @@ def _types(*values):
             [],
             id="duplicate",
         ),
+        # Q27: two names of one title under two types, each titled with its type
+        pytest.param(
+            lambda ids: _two_names_of_one_title(),
+            [["Būstas / Kita", "Maistas / Kita"]],
+            [],
+            id="two_names_of_one_title",
+        ),
     ],
 )
 def test_a_chosen_value_draws_its_column_once_if_the_picker_lists_it(
@@ -201,15 +214,6 @@ def test_a_chosen_value_draws_its_column_once_if_the_picker_lists_it(
     ids = _chosen_items(second_user)
 
     assert _drawn(_get(client_logged, query(ids))) == (expected, notices, [])
-
-
-# Q27: two names of one title under two types are two columns, each titled with its type
-def test_two_names_of_one_title_draw_two_columns(client_logged):
-    home, home_other = _spent("Būstas", "Kita", 100)
-    food, food_other = _spent("Maistas", "Kita", 200)
-    query = _types(f"{home.pk}:{home_other.pk}", f"{food.pk}:{food_other.pk}")
-
-    assert _columns(_get(client_logged, query)) == [["Būstas / Kita", "Maistas / Kita"]]
 
 
 # Q37: columns, and the chips, follow the picker's order, not the order ticked
@@ -559,30 +563,50 @@ def _table_rows(content):
     ]
 
 
-# Q36: the table's money as the skin's money cell prints it; Q37: a year with nothing
-# of an item an empty cell; Viso the last column and the last row
-def test_the_table_draws_each_year_newest_first_and_viso(client_logged):
+def _coffee_and_bread():
     coffee, _ = _spent("Kava", "Kita", 123_456, year=1999)
     bread, _ = _spent("Duona", "Kita", 200, year=2000)
-    content = _get(client_logged, _types(coffee.pk, bread.pk))
-
-    assert _table_rows(content) == [
-        ("2000", [("", "2,00"), ("empty", ""), ("", "2,00")]),
-        ("1999", [("empty", ""), ("", "1.234,56"), ("", "1.234,56")]),
-        ("Viso", [("", "2,00"), ("", "1.234,56"), ("", "1.236,56")]),
-    ]
+    return _types(coffee.pk, bread.pk)
 
 
-# the running year is a row from its first day, empty before its first expense
-@time_machine.travel("2000-01-10")
-def test_the_table_draws_the_running_year_from_its_first_day(client_logged):
+def _coffee_last_year():
     coffee, _ = _spent("Kava", "Kita", 300, year=1999)
+    return _types(coffee.pk)
 
-    assert _table_rows(_get(client_logged, _types(coffee.pk))) == [
-        ("2000", [("empty", ""), ("empty", "")]),
-        ("1999", [("", "3,00"), ("", "3,00")]),
-        ("Viso", [("", "3,00"), ("", "3,00")]),
-    ]
+
+# Q36: the table's money as the skin's money cell prints it; Q37: a year with nothing
+# of an item an empty cell; Viso the last column and the last row
+@pytest.mark.parametrize(
+    "today, seed, expected",
+    [
+        pytest.param(
+            TODAY,
+            _coffee_and_bread,
+            [
+                ("2000", [("", "2,00"), ("empty", ""), ("", "2,00")]),
+                ("1999", [("empty", ""), ("", "1.234,56"), ("", "1.234,56")]),
+                ("Viso", [("", "2,00"), ("", "1.234,56"), ("", "1.236,56")]),
+            ],
+            id="newest_first_and_viso",
+        ),
+        # the running year is a row from its first day, empty before its first expense
+        pytest.param(
+            "2000-01-10",
+            _coffee_last_year,
+            [
+                ("2000", [("empty", ""), ("empty", "")]),
+                ("1999", [("", "3,00"), ("", "3,00")]),
+                ("Viso", [("", "3,00"), ("", "3,00")]),
+            ],
+            id="running_year_from_its_first_day",
+        ),
+    ],
+)
+def test_the_table_draws_each_year_newest_first_and_viso(
+    client_logged, today, seed, expected
+):
+    with time_machine.travel(today):
+        assert _table_rows(_get(client_logged, seed())) == expected
 
 
 # Q20: a user with nothing spent ticks nothing, and the reload asks the bare Tab, so
