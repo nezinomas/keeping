@@ -161,13 +161,6 @@ def switched_by_group(user, data: dict) -> dict[str, dict[int, int]]:
     return switched
 
 
-def make_chart(
-    title: str, *args, today: date, switched: Mapping[int, int] = NO_SWITCHES
-) -> dict:
-    data = itertools.chain.from_iterable(args)
-    return _chart(title, _shown(year_sums(data, switched, today)))
-
-
 def cards(sums: pl.DataFrame, running: int) -> list[Card]:
     """*Vertė*, *Investuota* and *Pelnas* of the last year with rows, whatever the
     Span; a note names that year when it is not the running one (Q40, Q07.1)."""
@@ -200,6 +193,15 @@ def _names() -> dict:
     }
 
 
+def span_chart(title: str, sums: pl.DataFrame, running: int, span: AnySpan) -> dict:
+    """One group's chart: its years holding money or a profit, cut to `span`."""
+    shown = _shown(sums)
+    if not shown.is_empty():
+        kept = span.cut(shown["year"], running)
+        shown = shown.filter(pl.col.year.is_in(kept))
+    return _chart(title, shown)
+
+
 def tab_context(
     data, today: date, span: AnySpan, switched: Mapping = NO_SWITCHES
 ) -> dict:
@@ -213,12 +215,9 @@ def tab_context(
             today,
         )
         sums_of[chart_keys.pointer] = sums
-        shown = _shown(sums)
-        if not shown.is_empty():
-            records = True
-            kept = span.cut(shown["year"], today.year)
-            shown = shown.filter(pl.col.year.is_in(kept))
-        charts.append({"id": chart_keys.pointer, **_chart(chart_keys.title, shown)})
+        records = records or not _shown(sums).is_empty()
+        chart = span_chart(chart_keys.title, sums, today.year, span)
+        charts.append({"id": chart_keys.pointer, **chart})
 
     drawn = [chart for chart in charts if chart["categories"]]
     return {

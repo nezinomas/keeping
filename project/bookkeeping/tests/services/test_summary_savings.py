@@ -1,3 +1,4 @@
+import itertools
 from datetime import date
 
 import pytest
@@ -6,7 +7,12 @@ from hypothesis import strategies as st
 
 from ....core.lib.stat_card import EmptyStatCard, StatCard
 from ...lib.span import ALL, FIVE, TEN
-from ...services.summary_savings import NO_SWITCHES, make_chart, tab_context
+from ...services.summary_savings import (
+    NO_SWITCHES,
+    span_chart,
+    tab_context,
+    year_sums,
+)
 
 DATA1 = [
     {"year": 1999, "incomes": 0, "profit": 0, "total": 0},
@@ -37,13 +43,24 @@ data_strategy = st.lists(
 )
 
 
+def _funds_chart(data, span):
+    charts = tab_context(data, TODAY, span)
+    return next(chart for chart in charts["charts"] if chart["id"] == "funds")
+
+
+def _sum_chart(*sources, today):
+    """`sources` summed together, through the step that draws each of the Tab's charts."""
+    sums = year_sums(itertools.chain.from_iterable(sources), NO_SWITCHES, today)
+    return span_chart("x", sums, today.year, ALL)
+
+
 def _years_sorted_once(sources, today):
-    years = make_chart("x", *sources, today=today)["categories"]
+    years = _sum_chart(*sources, today=today)["categories"]
     return years, sorted(set(years))
 
 
 def _no_year_after_today(sources, today):
-    years = make_chart("x", *sources, today=today)["categories"]
+    years = _sum_chart(*sources, today=today)["categories"]
     return [year for year in years if year > today.year], []
 
 
@@ -54,12 +71,12 @@ def _every_year_paid_in_up_to_today(sources, today):
         for row in source
         if row["year"] <= today.year and row["total"]
     }
-    years = make_chart("x", *sources, today=today)["categories"]
+    years = _sum_chart(*sources, today=today)["categories"]
     return sorted(paid - set(years)), []
 
 
 def _no_year_that_holds_nothing(sources, today):
-    chart = make_chart("x", *sources, today=today)
+    chart = _sum_chart(*sources, today=today)
     shown = zip(chart["categories"], chart["total"], chart["profit"], strict=True)
     return [year for year, total, profit in shown if not (total or profit)], []
 
@@ -77,14 +94,14 @@ SERIES = (
 
 
 def _one_value_a_year(sources, today):
-    chart = make_chart("x", *sources, today=today)
+    chart = _sum_chart(*sources, today=today)
     lengths = {key: len(chart[key]) for key in SERIES}
     return lengths, dict.fromkeys(SERIES, len(chart["categories"]))
 
 
 def _sums_of_the_sources_up_to_today(sources, today):
     rows = [row for source in sources for row in source if row["year"] <= today.year]
-    chart = make_chart("x", *sources, today=today)
+    chart = _sum_chart(*sources, today=today)
     return (
         (sum(chart["total"]), sum(chart["profit"])),
         (sum(row["total"] for row in rows), sum(row["profit"] for row in rows)),
@@ -94,15 +111,15 @@ def _sums_of_the_sources_up_to_today(sources, today):
 def _same_merged(sources, today):
     rows = [row for source in sources for row in source]
     return (
-        make_chart("x", rows, today=today),
-        make_chart("x", *sources, today=today),
+        _sum_chart(rows, today=today),
+        _sum_chart(*sources, today=today),
     )
 
 
 def _same_reordered(sources, today):
     return (
-        make_chart("x", *sources[::-1], today=today),
-        make_chart("x", *sources, today=today),
+        _sum_chart(*sources[::-1], today=today),
+        _sum_chart(*sources, today=today),
     )
 
 
@@ -193,7 +210,7 @@ def test_a_chart_keeps_what_every_chart_keeps(drawn, sources, today):
     ],
 )
 def test_chart_data_of_known_sources(today, sources, expected):
-    actual = make_chart("x", *sources, today=today)
+    actual = _sum_chart(*sources, today=today)
 
     keys = ("categories", "invested", "profit", "total", "proc")
     assert tuple(actual[key] for key in keys) == expected
@@ -324,7 +341,7 @@ def _parts(chart, year):
     ],
 )
 def test_a_years_bar_is_drawn_from_its_parts(row, expected):
-    chart = make_chart("x", [{"year": 2009, **row}], today=TODAY)
+    chart = _sum_chart([{"year": 2009, **row}], today=TODAY)
 
     assert _parts(chart, 2009) == dict(zip(PARTS, expected, strict=True))
 
@@ -339,11 +356,6 @@ ELEVEN_YEARS = [
     }
     for year in range(2000, 2011)
 ]
-
-
-def _funds_chart(data, span):
-    charts = tab_context(data, TODAY, span)
-    return next(chart for chart in charts["charts"] if chart["id"] == "funds")
 
 
 # A5, C8: a Span keeps its years, a chart short of them what it has, each year drawn

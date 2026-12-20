@@ -237,12 +237,12 @@ msgstr "Fondai"
 msgid "Total"
 msgstr "Viso"
 
-#: .\project\bookkeeping\services\summary_savings.py:174
+#: .\project\bookkeeping\services\summary_savings.py:167
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:12
 msgid "Profit"
 msgstr "Pelnas"
 
-#: .\project\bookkeeping\services\summary_savings.py:174
+#: .\project\bookkeeping\services\summary_savings.py:167
 #: .\project\bookkeeping\templates\cotton\year_balance.html:16
 msgid "Invested"
 msgstr "Investuota"
