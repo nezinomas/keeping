@@ -60,7 +60,7 @@ its note the year). *Taupymas*: *Vertė*,
 *Fondai, Akcijos, Pensijos III* group (Q40), even one the Fund chart leaves out: a Value
 of 0 with rows prints 0 €; *Vertė*'s
 and *Investuota*'s notes name that year when it is not the running one, *Pelnas*' note
-is its percent (how it also names the year is ticket 07's). A user with no fund rows
+is its percent, then that year in brackets ("30,0% (2009)", Q07.1). A user with no fund rows
 draws *Vertė* and *Investuota* empty. Apžvalga: *Pinigai*
 and *Turtas* (the wealth service's, its accounts part the Account balances table's total), *Vidutinės
 pajamos* and *Vidutinės išlaidos* (the year's averages, as the Month balance table's
@@ -513,8 +513,11 @@ Akcijos, Pensijos III* across the width, then *Fondai*, *Akcijos*, *Pensijos III
 *Pensijos II*, *Fondai, Akcijos*, two in a row. A bar per year, its filled height the
 Value: the Invested part a pale tint, the Profit above it `$data`; in a loss year the
 fill stops at the Value and the Loss is a hollow `$harm` outline above it. The Value is
-printed above each bar; the tooltip names Value, Invested, and Profit or Loss with its
-percent. A group with no rows draws the skin's notice.
+printed above each bar; the tooltip names Value, Invested, and Profit or Loss as one
+signed figure with its percent ("Nuostolis: -200€, -13,3%", Q07.3). A year whose Invested
+is below 0 (sold for more than was paid in) draws nothing under the axis: Profit fills
+the bar to the Value, and the tooltip and *Investuota* print the real figure (Q07.2). A
+group with no rows draws the skin's notice.
 _Avoid_: savings chart, Funds table (Fondai's), Pensions table
 
 **Value**:
@@ -527,7 +530,7 @@ _Avoid_: Worth (the entered amount the rows read), total (the data key), market 
 balance
 
 **Invested**:
-*Investuota*: a year's Value less its Profit (`Chart._process_dataframe`: `invested =
+*Investuota*: a year's Value less its Profit (`year_sums`: `invested =
 total − profit`), that is the rows' money put in, plus their purchase fees, less what
 their sales took out (`sold`, net of the sale fee: `sold_fee` is not subtracted again;
 user, 2026-10-10), each a running total to that year (`_add_running_totals`), not that
@@ -544,7 +547,7 @@ switched between Funds within the group up to that year (`switched_within_years`
 the Funds table takes it off), one decimal; a base of 0 or less gives `NO_BASE_PERCENT`
 (0.0), drawn as a 0 percent is (granted, *Avoid None* 4). The third Taupymas Card,
 for the *Fondai, Akcijos, Pensijos III* group, is drawn as Fondai's profit Cards are
-(`_profit_card`, its `_profit` cents rule): ink figure and percent note, a loss read by
+(`lib/profit_card.py` `profit_card`, its `profit` cents rule): ink figure and percent note, a loss read by
 its minus, the empty Card at a profit of 0. Not *Fondų pelnas*, which leaves out
 *Pensijos*.
 _Avoid_: gain, return, yield

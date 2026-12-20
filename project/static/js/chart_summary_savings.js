@@ -1,159 +1,88 @@
-function annotationLabels(arrTotal, arrProfit, arrInvested) {
-    let total = new Array(arrTotal.length)
-
-    for(i = 0; i < arrTotal.length; i++) {
-        let y_val = arrTotal[i];
-        if (arrProfit[i] < 0) {
-            y_val = arrInvested[i]
-        }
-        total[i] = {
-            point: {
-                xAxis: 0,
-                yAxis: 0,
-                x: i,
-                y: y_val
-            }
-        }
-    }
-    return total;
+// The Summary's Taupymas charts: each bar as high as its Value, Invested shown under
+// Profit, and a loss year's money gone a hollow harm outline above the fill.
+var FUNDS_MARKS = {
+    invested: PAPER_MARK_COLOURS.data,
+    profit: { color: "var(--skin-data)", borderColor: "var(--skin-data)" },
+    // hollow, filled with the paper: an unpainted fill takes no pointer, so a hover
+    // inside the outline opened no tooltip (A8)
+    loss: { color: "var(--skin-paper)", borderColor: "var(--skin-harm)" },
 };
 
-function chartSavings(container) {
-    const positive_text = "var(--positive-text)";
-    const negative_text = "var(--negative-text)";
-    const chartData = JSON.parse(document.getElementById(`${container}_data`).textContent);
+function drawSummaryFunds() {
+    const funds = JSON.parse(document.getElementById("chart-funds-data").textContent);
+    funds.charts.forEach((chart) => drawFundsChart(chart, funds.names));
+}
 
-    // convert data
-    for (i = 0; i < chartData.categories.length; i++) {
-        chartData.invested[i] /= 100;
-        chartData.profit[i] /= 100;
-        chartData.total[i] /= 100;
-    }
+function drawFundsChart(chart, names) {
+    const euros = (key) => chart[key].map(summaryEuros);
+    const part = (id, name, key, extra) => ({
+        id: id,
+        name: name,
+        data: euros(key),
+        ...FUNDS_MARKS[id],
+        ...extra,
+    });
+    const value = euros("total");
+    const profitLine = (i) => {
+        const name = chart.states[i] === "loss" ? names.loss : names.profit;
+        const profit = summaryEuros(chart.profit[i]);
+        return `${name}: <b>${paperEuros(profit)}, ${paperPercent(chart.proc[i])}</b>`;
+    };
 
-    Highcharts.chart(container, {
-        chart: {
-            type: "column",
-            spacingRight: 25,
-        },
-        title: {
-            text: chartData.title,
-        },
-        subtitle: {
-            text: ""
-        },
-        annotations: [{
-            draggable: "",
-            labelOptions: {
-                useHTML: true,
-                crop: false,
-                overflow: "none",
-                y: -8,
-                style: {
-                    fontSize: "11px",
-                    fontFamily: "Helvetica, sans-serif",
-                },
-                formatter:function(){
-                    let i = this.x
-                    let y = chartData.total[i];
-                    return `${Highcharts.numberFormat(y, 0)}`
-                }
-            },
-            labels: annotationLabels(chartData.total, chartData.profit, chartData.invested),
-        }],
-        xAxis: {
-            categories: chartData.categories,
-            crosshair: true,
-            gridLineWidth: 0,
-        },
-        yAxis: {
-            title: {
-                text: ""
-            },
-            labels: {
-                enabled: true,
-                formatter: function () {
-                    if (this.value >= 100 || this.value <= 100) {
-                        return Highcharts.numberFormat(this.value / 1000, 1) + "k";
-                    }
-                    return Highcharts.numberFormat(this.value, 0);
-                },
-            },
-            plotLines: [{
-                color: "#c0c0c0",
-                width: 1,
-                value: 0,
-                zIndex:2
-            }],
-            stackLabels: {
-                enabled: false,
-            },
-            startOnTick: false,
-        },
+    Highcharts.chart(`chart-funds-${chart.id}-container`, {
+        chart: { type: "column", events: { render: paperFixEdgesAndDropCrowdedLabels } },
+        legend: { enabled: chart.legend },
+        xAxis: paperCategoryAxis(chart.categories),
+        yAxis: Highcharts.merge(paperMoneyAxis(), {
+            min: 0,
+            // the first series at the foot of the stack
+            reversedStacks: false,
+            plotLines: [paperZeroRule()],
+        }),
         tooltip: {
-            pointFormat: "{point.y:,.0f}",
-            formatter: function () {
-                return `
-                    <div><b>${chartData.categories[this.x]}</b></div>
-                    <div class="">${chartData.text_profit}: ${chartData.proc[this.point.x]}%</div>
-                `
-            }
+            shared: true,
+            formatter() {
+                const i = this.points[0].point.index;
+                return [
+                    `<b>${this.points[0].key}</b>`,
+                    `${names.value}: <b>${paperEuros(value[i])}</b>`,
+                    `${names.invested}: <b>${paperEuros(summaryEuros(chart.invested[i]))}</b>`,
+                    profitLine(i),
+                ].join("<br>");
+            },
         },
         plotOptions: {
             column: {
                 stacking: "normal",
-                opacity: 0.9,
+                borderWidth: 1,
+                maxPointWidth: PAPER_MAX_POINT_WIDTH,
             },
         },
-        series: [{
-            name: chartData.text_profit,
-            data: chartData.profit,
-            color: "var(--chart-positive-dark)",
-            opacity: 0.8,
-            borderColor: "var(--chart-positive-super-dark)",
-            borderWidth: 0.5,
-            borderRadius: 0,
-            dataLabels: {
-                useHTML: true,
-                enabled: true,
-                formatter: function () {
-                    let val = Highcharts.numberFormat(this.y, 0)
-                    if (val == 0) {
-                        return "";
-                    } else {
-                        let color = (val < 0) ? negative_text : positive_text;
-                        return `<div class="text-center" style="width: ${this.point.pointWidth}px;"><span style="color:${color};">${val}</span></div>`;
-                    }
+        series: [
+            part("invested", names.invested, "invested_shown"),
+            part("profit", names.profit, "profit_shown"),
+            // the top of each stack: the Value printed over the bar, whatever its parts
+            part("loss", names.loss, "loss", {
+                // only a loss year draws the edge: a zero-high column keeps its border,
+                // and Highcharts reads a point's `borderWidth: 0` as unset
+                borderWidth: 0,
+                data: chart.loss.map((cents, i) =>
+                    chart.states[i] === "loss"
+                        ? { y: summaryEuros(cents), borderWidth: 1 }
+                        : 0,
+                ),
+                showInLegend: false,
+                dataLabels: {
+                    enabled: true,
+                    // a stacked column's label sits inside by default: across the top
+                    inside: false,
+                    crop: false,
+                    overflow: "allow",
+                    formatter() {
+                        return paperMoney(value[this.point.index]);
+                    },
                 },
-            }
-        }, {
-            name: chartData.text_invested,
-            data: chartData.invested,
-            color: "var(--chart-warning)",
-            borderColor: "var(--chart-warning-super-dark)",
-            borderWidth: 0.5,
-            borderRadius: 0,
-            dataLabels: {
-                useHTML: true,
-                enabled: true,
-                verticalAlign: "top",
-                formatter: function () {
-                    return `<div class="text-center" style="width: ${this.point.pointWidth}px;">${Highcharts.numberFormat(this.y, 0)}</div>`;
-                },
-                style: {
-                    color: "var(--warning-text)"
-                },
-            }
-        }]
-    }, function (chartObj) {
-        // paint in red negative profit
-        let series = chartObj.series[0];
-        series.data.forEach((point, i) => {
-            if (point.negative) {
-                point.color = negative_text; /* + tooltip border color */
-                point.graphic.css({ stroke: "var(--chart-negative-super-dark)", color: "var(--chart-negative-dark)" });
-            } else {
-                point.update({});
-            }
-        });
+            }),
+        ],
     });
-};
+}

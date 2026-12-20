@@ -205,6 +205,8 @@ PANEL_TITLE = (
     rf"<h2 {hook('panel__title')}>([^<]*?)\s*"
     rf"(?:<span {hook('panel__control')}>[\s\S]*?</button>\s*</span>\s*)?</h2>\s*"
 )
+# a `<c-notice>`'s text
+NOTICE = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
 BOXED_TABLE = rf'<div {hook("table-responsive")}>\s*<table class="([^"]*)"'
 
 

@@ -13,6 +13,7 @@
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_savings_and_incomes.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_savings.js' %}"></script>
 {% endblock head_scripts %}
 
 
@@ -28,5 +29,6 @@
     onTabContent('chart-incomes-data', drawSummaryIncomes);
     onTabContent('chart-incomes-types-data', drawSummaryIncomesTypes);
     onTabContent('chart-saved-data', drawSummarySaved);
+    onTabContent('chart-funds-data', drawSummaryFunds);
 </script>
 {% endblock tab_listeners %}

@@ -23,7 +23,7 @@ from ...expenses.tests.factories import (
 )
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
-from ...pensions.tests.factories import PensionTypeFactory
+from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ...plans.tests.factories import (
     DayPlanFactory,
     ExpensePlanFactory,
@@ -34,9 +34,9 @@ from ...savings.tests.factories import SavingTypeFactory
 from ...users.tests.factories import UserFactory
 from .. import balance_sources
 from ..tabs import INDEX_TABS, MONTH_TABS
-from .factories import AccountWorthFactory
+from .factories import AccountWorthFactory, PensionWorthFactory
 from .helper import FAILED_REFRESH, REFRESH_URL
-from .signals.helpers import buy
+from .signals.helpers import buy, worth, worth_date
 
 pytestmark = pytest.mark.django_db
 
@@ -51,6 +51,9 @@ SUMMARY_CHART_ROOTS = (
     " #chart-incomes-types-container .highcharts-root"
 )
 SAVED_CHART_ROOT = "#chart-saved-container .highcharts-root"
+FUNDS_CHART_ROOTS = '[id^="chart-funds-"] .highcharts-root'
+FUNDS_CHART = "chart-funds-funds-container"
+FUNDS_SUM_CHART = "chart-funds-funds_shares_pensions-container"
 # a Summary chart's `read_chart` script: each series' name, points and printed
 # figures
 SUMMARY_FIGURES = (
@@ -64,6 +67,8 @@ SUMMARY_TAB_PATHS = {
     "chart-incomes-container": "/summary/balance/",
     "chart-incomes-types-container": "/summary/balance/",
     "chart-saved-container": "/summary/saved/",
+    FUNDS_CHART: "/summary/funds/",
+    FUNDS_SUM_CHART: "/summary/funds/",
 }
 PLAN_CHART = "chart-plan-container"
 FREE_MONEY_CHART = "chart-free-money-container"
@@ -77,9 +82,10 @@ FREE_MONEY_FIGURE_TEXTS = (
     f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);"
 )
 # the open tooltip's lines as `tip`, none while Highcharts hides it by `visibility`
+# or before it first opens
 TIP_LINES = (
     " const label = c.tooltip.label;"
-    " const tip = label.element.checkVisibility({visibilityProperty: true})"
+    " const tip = label && label.element.checkVisibility({visibilityProperty: true})"
     "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
 )
 # the tooltip's lines on the 3rd, the fact's and the plan's
@@ -199,6 +205,22 @@ def _zero_part(key: str) -> str:
     return f"c.yAxis[0].plotLinesAndBands.find(part => part.options.{key} === 0)"
 
 
+def tooltip_on_mark(series: str, x: int) -> str:
+    """A `read_chart` script's start: a pointer moved onto the centre of point `x` of
+    the series `series` names, as a user's would, the tooltip's lines `tip`. The mark
+    is in view: Highcharts keeps the chart's place from before a scroll."""
+    return (
+        f"const mark = c.series.find(s => s.options.id === '{series}')"
+        f".points[{x}].graphic.element.getBoundingClientRect();"
+        " const at = {clientX: mark.left + mark.width / 2,"
+        " clientY: mark.top + mark.height / 2, bubbles: true};"
+        " const hit = document.elementFromPoint(at.clientX, at.clientY);"
+        " ['mouseover', 'mousemove'].forEach("
+        "  type => hit.dispatchEvent(new MouseEvent(type, at)));"
+        f"{TIP_LINES}"
+    )
+
+
 def tooltip_at(x: int) -> str:
     """A `read_chart` script's start: the tooltip opened on point `x`, its lines `tip`,
     none while it is hidden."""
@@ -299,6 +321,29 @@ def _saved_years():
         IncomeFactory(date=date(year, 1, 1), price=price)
     for year, price in ((1998, 50000), (1999, 30000)):
         buy(fund, price, when=date(year, 1, 1))
+
+
+def _funds_years(first=1997):
+    """Fondai: `first` 1.000,00 paid in, worth 1.200,00 at its end; the next year
+    1.500,00, worth 1.300,00, a loss; one fund in each other group, so each of the
+    six charts draws."""
+    fund = SavingTypeFactory(title="Fondas A", type="funds")
+    for year, paid, worth_of in ((first, 100000, 120000), (first + 1, 50000, 130000)):
+        buy(fund, paid, when=date(year, 1, 1))
+        worth(fund, worth_of, year=year)
+    for kind in ("shares", "pensions"):
+        other = SavingTypeFactory(title=f"Kitas {kind}", type=kind)
+        buy(other, 10000, when=date(first + 1, 1, 1))
+        worth(other, 10000, year=first + 1)
+    pension = PensionFactory(date=date(first + 1, 1, 1))
+    PensionWorthFactory(
+        pension_type=pension.pension_type, date=worth_date(year=first + 1)
+    )
+
+
+def _funds_last_years():
+    """`_funds_years` in the two years before today's, inside every Span."""
+    _funds_years(date.today().year - 2)
 
 
 def _saved_every_year():
@@ -943,6 +988,14 @@ class BookkeepingChartTabs(_Webtest):
                 SAVED_CHART_ROOT,
                 1,
             ),
+            (
+                "summary_funds",
+                _funds_last_years,
+                "/summary/balance/5/",
+                "funds",
+                FUNDS_CHART_ROOTS,
+                6,
+            ),
         ]
     )
     def test_a_charts_tab_draws_its_charts_by_click(
@@ -1056,6 +1109,22 @@ class BookkeepingChartTabs(_Webtest):
                 _saved_years,
                 "/summary/saved/10/",
                 SAVED_CHART_ROOT,
+                _errors,
+                [],
+            ),
+            (
+                "summary_funds",
+                _funds_last_years,
+                "/summary/funds/10/",
+                FUNDS_CHART_ROOTS,
+                _draws,
+                [6, ["redrawn"] * 6, 6],
+            ),
+            (
+                "summary_funds_errors",
+                _funds_last_years,
+                "/summary/funds/10/",
+                FUNDS_CHART_ROOTS,
                 _errors,
                 [],
             ),
@@ -1875,6 +1944,39 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                     ["Pajamos", [0, 1000, 2000, 0], []],
                     ["Taupymas", [0, 0, 500, 300], []],
                     ["Dalis", [None, 0, 25, None], ["25,0"]],
+                ],
+            ),
+            # A2, A9: a bar as high as its Value, a loss year's fill stopped at it and
+            # the money gone above; the Value printed over each bar
+            (
+                "funds",
+                _funds_years,
+                FUNDS_CHART,
+                SUMMARY_FIGURES,
+                [
+                    ["Investuota", [1000, 1300, 1300], []],
+                    ["Pelnas", [200, 0, 0], []],
+                    ["Nuostolis", [0, 200, 200], ["1,2k", "1,3k", "1,3k"]],
+                ],
+            ),
+            # A8: the tooltip opens over the fill and over the loss outline
+            (
+                "tooltip_funds_fill",
+                _funds_years,
+                FUNDS_SUM_CHART,
+                tooltip_on_mark("invested", 0) + " return tip;",
+                ["1997", "Vertė: 1.200€", "Investuota: 1.000€", "Pelnas: 200€, 20,0%"],
+            ),
+            (
+                "tooltip_funds_loss",
+                _funds_years,
+                FUNDS_SUM_CHART,
+                tooltip_on_mark("loss", 1) + " return tip;",
+                [
+                    "1998",
+                    "Vertė: 1.500€",
+                    "Investuota: 1.700€",
+                    "Nuostolis: -200€, -11,8%",
                 ],
             ),
             (

@@ -1,12 +1,12 @@
 from datetime import date
 
 import pytest
-from hypothesis import example, given, settings
+from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ....savings.services.model_services import SavingBalanceModelService
-from ....savings.tests.factories import SavingBalanceFactory
-from ...services.summary_savings import chart_keys_map, load_service, make_chart
+from ....core.lib.stat_card import EmptyStatCard, StatCard
+from ...lib.span import ALL, FIVE, TEN
+from ...services.summary_savings import NO_SWITCHES, make_chart, tab_context
 
 DATA1 = [
     {"year": 1999, "incomes": 0, "profit": 0, "total": 0},
@@ -19,7 +19,8 @@ DATA2 = [
     {"year": 2001, "incomes": 5, "profit": 5, "total": 10},
 ]
 LOAD_FULL = {"funds": DATA1, "shares": DATA2, "pensions2": DATA1, "pensions": DATA2}
-LOAD_FUNDS = {"funds": DATA1, "shares": [], "pensions2": [], "pensions": []}
+NO_ROWS = {"funds": [], "shares": [], "pensions2": [], "pensions": []}
+LOAD_FUNDS = {**NO_ROWS, "funds": DATA1}
 TODAY = date(2010, 1, 1)
 
 
@@ -36,196 +37,472 @@ data_strategy = st.lists(
 )
 
 
-EXAMPLES = [
-    ([DATA1], TODAY),
-    ([DATA1], date(2000, 1, 1)),
-    ([DATA1, DATA2], TODAY),
-    ([DATA1, DATA2], date(2000, 1, 1)),
-    ([DATA1, []], TODAY),
-    ([[]], TODAY),
-    ([[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], TODAY),
-    ([[{"year": 2010, "incomes": 1, "profit": 1, "total": 2}]], TODAY),
-    ([[{"year": 2009, "incomes": 1, "profit": 0, "total": 1}]], TODAY),
-]
-
-
-def over_sources(test):
-    for sources, today in EXAMPLES:
-        test = example(sources=sources, today=today)(test)
-    return settings(max_examples=20)(
-        given(
-            sources=st.lists(data_strategy, min_size=1, max_size=3),
-            today=st.dates(date(1974, 1, 1), date(2050, 12, 31)),
-        )(test)
-    )
-
-
-@over_sources
-def test_chart_years_are_sorted_once_each(sources, today):
+def _years_sorted_once(sources, today):
     years = make_chart("x", *sources, today=today)["categories"]
+    return years, sorted(set(years))
 
-    assert years == sorted(set(years))
 
-
-@over_sources
-def test_chart_shows_no_year_after_today(sources, today):
+def _no_year_after_today(sources, today):
     years = make_chart("x", *sources, today=today)["categories"]
+    return [year for year in years if year > today.year], []
 
-    assert [year for year in years if year > today.year] == []
 
-
-@over_sources
-def test_chart_shows_every_year_paid_in_up_to_today(sources, today):
+def _every_year_paid_in_up_to_today(sources, today):
     paid = {
         row["year"]
         for source in sources
         for row in source
         if row["year"] <= today.year and row["total"]
     }
-
     years = make_chart("x", *sources, today=today)["categories"]
-
-    assert sorted(paid - set(years)) == []
-
-
-@over_sources
-def test_chart_shows_no_year_that_holds_nothing(sources, today):
-    actual = make_chart("x", *sources, today=today)
-
-    shown = zip(actual["categories"], actual["total"], actual["profit"], strict=True)
-    assert [year for year, total, profit in shown if not (total or profit)] == []
+    return sorted(paid - set(years)), []
 
 
-@over_sources
-def test_chart_series_hold_one_value_a_year(sources, today):
-    actual = make_chart("x", *sources, today=today)
-
-    lengths = {key: len(actual[key]) for key in ("invested", "profit", "total", "proc")}
-    assert lengths == dict.fromkeys(lengths, len(actual["categories"]))
+def _no_year_that_holds_nothing(sources, today):
+    chart = make_chart("x", *sources, today=today)
+    shown = zip(chart["categories"], chart["total"], chart["profit"], strict=True)
+    return [year for year, total, profit in shown if not (total or profit)], []
 
 
-@over_sources
-def test_chart_sums_equal_the_sums_of_the_sources_up_to_today(sources, today):
-    up_to_today = [
-        row for source in sources for row in source if row["year"] <= today.year
-    ]
+SERIES = (
+    "invested",
+    "profit",
+    "total",
+    "proc",
+    "invested_shown",
+    "profit_shown",
+    "loss",
+    "states",
+)
 
-    actual = make_chart("x", *sources, today=today)
 
-    assert sum(actual["total"]) == sum(row["total"] for row in up_to_today)
-    assert sum(actual["profit"]) == sum(row["profit"] for row in up_to_today)
+def _one_value_a_year(sources, today):
+    chart = make_chart("x", *sources, today=today)
+    lengths = {key: len(chart[key]) for key in SERIES}
+    return lengths, dict.fromkeys(SERIES, len(chart["categories"]))
 
 
-@over_sources
-def test_chart_is_the_same_for_merged_or_reordered_sources(sources, today):
+def _sums_of_the_sources_up_to_today(sources, today):
+    rows = [row for source in sources for row in source if row["year"] <= today.year]
+    chart = make_chart("x", *sources, today=today)
+    return (
+        (sum(chart["total"]), sum(chart["profit"])),
+        (sum(row["total"] for row in rows), sum(row["profit"] for row in rows)),
+    )
+
+
+def _same_merged(sources, today):
     rows = [row for source in sources for row in source]
-    actual = make_chart("x", *sources, today=today)
+    return (
+        make_chart("x", rows, today=today),
+        make_chart("x", *sources, today=today),
+    )
 
-    assert make_chart("x", rows, today=today) == actual
-    assert make_chart("x", *reversed(sources), today=today) == actual
+
+def _same_reordered(sources, today):
+    return (
+        make_chart("x", *sources[::-1], today=today),
+        make_chart("x", *sources, today=today),
+    )
+
+
+# what every chart keeps, whatever its sources and its today; A10: merged and
+# reordered sources draw the same chart, one row each
+@pytest.mark.parametrize(
+    "drawn",
+    [
+        pytest.param(_years_sorted_once, id="years_sorted_once"),
+        pytest.param(_no_year_after_today, id="no_year_after_today"),
+        pytest.param(_every_year_paid_in_up_to_today, id="every_year_paid_in"),
+        pytest.param(_no_year_that_holds_nothing, id="no_year_holding_nothing"),
+        pytest.param(_one_value_a_year, id="one_value_a_year"),
+        pytest.param(_sums_of_the_sources_up_to_today, id="sums_of_the_sources"),
+        pytest.param(_same_merged, id="merged"),
+        pytest.param(_same_reordered, id="reordered"),
+    ],
+)
+@given(
+    sources=st.lists(data_strategy, min_size=1, max_size=3),
+    today=st.dates(date(1974, 1, 1), date(2050, 12, 31)),
+)
+@example(sources=[DATA1], today=TODAY)
+@example(sources=[DATA1], today=date(2000, 1, 1))
+@example(sources=[DATA1, DATA2], today=TODAY)
+@example(sources=[DATA1, DATA2], today=date(2000, 1, 1))
+@example(sources=[DATA1, []], today=TODAY)
+@example(sources=[[]], today=TODAY)
+@example(
+    sources=[[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], today=TODAY
+)
+@example(sources=[[{"year": 2010, "incomes": 1, "profit": 1, "total": 2}]], today=TODAY)
+@example(sources=[[{"year": 2009, "incomes": 1, "profit": 0, "total": 1}]], today=TODAY)
+def test_a_chart_keeps_what_every_chart_keeps(drawn, sources, today):
+    actual, expected = drawn(sources, today)
+
+    assert actual == expected
 
 
 @pytest.mark.parametrize(
-    "today, sources, categories, invested, profit, total",
+    "today, sources, expected",
     [
-        pytest.param(TODAY, [DATA1], [2000, 2001], [1, 2], [1, 2], [2, 4], id="one"),
         pytest.param(
-            date(2000, 1, 1), [DATA1], [2000], [1], [1], [2], id="one_year_cut"
+            TODAY,
+            [DATA1],
+            ([2000, 2001], [1, 2], [1, 2], [2, 4], [100.0, 100.0]),
+            id="one",
         ),
         pytest.param(
-            TODAY, [DATA1, DATA2], [2000, 2001], [5, 7], [5, 7], [10, 14], id="two"
+            date(2000, 1, 1),
+            [DATA1],
+            ([2000], [1], [1], [2], [100.0]),
+            id="one_year_cut",
         ),
         pytest.param(
-            date(2000, 1, 1), [DATA1, DATA2], [2000], [5], [5], [10], id="two_year_cut"
+            TODAY,
+            [DATA1, DATA2],
+            ([2000, 2001], [5, 7], [5, 7], [10, 14], [100.0, 100.0]),
+            id="two",
+        ),
+        pytest.param(
+            date(2000, 1, 1),
+            [DATA1, DATA2],
+            ([2000], [5], [5], [10], [100.0]),
+            id="two_year_cut",
         ),
         pytest.param(
             TODAY,
             [DATA1, []],
-            [2000, 2001],
-            [1, 2],
-            [1, 2],
-            [2, 4],
+            ([2000, 2001], [1, 2], [1, 2], [2, 4], [100.0, 100.0]),
             id="empty_second",
         ),
-        pytest.param(TODAY, [[]], [], [], [], [], id="no_data"),
+        pytest.param(TODAY, [[]], ([], [], [], [], []), id="no_data"),
+        # a year whose shown rows paid nothing in is kept, its % the empty mark
+        pytest.param(
+            TODAY,
+            [[{"year": 1999, "incomes": 0, "profit": 37000, "total": 37000}]],
+            ([1999], [0], [37000], [37000], [0.0]),
+            id="paid_nothing_in",
+        ),
+        # the % to one place
+        pytest.param(
+            TODAY,
+            [[{"year": 2000, "incomes": 300, "profit": 100, "total": 400}]],
+            ([2000], [300], [100], [400], [33.3]),
+            id="a_third",
+        ),
     ],
 )
-def test_chart_data_of_known_sources(
-    today, sources, categories, invested, profit, total
-):
+def test_chart_data_of_known_sources(today, sources, expected):
     actual = make_chart("x", *sources, today=today)
 
-    assert actual["categories"] == categories
-    assert actual["invested"] == invested
-    assert actual["profit"] == profit
-    assert actual["total"] == total
+    keys = ("categories", "invested", "profit", "total", "proc")
+    assert tuple(actual[key] for key in keys) == expected
 
 
-def test_chart_keeps_a_year_whose_shown_rows_paid_nothing_in():
-    actual = make_chart(
-        "x",
-        [{"year": 1999, "incomes": 0, "profit": 37000, "total": 37000}],
-        today=TODAY,
-    )
-
-    assert actual["categories"] == [1999]
-    assert actual["total"] == [37000]
-    assert actual["proc"] == [0.0]
+CHARTS = (
+    ("funds_shares_pensions", "Fondai, Akcijos, Pensijos III"),
+    ("funds", "Fondai"),
+    ("shares", "Akcijos"),
+    ("pensions", "Pensijos III"),
+    ("pensions2", "Pensijos II"),
+    ("funds_shares", "Fondai, Akcijos"),
+)
 
 
-@pytest.mark.django_db
-def test_chart_data_db1(main_user):
-    SavingBalanceFactory(year=1999, incomes=0, profit_sum=0, market_value=0)
-    SavingBalanceFactory(year=2000, incomes=1, profit_sum=1, market_value=2)
-    SavingBalanceFactory(year=2001, incomes=2, profit_sum=2, market_value=4)
-
-    qs = SavingBalanceModelService(main_user).sum_by_type()
-
-    actual = make_chart("x", list(qs.filter(type="funds")), today=TODAY)
-
-    assert actual["categories"] == [2000, 2001]
-    assert actual["invested"] == [1, 2]
-    assert actual["profit"] == [1, 2]
-    assert actual["total"] == [2, 4]
+def _six(*years):
+    """The six charts in their places, each with its count of years."""
+    return [(*chart, count) for chart, count in zip(CHARTS, years, strict=True)]
 
 
+def _placed(context):
+    return [
+        (chart["id"], chart["title"], len(chart["categories"]))
+        for chart in context["charts"]
+    ]
+
+
+def _legends(context):
+    return [
+        chart["id"] for chart in context["chart_funds"]["charts"] if chart["legend"]
+    ]
+
+
+# the sum first, then the five groups, a group with no rows in its place; records
+# while any group has rows, whatever the Span; the legend on the first chart drawn
 @pytest.mark.parametrize(
-    "data, records, expect, titles",
+    "data, span, read, expected",
     [
+        pytest.param(LOAD_FULL, ALL, _placed, _six(2, 2, 2, 2, 2, 2), id="placed-full"),
         pytest.param(
-            LOAD_FULL,
-            12,
-            [
-                "funds",
-                "shares",
-                "funds_shares",
-                "pensions",
-                "pensions2",
-                "funds_shares_pensions",
-            ],
-            [
-                "Fondai",
-                "Akcijos",
-                "Fondai, Akcijos",
-                "Pensijos III",
-                "Pensijos II",
-                "Fondai, Akcijos, Pensijos III",
-            ],
-            id="full",
+            LOAD_FUNDS, ALL, _placed, _six(2, 2, 0, 0, 0, 2), id="placed-funds"
         ),
         pytest.param(
-            LOAD_FUNDS,
-            6,
-            ["funds", "funds_shares", "funds_shares_pensions"],
-            ["Fondai", "Fondai, Akcijos", "Fondai, Akcijos, Pensijos III"],
-            id="funds",
+            {**NO_ROWS, "pensions2": DATA1},
+            ALL,
+            _placed,
+            _six(0, 0, 0, 0, 2, 0),
+            id="placed-pensions2_alone",
+        ),
+        pytest.param(
+            NO_ROWS, ALL, _placed, _six(0, 0, 0, 0, 0, 0), id="placed-no_rows"
+        ),
+        pytest.param(LOAD_FULL, ALL, lambda c: c["records"], True, id="records-full"),
+        pytest.param(
+            {**NO_ROWS, "pensions2": DATA1},
+            ALL,
+            lambda c: c["records"],
+            True,
+            id="records-pensions2_alone",
+        ),
+        # rows in 2000 and 2001 alone, the Span 2006-2010
+        pytest.param(
+            LOAD_FUNDS, FIVE, lambda c: c["records"], True, id="records-before_the_span"
+        ),
+        pytest.param(NO_ROWS, ALL, lambda c: c["records"], False, id="records-no_rows"),
+        pytest.param(
+            LOAD_FULL, ALL, _legends, ["funds_shares_pensions"], id="legend-full"
+        ),
+        pytest.param(
+            LOAD_FUNDS, ALL, _legends, ["funds_shares_pensions"], id="legend-funds"
+        ),
+        pytest.param(
+            {**NO_ROWS, "pensions2": DATA1},
+            ALL,
+            _legends,
+            ["pensions2"],
+            id="legend-pensions2_alone",
+        ),
+        pytest.param(NO_ROWS, ALL, _legends, [], id="legend-no_rows"),
+    ],
+)
+def test_the_tab_context_holds_what_the_tab_draws(data, span, read, expected):
+    assert read(tab_context(data, TODAY, span)) == expected
+
+
+PARTS = ("invested", "invested_shown", "profit_shown", "loss", "total", "states")
+
+
+def _parts(chart, year):
+    i = chart["categories"].index(year)
+    return {key: chart[key][i] for key in PARTS}
+
+
+# A2 (Q33): a bar is its Value: Invested shown under Profit, a loss year's fill
+# stopped at the Value and the money gone above it; a part that is not there is 0
+@pytest.mark.parametrize(
+    "row, expected",
+    [
+        pytest.param(
+            {"incomes": 100_000, "profit": 30_000, "total": 130_000},
+            (100_000, 100_000, 30_000, 0, 130_000, "profit"),
+            id="profit",
+        ),
+        # Fondai 2018 in the dev database
+        pytest.param(
+            {"incomes": 674_471, "profit": -52_571, "total": 621_900},
+            (674_471, 621_900, 0, 52_571, 621_900, "loss"),
+            id="loss",
+        ),
+        pytest.param(
+            {"incomes": 50_000, "profit": 0, "total": 50_000},
+            (50_000, 50_000, 0, 0, 50_000, "even"),
+            id="break_even",
+        ),
+        # a cent of profit is a profit
+        pytest.param(
+            {"incomes": 0, "profit": 1, "total": 1},
+            (0, 0, 1, 0, 1, "profit"),
+            id="nothing_invested",
+        ),
+        # Q07.2: sold for more than was paid in, nothing drawn under the axis, the
+        # invested money kept for the tooltip
+        pytest.param(
+            {"incomes": -20_000, "profit": 50_000, "total": 30_000},
+            (-20_000, 0, 30_000, 0, 30_000, "profit"),
+            id="invested_below_zero",
         ),
     ],
 )
-def test_load_service_template_variables(data, records, expect, titles):
-    actual = load_service(data, chart_keys_map(), TODAY)
+def test_a_years_bar_is_drawn_from_its_parts(row, expected):
+    chart = make_chart("x", [{"year": 2009, **row}], today=TODAY)
 
-    assert actual["records"] == records
-    assert actual["pointers"] == expect
-    assert list(actual["charts"].keys()) == expect
-    assert [chart["title"] for chart in actual["charts"].values()] == titles
+    assert _parts(chart, 2009) == dict(zip(PARTS, expected, strict=True))
+
+
+# eleven years, 2000 to 2010: 2000-2002 a loss, 2003 even, then a profit
+ELEVEN_YEARS = [
+    {
+        "year": year,
+        "incomes": (year - 1999) * 1_000,
+        "profit": (year - 2003) * 100,
+        "total": (year - 1999) * 1_000 + (year - 2003) * 100,
+    }
+    for year in range(2000, 2011)
+]
+
+
+def _funds_chart(data, span):
+    charts = tab_context(data, TODAY, span)
+    return next(chart for chart in charts["charts"] if chart["id"] == "funds")
+
+
+# A5, C8: a Span keeps its years, a chart short of them what it has, each year drawn
+# as at every Span; the funds chart cut too when every group has rows
+@pytest.mark.parametrize(
+    "data, span, years",
+    [
+        pytest.param(
+            {**NO_ROWS, "funds": ELEVEN_YEARS}, FIVE, list(range(2006, 2011)), id="five"
+        ),
+        pytest.param(
+            {**NO_ROWS, "funds": ELEVEN_YEARS}, TEN, list(range(2001, 2011)), id="ten"
+        ),
+        pytest.param(
+            {**NO_ROWS, "funds": ELEVEN_YEARS}, ALL, list(range(2000, 2011)), id="all"
+        ),
+        pytest.param(
+            {**NO_ROWS, "funds": ELEVEN_YEARS[-2:]}, TEN, [2009, 2010], id="ten_short"
+        ),
+        pytest.param(
+            dict.fromkeys(NO_ROWS, ELEVEN_YEARS),
+            FIVE,
+            list(range(2006, 2011)),
+            id="five_every_group",
+        ),
+    ],
+)
+def test_a_span_keeps_its_years_each_drawn_as_at_every_span(data, span, years):
+    every_year = _funds_chart(data, ALL)
+
+    chart = _funds_chart(data, span)
+
+    assert [_parts(chart, year) for year in chart["categories"]] == [
+        _parts(every_year, year) for year in years
+    ]
+
+
+def _cards(year=TODAY.year, span=ALL, switched=NO_SWITCHES, earlier=(), **sources):
+    """The Cards of one year's row in each named source, after the Funds rows of
+    `earlier`, each (year, row)."""
+    data = {
+        **NO_ROWS,
+        **{key: [{"year": year, **row}] for key, row in sources.items()},
+    }
+    data["funds"] = [{"year": when, **row} for when, row in earlier] + data["funds"]
+    return tab_context(data, TODAY, span, {"funds_shares_pensions": switched})["cards"]
+
+
+def _card_row(value, invested, profit, note=""):
+    return [
+        StatCard("Vertė", value=value, note=note),
+        StatCard("Investuota", value=invested, note=note),
+        profit,
+    ]
+
+
+ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
+
+
+# A4 (Q8, Q10, Q29, Q40): the sum chart's last year with rows, whole euros; Pelnas is
+# Fondai's profit Card
+@pytest.mark.parametrize(
+    "seed, expected",
+    [
+        pytest.param(
+            dict(funds=ABOVE),
+            _card_row("1.300", "1.000", StatCard("Pelnas", value="300", note="30,0%")),
+            id="above",
+        ),
+        pytest.param(
+            dict(funds={"incomes": 100_000, "profit": -30_000, "total": 70_000}),
+            _card_row("700", "1.000", StatCard("Pelnas", value="-300", note="-30,0%")),
+            id="below",
+        ),
+        pytest.param(
+            dict(funds={"incomes": 100_000, "profit": 30, "total": 100_030}),
+            _card_row("1.000", "1.000", StatCard("Pelnas", value="0,30", note="0,0%")),
+            id="under_half_a_euro",
+        ),
+        pytest.param(
+            dict(funds={"incomes": 100_000, "profit": 0, "total": 100_000}),
+            _card_row("1.000", "1.000", EmptyStatCard("Pelnas")),
+            id="zero_profit",
+        ),
+        pytest.param(
+            dict(funds={"incomes": 0, "profit": 20_000, "total": 20_000}),
+            _card_row("200", "0", StatCard("Pelnas", value="200", note="0,0%")),
+            id="nothing_invested",
+        ),
+        pytest.param(
+            dict(),
+            [
+                EmptyStatCard("Vertė"),
+                EmptyStatCard("Investuota"),
+                EmptyStatCard("Pelnas"),
+            ],
+            id="no_rows",
+        ),
+        pytest.param(
+            dict(year=TODAY.year - 1, funds=ABOVE),
+            _card_row(
+                "1.300",
+                "1.000",
+                StatCard("Pelnas", value="300", note="30,0% (2009)"),
+                note="2009",
+            ),
+            id="a_last_year_before_the_running_one",
+        ),
+        pytest.param(
+            dict(funds={"incomes": -20_000, "profit": 20_000, "total": 0}),
+            _card_row("0", "-200", StatCard("Pelnas", value="200", note="0,0%")),
+            id="all_sold",
+        ),
+        # Q40: rows whose Value is 0 and no profit: whole zeros, no Pelnas
+        pytest.param(
+            dict(funds={"incomes": 0, "profit": 0, "total": 0}),
+            _card_row("0", "0", EmptyStatCard("Pelnas")),
+            id="nothing_left",
+        ),
+        # the last of two years, not the first
+        pytest.param(
+            dict(
+                earlier=[
+                    (2009, {"incomes": 100_000, "profit": -30_000, "total": 70_000})
+                ],
+                funds=ABOVE,
+            ),
+            _card_row("1.300", "1.000", StatCard("Pelnas", value="300", note="30,0%")),
+            id="the_last_of_two_years",
+        ),
+        # the sum of the three groups, Pensijos II left out
+        pytest.param(
+            dict(
+                funds=ABOVE,
+                shares={"incomes": 50_000, "profit": 10_000, "total": 60_000},
+                pensions={"incomes": 20_000, "profit": -5_000, "total": 15_000},
+                pensions2={"incomes": 900_000, "profit": 1_000, "total": 901_000},
+            ),
+            _card_row("2.050", "1.700", StatCard("Pelnas", value="350", note="20,6%")),
+            id="the_sum_chart",
+        ),
+        # the percent the sum chart draws: a switch within it off its base
+        pytest.param(
+            dict(switched={TODAY.year: 40_000}, funds=ABOVE),
+            _card_row("1.300", "1.000", StatCard("Pelnas", value="300", note="50,0%")),
+            id="switched",
+        ),
+        # Q40: the Cards do not follow the Span
+        pytest.param(
+            dict(year=2001, span=FIVE, funds=ABOVE),
+            _card_row(
+                "1.300",
+                "1.000",
+                StatCard("Pelnas", value="300", note="30,0% (2001)"),
+                note="2001",
+            ),
+            id="a_year_before_the_span",
+        ),
+    ],
+)
+def test_the_cards_read_the_sum_charts_last_year_with_rows(seed, expected):
+    assert _cards(**seed) == expected

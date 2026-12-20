@@ -1,0 +1,27 @@
+{% load i18n %}
+
+<c-filter-line :items="spans" target="#tab_content" />
+
+<div class="stat-cards">
+    <c-stat-cards :cards="cards" />
+</div>
+
+{% if not records %}
+<c-notice>{% translate 'No records' %}</c-notice>
+{% else %}
+{% with sum=charts.0 %}
+<c-panel title="{{ sum.title }}">
+    {% include 'bookkeeping/summary/funds_chart.html' with chart=sum %}
+</c-panel>
+{% endwith %}
+
+<div class="chart-pair">
+    {% for chart in charts|slice:"1:" %}
+    <c-panel title="{{ chart.title }}">
+        {% include 'bookkeeping/summary/funds_chart.html' %}
+    </c-panel>
+    {% endfor %}
+</div>
+
+{{ chart_funds|json_script:"chart-funds-data" }}
+{% endif %}

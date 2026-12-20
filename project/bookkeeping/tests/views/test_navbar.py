@@ -61,6 +61,9 @@ def _nav(client, path: str) -> str:
         ("/summary/saved/5/", "bookkeeping:summary"),
         ("/summary/saved/10/", "bookkeeping:summary"),
         ("/summary/saved/all/", "bookkeeping:summary"),
+        ("/summary/funds/5/", "bookkeeping:summary"),
+        ("/summary/funds/10/", "bookkeeping:summary"),
+        ("/summary/funds/all/", "bookkeeping:summary"),
     ],
 )
 def test_the_navbar_marks_each_section_on_its_page(client_logged, path, url_name):
@@ -127,7 +130,7 @@ def test_the_navbar_menus_carry_no_flag(client_logged):
             [
                 ("/summary/balance/5/", "Pajamos ir išlaidos"),
                 ("/summary/saved/5/", "Pajamos ir taupymas"),
-                ("/summary/savings/", "Taupymas"),
+                ("/summary/funds/5/", "Taupymas"),
                 ("/summary/expenses/", "Išlaidos"),
             ],
         ),

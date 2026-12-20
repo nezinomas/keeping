@@ -369,14 +369,6 @@ class SummaryBalance(SummaryTabMixin, TodayMixin, TemplateViewMixin):
         }
 
 
-class SummarySavings(TodayMixin, TemplateViewMixin):
-    template_name = "bookkeeping/summary_savings.html"
-
-    def get_context_data(self, **kwargs):
-        context = services.summary_savings.load(self.request.user, self.today)
-        return super().get_context_data(**kwargs) | context
-
-
 class SummarySaved(SummaryTabMixin, TodayMixin, TemplateViewMixin):
     tab = SUMMARY_TABS["saved"]
 
@@ -384,6 +376,18 @@ class SummarySaved(SummaryTabMixin, TodayMixin, TemplateViewMixin):
         return {
             **super().get_context_data(**kwargs),
             **services.summary_savings_and_incomes.load_service(
+                self.request.user, self.today, self.span
+            ),
+        }
+
+
+class SummaryFunds(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    tab = SUMMARY_TABS["funds"]
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            **services.summary_savings.load_service(
                 self.request.user, self.today, self.span
             ),
         }

@@ -10,8 +10,8 @@ from ....core.tests.utils import count_queries, element, hook
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....savings.tests.factories import SavingTypeFactory
-from ..helper import quiet_build, script_json, tab_cards, words
-from ..signals.helpers import buy
+from ..helper import NOTICE, quiet_build, script_json, tab_cards, words
+from ..signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
 
@@ -126,6 +126,7 @@ SUMMARY_SCRIPTS = [
     "chart_summary_incomes.js",
     "chart_summary_incomes_types.js",
     "chart_summary_savings_and_incomes.js",
+    "chart_summary_savings.js",
 ]
 
 
@@ -201,7 +202,6 @@ def test_each_chart_has_its_data_its_script_and_a_panel_title(
 
 
 # a paper notice's text: the Tab's, or one in place of a chart
-NOTICE = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
 MISSING_YEARS = "Trūksta duomenų. Reikia bent dviejų metų duomenų."
 
 
@@ -235,6 +235,7 @@ def test_a_tab_short_of_two_years_draws_its_notices(client_logged, years, notice
     [
         pytest.param("/summary/balance/7/", id="no_span"),
         pytest.param("/summary/savings_and_incomes/", id="retired"),
+        pytest.param("/summary/savings/", id="retired_savings"),
     ],
 )
 def test_a_path_no_summary_route_spells_is_no_page(client_logged, path):
@@ -326,7 +327,7 @@ HEADING_OOB = re.compile(
                 re.findall(r'role="tab"[^>]*hx-get="([^"]+)"', row)
                 for row in SUBNAV_OOB.findall(content)
             ],
-            [["/summary/balance/10/", "/summary/saved/10/"]],
+            [["/summary/balance/10/", "/summary/saved/10/", "/summary/funds/10/"]],
             id="row",
         ),
         pytest.param(HEADING_OOB.findall, ["Grafikai"], id="heading"),
@@ -350,12 +351,16 @@ def _add_years(years):
         IncomeFactory(date=on, income_type=salary)
         IncomeFactory(date=on, income_type=IncomeTypeFactory(title=f"Other {year}"))
         ExpenseFactory(date=on)
+        fund = SavingTypeFactory(title=f"Fund {year}")
+        buy(fund, 1_000, when=on)
+        worth(fund, 1_200, month=1, day=1, year=year)
 
 
 # each Summary Tab at Visi metai
 SUMMARY_TAB_URLS = {
     "balance": "/summary/balance/all/",
     "saved": "/summary/saved/all/",
+    "funds": "/summary/funds/all/",
 }
 
 
@@ -683,19 +688,30 @@ def test_the_saved_tab_reads_every_year_of_rows(
 
 # A4: a user with no rows: three empty Cards and the notice, no chart and no table
 @time_machine.travel(SAVED_DAY)
-def test_a_saved_tab_with_no_rows_draws_empty_cards_and_its_notice(client_logged):
-    content = client_logged.get("/summary/saved/5/").content.decode()
+@pytest.mark.parametrize(
+    "path, cards",
+    [
+        pytest.param(
+            "/summary/saved/5/",
+            ["Sutaupyta 2001", "5 metų vidurkis", "Didžiausia dalis"],
+            id="saved",
+        ),
+        pytest.param(
+            "/summary/funds/5/", ["Vertė", "Investuota", "Pelnas"], id="funds"
+        ),
+    ],
+)
+def test_a_tab_with_no_rows_draws_empty_cards_and_its_notice(
+    client_logged, path, cards
+):
+    content = client_logged.get(path).content.decode()
 
     assert (
         tab_cards(content),
         re.findall(NOTICE, content),
-        re.findall(r'<table\b|<script id="chart-saved-data"', content),
+        re.findall(r'<table\b|<script id="chart-[\w-]+-data"', content),
     ) == (
-        [
-            ("Sutaupyta 2001", "&mdash;", "", "empty"),
-            ("5 metų vidurkis", "&mdash;", "", "empty"),
-            ("Didžiausia dalis", "&mdash;", "", "empty"),
-        ],
+        [(title, "&mdash;", "", "empty") for title in cards],
         ["Įrašų nėra"],
         [],
     )

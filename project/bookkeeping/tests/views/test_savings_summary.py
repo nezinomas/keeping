@@ -4,91 +4,141 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
-from django.urls import reverse
 
-from ....core.tests.utils import element
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ..factories import PensionWorthFactory
-from ..helper import quiet_build, script_json
+from ..helper import NOTICE, PANELS, quiet_build, script_json, tab_cards
 from ..signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
 
-CHART_TITLES = {
-    "funds": "Fondai",
-    "shares": "Akcijos",
-    "pensions": "Pensijos III",
-    "pensions2": "Pensijos II",
-    "funds_shares": "Fondai, Akcijos",
-    "funds_shares_pensions": "Fondai, Akcijos, Pensijos III",
-}
-
-ROW_DATE = date(1999, 1, 1)
-WORTH_DATE = datetime(1999, 1, 1, 2, 3, 4, tzinfo=ZoneInfo("Europe/Vilnius"))
-ROW_YEAR = ROW_DATE.year
+# in January, so a running year read 40 days early is the year before
+FUNDS_DAY = "2001-01-15"
+ROW_DATE = date(2000, 1, 1)
+WORTH_DATE = datetime(2000, 1, 1, 2, 3, 4, tzinfo=ZoneInfo("Europe/Vilnius"))
 
 
-# a year after the view's today is not drawn
+def _fund(title, kind, year=2000, bought=150_000, worth_of=180_000):
+    fund = SavingTypeFactory(title=title, type=kind)
+    buy(fund, bought, when=date(year, 1, 1))
+    worth(fund, worth_of, month=1, day=1, year=year)
+
+
+def _every_group():
+    _fund("x", "shares")
+    _fund("y", "funds")
+    _fund("z", "pensions")
+    pension = PensionFactory(date=ROW_DATE)
+    PensionWorthFactory(pension_type=pension.pension_type, date=WORTH_DATE)
+
+
+def _drawn(content):
+    """Each Panel's title beside what it holds: a chart's container, or a notice."""
+    return [
+        (
+            title,
+            re.findall(r'<div id="chart-funds-(\w+)-container"', body)
+            + re.findall(NOTICE, body),
+        )
+        for title, body in PANELS.findall(content)
+    ]
+
+
+def _chart_data(content):
+    return [
+        (chart["id"], chart["categories"])
+        for chart in script_json(content, "chart-funds-data")["charts"]
+    ]
+
+
+# A1, A5: each group in its Panel, under its title: its chart, or with no rows the
+# notice; the data carries the drawn charts alone
+@time_machine.travel(FUNDS_DAY)
 @pytest.mark.parametrize(
-    "today, years",
+    "seed, read, expected",
     [
-        pytest.param("2000-06-01", [ROW_YEAR, ROW_YEAR + 1], id="both_years"),
-        pytest.param("1999-06-01", [ROW_YEAR], id="next_year_not_yet"),
         pytest.param(
-            "2000-01-15", [ROW_YEAR, ROW_YEAR + 1], id="a_new_year_drawn_at_once"
+            _every_group,
+            _drawn,
+            [
+                ("Fondai, Akcijos, Pensijos III", ["funds_shares_pensions"]),
+                ("Fondai", ["funds"]),
+                ("Akcijos", ["shares"]),
+                ("Pensijos III", ["pensions"]),
+                ("Pensijos II", ["pensions2"]),
+                ("Fondai, Akcijos", ["funds_shares"]),
+            ],
+            id="every_group",
+        ),
+        pytest.param(
+            lambda: _fund("y", "funds"),
+            _drawn,
+            [
+                ("Fondai, Akcijos, Pensijos III", ["funds_shares_pensions"]),
+                ("Fondai", ["funds"]),
+                ("Akcijos", ["Įrašų nėra"]),
+                ("Pensijos III", ["Įrašų nėra"]),
+                ("Pensijos II", ["Įrašų nėra"]),
+                ("Fondai, Akcijos", ["funds_shares"]),
+            ],
+            id="a_group_with_no_rows",
+        ),
+        pytest.param(
+            lambda: _fund("y", "funds"),
+            _chart_data,
+            [
+                ("funds_shares_pensions", [2000, 2001]),
+                ("funds", [2000, 2001]),
+                ("funds_shares", [2000, 2001]),
+            ],
+            id="data",
+        ),
+        pytest.param(
+            lambda: _fund("y", "funds"),
+            lambda content: script_json(content, "chart-funds-data")["names"],
+            {
+                "value": "Vertė",
+                "invested": "Investuota",
+                "profit": "Pelnas",
+                "loss": "Nuostolis",
+            },
+            id="names",
         ),
     ],
 )
-def test_view_summary_savings_renders_its_charts(
-    main_user, client_logged, today, years
+def test_the_funds_tab_draws_each_group_with_its_data(
+    main_user, client_logged, seed, read, expected
 ):
     with quiet_build(main_user):
-        pension = PensionFactory(date=ROW_DATE)
-        PensionWorthFactory(pension_type=pension.pension_type, date=WORTH_DATE)
-        for title, kind in (("x", "shares"), ("y", "funds"), ("z", "pensions")):
-            fund = SavingTypeFactory(title=title, type=kind)
-            buy(fund, 150, when=ROW_DATE)
-            worth(fund, 150, month=1, day=1, year=ROW_YEAR)
+        seed()
 
-    url = reverse("bookkeeping:summary_savings")
-    # the travel stays behind the session's date, so the login holds
-    with time_machine.travel(today, tick=False):
-        content = client_logged.get(url).content.decode("utf-8")
-
-    charts = {
-        pointer: (
-            f'<div id="{pointer}"></div>' in content,
-            script_json(content, f"{pointer}_data")["title"],
-            script_json(content, f"{pointer}_data")["categories"],
-        )
-        for pointer in CHART_TITLES
-    }
-    assert charts == {
-        pointer: (True, title, years) for pointer, title in CHART_TITLES.items()
-    }
+    assert read(client_logged.get("/summary/funds/all/").content.decode()) == expected
 
 
-def test_the_charts_load_their_script(client_logged):
-    url = reverse("bookkeeping:summary_savings")
-    content = client_logged.get(url).content.decode("utf-8")
-
-    assert re.findall(
-        r'<script\b[^>]*src="[^"]*/(chart_summary_\w+\.js)"', content
-    ) == ["chart_summary_savings.js"]
+FUNDS_CARDS = [
+    ("Vertė", "1.800", "", "neutral"),
+    ("Investuota", "1.500", "", "neutral"),
+    ("Pelnas", "300", "20,0%", "neutral"),
+]
 
 
-def test_view_summary_savings_no_records(client_logged):
-    url = reverse("bookkeeping:summary_savings")
-    content = client_logged.get(url).content.decode("utf-8")
+# A4: the Tab draws the sum chart's Cards (at every Span alike:
+# `test_summary_savings.py`'s `[a_year_before_the_span]`)
+@time_machine.travel(FUNDS_DAY)
+def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
+    with quiet_build(main_user):
+        _fund("y", "funds")
 
-    drawn = [
-        pointer
-        for pointer in CHART_TITLES
-        if f'<div id="{pointer}"></div>' in content
-        or f'<script id="{pointer}_data"' in content
-    ]
-    assert (
-        bool(re.search(element("div", "alert", "alert-warning"), content)),
-        drawn,
-    ) == (True, [])
+    content = client_logged.get("/summary/funds/5/").content.decode()
+
+    assert tab_cards(content) == FUNDS_CARDS
+
+
+# A7: the page asks for no annotations module (its scripts: test_summary.py's
+# SUMMARY_SCRIPTS)
+@time_machine.travel(FUNDS_DAY)
+def test_the_funds_tab_asks_for_no_annotations_module(client_logged):
+    content = client_logged.get("/summary/funds/5/").content.decode()
+
+    assert re.findall(r'<script\b[^>]*src="[^"]*annotations[^"]*"', content) == []

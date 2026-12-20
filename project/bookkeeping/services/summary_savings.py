@@ -1,7 +1,6 @@
 import itertools
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
 from datetime import date
 from types import MappingProxyType
 from typing import NamedTuple
@@ -9,84 +8,93 @@ from typing import NamedTuple
 import polars as pl
 from django.utils.translation import gettext as _
 
+from ...core.lib.money_cells import euros, percent
+from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
 from ...pensions.services.model_services import PensionBalanceModelService
 from ...savings.models import SavingBalance, SavingType
 from ...savings.services.model_services import SavingBalanceModelService
 from ...transactions.services.model_services import SavingChangeModelService
 from ..lib.balance_rows import NO_BASE_PERCENT
+from ..lib.profit_card import profit_card
+from ..lib.span import AnySpan
 
 NO_SWITCHES = MappingProxyType({})
 # pensions II are a separate model with no switches
 SWITCHABLE = set(SavingType.Types.values)
 
 
-@dataclass
-class Chart:
-    title: str
-
-    text_total: str = field(init=False)
-    text_profit: str = field(init=False)
-    text_invested: str = field(init=False)
-
-    categories: list = field(init=False, default_factory=list)
-    invested: list = field(init=False, default_factory=list)
-    profit: list = field(init=False, default_factory=list)
-    total: list = field(init=False, default_factory=list)
-    proc: list = field(init=False, default_factory=list)
-
-    def __post_init__(self):
-        self.text_total = _("Total")
-        self.text_profit = _("Profit")
-        self.text_invested = _("Invested")
-
-    def process_data(self, data, switched: Mapping[int, int], today: date):
-        df = pl.DataFrame(data)
-        if df.is_empty():
-            return
-
-        df = self._process_dataframe(df, switched, today)
-        self._update_attributes(df)
-
-    def _process_dataframe(self, df, switched: Mapping[int, int], today: date):
-        base = pl.col.incomes - pl.col.year.replace_strict(switched, default=0)
-        return (
-            df.lazy()
-            .group_by(pl.col.year)
-            .agg([pl.col.incomes.sum(), pl.col.profit.sum(), pl.col.total.sum()])
-            .with_columns((pl.col.total - pl.col.profit).alias("invested"))
-            .filter(pl.col.year <= today.year)
-            .filter((pl.col.total != 0) | (pl.col.profit != 0))
-            .with_columns(
-                proc=pl.when(base > 0)
-                .then((pl.col.profit * 100) / base)
-                .otherwise(NO_BASE_PERCENT)
-                .round(1)
-            )
-            .sort(pl.col.year)
-        ).collect()
-
-    def _update_attributes(self, df):
-        self.categories = df["year"].to_list()
-        self.invested = df["invested"].to_list()
-        self.profit = df["profit"].to_list()
-        self.total = df["total"].to_list()
-        self.proc = df["proc"].to_list()
+# the sum of the three groups, drawn first and read by the Cards
+SUM = "funds_shares_pensions"
 
 
-@dataclass
-class Context:
-    records: int = field(default=0, init=False)
-    charts: dict = field(default_factory=dict, init=False)
-    pointers: list = field(default_factory=list, init=False)
+def year_sums(data, switched: Mapping[int, int], today: date) -> pl.DataFrame:
+    """Each year up to `today`'s with rows, its sums, its invested money and the % of
+    its profit; a year whose rows sum to nothing too."""
+    df = pl.DataFrame(data)
+    if df.is_empty():
+        return df
 
-    def add_chart(self, pointer, chart):
-        records = len(chart["categories"])
-        if not records:
-            return
+    base = pl.col.incomes - pl.col.year.replace_strict(switched, default=0)
+    return (
+        df.lazy()
+        .group_by(pl.col.year)
+        .agg([pl.col.incomes.sum(), pl.col.profit.sum(), pl.col.total.sum()])
+        .with_columns((pl.col.total - pl.col.profit).alias("invested"))
+        .filter(pl.col.year <= today.year)
+        .with_columns(
+            proc=pl.when(base > 0)
+            .then((pl.col.profit * 100) / base)
+            .otherwise(NO_BASE_PERCENT)
+            .round(1)
+        )
+        .sort(pl.col.year)
+    ).collect()
 
-        self.charts[pointer] = chart
-        self.records += records
-        self.pointers.append(pointer)
+
+def _shown(sums: pl.DataFrame) -> pl.DataFrame:
+    """The years a chart draws: those holding money or a profit."""
+    if sums.is_empty():
+        return sums
+    return sums.filter((pl.col.total != 0) | (pl.col.profit != 0))
+
+
+# a chart's series by the column each is read from
+CHART_SERIES = {
+    "categories": "year",
+    "invested": "invested",
+    "profit": "profit",
+    "total": "total",
+    "proc": "proc",
+    "invested_shown": "invested_shown",
+    "profit_shown": "profit_shown",
+    "loss": "loss",
+    "states": "states",
+}
+
+
+def _chart(title: str, sums: pl.DataFrame) -> dict:
+    """Each year's sums, and the three parts its bar is drawn from: Invested shown
+    under Profit, up to the Value, and the Loss, the invested money gone, above it;
+    a part not there is 0. Invested below 0 draws nothing under the axis (Q07.2)."""
+    chart = {"title": title}
+    if sums.is_empty():
+        return chart | dict.fromkeys(CHART_SERIES, [])
+
+    invested_shown = pl.min_horizontal(
+        pl.max_horizontal(pl.col.invested, 0), pl.col.total
+    )
+    parts = sums.with_columns(invested_shown=invested_shown).with_columns(
+        profit_shown=pl.col.total - pl.col.invested_shown,
+        loss=pl.max_horizontal(pl.col.invested - pl.col.total, 0),
+        states=pl.when(pl.col.profit > 0)
+        .then(pl.lit("profit"))
+        .when(pl.col.profit < 0)
+        .then(pl.lit("loss"))
+        .otherwise(pl.lit("even")),
+    )
+    return chart | {
+        key: parts[column].to_list() for key, column in CHART_SERIES.items()
+    }
 
 
 class ChartKeys(NamedTuple):
@@ -100,15 +108,15 @@ class ChartKeys(NamedTuple):
 
 def chart_keys_map():
     return [
-        ChartKeys(_("Funds"), ["funds"]),
-        ChartKeys(_("Shares"), ["shares"]),
-        ChartKeys(f"{_('Funds')}, {_('Shares')}", ["funds", "shares"]),
-        ChartKeys(f"{_('Pensions')} III", ["pensions"]),
-        ChartKeys(f"{_('Pensions')} II", ["pensions2"]),
         ChartKeys(
             f"{_('Funds')}, {_('Shares')}, {_('Pensions')} III",
             ["funds", "shares", "pensions"],
         ),
+        ChartKeys(_("Funds"), ["funds"]),
+        ChartKeys(_("Shares"), ["shares"]),
+        ChartKeys(f"{_('Pensions')} III", ["pensions"]),
+        ChartKeys(f"{_('Pensions')} II", ["pensions2"]),
+        ChartKeys(f"{_('Funds')}, {_('Shares')}", ["funds", "shares"]),
     ]
 
 
@@ -156,30 +164,74 @@ def switched_by_group(user, data: dict) -> dict[str, dict[int, int]]:
 def make_chart(
     title: str, *args, today: date, switched: Mapping[int, int] = NO_SWITCHES
 ) -> dict:
-    chart = Chart(title)
     data = itertools.chain.from_iterable(args)
-    chart.process_data(data, switched, today)
-    return asdict(chart)
+    return _chart(title, _shown(year_sums(data, switched, today)))
 
 
-def load_service(data, maps, today: date, switched: Mapping = NO_SWITCHES):
-    context = Context()
+def cards(sums: pl.DataFrame, running: int) -> list[Card]:
+    """*Vertė*, *Investuota* and *Pelnas* of the last year with rows, whatever the
+    Span; a note names that year when it is not the running one (Q40, Q07.1)."""
+    titles = (_("Value"), _("Invested"), _("Profit"))
+    if sums.is_empty():
+        return [EmptyStatCard(title) for title in titles]
 
-    for chart_keys in maps:
-        data_args = [data[x] for x in chart_keys.keys]
-        chart = make_chart(
-            chart_keys.title,
-            *data_args,
-            today=today,
-            switched=switched.get(chart_keys.pointer, NO_SWITCHES),
+    last = sums.row(-1, named=True)
+    year = ""
+    if last["year"] != running:
+        year = str(last["year"])
+    profit_note = percent(last["proc"])
+    if year:
+        profit_note = f"{profit_note} ({year})"
+
+    value_title, invested_title, profit_title = titles
+    return [
+        StatCard(value_title, value=euros(last["total"]), note=year),
+        StatCard(invested_title, value=euros(last["invested"]), note=year),
+        profit_card(profit_title, last["profit"], profit_note),
+    ]
+
+
+def _names() -> dict:
+    return {
+        "value": _("Value"),
+        "invested": _("Invested"),
+        "profit": _("Profit"),
+        "loss": _("Loss"),
+    }
+
+
+def tab_context(
+    data, today: date, span: AnySpan, switched: Mapping = NO_SWITCHES
+) -> dict:
+    """The six charts, the sum first, each cut to `span` once its years are summed,
+    and the Cards of the sum; the legend on the first chart drawn."""
+    charts, sums_of, records = [], {}, False
+    for chart_keys in chart_keys_map():
+        sums = year_sums(
+            itertools.chain.from_iterable(data[key] for key in chart_keys.keys),
+            switched.get(chart_keys.pointer, NO_SWITCHES),
+            today,
         )
-        context.add_chart(chart_keys.pointer, chart)
+        sums_of[chart_keys.pointer] = sums
+        shown = _shown(sums)
+        if not shown.is_empty():
+            records = True
+            kept = span.cut(shown["year"], today.year)
+            shown = shown.filter(pl.col.year.is_in(kept))
+        charts.append({"id": chart_keys.pointer, **_chart(chart_keys.title, shown)})
 
-    return asdict(context)
+    drawn = [chart for chart in charts if chart["categories"]]
+    return {
+        "records": records,
+        "charts": charts,
+        "chart_funds": {
+            "names": _names(),
+            "charts": [{**chart, "legend": i == 0} for i, chart in enumerate(drawn)],
+        },
+        "cards": cards(sums_of[SUM], today.year),
+    }
 
 
-def load(user, today: date) -> dict:
+def load_service(user, today: date, span: AnySpan) -> dict:
     data = get_data(user)
-    return load_service(
-        data, chart_keys_map(), today, switched=switched_by_group(user, data)
-    )
+    return tab_context(data, today, span, switched=switched_by_group(user, data))

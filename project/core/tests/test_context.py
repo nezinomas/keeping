@@ -117,7 +117,7 @@ def test_an_anonymous_users_context_is_empty(rf, context, expect):
         pytest.param("/incomes/data/", set(), id="incomes_tab_exact_path"),
         pytest.param("/transactions/", {"transactions"}, id="transactions"),
         pytest.param("/savings/funds/", {"savings"}, id="savings_page"),
-        pytest.param("/summary/savings/", {"charts"}, id="charts_not_savings"),
+        pytest.param("/summary/funds/5/", {"charts"}, id="charts_not_savings"),
         pytest.param("/plans/savings/", {"plans"}, id="plans_not_savings"),
         pytest.param("/detailed/savings/", {"detailed"}, id="detailed_not_savings"),
         pytest.param(

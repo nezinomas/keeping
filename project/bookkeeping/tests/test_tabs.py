@@ -78,6 +78,12 @@ from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
                     "/summary/saved/5/",
                     "bookkeeping/summary/tab_saved.html",
                 ),
+                (
+                    "funds",
+                    "Taupymas",
+                    "/summary/funds/5/",
+                    "bookkeeping/summary/tab_funds.html",
+                ),
             ],
             id="summary",
         ),

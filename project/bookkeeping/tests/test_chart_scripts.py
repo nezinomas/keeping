@@ -41,6 +41,7 @@ def test_chart_scripts_hold_no_colour_literal():
         "chart_summary_incomes.js",
         "chart_summary_incomes_types.js",
         "chart_summary_savings_and_incomes.js",
+        "chart_summary_savings.js",
         "chart_paper.js",
     )
     literal = re.compile(

@@ -83,7 +83,6 @@
         <c-nav-item section="charts" url="{% url 'bookkeeping:summary' %}">{% translate 'Charts' %}
           <c-slot name="menu">
             <c-tab-menu :tabs="nav_tab_menus.charts" />
-            <a href="{% url 'bookkeeping:summary_savings' %}">{% translate 'Savings' %}</a>
             <a href="{% url 'bookkeeping:summary_expenses' %}">{% translate 'Expenses' %}</a>
           </c-slot>
         </c-nav-item>

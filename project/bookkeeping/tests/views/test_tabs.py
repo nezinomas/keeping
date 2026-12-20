@@ -202,7 +202,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
             )
             for tab, title in zip(
                 SUMMARY_TABS,
-                ("Pajamos ir išlaidos", "Pajamos ir taupymas"),
+                ("Pajamos ir išlaidos", "Pajamos ir taupymas", "Taupymas"),
                 strict=True,
             )
         ),
