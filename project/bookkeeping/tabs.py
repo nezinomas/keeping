@@ -105,4 +105,10 @@ SUMMARY_TABS = Tabs(
         "bookkeeping:summary_funds",
         "bookkeeping/summary/tab_funds.html",
     ),
+    SummaryTab(
+        "expenses",
+        _("Expenses"),
+        "bookkeeping:summary_expenses",
+        "bookkeeping/summary/tab_expenses.html",
+    ),
 )

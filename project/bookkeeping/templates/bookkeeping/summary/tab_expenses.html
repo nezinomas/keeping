@@ -1,0 +1,30 @@
+{% load i18n %}
+
+{% include 'bookkeeping/summary/expense_spans.html' %}
+
+<div class="expense-picker-page">
+    {# outside the results a tick swaps: the search text and the list's scroll stay #}
+    <details class="picker" x-data="{ query: '' }" x-init="const wide = matchMedia('(min-width: 992px)'); $el.open = wide.matches; wide.addEventListener('change', () => $el.open = wide.matches)">
+        <summary class="picker__head">{% translate 'Types' %} {% include 'bookkeeping/summary/expenses_count.html' %}</summary>
+        <input type="search" id="expense-picker-search" class="picker__search" x-model="query" placeholder="{% translate 'Search for a type' %}" aria-label="{% translate 'Search for a type' %}">
+        <form id="expense-picker" class="picker__list" hx-get="{{ picker_url }}" hx-trigger="change" hx-target="#expense-results" hx-sync="#tab_content:replace">
+            {# sent alone, it is the choice of nothing: with no `types` the Tab opens the six biggest #}
+            <input type="hidden" name="types" value="">
+            {% for type in picker.types %}
+            <div class="picker__group" x-show="pickerFinds(query, $el)">
+                <label class="picker__type"><input type="checkbox" name="types" value="{{ type.value }}" id="pick-{{ type.box_id }}" class="picker__box"{% if type.value in chosen %} checked{% endif %}>
+                    <span data-title="{{ type.title }}">{{ type.title }}</span>
+                    <span class="picker__total">{{ type.total_text }}</span></label>
+                {% for name in type.names %}
+                <label class="picker__name" x-show="pickerFinds(query, $el, $el.parentElement.firstElementChild)"><input type="checkbox" name="types" value="{{ name.value }}" id="pick-{{ name.box_id }}" class="picker__box"{% if name.value in chosen %} checked{% endif %}>
+                    <span data-title="{{ name.title }}">{{ name.title }}</span></label>
+                {% endfor %}
+            </div>
+            {% endfor %}
+        </form>
+    </details>
+
+    <div id="expense-results">
+        {% include 'bookkeeping/summary/expenses_results.html' %}
+    </div>
+</div>

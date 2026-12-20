@@ -2,6 +2,7 @@ import json
 import re
 from contextlib import contextmanager
 from datetime import date
+from html import unescape
 from html.parser import HTMLParser
 from unittest.mock import DEFAULT, patch
 
@@ -236,6 +237,18 @@ def tab_table(client, url_name, panel_id):
     )
 
 
+def span_line(content):
+    """Each Span item: its label, its url, whether it is the open one."""
+    return [
+        (label, unescape(url), bool(current))
+        for current, url, label in re.findall(
+            rf'<button type="button" {hook("filter-line__item")}'
+            r'( aria-current="true")? hx-get="([^"]+)"[^>]*>([^<]+)</button>',
+            content,
+        )
+    ]
+
+
 def words(markup):
     """`markup`'s text, tags and spacing gone."""
     return " ".join(re.sub(r"<[^>]+>", " ", markup).split())
@@ -415,9 +428,9 @@ VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "sou
 
 class _TabContentRequests(HTMLParser):
     """(name, method, synced) of each GET into `#tab_content` and of each write, in
-    page order: named by its id, or by its tag and url; synced when its own `hx-sync`,
-    or else the nearest `hx-sync:inherited` around it, names the Tab content's
-    queue."""
+    page order: named by its id, or by its tag and url, a reload listener by its id
+    and url; synced when its own `hx-sync`, or else the nearest `hx-sync:inherited`
+    around it, names the Tab content's queue."""
 
     def __init__(self):
         super().__init__()
@@ -438,6 +451,8 @@ class _TabContentRequests(HTMLParser):
             ):
                 continue
             name = values.get("id") or f"{tag} {values[attribute]}"
+            if "from:body" in values.get("hx-trigger", ""):
+                name = f"{name} {values[attribute]}"
             self.requests.append((name, method, synced))
         if tag not in VOID:
             self.open.append((tag, queue, target))
@@ -457,4 +472,4 @@ def tab_content_requests(content):
 
 def tab_reload(url):
     """The Tabs' reload of `url`, as `tab_content_requests` reads it: synced."""
-    return (f"div {url}", "get", True)
+    return (f"tab-reload {url}", "get", True)

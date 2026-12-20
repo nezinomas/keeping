@@ -569,7 +569,7 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
 
     listeners = re.findall(
         r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*) from:body"'
-        r' hx-sync="([^"]*)">',
+        r' hx-sync="([^"]*)" id="tab-reload">',
         content,
     )
     assert (listeners, content.count(" from:body")) == (

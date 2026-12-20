@@ -676,50 +676,6 @@ def test_expense_post_delete_empty_account_balance_table():
 
 
 @factory.django.mute_signals(post_save)
-@pytest.mark.parametrize(
-    "sum_by, make, expense_kwargs, title",
-    [
-        pytest.param(
-            ExpenseModelService.sum_by_year_of_types,
-            lambda title: ExpenseTypeFactory(title=title),
-            lambda obj: {"expense_type": obj},
-            "X",
-            id="type",
-        ),
-        pytest.param(
-            ExpenseModelService.sum_by_year_of_names,
-            lambda title: ExpenseNameFactory(
-                title=title, parent=ExpenseTypeFactory(title="T")
-            ),
-            lambda obj: {"expense_name": obj},
-            "T / X",
-            id="name",
-        ),
-    ],
-)
-def test_expense_sum_by_year_filtering(main_user, sum_by, make, expense_kwargs, title):
-    picked = make("X")
-    other = make("Y")
-
-    ExpenseFactory(**expense_kwargs(picked), date=date(1111, 1, 1), price=1)
-    ExpenseFactory(**expense_kwargs(picked), date=date(1999, 1, 1), price=2)
-    ExpenseFactory(**expense_kwargs(picked), date=date(1111, 1, 1), price=4)
-    ExpenseFactory(**expense_kwargs(picked), date=date(1999, 1, 1), price=10)
-
-    ExpenseFactory(**expense_kwargs(other), date=date(1111, 1, 1), price=1)
-    ExpenseFactory(**expense_kwargs(other), date=date(1999, 1, 1), price=2)
-    ExpenseFactory(**expense_kwargs(other), date=date(1111, 1, 1), price=4)
-    ExpenseFactory(**expense_kwargs(other), date=date(1999, 1, 1), price=10)
-
-    actual = sum_by(ExpenseModelService(main_user), [picked.pk])
-
-    assert list(actual) == [
-        {"year": 1111, "title": title, "sum": 5},
-        {"year": 1999, "title": title, "sum": 12},
-    ]
-
-
-@factory.django.mute_signals(post_save)
 def test_expenses_sum_per_year_and_account(main_user):
     account1 = AccountFactory(title="A1")
     account2 = AccountFactory(title="A2")

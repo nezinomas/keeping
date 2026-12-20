@@ -67,7 +67,8 @@ def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
     reload_url = reverse(url_name, kwargs=reloaded_kwargs)
     listener = (
         f'<div hx-get="{reload_url}" hx-target="#tab_content" '
-        'hx-trigger="reload from:body" hx-sync="#tab_content:replace"></div>'
+        'hx-trigger="reload from:body" hx-sync="#tab_content:replace" id="tab-reload">'
+        "</div>"
     )
     assert re.findall(r"<[^>]*reload from:body[^>]*>(?:</div>)?", content) == [listener]
 

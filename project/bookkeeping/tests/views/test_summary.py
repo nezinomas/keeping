@@ -4,13 +4,16 @@ from datetime import date
 
 import pytest
 import time_machine
-from django.urls import reverse
 
 from ....core.tests.utils import count_queries, element, hook
-from ....expenses.tests.factories import ExpenseFactory
+from ....expenses.tests.factories import (
+    ExpenseFactory,
+    ExpenseNameFactory,
+    ExpenseTypeFactory,
+)
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....savings.tests.factories import SavingTypeFactory
-from ..helper import NOTICE, quiet_build, script_json, tab_cards, words
+from ..helper import NOTICE, quiet_build, script_json, span_line, tab_cards, words
 from ..signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
@@ -20,87 +23,34 @@ SPENT_MORE = ((1999, 1, 3), (2000, 2, 4))
 ELEVEN_YEARS = tuple((year, 1, 1) for year in range(1990, 2001))
 
 
-# the root draws 5 years; a Span path draws the years of its Span
-@time_machine.travel("2000-1-1")
-@pytest.mark.parametrize(
-    "path, years, script_id, expected",
-    [
-        pytest.param(
-            "/summary/",
-            SPENT_MORE,
-            "chart-balance-data",
-            {"categories": [1999, 2000], "incomes": [1, 2], "expenses": [3, 4]},
-            id="balance",
-        ),
-        pytest.param(
-            "/summary/",
-            SPENT_MORE,
-            "chart-incomes-data",
-            {"categories": [1999, 2000], "incomes": [1 / 12, 2], "salary": [1 / 12, 2]},
-            id="incomes",
-        ),
-        # a deficit year and a surplus year, each named by its state
-        pytest.param(
-            "/summary/",
-            ((1999, 5, 8), (2000, 7, 3)),
-            "chart-balance-data",
-            {"year_net": [-3, 4], "year_net_states": ["deficit", "surplus"]},
-            id="year_net",
-        ),
-        # Q05.14: 1999 had neither incomes nor expenses, yet it is a year, net 0, even
-        pytest.param(
-            "/summary/",
-            ((1998, 5, 3), (2000, 7, 4)),
-            "chart-balance-data",
-            {
-                "categories": [1998, 1999, 2000],
-                "year_net": [2, 0, 3],
-                "year_net_states": ["surplus", "even", "surplus"],
-            },
-            id="a_year_with_neither",
-        ),
-        # Q05.15: 1999's one cent is an earned year, its share printed
-        pytest.param(
-            "/summary/",
-            SPENT_MORE,
-            "chart-incomes-types-data",
-            {"share_shown": [True, True]},
-            id="share_shown",
-        ),
-        pytest.param(
-            "/summary/balance/5/",
-            ELEVEN_YEARS,
-            "chart-balance-data",
-            {"categories": list(range(1996, 2001))},
-            id="five_years",
-        ),
-        pytest.param(
-            "/summary/balance/10/",
-            ELEVEN_YEARS,
-            "chart-balance-data",
-            {"categories": list(range(1991, 2001))},
-            id="ten_years",
-        ),
-        pytest.param(
-            "/summary/balance/all/",
-            ELEVEN_YEARS,
-            "chart-balance-data",
-            {"categories": list(range(1990, 2001))},
-            id="all_years",
-        ),
-    ],
-)
-def test_view_renders_the_data_of_its_charts(
-    client_logged, path, years, script_id, expected
-):
-    salary = IncomeTypeFactory(title="Alga", type="salary")
-    for year, income, expense in years:
-        IncomeFactory(date=date(year, 1, 1), price=income, income_type=salary)
-        ExpenseFactory(date=date(year, 1, 1), price=expense)
+def _balance(records, categories, incomes, expenses, year_net, states):
+    """The balance chart's whole data: its series, then its fixed titles."""
+    return {
+        "records": records,
+        "drawn": True,
+        "categories": categories,
+        "incomes": incomes,
+        "incomes_title": "Pajamos",
+        "expenses": expenses,
+        "expenses_title": "Išlaidos",
+        "year_net": year_net,
+        "year_net_states": states,
+        "year_net_title": "Likutis",
+        "amounts_title": "€ per metus",
+    }
 
-    data = script_json(client_logged.get(path).content.decode(), script_id)
 
-    assert {key: data[key] for key in expected} == expected
+def _even_years(first):
+    """The balance of ELEVEN_YEARS from `first`: 1 in, 1 out, net 0 each year."""
+    years = list(range(first, 2001))
+    ones = [1] * len(years)
+    return _balance(
+        len(years), years, ones, ones, [0] * len(years), ["even"] * len(years)
+    )
+
+
+def _chart(script_id):
+    return lambda content: script_json(content, script_id)
 
 
 def _charts_and_scripts(content):
@@ -120,6 +70,14 @@ def _panel_titles(content):
     return re.findall(element("h2", "panel__title") + r"[^>]*>([^<]*)<", content)
 
 
+def _notices(content):
+    """The paper notices, and how many legacy warnings beside them."""
+    return (
+        re.findall(NOTICE, content),
+        len(re.findall(hook("alert-warning"), content)),
+    )
+
+
 SUMMARY_SCRIPTS = [
     "chart_summary.js",
     "chart_summary_balance.js",
@@ -128,17 +86,100 @@ SUMMARY_SCRIPTS = [
     "chart_summary_savings_and_incomes.js",
     "chart_summary_savings.js",
 ]
+# a paper notice's text: the Tab's, or one in place of a chart
+MISSING_YEARS = "Trūksta duomenų. Reikia bent dviejų metų duomenų."
+ONE_EACH = ((1999, 1, 1), (2000, 1, 1))
+THIS_YEAR = ((2000, 1, 1),)
 
 
-# each chart is a container beside its data, drawn by a head script (balance and
-# incomes need two years), in its Panel under a title of its own, drawn or not
+# each (year, income, expense) on its 1 January; a chart is a container by its data,
+# a head script, a titled Panel; one year draws the notice instead (Q05.6, Q05.7)
 @time_machine.travel("2000-1-1")
 @pytest.mark.parametrize(
     "path, years, read, expected",
     [
         pytest.param(
             "/summary/",
-            (1999, 2000),
+            SPENT_MORE,
+            _chart("chart-balance-data"),
+            _balance(2, [1999, 2000], [1, 2], [3, 4], [-2, -2], ["deficit"] * 2),
+            id="balance",
+        ),
+        pytest.param(
+            "/summary/",
+            SPENT_MORE,
+            _chart("chart-incomes-data"),
+            {
+                "records": 2,
+                "drawn": True,
+                "categories": [1999, 2000],
+                "incomes": [1 / 12, 2],
+                "incomes_title": "Visos pajamos",
+                "salary": [1 / 12, 2],
+                "salary_title": "Atlyginimas",
+                "figures_at": 1,
+            },
+            id="incomes",
+        ),
+        # a deficit year and a surplus year, each named by its state
+        pytest.param(
+            "/summary/",
+            ((1999, 5, 8), (2000, 7, 3)),
+            _chart("chart-balance-data"),
+            _balance(2, [1999, 2000], [5, 7], [8, 3], [-3, 4], ["deficit", "surplus"]),
+            id="year_net",
+        ),
+        # Q05.14: 1999 had neither incomes nor expenses, yet it is a year, net 0, even
+        pytest.param(
+            "/summary/",
+            ((1998, 5, 3), (2000, 7, 4)),
+            _chart("chart-balance-data"),
+            _balance(
+                3,
+                [1998, 1999, 2000],
+                [5, 0, 7],
+                [3, 0, 4],
+                [2, 0, 3],
+                ["surplus", "even", "surplus"],
+            ),
+            id="a_year_with_neither",
+        ),
+        # Q05.15: 1999's one cent is an earned year, its share printed
+        pytest.param(
+            "/summary/",
+            SPENT_MORE,
+            _chart("chart-incomes-types-data"),
+            {
+                "categories": [1999, 2000],
+                "data": [{"name": "Alga", "data": [1, 2]}],
+                "share_shown": [True, True],
+            },
+            id="share_shown",
+        ),
+        pytest.param(
+            "/summary/balance/5/",
+            ELEVEN_YEARS,
+            _chart("chart-balance-data"),
+            _even_years(1996),
+            id="five_years",
+        ),
+        pytest.param(
+            "/summary/balance/10/",
+            ELEVEN_YEARS,
+            _chart("chart-balance-data"),
+            _even_years(1991),
+            id="ten_years",
+        ),
+        pytest.param(
+            "/summary/balance/all/",
+            ELEVEN_YEARS,
+            _chart("chart-balance-data"),
+            _even_years(1990),
+            id="all_years",
+        ),
+        pytest.param(
+            "/summary/",
+            ONE_EACH,
             _charts_and_scripts,
             (
                 [
@@ -152,7 +193,7 @@ SUMMARY_SCRIPTS = [
         ),
         pytest.param(
             "/summary/",
-            (2000,),
+            THIS_YEAR,
             _charts_and_scripts,
             (
                 [("chart-incomes-types-container", "chart-incomes-types-data")],
@@ -162,21 +203,21 @@ SUMMARY_SCRIPTS = [
         ),
         pytest.param(
             "/summary/saved/5/",
-            (2000,),
+            THIS_YEAR,
             _charts_and_scripts,
             ([("chart-saved-container", "chart-saved-data")], SUMMARY_SCRIPTS),
             id="scripts-saved",
         ),
         pytest.param(
             "/summary/",
-            (2000,),
+            THIS_YEAR,
             _panel_titles,
             ["Pajamos ir išlaidos", "Vidutinės pajamos per mėnesį", "Pajamų rūšys"],
             id="titles-one_year",
         ),
         pytest.param(
             "/summary/",
-            (1999, 2000),
+            ONE_EACH,
             _panel_titles,
             ["Pajamos ir išlaidos", "Vidutinės pajamos per mėnesį", "Pajamų rūšys"],
             id="titles-drawn",
@@ -184,48 +225,25 @@ SUMMARY_SCRIPTS = [
         # Q06.3
         pytest.param(
             "/summary/saved/5/",
-            (2000,),
+            THIS_YEAR,
             _panel_titles,
             ["Pajamos ir taupymas", "Pajamos ir taupymas pagal metus"],
             id="titles-saved",
         ),
+        pytest.param(
+            "/summary/", THIS_YEAR, _notices, ([MISSING_YEARS] * 2, 0), id="one_year"
+        ),
     ],
 )
-def test_each_chart_has_its_data_its_script_and_a_panel_title(
+def test_the_summary_draws_each_chart_from_its_years(
     client_logged, path, years, read, expected
 ):
-    for year in years:
-        IncomeFactory(date=date(year, 1, 1), price=1)
-        ExpenseFactory(date=date(year, 1, 1), price=1)
+    salary = IncomeTypeFactory(title="Alga", type="salary")
+    for year, income, expense in years:
+        IncomeFactory(date=date(year, 1, 1), price=income, income_type=salary)
+        ExpenseFactory(date=date(year, 1, 1), price=expense)
 
     assert read(client_logged.get(path).content.decode()) == expected
-
-
-# a paper notice's text: the Tab's, or one in place of a chart
-MISSING_YEARS = "Trūksta duomenų. Reikia bent dviejų metų duomenų."
-
-
-# Q05.6, Q05.7: no rows at all draws the no-records notice alone; one year, inside the
-# 5 years the root draws, the missing-data notice in place of each line chart
-@time_machine.travel("2000-1-1")
-@pytest.mark.parametrize(
-    "years, notices",
-    [
-        pytest.param(0, ["Įrašų nėra"], id="no_data"),
-        pytest.param(1, [MISSING_YEARS] * 2, id="one_year"),
-    ],
-)
-def test_a_tab_short_of_two_years_draws_its_notices(client_logged, years, notices):
-    for _ in range(years):
-        IncomeFactory(date=date(2000, 1, 1))
-        ExpenseFactory(date=date(2000, 1, 1))
-
-    actual = client_logged.get(reverse("bookkeeping:summary")).content.decode()
-
-    assert (
-        re.findall(NOTICE, actual),
-        len(re.findall(hook("alert-warning"), actual)),
-    ) == (notices, 0)
 
 
 # the Span is spelled 5, 10 or all, any other value is no page; Q1: the legacy page's
@@ -236,22 +254,11 @@ def test_a_tab_short_of_two_years_draws_its_notices(client_logged, years, notice
         pytest.param("/summary/balance/7/", id="no_span"),
         pytest.param("/summary/savings_and_incomes/", id="retired"),
         pytest.param("/summary/savings/", id="retired_savings"),
+        pytest.param("/summary/expenses/", id="retired_expenses"),
     ],
 )
 def test_a_path_no_summary_route_spells_is_no_page(client_logged, path):
     assert client_logged.get(path).status_code == 404
-
-
-def _span_line(content):
-    """Each Span item: its label, its url, whether it is the open one."""
-    return [
-        (label, url, bool(current))
-        for current, url, label in re.findall(
-            rf'<button type="button" {hook("filter-line__item")}'
-            r'( aria-current="true")? hx-get="([^"]+)"[^>]*>([^<]+)</button>',
-            content,
-        )
-    ]
 
 
 def _spans(open_span):
@@ -274,16 +281,16 @@ def _named(content):
 @pytest.mark.parametrize(
     "path, read, expected",
     [
-        pytest.param("/summary/", _span_line, _spans("5"), id="span_line-root"),
+        pytest.param("/summary/", span_line, _spans("5"), id="span_line-root"),
         pytest.param(
-            "/summary/balance/5/", _span_line, _spans("5"), id="span_line-five_years"
+            "/summary/balance/5/", span_line, _spans("5"), id="span_line-five_years"
         ),
         pytest.param(
-            "/summary/balance/10/", _span_line, _spans("10"), id="span_line-ten_years"
+            "/summary/balance/10/", span_line, _spans("10"), id="span_line-ten_years"
         ),
         pytest.param(
             "/summary/balance/all/",
-            _span_line,
+            span_line,
             _spans("all"),
             id="span_line-all_years",
         ),
@@ -327,7 +334,14 @@ HEADING_OOB = re.compile(
                 re.findall(r'role="tab"[^>]*hx-get="([^"]+)"', row)
                 for row in SUBNAV_OOB.findall(content)
             ],
-            [["/summary/balance/10/", "/summary/saved/10/", "/summary/funds/10/"]],
+            [
+                [
+                    "/summary/balance/10/",
+                    "/summary/saved/10/",
+                    "/summary/funds/10/",
+                    "/summary/expenses/10/",
+                ]
+            ],
             id="row",
         ),
         pytest.param(HEADING_OOB.findall, ["Grafikai"], id="heading"),
@@ -350,7 +364,13 @@ def _add_years(years):
         on = date(year, 1, 1)
         IncomeFactory(date=on, income_type=salary)
         IncomeFactory(date=on, income_type=IncomeTypeFactory(title=f"Other {year}"))
-        ExpenseFactory(date=on)
+        # a type and a name a year: the picker reads them once, however many
+        spent = ExpenseTypeFactory(title=f"Spent {year}")
+        ExpenseFactory(
+            date=on,
+            expense_type=spent,
+            expense_name=ExpenseNameFactory(title=f"Name {year}", parent=spent),
+        )
         fund = SavingTypeFactory(title=f"Fund {year}")
         buy(fund, 1_000, when=on)
         worth(fund, 1_200, month=1, day=1, year=year)
@@ -361,6 +381,7 @@ SUMMARY_TAB_URLS = {
     "balance": "/summary/balance/all/",
     "saved": "/summary/saved/all/",
     "funds": "/summary/funds/all/",
+    "expenses": "/summary/expenses/all/",
 }
 
 
@@ -452,74 +473,93 @@ FOUR_YEARS = [
     (2000, 0, 100_000),
     (2001, 400_000, 100_000),
 ]
+# 1990–2001: each year 1.000,00 of incomes and (year − 1989) × 10,00 of savings
+TWELVE_YEARS = [(year, 100_000, (year - 1989) * 1000) for year in range(1990, 2002)]
+SAVED_CARDS = [
+    ("Sutaupyta 2001", "120", "12,0%", "neutral"),
+    ("5 metų vidurkis", "10,0%", "1997–2001", "neutral"),
+    ("Didžiausia dalis", "12,0%", "2001", "neutral"),
+]
+NEWEST_ROW = [("1.000,00", ""), ("120,00", ""), ("12,0%", "")]
 
 
+def _span_reading(content):
+    """The table's years, its 2001 row and its total row."""
+    rows = _saved_rows(content)
+    return (list(rows)[:-1], rows["2001"], rows["Viso"])
+
+
+def _saving_before_first_record():
+    buy(SavingTypeFactory(title=FUND), 100_000, when=date(1997, 1, 1))
+
+
+def _four_years(read, expected, name):
+    return pytest.param(
+        lambda: _saved(FOUR_YEARS), "/summary/saved/5/", read, expected, id=name
+    )
+
+
+def _twelve_years(path, read, expected, name):
+    return pytest.param(lambda: _saved(TWELVE_YEARS), path, read, expected, id=name)
+
+
+# A2, A6, C8: Cards read every year, the table the Span's, each year alike at every
+# Span; the years come from the rows too, a Coming year's (Q04.6) and a Saving's
 @time_machine.travel(SAVED_DAY)
 @pytest.mark.parametrize(
-    "years, read, expected",
+    "seed, path, read, expected",
     [
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_rows(content)["2001"],
             [("4.000,00", ""), ("1.000,00", ""), ("25,0%", "")],
-            id="row_saved",
+            "row_saved",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_year(content, 2001),
             [400_000, 100_000, 25.0, "saved"],
-            id="chart_saved",
+            "chart_saved",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_rows(content)["2000"],
             [("", "empty"), ("1.000,00", ""), ("", "empty")],
-            id="row_no_incomes",
+            "row_no_incomes",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_year(content, 2000),
             [0, 100_000, None, "no_incomes"],
-            id="chart_no_incomes",
+            "chart_no_incomes",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_rows(content)["1999"],
             [("4.000,00", ""), ("", "empty"), ("", "empty")],
-            id="row_no_savings",
+            "row_no_savings",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_year(content, 1999),
             [400_000, 0, 0.0, "no_savings"],
-            id="chart_no_savings",
+            "chart_no_savings",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_rows(content)["1998"],
             [("", "empty"), ("", "empty"), ("", "empty")],
-            id="row_neither",
+            "row_neither",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_year(content, 1998),
             [0, 0, None, "neither"],
-            id="chart_neither",
+            "chart_neither",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: _saved_rows(content)["Viso"],
             [("8.000,00", ""), ("2.000,00", ""), ("25,0%", "")],
-            id="row_total",
+            "row_total",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: list(_saved_rows(content)),
             ["2001", "2000", "1999", "1998", "Viso"],
-            id="newest_first",
+            "newest_first",
         ),
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: [
                 script_json(content, "chart-saved-data").get(key, "")
                 for key in (
@@ -537,68 +577,32 @@ FOUR_YEARS = [
                 "€ per metus",
                 "Sutaupyta pajamų dalis, %",
             ],
-            id="chart_names",
+            "chart_names",
         ),
         # A8: the table is pinned; the page loads the pin library (test_tabs.py)
-        pytest.param(
-            FOUR_YEARS,
+        _four_years(
             lambda content: len(re.findall(element("table", "sticky-table"), content)),
             1,
-            id="pinned",
+            "pinned",
         ),
         # Q18: savings and no incomes in every year shown: the total row's incomes
         # and share draw the Empty mark
         pytest.param(
-            [(2001, 0, 100_000)],
+            lambda: _saved([(2001, 0, 100_000)]),
+            "/summary/saved/5/",
             lambda content: _saved_rows(content)["Viso"],
             [("–", "empty"), ("1.000,00", ""), ("–", "empty")],
             id="total_no_incomes",
         ),
-    ],
-)
-def test_the_saved_tab_draws_each_year_by_what_it_holds(
-    client_logged, years, read, expected
-):
-    _saved(years)
-
-    assert read(client_logged.get("/summary/saved/5/").content.decode()) == expected
-
-
-# 1990–2001: each year 1.000,00 of incomes and (year − 1989) × 10,00 of savings
-TWELVE_YEARS = [(year, 100_000, (year - 1989) * 1000) for year in range(1990, 2002)]
-SAVED_CARDS = [
-    ("Sutaupyta 2001", "120", "12,0%", "neutral"),
-    ("5 metų vidurkis", "10,0%", "1997–2001", "neutral"),
-    ("Didžiausia dalis", "12,0%", "2001", "neutral"),
-]
-NEWEST_ROW = [("1.000,00", ""), ("120,00", ""), ("12,0%", "")]
-
-
-def _span_reading(content):
-    """The table's years, its 2001 row and its total row."""
-    rows = _saved_rows(content)
-    return (list(rows)[:-1], rows["2001"], rows["Viso"])
-
-
-# A2, A6, C8: the Cards read every year at any Span; the table a row per year of the
-# Span, each year's figures as every Span draws them, its total the rows shown
-@time_machine.travel(SAVED_DAY)
-@pytest.mark.parametrize(
-    "years, path, read, expected",
-    [
-        pytest.param(
-            TWELVE_YEARS, "/summary/saved/5/", tab_cards, SAVED_CARDS, id="cards_5"
-        ),
-        pytest.param(
-            TWELVE_YEARS, "/summary/saved/10/", tab_cards, SAVED_CARDS, id="cards_10"
-        ),
-        pytest.param(
-            TWELVE_YEARS, "/summary/saved/all/", tab_cards, SAVED_CARDS, id="cards_all"
-        ),
+        _twelve_years("/summary/saved/5/", tab_cards, SAVED_CARDS, "cards_5"),
+        _twelve_years("/summary/saved/10/", tab_cards, SAVED_CARDS, "cards_10"),
+        _twelve_years("/summary/saved/all/", tab_cards, SAVED_CARDS, "cards_all"),
         # the largest share before the Span's years
         pytest.param(
-            [(1990, 100_000, 90_000)]
-            + [(year, 100_000, 10_000) for year in range(1997, 2002)],
+            lambda: _saved(
+                [(1990, 100_000, 90_000)]
+                + [(year, 100_000, 10_000) for year in range(1997, 2002)]
+            ),
             "/summary/saved/5/",
             tab_cards,
             [
@@ -608,8 +612,7 @@ def _span_reading(content):
             ],
             id="cards_5_largest_before_the_span",
         ),
-        pytest.param(
-            TWELVE_YEARS,
+        _twelve_years(
             "/summary/saved/5/",
             _span_reading,
             (
@@ -617,10 +620,9 @@ def _span_reading(content):
                 NEWEST_ROW,
                 [("5.000,00", ""), ("500,00", ""), ("10,0%", "")],
             ),
-            id="table_5",
+            "table_5",
         ),
-        pytest.param(
-            TWELVE_YEARS,
+        _twelve_years(
             "/summary/saved/10/",
             _span_reading,
             (
@@ -628,10 +630,9 @@ def _span_reading(content):
                 NEWEST_ROW,
                 [("10.000,00", ""), ("750,00", ""), ("7,5%", "")],
             ),
-            id="table_10",
+            "table_10",
         ),
-        pytest.param(
-            TWELVE_YEARS,
+        _twelve_years(
             "/summary/saved/all/",
             _span_reading,
             (
@@ -639,29 +640,8 @@ def _span_reading(content):
                 NEWEST_ROW,
                 [("12.000,00", ""), ("780,00", ""), ("6,5%", "")],
             ),
-            id="table_all",
+            "table_all",
         ),
-    ],
-)
-def test_the_saved_tab_reads_its_years_at_each_span(
-    main_user, client_logged, years, path, read, expected
-):
-    with quiet_build(main_user):
-        _saved(years)
-
-    assert read(client_logged.get(path).content.decode()) == expected
-
-
-def _saving_before_first_record():
-    buy(SavingTypeFactory(title=FUND), 100_000, when=date(1997, 1, 1))
-
-
-# the years come from the rows too: a Coming year's (Q04.6), a Saving's before the
-# first record
-@time_machine.travel(SAVED_DAY)
-@pytest.mark.parametrize(
-    "seed, path, read, expected",
-    [
         pytest.param(
             lambda: _saved([(2001, 400_000, 100_000), (2002, 200_000, 0)]),
             "/summary/saved/5/",
@@ -678,19 +658,29 @@ def _saving_before_first_record():
         ),
     ],
 )
-def test_the_saved_tab_reads_every_year_of_rows(
-    client_logged, seed, path, read, expected
+def test_the_saved_tab_draws_each_year_of_its_rows(
+    main_user, client_logged, seed, path, read, expected
 ):
-    seed()
+    with quiet_build(main_user):
+        seed()
 
     assert read(client_logged.get(path).content.decode()) == expected
 
 
-# A4: a user with no rows: three empty Cards and the notice, no chart and no table
+def _cards(content):
+    """The Cards a Tab opens with; a Tab with no Cards row reads as none."""
+    if not re.search(hook("stat-cards"), content):
+        return []
+    return tab_cards(content)
+
+
+# A4, Q05.6: a user with no rows: the Tab's empty Cards and the notice alone, no
+# chart, no table and no legacy warning
 @time_machine.travel(SAVED_DAY)
 @pytest.mark.parametrize(
     "path, cards",
     [
+        pytest.param("/summary/", [], id="balance"),
         pytest.param(
             "/summary/saved/5/",
             ["Sutaupyta 2001", "5 metų vidurkis", "Didžiausia dalis"],
@@ -707,11 +697,11 @@ def test_a_tab_with_no_rows_draws_empty_cards_and_its_notice(
     content = client_logged.get(path).content.decode()
 
     assert (
-        tab_cards(content),
-        re.findall(NOTICE, content),
+        _cards(content),
+        _notices(content),
         re.findall(r'<table\b|<script id="chart-[\w-]+-data"', content),
     ) == (
         [(title, "&mdash;", "", "empty") for title in cards],
-        ["Įrašų nėra"],
+        (["Įrašų nėra"], 0),
         [],
     )

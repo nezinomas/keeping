@@ -60,7 +60,11 @@ urlpatterns = [
         views.SummaryFunds.as_view(),
         name="summary_funds",
     ),
-    path("summary/expenses/", views.SummaryExpenses.as_view(), name="summary_expenses"),
+    path(
+        "summary/expenses/<span:span>/",
+        views.SummaryExpenses.as_view(),
+        name="summary_expenses",
+    ),
     path("month/", views.TabDays.as_view(), name="tab_days"),
     path("month/days/<int:month>/", views.TabDays.as_view(), name="month_days"),
     path("month/plan/", views.TabPlan.as_view(), name="tab_plan"),

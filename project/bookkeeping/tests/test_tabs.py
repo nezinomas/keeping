@@ -84,6 +84,12 @@ from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
                     "/summary/funds/5/",
                     "bookkeeping/summary/tab_funds.html",
                 ),
+                (
+                    "expenses",
+                    "Išlaidos",
+                    "/summary/expenses/5/",
+                    "bookkeeping/summary/tab_expenses.html",
+                ),
             ],
             id="summary",
         ),

@@ -1,7 +1,6 @@
 import re
 
 import pytest
-from django.template.loader import render_to_string
 from django.urls import reverse
 
 from ....core.tests.utils import (
@@ -14,6 +13,10 @@ from ....counts.tests.factories import CountTypeFactory
 
 pytestmark = pytest.mark.django_db
 
+# the menus the navbar draws: the year, the month, Expenses, Transactions, Savings,
+# Debts, Books, Counter, Charts, Add and the user
+DROPDOWNS = 11
+
 # an item's menu after its link: the dropdown, its button, then its links
 DROPDOWN_MENU = (
     element("div", "dropdown")
@@ -25,10 +28,18 @@ DROPDOWN_MENU = (
 )
 
 
-def _active_links(client, path: str) -> list[str]:
+def _active_items(client, path: str) -> list[str]:
+    """Each active item: its link's url, or the name a menu with no link shows."""
     content = client.get(path).content.decode()
 
-    return re.findall(element("div", "active") + r'[^>]*>\s*<a href="([^"]+)"', content)
+    return [
+        url or name
+        for url, name in re.findall(
+            element("div", "active")
+            + r'[^>]*>\s*(?:<a href="([^"]+)"|<span>\s*([^<]+?)\s*</span>)',
+            content,
+        )
+    ]
 
 
 def _nav(client, path: str) -> str:
@@ -37,61 +48,90 @@ def _nav(client, path: str) -> str:
     return re.search(r'<nav id="main-nav">.*?</nav>', content, re.S).group()
 
 
+def _section(path, url_name):
+    return pytest.param(path, {}, reverse(url_name), id=path)
+
+
 @pytest.mark.parametrize(
-    "path, url_name",
+    "path, user, expected",
     [
-        ("/", "bookkeeping:tab_overview"),
-        ("/month/", "bookkeeping:tab_days"),
-        ("/month/days/3/", "bookkeeping:tab_days"),
-        ("/month/plan/", "bookkeeping:tab_days"),
-        ("/detailed/", "bookkeeping:detailed"),
-        ("/expenses/", "expenses:index"),
-        ("/incomes/", "incomes:index"),
-        ("/transactions/", "transactions:index"),
-        ("/savings/", "savings:index"),
-        ("/debts/", "debts:index"),
-        ("/books/", "books:index"),
-        ("/drinks/", "drinks:index"),
+        _section("/", "bookkeeping:tab_overview"),
+        _section("/month/", "bookkeeping:tab_days"),
+        _section("/month/days/3/", "bookkeeping:tab_days"),
+        _section("/month/plan/", "bookkeeping:tab_days"),
+        _section("/detailed/", "bookkeeping:detailed"),
+        _section("/expenses/", "expenses:index"),
+        _section("/incomes/", "incomes:index"),
+        _section("/transactions/", "transactions:index"),
+        _section("/savings/", "savings:index"),
+        _section("/debts/", "debts:index"),
+        _section("/books/", "books:index"),
+        _section("/drinks/", "drinks:index"),
         # {counter} is the test's Counter's pk
-        ("/counts/{counter}/", "counts:redirect"),
-        ("/plans/", "plans:index"),
-        ("/summary/", "bookkeeping:summary"),
-        ("/summary/balance/10/", "bookkeeping:summary"),
-        ("/summary/balance/all/", "bookkeeping:summary"),
-        ("/summary/saved/5/", "bookkeeping:summary"),
-        ("/summary/saved/10/", "bookkeeping:summary"),
-        ("/summary/saved/all/", "bookkeeping:summary"),
-        ("/summary/funds/5/", "bookkeeping:summary"),
-        ("/summary/funds/10/", "bookkeeping:summary"),
-        ("/summary/funds/all/", "bookkeeping:summary"),
+        _section("/counts/{counter}/", "counts:redirect"),
+        _section("/plans/", "plans:index"),
+        *(
+            _section(path, "bookkeeping:summary")
+            for path in (
+                "/summary/",
+                "/summary/balance/10/",
+                "/summary/balance/all/",
+                "/summary/saved/5/",
+                "/summary/saved/10/",
+                "/summary/saved/all/",
+                "/summary/funds/5/",
+                "/summary/funds/10/",
+                "/summary/funds/all/",
+                "/summary/expenses/5/",
+                "/summary/expenses/10/",
+                "/summary/expenses/all/",
+            )
+        ),
+        # Settings lights the user menu, which has no link: its name
+        pytest.param(
+            reverse("users:settings_index"),
+            {"is_superuser": True, "username": "jonas"},
+            "jonas",
+            id="settings",
+        ),
     ],
 )
-def test_the_navbar_marks_each_section_on_its_page(client_logged, path, url_name):
+def test_the_navbar_marks_each_section_on_its_page(
+    client_logged, main_user, path, user, expected
+):
     counter = CountTypeFactory()
-
-    assert _active_links(client_logged, path.format(counter=counter.pk)) == [
-        reverse(url_name)
-    ]
-
-
-def test_the_navbar_marks_the_user_menu_on_settings(client_logged, main_user):
-    main_user.is_superuser = True
-    main_user.username = "jonas"
+    vars(main_user).update(user)
     main_user.save()
 
-    content = client_logged.get(reverse("users:settings_index")).content.decode()
-
-    assert re.findall(
-        element("div", "active") + r"[^>]*>\s*<span>\s*([^<]+?)\s*</span>", content
-    ) == ["jonas"]
+    assert _active_items(client_logged, path.format(counter=counter.pk)) == [expected]
 
 
-def test_the_navbar_menus_carry_no_flag(client_logged):
-    nav = _nav(client_logged, "/")
-
-    menus = re.findall(element("div", "dropdown") + r'[^>]*\sclass="([^"]*)"', nav)
-
-    assert set(menus) == {"dropdown"}
+# a navbar item carries only its hooks: each menu the bare `dropdown`, and the Month
+# item alone an id
+@pytest.mark.parametrize(
+    "path, read, expect",
+    [
+        pytest.param(
+            "/",
+            lambda nav: [
+                classes.split()
+                for classes in re.findall(
+                    element("div", "dropdown") + r'[^>]*\sclass="([^"]*)"', nav
+                )
+            ],
+            [["dropdown"]] * DROPDOWNS,
+            id="menus_carry_no_flag",
+        ),
+        pytest.param(
+            "/expenses/",
+            lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]*)"', nav),
+            ["nav-month"],
+            id="only_the_month_item_carries_an_id",
+        ),
+    ],
+)
+def test_a_navbar_item_carries_its_hooks_alone(client_logged, path, read, expect):
+    assert read(_nav(client_logged, path)) == expect
 
 
 @pytest.mark.parametrize(
@@ -124,14 +164,14 @@ def test_the_navbar_menus_carry_no_flag(client_logged):
                 (reverse("debts:tab_borrow_returns"), "Grąžinau"),
             ],
         ),
-        # the Summary's Tabs at 5 years, then each legacy page not yet moved
+        # the Summary's Tabs at 5 years
         (
             "/summary/",
             [
                 ("/summary/balance/5/", "Pajamos ir išlaidos"),
                 ("/summary/saved/5/", "Pajamos ir taupymas"),
                 ("/summary/funds/5/", "Taupymas"),
-                ("/summary/expenses/", "Išlaidos"),
+                ("/summary/expenses/5/", "Išlaidos"),
             ],
         ),
     ],
@@ -197,13 +237,6 @@ def _menu_links(content: str) -> list[tuple[str, str]]:
         pytest.param(
             "/expenses/",
             _nav,
-            lambda nav: re.findall(r'<div\b[^>]*\bid="([^"]*)"', nav),
-            ["nav-month"],
-            id="only_the_month_item_carries_an_id",
-        ),
-        pytest.param(
-            "/expenses/",
-            _nav,
             _menu_links,
             _month_list("days"),
             id="the_month_list_opens_dienos",
@@ -240,22 +273,6 @@ def _menu_links(content: str) -> list[tuple[str, str]]:
 )
 def test_the_navbar_month_item_on_each_page(client_logged, path, fetch, read, expect):
     assert read(fetch(client_logged, path)) == expect
-
-
-def test_the_navbar_month_list_opens_the_url_its_page_hands_over():
-    nav = render_to_string(
-        "nav_month.html",
-        {
-            "month_names": ["Sausis", "Vasaris"],
-            "month_url_name": "bookkeeping:month_plan",
-            "nav_active": frozenset(),
-        },
-    )
-
-    assert re.findall(r'<a href="([^"]+)">([^<]+)</a>', _month_menu(nav)) == [
-        ("/month/plan/1/", "Sausis"),
-        ("/month/plan/2/", "Vasaris"),
-    ]
 
 
 # the Month fragment's `oob` (or a page's `id`) lights no item that passes none
@@ -299,12 +316,12 @@ def test_the_navbar_acts_are_buttons_that_open_their_form(client_logged):
         ("/savings/type/new/", "Fondą"),
     ]
 
-    assert re.findall(r'hx-get="([^"]+)"', nav) == [url for url, _ in forms]
+    # every element of the navbar that sends a request, then each act's form and label
     assert (
+        re.findall(r'<(\w+)\b[^>]*\shx-get="([^"]+)"', nav),
         re.findall(
             r'<button type="button" hx-get="([^"]+)" hx-target="#mainModal">'
             r"([^<]+)</button>",
             nav,
-        )
-        == forms
-    )
+        ),
+    ) == ([("button", url) for url, _ in forms], forms)
