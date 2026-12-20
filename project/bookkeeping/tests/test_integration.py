@@ -13,8 +13,10 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import (
     FIND_TIP,
     PINNED,
+    RACE_WAIT,
     SCROLL_PAST_THE_TOP_OF,
     Browser,
+    PlaywrightTimeoutError,
 )
 from ...core.tests.utils import MONTH_NAMES, select_year
 from ...expenses.tests.factories import (
@@ -497,10 +499,48 @@ class _Webtest(TestCase, Browser):
         select_year(UserFactory(), 1999)
 
 
+# a failed `race`'s `second`s: one doing nothing, one clicking what is not there
+def _no_step(test):
+    pass
+
+
+def _click_nowhere(test):
+    test.page.locator("#nowhere").click()
+
+
+# (name, `second`, `drawn`, the step its error names)
+FAILED_RACES = (
+    ("drawn_never_true", _no_step, "() => false", "`drawn` (() => false)"),
+    ("second_never_done", _click_nowhere, "() => true", "`second`"),
+)
+
+
 @pytest.mark.webtest
 class BookkeepingIndex(_Webtest):
-    # `race`, Browser's: a pause stands in for the busy CPU its scrim comment names
-    def test_a_races_second_sent_late_still_lands(self):
+    # `race`, Browser's: a `second` sent late lands (a pause stands in for the busy
+    # CPU its scrim comment names), and the page's animations and waits run as before
+    @parameterized.expand(
+        [
+            (
+                "landing",
+                lambda test: test.page.locator("#tab-balance").get_attribute(
+                    "aria-selected"
+                ),
+                "true",
+            ),
+            (
+                "leaving_the_animations_running",
+                lambda test: test._timeline_runs(),
+                True,
+            ),
+            (
+                "leaving_waits_past_the_race_cut",
+                lambda test: test._waits_past_the_race_cut(),
+                True,
+            ),
+        ]
+    )
+    def test_a_races_second_sent_late(self, _, read, expected):
         self.open("/")
         self.race(
             INDEX_TABS["funds"].url,
@@ -509,42 +549,47 @@ class BookkeepingIndex(_Webtest):
             "() => !!document.querySelector('#tab_content :not([data-old])')",
         )
 
-        assert self.page.locator("#tab-balance").get_attribute("aria-selected") == (
-            "true"
-        )
+        assert read(self) == expected
 
-    # `race`, Browser's: a `second` whose answer never draws fails in seconds, not
-    # after a 30 s timeout, and lets its held answer through
+    # `race`, Browser's: a step that never ends fails in seconds, not after a 30 s
+    # timeout, and lets its held answer through
     @parameterized.expand(
         [
-            (
-                "naming_the_step",
-                lambda test, raised, took: (str(raised.value), took < 10),
+            row
+            for name, second, drawn, step in FAILED_RACES
+            for row in (
                 (
-                    f"race on {INDEX_TABS['funds'].url}:"
-                    " `drawn` not true in 5 s: () => false",
+                    f"{name}_naming_the_step",
+                    second,
+                    drawn,
+                    lambda test, raised, took: (str(raised.value), took < 10),
+                    (
+                        f"race on {INDEX_TABS['funds'].url}: {step} not done in 5 s",
+                        True,
+                    ),
+                ),
+                (
+                    f"{name}_releasing_its_held_answer",
+                    second,
+                    drawn,
+                    lambda test, raised, took: test.page.evaluate(
+                        "() => !!document.querySelector("
+                        "'#tab_content .stat-cards:not([data-old])')"
+                    ),
                     True,
                 ),
-            ),
-            (
-                "releasing_its_held_answer",
-                lambda test, raised, took: test.page.evaluate(
-                    "() => !!document.querySelector("
-                    "'#tab_content .stat-cards:not([data-old])')"
-                ),
-                True,
-            ),
+            )
         ]
     )
-    def test_a_races_answer_never_drawn_fails(self, _, read, expected):
+    def test_a_failed_race(self, _, second, drawn, read, expected):
         self.open("/")
         started = time.monotonic()
         with pytest.raises(AssertionError) as raised:
             self.race(
                 INDEX_TABS["funds"].url,
                 lambda: self.page.locator("#tab-funds").click(),
-                lambda: None,
-                "() => false",
+                lambda: second(self),
+                drawn,
             )
         took = time.monotonic() - started
         self.wait_until_idle()
@@ -1066,6 +1111,21 @@ class BookkeepingIndex(_Webtest):
     def _click_balance_late(self):
         self.page.wait_for_timeout(500)
         self.page.locator("#tab-balance").click()
+
+    def _waits_past_the_race_cut(self) -> bool:
+        """Whether a wait may last a second past `race`'s cut."""
+        ends = self.page.evaluate("() => performance.now()") + (RACE_WAIT + 1) * 1000
+        try:
+            self.page.wait_for_function("(ends) => performance.now() > ends", arg=ends)
+        except PlaywrightTimeoutError:
+            return False
+        return True
+
+    def _timeline_runs(self) -> bool:
+        """Whether the page's animation clock moves over 100 ms."""
+        before = self.page.evaluate("() => document.timeline.currentTime")
+        self.page.wait_for_timeout(100)
+        return self.page.evaluate("(t) => document.timeline.currentTime > t", before)
 
     def press_the_pill(self, url_name):
         url = reverse(url_name)

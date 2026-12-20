@@ -47,8 +47,10 @@ IDLE = """([token, needed]) => {
     return window.idleStreak.quiet >= needed;
 }"""
 WIDTH, HEIGHT = 1280, 900
-# seconds `race` waits for its held GET and for `second`'s answer
+# seconds each step of `race` may take: the held GET, `second`, its answer drawn
 RACE_WAIT = 5
+# milliseconds, Playwright's default for every wait, which it offers no getter for
+PLAYWRIGHT_TIMEOUT = 30_000
 # a fresh clone's webtests without the browser: skipped, so `uv run pytest` ends
 # green; webtests.sh counts a skip as red
 NO_BROWSER = (
@@ -260,33 +262,43 @@ class Browser(StaticLiveServerTestCase):
         """`first` sends a GET whose url holds `held`: the server answers it at once,
         the page only once `second`'s answer is drawn (`drawn`, a JS predicate), so
         the first answer arrives last. What `#tab_content` held before `second` is
-        marked `data-old`. Until `second` is sent the page's CSS animations and
-        transitions stand still: a `second` clicking what one reveals waits in vain."""
-        # 340 ms into the held request the scrim takes clicks (its reveal's delay and
-        # half its run), and a busy CPU puts `second` past it
-        self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
+        marked `data-old`."""
+        answers = []
         try:
-            answers = self._held(held, first)
-            second()
-        finally:
-            self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 1})
-        route, response = answers[0]
-        try:
-            self.page.wait_for_function(drawn, timeout=RACE_WAIT * 1000)
-        except PlaywrightTimeoutError as error:
-            raise AssertionError(
-                f"race on {held}: `drawn` not true in {RACE_WAIT} s: {drawn}"
-            ) from error
+            # 340 ms into the held request the scrim takes clicks (its reveal's delay
+            # and half its run), and a busy CPU puts `second` past it
+            self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
+            try:
+                self._hold(held, first, answers)
+                self._within_race_wait(held, "`second`", second)
+            finally:
+                self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 1})
+            self._within_race_wait(
+                held, f"`drawn` ({drawn})", lambda: self.page.wait_for_function(drawn)
+            )
         finally:
             # a route left held warns from a later test, once its handler is collected
-            route.fulfill(response=response)
+            for route, response in answers:
+                route.fulfill(response=response)
         self.wait_until_idle()
         self.wait_two_frames()
 
-    def _held(self, held: str, first) -> list:
-        """The (route, answer) of the GET `first` sends, held, `#tab_content`'s
-        elements marked `data-old`."""
-        answers = []
+    def _within_race_wait(self, held: str, step: str, act):
+        """`act`, each Playwright wait in it cut to `RACE_WAIT`, a timeout naming
+        `step` of the race on `held`."""
+        self.page.set_default_timeout(RACE_WAIT * 1000)
+        try:
+            act()
+        except PlaywrightTimeoutError as error:
+            raise AssertionError(
+                f"race on {held}: {step} not done in {RACE_WAIT} s"
+            ) from error
+        finally:
+            self.page.set_default_timeout(PLAYWRIGHT_TIMEOUT)
+
+    def _hold(self, held: str, first, answers: list):
+        """Into `answers` the (route, answer) of the GET `first` sends, held;
+        `#tab_content`'s elements marked `data-old`."""
         self.page.route(
             lambda url: held in url,
             lambda route: answers.append((route, route.fetch())),
@@ -303,7 +315,6 @@ class Browser(StaticLiveServerTestCase):
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
         )
-        return answers
 
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
