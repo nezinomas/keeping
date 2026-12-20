@@ -1,3 +1,4 @@
+import time
 from datetime import date
 from unittest.mock import patch
 
@@ -498,6 +499,58 @@ class _Webtest(TestCase, Browser):
 
 @pytest.mark.webtest
 class BookkeepingIndex(_Webtest):
+    # `race`, Browser's: a pause stands in for the busy CPU its scrim comment names
+    def test_a_races_second_sent_late_still_lands(self):
+        self.open("/")
+        self.race(
+            INDEX_TABS["funds"].url,
+            lambda: self.page.locator("#tab-funds").click(),
+            self._click_balance_late,
+            "() => !!document.querySelector('#tab_content :not([data-old])')",
+        )
+
+        assert self.page.locator("#tab-balance").get_attribute("aria-selected") == (
+            "true"
+        )
+
+    # `race`, Browser's: a `second` whose answer never draws fails in seconds, not
+    # after a 30 s timeout, and lets its held answer through
+    @parameterized.expand(
+        [
+            (
+                "naming_the_step",
+                lambda test, raised, took: (str(raised.value), took < 10),
+                (
+                    f"race on {INDEX_TABS['funds'].url}:"
+                    " `drawn` not true in 5 s: () => false",
+                    True,
+                ),
+            ),
+            (
+                "releasing_its_held_answer",
+                lambda test, raised, took: test.page.evaluate(
+                    "() => !!document.querySelector("
+                    "'#tab_content .stat-cards:not([data-old])')"
+                ),
+                True,
+            ),
+        ]
+    )
+    def test_a_races_answer_never_drawn_fails(self, _, read, expected):
+        self.open("/")
+        started = time.monotonic()
+        with pytest.raises(AssertionError) as raised:
+            self.race(
+                INDEX_TABS["funds"].url,
+                lambda: self.page.locator("#tab-funds").click(),
+                lambda: None,
+                "() => false",
+            )
+        took = time.monotonic() - started
+        self.wait_until_idle()
+
+        assert read(self, raised, took) == expected
+
     @parameterized.expand(
         [
             ("opens_its_form", "forms", 1),
@@ -1009,6 +1062,10 @@ class BookkeepingIndex(_Webtest):
             "  .reduce((sum, c) => sum + c.colSpan, 0)))]}; }",
             DEBTS_SWITCH,
         )
+
+    def _click_balance_late(self):
+        self.page.wait_for_timeout(500)
+        self.page.locator("#tab-balance").click()
 
     def press_the_pill(self, url_name):
         url = reverse(url_name)

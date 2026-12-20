@@ -11,6 +11,7 @@ import pytest
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 from ...users.tests.factories import UserFactory
@@ -46,6 +47,8 @@ IDLE = """([token, needed]) => {
     return window.idleStreak.quiet >= needed;
 }"""
 WIDTH, HEIGHT = 1280, 900
+# seconds `race` waits for its held GET and for `second`'s answer
+RACE_WAIT = 5
 # a fresh clone's webtests without the browser: skipped, so `uv run pytest` ends
 # green; webtests.sh counts a skip as red
 NO_BROWSER = (
@@ -257,7 +260,32 @@ class Browser(StaticLiveServerTestCase):
         """`first` sends a GET whose url holds `held`: the server answers it at once,
         the page only once `second`'s answer is drawn (`drawn`, a JS predicate), so
         the first answer arrives last. What `#tab_content` held before `second` is
-        marked `data-old`."""
+        marked `data-old`. Until `second` is sent the page's CSS animations and
+        transitions stand still: a `second` clicking what one reveals waits in vain."""
+        # 340 ms into the held request the scrim takes clicks (its reveal's delay and
+        # half its run), and a busy CPU puts `second` past it
+        self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
+        try:
+            answers = self._held(held, first)
+            second()
+        finally:
+            self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 1})
+        route, response = answers[0]
+        try:
+            self.page.wait_for_function(drawn, timeout=RACE_WAIT * 1000)
+        except PlaywrightTimeoutError as error:
+            raise AssertionError(
+                f"race on {held}: `drawn` not true in {RACE_WAIT} s: {drawn}"
+            ) from error
+        finally:
+            # a route left held warns from a later test, once its handler is collected
+            route.fulfill(response=response)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+    def _held(self, held: str, first) -> list:
+        """The (route, answer) of the GET `first` sends, held, `#tab_content`'s
+        elements marked `data-old`."""
         answers = []
         self.page.route(
             lambda url: held in url,
@@ -266,7 +294,7 @@ class Browser(StaticLiveServerTestCase):
         )
         first()
         # the route's handler runs only while Playwright waits
-        for _ in range(250):
+        for _ in range(RACE_WAIT * 50):
             if answers:
                 break
             self.page.wait_for_timeout(20)
@@ -275,12 +303,7 @@ class Browser(StaticLiveServerTestCase):
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
         )
-        second()
-        self.page.wait_for_function(drawn)
-        route, response = answers[0]
-        route.fulfill(response=response)
-        self.wait_until_idle()
-        self.wait_two_frames()
+        return answers
 
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
