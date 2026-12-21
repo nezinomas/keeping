@@ -93,8 +93,7 @@ reads 0 or has no data, its `data-cell="empty"` fading it to `$hair`.
 `cellformat` and `cell_state` judge a figure by its drawn cents; `{% empty_mark %}`
 draws it where a cell already knows it has no figure; `empty_mark_state` reads it
 back from text Python drew (the Type table). Not a blank cell, which is a cell with no
-meaning (an average's Balance), `data-cell="empty"` with no text. The legacy pages
-keep their "-" (`legacy_cell_state`).
+meaning (an average's Balance), `data-cell="empty"` with no text.
 _Avoid_: dash, nothing, blank
 
 **Figure cell**:

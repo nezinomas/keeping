@@ -106,17 +106,6 @@ def empty_mark_state(text: str):
 
 
 @register.filter
-def legacy_cell_state(value):
-    """The legacy Summary pages' state, frozen with their look: any falsy value is
-    empty, a figure under half a cent is not."""
-    state = ""
-    if not value:
-        state = "empty"
-
-    return state
-
-
-@register.filter
 def sign(value):
     """A figure's `data-sign`: none for a zero or no value; text that is no number
     raises, as `cellformat` does."""
