@@ -85,6 +85,7 @@ SUMMARY_SCRIPTS = [
     "chart_summary_incomes_types.js",
     "chart_summary_savings_and_incomes.js",
     "chart_summary_savings.js",
+    "chart_summary_expenses.js",
 ]
 # a paper notice's text: the Tab's, or one in place of a chart
 MISSING_YEARS = "Trūksta duomenų. Reikia bent dviejų metų duomenų."

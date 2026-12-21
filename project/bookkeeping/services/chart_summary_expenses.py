@@ -226,6 +226,25 @@ class SmallCharts:
         heights = [cents for chart in charts for cents in chart.series]
         return cls(tuple(row.year for row in rows), charts, max(heights, default=0))
 
+    @property
+    def script_data(self) -> dict:
+        """What the page's script draws, each chart named by its item's box, each
+        year whether it spent, so the script prints its figure and compares none."""
+        return {
+            "years": list(self.years),
+            # a top of 0 (expenses of 0 alone) is none: Highcharts' null, Avoid None 5
+            "y_max": self.y_max or None,
+            "charts": [
+                {
+                    "id": chart.item.box_id,
+                    "series": list(chart.series),
+                    "spent": [cents > 0 for cents in chart.series],
+                    "total": chart.total,
+                }
+                for chart in self.charts
+            ],
+        }
+
 
 def _sums(user: User, items: list[PickerItem]) -> list[dict]:
     """Each year's sum of each Expense name the chosen items hold."""

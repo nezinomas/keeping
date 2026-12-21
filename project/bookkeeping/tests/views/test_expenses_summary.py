@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date
 from html import unescape
@@ -302,11 +303,16 @@ def _totals(content):
     )
 
 
-LABELS = (["Rūšys"], ["Ieškoti rūšies"] * 2, ["Išlaidos pagal metus"])
+# the Panel titles: each Small chart's item as ticked, then the table's
+LABELS = (
+    ["Rūšys"],
+    ["Ieškoti rūšies"] * 2,
+    ["Agurkai / ėriukas", "čiulpinukai", "Išlaidos pagal metus"],
+)
 
 
 def _labels(content):
-    """The picker's head, its search's placeholder and name, the table's title."""
+    """The picker's head, its search's placeholder and name, the Panels' titles."""
     search = re.findall(
         r'<input type="search" id="expense-picker-search"[^>]*'
         r'placeholder="([^"]*)" aria-label="([^"]*)"',
@@ -607,6 +613,117 @@ def test_the_table_draws_each_year_newest_first_and_viso(
 ):
     with time_machine.travel(today):
         assert _table_rows(_get(client_logged, seed())) == expected
+
+
+def _small_charts(content):
+    """Each Small chart's Panel title and the item its total and container name, then
+    the one script of their series, totals and y top."""
+    data = re.findall(
+        r'<script id="chart-small-data" type="application/json">(.*?)</script>',
+        content,
+    )
+    return (
+        re.findall(
+            rf"<h2 {hook('panel__title')}>([^<]*)<span\b[^>]*"
+            r'\bid="chart-small-([\w-]+)-total"[^>]*></span></h2>\s*'
+            r'<div id="chart-small-\2-container"></div>',
+            content,
+        ),
+        [json.loads(each) for each in data],
+    )
+
+
+def _bread_a_coffee_name_and_tea():
+    """Bread and a coffee name spent in the Span, tea nothing."""
+    coffee, beans = _spent("Kava", "Pupelės", 30_000, year=1999)
+    bread, _ = _spent("Duona", "Kita", 20_000, year=2000)
+    return bread.pk, f"{coffee.pk}:{beans.pk}", ExpenseTypeFactory(title="Arbata").pk
+
+
+def _spent_nothing(tea):
+    """Tea's one expense in the Span, of 0."""
+    tea_type = ExpenseTypeFactory(title="Arbata")
+    ExpenseFactory(
+        date=date(2000, 1, 1),
+        expense_type=tea_type,
+        expense_name=ExpenseNameFactory(parent=tea_type),
+        price=0,
+    )
+    return _types(tea)
+
+
+def _small_chart(item, series, spent, total):
+    """A chart's script data; a year prints its figure when it spent (C9)."""
+    return {
+        "id": item.replace(":", "-"),
+        "series": series,
+        "spent": spent,
+        "total": total,
+    }
+
+
+# A1, Q37: a Small chart per chosen item in the picker's order, a flat one of total 0
+# for nothing spent; one script of their series, oldest first, totals and one y top
+@pytest.mark.parametrize(
+    "query, expected",
+    [
+        pytest.param(
+            lambda bread, beans, tea: _types(beans, bread, tea),
+            lambda bread, beans, tea: (
+                [
+                    ("Arbata", str(tea)),
+                    ("Duona", str(bread)),
+                    ("Kava / Pupelės", beans.replace(":", "-")),
+                ],
+                [
+                    {
+                        "years": [1999, 2000],
+                        "y_max": 30_000,
+                        "charts": [
+                            _small_chart(str(tea), [0, 0], [False, False], 0),
+                            _small_chart(
+                                str(bread), [0, 20_000], [False, True], 20_000
+                            ),
+                            _small_chart(beans, [30_000, 0], [True, False], 30_000),
+                        ],
+                    }
+                ],
+            ),
+            id="a_type_a_name_and_nothing_spent",
+        ),
+        # A3b: an expense of 0 alone sets no y top, Highcharts' null (Avoid None 5)
+        pytest.param(
+            lambda bread, beans, tea: _spent_nothing(tea),
+            lambda bread, beans, tea: (
+                [("Arbata", str(tea))],
+                [
+                    {
+                        "years": [1999, 2000],
+                        "y_max": None,
+                        "charts": [_small_chart(str(tea), [0, 0], [False, False], 0)],
+                    }
+                ],
+            ),
+            id="an_expense_of_0",
+        ),
+        pytest.param(
+            lambda bread, beans, tea: "?types=",
+            lambda bread, beans, tea: ([], []),
+            id="nothing_ticked",
+        ),
+        pytest.param(
+            lambda bread, beans, tea: _types(
+                _spent("Grikiai", "Kita", 300, 1990)[0].pk
+            ),
+            lambda bread, beans, tea: ([], []),
+            id="no_records",
+        ),
+    ],
+)
+def test_the_results_draw_a_small_chart_per_chosen_item(client_logged, query, expected):
+    items = _bread_a_coffee_name_and_tea()
+
+    assert _small_charts(_get(client_logged, query(*items))) == expected(*items)
 
 
 # Q20: a user with nothing spent ticks nothing, and the reload asks the bare Tab, so

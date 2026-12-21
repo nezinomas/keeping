@@ -14,6 +14,7 @@
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_savings_and_incomes.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_savings.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_expenses.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'js/expense_picker.js' %}"></script>
 {% endblock head_scripts %}
 
@@ -31,5 +32,8 @@
     onTabContent('chart-incomes-types-data', drawSummaryIncomesTypes);
     onTabContent('chart-saved-data', drawSummarySaved);
     onTabContent('chart-funds-data', drawSummaryFunds);
+    // a tick swaps the results alone, and a notice in place of the charts still
+    // clears the ones it took out
+    onTabContent('expense-results', drawSummaryExpenses, 'tab_content', 'expense-results');
 </script>
 {% endblock tab_listeners %}

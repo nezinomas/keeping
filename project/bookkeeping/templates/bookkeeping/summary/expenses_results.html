@@ -18,6 +18,16 @@
 {% elif not records %}
 <c-notice>{% translate 'No records' %}</c-notice>
 {% else %}
+<div class="small-charts">
+    {% for item in chosen_items %}
+    <c-panel title="{{ item.column }}">
+        <c-slot name="title_control"><span class="panel__aside" id="chart-small-{{ item.box_id }}-total"></span></c-slot>
+        <div id="chart-small-{{ item.box_id }}-container"></div>
+    </c-panel>
+    {% endfor %}
+</div>
+{{ small_charts.script_data|json_script:"chart-small-data" }}
+
 <c-panel table title="{% translate 'Expenses by year' %}">
     <div class="table-responsive">
         <c-paper-table>

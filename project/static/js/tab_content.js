@@ -1,6 +1,8 @@
-// draws a chart on load and after each swap into its target (a tab's, by default),
-// wherever its data is on the page
-function onTabContent(dataId, draw, targetId = 'tab_content') {
+// draws a chart on load and after each swap into one of its targets (a tab's, by
+// default), wherever its data is on the page
+function onTabContent(dataId, draw, ...targetIds) {
+    const targets = targetIds.length ? targetIds : ['tab_content'];
+
     function drawIfShown() {
         if (document.getElementById(dataId)) {
             draw();
@@ -10,7 +12,7 @@ function onTabContent(dataId, draw, targetId = 'tab_content') {
     document.addEventListener('DOMContentLoaded', drawIfShown);
 
     htmx.on('htmx:after:swap', function (event) {
-        if (event.detail.ctx.target.id === targetId) {
+        if (targets.includes(event.detail.ctx.target.id)) {
             drawIfShown();
         }
     });

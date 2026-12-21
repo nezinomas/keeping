@@ -155,3 +155,20 @@
         color: $ink-muted;
     }
 }
+
+// a Small chart per chosen item, wrapped as the width allows: one in a row on a phone
+.paper-skin .small-charts {
+    display: grid;
+    gap: 32px;
+    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+    margin-bottom: calc($gap * 2);
+
+    // each Panel's title and chart are rows of the grid's own, so a title wrapped
+    // to two lines lowers every plot in its row alike: their zero lines stay level
+    > .panel {
+        display: grid;
+        grid-row: span 2;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+}

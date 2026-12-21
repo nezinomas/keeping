@@ -55,6 +55,18 @@ SUMMARY_CHART_ROOTS = (
 )
 SAVED_CHART_ROOT = "#chart-saved-container .highcharts-root"
 FUNDS_CHART_ROOTS = '[id^="chart-funds-"] .highcharts-root'
+SMALL_CHART_ROOTS = '[id^="chart-small-"] .highcharts-root'
+# a Small chart's `read_chart` reads: the years labelled, the figures printed
+SMALL_CHART_YEARS = (
+    "return c.xAxis[0].tickPositions.map(p => c.xAxis[0].categories[p]);"
+)
+SMALL_CHART_TOTAL = (
+    "return c.container.closest('.panel').querySelector('.panel__aside').textContent;"
+)
+SMALL_CHART_FIGURES = (
+    "return c.series[0].points.filter(p => p.dataLabel)"
+    ".map(p => p.dataLabel.element.textContent);"
+)
 FUNDS_CHART = "chart-funds-funds-container"
 FUNDS_SUM_CHART = "chart-funds-funds_shares_pensions-container"
 # a Summary chart's `read_chart` script: each series' name, points and printed
@@ -347,6 +359,27 @@ def _funds_years(first=1997):
 def _funds_last_years():
     """`_funds_years` in the two years before today's, inside every Span."""
     _funds_years(date.today().year - 2)
+
+
+def _picked_items():
+    """Three types this year, Kava with two names, so a search can match a type, a name
+    or neither: Duona the biggest, then Kava, then Žaislai."""
+    on = date(date.today().year, 1, 1)
+    items = {}
+    for type_title, names, price in (
+        ("Duona", ("Batonas",), 30000),
+        ("Kava", ("Pupelės", "Malta"), 20000),
+        ("Žaislai", ("Lėlės",), 10000),
+    ):
+        expense_type = ExpenseTypeFactory(title=type_title)
+        spent_on = [
+            ExpenseNameFactory(title=name, parent=expense_type) for name in names
+        ]
+        ExpenseFactory(
+            date=on, expense_type=expense_type, expense_name=spent_on[0], price=price
+        )
+        items[type_title] = expense_type.pk
+    return items
 
 
 def _saved_every_year():
@@ -1165,6 +1198,14 @@ class BookkeepingChartTabs(_Webtest):
                 FUNDS_CHART_ROOTS,
                 6,
             ),
+            (
+                "summary_expenses",
+                _picked_items,
+                "/summary/balance/5/",
+                "expenses",
+                SMALL_CHART_ROOTS,
+                3,
+            ),
         ]
     )
     def test_a_charts_tab_draws_its_charts_by_click(
@@ -1294,6 +1335,23 @@ class BookkeepingChartTabs(_Webtest):
                 _funds_last_years,
                 "/summary/funds/10/",
                 FUNDS_CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            # opened with no `types`: the six biggest, here all three
+            (
+                "summary_expenses",
+                _picked_items,
+                "/summary/expenses/10/",
+                SMALL_CHART_ROOTS,
+                _draws,
+                [3, ["redrawn"] * 3, 3],
+            ),
+            (
+                "summary_expenses_errors",
+                _picked_items,
+                "/summary/expenses/10/",
+                SMALL_CHART_ROOTS,
                 _errors,
                 [],
             ),
@@ -2267,27 +2325,6 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
         assert self._printed_figures(container) == printed
 
 
-def _picked_items():
-    """Three types this year, Kava with two names, so a search can match a type, a name
-    or neither: Duona the biggest, then Kava, then Žaislai."""
-    on = date(date.today().year, 1, 1)
-    items = {}
-    for type_title, names, price in (
-        ("Duona", ("Batonas",), 30000),
-        ("Kava", ("Pupelės", "Malta"), 20000),
-        ("Žaislai", ("Lėlės",), 10000),
-    ):
-        expense_type = ExpenseTypeFactory(title=type_title)
-        spent_on = [
-            ExpenseNameFactory(title=name, parent=expense_type) for name in names
-        ]
-        ExpenseFactory(
-            date=on, expense_type=expense_type, expense_name=spent_on[0], price=price
-        )
-        items[type_title] = expense_type.pk
-    return items
-
-
 PICKER_BOX = "#expense-picker input[value='{}']"
 RESULT_COLUMNS = (
     "() => [...(document.querySelector('#expense-results thead')?.querySelectorAll('th')"
@@ -2435,3 +2472,112 @@ class BookkeepingSummaryExpenses(_Webtest):
         self.wait_two_frames()
 
         assert self.page.evaluate(SHOWN_ROWS) == shown
+
+    # A1: each tick redraws a Small chart per chosen item, once, keeps none it took out
+    # (`live`), and a second swap throws nothing
+    @parameterized.expand(
+        [
+            ("one_tick", ["Kava"], {"roots": 2, "live": 2, "draws": 2, "errors": []}),
+            (
+                "two_ticks",
+                ["Kava", "Duona"],
+                {"roots": 1, "live": 1, "draws": 3, "errors": []},
+            ),
+            # the last box unticked draws the notice, no data to draw from
+            (
+                "every_box",
+                ["Kava", "Duona", "Žaislai"],
+                {"roots": 0, "live": 0, "draws": 3, "errors": []},
+            ),
+        ]
+    )
+    def test_each_tick_draws_a_small_chart_per_chosen_item(self, _, unticked, drawn):
+        items = self._open()
+        self.page.evaluate(
+            "() => {" + CATCH_ERRORS + " window.draws = 0;"
+            " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++); }"
+        )
+        for title in unticked:
+            _untick(self, items, title)
+
+        assert (
+            self.page.evaluate(
+                f"() => ({{roots: document.querySelectorAll('{SMALL_CHART_ROOTS}')"
+                ".length, live: Highcharts.charts.filter(c => c).length,"
+                " draws: window.draws, errors: window.errors})"
+            )
+            == drawn
+        )
+
+    # A3, Q36: each Small chart's total and figures by `paperMoney`, one y top for all
+    # (Duona 300,00, Kava 200,00, Žaislai 100,00; Arbata nothing, Q37's flat chart)
+    @parameterized.expand(
+        [
+            ("totals", SMALL_CHART_TOTAL, ["0", "0,3k", "0,2k", "0,1k"]),
+            ("figures", SMALL_CHART_FIGURES, [[], ["0,3k"], ["0,2k"], ["0,1k"]]),
+            ("y_tops", "return c.yAxis[0].max;", [300] * 4),
+        ]
+    )
+    def test_each_small_chart_prints_its_figures_on_one_y_top(self, _, read, expected):
+        items = _picked_items() | {"Arbata": ExpenseTypeFactory(title="Arbata").pk}
+        query = "&".join(f"types={pk}" for pk in items.values())
+        self.open(f"/summary/expenses/5/?{query}")
+
+        assert [
+            self.read_chart(f"chart-small-{items[title]}-container", read)
+            for title in ("Arbata", "Duona", "Kava", "Žaislai")
+        ] == expected
+
+    # A3, PH-4: years labelled as the plot allows, the running year always, figures
+    # where a year has 30 px, again on a resize; A4: no third render drops figures
+    @parameterized.expand(
+        [
+            ("years", 360, SMALL_CHART_YEARS, [*range(2018, 2027, 2)]),
+            ("years_widened", 560, SMALL_CHART_YEARS, [*range(2017, 2027)]),
+            ("figures", 360, SMALL_CHART_FIGURES, []),
+            ("figures_widened", 560, SMALL_CHART_FIGURES, ["0,1k"] * 10),
+            (
+                "renders",
+                360,
+                "let renders = 0; const off = Highcharts.addEvent("
+                "Highcharts.Chart, 'render', () => renders++);"
+                " drawSummaryExpenses(); off(); return renders;",
+                2,
+            ),
+        ]
+    )
+    @time_machine.travel("2026-06-15")
+    def test_a_small_chart_makes_only_the_labels_that_fit(
+        self, _, width, read, expected
+    ):
+        bread = ExpenseTypeFactory(title="Duona")
+        for year in range(2017, 2027):
+            ExpenseFactory(
+                date=date(year, 1, 1),
+                expense_type=bread,
+                expense_name=ExpenseNameFactory(parent=bread),
+                price=10000,
+            )
+        self.open_at(f"/summary/expenses/10/?types={bread.pk}", 360)
+        self.page.set_viewport_size({"width": width, "height": 900})
+        self.wait_for_charts_to_fit()
+
+        assert self.read_chart(f"chart-small-{bread.pk}-container", read) == expected
+
+    # A3b: an item whose one expense in the Span is 0 draws its zero line, no error
+    def test_a_small_chart_of_nothing_spent_draws_its_zero_line(self):
+        nothing = ExpenseTypeFactory(title="Arbata")
+        ExpenseFactory(
+            date=date(date.today().year, 1, 1),
+            expense_type=nothing,
+            expense_name=ExpenseNameFactory(parent=nothing),
+            price=0,
+        )
+        errors = []
+        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        self.open(f"/summary/expenses/5/?types={nothing.pk}")
+
+        assert (
+            self.y_axis_labels(f"chart-small-{nothing.pk}-container"),
+            errors,
+        ) == (["0"], [])

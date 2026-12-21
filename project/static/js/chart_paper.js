@@ -45,8 +45,9 @@ var PAPER_LABEL_GAP_PX = 6;
 // A series' line, and a rule drawn as its line: 2px reads as drawn, not printed heavy.
 var PAPER_LINE_WIDTH = 2;
 
-// The two chart heights. Standard is the theme's; a chart with two panes asks for large.
-var PAPER_CHART_HEIGHT = { standard: 350, large: 420 };
+// The chart heights. Standard is the theme's; a chart with two panes asks for large; one
+// of a grid of small charts, small.
+var PAPER_CHART_HEIGHT = { standard: 350, large: 420, small: 200 };
 
 // Read once, at the table headers' breakpoint: below it a chart's text is cut to fit.
 var PAPER_WIDE = window.matchMedia("(min-width: 768px)").matches;
@@ -89,6 +90,21 @@ function paperDropCrowdedLabels() {
     }
     changing.forEach((s) => s.update({ dataLabels: { enabled: roomy } }, false));
     this.redraw();
+}
+
+// A chart whose figures started off, its box guessed too narrow: from here each render
+// sets them by the plot, as it would had they started on.
+function paperLabelsFollowRoom(chart) {
+    chart.paperLabelled = chart.series.filter((s) => s.options.dataLabels);
+    paperDropCrowdedLabels.call(chart);
+}
+
+// A swap leaves the charts it took out in `Highcharts.charts`: each swap would keep
+// one more set.
+function paperDropDetachedCharts() {
+    Highcharts.charts
+        .filter((chart) => chart && !chart.renderTo.isConnected)
+        .forEach((chart) => chart.destroy());
 }
 
 // A two-pane chart's `render` event when it prints figures: Highcharts.merge would
