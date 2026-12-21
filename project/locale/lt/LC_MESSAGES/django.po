@@ -203,18 +203,18 @@ msgid "Fact"
 msgstr "Faktas"
 
 #: .\project\bookkeeping\services\pensions.py:18
-#: .\project\bookkeeping\services\summary_savings.py:112
-#: .\project\bookkeeping\services\summary_savings.py:117
-#: .\project\bookkeeping\services\summary_savings.py:118
+#: .\project\bookkeeping\services\summary_funds.py:112
+#: .\project\bookkeeping\services\summary_funds.py:117
+#: .\project\bookkeeping\services\summary_funds.py:118
 #: .\project\pensions\templates\pensions\pensiontype_list.html:3
 #: .\project\savings\models.py:16
 msgid "Pensions"
 msgstr "Pensijos"
 
 #: .\project\bookkeeping\services\savings.py:80
-#: .\project\bookkeeping\services\summary_savings.py:112
-#: .\project\bookkeeping\services\summary_savings.py:115
-#: .\project\bookkeeping\services\summary_savings.py:119
+#: .\project\bookkeeping\services\summary_funds.py:112
+#: .\project\bookkeeping\services\summary_funds.py:115
+#: .\project\bookkeeping\services\summary_funds.py:119
 #: .\project\savings\models.py:15
 #: .\project\savings\templates\savings\index.html:19
 #: .\project\savings\templates\savings\savingtype_list.html:3
@@ -233,23 +233,23 @@ msgstr "Fondai"
 msgid "Total"
 msgstr "Viso"
 
-#: .\project\bookkeeping\services\summary_savings.py:167
+#: .\project\bookkeeping\services\summary_funds.py:167
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:12
 msgid "Profit"
 msgstr "Pelnas"
 
-#: .\project\bookkeeping\services\summary_savings.py:167
+#: .\project\bookkeeping\services\summary_funds.py:167
 #: .\project\bookkeeping\templates\cotton\year_balance.html:16
 msgid "Invested"
 msgstr "Investuota"
 
-#: .\project\bookkeeping\services\summary_savings.py
+#: .\project\bookkeeping\services\summary_funds.py
 msgid "Value"
 msgstr "Vertė"
 
-#: .\project\bookkeeping\services\summary_savings.py:112
-#: .\project\bookkeeping\services\summary_savings.py:116
-#: .\project\bookkeeping\services\summary_savings.py:119
+#: .\project\bookkeeping\services\summary_funds.py:112
+#: .\project\bookkeeping\services\summary_funds.py:116
+#: .\project\bookkeeping\services\summary_funds.py:119
 #: .\project\savings\models.py:14
 msgid "Shares"
 msgstr "Akcijos"

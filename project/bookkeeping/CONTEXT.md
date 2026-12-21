@@ -524,7 +524,7 @@ _Avoid_: savings chart, Funds table (Fondai's), Pensions table
 *Vertė*: a Fund chart's bar height and the first Taupymas Card. A year's sum of its
 group's balance rows' `market_value`, over the rows that show a profit (core's
 `profit_sums`: a fresh worth not 0, or a sale in the Close year); `total` in
-`services/summary_savings.py`. It is Invested plus Profit. A year is drawn up to the
+`services/summary_funds.py`. It is Invested plus Profit. A year is drawn up to the
 running year when its Value or its Profit is not 0. Derived by the sync, never entered.
 _Avoid_: Worth (the entered amount the rows read), total (the data key), market value,
 balance

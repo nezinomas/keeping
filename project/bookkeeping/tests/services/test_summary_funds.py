@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 
 from ....core.lib.stat_card import EmptyStatCard, StatCard
 from ...lib.span import ALL, FIVE, TEN
-from ...services.summary_savings import (
+from ...services.summary_funds import (
     NO_SWITCHES,
     span_chart,
     tab_context,

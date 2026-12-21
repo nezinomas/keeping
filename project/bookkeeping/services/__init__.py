@@ -10,6 +10,6 @@ from . import month as month
 from . import no_incomes as no_incomes
 from . import pensions as pensions
 from . import savings as savings
-from . import summary_savings as summary_savings
+from . import summary_funds as summary_funds
 from . import summary_savings_and_incomes as summary_savings_and_incomes
 from . import wealth as wealth

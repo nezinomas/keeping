@@ -124,7 +124,7 @@ FUNDS_CARDS = [
 
 
 # A4: the Tab draws the sum chart's Cards (at every Span alike:
-# `test_summary_savings.py`'s `[a_year_before_the_span]`)
+# `test_summary_funds.py`'s `[a_year_before_the_span]`)
 @time_machine.travel(FUNDS_DAY)
 def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
     with quiet_build(main_user):

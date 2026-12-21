@@ -8,7 +8,7 @@ from ....savings.models import SavingType
 from ....savings.tests.factories import SavingTypeFactory
 from ....transactions.tests.factories import SavingChangeFactory
 from ...lib.span import ALL
-from ...services import savings, summary_savings
+from ...services import savings, summary_funds
 from ..factories import PensionWorthFactory
 from ..helper import quiet_build
 from ..signals.helpers import (
@@ -23,7 +23,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _chart(user, pointer="funds"):
-    charts = summary_savings.load_service(user, date(YEAR, 12, 31), ALL)["charts"]
+    charts = summary_funds.load_service(user, date(YEAR, 12, 31), ALL)["charts"]
     return next(chart for chart in charts if chart["id"] == pointer)
 
 
