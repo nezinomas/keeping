@@ -30,6 +30,11 @@
     color: $data;
 }
 
+// a figure past a threshold: the harm marks' own steps fail AA as text
+.chart-tip--harm {
+    color: $harm;
+}
+
 // a tooltip figure whose series hue is a mark's, not a text's
 .chart-tip--second {
     color: $second-ink;
