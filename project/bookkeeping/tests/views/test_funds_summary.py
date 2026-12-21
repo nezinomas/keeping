@@ -1,15 +1,15 @@
 import re
 from datetime import date, datetime
+from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
 
-from ....core.tests.utils import hook
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ..factories import PensionWorthFactory
-from ..helper import NOTICE, PANELS, quiet_build, script_json, tab_cards
+from ..helper import NOTICE, PANELS, VOID, quiet_build, script_json, tab_cards
 from ..signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
@@ -141,6 +141,9 @@ CROWDED_YEAR = 2015
 CROWDED_DAY = f"{CROWDED_YEAR}-06-15"
 GROUPS = ["Fondai, Akcijos", "Fondai, Akcijos, Pensijos III"]
 SINGLES = ["Fondai", "Akcijos", "Pensijos III", "Pensijos II"]
+# the Tab's children: its reload listener and Cards, the Panels, then the chart data
+PAIRED = ["tab-reload", "stat-cards", *GROUPS, SINGLES, "chart-funds-data"]
+ONE_A_ROW = ["tab-reload", "stat-cards", *GROUPS, *SINGLES, "chart-funds-data"]
 
 
 def _funds_from(first):
@@ -163,33 +166,71 @@ def _pensions2_from(first):
         )
 
 
-def _rows(content):
-    """The Panels' titles before the `.chart-pair`, and those in it; None with none."""
-    before, *pair = re.split(rf"<div {hook('chart-pair')}>", content)
-    titles = [title for title, _ in PANELS.findall(before)]
-    if not pair:
-        return titles, None
-    return titles, [title for title, _ in PANELS.findall(pair[0])]
+class _TabChildren(HTMLParser):
+    """`#tab_content`'s children in page order, each named: a Panel by its title, a
+    `.chart-pair` by the list of its own children, any other by its id or first
+    class, else its tag. Any end tag but a void one closes the innermost open element,
+    so a stray or missing close moves what follows it."""
+
+    def __init__(self):
+        super().__init__()
+        # each open element's list of named children: None but for the Tab and a pair
+        self.open = []
+        self.children = []
+        # the list the next Panel title goes to, None while no Panel is open
+        self.awaiting_title = None
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        classes = values.get("class", "").split()
+        siblings = self.open[-1] if self.open else None
+        own = None
+        if values.get("id") == "tab_content":
+            own = self.children
+        elif siblings is not None and "chart-pair" in classes:
+            own = []
+            siblings.append(own)
+        elif siblings is not None and tag != "section":
+            siblings.append(values.get("id") or (classes or [tag])[0])
+        elif siblings is not None:
+            self.awaiting_title = siblings
+        if "panel__title" in classes and self.awaiting_title is not None:
+            self.awaiting_title.append("")
+        if tag not in VOID:
+            self.open.append(own)
+
+    def handle_endtag(self, tag):
+        if self.open and tag not in VOID:
+            self.open.pop()
+
+    def handle_data(self, data):
+        if self.awaiting_title and self.awaiting_title[-1] == "":
+            self.awaiting_title[-1] = data.strip()
+            self.awaiting_title = None
 
 
-# A3 (Q20.2): the two group charts wide, the four single ones two a row; past 15
-# years in any chart drawn, after the Span's cut, all six one a row
+def _tab(content):
+    parser = _TabChildren()
+    parser.feed(content)
+    return parser.children
+
+
+# A3 (Q20.2): the two group charts wide, the four single ones in one pair closed before
+# the chart data; past 15 years in any chart drawn, after the Span's cut, six siblings
 @time_machine.travel(CROWDED_DAY)
 @pytest.mark.parametrize(
     "seed, first, span, expected",
     [
-        pytest.param(_funds_from, 2001, "all", (GROUPS, SINGLES), id="15_years"),
-        pytest.param(_funds_from, 2000, "all", (GROUPS + SINGLES, None), id="16_years"),
+        pytest.param(_funds_from, 2001, "all", PAIRED, id="15_years"),
+        pytest.param(_funds_from, 2000, "all", ONE_A_ROW, id="16_years"),
         pytest.param(
             _pensions2_from,
             2000,
             "all",
-            (GROUPS + SINGLES, None),
+            ONE_A_ROW,
             id="16_years_in_pensions2",
         ),
-        pytest.param(
-            _funds_from, 2000, "10", (GROUPS, SINGLES), id="16_years_cut_to_10"
-        ),
+        pytest.param(_funds_from, 2000, "10", PAIRED, id="16_years_cut_to_10"),
     ],
 )
 def test_the_funds_tab_draws_its_charts_one_a_row_past_15_years(
@@ -200,4 +241,4 @@ def test_the_funds_tab_draws_its_charts_one_a_row_past_15_years(
 
     content = client_logged.get(f"/summary/funds/{span}/").content.decode()
 
-    assert _rows(content) == expected
+    assert _tab(content) == expected
