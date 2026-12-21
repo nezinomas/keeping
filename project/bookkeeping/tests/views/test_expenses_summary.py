@@ -13,7 +13,7 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ..helper import NOTICE, span_line
+from ..helper import NOTICE, span_items, span_line
 
 pytestmark = pytest.mark.django_db
 
@@ -352,14 +352,14 @@ def _labels(content):
         ),
         # C17: each label in its Lithuanian
         pytest.param(_labels, lambda ids: LABELS, id="labels"),
-        # the count and the Span line in place: only a tick's answer lifts them out
+        # the count and the Tab row in place: only a tick's answer lifts them out
         pytest.param(
             lambda content: re.findall(
-                r'<(?:span|div) id="(picker-count|expense-spans)"[^>]*?'
+                r'<(?:span|div) id="(picker-count|summary-spans)"[^>]*?'
                 r'( hx-swap-oob="true")?>',
                 content,
             ),
-            lambda ids: [("expense-spans", ""), ("picker-count", "")],
+            lambda ids: [("summary-spans", ""), ("picker-count", "")],
             id="in_place",
         ),
     ],
@@ -524,12 +524,12 @@ def test_only_the_span_links_and_the_reload_carry_the_selection(
             lambda coffee: f"/summary/expenses/5/?types={coffee}",
             id="pushed",
         ),
-        # A7: the Span items, outside the results, redrawn with the new selection
+        # A7: the Span items, out of band, redrawn with the new selection
         pytest.param(
-            lambda response: span_line(
+            lambda response: span_items(
                 "".join(
                     re.findall(
-                        r'<div id="expense-spans" hx-swap-oob="true">(.*?)</div>',
+                        r'<div id="summary-spans"[^>]*\shx-swap-oob="true">.*?</div>',
                         response.content.decode(),
                         re.S,
                     )
@@ -540,6 +540,15 @@ def test_only_the_span_links_and_the_reload_carry_the_selection(
                 for label, span in SPANS
             ],
             id="spans",
+        ),
+        # the Tabs stay: their scroll and their open Tab are not drawn again
+        pytest.param(
+            lambda response: re.findall(
+                r'<div id="(summary-subnav|summary-spans)"[^>]*\shx-swap-oob="true"',
+                response.content.decode(),
+            ),
+            lambda coffee: ["summary-spans"],
+            id="span_alone",
         ),
     ],
 )

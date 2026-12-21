@@ -262,9 +262,9 @@ def test_a_path_no_summary_route_spells_is_no_page(client_logged, path):
     assert client_logged.get(path).status_code == 404
 
 
-def _spans(open_span):
+def _spans(open_span, tab="balance"):
     return [
-        (label, f"/summary/balance/{span}/", span == open_span)
+        (label, f"/summary/{tab}/{span}/", span == open_span)
         for label, span in (("5 metai", "5"), ("10 metų", "10"), ("Visi metai", "all"))
     ]
 
@@ -277,8 +277,17 @@ def _named(content):
     )
 
 
-# the Span line links the open Tab at each Span; Q04.1: the page is Grafikai at every
-# Span, its title and its heading (at 5 years, test_tabs.py's title row)
+def _span_in_body(content):
+    """A Span item or a filter line from #tab_content to the page's end: the Span
+    sits in the Tab row, above it."""
+    return re.findall(
+        rf"{element('[a-z]+', 'span-item')}|{element('[a-z]+', 'filter-line')}",
+        content.split('id="tab_content"', 1)[1],
+    )
+
+
+# the Tab row's Span links each Tab at each Span, the body draws none; Q04.1: the page
+# is Grafikai at every Span, title and heading (5 years: test_tabs.py's title row)
 @pytest.mark.parametrize(
     "path, read, expected",
     [
@@ -294,6 +303,33 @@ def _named(content):
             span_line,
             _spans("all"),
             id="span_line-all_years",
+        ),
+        pytest.param(
+            "/summary/saved/10/",
+            span_line,
+            _spans("10", "saved"),
+            id="span_line-saved",
+        ),
+        pytest.param(
+            "/summary/funds/all/",
+            span_line,
+            _spans("all", "funds"),
+            id="span_line-funds",
+        ),
+        pytest.param(
+            "/summary/expenses/5/",
+            span_line,
+            _spans("5", "expenses"),
+            id="span_line-expenses",
+        ),
+        *(
+            pytest.param(path, _span_in_body, [], id=f"not_in_body-{tab}")
+            for tab, path in (
+                ("balance", "/summary/balance/5/"),
+                ("saved", "/summary/saved/5/"),
+                ("funds", "/summary/funds/5/"),
+                ("expenses", "/summary/expenses/5/"),
+            )
         ),
         *(
             pytest.param(
@@ -317,7 +353,7 @@ def test_the_summary_at_each_span_links_its_spans_and_names_itself(
 
 
 SUBNAV_OOB = re.compile(
-    r'<div id="summary-subnav" hx-swap-oob="true">(.*?)</div>\s*$', re.S
+    r'<div id="summary-subnav"[^>]*\shx-swap-oob="true">(.*?)</div>\s*$', re.S
 )
 HEADING_OOB = re.compile(
     element("h1", "visually-hidden")
@@ -344,6 +380,11 @@ HEADING_OOB = re.compile(
                 ]
             ],
             id="row",
+        ),
+        pytest.param(
+            lambda content: span_line(SUBNAV_OOB.search(content)[0]),
+            _spans("10"),
+            id="spans",
         ),
         pytest.param(HEADING_OOB.findall, ["Grafikai"], id="heading"),
         pytest.param(

@@ -414,7 +414,7 @@ The all-years page plan `bookkeeping-charts-paper-skin` builds of the four legac
 
 **Summary**:
 The page at `/summary/` (navbar *Grafikai*, its menu the four Summary Tabs): every
-year's money, the app's one all-years view, in four Summary Tabs under the Span.
+year's money, the app's one all-years view, in four Summary Tabs, the Span beside them.
 *Summary* is the word in code and urls (the navbar's section key and its rule in
 `core/context.py` say `charts` today); *Grafikai* is its Lithuanian label alone. Core's
 *Overview* avoids "summary", core's *Type table* "summary table" and the Year strip
@@ -435,8 +435,8 @@ are the Index's, whatever a Summary path spells.
 _Avoid_: Index Tab (the Index's four), page (the four legacy pages it replaces), section
 
 **Span**:
-The years a Summary Tab draws, one of three on the skin's filter line
-(`<c-filter-line>`) under the Tabs, in this
+The years a Summary Tab draws, one of three at the Tab row's right end (on a line of
+its own under the Tabs below 840 px), in this
 order: *5 metai*, *10 metų*, *Visi metai*. The first two keep the last 5 or 10 calendar
 years ending at the running year, whether a year has rows or not, so a chart with fewer
 years draws what it has, and every year after it (core's *Coming year*, Q04.6);

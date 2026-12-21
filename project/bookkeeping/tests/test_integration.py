@@ -2049,21 +2049,23 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
     def test_the_last_span_clicked_is_the_span_drawn(self):
         _summary_years()
         drawn = (
-            "() => !!document.querySelector("
-            "'#tab_content .filter-line__item[aria-current]:not([data-old])')"
+            "() => document.querySelector("
+            "'#summary-subnav .span-item[aria-current]')?.textContent === 'Visi metai'"
         )
         self.open(reverse("bookkeeping:summary"))
         self.click_tab("balance")
         self.race(
             "/summary/balance/10/",
-            lambda: self.page.locator(".filter-line__item", has_text="10").click(),
-            lambda: self.page.locator(".filter-line__item", has_text="Visi").click(),
+            lambda: self.page.locator(".span-item", has_text="10").click(),
+            lambda: self.page.locator(".span-item", has_text="Visi").click(),
             drawn,
         )
 
         assert [
             self.page.url.removeprefix(self.live_server_url),
-            self.page.locator(".filter-line__item[aria-current]").text_content(),
+            self.page.locator(
+                "#summary-subnav .span-item[aria-current]"
+            ).text_content(),
             self.read_chart(
                 "chart-balance-container", "return c.xAxis[0].categories.length;"
             ),

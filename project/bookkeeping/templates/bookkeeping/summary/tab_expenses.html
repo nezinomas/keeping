@@ -1,7 +1,5 @@
 {% load i18n %}
 
-{% include 'bookkeeping/summary/expense_spans.html' %}
-
 <div class="expense-picker-page">
     {# outside the results a tick swaps: the search text and the list's scroll stay #}
     <details class="picker" x-data="{ query: '' }" x-init="const wide = matchMedia('(min-width: 992px)'); $el.open = wide.matches; wide.addEventListener('change', () => $el.open = wide.matches)">

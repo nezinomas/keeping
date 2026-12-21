@@ -1,8 +1,6 @@
 {% load i18n %}
 {% translate 'Data are missing. At least two years of data is required.' as missing_years %}
 
-<c-filter-line :items="spans" target="#tab_content" />
-
 {% if not chart_balance.records %}
 <c-notice>{% translate 'No records' %}</c-notice>
 {% else %}

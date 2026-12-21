@@ -237,16 +237,25 @@ def tab_table(client, url_name, panel_id):
     )
 
 
-def span_line(content):
-    """Each Span item: its label, its url, whether it is the open one."""
+# the Summary's Tab row, up to its end: the Span sits in it, after the Tabs
+SUMMARY_SUBNAV = re.compile(r'<div id="summary-subnav"[^>]*>.*?</nav>', re.S)
+SPAN_ITEM = re.compile(
+    rf'<button type="button" {hook("span-item")}( aria-current="true")?'
+    r' hx-get="([^"]+)" hx-push-url="true" hx-target="#tab_content">([^<]+)</button>'
+)
+
+
+def span_items(markup):
+    """Each Span item in `markup`: its label, its url, whether it is the open one."""
     return [
         (label, unescape(url), bool(current))
-        for current, url, label in re.findall(
-            rf'<button type="button" {hook("filter-line__item")}'
-            r'( aria-current="true")? hx-get="([^"]+)"[^>]*>([^<]+)</button>',
-            content,
-        )
+        for current, url, label in SPAN_ITEM.findall(markup)
     ]
+
+
+def span_line(content):
+    """Each Span item in the Tab row."""
+    return span_items("".join(SUMMARY_SUBNAV.findall(content)))
 
 
 def words(markup):

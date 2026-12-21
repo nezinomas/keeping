@@ -2,7 +2,8 @@
 
 {% if oob %}
 {% include 'bookkeeping/summary/expenses_count.html' %}
-{% include 'bookkeeping/summary/expense_spans.html' %}
+{# the Span alone: the Tabs carry no selection, and a redraw would scroll them back #}
+{% include 'bookkeeping/includes/summary_spans.html' %}
 {# the Tab's reload listener, its URL the selection now: a save keeps the ticks #}
 <div hx-swap-oob="outerHTML strip:true target:#tab-reload">{% include 'core/includes/tab_reload.html' %}</div>
 {% endif %}
