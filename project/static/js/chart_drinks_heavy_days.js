@@ -1,11 +1,11 @@
 function chartDrinksHeavyDays(idData, idContainer) {
     const chartData = JSON.parse(document.getElementById(idData).textContent);
 
-    // a month up to the Low-risk guideline has not crossed it, so it takes the
-    // soft step; only a month over it wears full harm
+    // a month up to the Low-risk guideline has crossed nothing, so it is the plain
+    // reading; a month over it, past High-risk too, wears the harm pair (O21.5)
     const data = chartData.data.map((y) => ({
         y: y,
-        color: y > chartData.low_risk ? "var(--skin-harm)" : "var(--skin-harm-soft)",
+        ...(y > chartData.low_risk ? PAPER_MARK_COLOURS.harm : PAPER_MARK_COLOURS.data),
     }));
 
     Highcharts.chart(idContainer, {
@@ -63,7 +63,7 @@ function chartDrinksHeavyDays(idData, idContainer) {
         series: [{
             name: chartData.text.heavy,
             data: data,
-            color: "var(--skin-harm)",
+            borderWidth: 1,
         }]
     });
 };

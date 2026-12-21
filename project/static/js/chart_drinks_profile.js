@@ -4,12 +4,8 @@ function chartDrinksProfile(idData, idContainer) {
     const chartData = JSON.parse(document.getElementById(idData).textContent);
 
     // each axis wears its series' colour, so a reader sees which scale is whose; the
-    // rate is a pale backdrop, so a solid block does not compete with the line; a
-    // layer behind is paler still and unbordered, so the two never read as one series
+    // rate is a tint inside an edge, so a solid block does not compete with the line
     const rateColor = "var(--skin-data)";
-    const rateFill = "var(--skin-data-tint)";
-    const backRateFill = "var(--skin-data-faint)";
-    const backRateBorder = "var(--skin-data-edge)";
     // two measures rather than two spans, so the skin's second hue; not harm, as an
     // Intensity is only read against a threshold
     const intensityColor = "var(--skin-second)";
@@ -36,13 +32,18 @@ function chartDrinksProfile(idData, idContainer) {
             pointPadding = front ? 0.18 : 0;
         }
 
+        // the compared span behind is the light tint, this span in front the heavy
+        // one; a lone layer is a one-series chart and stays light (Q21.2, O21.6)
+        const marks = front && layers.length > 1
+            ? PAPER_MARK_COLOURS.heavy
+            : PAPER_MARK_COLOURS.data;
+
         series.push({
             type: "column",
             name: name(chartData.text.share),
             data: layer.drinking_day_share,
             yAxis: 0,
-            color: front ? rateFill : backRateFill,
-            borderColor: front ? rateColor : backRateBorder,
+            ...marks,
             pointPadding: pointPadding,
             zIndex: 1,
             // the legend reads front layer first, whatever order they draw in
@@ -51,7 +52,7 @@ function chartDrinksProfile(idData, idContainer) {
             metric: chartData.text.share,
             unit: chartData.text.share_unit,
             layerLabel: layer.label,
-            // the axis colour: a 10%-alpha backdrop fill is invisible as a bullet
+            // the axis colour: a tint fill is too pale as a bullet
             dotColor: rateColor,
             valueClass: "chart-tip--data",
         });
@@ -187,7 +188,7 @@ function chartDrinksProfile(idData, idContainer) {
         },
         plotOptions: {
             column: {
-                borderWidth: 0.5,
+                borderWidth: 1,
                 borderRadius: 0,
                 groupPadding: 0.1,
                 // the two spans are the same months, so they share one slot rather
