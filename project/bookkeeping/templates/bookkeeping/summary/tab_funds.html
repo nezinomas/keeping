@@ -7,19 +7,19 @@
 {% if not records %}
 <c-notice>{% translate 'No records' %}</c-notice>
 {% else %}
-{% with sum=charts.0 %}
-<c-panel title="{{ sum.title }}">
-    {% include 'bookkeeping/summary/funds_chart.html' with chart=sum %}
+{% for chart in charts|slice:":2" %}
+<c-panel title="{{ chart.title }}">
+    {% include 'bookkeeping/summary/funds_chart.html' %}
 </c-panel>
-{% endwith %}
+{% endfor %}
 
-<div class="chart-pair">
-    {% for chart in charts|slice:"1:" %}
+{% if paired %}<div class="chart-pair">{% endif %}
+    {% for chart in charts|slice:"2:" %}
     <c-panel title="{{ chart.title }}">
         {% include 'bookkeeping/summary/funds_chart.html' %}
     </c-panel>
     {% endfor %}
-</div>
+{% if paired %}</div>{% endif %}
 
 {{ chart_funds|json_script:"chart-funds-data" }}
 {% endif %}

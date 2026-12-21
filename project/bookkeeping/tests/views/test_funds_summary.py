@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import time_machine
 
+from ....core.tests.utils import hook
 from ....pensions.tests.factories import PensionFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ..factories import PensionWorthFactory
@@ -62,12 +63,12 @@ def _chart_data(content):
             _every_group,
             _drawn,
             [
+                ("Fondai, Akcijos", ["funds_shares"]),
                 ("Fondai, Akcijos, Pensijos III", ["funds_shares_pensions"]),
                 ("Fondai", ["funds"]),
                 ("Akcijos", ["shares"]),
                 ("Pensijos III", ["pensions"]),
                 ("Pensijos II", ["pensions2"]),
-                ("Fondai, Akcijos", ["funds_shares"]),
             ],
             id="every_group",
         ),
@@ -75,12 +76,12 @@ def _chart_data(content):
             lambda: _fund("y", "funds"),
             _drawn,
             [
+                ("Fondai, Akcijos", ["funds_shares"]),
                 ("Fondai, Akcijos, Pensijos III", ["funds_shares_pensions"]),
                 ("Fondai", ["funds"]),
                 ("Akcijos", ["Įrašų nėra"]),
                 ("Pensijos III", ["Įrašų nėra"]),
                 ("Pensijos II", ["Įrašų nėra"]),
-                ("Fondai, Akcijos", ["funds_shares"]),
             ],
             id="a_group_with_no_rows",
         ),
@@ -88,9 +89,9 @@ def _chart_data(content):
             lambda: _fund("y", "funds"),
             _chart_data,
             [
+                ("funds_shares", [2000, 2001]),
                 ("funds_shares_pensions", [2000, 2001]),
                 ("funds", [2000, 2001]),
-                ("funds_shares", [2000, 2001]),
             ],
             id="data",
         ),
@@ -133,3 +134,70 @@ def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
     content = client_logged.get("/summary/funds/5/").content.decode()
 
     assert tab_cards(content) == FUNDS_CARDS
+
+
+# the running day of the rows below: rows from 2001 draw 15 years, from 2000 sixteen
+CROWDED_YEAR = 2015
+CROWDED_DAY = f"{CROWDED_YEAR}-06-15"
+GROUPS = ["Fondai, Akcijos", "Fondai, Akcijos, Pensijos III"]
+SINGLES = ["Fondai", "Akcijos", "Pensijos III", "Pensijos II"]
+
+
+def _funds_from(first):
+    """A Fund's rows each year from `first` to the running one."""
+    fund = SavingTypeFactory(title="y", type="funds")
+    for year in range(first, CROWDED_YEAR + 1):
+        buy(fund, 1_000, when=date(year, 1, 1))
+        worth(fund, (year - first + 1) * 1_000, month=1, day=1, year=year)
+
+
+def _pensions2_from(first):
+    """A Pension fund's rows each year from `first` to the running one."""
+    pension_type = PensionFactory(date=date(first, 1, 1)).pension_type
+    for year in range(first, CROWDED_YEAR + 1):
+        if year > first:
+            PensionFactory(date=date(year, 1, 1), pension_type=pension_type)
+        PensionWorthFactory(
+            pension_type=pension_type,
+            date=datetime(year, 1, 1, 2, tzinfo=ZoneInfo("Europe/Vilnius")),
+        )
+
+
+def _rows(content):
+    """The Panels' titles before the `.chart-pair`, and those in it; None with none."""
+    before, *pair = re.split(rf"<div {hook('chart-pair')}>", content)
+    titles = [title for title, _ in PANELS.findall(before)]
+    if not pair:
+        return titles, None
+    return titles, [title for title, _ in PANELS.findall(pair[0])]
+
+
+# A3 (Q20.2): the two group charts wide, the four single ones two a row; past 15
+# years in any chart drawn, after the Span's cut, all six one a row
+@time_machine.travel(CROWDED_DAY)
+@pytest.mark.parametrize(
+    "seed, first, span, expected",
+    [
+        pytest.param(_funds_from, 2001, "all", (GROUPS, SINGLES), id="15_years"),
+        pytest.param(_funds_from, 2000, "all", (GROUPS + SINGLES, None), id="16_years"),
+        pytest.param(
+            _pensions2_from,
+            2000,
+            "all",
+            (GROUPS + SINGLES, None),
+            id="16_years_in_pensions2",
+        ),
+        pytest.param(
+            _funds_from, 2000, "10", (GROUPS, SINGLES), id="16_years_cut_to_10"
+        ),
+    ],
+)
+def test_the_funds_tab_draws_its_charts_one_a_row_past_15_years(
+    main_user, client_logged, seed, first, span, expected
+):
+    with quiet_build(main_user):
+        seed(first)
+
+    content = client_logged.get(f"/summary/funds/{span}/").content.decode()
+
+    assert _rows(content) == expected
