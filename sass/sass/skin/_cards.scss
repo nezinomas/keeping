@@ -2,6 +2,13 @@
 @use "../abstracts/variables" as *;
 @use "tokens";
 
+// the element inside a set of exactly three Cards, which a phone keeps on one row
+@mixin in-three-cards {
+    &:is(.stat-cards:has(.trend-card:nth-child(3)):not(:has(.trend-card:nth-child(4))) *) {
+        @content;
+    }
+}
+
 // Stat Cards. `<c-stat-cards>` lives in core, so its design lives in the skin.
 
 .paper-skin {
@@ -103,6 +110,12 @@
             // label of the Card beside it rather than wrapping
             @include phone {
                 overflow-wrap: anywhere;
+
+                // at 360 three Cards' columns are 86px, a hair under Perskaitytos
+                // at full tracking, which broke the word; Barlow fits at 0.08em too
+                @include in-three-cards {
+                    letter-spacing: 0.08em;
+                }
             }
         }
 
@@ -122,9 +135,7 @@
             // three Cards keep one row on a phone; 4% under Bahnschrift's fit, as
             // Barlow off Windows is that much wider, else the figure ellipsises
             @include phone {
-                &:is(
-                    .stat-cards:has(.trend-card:nth-child(3)):not(:has(.trend-card:nth-child(4))) *
-                ) {
+                @include in-three-cards {
                     font-size: clamp(1.55rem, 7.7vw, 3.1rem);
                 }
             }
