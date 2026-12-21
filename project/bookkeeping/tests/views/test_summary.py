@@ -386,6 +386,15 @@ HEADING_OOB = re.compile(
             _spans("10"),
             id="spans",
         ),
+        # the Span inside the row is not out of band again: no swap nested in a swap
+        pytest.param(
+            lambda content: re.findall(
+                r'<div id="summary-spans"[^>]*?( hx-swap-oob="[^"]*")?>',
+                SUBNAV_OOB.search(content)[1],
+            ),
+            [""],
+            id="span_not_nested",
+        ),
         pytest.param(HEADING_OOB.findall, ["Grafikai"], id="heading"),
         pytest.param(
             lambda content: 'id="tab_content"' in content, False, id="no_target"
