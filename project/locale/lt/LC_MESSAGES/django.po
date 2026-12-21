@@ -917,11 +917,6 @@ msgstr "Atnaujinti ir uždaryti"
 msgid "Insert and Close"
 msgstr "Įrašyti ir uždaryti"
 
-#: .\project\core\templates\core\no_records.html:5
-msgid "Data missing."
-msgstr "Trūksta duomenų."
-
-#: .\project\core\templates\core\no_records.html:7
 #: .\project\bookkeeping\templates\bookkeeping\summary\tab_balance.html:2
 msgid "Data are missing. At least two years of data is required."
 msgstr "Trūksta duomenų. Reikia bent dviejų metų duomenų."
@@ -2039,10 +2034,6 @@ msgstr " ir "
 msgid "A plan for %(year)s with %(values)s already exists."
 msgstr "%(year)s metai su %(values)s  jau turi tikslą."
 
-#: .\project\plans\forms.py:178
-msgid "these details"
-msgstr "šiomis detalėmis"
-
 #: .\project\plans\forms.py:208
 msgid "Income type"
 msgstr "Pajamų rūšis"
@@ -2096,21 +2087,9 @@ msgstr "Nėra ką kopijuoti."
 msgid "%(year)s year already has plans."
 msgstr "%(year)s metai jau turi planus."
 
-#: .\project\plans\lib\calc_day_sum.py:124
-msgid "median"
-msgstr "mediana"
-
 #: .\project\plans\lib\calc_day_sum.py:125
 msgid "Necessary expenses"
 msgstr "Būtinos išlaidos"
-
-#: .\project\plans\lib\calc_day_sum.py:126
-msgid "Remains for everyday"
-msgstr "Lieka kasdienybei"
-
-#: .\project\plans\lib\calc_day_sum.py:127
-msgid "from tables above"
-msgstr "iš lentelių viršuje"
 
 #: .\project\plans\lib\calc_day_sum.py:128
 msgid "Full expenses"
@@ -2120,10 +2099,6 @@ msgstr "Visos išlaidos"
 #: .\project\plans\templates\plans\index.html:44
 msgid "Sum per day"
 msgstr "Suma dienai"
-
-#: .\project\plans\lib\calc_day_sum.py:130
-msgid "days in month"
-msgstr "mėnesio dienų skaičius"
 
 #: .\project\plans\lib\calc_day_sum.py:131
 #: .\project\plans\services\calculations.py:103
@@ -2150,10 +2125,6 @@ msgstr "Kopijuoti planus"
 #: .\project\plans\views.py:246
 msgid "Additional necessary expenses"
 msgstr "Papildomos būtinos išlaidos"
-
-#: .\project\plans\templates\plans\index.html:51
-msgid "Calculations"
-msgstr "Skaičiavimai"
 
 #: .\project\plans\views.py:92 .\project\plans\views.py:133
 #: .\project\plans\views.py:174 .\project\plans\views.py:213
@@ -2616,16 +2587,8 @@ msgstr "Pajamos per mėnesį"
 msgid "Calendar"
 msgstr "Kalendorius"
 
-msgctxt "plans card"
-msgid "This year"
-msgstr "Šiais metais"
-
 msgid "Monthly median"
 msgstr "Mėnesio mediana"
-
-msgctxt "plans card"
-msgid "Free"
-msgstr "Laisvos"
 
 msgctxt "plans card"
 msgid "Per year"
@@ -2642,17 +2605,11 @@ msgstr "Kasdienės"
 msgid "Share of planned incomes"
 msgstr "Planuotų pajamų dalis"
 
-msgid "Including savings plans"
-msgstr "Įskaitant taupymo planus"
-
 msgid "Sum per day this month"
 msgstr "Suma dienai šį mėnesį"
 
 msgid "Day plan this month"
 msgstr "Dienos planas šį mėnesį"
-
-msgid "in the Expenses tab"
-msgstr "Išlaidų skirtuke"
 
 msgid "Add incomes plan"
 msgstr "Pridėti pajamų planą"
@@ -2714,9 +2671,6 @@ msgstr "ne būtinų rūšių išlaidų planai"
 
 msgid "= Necessary expenses and savings + Everyday expenses"
 msgstr "= Būtinos išlaidos ir taupymas + Kasdienės išlaidos"
-
-msgid "Incomes − full expenses"
-msgstr "Pajamos − visos išlaidos"
 
 msgid "Left after the expense plans"
 msgstr "Lieka po išlaidų planų"
