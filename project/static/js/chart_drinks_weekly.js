@@ -60,32 +60,37 @@ function chartDrinksWeekly(idData, idContainer) {
             useHTML: true,
             formatter: function () {
                 const end = chartData.week_ends[this.point.index];
-                // the bar's own colour, not the series': each week is coloured
-                // by the band it lands in, and the tooltip says which
+                // the week's band as a text class (`tipClass`): the bars' fills and
+                // edges are mark colours and fail AA as text
                 return `<span class="tooltip-header">${this.point.category} &ndash; ${end}</span><br/>`
-                    + `${this.series.name}: <span style="color: ${this.point.color}">`
+                    + `${this.series.name}: <span class="${this.point.options.tipClass}">`
                     + `<b>${Highcharts.numberFormat(this.y, 1)} Std Av</b></span>`;
             }
         },
         series: [{
             name: chartData.text.weekly,
-            // the bar says what the week was, and only a week past the guideline
-            // is coloured for it — the rest of the year stays the data hue
+            // a week inside the Low-risk guideline has crossed nothing and is the
+            // plain reading; past it the near step, past High-risk the harm pair
             data: chartData.data.map(function (stdav) {
                 if (stdav === null) {
                     return null;
                 }
 
-                let color = "var(--skin-data)";
+                let marks = PAPER_MARK_COLOURS.data;
+                let tipClass = "chart-tip--data";
                 if (stdav > chartData.high_risk) {
-                    color = "var(--skin-harm)";
+                    marks = PAPER_MARK_COLOURS.harm;
+                    tipClass = "chart-tip--harm";
                 } else if (stdav > chartData.low_risk) {
-                    color = "var(--skin-harm-soft)";
+                    marks = PAPER_MARK_COLOURS.near;
+                    // no class, so the tooltip's ink, as the Low-risk rule's label:
+                    // the near step fails AA as text, and harm text is High-risk's
+                    tipClass = "";
                 }
 
-                return { y: stdav, color: color };
+                return { y: stdav, ...marks, tipClass: tipClass };
             }),
-            borderWidth: 0,
+            borderWidth: 1,
         }]
     });
 };

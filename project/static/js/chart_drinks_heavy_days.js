@@ -1,12 +1,17 @@
 function chartDrinksHeavyDays(idData, idContainer) {
     const chartData = JSON.parse(document.getElementById(idData).textContent);
 
-    // a month up to the Low-risk guideline has not crossed it, so it takes the
-    // soft step; only a month over it wears full harm
-    const data = chartData.data.map((y) => ({
-        y: y,
-        color: y > chartData.low_risk ? "var(--skin-harm)" : "var(--skin-harm-soft)",
-    }));
+    // a month up to Low-risk is the plain reading, past it the near step, past
+    // High-risk the harm pair (Q21.8); its tooltip figure classed as Weekly's
+    const data = chartData.data.map((y) => {
+        if (y > chartData.high_risk) {
+            return { y: y, ...PAPER_MARK_COLOURS.harm, tipClass: "chart-tip--harm" };
+        }
+        if (y > chartData.low_risk) {
+            return { y: y, ...PAPER_MARK_COLOURS.near, tipClass: "" };
+        }
+        return { y: y, ...PAPER_MARK_COLOURS.data, tipClass: "chart-tip--data" };
+    });
 
     Highcharts.chart(idContainer, {
         chart: Highcharts.merge(PAPER_PANE_TITLE_SPACE, {
@@ -57,13 +62,12 @@ function chartDrinksHeavyDays(idData, idContainer) {
             ]
         },
         tooltip: {
-            // in ink: the soft harm step fails AA as text
-            pointFormat: '{series.name}: <b>{point.y}</b><br/>'
+            pointFormat: '{series.name}: <span class="{point.tipClass}"><b>{point.y}</b></span><br/>'
         },
         series: [{
             name: chartData.text.heavy,
             data: data,
-            color: "var(--skin-harm)",
+            borderWidth: 1,
         }]
     });
 };

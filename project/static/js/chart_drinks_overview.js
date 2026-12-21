@@ -113,7 +113,8 @@ function chartOverview(consumptionId, quantityId, containerId) {
                 name: quantity.text.quantity,
                 data: quantity.data,
                 tooltip: {
-                    pointFormat: `${quantity.text.quantity}: <span style="color: {series.color}"><b>{point.y:.1f}</b></span><br>`,
+                    // the pane's hue: the bars' light fill and edge fail AA as text
+                    pointFormat: `${quantity.text.quantity}: <span class="chart-tip--data"><b>{point.y:.1f}</b></span><br>`,
                 }
             }),
         ]
