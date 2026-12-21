@@ -575,7 +575,8 @@ _Avoid_: tag, pill (the Quick-add bar's), sort chips (core's Sort control avoids
 **Small chart**:
 One chosen Picker item's chart in *Išlaidos*: a `$data` column per year of the Span,
 the item's name and its total over the Span above it, every Small chart on one y scale
-so their heights compare, in a grid that wraps; no legend.
+so their heights compare, three a row beside the open Picker (two above a phone, one
+on it), a column kept empty when fewer are chosen; no legend.
 _Avoid_: expenses chart (the legacy page's one chart of every choice), mini chart,
 sparkline
 
