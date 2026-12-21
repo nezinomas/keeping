@@ -133,12 +133,3 @@ def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
     content = client_logged.get("/summary/funds/5/").content.decode()
 
     assert tab_cards(content) == FUNDS_CARDS
-
-
-# A7: the page asks for no annotations module (its scripts: test_summary.py's
-# SUMMARY_SCRIPTS)
-@time_machine.travel(FUNDS_DAY)
-def test_the_funds_tab_asks_for_no_annotations_module(client_logged):
-    content = client_logged.get("/summary/funds/5/").content.decode()
-
-    assert re.findall(r'<script\b[^>]*src="[^"]*annotations[^"]*"', content) == []

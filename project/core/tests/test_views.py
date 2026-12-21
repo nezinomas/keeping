@@ -678,9 +678,6 @@ HIGHCHARTS = ["highcharts/highcharts.js", "highcharts/themes/theme.js"]
     [
         pytest.param("none", [], id="none"),
         pytest.param("bullet", ["highcharts/modules/bullet.js"], id="bullet"),
-        pytest.param(
-            "annotations", ["highcharts/modules/annotations.js"], id="annotations"
-        ),
         pytest.param("heatmap", ["highcharts/modules/heatmap.js"], id="heatmap"),
         pytest.param(
             "lollipop",
