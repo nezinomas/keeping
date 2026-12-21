@@ -34,16 +34,16 @@ function chartPeriodicity(idData, idContainer, marginBottom) {
         },
         series: [{
             data: chartData.data,
-            color: "var(--skin-data-tint)",
-            borderColor: "var(--skin-data)",
-            borderWidth: 0.5,
+            // a one-series chart's light tint (sass.md *Default chart colours*)
+            ...PAPER_MARK_COLOURS.data,
+            borderWidth: 1,
             dataLabels: {
                 enabled: true,
                 // an empty category has no bar to hang a figure on
                 formatter: function () {
-                    return this.y != 0 ? this.y : "";
+                    return this.y !== 0 ? this.y : "";
                 },
             }
         }]
     });
-};
+}
