@@ -45,7 +45,6 @@ function drawSummaryBalance() {
             line(chartData.expenses_title, chartData.expenses, "var(--skin-harm)"),
             Highcharts.merge(paper.bottomBars, {
                 name: chartData.year_net_title,
-                borderWidth: 1,
                 data: chartData.year_net.map((cents, i) => ({
                     y: summaryEuros(cents),
                     ...marks[states[i]],

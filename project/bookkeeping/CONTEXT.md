@@ -477,16 +477,17 @@ _Avoid_: salary chart, Pajamos (the legacy page's title of two charts)
 
 **Income types chart**:
 *Pajamos ir išlaidos*' Panel *Pajamų rūšys*: per year a 100 % stack of the income
-types; the biggest type over the shown Span (a tie by the Lithuanian key) at the bottom
-a `$data` fill inside an ink edge (Q05.12), the rest by descending total in paler steps
-of it, each type its own; only the biggest type's share is printed, inside its bar, when
+types, by descending total over the shown Span (a tie by the Lithuanian key) from the
+bottom: the biggest the light tint, the second the heavy tint, the next three olive,
+ochre and violet at half strength inside their full edge, the rest greys, each paler
+(Q19.1–2, O19.3); only the biggest type's share is printed, inside its bar, when
 every such bar is wide enough, in a year it earned (Q05.15) and whose bar is tall enough
 (Q05.21). A year with no incomes draws no bar. The legend sits under the chart.
 _Avoid_: Share (Detailed's), types chart
 
 **Saved chart**:
-*Pajamos ir taupymas*' chart, two panes: on top each year's incomes, an outlined bar,
-with its Savings inside it, the data tint within its edge (Q06.9); below, ticked
+*Pajamos ir taupymas*' chart, two panes: on top each year's incomes, the light tint,
+with its Savings inside it, the heavy tint (Q21.3); below, ticked
 every 25, the year's Saved share, a bar with its bare figure (Q06.8). A year with
 incomes and no Savings draws a 0 share bar with no figure; one with Savings and no
 incomes, or with neither, draws no share bar.
@@ -511,8 +512,8 @@ One of *Taupymas*' six charts, each a group of Fund kinds or the Pension funds
 (*Pensijos II*), in this order: *Fondai,
 Akcijos, Pensijos III* across the width, then *Fondai*, *Akcijos*, *Pensijos III*,
 *Pensijos II*, *Fondai, Akcijos*, two in a row. A bar per year, its filled height the
-Value: the Invested part a pale tint, the Profit above it `$data`; in a loss year the
-fill stops at the Value and the Loss is a hollow `$harm` outline above it. The Value is
+Value: the Invested part the light tint, the Profit above it the heavy tint; in a loss
+year the fill stops at the Value and the Loss is the harm pair above it. The Value is
 printed above each bar; the tooltip names Value, Invested, and Profit or Loss as one
 signed figure with its percent ("Nuostolis: -200€, -13,3%", Q07.3). A year whose Invested
 is below 0 (sold for more than was paid in) draws nothing under the axis: Profit fills
@@ -534,7 +535,7 @@ balance
 total − profit`), that is the rows' money put in, plus their purchase fees, less what
 their sales took out (`sold`, net of the sale fee: `sold_fee` is not subtracted again;
 user, 2026-10-10), each a running total to that year (`_add_running_totals`), not that
-year's flow. The pale part of a Fund chart's bar, up to the Value in a loss year.
+year's flow. The light part of a Fund chart's bar, up to the Value in a loss year.
 _Avoid_: incomes (the balance row's field, the money put in to that year alone), contributions,
 cost
 
@@ -554,8 +555,8 @@ _Avoid_: gain, return, yield
 
 **Loss**:
 *Nuostolis*: a year whose Profit is below 0: the invested money that is gone, Invested
-less Value (the Profit without its minus). Drawn as a hollow `$harm` outline above a
-Fund chart's fill; a year with a Profit of 0 or more has none.
+less Value (the Profit without its minus). Drawn in the harm pair above a Fund chart's
+fill; a year with a Profit of 0 or more has none.
 _Avoid_: negative profit, deficit (Year net's state)
 
 **Picker**:
