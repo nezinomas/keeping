@@ -15,32 +15,47 @@ function dropSharesBarsCannotHold() {
     dropped.forEach((point) => point.dataLabel.hide());
 }
 
-// the sixth type on: each keeps this share of the last one's fill, the rest paper, so
-// every step is paler and none turns blank
+function summaryIncomesTypesRender() {
+    dropSharesBarsCannotHold.call(this);
+    summaryLegendEdges.call(this);
+}
+
+// the service lists the biggest type first: the light tint at the bottom of each stack,
+// then the heavy tint, then a hue per type (sass.md *Default chart colours*)
+var SUMMARY_TYPE_MARKS = [
+    PAPER_MARK_COLOURS.data,
+    PAPER_MARK_COLOURS.heavy,
+    { color: "var(--skin-type-0-tint)", borderColor: "var(--skin-type-0)" },
+    { color: "var(--skin-type-1-tint)", borderColor: "var(--skin-type-1)" },
+    { color: "var(--skin-type-2-tint)", borderColor: "var(--skin-type-2)" },
+];
+
+// past the hues, an ink-faint step each type: each keeps this share of the last
+// one's, the rest paper, so every step is paler and none turns blank
 var SUMMARY_PALER_STEP_KEEPS = 0.6;
+
+// a type's fill, as `$bar-alpha` tints the hues' fills (`--skin-type-N-tint`)
+var SUMMARY_TYPE_FILL_PERCENT = 50;
+
+function summaryTypeMark(i) {
+    const hues = SUMMARY_TYPE_MARKS.length;
+    if (i < hues) {
+        return SUMMARY_TYPE_MARKS[i];
+    }
+    const keeps = Math.round(100 * SUMMARY_PALER_STEP_KEEPS ** (i - hues));
+    const edge = `color-mix(in srgb, var(--skin-ink-faint) ${keeps}%, var(--skin-paper))`;
+    return {
+        color: `color-mix(in srgb, ${edge} ${SUMMARY_TYPE_FILL_PERCENT}%, transparent)`,
+        borderColor: edge,
+    };
+}
 
 function drawSummaryIncomesTypes() {
     const chartData = JSON.parse(document.getElementById("chart-incomes-types-data").textContent);
-
-    // the service lists the biggest type first: it takes the data hue at the bottom of
-    // each stack, the rest paler steps of it
-    const fills = [
-        "var(--skin-data)",
-        "var(--skin-data-edge)",
-        "var(--skin-data-tint)",
-        "var(--skin-data-wash)",
-        "var(--skin-data-faint)",
-    ];
-    const last = fills.length - 1;
-    const fillOf = (i) => i <= last
-        ? fills[i]
-        : `color-mix(in srgb, ${fills[last]} ${100 * SUMMARY_PALER_STEP_KEEPS ** (i - last)}%, var(--skin-paper))`;
     const series = chartData.data.map((kind, i) => ({
         name: kind.name,
         data: kind.data.map(summaryEuros),
-        color: fillOf(i),
-        // the biggest type's fill is the data hue itself, so its edge is darker (Q05.12)
-        borderColor: i === 0 ? "var(--skin-ink)" : "var(--skin-data)",
+        ...summaryTypeMark(i),
         dataLabels: { enabled: i === 0 },
     }));
 
@@ -48,7 +63,7 @@ function drawSummaryIncomesTypes() {
         chart: {
             type: "column",
             marginBottom: summaryPairMarginBottom(),
-            events: { render: dropSharesBarsCannotHold },
+            events: { render: summaryIncomesTypesRender },
         },
         legend: { enabled: true },
         xAxis: { categories: chartData.categories },
@@ -71,7 +86,6 @@ function drawSummaryIncomesTypes() {
                 stacking: "percent",
                 borderWidth: 1,
                 dataLabels: {
-                    color: "var(--skin-paper)",
                     verticalAlign: "bottom",
                     y: -PAPER_LABEL_GAP_PX,
                     // no share in a year the biggest type earned nothing (Q05.15)

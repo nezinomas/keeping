@@ -1,11 +1,9 @@
 // The Summary's Taupymas charts: each bar as high as its Value, Invested shown under
-// Profit, and a loss year's money gone a hollow harm outline above the fill.
+// Profit, and a loss year's money gone in the harm pair above it.
 var FUNDS_MARKS = {
     invested: PAPER_MARK_COLOURS.data,
-    profit: { color: "var(--skin-data)", borderColor: "var(--skin-data)" },
-    // hollow, filled with the paper: an unpainted fill takes no pointer, so a hover
-    // inside the outline opened no tooltip (A8)
-    loss: { color: "var(--skin-paper)", borderColor: "var(--skin-harm)" },
+    profit: PAPER_MARK_COLOURS.heavy,
+    loss: PAPER_MARK_COLOURS.harm,
 };
 
 function drawSummaryFunds() {
@@ -30,7 +28,7 @@ function drawFundsChart(chart, names) {
     };
 
     Highcharts.chart(`chart-funds-${chart.id}-container`, {
-        chart: { type: "column", events: { render: paperFixEdgesAndDropCrowdedLabels } },
+        chart: { type: "column", events: { render: summaryFixEdgesAndLegend } },
         legend: { enabled: chart.legend },
         xAxis: paperCategoryAxis(chart.categories),
         yAxis: Highcharts.merge(paperMoneyAxis(), {

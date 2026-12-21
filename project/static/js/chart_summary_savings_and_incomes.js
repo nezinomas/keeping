@@ -1,10 +1,4 @@
-// The Summary's Saved chart: the incomes bar an edge alone, so the savings inside it
-// read darker (Q06.9), its legend dot an edge too (`.saved-incomes`, skin/_chart.scss)
-var SAVED_INCOMES_MARK = {
-    color: "none",
-    borderColor: "var(--skin-data-edge)",
-    className: "saved-incomes",
-};
+// The Summary's Saved chart.
 
 function drawSummarySaved() {
     const chartData = JSON.parse(
@@ -29,7 +23,7 @@ function drawSummarySaved() {
             : `${point.series.name}: <b>${paperEuros(point.y)}</b>`;
 
     Highcharts.chart("chart-saved-container", Highcharts.merge(paper.base, {
-        chart: { events: { render: paperFixEdgesAndDropCrowdedLabels } },
+        chart: { events: { render: summaryFixEdgesAndLegend } },
         legend: { enabled: true },
         tooltip: {
             formatter() {
@@ -47,13 +41,11 @@ function drawSummarySaved() {
             }),
         ],
         series: [
-            bar(chartData.incomes_title, chartData.incomes, SAVED_INCOMES_MARK),
-            bar(chartData.savings_title, chartData.savings, PAPER_MARK_COLOURS.data),
+            bar(chartData.incomes_title, chartData.incomes, PAPER_MARK_COLOURS.data),
+            bar(chartData.savings_title, chartData.savings, PAPER_MARK_COLOURS.heavy),
             Highcharts.merge(paper.bottomBars, {
                 id: "share",
                 name: chartData.share_title,
-                borderWidth: 1,
-                ...PAPER_MARK_COLOURS.data,
                 data: chartData.shares,
                 dataLabels: {
                     // a year with incomes and no savings draws its 0 bar with no

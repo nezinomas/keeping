@@ -126,11 +126,3 @@
         border-color: $ink;
     }
 }
-
-// Pajamos ir taupymas' incomes bar is an edge alone (Q06.9), so its legend dot is one
-// too: the unfilled series' dot prints nothing without this rule
-.paper-skin .highcharts-legend-item.saved-incomes .highcharts-point {
-    fill: none;
-    stroke: $data-edge;
-    stroke-width: 1;
-}
