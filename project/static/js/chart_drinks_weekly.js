@@ -60,10 +60,10 @@ function chartDrinksWeekly(idData, idContainer) {
             useHTML: true,
             formatter: function () {
                 const end = chartData.week_ends[this.point.index];
-                // the week's band in a text colour (`tipColor`): the bars' fills and
+                // the week's band as a text class (`tipClass`): the bars' fills and
                 // edges are mark colours and fail AA as text
                 return `<span class="tooltip-header">${this.point.category} &ndash; ${end}</span><br/>`
-                    + `${this.series.name}: <span style="color: ${this.point.options.tipColor}">`
+                    + `${this.series.name}: <span class="${this.point.options.tipClass}">`
                     + `<b>${Highcharts.numberFormat(this.y, 1)} Std Av</b></span>`;
             }
         },
@@ -77,18 +77,18 @@ function chartDrinksWeekly(idData, idContainer) {
                 }
 
                 let marks = PAPER_MARK_COLOURS.data;
-                let tipColor = "var(--skin-data)";
+                let tipClass = "chart-tip--data";
                 if (stdav > chartData.high_risk) {
                     marks = PAPER_MARK_COLOURS.harm;
-                    tipColor = "var(--skin-harm)";
+                    tipClass = "chart-tip--harm";
                 } else if (stdav > chartData.low_risk) {
                     marks = PAPER_MARK_COLOURS.near;
-                    // ink, as the Low-risk rule's label: the near step fails AA as
-                    // text, and harm text is the High-risk step's alone
-                    tipColor = "var(--skin-ink)";
+                    // no class, so the tooltip's ink, as the Low-risk rule's label:
+                    // the near step fails AA as text, and harm text is High-risk's
+                    tipClass = "";
                 }
 
-                return { y: stdav, ...marks, tipColor: tipColor };
+                return { y: stdav, ...marks, tipClass: tipClass };
             }),
             borderWidth: 1,
         }]
