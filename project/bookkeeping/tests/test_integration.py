@@ -2509,15 +2509,26 @@ class BookkeepingSummaryExpenses(_Webtest):
             == drawn
         )
 
-    # A3, Q36: each Small chart's total and figures by `paperMoney`, one y top for all
-    # (Duona 300,00, Kava 200,00, Žaislai 100,00; Arbata nothing, Q37's flat chart)
+    # A3, Q36: totals and figures by `paperMoney`, tooltips by `paperEuros`, one y top
+    # (2026: Duona 300,00, Kava 200,00, Žaislai 100,00; Arbata nothing, Q37's flat)
     @parameterized.expand(
         [
             ("totals", SMALL_CHART_TOTAL, ["0", "0,3k", "0,2k", "0,1k"]),
             ("figures", SMALL_CHART_FIGURES, [[], ["0,3k"], ["0,2k"], ["0,1k"]]),
             ("y_tops", "return c.yAxis[0].max;", [300] * 4),
+            (
+                "tooltips",
+                tooltip_at(4) + " return tip;",
+                [
+                    ["2026", "0€"],
+                    ["2026", "300€"],
+                    ["2026", "200€"],
+                    ["2026", "100€"],
+                ],
+            ),
         ]
     )
+    @time_machine.travel("2026-06-15")
     def test_each_small_chart_prints_its_figures_on_one_y_top(self, _, read, expected):
         items = _picked_items() | {"Arbata": ExpenseTypeFactory(title="Arbata").pk}
         query = "&".join(f"types={pk}" for pk in items.values())
@@ -2565,10 +2576,11 @@ class BookkeepingSummaryExpenses(_Webtest):
         assert self.read_chart(f"chart-small-{bread.pk}-container", read) == expected
 
     # A3b: an item whose one expense in the Span is 0 draws its zero line, no error
+    @time_machine.travel("2026-06-15")
     def test_a_small_chart_of_nothing_spent_draws_its_zero_line(self):
         nothing = ExpenseTypeFactory(title="Arbata")
         ExpenseFactory(
-            date=date(date.today().year, 1, 1),
+            date=date(2026, 1, 1),
             expense_type=nothing,
             expense_name=ExpenseNameFactory(parent=nothing),
             price=0,
@@ -2577,7 +2589,13 @@ class BookkeepingSummaryExpenses(_Webtest):
         self.page.on("pageerror", lambda error: errors.append(str(error)))
         self.open(f"/summary/expenses/5/?types={nothing.pk}")
 
+        container = f"chart-small-{nothing.pk}-container"
+
         assert (
-            self.y_axis_labels(f"chart-small-{nothing.pk}-container"),
+            self.y_axis_labels(container),
+            self.read_chart(
+                container,
+                f"return !!{_zero_part('value')}?.svgElem?.element.getAttribute('d');",
+            ),
             errors,
-        ) == (["0"], [])
+        ) == (["0"], True, [])
