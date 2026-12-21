@@ -7,6 +7,15 @@
 $tab-under: 0.5rem;
 $tab-underline: 2px;
 
+// a row with a column each side of the Tabs, so the Tabs keep their place whatever
+// the sides hold
+@mixin side-columns {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    column-gap: 1rem;
+}
+
 .paper-skin {
     .subnav {
         display: flex;
@@ -57,19 +66,17 @@ $tab-underline: 2px;
         }
     }
 
-    // Month's row: a step each side of the Tabs, each in a column of its own, so
-    // the Tabs keep their place where the year's edge leaves a step out; the
-    // Summary's: its Span in the right column
-    .month-subnav .subnav,
-    .summary-subnav .subnav {
-        display: grid;
-        grid-template-columns: 1fr auto 1fr;
-        align-items: end;
-        column-gap: 1rem;
+    // Month's row: a step each side of the Tabs, even where the year's edge leaves
+    // one out
+    .month-subnav .subnav {
+        @include side-columns;
     }
 
-    // too narrow for the Tabs and the Span, the Span takes a line of its own
+    // the Summary's: its Span in the right column, or on a line of its own where
+    // the Tabs and the Span do not fit
     .summary-subnav .subnav {
+        @include side-columns;
+
         .tabs {
             grid-column: 2;
         }
