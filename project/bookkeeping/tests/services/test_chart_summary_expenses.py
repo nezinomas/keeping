@@ -214,3 +214,126 @@ def test_a_picker_type_totals_every_year_of_its_expenses(main_user):
         (expense_type.title, expense_type.total)
         for expense_type in Picker.load(main_user).types
     ] == [("Spent", 350)]
+
+
+def _seed_types(user):
+    """The first record in 2001, Duona's only expense; Bulvės' largest column in 2003,
+    before the 5-year Span; Agurkai's (and its name Marinuoti's) in 2008, inside it,
+    a year Bulvės spends in too; Cukrus' one expense of 0; Ėriena's in 2011, after the
+    running year."""
+    user.journal.first_record = date(2001, 1, 1)
+    user.journal.save()
+    for title, name_title, spent in (
+        ("Bulvės", "Bulvės", {2003: 9000, 2007: 300, 2008: 300, 2010: 100}),
+        ("Agurkai", "Marinuoti", {2002: 50, 2008: 500, 2009: 200}),
+        ("Cukrus", "Cukrus", {2008: 0}),
+        ("Duona", "Duona", {2001: 700}),
+        ("Ėriena", "Ėriena", {2011: 800}),
+    ):
+        expense_type = ExpenseTypeFactory(title=title)
+        name = ExpenseNameFactory(title=name_title, parent=expense_type)
+        for year, price in spent.items():
+            ExpenseFactory(
+                date=date(year, 1, 1),
+                expense_type=expense_type,
+                expense_name=name,
+                price=price,
+            )
+
+
+def _small_charts(user, span, columns):
+    picker = Picker.load(user)
+    values = {item.column: item.value for item in picker.items}
+    chosen = [values[column] for column in columns]
+    charts = load_service(user, TODAY, span, picker, chosen)["small_charts"]
+    return (
+        charts.years,
+        [
+            (chart.item.column, list(chart.series), chart.total)
+            for chart in charts.charts
+        ],
+        charts.y_max,
+    )
+
+
+FIVE_YEARS = (2006, 2007, 2008, 2009, 2010)
+AGURKAI_FIVE = [0, 0, 500, 200, 0]
+
+
+# per chosen item, in the Picker's order, the Span's years oldest first and their sum;
+# one y top, the largest column among them (not a year's sum), 0 when nothing is drawn
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "span, columns, expected",
+    [
+        pytest.param(
+            FIVE,
+            ["Duona", "Bulvės", "Agurkai"],
+            (
+                FIVE_YEARS,
+                [
+                    ("Agurkai", AGURKAI_FIVE, 700),
+                    ("Bulvės", [0, 300, 300, 0, 100], 700),
+                    # Q37: no rows in the Span, 0s and a total of 0
+                    ("Duona", [0, 0, 0, 0, 0], 0),
+                ],
+                500,
+            ),
+            id="five",
+        ),
+        pytest.param(
+            ALL,
+            ["Duona", "Bulvės", "Agurkai"],
+            (
+                tuple(range(2001, 2011)),
+                [
+                    ("Agurkai", [0, 50, 0, 0, 0, 0, 0, 500, 200, 0], 750),
+                    ("Bulvės", [0, 0, 9000, 0, 0, 0, 300, 300, 0, 100], 9700),
+                    ("Duona", [700, 0, 0, 0, 0, 0, 0, 0, 0, 0], 700),
+                ],
+                9000,
+            ),
+            id="all",
+        ),
+        pytest.param(FIVE, [], (FIVE_YEARS, [], 0), id="nothing_chosen"),
+        pytest.param(
+            FIVE,
+            ["Cukrus"],
+            (FIVE_YEARS, [("Cukrus", [0, 0, 0, 0, 0], 0)], 0),
+            id="an_expense_of_0",
+        ),
+        # Q04.6: a year after the running one stays in the Span
+        pytest.param(
+            FIVE,
+            ["Ėriena", "Agurkai"],
+            (
+                (*FIVE_YEARS, 2011),
+                [
+                    ("Agurkai", [*AGURKAI_FIVE, 0], 700),
+                    ("Ėriena", [0, 0, 0, 0, 0, 800], 800),
+                ],
+                800,
+            ),
+            id="a_coming_year",
+        ),
+        pytest.param(
+            FIVE,
+            ["Agurkai / Marinuoti", "Agurkai"],
+            (
+                FIVE_YEARS,
+                [
+                    ("Agurkai", AGURKAI_FIVE, 700),
+                    ("Agurkai / Marinuoti", AGURKAI_FIVE, 700),
+                ],
+                500,
+            ),
+            id="a_type_with_its_name",
+        ),
+    ],
+)
+def test_small_charts_draw_the_spans_years_on_one_y_top(
+    main_user, span, columns, expected
+):
+    _seed_types(main_user)
+
+    assert _small_charts(main_user, span, columns) == expected

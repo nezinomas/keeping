@@ -197,6 +197,36 @@ def expense_table(
     return ExpenseTable(tuple(drawn), total)
 
 
+@dataclass(frozen=True)
+class SmallChart:
+    item: PickerItem
+    series: tuple[int, ...]
+    total: int
+
+
+@dataclass(frozen=True)
+class SmallCharts:
+    years: tuple[int, ...]
+    charts: tuple[SmallChart, ...]
+    y_max: int
+
+    @classmethod
+    def load(cls, table: ExpenseTable, items: list[PickerItem]) -> "SmallCharts":
+        """A Small chart per chosen item, its series the table's years oldest first,
+        an empty cell a 0 (Q37); one y top, the largest column of them all."""
+        rows = table.rows[::-1]
+        charts = tuple(
+            SmallChart(
+                item,
+                tuple(row.cells[at].cents for row in rows),
+                table.total.cells[at].cents,
+            )
+            for at, item in enumerate(items)
+        )
+        heights = [cents for chart in charts for cents in chart.series]
+        return cls(tuple(row.year for row in rows), charts, max(heights, default=0))
+
+
 def _sums(user: User, items: list[PickerItem]) -> list[dict]:
     """Each year's sum of each Expense name the chosen items hold."""
     service = ExpenseModelService(user)
@@ -223,4 +253,5 @@ def load_service(
         "records": any(row["year"] in shown for row in rows),
         "expense_rows": table.rows,
         "expense_total": table.total,
+        "small_charts": SmallCharts.load(table, items),
     }
