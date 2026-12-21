@@ -121,9 +121,13 @@ $attention-wash: rgba($attention, 0.3);
 // years and levels are ordered, so they take steps of one hue. Six is as many as
 // keeps neighbours apart, and the palest is 3.12:1 on paper so it stays findable
 $ramp: (#6e97b2, #5a85a0, #47728e, #33607b, #204d69, #0c3b57);
-// a year's column fill inside its step's edge: at $data-tint's 0.22 two years' fills
-// read alike (Q362)
-$year-tint-alpha: 0.5;
+// a column's fill inside its own hue's edge, heavy or a type's: at $data-tint's 0.22 two
+// layers' fills read alike (Q362)
+$bar-alpha: 0.5;
+// the heavy tint: what grows on the light one, a front layer, this year (Q19.1)
+$data-heavy: rgba($data, $bar-alpha);
+// further parts of one whole after the data hue, none red or green (Q19.2)
+$types: (#6f7f2a, #d9a630, #9b6fd0);
 
 // a day with nothing on it, drunk or not yet come round: one block, one colour,
 // so the calendar reads as the year it is rather than as two halves

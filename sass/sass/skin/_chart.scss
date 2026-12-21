@@ -100,14 +100,14 @@
         border-top-style: dashed;
     }
 
-    // each year its ramp step's tint inside the step, as `PAPER_MARK_COLOURS` wears them
+    // two years as `PAPER_MARK_COLOURS` wears them: this year heavy, last year light
     &[data-state="this_year"] {
-        background: var(--skin-year-5-tint);
-        border-color: var(--skin-year-5);
+        background: var(--skin-data-heavy);
+        border-color: var(--skin-data);
     }
 
     &[data-state="last_year"] {
-        background: var(--skin-year-0-tint);
+        background: var(--skin-data-tint);
         border-color: var(--skin-year-0);
     }
 

@@ -114,14 +114,16 @@ function paperFixEdgesAndDropCrowdedLabels() {
     paperDropCrowdedLabels.call(this);
 }
 
-// A mark's fill and edge: the data tint, the harm pair over its threshold, a year's
-// tint inside its own step's edge, last year the palest (Q359).
+// A mark's fill and edge by role (sass.md *Default chart colours*); `lastYear` and
+// `thisYear` are readers' names for light and heavy, not colours of their own.
 var PAPER_MARK_COLOURS = {
     data: { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" },
+    heavy: { color: "var(--skin-data-heavy)", borderColor: "var(--skin-data)" },
+    near: { color: "var(--skin-harm-pale)", borderColor: "var(--skin-harm-soft)" },
     harm: { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" },
-    lastYear: { color: "var(--skin-year-0-tint)", borderColor: "var(--skin-year-0)" },
-    thisYear: { color: "var(--skin-year-5-tint)", borderColor: "var(--skin-year-5)" },
 };
+PAPER_MARK_COLOURS.lastYear = PAPER_MARK_COLOURS.data;
+PAPER_MARK_COLOURS.thisYear = PAPER_MARK_COLOURS.heavy;
 
 // A figure in whole euros, as a chart's own reading prints it.
 function paperWhole(value) {
@@ -283,7 +285,8 @@ function paperTwoPanes() {
         bottomBars: {
             type: "column",
             yAxis: 1,
-            color: dataHue,
+            ...PAPER_MARK_COLOURS.data,
+            borderWidth: 1,
             grouping: false,
             maxPointWidth: PAPER_MAX_POINT_WIDTH,
             showInLegend: false,
