@@ -72,13 +72,7 @@ $table-hover-bg: color.adjust($secondary, $lightness: 40%, $space: hsl);
 $title-col-width: 17rem;
 
 
-// --- 7. Charts ---
-$chart-positive: color.adjust($positive-bg, $lightness: -5%, $space: hsl);
-$chart-negative: color.adjust($negative-bg, $lightness: -5%, $space: hsl);
-$chart-warning: color.adjust($warning-bg, $lightness: -5%, $space: hsl);
-
-
-// --- 8. Paper skin ---
+// --- 7. Paper skin ---
 // The paper palette; its rules are sass/CLAUDE.md's *Colour*.
 $paper: #fff;
 $ink: #16222b;

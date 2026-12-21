@@ -252,27 +252,6 @@ fieldset {
     padding-left: .25rem;
 }
 
-// Chart Expenses Summary
-#expenses-summary-form {
-    .spacer {
-        padding-left: 1.5rem;
-    }
-
-    .root {
-        font-weight: bold;
-    }
-
-    #id_types {
-        height: 90vh;
-    }
-
-    button[type="submit"] {
-        margin-top: 0.25rem;
-        width: 100%;
-    }
-}
-
-
 // Settings form
 .settings-form,
 .login-form {
