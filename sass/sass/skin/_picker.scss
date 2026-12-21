@@ -156,12 +156,21 @@
     }
 }
 
-// a Small chart per chosen item, wrapped as the width allows: one in a row on a phone
+// three Small charts a row beside the open Picker, two above a phone, one on it; the
+// columns stay when fewer are ticked, so a chart is as wide whatever the choice
 .paper-skin .small-charts {
     display: grid;
     gap: 32px;
-    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     margin-bottom: calc($gap * 2);
+
+    @include above-phone {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @include wide {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 
     // each Panel's title and chart are rows of the grid's own, so a title wrapped
     // to two lines lowers every plot in its row alike: their zero lines stay level
