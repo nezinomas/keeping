@@ -222,13 +222,15 @@ def _zero_part(key: str) -> str:
 
 def tooltip_on_mark(series: str, x: int) -> str:
     """A `read_chart` script's start: a pointer moved onto the centre of point `x` of
-    the series `series` names, as a user's would, the tooltip's lines `tip`. The mark
-    is in view: Highcharts keeps the chart's place from before a scroll."""
+    the series `series` names, as a user's would, the tooltip's lines `tip`. The chart
+    is scrolled into view first: a point below the fold hits no element. The event's
+    `view` makes its `pageY` count the scroll, which Highcharts reads."""
     return (
-        f"const mark = c.series.find(s => s.options.id === '{series}')"
+        "c.renderTo.scrollIntoView({block: 'center', behavior: 'instant'});"
+        f" const mark = c.series.find(s => s.options.id === '{series}')"
         f".points[{x}].graphic.element.getBoundingClientRect();"
         " const at = {clientX: mark.left + mark.width / 2,"
-        " clientY: mark.top + mark.height / 2, bubbles: true};"
+        " clientY: mark.top + mark.height / 2, bubbles: true, view: window};"
         " const hit = document.elementFromPoint(at.clientX, at.clientY);"
         " ['mouseover', 'mousemove'].forEach("
         "  type => hit.dispatchEvent(new MouseEvent(type, at)));"
