@@ -217,12 +217,12 @@ def test_chart_data_of_known_sources(today, sources, expected):
 
 
 CHARTS = (
+    ("funds_shares", "Fondai, Akcijos"),
     ("funds_shares_pensions", "Fondai, Akcijos, Pensijos III"),
     ("funds", "Fondai"),
     ("shares", "Akcijos"),
     ("pensions", "Pensijos III"),
     ("pensions2", "Pensijos II"),
-    ("funds_shares", "Fondai, Akcijos"),
 )
 
 
@@ -244,20 +244,20 @@ def _legends(context):
     ]
 
 
-# the sum first, then the five groups, a group with no rows in its place; records
+# Fondai, Akcijos, the sum, the four groups, an empty one in its place (Q20.1); records
 # while any group has rows, whatever the Span; the legend on the first chart drawn
 @pytest.mark.parametrize(
     "data, span, read, expected",
     [
         pytest.param(LOAD_FULL, ALL, _placed, _six(2, 2, 2, 2, 2, 2), id="placed-full"),
         pytest.param(
-            LOAD_FUNDS, ALL, _placed, _six(2, 2, 0, 0, 0, 2), id="placed-funds"
+            LOAD_FUNDS, ALL, _placed, _six(2, 2, 2, 0, 0, 0), id="placed-funds"
         ),
         pytest.param(
             {**NO_ROWS, "pensions2": DATA1},
             ALL,
             _placed,
-            _six(0, 0, 0, 0, 2, 0),
+            _six(0, 0, 0, 0, 0, 2),
             id="placed-pensions2_alone",
         ),
         pytest.param(
@@ -276,11 +276,14 @@ def _legends(context):
             LOAD_FUNDS, FIVE, lambda c: c["records"], True, id="records-before_the_span"
         ),
         pytest.param(NO_ROWS, ALL, lambda c: c["records"], False, id="records-no_rows"),
+        pytest.param(LOAD_FULL, ALL, _legends, ["funds_shares"], id="legend-full"),
+        pytest.param(LOAD_FUNDS, ALL, _legends, ["funds_shares"], id="legend-funds"),
         pytest.param(
-            LOAD_FULL, ALL, _legends, ["funds_shares_pensions"], id="legend-full"
-        ),
-        pytest.param(
-            LOAD_FUNDS, ALL, _legends, ["funds_shares_pensions"], id="legend-funds"
+            {**NO_ROWS, "pensions": DATA1},
+            ALL,
+            _legends,
+            ["funds_shares_pensions"],
+            id="legend-pensions_alone",
         ),
         pytest.param(
             {**NO_ROWS, "pensions2": DATA1},

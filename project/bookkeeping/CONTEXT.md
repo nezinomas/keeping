@@ -509,9 +509,10 @@ savings table (the Funds table avoids it), year table
 
 **Fund chart**:
 One of *Taupymas*' six charts, each a group of Fund kinds or the Pension funds
-(*Pensijos II*), in this order: *Fondai,
-Akcijos, Pensijos III* across the width, then *Fondai*, *Akcijos*, *Pensijos III*,
-*Pensijos II*, *Fondai, Akcijos*, two in a row. A bar per year, its filled height the
+(*Pensijos II*), in this order: *Fondai, Akcijos*, then *Fondai, Akcijos, Pensijos
+III*, each across the width, then *Fondai* · *Akcijos* and *Pensijos III* · *Pensijos
+II*, two in a row; past 15 years in any chart drawn (after the Span's cut), all six
+one a row (bookkeeping-charts-paper-skin 20). A bar per year, its filled height the
 Value: the Invested part the light tint, the Profit above it the heavy tint; in a loss
 year the fill stops at the Value and the Loss is the harm pair above it. The Value is
 printed above each bar; the tooltip names Value, Invested, and Profit or Loss as one

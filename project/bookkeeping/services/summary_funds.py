@@ -23,8 +23,11 @@ NO_SWITCHES = MappingProxyType({})
 SWITCHABLE = set(SavingType.Types.values)
 
 
-# the sum of the three groups, drawn first and read by the Cards
+# the sum of the three groups, drawn second and read by the Cards
 SUM = "funds_shares_pensions"
+# past this many years in any chart drawn, a pair's bars thin and drop their Values:
+# the Tab draws its charts one a row (Q20.2)
+PAIRED_YEARS = 15
 
 
 def year_sums(data, switched: Mapping[int, int], today: date) -> pl.DataFrame:
@@ -108,6 +111,7 @@ class ChartKeys(NamedTuple):
 
 def chart_keys_map():
     return [
+        ChartKeys(f"{_('Funds')}, {_('Shares')}", ["funds", "shares"]),
         ChartKeys(
             f"{_('Funds')}, {_('Shares')}, {_('Pensions')} III",
             ["funds", "shares", "pensions"],
@@ -116,7 +120,6 @@ def chart_keys_map():
         ChartKeys(_("Shares"), ["shares"]),
         ChartKeys(f"{_('Pensions')} III", ["pensions"]),
         ChartKeys(f"{_('Pensions')} II", ["pensions2"]),
-        ChartKeys(f"{_('Funds')}, {_('Shares')}", ["funds", "shares"]),
     ]
 
 
@@ -205,8 +208,9 @@ def span_chart(title: str, sums: pl.DataFrame, running: int, span: AnySpan) -> d
 def tab_context(
     data, today: date, span: AnySpan, switched: Mapping = NO_SWITCHES
 ) -> dict:
-    """The six charts, the sum first, each cut to `span` once its years are summed,
-    and the Cards of the sum; the legend on the first chart drawn."""
+    """The six charts, the two groups first, each cut to `span` once its years are
+    summed, and the Cards of the sum; the legend on the first chart drawn; paired
+    while no chart draws more than `PAIRED_YEARS` years."""
     charts, sums_of, records = [], {}, False
     for chart_keys in chart_keys_map():
         sums = year_sums(
@@ -223,6 +227,7 @@ def tab_context(
     return {
         "records": records,
         "charts": charts,
+        "paired": max(len(chart["categories"]) for chart in charts) <= PAIRED_YEARS,
         "chart_funds": {
             "names": _names(),
             "charts": [{**chart, "legend": i == 0} for i, chart in enumerate(drawn)],
