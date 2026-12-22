@@ -17,6 +17,7 @@ function chartDrinksHeavyDays(idData, idContainer) {
                 text: chartData.text.definition,
             }),
             min: 0,
+            softMax: drinksRuleSoftMax(chartData.high_risk),
             allowDecimals: false,
             plotLines: drinksRiskRules(
                 chartData,

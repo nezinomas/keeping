@@ -15,6 +15,12 @@ function drinksRiskBars(chartData) {
     }));
 }
 
+// An axis' `softMax`, past its highest rule: however low the figures, the axis ends on
+// a tick above the rule, room for the rule's label
+function drinksRuleSoftMax(ruleValue) {
+    return ruleValue + 0.5;
+}
+
 // The guideline's and the threshold's rules; `ruleText(name, value)` words a label.
 function drinksRiskRules(chartData, ruleText) {
     const rule = (value, color, name, state) => ({

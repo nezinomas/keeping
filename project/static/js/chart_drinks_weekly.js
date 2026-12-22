@@ -25,6 +25,7 @@ function chartDrinksWeekly(idData, idContainer) {
                 text: chartData.text.unit
             },
             min: 0,
+            softMax: drinksRuleSoftMax(chartData.high_risk),
             // a week inside the guideline is no achievement to shade. Above it one
             // tint: the two rules and the bars' colours tell guideline from threshold
             plotBands: [

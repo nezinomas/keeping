@@ -80,8 +80,7 @@ function drinksProfileIntensityAxis(chartData) {
             style: { color: DRINKS_PROFILE_COLOURS.intensityText },
         },
         min: 0,
-        // past the rule, so the axis ends on a tick above it: room for the rule's label
-        softMax: chartData.heavy_threshold + 0.5,
+        softMax: drinksRuleSoftMax(chartData.heavy_threshold),
         opposite: true,
         gridLineWidth: 0,
         plotLines: [drinksProfileHeavyRule(chartData)],

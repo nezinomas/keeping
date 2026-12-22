@@ -65,14 +65,17 @@ class DrinksChartRuleLabel(Browser):
         [
             ("habits", "#tab_content", 1280, [HEAVY_DAY, HEAVY_DAY]),
             ("habits", "#tab_content", 360, ["> 6 Std Av", "> 6 Std Av"]),
-            ("risk", "#chart-heavy-container", 1280, ["Mažos rizikos riba: 3"]),
-            ("risk", "#chart-heavy-container", 360, ["3"]),
+            (
+                "risk",
+                "#chart-heavy-container",
+                1280,
+                ["Mažos rizikos riba: 3", "Aukštos rizikos riba: 6"],
+            ),
+            ("risk", "#chart-heavy-container", 360, ["3", "6"]),
         ]
     )
-    def test_heavy_day_label_reads_at_each_width(self, tab, scope, width, texts):
-        # three heavy days in a month, or the Risk chart's axis stops below its rule
-        for day in (1, 2, 3):
-            DrinkFactory(date=date(1999, 1, day), stdav=8)
+    def test_rule_labels_read_at_each_width(self, tab, scope, width, texts):
+        DrinkFactory(stdav=1)
         self.open_at("/drinks/", width)
         self.click_tab(tab)
 
@@ -80,9 +83,7 @@ class DrinksChartRuleLabel(Browser):
         assert labels == texts
 
     def test_each_risk_rule_is_labelled_in_its_state(self):
-        # a week past the high-risk threshold, or Highcharts drops both rules off
-        # the axis
-        DrinkFactory(stdav=30)
+        DrinkFactory(stdav=1)
         self.open("/drinks/")
         self.click_tab("risk")
 
@@ -194,20 +195,26 @@ class DrinksLimitRule(Browser):
 
 @pytest.mark.webtest
 class DrinksRuleRoom(Browser):
-    # figures under the rule: the axis ended below it, no rule drawn (Intensity 3),
-    # or on it, its label cut (5; a Limit of 150); past it (8; 40), the figure's own end
+    # a chart's rows: figures under its rule, where the axis ended below the rule or on
+    # it, then one past it, where the axis ends as the figure asks
     @parameterized.expand(
         [
-            ("habits", "chart-weekday-container", 1, 3, 8),
-            ("habits", "chart-weekday-container", 1, 5, 8),
-            ("habits", "chart-weekday-container", 1, 8, 10),
-            ("trends", "chart-trend-container", 0, 1, 165),
+            ("habits", "chart-weekday-container", 1, 1, 3, 8),
+            ("habits", "chart-weekday-container", 1, 1, 5, 8),
+            ("habits", "chart-weekday-container", 1, 1, 8, 10),
+            ("trends", "chart-trend-container", 0, 1, 1, 165),
             # 8000 ml over 30 days, 267, and the axis' 2 % of padding over it
-            ("trends", "chart-trend-container", 0, 40, 272.3),
+            ("trends", "chart-trend-container", 0, 1, 40, 272.3),
+            ("risk", "chart-weekly-container", 0, 1, 5, 30),
+            ("risk", "chart-weekly-container", 0, 1, 45, 50),
+            ("risk", "chart-heavy-container", 0, 1, 5, 8),
+            ("risk", "chart-heavy-container", 0, 5, 7, 8),
+            ("risk", "chart-heavy-container", 0, 10, 7, 12),
         ]
     )
-    def test_an_axis_ends_over_its_rule(self, tab, container, axis, stdav, end):
-        DrinkFactory(date=date(1999, 1, 4), option="beer", stdav=stdav)
+    def test_an_axis_ends_over_its_rule(self, tab, container, axis, days, stdav, end):
+        for day in range(4, 4 + days):
+            DrinkFactory(date=date(1999, 1, day), option="beer", stdav=stdav)
         DrinkTargetFactory(year=1999, quantity=150)
         self.open("/drinks/")
         self.click_tab(tab)
