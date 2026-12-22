@@ -44,6 +44,10 @@ def test_chart_scripts_hold_no_colour_literal():
         "chart_summary_funds.js",
         "chart_summary_expenses.js",
         "chart_paper.js",
+        "chart_months.js",
+        "chart_drinks_cumulative.js",
+        "chart_drinks_profile.js",
+        "chart_drinks_trend.js",
     )
     literal = re.compile(
         r"#\w+|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(|--chart-[\w-]+"
