@@ -244,13 +244,11 @@ def _update_goal_url():
     return reverse("books:target_update", kwargs={"pk": target.pk})
 
 
-GOAL_URL = pytest.mark.parametrize(
+@pytest.mark.parametrize(
     "make_url", [_new_goal_url, _update_goal_url], ids=["new", "update"]
 )
-
-
-@GOAL_URL
-def test_overview_goal_pencil_opens_the_goal_form(client_logged, make_url):
+def test_overview_goal_pencil_opens_the_goal_form(client_logged, main_user, make_url):
+    select_year(main_user, 1999)
     link = make_url()
 
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
@@ -879,13 +877,20 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-@GOAL_URL
-def test_a_saved_goal_triggers_reload(client_logged, make_url):
-    response = client_logged.post(
-        make_url(), {"year": 1999, "quantity": 66}, headers={"HX-Request": "true"}
-    )
+@pytest.mark.parametrize(
+    ("make_url", "data"),
+    [
+        (_new_goal_url, {"year": 1999, "quantity": 66}),
+        (_update_goal_url, {"year": 1999, "quantity": 67}),
+        (_new_book_url, {"started": "1999-01-01", "author": "AAA", "title": "TTT"}),
+        (_update_book_url, {"started": "1999-03-03", "author": "BBB", "title": "UUU"}),
+    ],
+    ids=["goal_new", "goal_update", "book_new", "book_update"],
+)
+def test_a_saved_book_or_goal_triggers_reload(client_logged, make_url, data):
+    response = client_logged.post(make_url(), data, headers={"HX-Request": "true"})
 
-    assert response.headers["HX-Trigger"] == '{"reload": {}}'
+    assert response.headers.get("HX-Trigger") == '{"reload": {}}'
 
 
 RESET_BUTTON = re.compile(
