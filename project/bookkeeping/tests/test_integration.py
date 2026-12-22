@@ -2194,6 +2194,14 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 tooltip_at(2) + " return tip;",
                 ["1998", "Pajamos: 2.000€", "Taupymas: 500€"],
             ),
+            # Q25.1: one pane, the money axis
+            (
+                "saved_axes",
+                _saved_years,
+                "chart-saved-container",
+                "return c.yAxis.map(axis => axis.options.title.text);",
+                ["€ per metus"],
+            ),
         ]
     )
     @time_machine.travel("1999-06-15")
