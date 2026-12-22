@@ -171,6 +171,8 @@ def test_worth_form_lists_the_users_owners(
 def test_worth_form_rejects_an_owner_of_another_journal(
     client_logged, second_user, worth
 ):
+    # an own owner to choose, so the refusal is not that of an empty list
+    worth.owner_factory(title="Own")
     foreign = worth.owner_factory(title="Foreign", journal=second_user.journal)
     row = {"date": "1999-2-3", "price": "0.01", worth.owner_field: foreign.pk}
 

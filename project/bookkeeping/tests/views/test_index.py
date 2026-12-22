@@ -648,10 +648,11 @@ def test_each_index_figure_is_drawn_on_exactly_one_tab(tab_contents):
 
 
 @pytest.mark.parametrize("tab", INDEX_TABS, ids=lambda tab: tab.name)
-def test_no_index_tab_draws_a_fetching_button(client_logged, tab):
-    content = tab_fragment(client_logged, tab.url)
+def test_no_index_tab_draws_a_fetching_button(tab_contents, client_logged, tab):
+    # with every Panel drawn, and for a journal with no rows
+    drawn = tab_contents[tab.name] + tab_fragment(client_logged, tab.url)
 
-    assert re.findall(r"<button\b[^>]*\bhx-get=[^>]*>", content) == []
+    assert re.findall(r"<button\b[^>]*\bhx-get=[^>]*>", drawn) == []
 
 
 def test_only_the_charts_tab_draws_each_chart_with_its_data(tab_contents):

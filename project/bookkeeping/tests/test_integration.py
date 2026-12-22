@@ -504,12 +504,18 @@ def _expense_names(test):
 
 
 def _line_rules(test):
-    """Each average rule's label on the lines chart, with its state."""
-    return test._each(
+    """The lines chart's average rules: the values they are drawn at, then each one's
+    label with its state."""
+    values = test.read_chart(
+        "chart-incomes-expenses-container",
+        "return c.yAxis[0].plotLinesAndBands.map(rule => rule.options.value);",
+    )
+    labels = test._each(
         "#chart-incomes-expenses-container .chart-rule-label",
         "[e.textContent,"
         " [...e.classList].find(c => c.startsWith('chart-rule-label--'))]",
     )
+    return [values, labels]
 
 
 DEBTS_PRESSES = (
@@ -702,15 +708,18 @@ class BookkeepingIndex(_Webtest):
                 [240000],
                 _line_rules,
                 [
-                    ["Vidurkis: 100€", "chart-rule-label--data"],
-                    ["Vidurkis: 200€", "chart-rule-label--harm"],
+                    [100, 200],
+                    [
+                        ["Vidurkis: 100€", "chart-rule-label--data"],
+                        ["Vidurkis: 200€", "chart-rule-label--harm"],
+                    ],
                 ],
             ),
             (
                 "rules_no_expenses",
                 [],
                 _line_rules,
-                [["Vidurkis: 100€", "chart-rule-label--data"]],
+                [[100], [["Vidurkis: 100€", "chart-rule-label--data"]]],
             ),
         ]
     )

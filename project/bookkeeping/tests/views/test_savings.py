@@ -274,14 +274,14 @@ def _a_checked_fund():
     fund = SavingTypeFactory(title="Fondas A")
     buy(fund, 500)
     worth(fund, 5, month=1, day=3)
-    worth(fund, 2, month=1, day=1, year=1111)
+    worth(fund, 2, month=1, day=2)
 
 
 def _a_checked_pension():
     fund = PensionTypeFactory(title="Pensija A")
     PensionFactory(pension_type=fund)
     PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 3, tzinfo=UTC))
-    PensionWorthFactory(pension_type=fund, date=datetime(1111, 1, 1, tzinfo=UTC))
+    PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 2, tzinfo=UTC))
 
 
 @pytest.mark.parametrize(
