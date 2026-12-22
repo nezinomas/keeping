@@ -1,6 +1,5 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.urls import reverse_lazy
 
 from ..core.lib.db_sync import ACCOUNT_FIELDS
 from ..core.models import TitleAbstract
@@ -25,9 +24,6 @@ class Account(TitleAbstract):
                 fields=["journal", "slug"], name="accounts_account_unique_slug"
             ),
         ]
-
-    def get_absolute_url(self):
-        return reverse_lazy("accounts:update", kwargs={"pk": self.pk})
 
 
 class AccountBalance(models.Model):
