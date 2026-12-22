@@ -247,6 +247,20 @@ def test_sync_deletes_the_rows_the_frame_drops(main_user, kind, kept):
     assert _balance_rows(kind, main_user) == {key: before[key] for key in keep}
 
 
+def test_sync_keeps_one_row_of_a_year_stored_twice(main_user):
+    account = AccountFactory()
+    for past in (3, 4):
+        AccountBalanceFactory(account=account, year=2000, past=past)
+    rows = {(account.pk, 2000): ACCOUNT_VALUES}
+
+    BalanceSynchronizer(AccountBalanceModelService, main_user, _frame(rows, rows))
+
+    stored = AccountBalance.objects.values("account_id", "year", *ACCOUNT_FIELDS)
+    assert [*stored] == [
+        {"account_id": account.pk, "year": 2000, **_as_stored(ACCOUNT_VALUES)}
+    ]
+
+
 def _deleting(kind, user, owners):
     return _frame(_balance_rows(kind, user), {(owner.pk, 2000) for owner in owners})
 

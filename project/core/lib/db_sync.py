@@ -73,8 +73,9 @@ class BalanceSynchronizer:
         return self._insert_df(), self._update_df(), self._delete_df()
 
     def _delete_df(self) -> pl.DataFrame:
-        df_keys = self.df.select(KEYS).unique()
-        return self.df_db.join(df_keys, on=KEYS, how="anti")
+        # a year stored twice keeps one of its rows
+        kept = self.df_db.unique(KEYS).join(self.df, on=KEYS, how="semi")
+        return self.df_db.join(kept, on="id", how="anti")
 
     def _insert_df(self) -> pl.DataFrame:
         return self.df.join(
