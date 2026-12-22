@@ -22,7 +22,6 @@ function initCalendar() {
             line('heat-tooltip__date', date),
             ...rows.map(row => line('heat-tooltip__row', row)),
         );
-        tooltip.style.borderColor = getComputedStyle(cell).backgroundColor;
         tooltip.hidden = false;
 
         positionTooltip(cell);
