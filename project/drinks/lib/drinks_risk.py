@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cached_property
 
+from ...core.lib.stat_card import HIGH, LOW, MEDIUM
 from ...core.lib.year_boundary import YearBoundary
 from .drinks_stats import (
     DataRow,
@@ -25,11 +26,13 @@ MONTHLY_HEAVY_HIGH_RISK = 6.0
 CALENDAR_LEVELS = (2.0, 4.0, HEAVY_DAY_STDAV)
 
 
-@dataclass(frozen=True)
-class WeeklySeriesPoint:
-    label: str  # ISO date of the week-start (Monday)
-    end: str  # ISO date of the week-end (Sunday)
-    stdav: float
+def risk_band(figure: float, *, low_risk: float, high_risk: float) -> str:
+    """The Risk band of a figure as it is shown: a weekly total rounded to 1 dp."""
+    if figure > high_risk:
+        return HIGH
+    if figure > low_risk:
+        return MEDIUM
+    return LOW
 
 
 @dataclass(frozen=True)
@@ -86,15 +89,6 @@ class RiskStats:
             weekly_units[monday] += row.stdav
         return dict(weekly_units)
 
-    @staticmethod
-    def _classify_risk_band(weekly_stdav: float) -> str:
-        """Classify an already-rounded (1 dp) weekly total into a risk band."""
-        if weekly_stdav > WEEKLY_HIGH_RISK_STDAV:
-            return "high"
-        if weekly_stdav > WEEKLY_LOW_RISK_STDAV:
-            return "medium"
-        return "low"
-
     @cached_property
     def _current_weekly_units(self) -> dict[date, float]:
         return self._aggregate_weekly_units(self._current_daily_records)
@@ -115,7 +109,7 @@ class RiskStats:
             yield current
             current += timedelta(days=7)
 
-    def weekly_series(self) -> list[WeeklySeriesPoint]:
+    def weekly_series(self) -> list[WeeklyRiskZone]:
         """Dense weekly totals from the first week of the year to the current week."""
         if not self._year.days_elapsed:
             return []
@@ -125,11 +119,7 @@ class RiskStats:
         units_by_week = self._current_weekly_units
 
         return [
-            WeeklySeriesPoint(
-                label=monday.isoformat(),
-                end=self._week_end(monday).isoformat(),
-                stdav=round(units_by_week.get(monday, 0.0), 1),
-            )
+            self._make_weekly_risk_zone(monday, units_by_week.get(monday, 0.0))
             for monday in self._week_mondays(first_monday, last_monday)
         ]
 
@@ -137,7 +127,11 @@ class RiskStats:
         stdav = round(raw_stdav, 1)
         return WeeklyRiskZone(
             stdav=stdav,
-            state=self._classify_risk_band(stdav),
+            state=risk_band(
+                stdav,
+                low_risk=WEEKLY_LOW_RISK_STDAV,
+                high_risk=WEEKLY_HIGH_RISK_STDAV,
+            ),
             label=monday.isoformat(),
             end=self._week_end(monday).isoformat(),
         )
