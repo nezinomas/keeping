@@ -642,11 +642,14 @@ def _tabs_pushing_their_url(content):
 
 
 def _counter_titles(content):
-    """The legacy page titles left, and the tag of each element that names Rūkymas in
-    the quick-add bar."""
+    """The legacy page titles left, and the tag of each element that names Rūkymas,
+    above the quick-add bar and from it on."""
+    bar = _bar_of(content)
+    naming = re.compile(r"<(\w+)[^>]*>\s*Rūkymas\s*<")
     return (
         _marked(content, "[a-z][a-z0-9]*", "counts-title"),
-        re.findall(r"<(\w+)[^>]*>\s*Rūkymas\s*<", _bar_of(content)),
+        naming.findall(content.removesuffix(bar)),
+        naming.findall(bar),
     )
 
 
@@ -798,7 +801,8 @@ def fixture_counters_overview(django_db_setup, draw_once):
         ),
         pytest.param(
             _counter_titles,
-            lambda opened, other: ([], ["button", "a"]),
+            # above it, the navbar's link and the heading only a reader hears
+            lambda opened, other: ([], ["a", "h1"], ["button", "a"]),
             id="the_counter_named_in_the_quick_add_bar_alone",
         ),
         pytest.param(
