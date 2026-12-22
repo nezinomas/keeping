@@ -7,8 +7,9 @@ from .factories import CountTypeFactory
 pytestmark = pytest.mark.django_db
 
 
-def test_counts_menu_lists_the_users_counters(main_user, rf):
+def test_counts_menu_lists_the_users_counters(main_user, second_user, rf):
     CountTypeFactory(title="XXX", user=main_user)
+    CountTypeFactory(title="Theirs", user=second_user)
     request = rf.get("/")
     request.user = main_user
 

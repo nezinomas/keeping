@@ -27,8 +27,9 @@ def test_days_of_year_sum_each_date_of_the_year_earliest_first(main_user, second
     CountFactory(date=date(1999, 1, 1), quantity=1.5)
     CountFactory(date=date(1999, 2, 1), quantity=2.0)
     CountFactory(date=date(1999, 2, 1), quantity=1.0)
-    # another year's Record is no day of this year
+    # another year's Record, before or after, is no day of this year
     CountFactory(date=date(1998, 1, 1), quantity=4.0)
+    CountFactory(date=date(2000, 1, 1), quantity=5.0)
     # nor is another Counter's, or another user's Counter of the same slug
     CountFactory(date=date(1999, 1, 1), count_type=CountTypeFactory(title="Zzz"))
     CountFactory(
