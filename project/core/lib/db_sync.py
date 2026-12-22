@@ -53,7 +53,8 @@ class BalanceSynchronizer:
             return pl.DataFrame()
 
         return (
-            pl.from_dicts(records)
+            # the first check may be stored after the 100 rows polars infers from
+            pl.from_dicts(records, infer_schema_length=None)
             .rename({self.fk_field: "category_id"})
             .with_columns(
                 pl.col("latest_check").cast(pl.Datetime).dt.replace_time_zone(None)
@@ -72,8 +73,9 @@ class BalanceSynchronizer:
         return self._insert_df(), self._update_df(), self._delete_df()
 
     def _delete_df(self) -> pl.DataFrame:
-        df_keys = self.df.select(KEYS).unique()
-        return self.df_db.join(df_keys, on=KEYS, how="anti")
+        # a year stored twice keeps one of its rows
+        kept = self.df_db.unique(KEYS).join(self.df, on=KEYS, how="semi")
+        return self.df_db.join(kept, on="id", how="anti")
 
     def _insert_df(self) -> pl.DataFrame:
         return self.df.join(

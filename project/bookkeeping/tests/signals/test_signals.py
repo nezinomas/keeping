@@ -169,7 +169,7 @@ def _as_stored(values):
             (1999,),
             (1999,),
             ACCOUNT_WRITTEN
-            | {"latest_check": datetime(2023, 1, 2), "past": 1, "delta": 1},
+            | {"latest_check": datetime(2023, 1, 2), "past": 2, "delta": 1},
             id="account_same_year",
         ),
         pytest.param(
@@ -201,6 +201,38 @@ def test_sync_writes_the_frame_as_the_stored_rows(
     assert _balance_rows(kind, main_user) == {key: _as_stored(values) for key in rows}
 
 
+def test_sync_reads_a_check_first_stored_after_a_hundred_rows(main_user):
+    account = AccountFactory()
+    checked = timezone.make_aware(datetime(2000, 5, 5))
+    AccountBalance.objects.bulk_create(
+        [
+            *[AccountBalance(account=account, year=1900 + i) for i in range(100)],
+            AccountBalance(account=account, year=2000, latest_check=checked),
+        ]
+    )
+    rows = {(account.pk, 2000): ACCOUNT_VALUES}
+
+    BalanceSynchronizer(AccountBalanceModelService, main_user, _frame(rows, rows))
+
+    assert _balance_rows("account", main_user) == {
+        key: _as_stored(values) for key, values in rows.items()
+    }
+
+
+def test_sync_empties_a_check_the_frame_holds_no_more(main_user):
+    account = AccountFactory()
+    checked = timezone.make_aware(datetime(2000, 5, 5))
+    AccountBalanceFactory(account=account, year=2000, latest_check=checked)
+    stored = _balance_rows("account", main_user)
+    unchecked = {key: row | {"latest_check": None} for key, row in stored.items()}
+
+    BalanceSynchronizer(
+        AccountBalanceModelService, main_user, _frame(unchecked, unchecked)
+    )
+
+    assert _balance_rows("account", main_user) == unchecked
+
+
 @pytest.mark.parametrize(
     "kept", [[(0, 2000), (1, 1999)], []], ids=["some_rows", "no_row"]
 )
@@ -213,6 +245,20 @@ def test_sync_deletes_the_rows_the_frame_drops(main_user, kind, kept):
     BalanceSynchronizer(BALANCES[kind].service, main_user, _frame(before, keep))
 
     assert _balance_rows(kind, main_user) == {key: before[key] for key in keep}
+
+
+def test_sync_keeps_one_row_of_a_year_stored_twice(main_user):
+    account = AccountFactory()
+    for past in (3, 4):
+        AccountBalanceFactory(account=account, year=2000, past=past)
+    rows = {(account.pk, 2000): ACCOUNT_VALUES}
+
+    BalanceSynchronizer(AccountBalanceModelService, main_user, _frame(rows, rows))
+
+    stored = AccountBalance.objects.values("account_id", "year", *ACCOUNT_FIELDS)
+    assert [*stored] == [
+        {"account_id": account.pk, "year": 2000, **_as_stored(ACCOUNT_VALUES)}
+    ]
 
 
 def _deleting(kind, user, owners):

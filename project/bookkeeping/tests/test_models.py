@@ -185,6 +185,21 @@ LATEST = [(1970, 1, 2), (2000, 1, 4)]
             LATEST,
             id="account",
         ),
+        pytest.param(
+            ACCOUNT,
+            [(dt(2000, 5, 5, tzinfo=ZoneInfo("UTC")), price) for price in (4, 3)],
+            [(2000, 1, 3)],
+            id="account-the_last_entered_of_one_second",
+        ),
+        pytest.param(
+            ACCOUNT,
+            [
+                (dt(2000, 12, 31, tzinfo=ZoneInfo("UTC")), 4),
+                (dt(2000, 1, 1, tzinfo=ZoneInfo("UTC")), 3),
+            ],
+            [(2000, 1, 4)],
+            id="account-an_earlier_date_entered_last",
+        ),
         pytest.param(SAVING, FUND_YEARS, LATEST, id="saving"),
         pytest.param(PENSION, FUND_YEARS, LATEST, id="pension"),
         *[
