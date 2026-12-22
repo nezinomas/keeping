@@ -4,7 +4,6 @@ import pytest
 
 from ...core.tests.utils import REQUIRED, too_long, too_short
 from ..forms import BookForm, BookTargetForm
-from ..models import Book
 from .factories import BookTargetFactory
 
 TODAY = date(2000, 2, 2)
@@ -109,12 +108,8 @@ def test_blank_data(main_user, form_class, fields):
     assert form.errors == {field: [REQUIRED] for field in fields}
 
 
-def _max_length(field):
-    return Book._meta.get_field(field).max_length
-
-
 def _too_long(field, length):
-    return {field: [too_long(_max_length(field), length)]}
+    return {field: [too_long(254, length)]}
 
 
 def _too_short(field, minimum, length):
@@ -124,26 +119,14 @@ def _too_short(field, minimum, length):
 @pytest.mark.parametrize(
     ("field", "value", "errors"),
     [
-        ("author", "Author" * 250, _too_long("author", 1500)),
-        ("title", "Title" * 254, _too_long("title", 1270)),
         ("author", "AA", _too_short("author", 3, 2)),
         ("title", "T", _too_short("title", 2, 1)),
-        ("author", "A" * _max_length("author"), {}),
-        ("title", "T" * _max_length("title"), {}),
-        (
-            "author",
-            "A" * (_max_length("author") + 1),
-            _too_long("author", _max_length("author") + 1),
-        ),
-        (
-            "title",
-            "T" * (_max_length("title") + 1),
-            _too_long("title", _max_length("title") + 1),
-        ),
+        ("author", "A" * 254, {}),
+        ("title", "T" * 254, {}),
+        ("author", "A" * 255, _too_long("author", 255)),
+        ("title", "T" * 255, _too_long("title", 255)),
     ],
     ids=[
-        "author_too_long",
-        "title_too_long",
         "author_too_short",
         "title_too_short",
         "author_at_max_length",

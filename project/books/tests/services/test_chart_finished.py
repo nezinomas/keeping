@@ -52,17 +52,17 @@ def fixture_targets():
     return {1111: 11, 3333: 33}
 
 
-def test_chart_context():
-    data = SimpleNamespace(finished={}, targets={})
+def test_chart_context_with_no_finished_book_leaves_a_missed_goal_out():
+    data = SimpleNamespace(finished={}, targets={1999: 5})
 
     actual = ChartFinished(data).context()
 
-    assert "categories" in actual
-    assert "data" in actual
-    assert "targets" in actual
-    # the chart takes its colours from the skin's tokens, so the context has no
-    # colour to hand it — no JS ever read this key
-    assert "chart_column_color" not in actual
+    assert actual == {
+        "categories": [],
+        "data": [],
+        "targets": [],
+        "text": {"finished": "Perskaitytos", "goal": "Tikslas"},
+    }
 
 
 @pytest.mark.parametrize(
