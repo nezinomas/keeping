@@ -169,7 +169,7 @@ def _as_stored(values):
             (1999,),
             (1999,),
             ACCOUNT_WRITTEN
-            | {"latest_check": datetime(2023, 1, 2), "past": 1, "delta": 1},
+            | {"latest_check": datetime(2023, 1, 2), "past": 2, "delta": 1},
             id="account_same_year",
         ),
         pytest.param(
