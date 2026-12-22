@@ -427,7 +427,7 @@ One of the Summary's four views, in this order: *Pajamos ir išlaidos* (`summary
 also opened by `/summary/` at 5 years): the Incomes and expenses chart across the width, then the
 Monthly incomes chart beside the Income types chart from 1200 px; *Pajamos ir taupymas*
 (`summary/saved/<span>/`): three Cards (*Sutaupyta `<year>`*, *5 metų vidurkis*, *Didžiausia dalis*),
-the Saved chart, the Saved table; *Taupymas* (`summary/funds/<span>/`): three Cards (*Vertė*,
+the Saved chart; *Taupymas* (`summary/funds/<span>/`): three Cards (*Vertė*,
 *Investuota*, *Pelnas*), the six Fund charts; *Išlaidos* (`summary/expenses/<span>/`): the Picker, the
 Chips, a Small chart per chosen item, the Expenses-by-year table. Each is fetched and
 reloaded whole, at the open Span. Its keys are not the Index Tabs': Balansas and Fondai
@@ -486,26 +486,10 @@ every such bar is wide enough, in a year it earned (Q05.15) and whose bar is tal
 _Avoid_: Share (Detailed's), types chart
 
 **Saved chart**:
-*Pajamos ir taupymas*' chart, two panes: on top each year's incomes, the light tint,
-with its Savings inside it, the heavy tint (Q21.3); below, ticked
-every 25, the year's Saved share, a bar with its bare figure (Q06.8). A year with
-incomes and no Savings draws a 0 share bar with no figure; one with Savings and no
-incomes, or with neither, draws no share bar.
+*Pajamos ir taupymas*' chart, one pane on the money axis: each year's incomes, the
+light tint, with its Savings inside it, the heavy tint (Q21.3). It draws no share: the
+Cards read it (Q25.1).
 _Avoid_: savings chart, Fund chart (Taupymas')
-
-**Saved table**:
-*Pajamos ir taupymas*' Table Panel: a row per year of the Span, newest first, *Metai,
-Pajamos, Taupymas, Dalis*, then a total row. Its *Dalis* is the year's Saved share
-(the Index's word: every Fund kind's Savings over the incomes, one decimal); the total
-row's *Dalis* is the shown rows' Savings over their incomes, a sum over a sum, not
-a sum of shares; a zero base gives `NO_BASE_PERCENT` (0.0), drawn as a 0 percent is
-(granted, *Avoid None* 4). Its *Taupymas* column is the year's Savings, not the Tab of
-that name. A year with no Savings leaves *Taupymas* and *Dalis* blank; one with no
-incomes leaves *Pajamos* and *Dalis* blank; one with neither (an expense only) leaves
-all three blank (Q06.1). A blank is a cell in the `empty` state with no text; the
-total row's *Pajamos* and *Dalis* on a zero base draw the Empty mark.
-_Avoid_: Share (Detailed's, a Type table's part of the Išlaidos tab, also *Dalis*),
-savings table (the Funds table avoids it), year table
 
 **Fund chart**:
 One of *Taupymas*' six charts, each a group of Fund kinds or the Pension funds
