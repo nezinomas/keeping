@@ -776,10 +776,11 @@ def test_planas_hands_the_last_year_chart_each_row_its_two_years(
 def test_planas_reads_a_leap_february_to_its_29th_as_todays_month(main_user):
     actual = load_plan(main_user, 2024, 2, date(2024, 2, 29))
 
-    assert [
-        actual.get(chart, {}).get("state")
-        for chart in ("free_money_chart", "last_year_chart")
-    ] == ["today", "today"]
+    free_money, last_year = actual["free_money_chart"], actual["last_year_chart"]
+    assert (free_money["state"], last_year["state"]) == ("today", "today")
+    assert free_money["plan"] == free_money["fact"] == [0] * 29
+    assert free_money["projection"] == []
+    assert last_year["day"] == 29
 
 
 @pytest.mark.django_db

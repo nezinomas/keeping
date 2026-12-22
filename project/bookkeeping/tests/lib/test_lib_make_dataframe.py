@@ -117,6 +117,7 @@ def test_facade_month_expenses_partial_data():
     actual = MakeDataFrame.for_year(year=1999, data=data).data
     assert actual.shape == (12, 2)
     assert actual.columns == ["date", "X"]
+    assert actual["X"].to_list() == [0, 5] + [0] * 10
 
 
 @pytest.mark.parametrize(

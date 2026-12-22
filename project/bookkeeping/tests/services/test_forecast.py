@@ -73,7 +73,9 @@ def _edited(data, edits):
 
 
 def test_current_month():
-    actual = ForecastCalculator(month=4, data=_three_months()).current_month()
+    data = _three_months(expenses={3: 1}, savings={3: 2}, incomes={3: 3})
+
+    actual = ForecastCalculator(month=4, data=data).current_month()
 
     assert (
         actual.expenses,
@@ -81,9 +83,9 @@ def test_current_month():
         actual.incomes,
         actual.planned_incomes,
     ) == (
-        0,
-        0,
-        0,
+        1,
+        2,
+        3,
         7,
     )
 
