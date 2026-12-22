@@ -224,7 +224,8 @@ def _legends(context):
 
 
 # Fondai, Akcijos, the sum, the four groups, an empty one in its place (Q20.1); records
-# while any group has rows, whatever the Span; the legend on the first chart drawn
+# while any group has rows, whatever the Span; the legend on the first chart drawn;
+# the first chart its two groups added up
 @pytest.mark.parametrize(
     "data, span, read, expected",
     [
@@ -241,6 +242,14 @@ def _legends(context):
         ),
         pytest.param(
             NO_ROWS, ALL, _placed, _six(0, 0, 0, 0, 0, 0), id="placed-no_rows"
+        ),
+        # Fondai and Akcijos added up: 2 + 8 and 4 + 10
+        pytest.param(
+            LOAD_FULL,
+            ALL,
+            lambda c: c["charts"][0]["total"],
+            [10, 14],
+            id="totals-funds_and_shares",
         ),
         pytest.param(LOAD_FULL, ALL, lambda c: c["records"], True, id="records-full"),
         pytest.param(
