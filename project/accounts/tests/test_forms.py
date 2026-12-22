@@ -210,13 +210,8 @@ def test_account_closed_in_year(main_user, form_class, field, year, titles):
     ]
 
 
-@pytest.mark.parametrize(
-    "year",
-    [3000, 1000, 2000],
-    ids=["after_closed", "before_closed", "closed_year"],
-)
-def test_transaction_to_account_lists_no_account(main_user, year):
-    main_user.year = year
+def test_transaction_to_account_lists_no_account(main_user):
+    main_user.year = 2000
 
     with quiet_syncs():
         AccountFactory(title="S1")

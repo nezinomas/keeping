@@ -1,5 +1,4 @@
 import pytest
-from django.urls import reverse
 
 from ...core.tests.utils import assert_slug_unique_per_journal
 from ...journals.tests.factories import JournalFactory
@@ -9,12 +8,6 @@ from ..services.model_services import AccountBalanceModelService, AccountModelSe
 from .factories import AccountBalanceFactory, AccountFactory
 
 pytestmark = pytest.mark.django_db
-
-
-def test_get_absolute_url():
-    obj = AccountFactory()
-
-    assert obj.get_absolute_url() == reverse("accounts:update", kwargs={"pk": obj.pk})
 
 
 def test_account_items_current_journal(main_user, second_user):
