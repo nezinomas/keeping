@@ -198,6 +198,39 @@ class DrinksChartTooltip(Browser):
 
         assert head == "Pirmadienis"
 
+    @parameterized.expand(
+        [
+            # the weeks of 4 January, 1 February and 1 March
+            (
+                "chart-weekly-container",
+                [1, 5, 9],
+                [[7, "chart-tip--data"], [14, ""], [49, "chart-tip--harm"]],
+            ),
+            # January, February and March
+            (
+                "chart-heavy-container",
+                [0, 1, 2],
+                [[3, "chart-tip--data"], [4, ""], [7, "chart-tip--harm"]],
+            ),
+        ]
+    )
+    def test_each_risk_bar_takes_its_bands_tooltip_class(self, chart, bars, expected):
+        # 3, 4 and 7 heavy days a month; a week holds one, then two, then seven
+        heavy_days = {1: (4, 11, 18), 2: (1, 2, 8, 9), 3: range(1, 8)}
+        for month, days in heavy_days.items():
+            for day in days:
+                DrinkFactory(date=date(1999, month, day), stdav=7)
+        self.open("/drinks/")
+        self.click_tab("risk")
+
+        drawn = self.read_chart(
+            chart,
+            "return args[0].map(i => c.series[0].points[i])"
+            "  .map(p => [p.y, p.options.tipClass]);",
+            bars,
+        )
+        assert drawn == expected
+
 
 @pytest.mark.webtest
 class DrinksCalendarTooltip(Browser):
