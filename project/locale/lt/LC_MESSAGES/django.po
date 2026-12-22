@@ -86,7 +86,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
 #: .\project\bookkeeping\services\no_incomes.py:28
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:168
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:132
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
@@ -110,7 +110,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\chart_summary.py:124
 #: .\project\bookkeeping\services\detailed\presenters.py:76
 #: .\project\bookkeeping\services\index\presenters.py:222
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:167
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:131
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
@@ -474,7 +474,6 @@ msgstr "Fondų pelnas"
 msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
-#: .\project\bookkeeping\templates\bookkeeping\summary\tab_saved.html:20
 #: .\project\books\forms.py:82
 #: .\project\drinks\forms.py:125
 msgid "Year"
@@ -1767,14 +1766,6 @@ msgstr "Pajamos ir išlaidos"
 #: .\project\bookkeeping\templates\bookkeeping\summary\tab_saved.html
 msgid "Incomes and savings"
 msgstr "Pajamos ir taupymas"
-
-#: .\project\bookkeeping\templates\bookkeeping\summary\tab_saved.html
-msgid "Incomes and savings by year"
-msgstr "Pajamos ir taupymas pagal metus"
-
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py
-msgid "Saved share of incomes, %"
-msgstr "Sutaupyta pajamų dalis, %"
 
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py
 #, python-format

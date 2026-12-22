@@ -8,7 +8,6 @@ function drawSummarySaved() {
     // the savings bar as wide as its income bar, over its foot (Q06.5)
     const bar = (name, data, mark) => ({
         type: "column",
-        yAxis: 0,
         name: name,
         data: data.map(summaryEuros),
         grouping: false,
@@ -17,46 +16,21 @@ function drawSummarySaved() {
         maxPointWidth: PAPER_MAX_POINT_WIDTH,
         ...mark,
     });
-    const tipLine = (point) =>
-        point.series.options.id === "share"
-            ? `${point.series.name}: <b>${paperPercent(point.y)}</b>`
-            : `${point.series.name}: <b>${paperEuros(point.y)}</b>`;
 
     Highcharts.chart("chart-saved-container", Highcharts.merge(paper.base, {
         chart: { events: { render: summaryFixEdgesAndLegend } },
         legend: { enabled: true },
-        tooltip: {
-            formatter() {
-                return summaryTooltipOf(this.points, tipLine);
-            },
-        },
+        tooltip: { formatter: summaryTooltip },
         xAxis: paper.xAxis(chartData.categories),
-        yAxis: [
-            Highcharts.merge(paper.paneTop, paperMoneyAxis(), {
-                title: { text: chartData.amounts_title },
+        yAxis: Highcharts.merge(paperMoneyAxis(), {
+            min: 0,
+            title: Highcharts.merge(PAPER_PANE_TITLE, {
+                text: chartData.amounts_title,
             }),
-            Highcharts.merge(paper.paneBottom, {
-                tickInterval: 25,
-                title: { text: chartData.shares_title },
-            }),
-        ],
+        }),
         series: [
             bar(chartData.incomes_title, chartData.incomes, PAPER_MARK_COLOURS.data),
             bar(chartData.savings_title, chartData.savings, PAPER_MARK_COLOURS.heavy),
-            Highcharts.merge(paper.bottomBars, {
-                id: "share",
-                name: chartData.share_title,
-                data: chartData.shares,
-                dataLabels: {
-                    // a year with incomes and no savings draws its 0 bar with no
-                    // figure (Q39)
-                    formatter() {
-                        return chartData.states[this.point.index] === "saved"
-                            ? Highcharts.numberFormat(this.y, 1)
-                            : "";
-                    },
-                },
-            }),
         ],
     }));
 }

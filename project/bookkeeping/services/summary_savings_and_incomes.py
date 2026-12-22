@@ -27,44 +27,26 @@ class Data:
 
 @dataclass(frozen=True)
 class SavedYear:
-    """A year's incomes and Savings, the Saved share and which of them it holds:
-    `saved` both, `no_savings` incomes alone, `no_incomes` Savings alone, `neither`.
-    A year with no incomes has no share: `NO_BASE_PERCENT` (Q39)."""
+    """A year's incomes and Savings and the Saved share; a year with no incomes has
+    no share: `NO_BASE_PERCENT` (Q39)."""
 
     year: int
     incomes: int
     savings: int
-    share: float
-    state: str
+
+    @property
+    def share(self) -> float:
+        return _share(self.savings, self.incomes)
 
     @property
     def has_incomes(self) -> bool:
-        return self.state in ("saved", "no_savings")
-
-    @property
-    def has_savings(self) -> bool:
-        return self.state in ("saved", "no_incomes")
-
-    @property
-    def has_share(self) -> bool:
-        return self.state == "saved"
+        return self.incomes != 0
 
 
 def _share(savings: int, incomes: int) -> float:
     if not incomes:
         return NO_BASE_PERCENT
     return savings / incomes * 100
-
-
-def saved_year(year: int, incomes: int, savings: int) -> SavedYear:
-    state = "neither"
-    if incomes and savings:
-        state = "saved"
-    elif incomes:
-        state = "no_savings"
-    elif savings:
-        state = "no_incomes"
-    return SavedYear(year, incomes, savings, _share(savings, incomes), state)
 
 
 def _sums(rows: list) -> dict:
@@ -84,7 +66,7 @@ class Service:
         incomes, savings = _sums(data.incomes), _sums(data.savings)
         self.records = bool(incomes or savings)
         self._rows = [
-            saved_year(year, incomes.get(year, 0), savings.get(year, 0))
+            SavedYear(year, incomes.get(year, 0), savings.get(year, 0))
             for year in every_year([*incomes, *savings, *to_date])
         ]
 
@@ -141,34 +123,14 @@ class Service:
         )
 
 
-@dataclass(frozen=True)
-class SavedTotal:
-    """The rows shown summed, its share a sum over a sum (Q9)."""
-
-    incomes: int
-    savings: int
-    share: float
-
-
-def saved_total(rows: list[SavedYear]) -> SavedTotal:
-    incomes = sum(row.incomes for row in rows)
-    savings = sum(row.savings for row in rows)
-    return SavedTotal(incomes, savings, _share(savings, incomes))
-
-
 def _chart(rows: list[SavedYear]) -> dict:
     return {
         "categories": [row.year for row in rows],
         "incomes": [row.incomes for row in rows],
         "savings": [row.savings for row in rows],
-        # a year with no incomes has no share: Highcharts' null gap (Avoid None 5)
-        "shares": [row.share if row.has_incomes else None for row in rows],
-        "states": [row.state for row in rows],
         "incomes_title": _("Incomes"),
         "savings_title": _("Savings"),
-        "share_title": _("Share"),
         "amounts_title": _("€ a year"),
-        "shares_title": _("Saved share of incomes, %"),
     }
 
 
@@ -180,6 +142,4 @@ def load_service(user: User, today: date, span: AnySpan) -> dict:
         "records": service.records,
         "cards": service.cards(today.year),
         "chart_saved": _chart(rows),
-        "saved_rows": rows[::-1],
-        "saved_total": saved_total(rows),
     }

@@ -330,8 +330,8 @@ def _income_types():
 
 def _saved_years():
     """1996: an expense alone, neither incomes nor savings; 1997: 1.000,00 of incomes
-    and no savings; 1998: 2.000,00 of incomes and 500,00 of savings, 25,0 %; 1999:
-    300,00 of savings and no incomes."""
+    and no savings; 1998: 2.000,00 of incomes and 500,00 of savings; 1999: 300,00 of
+    savings and no incomes."""
     ExpenseFactory(date=date(1996, 1, 1))
     fund = SavingTypeFactory(title="Fondas A")
     for year, price in ((1997, 100000), (1998, 200000)):
@@ -382,14 +382,6 @@ def _picked_items():
         )
         items[type_title] = expense_type.pk
     return items
-
-
-def _saved_every_year():
-    """Incomes and savings in each of the 12 years up to today's."""
-    fund = SavingTypeFactory(title="Fondas A")
-    for year in range(date.today().year - 11, date.today().year + 1):
-        IncomeFactory(date=date(year, 1, 1), price=100000)
-        buy(fund, 25000, when=date(year, 1, 1))
 
 
 def _a_short_bar():
@@ -2130,8 +2122,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                     ["Kita", [100, 200, 300], []],
                 ],
             ),
-            # Q39, Q06.1: incomes alone a 0 share with no figure; savings alone or
-            # neither no share
+            # Q39: incomes alone, savings alone, neither; Q25.1: no share
             (
                 "saved",
                 _saved_years,
@@ -2140,7 +2131,6 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 [
                     ["Pajamos", [0, 1000, 2000, 0], []],
                     ["Taupymas", [0, 0, 500, 300], []],
-                    ["Dalis", [None, 0, 25, None], ["25,0"]],
                 ],
             ),
             # A2, A9: a bar as high as its Value, a loss year's fill stopped at it and
@@ -2202,7 +2192,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _saved_years,
                 "chart-saved-container",
                 tooltip_at(2) + " return tip;",
-                ["1998", "Pajamos: 2.000€", "Taupymas: 500€", "Dalis: 25,0%"],
+                ["1998", "Pajamos: 2.000€", "Taupymas: 500€"],
             ),
         ]
     )
@@ -2298,23 +2288,6 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "chart-balance-container",
                 _widen_to_1500,
                 [[], [], ["0,5k"] * 12],
-            ),
-            # each year's share is 250,00 of 1.000,00
-            (
-                "saved_crowded",
-                _saved_every_year,
-                360,
-                "chart-saved-container",
-                _as_opened,
-                [[], [], []],
-            ),
-            (
-                "saved_back_after_widening",
-                _saved_every_year,
-                360,
-                "chart-saved-container",
-                _widen_to_1500,
-                [[], [], ["25,0"] * 12],
             ),
         ]
     )

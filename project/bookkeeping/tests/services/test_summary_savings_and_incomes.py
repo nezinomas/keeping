@@ -30,12 +30,12 @@ def _service(incomes, savings, years=YEARS):
 def _figures(rows):
     """Each row but its share, and the shares apart, as a share is a float."""
     return (
-        [(row.year, row.incomes, row.savings, row.state) for row in rows],
+        [(row.year, row.incomes, row.savings, row.has_incomes) for row in rows],
         [row.share for row in rows],
     )
 
 
-# a row per year: its incomes, its savings, their share and the row's state (Q39);
+# a row per year: its incomes, its savings, their share and whether it earned (Q39);
 # a year with no rows is a row too, its sums 0
 @pytest.mark.parametrize(
     "incomes, savings, expected",
@@ -45,9 +45,9 @@ def _figures(rows):
             [S99, S00, S01],
             (
                 [
-                    (1999, 10, 20, "saved"),
-                    (2000, 11, 21, "saved"),
-                    (2001, 12, 22, "saved"),
+                    (1999, 10, 20, True),
+                    (2000, 11, 21, True),
+                    (2001, 12, 22, True),
                 ],
                 pytest.approx([200, 190.91, 183.33], 0.01),
             ),
@@ -58,9 +58,9 @@ def _figures(rows):
             [],
             (
                 [
-                    (1999, 10, 0, "no_savings"),
-                    (2000, 0, 0, "neither"),
-                    (2001, 12, 0, "no_savings"),
+                    (1999, 10, 0, True),
+                    (2000, 0, 0, False),
+                    (2001, 12, 0, True),
                 ],
                 [0.0, 0.0, 0.0],
             ),
@@ -71,9 +71,9 @@ def _figures(rows):
             [S99, S00],
             (
                 [
-                    (1999, 10, 20, "saved"),
-                    (2000, 0, 21, "no_incomes"),
-                    (2001, 0, 0, "neither"),
+                    (1999, 10, 20, True),
+                    (2000, 0, 21, False),
+                    (2001, 0, 0, False),
                 ],
                 [200, 0.0, 0.0],
             ),
@@ -81,7 +81,7 @@ def _figures(rows):
         ),
     ],
 )
-def test_a_year_row_holds_its_sums_their_share_and_its_state(
+def test_a_year_row_holds_its_sums_their_share_and_if_it_earned(
     incomes, savings, expected
 ):
     rows = _service(incomes, savings).chart_data(ALL, RUNNING)

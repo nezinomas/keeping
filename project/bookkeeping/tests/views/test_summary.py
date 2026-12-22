@@ -1,5 +1,4 @@
 import re
-from collections import defaultdict
 from datetime import date
 
 import pytest
@@ -13,7 +12,7 @@ from ....expenses.tests.factories import (
 )
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....savings.tests.factories import SavingTypeFactory
-from ..helper import NOTICE, quiet_build, script_json, span_line, tab_cards, words
+from ..helper import NOTICE, quiet_build, script_json, span_line, tab_cards
 from ..signals.helpers import buy, worth
 
 pytestmark = pytest.mark.django_db
@@ -228,7 +227,7 @@ THIS_YEAR = ((2000, 1, 1),)
             "/summary/saved/5/",
             THIS_YEAR,
             _panel_titles,
-            ["Pajamos ir taupymas", "Pajamos ir taupymas pagal metus"],
+            ["Pajamos ir taupymas"],
             id="titles-saved",
         ),
         pytest.param(
@@ -489,35 +488,16 @@ def _saved(years):
             buy(fund, savings, when=on)
 
 
-def _saved_rows(content):
-    """Each table row's first cell, then each figure cell's text and state; a row
-    not drawn reads as no cells."""
-    return defaultdict(
-        list,
-        {
-            words(label): [
-                (words(text), state)
-                for state, text in re.findall(
-                    r'<td\b[^>]*data-cell="(\w*)"[^>]*>(.*?)</td>', cells, re.S
-                )
-            ]
-            for label, cells in re.findall(
-                r"<tr\b[^>]*>\s*<td\b[^>]*>(.*?)</td>(.*?)</tr>", content, re.S
-            )
-        },
-    )
-
-
 def _saved_year(content, year):
-    """The chart's figures and state for `year`; a year not drawn reads as none."""
+    """The chart's incomes and savings for `year`; a year not drawn reads as none."""
     data = script_json(content, "chart-saved-data")
-    columns = [data.get(key, []) for key in ("incomes", "savings", "shares", "states")]
+    columns = [data.get(key, []) for key in ("incomes", "savings")]
     drawn = {at: figures for at, *figures in zip(data.get("categories", []), *columns)}
     return drawn.get(year, [])
 
 
 # Q39, A4: savings and incomes, savings alone, incomes alone, neither; each year's
-# table row and chart point, and the total row over the rows shown (Q9)
+# chart point
 FOUR_YEARS = [
     (1998, 0, 0),
     (1999, 400_000, 0),
@@ -531,13 +511,13 @@ SAVED_CARDS = [
     ("5 metų vidurkis", "10,0%", "1997–2001", "neutral"),
     ("Didžiausia dalis", "12,0%", "2001", "neutral"),
 ]
-NEWEST_ROW = [("1.000,00", ""), ("120,00", ""), ("12,0%", "")]
+NEWEST_YEAR = [100_000, 12_000]
 
 
 def _span_reading(content):
-    """The table's years, its 2001 row and its total row."""
-    rows = _saved_rows(content)
-    return (list(rows)[:-1], rows["2001"], rows["Viso"])
+    """The chart's years and its 2001 figures."""
+    years = script_json(content, "chart-saved-data").get("categories", [])
+    return (years, _saved_year(content, 2001))
 
 
 def _saving_before_first_record():
@@ -554,96 +534,58 @@ def _twelve_years(path, read, expected, name):
     return pytest.param(lambda: _saved(TWELVE_YEARS), path, read, expected, id=name)
 
 
-# A2, A6, C8: Cards read every year, the table the Span's, each year alike at every
+# A2, A6, C8: Cards read every year, the chart the Span's, each year alike at every
 # Span; the years come from the rows too, a Coming year's (Q04.6) and a Saving's
 @time_machine.travel(SAVED_DAY)
 @pytest.mark.parametrize(
     "seed, path, read, expected",
     [
         _four_years(
-            lambda content: _saved_rows(content)["2001"],
-            [("4.000,00", ""), ("1.000,00", ""), ("25,0%", "")],
-            "row_saved",
-        ),
-        _four_years(
             lambda content: _saved_year(content, 2001),
-            [400_000, 100_000, 25.0, "saved"],
+            [400_000, 100_000],
             "chart_saved",
         ),
         _four_years(
-            lambda content: _saved_rows(content)["2000"],
-            [("", "empty"), ("1.000,00", ""), ("", "empty")],
-            "row_no_incomes",
-        ),
-        _four_years(
             lambda content: _saved_year(content, 2000),
-            [0, 100_000, None, "no_incomes"],
+            [0, 100_000],
             "chart_no_incomes",
         ),
         _four_years(
-            lambda content: _saved_rows(content)["1999"],
-            [("4.000,00", ""), ("", "empty"), ("", "empty")],
-            "row_no_savings",
-        ),
-        _four_years(
             lambda content: _saved_year(content, 1999),
-            [400_000, 0, 0.0, "no_savings"],
+            [400_000, 0],
             "chart_no_savings",
         ),
         _four_years(
-            lambda content: _saved_rows(content)["1998"],
-            [("", "empty"), ("", "empty"), ("", "empty")],
-            "row_neither",
-        ),
-        _four_years(
             lambda content: _saved_year(content, 1998),
-            [0, 0, None, "neither"],
+            [0, 0],
             "chart_neither",
         ),
+        # Q25.1: the chart is its incomes and savings, no share
         _four_years(
-            lambda content: _saved_rows(content)["Viso"],
-            [("8.000,00", ""), ("2.000,00", ""), ("25,0%", "")],
-            "row_total",
-        ),
-        _four_years(
-            lambda content: list(_saved_rows(content)),
-            ["2001", "2000", "1999", "1998", "Viso"],
-            "newest_first",
+            lambda content: sorted(script_json(content, "chart-saved-data")),
+            [
+                "amounts_title",
+                "categories",
+                "incomes",
+                "incomes_title",
+                "savings",
+                "savings_title",
+            ],
+            "chart_keys",
         ),
         _four_years(
             lambda content: [
                 script_json(content, "chart-saved-data").get(key, "")
-                for key in (
-                    "incomes_title",
-                    "savings_title",
-                    "share_title",
-                    "amounts_title",
-                    "shares_title",
-                )
+                for key in ("incomes_title", "savings_title", "amounts_title")
             ],
-            [
-                "Pajamos",
-                "Taupymas",
-                "Dalis",
-                "€ per metus",
-                "Sutaupyta pajamų dalis, %",
-            ],
+            ["Pajamos", "Taupymas", "€ per metus"],
             "chart_names",
         ),
-        # A8: the table is pinned; the page loads the pin library (test_tabs.py)
+        # Q25.1: the Tab draws no table
         _four_years(
-            lambda content: len(re.findall(element("table", "sticky-table"), content)),
-            1,
-            "pinned",
-        ),
-        # Q18: savings and no incomes in every year shown: the total row's incomes
-        # and share draw the Empty mark
-        pytest.param(
-            lambda: _saved([(2001, 0, 100_000)]),
-            "/summary/saved/5/",
-            lambda content: _saved_rows(content)["Viso"],
-            [("–", "empty"), ("1.000,00", ""), ("–", "empty")],
-            id="total_no_incomes",
+            lambda content: re.findall(r"<table\b|" + hook("saved-table"), content),
+            [],
+            "no_table",
         ),
         _twelve_years("/summary/saved/5/", tab_cards, SAVED_CARDS, "cards_5"),
         _twelve_years("/summary/saved/10/", tab_cards, SAVED_CARDS, "cards_10"),
@@ -666,45 +608,33 @@ def _twelve_years(path, read, expected, name):
         _twelve_years(
             "/summary/saved/5/",
             _span_reading,
-            (
-                [str(year) for year in range(2001, 1996, -1)],
-                NEWEST_ROW,
-                [("5.000,00", ""), ("500,00", ""), ("10,0%", "")],
-            ),
-            "table_5",
+            (list(range(1997, 2002)), NEWEST_YEAR),
+            "chart_5",
         ),
         _twelve_years(
             "/summary/saved/10/",
             _span_reading,
-            (
-                [str(year) for year in range(2001, 1991, -1)],
-                NEWEST_ROW,
-                [("10.000,00", ""), ("750,00", ""), ("7,5%", "")],
-            ),
-            "table_10",
+            (list(range(1992, 2002)), NEWEST_YEAR),
+            "chart_10",
         ),
         _twelve_years(
             "/summary/saved/all/",
             _span_reading,
-            (
-                [str(year) for year in range(2001, 1989, -1)],
-                NEWEST_ROW,
-                [("12.000,00", ""), ("780,00", ""), ("6,5%", "")],
-            ),
-            "table_all",
+            (list(range(1990, 2002)), NEWEST_YEAR),
+            "chart_all",
         ),
         pytest.param(
             lambda: _saved([(2001, 400_000, 100_000), (2002, 200_000, 0)]),
             "/summary/saved/5/",
-            lambda content: _saved_rows(content)["2002"],
-            [("2.000,00", ""), ("", "empty"), ("", "empty")],
+            lambda content: _saved_year(content, 2002),
+            [200_000, 0],
             id="coming_year",
         ),
         pytest.param(
             _saving_before_first_record,
             "/summary/saved/all/",
-            lambda content: _saved_rows(content)["1997"],
-            [("", "empty"), ("1.000,00", ""), ("", "empty")],
+            lambda content: _saved_year(content, 1997),
+            [0, 100_000],
             id="saving_before_first_record",
         ),
     ],
