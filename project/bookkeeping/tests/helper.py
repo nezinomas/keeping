@@ -146,8 +146,8 @@ def inside_div(content, hook_name):
 
 
 def tab_cards(content):
-    """(label, figure with its unit, note, state) of each Card in the Cards row
-    that opens the tab, read inside the row's own element."""
+    """(label, figure with its unit, note, state) of each Card with no delta in
+    the Cards row that opens the tab, read inside the row's own element."""
     row = inside_div(content, "stat-cards")
     return [
         (

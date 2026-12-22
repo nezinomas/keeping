@@ -45,7 +45,7 @@ def test_accepts_a_decimal_comma(value, expected):
 
 
 def test_rejects_a_non_number():
-    assert not Form(data={"price": "abc"}).is_valid()
+    assert Form(data={"price": "abc"}).errors == {"price": ["Įveskite skaičių."]}
 
 
 # ----------------------------------------------------------------------------
@@ -106,8 +106,7 @@ def test_preloaded_field_default_before_preload_refuses_every_pk():
 
     form = PreloadedForm(data={"account": a.pk})
 
-    assert not form.is_valid()
-    assert "account" in form.errors
+    assert form.errors == {"account": [INVALID_CHOICE]}
 
 
 def test_preloaded_field_counts_the_blank_among_its_choices():
