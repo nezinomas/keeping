@@ -176,7 +176,7 @@ def _seven_lines(expense_names, *, flagged_index=4):
 
 
 @pytest.mark.parametrize(
-    "skipped, saved_total",
+    "skipped, total_saved",
     [
         pytest.param((), 1451, id="no_line_skipped"),
         # the flagged line stays flagged on itself: skipping the line before it
@@ -185,7 +185,7 @@ def _seven_lines(expense_names, *, flagged_index=4):
     ],
 )
 def test_receipt_import_shop_money_lowers_the_flagged_line_regardless_of_position(
-    journal, account, expense_type, skipped, saved_total
+    journal, account, expense_type, skipped, total_saved
 ):
     expense_names = [
         ExpenseNameFactory(title=f"Pavadinimas {i}", parent=expense_type)
@@ -197,7 +197,7 @@ def test_receipt_import_shop_money_lowers_the_flagged_line_regardless_of_positio
 
     expenses = _save(journal, account, kept, shop_money=106)
 
-    assert sum(expense.price for expense in expenses) == saved_total
+    assert sum(expense.price for expense in expenses) == total_saved
     assert Expense.objects.get(expense_name=expense_names[4]).price == 573
 
 
