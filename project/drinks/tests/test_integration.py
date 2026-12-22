@@ -183,6 +183,28 @@ class DrinksLimitRule(Browser):
 
 
 @pytest.mark.webtest
+class DrinksRuleRoom(Browser):
+    # figures under the rule: the axis ended below it, no rule drawn (Intensity 3),
+    # or on it, its label cut (5; a Limit of 150); past it (8), the figure's own end
+    @parameterized.expand(
+        [
+            ("habits", "chart-weekday-container", 1, 3, 8),
+            ("habits", "chart-weekday-container", 1, 5, 8),
+            ("habits", "chart-weekday-container", 1, 8, 10),
+            ("trends", "chart-trend-container", 0, 1, 165),
+        ]
+    )
+    def test_an_axis_ends_over_its_rule(self, tab, container, axis, stdav, end):
+        DrinkFactory(date=date(1999, 1, 4), option="beer", stdav=stdav)
+        DrinkTargetFactory(year=1999, quantity=150)
+        self.open("/drinks/")
+        self.click_tab(tab)
+
+        drawn = self.read_chart(container, "return c.yAxis[args[0]].max;", axis)
+        assert round(drawn, 1) == end
+
+
+@pytest.mark.webtest
 class DrinksChartTooltip(Browser):
     def test_profile_tooltip_heads_with_the_day(self):
         DrinkFactory()

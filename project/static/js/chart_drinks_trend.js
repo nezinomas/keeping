@@ -41,9 +41,10 @@ function drinksTrendRollingAxis(chartData) {
         endOnTick: false,
         maxPadding: 0.02,
         tickPixelInterval: 35,
-        // the axis reaches the Limit, however low the averages
+        // the axis passes the Limit, however low the averages: a tenth over it is room
+        // for the rule's label
         ...(limit.is_set && {
-            softMax: limit.amount,
+            softMax: limit.amount * 1.1,
             plotLines: [drinksTrendLimitRule(chartData)],
         }),
     };
