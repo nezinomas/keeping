@@ -117,10 +117,11 @@ def test_the_funds_tab_draws_each_group_with_its_data(
     assert read(client_logged.get("/summary/funds/all/").content.decode()) == expected
 
 
+# the three kinds' sums: 1.800 + 1.200 + 800, bought for 1.500 + 1.000 + 600
 FUNDS_CARDS = [
-    ("Vertė", "1.800", "", "neutral"),
-    ("Investuota", "1.500", "", "neutral"),
-    ("Pelnas", "300", "20,0%", "neutral"),
+    ("Vertė", "3.800", "", "neutral"),
+    ("Investuota", "3.100", "", "neutral"),
+    ("Pelnas", "700", "22,6%", "neutral"),
 ]
 
 
@@ -130,6 +131,8 @@ FUNDS_CARDS = [
 def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
     with quiet_build(main_user):
         _fund("y", "funds")
+        _fund("x", "shares", bought=100_000, worth_of=120_000)
+        _fund("z", "pensions", bought=60_000, worth_of=80_000)
 
     content = client_logged.get("/summary/funds/5/").content.decode()
 
