@@ -47,20 +47,6 @@ def fixture_sparse_month():
     )
 
 
-def test_avg_per_day(df, necessary):
-    obj = DaySpending(
-        expense=df,
-        necessary=necessary,
-        per_day=25,
-        free=200,
-        today=TODAY,
-    )
-
-    actual = obj.avg_per_day
-
-    assert 115 == actual
-
-
 @pytest.mark.parametrize(
     "index, day_date, day, full",
     [

@@ -113,7 +113,7 @@ SAVING_VALUES = {
     "market_value": 90,
     "profit_sum": 100,
     "profit_proc": 110,
-    "sold_since_check": 0,
+    "sold_since_check": 120,
 }
 
 INSERT_VALUES = {
