@@ -76,9 +76,12 @@ class CountsIntegrationTests(Browser):
         delete = self.page.locator("#_close")
         untyped = delete.is_disabled()
 
+        self.page.locator("#delete-confirm").fill("-XX")
+        wrong = delete.is_disabled()
+
         self.page.locator("#delete-confirm").fill("-XXX-")
 
-        assert (untyped, delete.is_disabled()) == (True, False)
+        assert (untyped, wrong, delete.is_disabled()) == (True, True, False)
 
 
 # each category a chart draws and the figure shown over it; a chart its script never

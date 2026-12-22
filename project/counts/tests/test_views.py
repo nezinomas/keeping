@@ -284,18 +284,30 @@ def _count_new_form_of_another_users_counter():
     )
 
 
+def _count_update_fields(content):
+    return (
+        field_value(content, "date"),
+        field_value(content, "quantity"),
+        OPTIONS.findall(content),
+    )
+
+
 def _count_update_form():
     zzz = CountTypeFactory(title="ZZZ")
     aaa = CountTypeFactory(title="AAA")
-    count = CountFactory(count_type=zzz)
+    count = CountFactory(count_type=zzz, date=date(1999, 2, 3), quantity=5)
     return (
         reverse("counts:update", kwargs={"pk": count.pk}),
-        OPTIONS.findall,
-        [
-            NO_TYPE,
-            (str(aaa.pk), "", "AAA"),
-            (str(zzz.pk), " selected", "ZZZ"),
-        ],
+        _count_update_fields,
+        (
+            "1999-02-03",
+            "5.0",
+            [
+                NO_TYPE,
+                (str(aaa.pk), "", "AAA"),
+                (str(zzz.pk), " selected", "ZZZ"),
+            ],
+        ),
     )
 
 
@@ -582,12 +594,6 @@ def _bar_of(content):
     return content[re.search(element("div", "quick-add__bar"), content).start() :]
 
 
-def _quick_add_bar(client_logged, counter):
-    url = counter_url("counts:index", counter)
-
-    return _bar_of(client_logged.get(url).content.decode())
-
-
 def _menu_button(bar):
     return re.findall(rf"<button {hook('dropdown__btn')}>([^<]*)</button>", bar)
 
@@ -614,6 +620,13 @@ def _counter_menu_marks(content):
     )
 
 
+def _rename_and_delete_acts(content):
+    """The url of each act on the page that renames or deletes a Counter."""
+    return re.findall(
+        r'\s(?:hx-get|data-url)="(/counts/type/(?:update|delete)/[^"]*)"', content
+    )
+
+
 def _chart_theme(content):
     return re.findall(
         r'<script nonce="[^"]*" src="[^"]*js/(chart_paper\.js)">', content
@@ -629,10 +642,11 @@ def _tabs_pushing_their_url(content):
 
 
 def _counter_titles(content):
-    """The legacy page titles left, and how often the Counter menu names Rūkymas."""
+    """The legacy page titles left, and the tag of each element that names Rūkymas in
+    the quick-add bar."""
     return (
         _marked(content, "[a-z][a-z0-9]*", "counts-title"),
-        _menu_button(content).count("Rūkymas"),
+        re.findall(r"<(\w+)[^>]*>\s*Rūkymas\s*<", _bar_of(content)),
     )
 
 
@@ -755,6 +769,14 @@ def fixture_counters_overview(django_db_setup, draw_once):
             id="counter_menu_marks_the_open_counter",
         ),
         pytest.param(
+            _rename_and_delete_acts,
+            lambda opened, other: [
+                counter_url("counts:type_update", opened),
+                counter_url("counts:type_delete", opened),
+            ],
+            id="rename_and_delete_drawn_once",
+        ),
+        pytest.param(
             _chart_theme,
             lambda opened, other: ["chart_paper.js"],
             id="paper_chart_theme",
@@ -776,7 +798,7 @@ def fixture_counters_overview(django_db_setup, draw_once):
         ),
         pytest.param(
             _counter_titles,
-            lambda opened, other: ([], 1),
+            lambda opened, other: ([], ["button", "a"]),
             id="the_counter_named_in_the_quick_add_bar_alone",
         ),
         pytest.param(
@@ -822,7 +844,8 @@ def test_index_counter_menu_puts_the_three_counter_acts_under_a_divider(
 ):
     obj = CountTypeFactory(title=TITLE)
 
-    bar = _quick_add_bar(client_logged, obj)
+    url = counter_url("counts:index", obj)
+    bar = _bar_of(client_logged.get(url).content.decode())
     menu = re.search(rf"{hook('dropdown-divider')}></span>(.*?)</div>", bar, re.S)[1]
 
     assert MODAL_ACT.findall(menu) == [
@@ -830,17 +853,6 @@ def test_index_counter_menu_puts_the_three_counter_acts_under_a_divider(
         (counter_url("counts:type_delete", obj), "Ištrinti skaitiklį"),
         (reverse("counts:type_new"), "Pridėti skaitiklį"),
     ]
-
-
-@pytest.mark.parametrize("legacy", ["button-danger", "counter-name"])
-def test_index_counter_menu_replaces_the_rename_and_delete_buttons(
-    client_logged, legacy
-):
-    counter = CountTypeFactory(title=TITLE)
-
-    bar = _quick_add_bar(client_logged, counter)
-
-    assert _marked(bar, "[a-z][a-z0-9]*", legacy) == []
 
 
 def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_logged):
@@ -951,18 +963,6 @@ def test_index_cards_read_the_selected_year_not_the_running_one(
         ("Iš viso", "5"),
         ("Tarpas", "&mdash;"),
     ]
-
-
-@time_machine.travel(datetime(1999, 1, 1))
-def test_index_draws_the_calendar(client_logged):
-    record = _count()
-
-    url = counter_url("counts:index", record.count_type)
-    content = client_logged.get(url).content.decode()
-
-    assert re.findall(
-        rf'{element("div", "heat-card")}[^>]* id="([^"]*)">', content
-    ) == ["heat-card"]
 
 
 def _calendar(client_logged, counter):
