@@ -151,11 +151,13 @@ def test_periodicity_chart_categories_are_lithuanian(client_logged, chart, categ
     assert chart_data(_content(client_logged), chart)["categories"] == categories
 
 
-WEDNESDAY_AND_FRIDAY = (date(1996, 5, 1), date(1999, 1, 1))
+# (date, quantity) of each Record
+WEDNESDAY_AND_FRIDAY = ((date(1996, 5, 1), 1), (date(1999, 1, 1), 1))
+FRIDAYS_OF_3_AND_A_HALF = ((date(1999, 1, 1), 1), (date(1999, 1, 8), 2.5))
 
 
 @pytest.mark.parametrize(
-    "dates, chart, expected",
+    "records, chart, expected",
     [
         pytest.param(
             WEDNESDAY_AND_FRIDAY, "weekdays", [0, 0, 1, 0, 1, 0, 0], id="weekdays"
@@ -168,19 +170,32 @@ WEDNESDAY_AND_FRIDAY = (date(1996, 5, 1), date(1999, 1, 1))
         ),
         # two Records of one date, and a Monday after the selected year
         pytest.param(
-            (date(1999, 1, 1), date(1999, 1, 1), date(2000, 1, 3)),
+            ((date(1999, 1, 1), 1), (date(1999, 1, 1), 1), (date(2000, 1, 3), 1)),
             "weekdays",
             [1, 0, 0, 0, 2, 0, 0],
             id="one_date_twice_and_the_year_after",
         ),
+        # a Quantity is summed, not its Records counted
+        pytest.param(
+            FRIDAYS_OF_3_AND_A_HALF,
+            "weekdays",
+            [0, 0, 0, 0, 3.5, 0, 0],
+            id="weekdays_sum_quantities",
+        ),
+        pytest.param(
+            FRIDAYS_OF_3_AND_A_HALF,
+            "months",
+            [3.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            id="months_sum_quantities",
+        ),
     ],
 )
 def test_periodicity_charts_pool_every_record(
-    client_logged, main_user, dates, chart, expected
+    client_logged, main_user, records, chart, expected
 ):
     select_year(main_user, 1999)
-    for day in dates:
-        CountFactory(date=day, quantity=1)
+    for day, quantity in records:
+        CountFactory(date=day, quantity=quantity)
 
     assert chart_data(_content(client_logged), chart)["data"] == expected
 
