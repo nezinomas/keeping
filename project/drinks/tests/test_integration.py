@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from parameterized import parameterized
 
-from ...core.tests.browser import TOOLTIP_ON_THE_FIRST, TOOLTIP_SPAN, Browser
+from ...core.tests.browser import TOOLTIP_SPAN, Browser
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -12,8 +12,18 @@ HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
 DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
-# a `read_chart` script's start: the tooltip opened on the first day, its text `t`
-TOOLTIP_HEAD = f"{TOOLTIP_ON_THE_FIRST} const t = {TOOLTIP_SPAN};"
+# a chart read at its first category: its label, each series' name and figure in the
+# legend's order, the axes' titles, the rules' labels, the shown series' tooltip lines
+FIRST_READING = f"""
+c.tooltip.refresh(c.series.filter(s => s.visible).map(s => s.points[0]));
+return {{
+  category: c.container.querySelector('.highcharts-xaxis-labels text').textContent,
+  series: c.legend.allItems.map(s => [s.name, s.options.data[0]]),
+  axes: c.yAxis.map(axis => axis.options.title.text),
+  rules: [...c.container.querySelectorAll('.highcharts-plot-line-label span')]
+    .map(s => s.textContent),
+  tooltip: {TOOLTIP_SPAN}.innerText.trim().split('\\n'),
+}};"""
 
 
 # what `_rule_labels` reads where no chart is drawn, apart from a chart with no labels
@@ -208,17 +218,117 @@ class DrinksRuleRoom(Browser):
 
 @pytest.mark.webtest
 class DrinksChartTooltip(Browser):
-    def test_profile_tooltip_heads_with_the_day(self):
-        DrinkFactory()
+    # Monday 4 January 1999: 4 Std Av; 5 and 6 January 1998: 7 each. 1 of 1999's 52
+    # Mondays, 1 of January's 31 days; pooled, 3 of 62 days, 18 Std Av over those 3
+    @parameterized.expand(
+        [
+            (
+                "one_layer",
+                "chart-weekday-container",
+                {
+                    "category": "Pirmadienis",
+                    "series": [
+                        ["Vartojimo dienų dalis", 1.9],
+                        ["Vienai vartojimo dienai", 4],
+                    ],
+                    "axes": ["%", "Std Av"],
+                    "rules": [HEAVY_DAY],
+                    "tooltip": [
+                        "Pirmadienis",
+                        "● Vartojimo dienų dalis: 1.9 %",
+                        "● Vienai vartojimo dienai: 4 Std Av",
+                    ],
+                },
+            ),
+            (
+                "two_layers",
+                "chart-typical-year-container",
+                {
+                    "category": "Sausis",
+                    "series": [
+                        ["Vartojimo dienų dalis · 1999", 3.2],
+                        ["Vartojimo dienų dalis · Apjungti 1998–1999 m.", 4.8],
+                        ["Vienai vartojimo dienai · 1999", 4],
+                        ["Vienai vartojimo dienai · Apjungti 1998–1999 m.", 6],
+                    ],
+                    "axes": ["%", "Std Av"],
+                    "rules": [HEAVY_DAY],
+                    "tooltip": [
+                        "Sausis",
+                        "1999",
+                        "● Vartojimo dienų dalis: 3.2 %",
+                        "● Vienai vartojimo dienai: 4 Std Av",
+                        "Apjungti 1998–1999 m.",
+                        "● Vartojimo dienų dalis: 4.8 %",
+                        "● Vienai vartojimo dienai: 6 Std Av",
+                    ],
+                },
+            ),
+        ]
+    )
+    def test_a_profile_reads_each_layer(self, _, container, expected):
+        for day, stdav in (
+            (date(1999, 1, 4), 4),
+            (date(1998, 1, 5), 7),
+            (date(1998, 1, 6), 7),
+        ):
+            DrinkFactory(date=day, stdav=stdav)
         self.open("/drinks/")
         self.click_tab("habits")
+        self.page.locator("[hx-get='/drinks/typical_year/all/']").click()
+        self.wait_until_idle()
 
-        head = self.read_chart(
-            "chart-weekday-container",
-            TOOLTIP_HEAD + "return t.innerHTML.split('<br>')[0];",
-        )
+        assert self.read_chart(container, FIRST_READING) == expected
 
-        assert head == "Pirmadienis"
+    # 6 Std Av on the first day, 1200 ml of beer, a 30th and a 7th of it its averages; a
+    # Limit of 0,8 Std Av. The 7-day average starts hidden, so the tooltip leaves it out
+    @parameterized.expand(
+        [
+            (
+                "beer",
+                {
+                    "category": "01-01",
+                    "series": [
+                        ["30 dienų vidurkis", 40],
+                        ["7 dienų vidurkis", 171],
+                        ["Per dieną", 1200],
+                    ],
+                    "axes": ["ml", "Per dieną, ml"],
+                    "rules": ["Riba: 160"],
+                    "tooltip": [
+                        "1999-01-01",
+                        "Per dieną: 1.200 ml",
+                        "30 dienų vidurkis: 40 ml",
+                    ],
+                },
+            ),
+            (
+                "stdav",
+                {
+                    "category": "01-01",
+                    "series": [
+                        ["30 dienų vidurkis", 0.2],
+                        ["7 dienų vidurkis", 0.9],
+                        ["Per dieną", 6],
+                    ],
+                    "axes": ["Std Av", "Per dieną, Std Av"],
+                    "rules": ["Riba: 0.8"],
+                    "tooltip": [
+                        "1999-01-01",
+                        "Per dieną: 6,0 Std Av",
+                        "30 dienų vidurkis: 0,2 Std Av",
+                    ],
+                },
+            ),
+        ]
+    )
+    def test_trend_reads_each_series(self, drink_type, expected):
+        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=6)
+        DrinkTargetFactory(year=1999, quantity=160, drink_type="beer")
+        self.open(f"/drinks/drink_type/{drink_type}/")
+        self.click_tab("trends")
+
+        assert self.read_chart("chart-trend-container", FIRST_READING) == expected
 
     @parameterized.expand(
         [
