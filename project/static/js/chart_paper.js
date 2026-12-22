@@ -376,10 +376,10 @@ Highcharts.setOptions({
             },
         },
     },
-    // Highcharts' own border colour, the hovered series'; only its width is set, as
-    // `themes/theme.js` turns the border off (`borderWidth: 0`). The text is ink.
+    // the frame is ink, as chrome is: Highcharts' own takes the hovered mark's fill, and a
+    // light tint is near invisible
     tooltip: {
-        borderWidth: 1,
+        borderColor: "var(--skin-ink-muted)",
         borderRadius: 3,
         shadow: false,
         style: { color: "var(--skin-ink)" },

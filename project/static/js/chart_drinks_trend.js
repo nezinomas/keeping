@@ -60,7 +60,6 @@ function chartTrend(idData, idContainer) {
         }],
         tooltip: {
             shared: true,
-            borderColor: "var(--skin-data)",
             pointFormat: `<span style='color: {series.color}'>{series.name}: <b>{point.y:,.${chartData.decimals}f} ${chartData.text.unit}</b></span><br/>`
         },
         series: [{

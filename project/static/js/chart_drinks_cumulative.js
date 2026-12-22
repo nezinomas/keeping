@@ -31,8 +31,7 @@ function chartDrinksCumulative(idData, idContainer) {
         },
         tooltip: {
             shared: true,
-            // no borderColor: the border reads as the series being hovered; the
-            // unit comes from the payload, since Std Av is counted, not bottled
+            // the unit comes from the payload, since Std Av is counted, not bottled
             pointFormat: `<span style='color: {series.color}'>{series.name}: <b>{point.y:,.1f} ${chartData.text.unit}</b></span><br/>`
         },
         // this year and last are one measure over two spans: two steps of one hue,

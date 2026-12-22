@@ -146,8 +146,6 @@ function chartDrinksProfile(idData, idContainer) {
         ],
         tooltip: {
             shared: true,
-            // the pale rate columns would leave their own colour near invisible
-            borderColor: rateColor,
             // one block per span: a span's column and line are two readings of it
             formatter: function () {
                 if (!this.points || !this.points.length) {
