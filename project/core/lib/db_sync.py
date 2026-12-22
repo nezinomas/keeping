@@ -53,7 +53,8 @@ class BalanceSynchronizer:
             return pl.DataFrame()
 
         return (
-            pl.from_dicts(records)
+            # the first check may be stored after the 100 rows polars infers from
+            pl.from_dicts(records, infer_schema_length=None)
             .rename({self.fk_field: "category_id"})
             .with_columns(
                 pl.col("latest_check").cast(pl.Datetime).dt.replace_time_zone(None)
