@@ -185,13 +185,15 @@ class DrinksLimitRule(Browser):
 @pytest.mark.webtest
 class DrinksRuleRoom(Browser):
     # figures under the rule: the axis ended below it, no rule drawn (Intensity 3),
-    # or on it, its label cut (5; a Limit of 150); past it (8), the figure's own end
+    # or on it, its label cut (5; a Limit of 150); past it (8; 40), the figure's own end
     @parameterized.expand(
         [
             ("habits", "chart-weekday-container", 1, 3, 8),
             ("habits", "chart-weekday-container", 1, 5, 8),
             ("habits", "chart-weekday-container", 1, 8, 10),
             ("trends", "chart-trend-container", 0, 1, 165),
+            # 8000 ml over 30 days, 267, and the axis' 2 % of padding over it
+            ("trends", "chart-trend-container", 0, 40, 272.3),
         ]
     )
     def test_an_axis_ends_over_its_rule(self, tab, container, axis, stdav, end):
