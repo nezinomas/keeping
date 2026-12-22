@@ -11,11 +11,13 @@ def _book(started, author, title, remark):
 
 
 JANUARY = _book(date(1999, 1, 1), "Author", "Book Title", "Remark")
-# the rows' words match neither: only a date finds them
+# the rows' words miss it: only a date finds it
 JANUARY_OTHER = _book(date(1999, 1, 2), "Jonė", "Upė", "Vėjuje")
-FEBRUARY = _book(date(1999, 2, 1), "Ignė", "Ruduo", "Miške")
-# the rows' dates miss it: only a word finds it
+# JANUARY's author and title, out by the month alone, then by the year alone
+FEBRUARY = _book(date(1999, 2, 1), "Author", "Book Title", "Miške")
 LATER = _book(date(3333, 1, 1), "Author", "Book Title", "ZZZ")
+# the other field holds each word: only a plain word or the other flag finds it
+CROSSED = _book(date(2222, 1, 1), "Remark", "Remark", "Author, title")
 
 
 @pytest.mark.django_db
@@ -30,13 +32,14 @@ LATER = _book(date(3333, 1, 1), "Author", "Book Title", "ZZZ")
         ("2000", []),
         ("-y 2000", []),
         ("a", []),
-        ("ab", []),
-        ("auth", [LATER, JANUARY]),
-        ("-c auth", [LATER, JANUARY]),
-        ("titl", [LATER, JANUARY]),
-        ("-c titl", [LATER, JANUARY]),
-        ("remark", [JANUARY]),
+        ("oo", []),
+        ("auth", [LATER, CROSSED, FEBRUARY, JANUARY]),
+        ("-c auth", [LATER, FEBRUARY, JANUARY]),
+        ("titl", [LATER, CROSSED, FEBRUARY, JANUARY]),
+        ("-c titl", [LATER, FEBRUARY, JANUARY]),
+        ("remark", [CROSSED, JANUARY]),
         ("-r remark", [JANUARY]),
+        ("-r auth", [CROSSED]),
         ("1999.1 auth", [JANUARY]),
         ("1999-1 auth", [JANUARY]),
         ("-r 1999 -m 1 -c auth", []),
@@ -46,9 +49,12 @@ LATER = _book(date(3333, 1, 1), "Author", "Book Title", "ZZZ")
         ("-y 1999 -m 1 -c titl", [JANUARY]),
     ],
 )
-def test_books_search(main_user, _search, books):
-    for book in (JANUARY, JANUARY_OTHER, FEBRUARY, LATER):
+def test_books_search(main_user, second_user, _search, books):
+    for book in (JANUARY, JANUARY_OTHER, LATER, CROSSED):
         BookFactory(**book)
+    # started is the date searched: "2000" finds no Book by its end
+    BookFactory(**FEBRUARY, ended=date(2000, 3, 1))
+    BookFactory(**JANUARY, user=second_user)
 
     actual = [
         {name: row[name] for name in JANUARY}
