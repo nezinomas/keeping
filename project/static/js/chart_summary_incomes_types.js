@@ -17,7 +17,7 @@ function dropSharesBarsCannotHold() {
 
 function summaryIncomesTypesRender() {
     dropSharesBarsCannotHold.call(this);
-    summaryLegendEdges.call(this);
+    paperLegendEdges.call(this);
 }
 
 // the service lists the biggest type first: the light tint at the bottom of each stack,

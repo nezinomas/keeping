@@ -18,7 +18,7 @@ function drawSummarySaved() {
     });
 
     Highcharts.chart("chart-saved-container", Highcharts.merge(paper.base, {
-        chart: { events: { render: summaryFixEdgesAndLegend } },
+        chart: { events: { render: paperFixEdgesLabelsAndLegend } },
         legend: { enabled: true },
         tooltip: { formatter: summaryTooltip },
         xAxis: paper.xAxis(chartData.categories),

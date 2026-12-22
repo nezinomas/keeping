@@ -89,6 +89,7 @@ function chartDrinksProfile(idData, idContainer) {
             // aligned ticks would override the rate axis' tickInterval, and only
             // the rate axis draws gridlines
             alignTicks: false,
+            events: { render: paperLegendEdges },
         },
         legend: {
             // position comes from chart_paper.js
@@ -145,8 +146,6 @@ function chartDrinksProfile(idData, idContainer) {
         ],
         tooltip: {
             shared: true,
-            // the pale rate columns would leave their own colour near invisible
-            borderColor: rateColor,
             // one block per span: a span's column and line are two readings of it
             formatter: function () {
                 if (!this.points || !this.points.length) {
@@ -189,7 +188,6 @@ function chartDrinksProfile(idData, idContainer) {
         plotOptions: {
             column: {
                 borderWidth: 1,
-                borderRadius: 0,
                 groupPadding: 0.1,
                 // the two spans are the same months, so they share one slot rather
                 // than read as neighbours compared

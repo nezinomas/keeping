@@ -107,11 +107,32 @@ function paperDropDetachedCharts() {
         .forEach((chart) => chart.destroy());
 }
 
-// A two-pane chart's `render` event when it prints figures: Highcharts.merge would
-// replace the base's own `paperFixEdges`, so one event runs both.
+// The `render` event of a chart that prints figures: a chart takes one, and it replaces
+// a two-pane base's own `paperFixEdges`, so it runs both.
 function paperFixEdgesAndDropCrowdedLabels() {
     paperFixEdges.call(this);
     paperDropCrowdedLabels.call(this);
+}
+
+// On each render, a column's legend swatch inside its bars' edge: Highcharts paints the
+// fill alone. A hidden series' edge greys with its fill.
+function paperLegendEdges() {
+    this.series.filter((s) => s.type === "column").forEach((series) => {
+        const symbol = series.legendItem?.symbol;
+        if (!symbol) {
+            return;
+        }
+        symbol.attr({
+            stroke: series.visible ? series.options.borderColor : symbol.attr("fill"),
+            "stroke-width": series.options.borderWidth,
+        });
+    });
+}
+
+// The `render` event of a chart that prints figures and names its columns in a legend.
+function paperFixEdgesLabelsAndLegend() {
+    paperFixEdgesAndDropCrowdedLabels.call(this);
+    paperLegendEdges.call(this);
 }
 
 // A mark's fill and edge by role (sass.md *Default chart colours*); `lastYear` and
@@ -355,10 +376,10 @@ Highcharts.setOptions({
             },
         },
     },
-    // Highcharts' own border colour, the hovered series'; only its width is set, as
-    // `themes/theme.js` turns the border off (`borderWidth: 0`). The text is ink.
+    // the frame is ink, as chrome is: Highcharts' own takes the hovered mark's fill, and a
+    // light tint is near invisible
     tooltip: {
-        borderWidth: 1,
+        borderColor: "var(--skin-ink-muted)",
         borderRadius: 3,
         shadow: false,
         style: { color: "var(--skin-ink)" },

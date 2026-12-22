@@ -24,24 +24,3 @@ function summaryTooltipOf(points, line) {
 function summaryTooltip() {
     return summaryTooltipOf(this.points, (point) => `${point.series.name}: <b>${paperEuros(point.y)}</b>`);
 }
-
-// On each render, a bar's legend swatch inside its edge: Highcharts paints the fill
-// alone; a hidden series' edge greys with its fill.
-function summaryLegendEdges() {
-    this.series.forEach((series) => {
-        const symbol = series.legendItem?.symbol;
-        if (!symbol) {
-            return;
-        }
-        symbol.attr({
-            stroke: series.visible ? series.options.borderColor : symbol.attr("fill"),
-            "stroke-width": 1,
-        });
-    });
-}
-
-function summaryFixEdgesAndLegend() {
-    paperFixEdges.call(this);
-    paperDropCrowdedLabels.call(this);
-    summaryLegendEdges.call(this);
-}
