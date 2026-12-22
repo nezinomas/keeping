@@ -6,21 +6,23 @@ function chartTrend(idData, idContainer) {
     const limit = chartData.limit;
 
     const plotLines = limit.is_set ? [
-    {
-        color: "var(--skin-harm)",
-        width: 1.5,
-        dashStyle: "Dash",
-        value: limit.amount,
-        zIndex: 10,
-        label: paperRuleLabel(
-            `${chartData.text.limit}: ${limit.amount.toFixed(chartData.decimals)}`,
-            "harm"
-        )
-    }] : [];
+        {
+            color: "var(--skin-harm)",
+            width: 1.5,
+            dashStyle: "Dash",
+            value: limit.amount,
+            zIndex: 10,
+            label: paperRuleLabel(
+                `${chartData.text.limit}: ${limit.amount.toFixed(chartData.decimals)}`,
+                "harm"
+            )
+        }
+    ] : [];
 
     Highcharts.chart(idContainer, {
         chart: {
             alignTicks: false,
+            events: { render: paperLegendEdges },
         },
         legend: {
             enabled: true,

@@ -7,6 +7,7 @@ function chartMonths(idData, idContainer) {
     Highcharts.chart(idContainer, {
         chart: {
             type: "column",
+            events: { render: paperLegendEdges },
         },
         legend: {
             enabled: true,

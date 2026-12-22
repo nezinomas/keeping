@@ -28,7 +28,7 @@ function drawFundsChart(chart, names) {
     };
 
     Highcharts.chart(`chart-funds-${chart.id}-container`, {
-        chart: { type: "column", events: { render: summaryFixEdgesAndLegend } },
+        chart: { type: "column", events: { render: paperFixEdgesLabelsAndLegend } },
         legend: { enabled: chart.legend },
         xAxis: paperCategoryAxis(chart.categories),
         yAxis: Highcharts.merge(paperMoneyAxis(), {
