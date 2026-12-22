@@ -575,7 +575,7 @@ PANEL_HEAD = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)</h2>"
     rf"(?:\s*<p {hook('panel__subtitle')}>([^<]*)</p>)?"
 )
-CARD = re.compile(CARD_TO_NOTE + r"(?:<br><span[^>]*>[^<]*</span>)?</div>", re.S)
+CARD = re.compile(CARD_TO_NOTE + r"</div>", re.S)
 # a zero delta draws no sign at all, so `data-sign=""` matches nothing
 DELTA_CARD = re.compile(
     CARD_TO_NOTE + r'<br><span(?: data-sign="([^"]+)")?>([^<]*)</span></div>', re.S
@@ -594,7 +594,7 @@ CARD_VALUE = re.compile(
 
 
 def stat_cards(content):
-    """(label, figure, note) of each Card."""
+    """(label, figure, note) of each Card with no delta (`delta_stat_cards` reads those)."""
     return CARD.findall(content)
 
 

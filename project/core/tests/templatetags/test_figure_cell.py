@@ -24,6 +24,7 @@ PAGE = {
     "places": "whole",
     "class": "page-class",
     "column": "total",
+    "drawn": "9.999",
 }
 
 

@@ -23,9 +23,6 @@ class CountlessPage(collections.abc.Sequence):
         self._has_next = self.current_page < total_pages
         self._has_previous = self.current_page > 1
 
-    def __repr__(self):
-        return f"<Page {self.current_page}>"
-
     def __len__(self):
         return len(self.object_list)
 
@@ -40,9 +37,6 @@ class CountlessPage(collections.abc.Sequence):
 
     def has_previous(self):
         return self._has_previous
-
-    def has_other_pages(self):
-        return self.has_next() or self.has_previous()
 
     def next_page_number(self):
         if self.has_next():

@@ -45,7 +45,7 @@ urlpatterns = [
 @pytest.mark.parametrize(
     "url, expect",
     [
-        pytest.param("https://evil.com/dashboard", "/", id="unsafe_host"),
+        pytest.param("https://evil.com/settings/year", "/", id="unsafe_host"),
         pytest.param("https://mysite.com/fake-page", "/", id="a_path_no_url_has"),
         pytest.param("https://mysite.com/settings/year", "/settings/year", id="safe"),
     ],
