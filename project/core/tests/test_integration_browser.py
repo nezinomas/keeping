@@ -223,6 +223,17 @@ class BrowserCleanup(browser.Browser):
         return trace
 
 
+@pytest.mark.webtest
+class WatchPageErrors(browser.Browser):
+    def test_only_a_throw_after_the_watch_began_is_read(self):
+        self.page.set_content("<script>throw new Error('before')</script>")
+        errors = self.watch_page_errors()
+
+        self.page.set_content("<script>throw new Error('after')</script>")
+
+        assert errors == ["after"]
+
+
 # a script of keeping's own whose top level runs and skips one block
 PROBE_JS = "if (window.never) {\n  never();\n}\n"
 

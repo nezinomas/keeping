@@ -287,8 +287,7 @@ class Expenses(Browser):
         for year in (1997, 1998):
             ExpenseFactory(date=date(year, 1, 1), remark="xxxx")
         ExpenseFactory(date=date(1998, 3, 3), remark="yyyy")
-        errors = []
-        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        errors = self.watch_page_errors()
         self._search("xxxx")
         self.page.evaluate(
             "() => { document.querySelectorAll('#chart-search-container"

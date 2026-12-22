@@ -1206,9 +1206,7 @@ class BookkeepingChartTabs(_Webtest):
         self, _, seed, url, tab, roots, drawn
     ):
         seed()
-        # set before the page loads, so a throw on the first draw is caught
-        errors = []
-        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        errors = self.watch_page_errors()
         self.open(url)
         self.click_tab(tab)
 
@@ -2570,8 +2568,7 @@ class BookkeepingSummaryExpenses(_Webtest):
             expense_name=ExpenseNameFactory(parent=nothing),
             price=0,
         )
-        errors = []
-        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        errors = self.watch_page_errors()
         self.open(f"/summary/expenses/5/?types={nothing.pk}")
 
         container = f"chart-small-{nothing.pk}-container"

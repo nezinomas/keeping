@@ -139,9 +139,7 @@ class DrinksHistoryFewYears(Browser):
         # the last year drinks the most
         for step, year in enumerate(years_drunk, start=1):
             DrinkFactory(date=date(year, 1, 1), stdav=10 * step)
-        # set before the page loads, so a throw on the first draw is caught
-        errors = []
-        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        errors = self.watch_page_errors()
         self.open_at("/drinks/", width)
         self.click_tab("history")
 

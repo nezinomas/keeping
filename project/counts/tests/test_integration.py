@@ -1,7 +1,10 @@
+from datetime import date
+
 import pytest
+from parameterized import parameterized
 
 from ...core.tests.browser import Browser
-from .factories import CountTypeFactory
+from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
 
 pytestmark = pytest.mark.django_db
@@ -76,3 +79,67 @@ class CountsIntegrationTests(Browser):
         self.page.locator("#delete-confirm").fill("-XXX-")
 
         assert (untyped, delete.is_disabled()) == (True, False)
+
+
+# each category a chart draws and the figure shown over it; a chart its script never
+# drew reads None, so the page's error is the one shown
+FIGURES = """return c && c.series[0].points.map(p => {
+    const label = p.dataLabel?.element;
+    const shown = label && getComputedStyle(label).visibility !== 'hidden';
+    return [p.category, shown ? label.textContent : ''];
+});"""
+# 1 and 8 January 1999 are Fridays, 1 February a Monday
+TWO_FRIDAYS_AND_A_MONDAY = (date(1999, 1, 1), date(1999, 1, 8), date(1999, 2, 1))
+
+
+@pytest.mark.webtest
+class CountsPeriodicityCharts(Browser):
+    @parameterized.expand(
+        [
+            ("no_gaps", (), "histogram", [["0", ""]]),
+            (
+                "weekdays",
+                TWO_FRIDAYS_AND_A_MONDAY,
+                "weekdays",
+                [
+                    ["Pr", "1"],
+                    ["A", ""],
+                    ["Tr", ""],
+                    ["K", ""],
+                    ["Pn", "2"],
+                    ["Š", ""],
+                    ["Sk", ""],
+                ],
+            ),
+            (
+                "months",
+                TWO_FRIDAYS_AND_A_MONDAY,
+                "months",
+                [
+                    ["Saus.", "2"],
+                    ["Vas.", "1"],
+                    ["Kov.", ""],
+                    ["Bal.", ""],
+                    ["Geg.", ""],
+                    ["Birž.", ""],
+                    ["Liep.", ""],
+                    ["Rugp.", ""],
+                    ["Rugs.", ""],
+                    ["Spal.", ""],
+                    ["Lapkr.", ""],
+                    ["Gruod.", ""],
+                ],
+            ),
+        ]
+    )
+    def test_an_empty_category_draws_no_figure(self, _, dates, chart, expected):
+        counter = CountTypeFactory()
+        for day in dates:
+            CountFactory(count_type=counter, date=day, quantity=1)
+        errors = self.watch_page_errors()
+        self.open(counter_url("counts:index", counter))
+        self.click_tab("periodicity")
+
+        figures = self.read_chart(f"chart-{chart}-container", FIGURES)
+
+        assert (errors, figures) == ([], expected)
