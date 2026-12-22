@@ -248,6 +248,13 @@ class Browser(StaticLiveServerTestCase):
         self.page.goto(f"{self.live_server_url}{path}")
         self.wait_until_idle()
 
+    def watch_page_errors(self) -> list[str]:
+        """The errors the page throws from now on: called before `open`, a throw on
+        the first draw is caught."""
+        errors = []
+        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        return errors
+
     def reload_the_tab(self):
         """What a save's `reload` event does to the open tab."""
         self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
