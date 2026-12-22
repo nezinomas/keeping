@@ -68,7 +68,7 @@ def test_per_month_of_a_coming_year_is_empty_while_this_year_reads_the_total():
     [
         (YEAR, "75% metų sumos"),
         (
-            [{"title": "Alga", "sum": 99_700}, {"title": "Kita", "sum": 300}],
+            [{"title": "Kita", "sum": 300}, {"title": "Alga", "sum": 99_700}],
             "> 99% metų sumos",
         ),
     ],

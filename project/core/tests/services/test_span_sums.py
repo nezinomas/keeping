@@ -47,20 +47,20 @@ def test_sum_by_between_sums_each_group_largest_first(
 ):
     alga = make_group("Alga")
     kita = make_group("Kita")
-    make_row(kita, date=date(1999, 1, 5), price=100)
-    make_row(kita, date=date(1999, 1, 1), price=7)
-    make_row(alga, date=date(1999, 2, 5), price=300)
-    make_row(alga, date=date(1999, 3, 5), price=200)
-    make_row(alga, date=date(1999, 3, 6), price=999)
-    make_row(alga, date=date(1998, 12, 31), price=999)
+    make_row(alga, date=date(1999, 1, 5), price=100)
+    make_row(alga, date=date(1999, 1, 1), price=7)
+    make_row(kita, date=date(1999, 2, 5), price=300)
+    make_row(kita, date=date(1999, 3, 5), price=200)
+    make_row(kita, date=date(1999, 3, 6), price=999)
+    make_row(kita, date=date(1998, 12, 31), price=999)
 
     actual = service(main_user).sum_by_between(
         field, date(1999, 1, 1), date(1999, 3, 5)
     )
 
     assert list(actual) == [
-        {"pk": alga.pk, "title": "Alga", "sum": 500},
-        {"pk": kita.pk, "title": "Kita", "sum": 107},
+        {"pk": kita.pk, "title": "Kita", "sum": 500},
+        {"pk": alga.pk, "title": "Alga", "sum": 107},
     ]
 
 

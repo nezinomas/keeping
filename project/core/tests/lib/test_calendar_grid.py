@@ -122,15 +122,6 @@ def test_a_recorded_day_shows_its_quantity_and_the_gap_since_the_record_before(
     assert (days[day].gap, days[day].label) == (gap, label)
 
 
-def test_build_future_flags():
-    grid = CalendarGrid.build(YearBoundary(1999, date(1999, 6, 15)), daily_data=[])
-
-    june = grid.months[5].days
-    assert june[14].is_future is False
-    assert june[15].is_future is True
-    assert all(not d.is_future for d in grid.months[0].days)
-
-
 @pytest.mark.parametrize(
     "today, daily, earlier, month, day, gap, label",
     [

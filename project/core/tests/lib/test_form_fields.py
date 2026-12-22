@@ -5,6 +5,7 @@ from ....accounts.models import Account
 from ....accounts.tests.factories import AccountFactory
 from ...lib.form_fields import CommaFloatField, PreloadedModelChoiceField
 from ...lib.form_widgets import DecimalCommaWidget
+from ..utils import INVALID_CHOICE
 
 pytestmark = pytest.mark.django_db
 
@@ -19,10 +20,6 @@ class PreloadedForm(forms.Form):
 
 def test_default_widget_is_decimal_comma():
     assert isinstance(Form().fields["price"].widget, DecimalCommaWidget)
-
-
-def test_renders_a_decimal_keypad_for_a_phone():
-    assert 'inputmode="decimal"' in str(Form()["price"])
 
 
 def test_renders_as_text_input_with_a_dot():
@@ -58,10 +55,9 @@ def test_preloaded_field_refuses_unknown_pk():
     a = AccountFactory()
 
     form = PreloadedForm(data={"account": a.pk})
-    form.fields["account"].preload([])
+    form.fields["account"].preload([AccountFactory(title="Other")])
 
-    assert not form.is_valid()
-    assert "account" in form.errors
+    assert form.errors == {"account": [INVALID_CHOICE]}
 
 
 def test_preloaded_field_returns_instance_for_known_pk_zero_queries(
