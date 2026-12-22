@@ -30,31 +30,10 @@ function chartDrinksWeekly(idData, idContainer) {
             plotBands: [
                 { from: chartData.low_risk, to: Number.MAX_VALUE, color: "var(--skin-harm-tint)" }
             ],
-            plotLines: [
-                {
-                    color: "var(--skin-harm-soft)",
-                    width: 1.5,
-                    dashStyle: "Dash",
-                    value: chartData.low_risk,
-                    zIndex: 5,
-                    // the rule keeps the soft harm step; its label does not,
-                    // because that step is a mark colour and fails AA as text
-                    label: paperRuleLabel(
-                        `${chartData.text.guideline}: ${chartData.low_risk.toFixed(1)}`
-                    )
-                },
-                {
-                    color: "var(--skin-harm)",
-                    width: 1.5,
-                    dashStyle: "Dash",
-                    value: chartData.high_risk,
-                    zIndex: 5,
-                    label: paperRuleLabel(
-                        `${chartData.text.high_risk_guideline}: ${chartData.high_risk.toFixed(1)}`,
-                        "harm"
-                    )
-                }
-            ]
+            plotLines: drinksRiskRules(
+                chartData,
+                (name, value) => `${name}: ${value.toFixed(1)}`
+            ),
         },
         tooltip: {
             useHTML: true,
@@ -69,27 +48,7 @@ function chartDrinksWeekly(idData, idContainer) {
         },
         series: [{
             name: chartData.text.weekly,
-            // a week inside the Low-risk guideline has crossed nothing and is the
-            // plain reading; past it the near step, past High-risk the harm pair
-            data: chartData.data.map(function (stdav) {
-                if (stdav === null) {
-                    return null;
-                }
-
-                let marks = PAPER_MARK_COLOURS.data;
-                let tipClass = "chart-tip--data";
-                if (stdav > chartData.high_risk) {
-                    marks = PAPER_MARK_COLOURS.harm;
-                    tipClass = "chart-tip--harm";
-                } else if (stdav > chartData.low_risk) {
-                    marks = PAPER_MARK_COLOURS.near;
-                    // no class, so the tooltip's ink, as the Low-risk rule's label:
-                    // the near step fails AA as text, and harm text is High-risk's
-                    tipClass = "";
-                }
-
-                return { y: stdav, ...marks, tipClass: tipClass };
-            }),
+            data: drinksRiskBars(chartData),
             borderWidth: 1,
         }]
     });

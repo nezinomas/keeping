@@ -109,6 +109,12 @@ _Avoid_: safe limit, recommended limit
 28.0 Std Av in a week, the upper marker a week is measured against.
 _Avoid_: danger zone, max
 
+**Risk band**:
+Where a week's Std Av, or a month's count of Heavy days, stands against its
+guideline and its threshold: low up to and at the guideline, medium past it, high past
+the threshold. A week's are the two above; a month's are 3 and 6 Heavy days.
+_Avoid_: level, severity
+
 **Dry days**:
 Consecutive days since the last recorded Drink.
 _Avoid_: gap, streak, sober days

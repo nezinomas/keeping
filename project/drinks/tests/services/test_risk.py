@@ -6,7 +6,6 @@ from django.utils.translation import gettext as _
 
 from ....core.lib.stat_card import Card
 from ...lib.drinks_risk import (
-    HEAVY_DAY_STDAV,
     WEEKLY_HIGH_RISK_STDAV,
     WEEKLY_LOW_RISK_STDAV,
     RiskStats,
@@ -78,7 +77,6 @@ def test_chart_heavy_days_view_model():
     assert len(vm.categories) == 12
     assert len(vm.data) == 12
     assert vm.data[0] == 1
-    assert vm.heavy_threshold == 6.0
     assert vm.low_risk == 3.0
     assert vm.high_risk == 6.0
     assert set(vm.text) == {
@@ -109,9 +107,45 @@ def test_chart_heavy_days_as_dict_is_json_serializable():
 
     assert serialized["data"][0] == 1
     assert len(serialized["categories"]) == 12
-    assert serialized["heavy_threshold"] == 6.0
     assert serialized["low_risk"] == 3.0
     assert serialized["high_risk"] == 6.0
+
+
+def _week_of(stdav):
+    # a Monday, in the second of the two weeks the year has reached
+    stats = RiskStats(
+        current_daily=[_row(date(2026, 1, 5), stdav)],
+        year=2026,
+        today=date(2026, 1, 11),
+    )
+    return RiskViewModelBuilder(stats).chart_weekly()
+
+
+def _february_of(heavy_days):
+    rows = [_row(date(2026, 2, day), 7) for day in range(1, heavy_days + 1)]
+    stats = RiskStats(current_daily=rows, year=2026, today=date(2026, 12, 31))
+    return RiskViewModelBuilder(stats).chart_heavy_days()
+
+
+@pytest.mark.parametrize(
+    "chart, figure, expected",
+    [
+        pytest.param(_week_of, 11.2, "low", id="week_at_the_guideline"),
+        pytest.param(_week_of, 11.3, "medium", id="week_over_the_guideline"),
+        pytest.param(_week_of, 28.0, "medium", id="week_at_the_threshold"),
+        pytest.param(_week_of, 28.1, "high", id="week_over_the_threshold"),
+        pytest.param(_february_of, 3, "low", id="month_at_the_guideline"),
+        pytest.param(_february_of, 4, "medium", id="month_over_the_guideline"),
+        pytest.param(_february_of, 6, "medium", id="month_at_the_threshold"),
+        pytest.param(_february_of, 7, "high", id="month_over_the_threshold"),
+    ],
+)
+def test_each_bar_carries_its_risk_band(chart, figure, expected):
+    actual = chart(figure).as_dict
+
+    bars = list(zip(actual["data"], actual["states"], strict=True))
+    empty_after = [(0, "low")] * (len(bars) - 2)
+    assert bars == [(0, "low"), (figure, expected), *empty_after]
 
 
 def test_get_cards_returns_four_view_models():
@@ -331,7 +365,6 @@ def test_risk_tab_build_is_the_same_tab_under_every_drink_type(drink_type, main_
 
     # 15 Std Av in one day is over the Heavy day threshold, in February
     assert heavy.data[1] == 1
-    assert heavy.heavy_threshold == HEAVY_DAY_STDAV
 
     cards = result["cards"]
     assert _card(cards, _("Worst week")).value == "15.0"
