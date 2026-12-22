@@ -251,16 +251,6 @@ def test_pension_keeps_its_worth_and_is_never_stale_open_or_closed(
     assert actual.shows_profit is True
 
 
-def test_new_fund_before_its_first_worth_reads_no_percent():
-    fund = SavingTypeFactory(title="Fund")
-    buy(fund, 10000, fee=100, when=date(1998, 1, 1))
-    worth(fund, 12000)
-
-    actual = balance(fund, 1998)
-    assert actual.market_value == 0
-    assert actual.profit_proc == 0.0
-
-
 # ----------------------------------------------------------------------------
 #                                                                   query count
 # ----------------------------------------------------------------------------

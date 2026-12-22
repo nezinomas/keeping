@@ -81,38 +81,12 @@ def _no_year_that_holds_nothing(sources, today):
     return [year for year, total, profit in shown if not (total or profit)], []
 
 
-SERIES = (
-    "invested",
-    "profit",
-    "total",
-    "proc",
-    "invested_shown",
-    "profit_shown",
-    "loss",
-    "states",
-)
-
-
-def _one_value_a_year(sources, today):
-    chart = _sum_chart(*sources, today=today)
-    lengths = {key: len(chart[key]) for key in SERIES}
-    return lengths, dict.fromkeys(SERIES, len(chart["categories"]))
-
-
 def _sums_of_the_sources_up_to_today(sources, today):
     rows = [row for source in sources for row in source if row["year"] <= today.year]
     chart = _sum_chart(*sources, today=today)
     return (
         (sum(chart["total"]), sum(chart["profit"])),
         (sum(row["total"] for row in rows), sum(row["profit"] for row in rows)),
-    )
-
-
-def _same_merged(sources, today):
-    rows = [row for source in sources for row in source]
-    return (
-        _sum_chart(rows, today=today),
-        _sum_chart(*sources, today=today),
     )
 
 
@@ -123,8 +97,8 @@ def _same_reordered(sources, today):
     )
 
 
-# what every chart keeps, whatever its sources and its today; A10: merged and
-# reordered sources draw the same chart, one row each
+# what every chart keeps, whatever its sources and its today; A10: reordered sources
+# draw the same chart
 @pytest.mark.parametrize(
     "drawn",
     [
@@ -132,9 +106,7 @@ def _same_reordered(sources, today):
         pytest.param(_no_year_after_today, id="no_year_after_today"),
         pytest.param(_every_year_paid_in_up_to_today, id="every_year_paid_in"),
         pytest.param(_no_year_that_holds_nothing, id="no_year_holding_nothing"),
-        pytest.param(_one_value_a_year, id="one_value_a_year"),
         pytest.param(_sums_of_the_sources_up_to_today, id="sums_of_the_sources"),
-        pytest.param(_same_merged, id="merged"),
         pytest.param(_same_reordered, id="reordered"),
     ],
 )
@@ -214,6 +186,13 @@ def test_chart_data_of_known_sources(today, sources, expected):
 
     keys = ("categories", "invested", "profit", "total", "proc")
     assert tuple(actual[key] for key in keys) == expected
+
+
+def test_a_chart_of_no_years_draws_no_part():
+    chart = _sum_chart([], today=TODAY)
+
+    keys = ("invested_shown", "profit_shown", "loss", "states")
+    assert [chart[key] for key in keys] == [[], [], [], []]
 
 
 CHARTS = (

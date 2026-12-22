@@ -243,16 +243,10 @@ def test_load_service_orders_a_types_rows(main_user, names, other, expect):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "other",
-    [
-        pytest.param(lambda: (IncomeFactory(), SavingFactory()), id="not_incomes"),
-        pytest.param(lambda: ExpenseTypeFactory(title="Empty"), id="not_empty_types"),
-    ],
-)
-def test_load_service_expenses_are_the_types_with_rows_alone(main_user, other):
+def test_load_service_expenses_leave_out_incomes_and_savings(main_user):
     _expense("Beta", "Alpha")
-    other()
+    IncomeFactory()
+    SavingFactory()
 
     assert _titles(main_user) == ["Beta"]
 

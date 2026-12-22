@@ -12,34 +12,10 @@ from ....savings.tests.factories import SavingTypeFactory
 from ...services.forecast.calculators import ForecastCalculator
 from ...services.forecast.dtos import ForecastDataDTO
 from ...services.forecast.presenters import get_month, load_service
-from ...services.forecast.providers import ForecastDataProvider, MonthlyDataFormatter
+from ...services.forecast.providers import ForecastDataProvider
 from ...services.index.presenters import YearStripFigure
 from ..helper import quiet_build, seed_account_balances
 from ..signals.helpers import buy, sell
-
-
-def test_get_data():
-    data = [
-        {"date": date(1000, 1, 1), "sum": 1, "title": "incomes"},
-        {"date": date(1000, 12, 1), "sum": 2, "title": "incomes"},
-    ]
-
-    actual = MonthlyDataFormatter.from_monthly_sum(data)
-    expect = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 2.0]
-
-    assert actual == expect
-
-
-@pytest.mark.parametrize("january, december", [(1, 2), (5, 8)])
-def test_get_planned_data(january, december):
-    data = [
-        {"month": 1, "price": january},
-        {"month": 12, "price": december},
-    ]
-
-    actual = MonthlyDataFormatter.from_planned_data(data)
-
-    assert actual == [january, *[0.0] * 10, december]
 
 
 def _three_months(**edits):
@@ -180,11 +156,14 @@ def test_get_month(year, expected):
 
 def _seed_forecast_year(year, scale):
     IncomeFactory(date=date(year, 1, 1), price=100 * scale)
+    IncomeFactory(date=date(year, 12, 1), price=500 * scale)
     ExpenseFactory(date=date(year, 2, 1), price=50 * scale)
     fund = SavingTypeFactory(title=f"Fund {year}")
     buy(fund, 30 * scale, when=date(year, 3, 1))
     sell(fund, 20 * scale, when=date(year, 4, 1))
+    IncomePlanFactory(year=year, month=1, price=300 * scale)
     IncomePlanFactory(year=year, month=5, price=200 * scale)
+    IncomePlanFactory(year=year, month=12, price=400 * scale)
 
 
 def _seed_another_journals_income(user):
@@ -214,11 +193,11 @@ def test_forecast_data_provider_get_forecast_data(main_user, second_user, seed_o
     actual = ForecastDataProvider(main_user, 1999).get_forecast_data()
 
     assert actual == ForecastDataDTO(
-        incomes=[100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        incomes=[100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 500],
         expenses=[0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         savings=[0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         savings_close=[0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0],
-        planned_incomes=[0, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 0],
+        planned_incomes=[300, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 400],
     )
 
 
