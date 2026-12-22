@@ -25,8 +25,7 @@ class MonthlyDataFormatter:
     def from_planned_data(data: QuerySet) -> list[int]:
         arr = [0] * 12
         for row in data:
-            if month := row.get("month"):
-                arr[month - 1] = row.get("price")
+            arr[row["month"] - 1] = row["amount"]
         return arr
 
 
@@ -41,9 +40,7 @@ class ForecastDataProvider:
         savings_qs = SavingModelService(self.user).cash_flow_by_month(self.year)
         savings_close_qs = SavingCloseModelService(self.user).sum_by_month(self.year)
 
-        planned_qs = (
-            IncomePlanModelService(self.user).year(self.year).values("month", "price")
-        )
+        planned_qs = IncomePlanModelService(self.user).summed_by_month(self.year)
 
         return ForecastDataDTO(
             incomes=MonthlyDataFormatter.from_monthly_sum(incomes_qs),

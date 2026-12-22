@@ -163,25 +163,35 @@ def _seed_forecast_year(year, scale):
     sell(fund, 20 * scale, when=date(year, 4, 1))
     IncomePlanFactory(year=year, month=1, price=300 * scale)
     IncomePlanFactory(year=year, month=5, price=200 * scale)
+    bonus = IncomeTypeFactory(title="Bonus")
+    IncomePlanFactory(year=year, month=5, price=70 * scale, income_type=bonus)
     IncomePlanFactory(year=year, month=12, price=400 * scale)
 
 
-def _seed_another_journals_income(user):
+def _seed_another_journal(user):
+    income_type = IncomeTypeFactory(title="Theirs", journal=user.journal)
     IncomeFactory(
         date=date(1999, 1, 1),
         price=100_000,
         account=AccountFactory(title="Theirs", journal=user.journal),
-        income_type=IncomeTypeFactory(title="Theirs", journal=user.journal),
+        income_type=income_type,
+    )
+    IncomePlanFactory(
+        year=1999,
+        month=1,
+        price=100_000,
+        income_type=income_type,
+        journal=user.journal,
     )
 
 
-# 1999's figures alone: not another year's, nor another journal's Income
+# 1999's figures alone: not another year's, nor another journal's Income and plan
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "seed_other",
     [
         pytest.param(lambda user: _seed_forecast_year(1998, 1000), id="another_year"),
-        pytest.param(_seed_another_journals_income, id="another_journal"),
+        pytest.param(_seed_another_journal, id="another_journal"),
     ],
 )
 def test_forecast_data_provider_get_forecast_data(main_user, second_user, seed_other):
@@ -197,7 +207,7 @@ def test_forecast_data_provider_get_forecast_data(main_user, second_user, seed_o
         expenses=[0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         savings=[0, 0, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         savings_close=[0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0],
-        planned_incomes=[300, 0, 0, 0, 200, 0, 0, 0, 0, 0, 0, 400],
+        planned_incomes=[300, 0, 0, 0, 270, 0, 0, 0, 0, 0, 0, 400],
     )
 
 
