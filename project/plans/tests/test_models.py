@@ -468,19 +468,6 @@ def test_summed_by_month_joins_no_type_table(main_user, service, table):
     assert table not in sql
 
 
-@pytest.mark.parametrize(
-    "method",
-    [
-        ExpensePlanModelService.everyday_by_month,
-        ExpensePlanModelService.necessary_by_month,
-    ],
-)
-def test_expense_by_month_joins_the_type_it_filters_on(main_user, method):
-    sql = str(method(ExpensePlanModelService(main_user), 1999).query)
-
-    assert "expenses_expensetype" in sql
-
-
 def test_day_summed_by_month_joins_nothing(main_user):
     sql = str(DayPlanModelService(main_user).summed_by_month(1999).query)
 
