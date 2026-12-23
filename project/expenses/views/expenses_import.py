@@ -9,6 +9,7 @@ from ...core.mixins.kwargs import TodayMixin
 from ..forms_import import ReceiptUploadForm, ReviewFormSet, ReviewReceiptForm
 from ..receipts.errors import UnreadableReceiptTextError, UnrecognisedReceiptError
 from ..receipts.reader import ReceiptReader
+from ..receipts.receipt import totals_agree
 from ..services.model_services import ExpenseKeywordModelService
 from ..services.month_filter import MonthFilter
 from ..services.receipt_import import ReceiptImport
@@ -32,7 +33,11 @@ def _review_context(
         "shop_money_line": shop_money_line,
         "lines_total": lines_total,
         "receipt_total": receipt_total,
-        "totals_disagree": lines_total != receipt_total + shop_money,
+        "totals_disagree": not totals_agree(
+            lines_total=lines_total,
+            receipt_total=receipt_total,
+            shop_money=shop_money,
+        ),
     }
 
 

@@ -599,31 +599,52 @@ class Expenses(Browser):
             ),
         )
 
-    # line 2 reads 2,80 of the receipt's 71,35, over its 29 lines
+    # Barbora's line 2 reads 2,80 of the receipt's 71,35, over its 29 lines; Maxima's
+    # line 1 reads 3,95 of 15,57, which is the receipt's 14,51 and 1,06 of Shop money
     @parameterized.expand(
         [
-            ("off_the_receipt", [(1, "12,80")], ("81,35", "", [True])),
+            ("off_the_receipt", "barbora", [(1, "12,80")], ("81,35", "", [True])),
             (
                 "back_to_the_receipt",
+                "barbora",
                 [(1, "12,80"), (1, "2,80")],
                 ("71,35", "", [False]),
             ),
             # past a thousand, the thousands dot the server draws (Q44.7)
-            ("past_a_thousand", [(1, "1002,80")], ("1.071,35", "", [True])),
+            (
+                "past_a_thousand",
+                "barbora",
+                [(1, "1002,80")],
+                ("1.071,35", "", [True]),
+            ),
             # every line typed to 0: the total is the empty mark
             (
                 "to_nothing",
+                "barbora",
                 [(line, "0") for line in range(29)],
                 (NOTHING, "empty", [True]),
+            ),
+            (
+                "back_to_the_receipt_with_shop_money",
+                "maxima",
+                [(0, "2,89"), (0, "3,95")],
+                ("15,57", "", [False]),
+            ),
+            # the lines add up to the printed total, so the Shop money is over it
+            (
+                "off_the_receipt_by_its_shop_money",
+                "maxima",
+                [(0, "2,89")],
+                ("14,51", "", [True]),
             ),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
-        self, _, prices, expected
+        self, _, shop, prices, expected
     ):
         AccountFactory()
         self.open(reverse("expenses:import"))
-        self.page.locator("#id_pdf").set_input_files(FIXTURES / "barbora.pdf")
+        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
         self.page.locator("#upload button").click()
         self.wait_until_idle()
 
