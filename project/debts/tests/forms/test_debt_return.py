@@ -23,8 +23,6 @@ def test_debt_return_init_fields(main_user):
     assert '<input type="text" name="price"' in form
     assert '<textarea name="remark"' in form
 
-    assert '<select name="user"' not in form
-
 
 @pytest.mark.parametrize(
     "debt_type, label",
@@ -47,17 +45,6 @@ def test_debt_return_year_initial_value(main_user):
     ).as_p()
 
     assert '<input type="text" name="date" value="1999-02-02"' in form
-
-
-def test_debt_return_select_first_account(main_user, second_user):
-    AccountFactory(title="A1", journal=second_user.journal)
-
-    a2 = AccountFactory(title="A2")
-
-    form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type="lend").as_p()
-
-    expect = f'<option value="{a2.pk}" selected>{a2}</option>'
-    assert expect in form
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)

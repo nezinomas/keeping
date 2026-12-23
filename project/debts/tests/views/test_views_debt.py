@@ -117,7 +117,8 @@ def test_a_save_stores_the_record(main_user, client_logged, debt_type, post, nam
     ],
 )
 def test_debt_update(main_user, client_logged, debt_type, existing):
-    # Closed before and a price apart from the posted one: both posts have a change to make
+    # Closed before, at another price and account than the posted ones: both posts have
+    # a change to make
     e = DEBT_FACTORIES[debt_type](
         **existing,
         price=5_00,
@@ -125,13 +126,14 @@ def test_debt_update(main_user, client_logged, debt_type, existing):
         closed=True,
         account=AccountFactory(title="Kasa"),
     )
+    a = AccountFactory(title="AAA")
 
     data = {
         "name": "XXX",
         "price": "6",
         "date": "1999-12-31",
         "remark": "Pastaba",
-        "account": e.account.pk,
+        "account": a.pk,
         "closed": False,
     }
     url = reverse("debts:update", kwargs={"pk": e.pk, "debt_type": debt_type})
@@ -141,7 +143,7 @@ def test_debt_update(main_user, client_logged, debt_type, existing):
     assert actual.name == "XXX"
     assert actual.date == date(1999, 12, 31)
     assert actual.price == 6_00
-    assert actual.account.title == "Kasa"
+    assert actual.account.title == "AAA"
     assert actual.remark == "Pastaba"
     assert not actual.closed
 

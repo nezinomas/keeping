@@ -4,11 +4,18 @@ import pytest
 from django.forms.models import model_to_dict
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import ACCOUNT_CLOSED, REQUIRED, TOO_SHORT_OF_3, too_long
+from ....core.tests.utils import (
+    ACCOUNT_CLOSED,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    TOO_SHORT_OF_3,
+    too_long,
+)
 from ....users.tests.factories import UserFactory
 from ... import forms
 from .. import factories
-from ..helpers import CANT_CLOSE
+from ..helpers import CANT_CLOSE, DEBT_FACTORIES, DEBT_TYPES
 
 TODAY = date(2000, 2, 2)
 
@@ -25,7 +32,7 @@ def test_debt_init_fields(main_user):
     assert '<input type="checkbox" name="closed"' in form
     assert '<textarea name="remark"' in form
 
-    assert '<select name="user"' not in form
+    assert '<input type="hidden" name="journal"' in form
     assert '<input type="number" name="returned"' not in form
 
 
@@ -40,6 +47,19 @@ def test_debt_name_field_label(main_user, debt_type, label):
     form = forms.DebtForm(user=main_user, today=TODAY, debt_type=debt_type).as_p()
 
     assert f'<label for="id_name">{label}:</label>' in form
+
+
+def test_debt_fields_are_labelled_in_order(main_user):
+    form = forms.DebtForm(user=main_user, today=TODAY, debt_type="lend")
+
+    assert [(field.name, field.label) for field in form.visible_fields()] == [
+        ("date", "Data"),
+        ("account", "Sąskaita"),
+        ("name", "Paskolos gavėjas"),
+        ("price", "Suma"),
+        ("remark", "Pastaba"),
+        ("closed", "Grąžinta"),
+    ]
 
 
 def test_debt_initial_values(main_user):
@@ -62,16 +82,24 @@ def test_debt_forms_date_and_remark_widgets(main_user, form_class):
     assert form["remark"].field.widget.attrs["rows"] == 3
 
 
-def test_debt_select_first_account(main_user, second_user):
+@pytest.mark.parametrize(
+    "form_class", [forms.DebtForm, forms.DebtReturnForm], ids=lambda c: c.__name__
+)
+def test_debt_forms_select_first_account(main_user, second_user, form_class):
+    main_user.year = 1999
+    AccountFactory(title="A0", closed=1998)
     AccountFactory(title="A1", journal=second_user.journal)
-
+    # made before A2: the first by title is not the first made
+    a3 = AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
 
-    form = forms.DebtForm(user=main_user, today=TODAY, debt_type="lend").as_p()
+    form = form_class(user=main_user, today=TODAY, debt_type="lend")
 
-    expect = f'<option value="{a2.pk}" selected>{a2}</option>'
-    assert expect in form
-    assert "A1" not in form
+    assert OPTIONS.findall(str(form["account"])) == [
+        ("", "", PICK),
+        (str(a2.pk), " selected", "A2"),
+        (str(a3.pk), "", "A3"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -223,13 +251,14 @@ def test_debt_same_name_for_diff_journal(main_user, second_user):
     assert form.is_valid()
 
 
-def test_debt_unique_name(main_user):
-    factories.LendFactory(name="XXX")
-    obj = factories.LendFactory(name="YYY")
+@pytest.mark.parametrize("debt_type", DEBT_TYPES)
+def test_debt_unique_name(main_user, debt_type):
+    DEBT_FACTORIES[debt_type](name="XXX")
+    obj = DEBT_FACTORIES[debt_type](name="YYY", date=date(1999, 1, 1))
     d = model_to_dict(obj)
     d["name"] = "XXX"
 
-    form = forms.DebtForm(user=main_user, today=TODAY, debt_type="lend", data=d)
+    form = forms.DebtForm(user=main_user, today=TODAY, debt_type=debt_type, data=d)
 
     assert not form.is_valid()
     assert form.errors == {"name": ["Vardas turi būti unikalus."]}
@@ -279,20 +308,26 @@ def test_debt_edit_with_an_invalid_price_is_a_field_error(main_user, price, clos
     assert list(form.errors) == ["price"]
 
 
+BELOW_RETURNED = "Skola negali būti mažesnė nei grąžinta suma."
+
+
 @pytest.mark.parametrize(
-    "price, errors",
+    "price, closed, errors",
     [
-        pytest.param("50", {}, id="equal_to_returned"),
+        pytest.param("50", False, {}, id="equal_to_returned"),
+        pytest.param("49.99", False, {"price": [BELOW_RETURNED]}, id="below"),
+        pytest.param("50", True, {}, id="closed_at_what_is_returned"),
         pytest.param(
             "49.99",
-            {"price": ["Skola negali būti mažesnė nei grąžinta suma."]},
-            id="below",
+            True,
+            {"closed": [CANT_CLOSE], "price": [BELOW_RETURNED]},
+            id="closed_below",
         ),
     ],
 )
-def test_debt_price_not_below_what_is_returned(main_user, price, errors):
-    obj = factories.LendFactory(price=10000, returned=5000)
-    data = model_to_dict(obj) | {"price": price}
+def test_debt_edit_is_held_to_what_is_returned(main_user, price, closed, errors):
+    obj = factories.LendFactory(date=date(1999, 1, 1), price=10000, returned=5000)
+    data = model_to_dict(obj) | {"price": price, "closed": closed}
 
     form = forms.DebtForm(
         user=main_user, today=TODAY, debt_type="lend", instance=obj, data=data

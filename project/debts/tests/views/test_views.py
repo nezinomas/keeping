@@ -196,9 +196,9 @@ def _debts_of_three_years(factory):
 
 
 def _returns_of_three_years(factory):
+    # each Debt a year before its Return: a Return is listed by its own year
     for year, name in [(1998, "Before"), (1999, "Current"), (2000, "Later")]:
-        day = date(year, 6, 1)
-        factory(date=day, debt__date=day, debt__name=name)
+        factory(date=date(year, 6, 1), debt__date=date(year - 1, 6, 1), debt__name=name)
 
 
 @pytest.mark.parametrize(
