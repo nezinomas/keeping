@@ -18,18 +18,18 @@ UPLOAD_TEMPLATE = "expenses/includes/import_upload.html"
 REVIEW_TEMPLATE = "expenses/includes/import_review.html"
 
 
+def _render_upload(request, upload_form):
+    return render(request, UPLOAD_TEMPLATE, {"upload_form": upload_form})
+
+
 def _review_context(
     receipt_form, formset, *, lines_total, receipt_total, shop_money, shop_money_line
 ):
-    columns_after_price = 3
-    if shop_money > 0:
-        columns_after_price = 4
-
     return {
         "receipt_form": receipt_form,
         "formset": formset,
         "shop_money": shop_money,
-        "columns_after_price": columns_after_price,
+        "has_shop_money": shop_money > 0,
         "shop_money_line": shop_money_line,
         "lines_total": lines_total,
         "receipt_total": receipt_total,
@@ -56,7 +56,7 @@ class Import(TodayMixin, View):
             files=request.FILES,
         )
         if not upload_form.is_valid():
-            return render(request, UPLOAD_TEMPLATE, {"upload_form": upload_form})
+            return _render_upload(request, upload_form)
 
         try:
             receipt = ReceiptReader.read(upload_form.cleaned_data["pdf"])
@@ -64,10 +64,10 @@ class Import(TodayMixin, View):
             upload_form.add_error(
                 "pdf", _("This PDF is not a receipt from a supported shop.")
             )
-            return render(request, UPLOAD_TEMPLATE, {"upload_form": upload_form})
+            return _render_upload(request, upload_form)
         except UnreadableReceiptTextError:
             upload_form.add_error("pdf", _("The receipt could not be read."))
-            return render(request, UPLOAD_TEMPLATE, {"upload_form": upload_form})
+            return _render_upload(request, upload_form)
 
         upload_html = render_to_string(
             UPLOAD_TEMPLATE, {"upload_form": upload_form}, request
@@ -112,8 +112,8 @@ class ImportSave(View):
         if receipt_valid:
             year = receipt_form.cleaned_data["date"].year
 
-        shop_money = receipt_form.cleaned_data.get("shop_money") or 0
-        shop_money_line = receipt_form.cleaned_data.get("shop_money_line") or 0
+        shop_money = receipt_form.cleaned_data.get("shop_money", 0)
+        shop_money_line = receipt_form.cleaned_data.get("shop_money_line", 0)
 
         formset = ReviewFormSet(
             data=request.POST,
@@ -131,7 +131,7 @@ class ImportSave(View):
                 receipt_form,
                 formset,
                 lines_total=lines_total,
-                receipt_total=receipt_form.cleaned_data.get("total") or 0,
+                receipt_total=receipt_form.cleaned_data.get("total", 0),
                 shop_money=shop_money,
                 shop_money_line=shop_money_line,
             )

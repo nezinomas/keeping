@@ -1,6 +1,6 @@
 {% load i18n %}
 {% load widget_tweaks %}
-
+{% with columns_after_price=has_shop_money|yesno:'4,3' %}
 <form id="review" method="post" novalidate
       hx-post="{% url 'expenses:import_save' %}"
       hx-target="#review"
@@ -29,7 +29,7 @@
     {% endfor %}
     {{ receipt_form.total }}
     {{ receipt_form.shop_money }}
-    {% if shop_money <= 0 %}{{ receipt_form.shop_money_line }}{% endif %}
+    {% if not has_shop_money %}{{ receipt_form.shop_money_line }}{% endif %}
 
     {{ formset.management_form }}
 
@@ -46,7 +46,7 @@
                 <th class="text-left">{{ formset.empty_form.expense_type.label }}</th>
                 <th class="text-left">{{ formset.empty_form.expense_name.label }}</th>
                 <th class="text-left">{{ formset.empty_form.keyword.label }}</th>
-                {% if shop_money > 0 %}<th class="text-center">{% translate 'Shop money' %}</th>{% endif %}
+                {% if has_shop_money %}<th class="text-center">{% translate 'Shop money' %}</th>{% endif %}
             </tr>
         </c-slot>
             {% with WIDGET_ERROR_CLASS="is-invalid" %}
@@ -87,7 +87,7 @@
                         {% render_field form.keyword class="form-control" aria-label=form.keyword.label %}
                         <c-field-errors :errors=form.keyword.errors />
                     </td>
-                    {% if shop_money > 0 %}
+                    {% if has_shop_money %}
                         <td class="text-center">
                             <input type="radio" class="form-check-input" name="shop_money_line" value="{{ forloop.counter0 }}" aria-label="{% translate 'Shop money' %}" {% if forloop.counter0 == shop_money_line %}checked{% endif %}>
                         </td>
@@ -106,7 +106,7 @@
                 <c-figure-cell :value="receipt_total" />
                 <td colspan="{{ columns_after_price }}"></td>
             </tr>
-            {% if shop_money > 0 %}
+            {% if has_shop_money %}
                 <tr class="main__total">
                     <td colspan="3">{% translate 'Shop money' %}</td>
                     <c-figure-cell :value="shop_money" />
@@ -123,3 +123,4 @@
         <button type="submit" class="button-secondary">{% translate 'Save' %}</button>
     </div>
 </form>
+{% endwith %}

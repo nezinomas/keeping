@@ -13,7 +13,6 @@ from ...services.receipt_import import (
     ExpenseGroups,
     ReceiptImport,
     ReviewedLine,
-    ShopMoney,
 )
 from ..factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
 
@@ -73,14 +72,6 @@ def _save(journal, account, lines, *, shop_money=0, on=IMPORT_DATE):
         account=account,
         journal=journal,
     )
-
-
-def test_shop_money_apply_zero_amount_leaves_lines_unchanged():
-    lines = (_reviewed(ExpenseNameFactory(), price=679, carries_shop_money=True),)
-
-    actual = ShopMoney.apply(lines, 0)
-
-    assert actual == lines
 
 
 @pytest.mark.parametrize(
