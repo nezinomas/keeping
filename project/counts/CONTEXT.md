@@ -40,11 +40,13 @@ A reading taken over every Record a Counter has, not over the Counter year. It i
 what lets a Counter recording three times a year say anything at all: two Gaps
 support no median, where thirty-six do.
 
-**Which of the two scales leads is the Tab's decision, not the figure's.** On
-Overview and History the value states the year and the Lifetime figure is its
-note — *63 d · įprastai 82 d.* On Periodicity, whose charts read the whole life,
-the gap Cards state the Lifetime figure and note the year — *82 d · šiemet: 114 d.*
-Either way both are on the Card, because neither means much alone. The Rate is
+**Which of the two scales leads is the Card's decision, not the figure's.** On
+Overview the Gap Card states the Current gap and the Lifetime figure is its note —
+*63 d · įprastai 82 d.* On Periodicity, whose charts read the whole life, the Typical
+gap Card states the Lifetime figure and notes the year — *82 d · šiemet: 114 d.*
+Either way both are on the Card, because neither means much alone. A Card may also
+state the whole life alone: *Total ever*, on Overview and History, *Years* and *Longest
+gap*. No History Card states the year the header selects. The Rate is
 not a Lifetime figure: Periodicity's *Per metus* reads this year's pace and notes
 this year's Records.
 _Avoid_: all time, overall, global, pooled
@@ -122,15 +124,14 @@ needs is written there for both, never here for one.
 _Avoid_: page, panel, screen
 
 **Overview tab**:
-The Counter year's level: what it came to, how many Records made it, how long
-since the last one, and the Calendar those three describe.
+The Counter year's level: what it came to, the total ever to read it against,
+how long since the last Record, and the Gap strip and Calendar that draw its days.
 _Avoid_: index, charts, summary
 
 **Periodicity tab**:
 The Counter's recurring shape — which weekdays, which months, how far apart —
-read over **every Record it has**, not over the Counter year. It is the one Tab
-whose charts read the whole life; the year appears on it as the gap Cards' notes
-and as the Rate, this year's pace. That
+read over **every Record it has**, not over the Counter year. The year appears on it
+only as the Typical gap Card's note and as the Rate, this year's pace. That
 is not a preference: a Counter used three times in a year draws three bars of one
 and says nothing, where twelve years of the same Counter draw a rota. Every chart
 on it captions the span it pooled.
@@ -144,6 +145,15 @@ _Avoid_: Habits, Rhythm, Gaps, Patterns
 Every year the Counter has, side by side. The one Tab that is not about the year
 the header selects.
 _Avoid_: all time, archive, years
+
+**Median year**:
+The median of a Counter's yearly totals over its finished calendar years, noted with
+the lowest and the highest of those totals. The running calendar year is never in it, whichever
+Counter year is viewed, nor is a year ahead: a part-total is not a year's. The Counter's
+first year counts whole, however late in it the first Record falls, and a year with no
+Record is left out, not read as 0. A Counter with Records and no finished year has an
+empty Card that says so.
+_Avoid_: average year, mean year, typical year
 
 **Card**:
 One figure on a Tab. Counts uses the shared
@@ -164,7 +174,9 @@ already have:
   title leaves a real question**: which denominator, median or mean, what exactly is
   being counted. A card whose title says it all carries no mark.
 - **A note**, and only when there is a Lifetime figure to read the value against,
-  a span to name, or — on the Rate — the year's Records its pace is read from. A note
+  a span to name, the lowest and highest yearly total around the Median year, or — on
+  the Rate — the year's Records its pace is read from. An empty Card with none of
+  these to note says what it lacks. A note
   is a second fact, never the value said again, though the two may read alike — a
   finished year's three Records read *3,0 · šiemet: 3*. It never says whether the value
   is good — *63 d · typically 82 d* is two facts, and which the reader prefers is
@@ -185,8 +197,8 @@ a Quantity has no unit here and no threshold to be read against.
 _Avoid_: heatmap, heat grid, activity graph
 
 **Gap strip**:
-The same year drawn as one band of 365 days, in the Calendar's panel and beneath
-it, answering *how far apart* — a Gap becomes a length you measure rather than
+The same year drawn as one band of 365 days, in a panel of its own above the
+Calendar's, answering *how far apart* — a Gap becomes a length you measure rather than
 cells you count. Both are always drawn. The app never picks one by how much data
 a year holds: any such rule draws the same Counter two different ways in
 consecutive years, and would withhold the Calendar from exactly the sparse

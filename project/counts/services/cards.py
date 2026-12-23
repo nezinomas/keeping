@@ -1,3 +1,4 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from statistics import median
 
@@ -25,12 +26,16 @@ def card_total_ever(life: CounterLife) -> Card:
 
 
 @dataclass(frozen=True)
-class CounterCards:
+class CounterCards(ABC):
     life: CounterLife
 
     @classmethod
     def build(cls, life: CounterLife) -> list[Card]:
         return cls(life)._cards()
+
+    @abstractmethod
+    def _cards(self) -> list[Card]:
+        """The Tab's Cards, in the order it draws them."""
 
 
 class OverviewCards(CounterCards):
@@ -83,30 +88,32 @@ class HistoryCards(CounterCards):
 
     def _card_years(self) -> Card:
         title = pgettext("counts card", "Years")
-        years = self.life.totals_by_year
-        explanation = (_("Years with at least one record"),)
 
-        if not years:
+        if not self.life.records:
             return no_records_card(title)
 
         return StatCard(
             title=title,
-            value=floatformat(len(years), "0g"),
+            value=floatformat(len(self.life.totals_by_year), "0g"),
             note=self.life.span,
-            explanation=explanation,
+            explanation=(_("Years with at least one record"),),
         )
 
     def _card_median_year(self) -> Card:
         title = _("Median year")
-        explanation = (_("The median of the yearly totals"),)
+
+        if not self.life.records:
+            return no_records_card(title)
+
+        running_year = self.life.boundary.today.year
         totals = [
             total
             for year, total in self.life.totals_by_year.items()
-            if year != self.life.boundary.year or not self.life.boundary.is_current
+            if year < running_year
         ]
 
         if not totals:
-            return no_records_card(title)
+            return EmptyStatCard(title, _("No finished year yet"))
 
         note = _("from %(low)s to %(high)s") % {
             "low": floatformat(min(totals), "0g"),
@@ -117,7 +124,7 @@ class HistoryCards(CounterCards):
             title=title,
             value=floatformat(median(totals), "0g"),
             note=note,
-            explanation=explanation,
+            explanation=(_("The median of the finished years' totals"),),
         )
 
 
