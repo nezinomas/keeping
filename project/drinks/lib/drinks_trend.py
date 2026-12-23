@@ -161,7 +161,11 @@ class TrendStats:
         by_date: dict[date, float] = defaultdict(float)
         for row in self._past_year_records:
             by_date[self._year.this_years_day(row.date)] += row.stdav
-        return self._running_total(by_date, date(self.current_year, 12, 31))
+
+        # under a Coming year last year is still running, and its line ends today
+        last_year = YearBoundary(year=self.current_year - 1, today=self._year.today)
+        end = self._year.this_years_day(last_year.last_day_reached)
+        return self._running_total(by_date, end)
 
     @cached_property
     def cumulative_target(self) -> list[float]:

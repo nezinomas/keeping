@@ -268,6 +268,31 @@ def test_cumulative_past_year_matches_days_by_month_and_day(year, past, expected
 
 
 @pytest.mark.parametrize(
+    "year, today, last_day",
+    [
+        pytest.param(2027, "2026-03-10", 69, id="still_running"),
+        # 29 February has no day of its own in 2029, so it reads as the 28th
+        pytest.param(2029, "2028-02-29", 59, id="still_running_on_feb_29"),
+        pytest.param(2026, "2026-03-10", 365, id="over"),
+    ],
+)
+def test_cumulative_past_year_ends_at_the_last_day_it_reached(year, today, last_day):
+    stats = TrendStats(
+        DrinkConverter("stdav"),
+        past_daily=[_row(date(year - 1, 2, 5), 12)],
+        year=year,
+        today=date.fromisoformat(today),
+    )
+
+    line = _steps(stats.cumulative_past_year)
+
+    assert (line, stats.cumulative_categories[-1]) == (
+        (last_day, {0: 0.0, 35: 12.0}),
+        f"{year}-12-31",
+    )
+
+
+@pytest.mark.parametrize(
     "drink_type, daily_target, expected",
     [
         # 10 std av -> 2000 ml over 10 days = 200 ml/day, * 365 / 1000
