@@ -126,29 +126,33 @@ def test_card_dry_days_with_data(latest, value, note, drink_converter):
 
 
 @pytest.mark.parametrize(
-    "stdav, past, note, state, show_icon, improving",
+    "stdav, past, note, state, show_icon, improving, arrow_key",
     [
         pytest.param(
-            250, 0, "Std Av šiais metais", "neutral", False, False, id="alone"
+            *(250, 0, "Std Av šiais metais", "neutral", False, False, ()), id="alone"
         ),
         pytest.param(
-            250, 200, "Pernai 200", "worsening", True, False, id="more_than_last_year"
+            *(250, 200, "Pernai 200", "worsening", True, False, (ARROW_NOTE,)),
+            id="more_than_last_year",
         ),
         pytest.param(
-            200, 250, "Pernai 250", "improving", True, True, id="less_than_last_year"
+            *(200, 250, "Pernai 250", "improving", True, True, (ARROW_NOTE,)),
+            id="less_than_last_year",
         ),
     ],
 )
 def test_card_std_drinks_reads_the_year_total(
-    drink_converter, stdav, past, note, state, show_icon, improving
+    drink_converter, stdav, past, note, state, show_icon, improving, arrow_key
 ):
     card = _card_builder(drink_converter, stdav=stdav, past_stdav=past).get_cards()[2]
 
-    assert card.value == str(stdav)
+    # a count of drinks, so no unit beside it
+    assert (card.value, card.unit) == (str(stdav), "")
     assert card.note == note
     assert card.state == state
     assert card.show_icon is show_icon
     assert card.improving is improving
+    assert card.explanation == arrow_key
 
 
 @pytest.mark.parametrize(
@@ -240,14 +244,16 @@ def test_card_avg_per_day_notes_last_year(
 
 
 @pytest.mark.parametrize(
-    "past, note, state, show_icon",
+    "past, note, state, show_icon, arrow_key",
     [
-        pytest.param(0.0, "šiais metais", "neutral", False, id="alone"),
-        pytest.param(200.0, "Pernai 2.0", "worsening", True, id="last_year"),
+        pytest.param(0.0, "šiais metais", "neutral", False, (), id="alone"),
+        pytest.param(
+            *(200.0, "Pernai 2.0", "worsening", True, (ARROW_NOTE,)), id="last_year"
+        ),
     ],
 )
 def test_card_pure_alcohol_reads_the_year_total(
-    drink_converter, past, note, state, show_icon
+    drink_converter, past, note, state, show_icon, arrow_key
 ):
     card = _card_builder(drink_converter, stdav=250.0, past_stdav=past).get_cards()[4]
 
@@ -256,6 +262,7 @@ def test_card_pure_alcohol_reads_the_year_total(
     assert card.note == note
     assert card.state == state
     assert card.show_icon is show_icon
+    assert card.explanation == arrow_key
 
 
 @pytest.mark.parametrize(
