@@ -39,7 +39,6 @@ class HabitsTab:
 
         stats = FrequencyStats(
             current_daily=records.daily,
-            past_daily=records.previous.daily,
             year=year,
             today=today,
         )

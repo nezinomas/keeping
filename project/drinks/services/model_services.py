@@ -41,11 +41,7 @@ class NoDrinkTarget:
 
 class DrinkModelService(SumMixin, DatedModelService):
     def get_queryset(self):
-        return (
-            models.Drink.objects.select_related("user")
-            .filter(user=self.user)
-            .order_by("-date")
-        )
+        return models.Drink.objects.filter(user=self.user).order_by("-date")
 
     @property
     def servings_per_stdav(self) -> float:
@@ -133,7 +129,7 @@ class DrinkModelService(SumMixin, DatedModelService):
 
 class DrinkTargetModelService(YearRowModelService):
     def get_queryset(self):
-        return models.DrinkTarget.objects.select_related("user").filter(user=self.user)
+        return models.DrinkTarget.objects.filter(user=self.user)
 
     def get_target(self, year: int) -> DrinkTargetDTO | NoDrinkTarget:
         if not (row := self.year(year).first()):
