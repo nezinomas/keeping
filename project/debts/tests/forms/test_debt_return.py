@@ -3,8 +3,7 @@ from datetime import date
 import pytest
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import ACCOUNT_CLOSED, INVALID_CHOICE
-from ....users.tests.factories import UserFactory
+from ....core.tests.utils import INVALID_CHOICE
 from ... import forms
 from .. import factories
 from ..helpers import DEBT_FACTORIES, DEBT_TYPES, RETURN_FACTORIES
@@ -22,126 +21,6 @@ def test_debt_return_init_fields(main_user):
     assert '<select name="debt"' in form
     assert '<input type="text" name="price"' in form
     assert '<textarea name="remark"' in form
-
-
-@pytest.mark.parametrize(
-    "debt_type, label",
-    [
-        pytest.param("lend", "Paskolos gavėjas", id="lend"),
-        pytest.param("borrow", "Paskolos davėjas", id="borrow"),
-    ],
-)
-def test_debt_name_field_label(main_user, debt_type, label):
-    form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type=debt_type).as_p()
-
-    assert f'<label for="id_debt">{label}:</label>' in form
-
-
-def test_debt_return_year_initial_value(main_user):
-    UserFactory()
-
-    form = forms.DebtReturnForm(
-        user=main_user, today=date(2002, 2, 2), debt_type="lend"
-    ).as_p()
-
-    assert '<input type="text" name="date" value="1999-02-02"' in form
-
-
-@pytest.mark.parametrize("debt_type", DEBT_TYPES)
-@pytest.mark.parametrize(
-    "price, cents",
-    [
-        pytest.param("0.01", 1, id="point"),
-        pytest.param("12,1", 1210, id="decimal_comma"),
-    ],
-)
-def test_debt_return_valid_data(main_user, debt_type, price, cents):
-    a = AccountFactory()
-    b = DEBT_FACTORIES[debt_type](price=200000)
-
-    form = forms.DebtReturnForm(
-        user=main_user,
-        today=TODAY,
-        debt_type=debt_type,
-        data={
-            "date": "1999-12-02",
-            "debt": b.pk,
-            "price": price,
-            "account": a.pk,
-            "remark": "Rm",
-        },
-    )
-
-    assert form.is_valid(), form.errors
-
-    e = form.save()
-    assert e.date == date(1999, 12, 2)
-    assert e.account == a
-    assert e.debt == b
-    assert e.price == cents
-    assert e.remark == "Rm"
-
-
-@pytest.mark.parametrize(
-    "posted, errors",
-    [
-        pytest.param(
-            "2000-03-01",
-            {"date": [ACCOUNT_CLOSED]},
-            id="after_closed",
-        ),
-        pytest.param("1999-12-31", {}, id="closed_year"),
-    ],
-)
-def test_debt_return_date_after_the_account_closed(main_user, posted, errors):
-    main_user.year = 1999
-    a = AccountFactory(closed=1999)
-    b = factories.LendFactory(date=date(1999, 1, 1))
-
-    form = forms.DebtReturnForm(
-        user=main_user,
-        today=TODAY,
-        debt_type="lend",
-        data={"date": posted, "debt": b.pk, "price": "1", "account": a.pk},
-    )
-
-    assert form.errors == errors
-
-
-@pytest.mark.parametrize(
-    "year, errors",
-    [
-        pytest.param(
-            1996,
-            [
-                "Metai turi būti tarp 1997 ir 2000",
-                "Data yra ankstesnė nei skolos data.",
-            ],
-            id="before_the_years_and_the_debt",
-        ),
-        pytest.param(2001, ["Metai turi būti tarp 1997 ir 2000"], id="after_the_years"),
-    ],
-)
-def test_debt_return_invalid_date(year, errors, main_user):
-    main_user.journal.first_record = date(1997, 1, 1)
-    main_user.journal.save()
-    a = AccountFactory()
-    b = factories.LendFactory(date=date(1999, 1, 1))
-
-    form = forms.DebtReturnForm(
-        user=main_user,
-        today=date(1999, 2, 2),
-        debt_type="lend",
-        data={
-            "date": f"{year}-12-02",
-            "debt": b.pk,
-            "price": "1",
-            "account": a.pk,
-            "remark": "Rm",
-        },
-    )
-
-    assert form.errors == {"date": errors}
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)

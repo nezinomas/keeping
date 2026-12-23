@@ -79,11 +79,15 @@ class DebtForm(DebtFormMixin):
     def _check_name_unique(self, cleaned_data):
         name = cleaned_data.get("name")
 
-        if cleaned_data.get("closed") or name == self.instance.name:
+        if cleaned_data.get("closed"):
+            return
+
+        # an open Debt keeps a name it already shares; a Closed one reopening does not
+        if name == self.instance.name and not self.instance.closed:
             return
 
         taken = DebtModelService(self.user, self.debt_type).items().filter(name=name)
-        if taken.exists():
+        if taken.exclude(pk=self.instance.pk).exists():
             self.add_error("name", _("The name must be unique."))
 
     def _check_close(self, cleaned_data):

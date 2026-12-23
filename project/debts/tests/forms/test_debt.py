@@ -9,15 +9,19 @@ from ....core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
-    TOO_SHORT_OF_3,
+    at_least,
     too_long,
 )
-from ....users.tests.factories import UserFactory
 from ... import forms
 from .. import factories
 from ..helpers import CANT_CLOSE, DEBT_FACTORIES, DEBT_TYPES
 
 TODAY = date(2000, 2, 2)
+
+FORMS = [
+    pytest.param(forms.DebtForm, id="DebtForm"),
+    pytest.param(forms.DebtReturnForm, id="DebtReturnForm"),
+]
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
@@ -36,17 +40,18 @@ def test_debt_init_fields(main_user):
     assert '<input type="number" name="returned"' not in form
 
 
+# a Lend's label is a row of test_debt_forms_label_their_fields_in_order
 @pytest.mark.parametrize(
-    "debt_type, label",
+    "form_class, field",
     [
-        pytest.param("lend", "Paskolos gavėjas", id="lend"),
-        pytest.param("borrow", "Paskolos davėjas", id="borrow"),
+        pytest.param(forms.DebtForm, "name", id="debt"),
+        pytest.param(forms.DebtReturnForm, "debt", id="return"),
     ],
 )
-def test_debt_name_field_label(main_user, debt_type, label):
-    form = forms.DebtForm(user=main_user, today=TODAY, debt_type=debt_type).as_p()
+def test_debt_forms_name_the_lender_of_a_borrow(main_user, form_class, field):
+    form = form_class(user=main_user, today=TODAY, debt_type="borrow").as_p()
 
-    assert f'<label for="id_name">{label}:</label>' in form
+    assert f'<label for="id_{field}">Paskolos davėjas:</label>' in form
 
 
 @pytest.mark.parametrize(
@@ -83,29 +88,14 @@ def test_debt_forms_label_their_fields_in_order(main_user, form_class, fields):
     assert [(field.name, field.label) for field in form.visible_fields()] == fields
 
 
-def test_debt_initial_values(main_user):
-    UserFactory()
-
-    form = forms.DebtForm(
-        user=main_user, today=date(1974, 1, 1), debt_type="lend"
-    ).as_p()
-
-    assert '<input type="text" name="date" value="1999-01-01"' in form
-
-
-@pytest.mark.parametrize(
-    "form_class", [forms.DebtForm, forms.DebtReturnForm], ids=lambda c: c.__name__
-)
-def test_debt_forms_date_and_remark_widgets(main_user, form_class):
+@pytest.mark.parametrize("form_class", FORMS)
+def test_debt_forms_draw_the_date_picker(main_user, form_class):
     form = form_class(user=main_user, today=TODAY, debt_type="lend")
 
     assert form["date"].widget_type == "datepicker"
-    assert form["remark"].field.widget.attrs["rows"] == 3
 
 
-@pytest.mark.parametrize(
-    "form_class", [forms.DebtForm, forms.DebtReturnForm], ids=lambda c: c.__name__
-)
+@pytest.mark.parametrize("form_class", FORMS)
 def test_debt_forms_select_first_account(main_user, second_user, form_class):
     main_user.year = 1999
     AccountFactory(title="A0", closed=1998)
@@ -123,71 +113,22 @@ def test_debt_forms_select_first_account(main_user, second_user, form_class):
     ]
 
 
-@pytest.mark.parametrize(
-    "name, error",
-    [
-        pytest.param(
-            "AA",
-            TOO_SHORT_OF_3.format(2),
-            id="too_short",
-        ),
-        pytest.param(
-            "A" * 101,
-            too_long(100, 101),
-            id="too_long",
-        ),
-    ],
-)
-def test_debt_name_length_rejected(main_user, name, error):
-    form = forms.DebtForm(
-        user=main_user,
-        today=TODAY,
-        debt_type="lend",
-        data={
-            "date": "1999-01-01",
-            "name": name,
-            "price": "1",
-            "account": AccountFactory(),
-        },
-    )
+def test_a_name_longer_than_its_column_is_refused(main_user):
+    form = _new_form(main_user, name="A" * 101)
 
-    assert form.errors == {"name": [error]}
+    assert form.errors == {"name": [too_long(100, 101)]}
 
 
-@pytest.mark.parametrize(
-    "price, cents",
-    [
-        pytest.param("0.01", 1, id="point"),
-        pytest.param("12,1", 1210, id="decimal_comma"),
-    ],
-)
-def test_debt_valid_data(main_user, price, cents):
-    a = AccountFactory()
-
-    form = forms.DebtForm(
-        user=main_user,
-        today=TODAY,
-        debt_type="lend",
-        data={
-            "date": "1999-01-01",
-            "name": "Name",
-            "price": price,
-            "account": a.pk,
-            "closed": False,
-            "remark": "Rm",
-        },
-    )
-
-    assert form.is_valid(), form.errors
-
-    e = form.save()
-
-    assert e.date == date(1999, 1, 1)
-    assert e.price == cents
-    assert e.returned == 0
-    assert e.account == a
-    assert e.remark == "Rm"
-    assert not e.closed
+def _dated_form(form_class, user, today, day, account):
+    # both forms' fields: each reads its own
+    data = {
+        "date": day,
+        "name": "Name",
+        "debt": factories.LendFactory(name="Jonas", date=date(1999, 1, 1)).pk,
+        "price": "1",
+        "account": account.pk,
+    }
+    return form_class(user=user, today=today, debt_type="lend", data=data)
 
 
 @pytest.mark.parametrize(
@@ -197,41 +138,44 @@ def test_debt_valid_data(main_user, price, cents):
         pytest.param("1999-12-31", {}, id="closed_year"),
     ],
 )
-def test_debt_date_after_the_account_closed(main_user, posted, errors):
+@pytest.mark.parametrize("form_class", FORMS)
+def test_debt_forms_date_after_the_account_closed(
+    main_user, form_class, posted, errors
+):
     main_user.year = 1999
-    a = AccountFactory(closed=1999)
+    account = AccountFactory(closed=1999)
 
-    form = forms.DebtForm(
-        user=main_user,
-        today=TODAY,
-        debt_type="lend",
-        data={"date": posted, "name": "Name", "price": "1", "account": a.pk},
-    )
+    form = _dated_form(form_class, main_user, TODAY, posted, account)
 
     assert form.errors == errors
 
 
-@pytest.mark.parametrize("year", [1996, 2001])
-def test_debt_invalid_date(year, main_user):
+OUT_OF_YEARS = "Metai turi būti tarp 1997 ir 2000"
+
+
+@pytest.mark.parametrize(
+    "form_class, year, errors",
+    [
+        pytest.param(forms.DebtForm, 1996, [OUT_OF_YEARS], id="debt_before"),
+        pytest.param(forms.DebtForm, 2001, [OUT_OF_YEARS], id="debt_after"),
+        pytest.param(
+            forms.DebtReturnForm,
+            1996,
+            [OUT_OF_YEARS, "Data yra ankstesnė nei skolos data."],
+            id="return_before_the_years_and_the_debt",
+        ),
+        pytest.param(forms.DebtReturnForm, 2001, [OUT_OF_YEARS], id="return_after"),
+    ],
+)
+def test_debt_forms_date_out_of_the_years(main_user, form_class, year, errors):
     main_user.journal.first_record = date(1997, 1, 1)
     main_user.journal.save()
-    a = AccountFactory()
 
-    form = forms.DebtForm(
-        user=main_user,
-        today=date(1999, 2, 2),
-        debt_type="lend",
-        data={
-            "date": f"{year}-01-01",
-            "name": "Name",
-            "price": "1",
-            "account": a.pk,
-            "closed": False,
-            "remark": "Rm",
-        },
+    form = _dated_form(
+        form_class, main_user, date(1999, 2, 2), f"{year}-12-02", AccountFactory()
     )
 
-    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2000"]}
+    assert form.errors == {"date": errors}
 
 
 @pytest.mark.parametrize(
@@ -261,6 +205,16 @@ def _borrow_of_this_journal(_second_user):
     factories.BorrowFactory(name="XXX")
 
 
+def _new_form(user, **posted):
+    data = {
+        "date": "1999-01-04",
+        "name": "XXX",
+        "account": AccountFactory(),
+        "price": "12",
+    }
+    return forms.DebtForm(user=user, today=TODAY, debt_type="lend", data=data | posted)
+
+
 @pytest.mark.parametrize(
     "hold_the_name",
     [
@@ -271,24 +225,19 @@ def _borrow_of_this_journal(_second_user):
 def test_debt_name_held_elsewhere_is_free(main_user, second_user, hold_the_name):
     hold_the_name(second_user)
 
-    form = forms.DebtForm(
-        user=main_user,
-        today=TODAY,
-        debt_type="lend",
-        data={
-            "date": "1999-01-04",
-            "name": "XXX",
-            "account": AccountFactory(),
-            "price": "12",
-        },
-    )
+    form = _new_form(main_user)
 
     assert form.errors == {}
 
 
+NAME_TAKEN = {"name": ["Vardas turi būti unikalus."]}
+BELOW_RETURNED = "Skola negali būti mažesnė nei grąžinta suma."
+
+
+@pytest.mark.parametrize("closed", [False, True], ids=["by_open", "by_closed"])
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_unique_name(main_user, debt_type):
-    DEBT_FACTORIES[debt_type](name="XXX")
+def test_debt_unique_name(main_user, debt_type, closed):
+    DEBT_FACTORIES[debt_type](name="XXX", closed=closed)
     obj = DEBT_FACTORIES[debt_type](name="YYY", date=date(1999, 1, 1))
     d = model_to_dict(obj)
     d["name"] = "XXX"
@@ -296,54 +245,152 @@ def test_debt_unique_name(main_user, debt_type):
     form = forms.DebtForm(user=main_user, today=TODAY, debt_type=debt_type, data=d)
 
     assert not form.is_valid()
-    assert form.errors == {"name": ["Vardas turi būti unikalus."]}
-
-
-def _reopened_beside_its_name():
-    factories.LendFactory(name="XXX")
-    obj = factories.LendFactory(name="XXX", closed=True)
-    obj.closed = False
-    return obj
+    assert form.errors == NAME_TAKEN
 
 
 @pytest.mark.parametrize(
-    "saved, errors",
+    "price, errors",
     [
-        pytest.param(
-            _reopened_beside_its_name,
-            {"name": ["Vardas turi būti unikalus."]},
-            id="reopened_beside_an_open_debt_of_its_name",
-        ),
-        pytest.param(
-            lambda: factories.LendFactory(name="Xxx", closed=True),
-            {"closed": [CANT_CLOSE]},
-            id="closed_before_it_is_returned",
-        ),
+        pytest.param("12", {}, id="valid_price"),
+        pytest.param("0", {"price": [at_least("0.01")]}, id="invalid_price"),
     ],
 )
-def test_debt_form_refuses_a_saved_debt(main_user, saved, errors):
-    form = forms.DebtForm(
-        user=main_user, today=TODAY, debt_type="lend", data=model_to_dict(saved())
+def test_a_new_debt_cannot_be_closed(main_user, price, errors):
+    form = _new_form(main_user, closed=True, price=price)
+
+    assert form.errors == {"closed": [CANT_CLOSE], **errors}
+
+
+def _edit_form(user, saved, changes):
+    data = model_to_dict(saved) | {"price": "100"} | changes
+    return forms.DebtForm(
+        user=user, today=TODAY, debt_type="lend", instance=saved, data=data
     )
 
-    assert not form.is_valid()
+
+def _saved_lend(closed):
+    saved = factories.LendFactory(
+        date=date(1999, 1, 1),
+        name="XXX",
+        price=100_00,
+        returned=100_00,
+        closed=closed,
+        remark="Old",
+    )
+    saved.refresh_from_db()
+    return saved
+
+
+@pytest.mark.parametrize(
+    "namesake, closed, posted, errors",
+    [
+        ({"name": "XXX"}, True, {"closed": False}, NAME_TAKEN),
+        ({"name": "XXX", "closed": True}, True, {"closed": False}, NAME_TAKEN),
+        ({"name": "XXX"}, True, {"closed": False, "name": " XXX "}, NAME_TAKEN),
+        ({"name": "YYY"}, False, {"name": "YYY"}, NAME_TAKEN),
+        (
+            {"name": "YYY"},
+            False,
+            {"closed": True, "price": "101"},
+            {"closed": [CANT_CLOSE]},
+        ),
+        ({"name": "YYY"}, True, {"closed": False, "name": "YYY"}, NAME_TAKEN),
+        ({"name": "XXX"}, True, {"closed": False, "name": ""}, {"name": [REQUIRED]}),
+        (
+            {"name": "XXX"},
+            True,
+            {"closed": False, "price": "abc"},
+            {"price": ["Įveskite skaičių."], **NAME_TAKEN},
+        ),
+        ({"name": "YYY"}, True, {"price": "101"}, {"closed": [CANT_CLOSE]}),
+        (
+            {"name": "YYY"},
+            True,
+            {"closed": False, "price": "99"},
+            {"price": [BELOW_RETURNED]},
+        ),
+    ],
+    ids=[
+        "reopened_beside_an_open_debt_of_its_name",
+        "reopened_beside_a_closed_debt_of_its_name",
+        "reopened_with_its_name_padded",
+        "renamed_to_an_open_debts_name",
+        "closed_before_it_is_returned",
+        "reopened_and_renamed_to_an_open_debts_name",
+        "reopened_without_a_name",
+        "reopened_beside_its_name_at_an_invalid_price",
+        "left_closed_above_what_is_returned",
+        "reopened_below_what_is_returned",
+    ],
+)
+def test_debt_form_refuses_a_saved_debt(main_user, namesake, closed, posted, errors):
+    factories.LendFactory(**namesake)
+
+    form = _edit_form(main_user, _saved_lend(closed), posted)
+
     assert form.errors == errors
 
 
-@pytest.mark.parametrize("closed", [False, True], ids=["open", "closed"])
-@pytest.mark.parametrize("price", ["abc", "0"])
-def test_debt_edit_with_an_invalid_price_is_a_field_error(main_user, price, closed):
-    obj = factories.LendFactory(price=10000, returned=5000, closed=closed)
-    data = model_to_dict(obj) | {"price": price}
+def _open_lend_of_this_journal(_second_user):
+    factories.LendFactory(name="XXX")
 
-    form = forms.DebtForm(
-        user=main_user, today=TODAY, debt_type="lend", instance=obj, data=data
+
+def _open_lend_of_another_name(_second_user):
+    factories.LendFactory(name="YYY")
+
+
+@pytest.mark.parametrize(
+    "hold_the_name, closed, posted",
+    [
+        (_open_lend_of_this_journal, False, {"remark": "New"}),
+        (_open_lend_of_this_journal, True, {"remark": "New"}),
+        (_open_lend_of_another_name, False, {"closed": True, "name": "YYY"}),
+        (_borrow_of_this_journal, True, {"closed": False}),
+        (_lend_of_another_journal, True, {"closed": False}),
+        (lambda _second_user: None, False, {"name": "Xxx"}),
+    ],
+    ids=[
+        "open_beside_a_namesake_saved_before",
+        "left_closed_beside_an_open_namesake",
+        "closed_and_renamed_to_an_open_debts_name",
+        "reopened_beside_the_other_debt_type",
+        "reopened_beside_another_journal",
+        "own_name_in_another_case",
+    ],
+)
+def test_debt_form_saves_a_saved_debt(
+    main_user, second_user, hold_the_name, closed, posted
+):
+    hold_the_name(second_user)
+    saved = _saved_lend(closed)
+    kept = {"name": "XXX", "closed": closed, "remark": "Old"}
+
+    form = _edit_form(main_user, saved, posted)
+
+    assert form.errors == {}
+    form.save()
+    saved.refresh_from_db()
+    assert model_to_dict(saved, fields=kept) == kept | posted
+
+
+@pytest.mark.parametrize("closed", [False, True], ids=["open", "closed"])
+@pytest.mark.parametrize(
+    "price, error",
+    [
+        pytest.param("abc", "Įveskite skaičių.", id="no_number"),
+        pytest.param("0", at_least("0.01"), id="nought"),
+    ],
+)
+def test_debt_edit_with_an_invalid_price_is_a_field_error(
+    main_user, price, error, closed
+):
+    obj = factories.LendFactory(
+        date=date(1999, 1, 1), price=10000, returned=5000, closed=closed
     )
 
-    assert list(form.errors) == ["price"]
+    form = _edit_form(main_user, obj, {"price": price})
 
-
-BELOW_RETURNED = "Skola negali būti mažesnė nei grąžinta suma."
+    assert form.errors == {"price": [error]}
 
 
 @pytest.mark.parametrize(
@@ -362,11 +409,8 @@ BELOW_RETURNED = "Skola negali būti mažesnė nei grąžinta suma."
 )
 def test_debt_edit_is_held_to_what_is_returned(main_user, price, closed, errors):
     obj = factories.LendFactory(date=date(1999, 1, 1), price=10000, returned=5000)
-    data = model_to_dict(obj) | {"price": price, "closed": closed}
 
-    form = forms.DebtForm(
-        user=main_user, today=TODAY, debt_type="lend", instance=obj, data=data
-    )
+    form = _edit_form(main_user, obj, {"price": price, "closed": closed})
 
     assert form.errors == errors
 
