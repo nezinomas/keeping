@@ -6,14 +6,13 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
-from ..accounts.forms import ACCOUNT_CLOSED
+from ..accounts.forms import AccountPriceFormMixin
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib import table_columns
-from ..core.lib.convert_price import PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import date_field, pin
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.lib.utils import int_or_zero
-from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
+from ..core.mixins.forms import UserTodayMixin, YearNotLaterMixin
 from .models import DEFAULT_QUANTITY, Expense, ExpenseName, ExpenseType
 from .services.model_services import (
     ExpenseNameModelService,
@@ -77,17 +76,7 @@ class ExpenseNameChoicesMixin:
         expense_type.widget.attrs["hx-trigger"] = "change"
 
 
-class ExpenseForm(
-    UserTodayMixin,
-    ClosedYearMixin,
-    ExpenseNameChoicesMixin,
-    PriceToCentsFormMixin,
-    YearNotLaterMixin,
-    forms.ModelForm,
-):
-    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
-    price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
+class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMixin):
     quantity = forms.IntegerField(min_value=1, initial=DEFAULT_QUANTITY)
     total_sum = forms.CharField(
         required=False, widget=forms.TextInput(attrs={"inputmode": "decimal"})
