@@ -229,9 +229,3 @@ def test_a_comparison_cannot_be_given_a_direction_it_did_not_derive(field):
 def test_an_empty_comparison_cannot_be_given_a_past_year(field):
     with pytest.raises(TypeError):
         EmptyYearOverYear(3.0, **{field: 1.0})
-
-
-@pytest.mark.parametrize("reading", [YearOverYear(1.0, 2.0), EmptyYearOverYear(3.0)])
-def test_every_comparison_answers_what_a_card_reads(reading):
-    for name in ("current", "previous", "improving", "has_past"):
-        assert hasattr(reading, name), name

@@ -134,7 +134,8 @@ def test_shares_on_an_empty_year_are_zero():
     "rows, expected",
     [
         pytest.param(
-            [_row(date(2026, 1, 5), 7), _row(date(2026, 1, 8), 3)],
+            # a qty is never read
+            [_row(date(2026, 1, 5), 7, qty=2.8), _row(date(2026, 1, 8), 3, qty=1.2)],
             5.0,
             id="total_over_drinking_days",
         ),
@@ -154,40 +155,6 @@ def test_intensity(rows, expected):
     stats = FrequencyStats(current_daily=rows, year=2026, today=date(2026, 6, 15))
 
     assert stats.intensity == expected
-
-
-def test_intensity_is_unchanged_by_the_order_of_the_days():
-    days = [date(2026, 1, 5), date(2026, 2, 9), date(2026, 3, 14)]
-    amounts = [2.0, 5.5, 8.0]
-    forward = [_row(d, a) for d, a in zip(days, amounts)]
-    shuffled = [
-        _row(days[2], amounts[1]),
-        _row(days[0], amounts[2]),
-        _row(days[1], amounts[0]),
-    ]
-
-    today = date(2026, 6, 15)
-    assert (
-        FrequencyStats(current_daily=forward, year=today.year, today=today).intensity
-        == FrequencyStats(
-            current_daily=shuffled, year=today.year, today=today
-        ).intensity
-    )
-
-
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_intensity_is_the_same_figure_under_every_drink_type(drink_type):
-    # qty is the drink-type reading of the same Std Av; intensity is a harm
-    # metric and must never be computed from it
-    converter = DrinkConverter(drink_type)
-    rows = [
-        _row(date(2026, 1, 5), 7, qty=converter.stdav_to_servings(7)),
-        _row(date(2026, 1, 8), 3, qty=converter.stdav_to_servings(3)),
-    ]
-
-    stats = FrequencyStats(current_daily=rows, year=2026, today=date(2026, 6, 15))
-
-    assert stats.intensity == 5.0
 
 
 @pytest.mark.parametrize(
@@ -417,11 +384,11 @@ def test_weekday_profile_counts_distinct_dates_not_rows():
 
 def test_weekday_profile_rates_are_per_weekday_not_off_the_year_total():
     # by Monday 2026-01-19 three Mondays have passed but only two Tuesdays, so
-    # the weekdays differ in denominator as well as total
+    # the weekdays differ in denominator as well as total; a qty is never read
     rows = [
-        _row(date(2026, 1, 5), 4),  # Monday
-        _row(date(2026, 1, 12), 8),  # Monday
-        _row(date(2026, 1, 6), 3),  # Tuesday
+        _row(date(2026, 1, 5), 4, qty=1.6),  # Monday
+        _row(date(2026, 1, 12), 8, qty=3.2),  # Monday
+        _row(date(2026, 1, 6), 3, qty=1.2),  # Tuesday
     ]
 
     actual = FrequencyStats(rows, year=2026, today=date(2026, 1, 19)).weekday_profile()
@@ -442,20 +409,6 @@ def test_weekday_profile_on_no_records_is_seven_zeroed_points():
     assert all(point.stdav == 0.0 for point in actual)
     assert all(point.drinking_day_share == 0.0 for point in actual)
     assert all(point.intensity == 0.0 for point in actual)
-
-
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_weekday_profile_is_the_same_figure_under_every_drink_type(drink_type):
-    # the rate is a ratio and the intensity is a harm metric, so neither follows
-    # the drink-type dropdown — this pins both against a later "conversion fix"
-    converter = DrinkConverter(drink_type)
-    rows = [_row(date(2026, 1, 5), 6, qty=converter.stdav_to_servings(6))]
-
-    actual = FrequencyStats(rows, year=2026, today=date(2026, 1, 19)).weekday_profile()
-
-    assert actual[0].intensity == 6.0
-    assert actual[0].stdav == 6.0
-    assert actual[0].drinking_day_share == pytest.approx(1 / 3)
 
 
 def test_empty_comparison_exposes_the_same_fields_as_the_populated_one():

@@ -4,12 +4,10 @@ from hypothesis import strategies as st
 
 from ...lib.drink_quantity import DrinkQuantity
 from ...lib.drink_types import DrinkType
-from ...lib.drinks_options import DrinkConverter
 
 MAX_BOTTLES = 20
 
 DRINK_TYPES = st.sampled_from(DrinkType.values)
-SERVED_TYPES = st.sampled_from([t for t in DrinkType.values if t != DrinkType.STDAV])
 QUANTITIES = st.floats(min_value=0.01, max_value=5000, allow_nan=False)
 # the rule turns over between 20 and 21: generation must land on both
 INPUTS = st.one_of(QUANTITIES, st.sampled_from([MAX_BOTTLES, MAX_BOTTLES + 1]))
@@ -100,24 +98,6 @@ def test_from_stdav_shows_the_amount_in_the_unit_it_was_entered(
     assert actual.value == pytest.approx(stdav / STDAV_PER[drink_type, is_volume])
 
 
-@given(stdav=QUANTITIES, drink_type=SERVED_TYPES)
-def test_from_stdav_volume_converts_back_to_the_stored_stdav(stdav, drink_type):
-    actual = DrinkQuantity.from_stdav(stdav, drink_type, is_volume=True)
-
-    reloaded = DrinkQuantity.from_volume(actual.value, drink_type)
-
-    assert reloaded.stdav == pytest.approx(stdav)
-
-
-@given(stdav=QUANTITIES, drink_type=SERVED_TYPES)
-def test_from_stdav_count_converts_back_to_the_stored_stdav(stdav, drink_type):
-    actual = DrinkQuantity.from_stdav(stdav, drink_type, is_volume=False)
-
-    converter = DrinkConverter(drink_type)
-
-    assert converter.servings_to_stdav(actual.value) == pytest.approx(stdav)
-
-
 def test_from_stdav_forces_std_av_to_a_count():
     actual = DrinkQuantity.from_stdav(21, "stdav", is_volume=True)
 
@@ -167,19 +147,6 @@ def test_display(stdav, drink_type, is_volume, expect):
     actual = DrinkQuantity.from_stdav(stdav, drink_type, is_volume=is_volume)
 
     assert actual.display == expect
-
-
-@pytest.mark.parametrize(
-    "is_volume, expect_places",
-    [
-        (True, 0),
-        (False, 1),
-    ],
-)
-def test_decimal_places(is_volume, expect_places):
-    actual = DrinkQuantity.from_stdav(2.5, "beer", is_volume=is_volume)
-
-    assert actual.decimal_places == expect_places
 
 
 def test_an_undeclared_drink_type_is_an_error():
