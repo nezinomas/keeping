@@ -923,10 +923,8 @@ def test_the_data_tab_draws(client_logged, read, expected_of):
 
 @pytest.mark.parametrize(
     "url",
-    [
-        pytest.param("/expenses/list/1/", id="list"),
-        pytest.param("/expenses/load_expense_name/", id="load_expense_name"),
-    ],
+    ["/expenses/list/1/", "/expenses/load_expense_name/", "/expenses/import/"],
+    ids=["list", "load_expense_name", "import"],
 )
 def test_anonymous_is_sent_to_login(client, url):
     # a view that serves anonymous crashes on its user: read that as a status, not an

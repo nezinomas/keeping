@@ -8,7 +8,7 @@ from ...receipts.receipt import Receipt, ReceiptLine
 def test_receipt_line_is_frozen():
     line = ReceiptLine(title="Bananai", amount=1, price=218, is_deposit=False)
 
-    with pytest.raises(FrozenInstanceError):
+    with pytest.raises(FrozenInstanceError, match="cannot assign to field 'price'"):
         line.price = 1
 
     assert line.title == "Bananai"

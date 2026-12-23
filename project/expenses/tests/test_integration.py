@@ -133,6 +133,7 @@ class Expenses(Browser):
         self.page.locator("#id_total_sum").fill(total)
         self.page.locator("#add_price").click()
 
+    @time_machine.travel("1999-1-1 10:11:12")
     def test_enter_in_the_sum_saves_it_as_the_expenses_price(self):
         self._fill_selects()
 
@@ -499,41 +500,22 @@ class Expenses(Browser):
             ],
         }
 
-    @parameterized.expand(
-        [
-            (
-                "an_empty_insert_names_its_error",
-                [],
-                {
-                    "price": "0.00",
-                    "quantity": "1",
-                    "remark": "",
-                    "exception": False,
-                    "invalid": ["id_price"],
-                    "feedback": [(at_least("0.01"), True)],
-                },
-            ),
-            (
-                "a_filled_insert_clears_the_form_and_the_error",
-                [_fill_and_insert],
-                {
-                    "price": "0.0",
-                    "quantity": "1",
-                    "remark": "",
-                    "exception": False,
-                    "invalid": [],
-                    "feedback": [],
-                },
-            ),
-        ]
-    )
-    def test_an_insert_leaves_the_form_as_its_input_asks(self, _, acts, expected):
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_filled_insert_clears_the_form_and_its_error(self):
         self._fill_selects()
         self._submit_new()
-        for act in acts:
-            act(self)
+        assert self._insert_form_state()["invalid"] == ["id_price"]
 
-        assert self._insert_form_state() == expected
+        self._fill_and_insert()
+
+        assert self._insert_form_state() == {
+            "price": "0.0",
+            "quantity": "1",
+            "remark": "",
+            "exception": False,
+            "invalid": [],
+            "feedback": [],
+        }
 
     def _open_the_data_tab_with_a_receipt(self):
         ExpenseFactory(attachment="receipt.jpg")
@@ -584,6 +566,13 @@ class Expenses(Browser):
 
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
+
+    def _open_the_review(self, shop):
+        AccountFactory()
+        self.open(reverse("expenses:import"))
+        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
+        self.page.locator("#upload button").click()
+        self.wait_until_idle()
 
     def _review_totals(self):
         lines_total = self.page.locator("#review tfoot span")
@@ -642,11 +631,7 @@ class Expenses(Browser):
     def test_the_import_review_lines_total_follows_a_typed_price(
         self, _, shop, prices, expected
     ):
-        AccountFactory()
-        self.open(reverse("expenses:import"))
-        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
-        self.page.locator("#upload button").click()
-        self.wait_until_idle()
+        self._open_the_review(shop)
 
         for line, price in prices:
             self._type_price(line, price)

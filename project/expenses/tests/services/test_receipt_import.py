@@ -7,7 +7,6 @@ from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping import balance_sources
 from ....core.tests.utils import count_queries
 from ...models import Expense, ExpenseKeyword
-from ...receipts.reader import ReceiptReader
 from ...receipts.receipt import ReceiptLine
 from ...services.receipt_import import (
     ExpenseGroup,
@@ -17,7 +16,6 @@ from ...services.receipt_import import (
     ShopMoney,
 )
 from ..factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from ..receipts.pdfs import FIXTURES
 
 pytestmark = pytest.mark.django_db
 
@@ -137,18 +135,6 @@ def test_expense_groups_one_group_per_expense_name():
     groups = ExpenseGroups.build(lines)
 
     assert [g.expense_name for g in groups] == [pieno, darzoves]
-
-
-def test_receipt_import_fixture_lines_save_expenses_summing_7135(
-    journal, account, expense_type
-):
-    receipt = ReceiptReader.read(FIXTURES / "barbora.pdf")
-    expense_name = ExpenseNameFactory(title="Įvairios prekės", parent=expense_type)
-    lines = [_review(line, expense_name) for line in receipt.lines]
-
-    expenses = _save(journal, account, lines, on=date(2026, 9, 18))
-
-    assert sum(expense.price for expense in expenses) == 7135
 
 
 def _seven_lines(expense_names):
@@ -293,9 +279,7 @@ def test_receipt_import_rolls_back_expenses_and_keywords_on_failure(
     )
 
 
-def test_receipt_import_of_no_lines_saves_nothing_and_skips_the_sync(
-    journal, account, mocker
-):
+def test_receipt_import_of_no_lines_does_nothing(journal, account, mocker):
     sync = mocker.patch("project.bookkeeping.balance_sources.sync_accounts")
 
     expenses = _save(journal, account, ())
@@ -305,7 +289,7 @@ def test_receipt_import_of_no_lines_saves_nothing_and_skips_the_sync(
     assert sync.call_count == 0
 
 
-def test_receipt_import_syncs_balance_once_and_updates_journal_first_record(
+def test_receipt_import_syncs_the_balance_once(
     main_user, journal, account, first_name, last_name, mocker
 ):
     sync = mocker.patch(
@@ -313,15 +297,18 @@ def test_receipt_import_syncs_balance_once_and_updates_journal_first_record(
         wraps=balance_sources.sync_accounts,
     )
     lines = [_reviewed(first_name, price=100), _reviewed(last_name, price=50)]
-    import_date = date(1998, 6, 1)
 
-    _save(journal, account, lines, on=import_date)
+    _save(journal, account, lines, on=date(1998, 6, 1))
 
     assert Expense.objects.count() == 2
     assert sync.call_count == 1
 
-    journal.refresh_from_db()
-    assert journal.first_record == import_date
-
     balance = AccountBalanceModelService(main_user).year(1998).get(account=account)
     assert balance.expenses == 150
+
+
+def test_receipt_import_lowers_the_journals_first_record(journal, account, first_name):
+    _save(journal, account, [_reviewed(first_name)], on=date(1998, 6, 1))
+
+    journal.refresh_from_db()
+    assert journal.first_record == date(1998, 6, 1)

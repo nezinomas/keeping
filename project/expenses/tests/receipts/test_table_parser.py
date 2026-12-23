@@ -9,7 +9,7 @@ from ...receipts.layout import (
     TableLayout,
     Unit,
 )
-from ...receipts.shop_parser import ShopParser
+from ...receipts.receipt import ReceiptLine
 from ...receipts.table_parser import TableReceiptParser
 from .pdfs import table_pdf, watermark
 
@@ -25,49 +25,42 @@ LAYOUT = TableLayout(
 HEADER = ("No", "Item", "Qty", "Sum\npaid")
 
 
-def _acme_pdf(tmp_path):
-    rows = [
-        ("1", "Apple", "2 vnt.", "€1,20"),
-        ("2", "Bottle (DEPOSIT)", "1 vnt.", "€0,10"),
-        ("3", "Pear", "0,5 kg", "€0,80"),
-        ("", "Discount 10%", "", "€0,20"),
-        ("", "Grand total", "", "€2,30"),
-    ]
+APPLE = ("1", "Apple", "2 vnt.", "€1,20")
+PEAR = ("2", "Pear", "1 vnt.", "€0,80")
+TOTAL = ("", "Grand total", "", "€2,00")
+ACME_ROWS = [
+    APPLE,
+    ("2", "Bottle (DEPOSIT)", "1 vnt.", "€0,10"),
+    ("3", "Pear", "0,5 kg", "€0,80"),
+    ("", "Discount 10%", "", "€0,20"),
+    ("", "Grand total", "", "€2,30"),
+]
+
+
+def _shop_pdf(tmp_path, rows, *, header=HEADER, **options):
     return table_pdf(
-        tmp_path / "acme.pdf", text_above="ACME SHOP", header=HEADER, rows=rows
+        tmp_path / "shop.pdf",
+        text_above="ACME SHOP",
+        header=header,
+        rows=rows,
+        **options,
     )
 
 
-def test_table_receipt_parser_reads_lines_in_order(tmp_path):
-    path = _acme_pdf(tmp_path)
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
-
-    assert [line.title for line in receipt.lines] == [
-        "Apple",
-        "Bottle (DEPOSIT)",
-        "Pear",
-    ]
+def _receipt(tmp_path, rows, **options):
+    with pdfplumber.open(_shop_pdf(tmp_path, rows, **options)) as document:
+        return TableReceiptParser(LAYOUT).parse(document)
 
 
-def test_table_receipt_parser_reads_amounts_and_prices(tmp_path):
-    path = _acme_pdf(tmp_path)
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
+def test_table_receipt_parser_reads_its_lines_and_total(tmp_path):
+    receipt = _receipt(tmp_path, ACME_ROWS)
 
-    assert receipt.lines[0].amount == 2
-    assert receipt.lines[0].price == 120
-    assert receipt.lines[2].amount == 1
-    assert receipt.lines[2].price == 80
-
-
-def test_table_receipt_parser_flags_deposit_line(tmp_path):
-    path = _acme_pdf(tmp_path)
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
-
-    assert receipt.lines[1].is_deposit is True
-    assert receipt.lines[0].is_deposit is False
+    assert receipt.lines == (
+        ReceiptLine(title="Apple", amount=2, price=120, is_deposit=False),
+        ReceiptLine(title="Bottle (DEPOSIT)", amount=1, price=10, is_deposit=True),
+        ReceiptLine(title="Pear", amount=1, price=80, is_deposit=False),
+    )
+    assert receipt.total == 230
 
 
 def test_table_receipt_parser_reads_a_unit_word_of_the_shops_own(tmp_path):
@@ -75,32 +68,18 @@ def test_table_receipt_parser_reads_a_unit_word_of_the_shops_own(tmp_path):
         ("1", "Plums", "500 g", "€1,20"),
         ("", "Grand total", "", "€1,20"),
     ]
-    path = table_pdf(
-        tmp_path / "own_unit.pdf", text_above="ACME SHOP", header=HEADER, rows=rows
-    )
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
+    receipt = _receipt(tmp_path, rows)
 
     assert [(line.title, line.amount) for line in receipt.lines] == [("Plums", 1)]
 
 
-def test_table_receipt_parser_reads_total(tmp_path):
-    path = _acme_pdf(tmp_path)
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
-
-    assert receipt.total == 230
-
-
-def test_table_receipt_parser_satisfies_shop_parser_protocol():
-    parser: ShopParser = TableReceiptParser(LAYOUT)
-
-    assert parser.recognises("Receipt from ACME SHOP")
-    assert not parser.recognises("Receipt from OTHER SHOP")
-
-
-PEAR = ("2", "Pear", "1 vnt.", "€0,80")
-TOTAL = ("", "Grand total", "", "€2,00")
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Receipt from ACME SHOP", True), ("Receipt from OTHER SHOP", False)],
+    ids=["its_shop", "another_shop"],
+)
+def test_table_receipt_parser_recognises_its_shop(text, expected):
+    assert TableReceiptParser(LAYOUT).recognises(text) is expected
 
 
 @pytest.mark.parametrize(
@@ -112,16 +91,8 @@ TOTAL = ("", "Grand total", "", "€2,00")
     ],
 )
 def test_table_receipt_parser_reads_a_continuation_table(tmp_path, second_table):
-    rows = [("1", "Apple", "2 vnt.", "€1,20")]
-    path = table_pdf(
-        tmp_path / "continuation.pdf",
-        text_above="ACME SHOP",
-        header=HEADER,
-        rows=rows,
-        more_tables=(second_table,),
-    )
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
+    rows = [APPLE]
+    receipt = _receipt(tmp_path, rows, more_tables=(second_table,))
 
     assert [line.title for line in receipt.lines] == ["Apple", "Pear"]
     assert receipt.total == 200
@@ -135,19 +106,7 @@ def test_table_receipt_parser_reads_a_continuation_table(tmp_path, second_table)
     ],
 )
 def test_table_receipt_parser_reads_through_a_watermark(tmp_path, stamp):
-    path = table_pdf(
-        tmp_path / "watermark.pdf",
-        text_above="ACME SHOP",
-        header=HEADER,
-        rows=[
-            ("1", "Apple", "2 vnt.", "€1,20"),
-            ("2", "Pear", "1 vnt.", "€0,80"),
-            ("", "Grand total", "", "€2,00"),
-        ],
-        on_page=stamp,
-    )
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
+    receipt = _receipt(tmp_path, [APPLE, PEAR, TOTAL], on_page=stamp)
 
     assert [line.title for line in receipt.lines] == ["Apple", "Pear"]
     assert [line.price for line in receipt.lines] == [120, 80]
@@ -159,19 +118,19 @@ def test_table_receipt_parser_reads_through_a_watermark(tmp_path, stamp):
     [
         pytest.param(
             [
-                ("1", "Apple", "2 vnt.", "€1,20"),
+                APPLE,
                 ("", "Grand total", "", "€1,20"),
             ],
             ([("Deposit", "€0,10")],),
             id="beside_a_narrower_table",
         ),
         pytest.param(
-            [("1", "Apple", "2 vnt.", "€1,20")],
+            [APPLE],
             ([("Grand total", "€1,20")],),
             id="total_in_a_table_of_its_own",
         ),
         pytest.param(
-            [("1", "Apple", "2 vnt.", "€1,20")],
+            [APPLE],
             (
                 [
                     ("", "Bottle", "1 vnt.", "€0,10", "Deposit"),
@@ -182,7 +141,7 @@ def test_table_receipt_parser_reads_through_a_watermark(tmp_path, stamp):
         ),
         pytest.param(
             [
-                ("1", "Apple", "2 vnt.", "€1,20"),
+                APPLE,
                 ("2", "Not collected", "0", "€0,00"),
                 ("", "Grand total", "", "€1,20"),
             ],
@@ -194,15 +153,7 @@ def test_table_receipt_parser_reads_through_a_watermark(tmp_path, stamp):
 def test_table_receipt_parser_reads_only_the_products_collected(
     tmp_path, rows, more_tables
 ):
-    path = table_pdf(
-        tmp_path / "one_product.pdf",
-        text_above="ACME SHOP",
-        header=HEADER,
-        rows=rows,
-        more_tables=more_tables,
-    )
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
+    receipt = _receipt(tmp_path, rows, more_tables=more_tables)
 
     assert receipt.total == 120
     assert [line.title for line in receipt.lines] == ["Apple"]
@@ -214,11 +165,7 @@ def test_table_receipt_parser_gives_the_promotion_price_to_the_row_below(tmp_pat
         ("2", "Cucumbers", "2 vnt.", ""),
         ("", "Grand total", "", "€3,49"),
     ]
-    path = table_pdf(
-        tmp_path / "promo.pdf", text_above="ACME SHOP", header=HEADER, rows=rows
-    )
-    with pdfplumber.open(path) as document:
-        receipt = TableReceiptParser(LAYOUT).parse(document)
+    receipt = _receipt(tmp_path, rows)
 
     assert len(receipt.lines) == 1
     assert receipt.lines[0].title == "Cucumbers"
@@ -237,20 +184,15 @@ def test_table_receipt_parser_gives_the_promotion_price_to_the_row_below(tmp_pat
         ),
         pytest.param(
             ("No", "Item", "Qty", "Weight"),
-            [("1", "Apple", "2 vnt.", "€1,20")],
+            [APPLE],
             "ACME SHOP",
             id="a_table_with_only_some_of_the_headers",
         ),
-        pytest.param(
-            HEADER,
-            [("1", "Apple", "2 vnt.", "€1,20")],
-            "Grand total",
-            id="no_total_row",
-        ),
+        pytest.param(HEADER, [APPLE], "Grand total", id="no_total_row"),
         pytest.param(
             HEADER,
             [
-                ("1", "Apple", "2 vnt.", "€1,20"),
+                APPLE,
                 ("2", "Plum", "", "€0,50"),
                 ("3", "Pear", "1 vnt.", "€0,80"),
                 ("", "Grand total", "", "€2,50"),
@@ -260,10 +202,7 @@ def test_table_receipt_parser_gives_the_promotion_price_to_the_row_below(tmp_pat
         ),
         pytest.param(
             HEADER,
-            [
-                ("1", "Apple", "2 vnt.", "€1,20"),
-                ("2", "Promo applied", "", "€0,50"),
-            ],
+            [APPLE, ("2", "Promo applied", "", "€0,50")],
             "Promo applied",
             id="promotion_row_last",
         ),
@@ -299,11 +238,7 @@ def test_table_receipt_parser_gives_the_promotion_price_to_the_row_below(tmp_pat
         ),
         pytest.param(
             HEADER,
-            [
-                ("1", "Apple", "2 vnt.", "€1,20"),
-                ("2", "Odd row", "0", "€0,50"),
-                ("", "Grand total", "", "€1,70"),
-            ],
+            [APPLE, ("2", "Odd row", "0", "€0,50"), TOTAL],
             "€0,50",
             id="zero_amount_row_with_a_price",
         ),
@@ -312,11 +247,8 @@ def test_table_receipt_parser_gives_the_promotion_price_to_the_row_below(tmp_pat
 def test_table_receipt_parser_raises_on_a_receipt_it_cannot_read(
     tmp_path, header, rows, names
 ):
-    path = table_pdf(
-        tmp_path / "unreadable.pdf", text_above="ACME SHOP", header=header, rows=rows
-    )
     with (
-        pdfplumber.open(path) as document,
+        pdfplumber.open(_shop_pdf(tmp_path, rows, header=header)) as document,
         pytest.raises(UnreadableReceiptTextError) as error,
     ):
         TableReceiptParser(LAYOUT).parse(document)

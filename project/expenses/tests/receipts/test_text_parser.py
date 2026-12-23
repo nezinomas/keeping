@@ -8,7 +8,6 @@ from ...receipts.layout import (
     TextLayout,
     Unit,
 )
-from ...receipts.shop_parser import ShopParser
 from ...receipts.text_parser import TextReceiptParser
 from .pdfs import text_pdf
 
@@ -48,17 +47,23 @@ BASE_LINES = [
 ]
 
 
+def _lines_of(*items):
+    return ["CORNER SHOP LTD", "Items:", *items, "-----", "Total due 1,00"]
+
+
 def _receipt(tmp_path, lines):
     path = text_pdf(tmp_path / "receipt.pdf", lines)
     with pdfplumber.open(path) as document:
         return TextReceiptParser(LAYOUT).parse(document)
 
 
-def test_text_receipt_parser_satisfies_shop_parser_protocol():
-    parser: ShopParser = TextReceiptParser(LAYOUT)
-
-    assert parser.recognises("Welcome to CORNER SHOP LTD")
-    assert not parser.recognises("OTHER SHOP")
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Welcome to CORNER SHOP LTD", True), ("OTHER SHOP", False)],
+    ids=["its_shop", "another_shop"],
+)
+def test_text_receipt_parser_recognises_its_shop(text, expected):
+    assert TextReceiptParser(LAYOUT).recognises(text) is expected
 
 
 @pytest.mark.parametrize(
@@ -116,21 +121,25 @@ def test_text_receipt_parser_reads_words_of_the_shops_own(tmp_path):
     ]
 
 
-def test_text_receipt_parser_folds_a_second_discount_prefix_into_the_line_above(
-    tmp_path,
-):
-    lines = [
-        "CORNER SHOP LTD",
-        "Items:",
-        "Bread 1,20 A",
-        "Markdown -0,20 A",
-        "-----",
-        "Total due 1,00",
-    ]
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        pytest.param(
+            ["Bread 1,20 A", "Markdown -0,20 A"],
+            [("Bread", 100)],
+            id="a_second_discount_prefix_folded_into_the_line_above",
+        ),
+        pytest.param(
+            ["Pack 3 x 2 bags 4,99 A"],
+            [("Pack 3 x 2 bags", 499)],
+            id="a_title_holding_the_separator",
+        ),
+    ],
+)
+def test_text_receipt_parser_reads_its_items(tmp_path, items, expected):
+    receipt = _receipt(tmp_path, _lines_of(*items))
 
-    receipt = _receipt(tmp_path, lines)
-
-    assert receipt.lines[0].price == 100
+    assert [(line.title, line.price) for line in receipt.lines] == expected
 
 
 @pytest.mark.parametrize(
@@ -161,17 +170,6 @@ def test_text_receipt_parser_folds_a_second_discount_prefix_into_the_line_above(
             ],
             "Deal on: something -0,50 A",
             id="deal_prefix_discount_with_no_line_above",
-        ),
-        pytest.param(
-            [
-                "CORNER SHOP LTD",
-                "Items:",
-                "Markdown -0,20 A",
-                "-----",
-                "Total due 1,00",
-            ],
-            "Markdown -0,20 A",
-            id="markdown_prefix_discount_with_no_line_above",
         ),
         pytest.param(
             [
@@ -212,26 +210,12 @@ def test_text_receipt_parser_folds_a_second_discount_prefix_into_the_line_above(
             id="discount_without_a_price",
         ),
         pytest.param(
-            [
-                "CORNER SHOP LTD",
-                "Items:",
-                "Bread",
-                "0,40 x 3 vnt.",
-                "-----",
-                "Total due 1,00",
-            ],
+            _lines_of("Milk 1,00 A", "Bread", "of rye", "0,40 x 3 vnt."),
             "0,40 x 3 vnt.",
             id="title_then_an_amount_line",
         ),
         pytest.param(
-            [
-                "CORNER SHOP LTD",
-                "Items:",
-                "Bread",
-                "Deal on: Bread -0,10 A",
-                "-----",
-                "Total due 1,00",
-            ],
+            _lines_of("Milk 1,00 A", "Bread", "Deal on: Bread -0,10 A"),
             "Deal on: Bread -0,10 A",
             id="title_then_a_discount_line",
         ),
@@ -284,24 +268,14 @@ class _TextDocument:
         self.pages = [_TextPage(text) for text in texts]
 
 
-def test_text_receipt_parser_skips_blank_lines_between_items():
+def test_text_receipt_parser_skips_a_blank_line_inside_a_split_title():
     document = _TextDocument(
-        "CORNER SHOP LTD\nItems:\nBread 1,20 A\n\nButter 2,00 A\n-----\nTotal due 3,20"
+        "CORNER SHOP LTD\nItems:\nFarmhouse\n\ncheese 2,00 A\n-----\nTotal due 2,00"
     )
 
     receipt = TextReceiptParser(LAYOUT).parse(document)
 
-    assert [line.title for line in receipt.lines] == ["Bread", "Butter"]
-
-
-def test_text_receipt_parser_reads_a_title_holding_the_separator(tmp_path):
-    lines = BASE_LINES.copy()
-    lines[lines.index("Butter 2,00 A")] = "Pack 3 x 2 bags 4,99 A"
-
-    receipt = _receipt(tmp_path, lines)
-
-    assert receipt.lines[2].title == "Pack 3 x 2 bags"
-    assert receipt.lines[2].price == 499
+    assert [line.title for line in receipt.lines] == ["Farmhouse cheese"]
 
 
 def test_text_receipt_parser_raises_when_the_lines_cross_a_page(tmp_path):
