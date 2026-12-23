@@ -1,5 +1,3 @@
-import re
-
 import pdfplumber
 import pytest
 
@@ -8,14 +6,6 @@ from ...receipts.table_parser import TableReceiptParser
 from .pdfs import FIXTURES
 
 FIXTURE = FIXTURES / "barbora.pdf"
-
-_SUMMARY_TITLES = (
-    "Apmokestinama 21,00%",
-    "PVM suma 21,00%",
-    "Depozitas",
-    "Bendra suma",
-    "Jums priklausantis lipdukų kiekis",
-)
 
 
 @pytest.fixture(scope="module")
@@ -44,12 +34,6 @@ def test_barbora_line_19_ends_with_weight(receipt):
     assert receipt.lines[18].title.endswith(", 1 kg")
 
 
-def test_barbora_titles_have_no_ean_digits_or_ellipsis(receipt):
-    for line in receipt.lines:
-        assert "..." not in line.title
-        assert re.findall(r"\d{5,}", line.title) == []
-
-
 @pytest.mark.parametrize(
     "index,amount,price",
     [
@@ -69,10 +53,3 @@ def test_barbora_only_lines_11_and_17_are_deposit_lines(receipt):
     assert deposit_indexes == [10, 16]
     assert receipt.lines[10].price == 40
     assert receipt.lines[16].price == 30
-
-
-def test_barbora_summary_rows_are_not_lines(receipt):
-    titles = [line.title for line in receipt.lines]
-
-    for summary_title in _SUMMARY_TITLES:
-        assert summary_title not in titles

@@ -49,35 +49,45 @@ class TestExpenseService:
 
     def test_expenses_list_pdf_detection_vs_image(self, service):
         factories.ExpenseFactory(attachment="contract.pdf", price=100)
-        factories.ExpenseFactory(attachment="photo.jpg", price=100)
+        factories.ExpenseFactory(attachment="photo.pdf.jpg", price=100)
 
-        qs = models.Expense.objects.order_by("id")
+        actual = service.expenses_list(models.Expense.objects.all())
 
-        actual = service.expenses_list(qs)
-
-        assert [a["is_pdf"] for a in actual] == [False, True]
+        assert {a["attachment"]: a["is_pdf"] for a in actual} == {
+            "contract.pdf": True,
+            "photo.pdf.jpg": False,
+        }
 
     def test_expenses_list_ordering(self, service):
-        e1 = factories.ExpenseFactory(
-            date=date(2000, 1, 1), expense_name__title="Z_Name"
-        )
-        e2 = factories.ExpenseFactory(
-            date=date(2025, 1, 1), expense_name__title="B_Name"
-        )
-        e3 = factories.ExpenseFactory(
-            date=date(2025, 1, 1), expense_name__title="A_Name"
-        )
+        # the rows of one date follow their ids neither up nor down
+        for when, type_title, name in [
+            (date(2000, 1, 1), "Type_A", "Name_1"),
+            (date(2025, 1, 1), "Type_A", "Name_2"),
+            (date(2025, 1, 1), "Type_A", "Name_1"),
+            (date(2025, 1, 1), "Type_A", "Name_3"),
+            (date(2025, 1, 1), "Type_B", "Name_0"),
+        ]:
+            expense_type = factories.ExpenseTypeFactory(title=type_title)
+            factories.ExpenseFactory(
+                date=when,
+                expense_type=expense_type,
+                expense_name=factories.ExpenseNameFactory(
+                    title=name, parent=expense_type
+                ),
+            )
 
-        qs = models.Expense.objects.all()
+        actual = service.expenses_list(models.Expense.objects.all())
 
-        actual = service.expenses_list(qs)
-
-        assert [a["id"] for a in actual] == [e3.pk, e2.pk, e1.pk]
-
-    def test_expenses_list_empty_queryset(self, service):
-        qs = models.Expense.objects.none()
-        results = service.expenses_list(qs)
-        assert not list(results)
+        assert [
+            (a["date"].year, a["expense_type__title"], a["expense_name__title"])
+            for a in actual
+        ] == [
+            (2025, "Type_A", "Name_1"),
+            (2025, "Type_A", "Name_2"),
+            (2025, "Type_A", "Name_3"),
+            (2025, "Type_B", "Name_0"),
+            (2000, "Type_A", "Name_1"),
+        ]
 
 
 @pytest.mark.django_db

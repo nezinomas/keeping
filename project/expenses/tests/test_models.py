@@ -244,12 +244,25 @@ def test_expense_reads_take_one_query(main_user, read, rows, django_assert_num_q
 
 
 def test_a_new_expense_type_adds_no_account_balance_row(main_user):
-    obj = ExpenseType(title="e1", journal=main_user.journal)
-    obj.save()
+    ExpenseFactory()
+    AccountBalance.objects.all().delete()
+
+    ExpenseType.objects.create(title="e1", journal=main_user.journal)
 
     actual = AccountBalanceModelService(main_user).items()
 
     assert list(actual) == []
+
+
+def test_an_earlier_expense_changes_only_the_journals_first_record():
+    expense_type = ExpenseTypeFactory()
+    # another request's change, which the type's journal read before does not hold
+    Journal.objects.update(lang="en")
+
+    ExpenseFactory(date=date(1974, 1, 1), expense_type=expense_type)
+
+    actual = Journal.objects.values_list("first_record", "lang")
+    assert list(actual) == [(date(1974, 1, 1), "en")]
 
 
 def test_one_expense_type_title_in_two_journals(main_user, second_user):
@@ -345,15 +358,19 @@ def test_expense_attachment_field(main_user):
 
 @override_storage()
 @time_machine.travel("1974-1-1")
-def test_expense_attachment_keeps_its_path_after_type_rename():
-    expense = ExpenseFactory(attachment=ContentFile(b"x", name="test1.jpg"))
-    stored = expense.attachment.name
+def test_expense_attachments_share_a_folder_after_type_rename():
+    first = ExpenseFactory(attachment=ContentFile(b"x", name="test1.jpg"))
+    expense_type = first.expense_type
 
-    expense.expense_type.title = "Renamed"
-    expense.expense_type.save()
-    expense.save()
+    expense_type.title = "Renamed"
+    expense_type.save()
+    second = ExpenseFactory(
+        expense_type=expense_type,
+        attachment=ContentFile(b"x", name="test2.jpg"),
+    )
 
-    assert Expense.objects.get(pk=expense.pk).attachment.name == stored
+    folder = first.attachment.name.removesuffix("1974.01_test1.jpg")
+    assert second.attachment.name == f"{folder}1974.01_test2.jpg"
 
 
 @factory.django.mute_signals(post_save)

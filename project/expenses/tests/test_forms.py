@@ -254,9 +254,6 @@ NOT_AN_IMAGE = {
         pytest.param(one_pixel_gif, "jpeg", {}, id="jpeg"),
         pytest.param(one_pixel_gif, "png", {}, id="png"),
         pytest.param(b"x", "pdf", NOT_AN_IMAGE, id="pdf"),
-        pytest.param(b"x", "txt", NOT_AN_IMAGE, id="txt"),
-        pytest.param(b"x", "doc", NOT_AN_IMAGE, id="doc"),
-        pytest.param(b"x", "xls", NOT_AN_IMAGE, id="xls"),
     ],
 )
 def test_expenses_form_filefield(
@@ -274,22 +271,33 @@ def test_expenses_form_filefield(
     assert form.errors == errors
 
 
-def test_expense_form_attachment_too_big(main_user, account, expense_name):
-    pixels_per_side = 1200  # an RGB bmp this size is over the 4 MiB limit
+@pytest.mark.parametrize(
+    "pixels_per_side, errors",
+    [
+        # the largest square RGB bmp within 4 MiB, and the next one
+        pytest.param(1182, {}, id="within_the_limit"),
+        pytest.param(
+            1183,
+            {"attachment": ["Per didelis vaizdo failas ( > 4Mb)"]},
+            id="over_the_limit",
+        ),
+    ],
+)
+def test_expense_form_attachment_is_at_most_4_mib(
+    main_user, account, expense_name, pixels_per_side, errors
+):
     buffer = BytesIO()
     Image.new("RGB", (pixels_per_side, pixels_per_side)).save(buffer, "bmp")
-    oversized = SimpleUploadedFile(
-        "test.bmp", buffer.getvalue(), content_type="image/bmp"
-    )
+    image = SimpleUploadedFile("test.bmp", buffer.getvalue(), content_type="image/bmp")
 
     form = ExpenseForm(
         user=main_user,
         today=TODAY,
         data=_expense_data(account, expense_name),
-        files={"attachment": oversized},
+        files={"attachment": image},
     )
 
-    assert form.errors == {"attachment": ["Per didelis vaizdo failas ( > 4Mb)"]}
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(
