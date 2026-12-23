@@ -51,9 +51,8 @@ class HistoryService:
 
     def _prepare_data_frame(self, rows: list[dict]) -> pl.DataFrame:
         recorded = pl.DataFrame(rows)
-        # the furthest of the three, so a Selected year ahead of the calendar
-        # year still gets its own column
-        end_year = max(self._today.year, self._year, recorded["year"].max())
+        # a Selected year ahead of the calendar year still gets its own column
+        end_year = max(self._today.year, self._year)
         years = range(recorded["year"].min(), end_year + 1)
         columns = pl.LazyFrame(
             {

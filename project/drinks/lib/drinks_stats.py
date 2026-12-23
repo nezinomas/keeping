@@ -8,6 +8,11 @@ from ...core.lib.year_boundary import YearBoundary
 from ..lib.drinks_options import DrinkConverter, stdav_to_alcohol
 
 
+def days_dry_until(year: int, today: date) -> date:
+    """The day a year's Days dry counts to: today, or a finished year's 31 December."""
+    return min(today, date(year, 12, 31))
+
+
 @dataclass(frozen=True)
 class DataRow:
     date: date
@@ -29,9 +34,8 @@ class MonthlyStatsDTO:
 class YearlyStatsDTO:
     avg_daily_volume: float
     total_quantity: float
-    stdav: float = 0.0
-    pure_alcohol_liters: float = 0.0
-    avg_daily_stdav: float = 0.0
+    stdav: float
+    pure_alcohol_liters: float
 
 
 @dataclass(frozen=True)
@@ -82,9 +86,7 @@ class DrinkStats:
     def monthly(self) -> MonthlyStatsDTO:
         # a running year's December drawn as 0.0 cannot be told apart from a
         # December with no Drink in it, so the series ends at the month reached
-        return self._months_to(self._year.months_elapsed)
-
-    def _months_to(self, month: int) -> MonthlyStatsDTO:
+        month = self._year.months_elapsed
         months = self._whole_year
 
         return MonthlyStatsDTO(
@@ -120,8 +122,7 @@ class DrinkStats:
 
     @cached_property
     def yearly(self) -> YearlyStatsDTO:
-        # a total reads the span, so a Coming year's Drinks dated ahead count
-        months = self._months_to(self._year.end_date.month)
+        months = self.monthly
         days_passed = self._year.days_elapsed
         total_volume = sum(months.total_volume)
         total_quantity = sum(months.total_quantity)
@@ -133,7 +134,6 @@ class DrinkStats:
             total_quantity=total_quantity,
             stdav=stdav,
             pure_alcohol_liters=pure_alcohol_liters,
-            avg_daily_stdav=self._avg(stdav, days_passed),
         )
 
     def _avg(self, total: float, days: int) -> float:

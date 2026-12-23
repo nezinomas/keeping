@@ -54,6 +54,8 @@ class RiskTab:
         stats = RiskStats(
             current_daily=records.daily,
             past_daily=records.previous.daily,
+            current_outside=records.outside,
+            past_outside=records.previous.outside,
             year=year,
             today=today,
         )
@@ -168,6 +170,10 @@ class RiskViewModelBuilder:
         stats: YearOverYearReading,
         definition: str,
     ) -> Card:
+        # a Coming year has had no day to count
+        if not self._stats.days_elapsed:
+            return EmptyStatCard(title, _("No data"))
+
         if not stats.has_past:
             return StatCard(
                 title=title,

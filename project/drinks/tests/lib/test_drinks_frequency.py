@@ -108,7 +108,6 @@ def test_intensity(rows, expected):
         pytest.param(2026, [5, 6], [5], (2, 1, True, False), id="counts_both_years"),
         pytest.param(2026, [5], [5, 6], (1, 2, True, True), id="fewer_days_improving"),
         pytest.param(2026, [5], [], (1, 0, False, False), id="no_prior_year_empty"),
-        pytest.param(2027, [5], [5], (1, 0, False, False), id="coming_year_empty"),
     ],
 )
 def test_compare_frequency(year, current_days, past_days, expect):

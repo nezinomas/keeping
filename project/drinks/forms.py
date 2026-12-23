@@ -10,7 +10,6 @@ from ..core.lib.form_widgets import (
     YearPickerWidget,
 )
 from ..core.mixins.forms import OneTargetAYearMixin, UserTodayMixin, YearBetweenMixin
-from .apps import APP_NAME
 from .lib.drink_quantity import DrinkQuantity
 from .lib.drinks_options import MAX_BOTTLES
 from .models import Drink, DrinkTarget
@@ -30,8 +29,6 @@ class DrinkForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-
-        self.instance.counter_type = APP_NAME
 
         self.date_field_settings()
         pin(self.fields["user"], self.user)
@@ -131,6 +128,12 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         )
 
 
+def year_field() -> forms.IntegerField:
+    return forms.IntegerField(
+        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
+    )
+
+
 def add_no_records_errors(
     form: forms.Form, fields: tuple[str, ...], years: list[int]
 ) -> None:
@@ -141,12 +144,8 @@ def add_no_records_errors(
 
 
 class TypicalYearForm(UserTodayMixin, forms.Form):
-    year_from = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
-    year_to = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
+    year_from = year_field()
+    year_to = year_field()
 
     field_order = ["year_from", "year_to"]
 
@@ -155,7 +154,7 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
 
         # one query, read twice: the years propose the defaults here and decide
         # what is a real year in clean()
-        self._years = DrinkModelService(self.user).years()
+        self._years = DrinkModelService(self.user).years(self.today)
 
         self.fields["year_from"].label = ""
         self.fields["year_to"].label = ""
@@ -172,7 +171,7 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
         add_no_records_errors(self, ("year_from", "year_to"), self._years)
 
         # a reversed range is a mistake to report, not one to correct: swapping
-        # it would caption the chart with a span the user never asked for
+        # it would caption the chart with a range the user never asked for
         if year_from and year_to and year_from > year_to:
             self.add_error("year_from", _("Years must be in order"))
 
@@ -180,12 +179,8 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
 
 
 class DrinkCompareForm(UserTodayMixin, forms.Form):
-    year1 = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
-    year2 = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
+    year1 = year_field()
+    year2 = year_field()
 
     field_order = ["year1", "year2"]
 
@@ -204,7 +199,7 @@ class DrinkCompareForm(UserTodayMixin, forms.Form):
         year2 = cleaned.get("year2")
 
         add_no_records_errors(
-            self, ("year1", "year2"), DrinkModelService(self.user).years()
+            self, ("year1", "year2"), DrinkModelService(self.user).years(self.today)
         )
 
         msg_different = _("Years must be different")

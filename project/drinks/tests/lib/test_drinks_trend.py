@@ -203,34 +203,20 @@ def test_ytd_without_past_data(converter):
     assert ytd.percentage_change == 0.0
 
 
-@pytest.mark.parametrize(
-    "current, past, expected",
-    [
-        pytest.param(
-            [],
-            [_row(date(2024, 2, 29), 1), _row(date(2024, 3, 1), 2)],
-            (0, 3),
-            id="last_year_after_a_leap_year",
-        ),
-        pytest.param(
-            [_row(date(2025, 3, 1), 1), _row(date(2025, 3, 2), 2)],
-            [_row(date(2024, 1, 1), 4)],
-            (1, 4),
-            id="this_year_to_today",
-        ),
-    ],
-)
-def test_ytd_reads_each_year_to_the_same_month_and_day(current, past, expected):
+def test_ytd_reads_last_year_to_the_same_month_and_day():
     stats = TrendStats(
         DrinkConverter("stdav"),
-        current_daily=current,
-        past_daily=past,
+        past_daily=[
+            _row(date(2024, 2, 29), 1),
+            _row(date(2024, 3, 1), 2),
+            _row(date(2024, 3, 2), 4),
+        ],
         year=2025,
         today=date(2025, 3, 1),
     )
     ytd = stats.compare_year_to_date()
 
-    assert (ytd.current_year_average, ytd.previous_year_average) == expected
+    assert ytd.previous_year_average == 3
 
 
 def _steps(series: list[float]) -> tuple[int, dict[int, float]]:
@@ -279,6 +265,31 @@ def test_cumulative_past_year_matches_days_by_month_and_day(year, past, expected
     )
 
     assert _steps(stats.cumulative_past_year) == expected
+
+
+@pytest.mark.parametrize(
+    "year, today, last_day",
+    [
+        pytest.param(2027, "2026-03-10", 69, id="still_running"),
+        # 29 February has no day of its own in 2029, so it reads as the 28th
+        pytest.param(2029, "2028-02-29", 59, id="still_running_on_feb_29"),
+        pytest.param(2026, "2026-03-10", 365, id="over"),
+    ],
+)
+def test_cumulative_past_year_ends_at_the_last_day_it_reached(year, today, last_day):
+    stats = TrendStats(
+        DrinkConverter("stdav"),
+        past_daily=[_row(date(year - 1, 2, 5), 12)],
+        year=year,
+        today=date.fromisoformat(today),
+    )
+
+    line = _steps(stats.cumulative_past_year)
+
+    assert (line, stats.cumulative_categories[-1]) == (
+        (last_day, {0: 0.0, 35: 12.0}),
+        f"{year}-12-31",
+    )
 
 
 @pytest.mark.parametrize(
@@ -340,18 +351,6 @@ def test_a_coming_year_draws_no_line_on_its_own_calendar(converter):
     assert len(stats.date_labels) == 365
     assert stats.calculate_rolling_average(7) == []
     assert len(stats.cumulative_categories) == 365
-
-
-def test_a_coming_year_has_no_recent_period(converter):
-    # dated late in the year, so a window ending Dec 31 would reach it
-    stats = TrendStats(
-        converter,
-        year=2027,
-        current_daily=[_row(date(2027, 12, 20), 5)],
-        today=date(2026, 11, 3),
-    )
-
-    assert stats.compare_recent_period(14).has_data is False
 
 
 def test_current_year_is_the_year_the_caller_views(converter):

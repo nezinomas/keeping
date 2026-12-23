@@ -161,7 +161,11 @@ class TrendStats:
         by_date: dict[date, float] = defaultdict(float)
         for row in self._past_year_records:
             by_date[self._year.this_years_day(row.date)] += row.stdav
-        return self._running_total(by_date, date(self.current_year, 12, 31))
+
+        # under a Coming year last year is still running, and its line ends today
+        last_year = YearBoundary(year=self.current_year - 1, today=self._year.today)
+        end = self._year.this_years_day(last_year.last_day_reached)
+        return self._running_total(by_date, end)
 
     @cached_property
     def cumulative_target(self) -> list[float]:
@@ -199,9 +203,6 @@ class TrendStats:
         self, days: int
     ) -> RecentPeriodComparison | EmptyRecentPeriodComparison:
         """Most recent ``days`` vs the equal-length window right before it."""
-        if not self.days_elapsed:
-            return EmptyRecentPeriodComparison()
-
         end = self._year.end_date
         current_start = end - timedelta(days=days)
         previous_start = end - timedelta(days=2 * days)
@@ -223,11 +224,7 @@ class TrendStats:
         )
 
     def compare_year_to_date(self) -> YearToDateComparison | EmptyYearToDateComparison:
-        current = sum(
-            row.stdav
-            for row in self._current_year_records
-            if row.date <= self._year.last_day_reached
-        )
+        current = sum(row.stdav for row in self._current_year_records)
 
         if not self._past_year_records:
             return EmptyYearToDateComparison(current)

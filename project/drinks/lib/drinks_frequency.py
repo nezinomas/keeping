@@ -66,10 +66,6 @@ class FrequencyStats:
         is a share of the days elapsed and not of all 365."""
         return self._year.is_current
 
-    @property
-    def days_elapsed(self) -> int:
-        return self._year.days_elapsed
-
     @staticmethod
     def _count_drinking_days(records: Iterable[DataRow]) -> int:
         """Calendar days carrying a Drink, not rows: a day can hold several."""
@@ -78,7 +74,7 @@ class FrequencyStats:
     @cached_property
     def _year_point(self) -> ProfilePoint:
         return ProfilePoint(
-            calendar_days=self.days_elapsed,
+            calendar_days=self._year.days_elapsed,
             drinking_days=self._count_drinking_days(self._current_daily_records),
             stdav=sum(row.stdav for row in self._current_daily_records),
         )
@@ -104,7 +100,7 @@ class FrequencyStats:
         return self._year_point.intensity
 
     def compare_frequency(self) -> YearOverYearReading:
-        if not self._past_daily_records or self._year.is_coming:
+        if not self._past_daily_records:
             return EmptyYearOverYear(self.drinking_days)
 
         return YearOverYear(self.drinking_days, self._past_drinking_days)
