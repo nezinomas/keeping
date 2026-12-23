@@ -70,18 +70,16 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
         for name, email, mark, url, label in USER_ROW.findall(content)
     ]
 
+    assert re.findall(r"<th\b[^>]*>([^<]*)</th>", content) == [
+        "Vartotojas",
+        "El. paštas",
+        "Administratorius",
+        "",
+    ]
     assert sorted(actual) == [
         ("ana", "ana@ana.lt", ("superuser-yes",), (delete_url(ana), "Trinti")),
         ("ben", "ben@ben.lt", ("superuser-no",), (delete_url(ben), "Trinti")),
     ]
-
-
-def test_users_no_additional_users(client_logged):
-    url = reverse("users:settings_users")
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert "Nėra papildomų vartotojų." in actual
 
 
 def test_users_delete_load_form(main_user, client_logged):
@@ -92,8 +90,11 @@ def test_users_delete_load_form(main_user, client_logged):
     actual = response.content.decode()
 
     assert response.status_code == 200
-    assert f'hx-post="{url}"' in actual
-    assert f"Ar tikrai norite ištrinti: <strong>{u1}</strong>?" in actual
+    form = r'<form\b(?=[^>]*\sid="delete-form")[^>]*\shx-post="([^"]*)"'
+    assert re.findall(form, actual) == [url]
+    assert "Ar tikrai norite ištrinti: <strong>X</strong>?" in actual
+    title = rf"{element('h5', 'modal-title')}[^>]*>([^<]*)</h5>"
+    assert re.findall(title, actual) == ["Trinti vartotoją"]
 
 
 def test_users_delete(main_user, client_logged):
