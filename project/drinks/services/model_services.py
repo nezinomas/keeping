@@ -1,8 +1,10 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
 from django.db.models import Count, F, QuerySet, Sum
-from django.db.models.functions import ExtractMonth, ExtractYear
+from django.db.models.expressions import CombinedExpression
+from django.db.models.functions import ExtractMonth, ExtractYear, TruncDay
 
 from ...core.lib.day_stats import NoPastRecord, PastRecord
 from ...core.mixins.sum import SumMixin
@@ -57,6 +59,11 @@ class DrinkModelService(SumMixin, DatedModelService):
     def servings_per_stdav(self) -> float:
         return DrinkConverter(self.user.drink_type).servings_per_stdav
 
+    @property
+    def _qty(self) -> CombinedExpression:
+        """A row's Std Av in servings of the viewing drink type."""
+        return F("stdav") * self.servings_per_stdav
+
     def _reached(self, today: date) -> QuerySet:
         """The Drinks a figure may count: one dated ahead waits for its day."""
         return self.objects.filter(date__lte=today)
@@ -103,7 +110,7 @@ class DrinkModelService(SumMixin, DatedModelService):
             year=year,
             sum_annotation="stdav",
             sum_column="stdav",
-        ).annotate(qty=F("stdav") * self.servings_per_stdav)
+        ).annotate(qty=self._qty)
 
     def sum_by_year_month(self, year_from: int, year_to: int, today: date) -> QuerySet:
         """`sum_by_year_month_of_every_year` over the years `year_from` to `year_to`."""
@@ -145,7 +152,16 @@ class DrinkModelService(SumMixin, DatedModelService):
             year=year,
             sum_annotation="stdav",
             sum_column="stdav",
-        ).annotate(qty=F("stdav") * self.servings_per_stdav)
+        ).annotate(qty=self._qty)
+
+    def sum_by_days(self, days: Sequence[date], today: date) -> QuerySet:
+        """`sum_by_day` over the given days, in whichever years they fall."""
+        return self._dated_sum(
+            self._reached(today).filter(date__in=days),
+            TruncDay,
+            sum_annotation="stdav",
+            sum_column="stdav",
+        ).annotate(qty=self._qty)
 
 
 class DrinkTargetModelService(YearRowModelService):

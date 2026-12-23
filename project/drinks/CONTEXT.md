@@ -31,7 +31,8 @@ _Avoid_: stdav, ml, qty, measure
 
 **Consumption Year**:
 One user's Drinks for one calendar year, in canonical units, together with that
-year's Drink Target and its reach back into the year before.
+year's Drink Target, its reach back into the year before and the days of the years
+either side that its first and last weeks need.
 _Avoid_: period, dataset, year data
 
 **Year boundary**:
@@ -104,7 +105,8 @@ _Avoid_: binge, bad day
 
 **Low-risk guideline**:
 11.2 Std Av in a week, the UK CMO guideline restated in Std Av. Weeks above it
-are counted as over guideline.
+are counted as over guideline. A week is whole, Monday to Sunday: one that crosses New
+Year counts in both years.
 _Avoid_: safe limit, recommended limit
 
 **High-risk threshold**:

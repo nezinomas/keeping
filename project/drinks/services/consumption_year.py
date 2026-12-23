@@ -3,6 +3,7 @@ from functools import cached_property
 
 from ...core.lib.day_stats import NoPastRecord, PastRecord
 from ..lib.drinks_options import DrinkConverter
+from ..lib.drinks_risk import days_outside
 from ..lib.drinks_stats import DataRow
 from .model_services import (
     DrinkModelService,
@@ -37,6 +38,12 @@ class ConsumptionYear:
     def daily_rows(self) -> list[dict]:
         """The daily rows unconverted, for core modules that take dicts."""
         return list(self._service.sum_by_day(self.year, self.today))
+
+    @cached_property
+    def outside(self) -> list[DataRow]:
+        """The days of the years either side that its first and last weeks need."""
+        rows = self._service.sum_by_days(days_outside(self.year), self.today)
+        return [DataRow(**row) for row in rows]
 
     @cached_property
     def target(self) -> DrinkTargetDTO | NoDrinkTarget:

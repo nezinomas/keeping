@@ -233,6 +233,40 @@ def test_risk_tab_build_reads_each_year_as_its_own(main_user):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    "year, today, this_week, over, heavy",
+    [
+        pytest.param(2027, "2027-01-01", "23.0", "1 / 1", "0 / 0", id="its_first_week"),
+        pytest.param(2026, "2027-01-01", "23.0", "2 / 1", "1 / 0", id="its_last_week"),
+        # the Drink of 1 January is dated ahead, and last year is read to 31 December
+        pytest.param(
+            2026, "2026-12-31", "20.0", "2 / 0", "1 / 0", id="its_last_week_running"
+        ),
+    ],
+)
+def test_risk_tab_build_reads_a_week_across_new_year_whole(
+    main_user, year, today, this_week, over, heavy
+):
+    # Mondays: 2025-12-29 and 2026-12-28. 12 Std Av make a week over the guideline
+    DrinkFactory(date=date(2025, 12, 31), stdav=6)
+    DrinkFactory(date=date(2026, 1, 1), stdav=6)
+    DrinkFactory(date=date(2026, 12, 29), stdav=20)
+    DrinkFactory(date=date(2027, 1, 1), stdav=3)
+
+    actual = RiskTab.build(main_user, year, date.fromisoformat(today))
+    cards = actual["cards"]
+    weekly = actual["chart_weekly"]
+
+    assert _card(cards, "Ši savaitė").value == this_week
+    worst = _card(cards, "Blogiausia savaitė")
+    assert (worst.value, worst.note) == (this_week, "2026-12-28 – 2027-01-03")
+    assert weekly.data[weekly.categories.index("2026-12-28")] == float(this_week)
+    assert _card(cards, "Savaitės virš ribos").note == over
+    # a day of the year beside it counts in the week alone
+    assert _card(cards, "Rizikingo vartojimo dienos").note == heavy
+
+
+@pytest.mark.django_db
 def test_risk_tab_build_handles_no_data(main_user):
     result = RiskTab.build(main_user, 2026, date(2026, 3, 1))
 
@@ -274,9 +308,10 @@ def test_risk_tab_build_reads_std_av_whatever_the_drink_type(main_user):
 @pytest.mark.django_db
 def test_risk_tab_build_cards_of_a_coming_year_read_no_data(main_user):
     DrinkFactory(date=date(2027, 1, 2), stdav=12)
-    DrinkFactory(date=date(2026, 1, 10), stdav=5)
+    # in the week 2027 begins in, which it has not reached
+    DrinkFactory(date=date(2026, 12, 29), stdav=5)
 
-    cards = RiskTab.build(main_user, 2027, date(2026, 11, 3))["cards"]
+    cards = RiskTab.build(main_user, 2027, date(2026, 12, 30))["cards"]
 
     assert [(card.title, card.value, card.note, card.show_icon) for card in cards] == [
         ("Ši savaitė", "", "Nėra duomenų", False),

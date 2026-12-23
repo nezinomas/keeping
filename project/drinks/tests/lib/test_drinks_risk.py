@@ -12,6 +12,7 @@ from ...lib.drinks_risk import (
     WEEKLY_HIGH_RISK_STDAV,
     WEEKLY_LOW_RISK_STDAV,
     RiskStats,
+    days_outside,
 )
 from ...lib.drinks_stats import DataRow
 
@@ -28,6 +29,34 @@ def test_thresholds_are_ordered():
 
 def test_the_calendars_top_level_starts_at_the_heavy_day_threshold():
     assert CALENDAR_LEVELS[-1] == HEAVY_DAY_STDAV
+
+
+@pytest.mark.parametrize(
+    "year, before, after",
+    [
+        pytest.param(
+            2027,
+            ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"],
+            ["2028-01-01", "2028-01-02"],
+            id="both_ends_cross_new_year",
+        ),
+        pytest.param(
+            2024,
+            [],
+            ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04", "2025-01-05"],
+            id="begins_on_a_monday",
+        ),
+        pytest.param(
+            2023,
+            ["2022-12-26", "2022-12-27", "2022-12-28", "2022-12-29", "2022-12-30"]
+            + ["2022-12-31"],
+            [],
+            id="ends_on_a_sunday",
+        ),
+    ],
+)
+def test_days_outside_fill_the_years_first_and_last_weeks(year, before, after):
+    assert [day.isoformat() for day in days_outside(year)] == before + after
 
 
 @pytest.mark.parametrize(

@@ -35,6 +35,27 @@ def risk_band(figure: float, *, low_risk: float, high_risk: float) -> str:
     return LOW
 
 
+def _week_start(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _week_end(monday: date) -> date:
+    return monday + timedelta(days=6)
+
+
+def days_outside(year: int) -> list[date]:
+    """The days of the years either side that share a week with a day of `year`: a
+    week is read whole, so one that crosses New Year counts in both years."""
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    before = (first - _week_start(first)).days
+    after = (_week_end(_week_start(last)) - last).days
+
+    return [
+        *(first - timedelta(days=i) for i in range(before, 0, -1)),
+        *(last + timedelta(days=i) for i in range(1, after + 1)),
+    ]
+
+
 @dataclass(frozen=True)
 class WeeklyRiskZone:
     stdav: float
@@ -57,7 +78,8 @@ class RiskStats:
     """Alcohol harm-framing metrics derived from the daily (date, std av) series.
 
     Everything is measured in std av (medical units) so the guidelines apply
-    regardless of the drink type selected elsewhere in the app.
+    regardless of the drink type selected elsewhere in the app. A year's `outside`
+    rows are those of its `days_outside`: they count in its weeks and nowhere else.
     """
 
     def __init__(
@@ -65,11 +87,15 @@ class RiskStats:
         current_daily: Sequence[DataRow] = (),
         past_daily: Sequence[DataRow] = (),
         *,
+        current_outside: Sequence[DataRow] = (),
+        past_outside: Sequence[DataRow] = (),
         year: int,
         today: date,
     ):
         self._current_daily_records = current_daily
         self._past_daily_records = past_daily
+        self._current_outside_records = current_outside
+        self._past_outside_records = past_outside
         self._year = YearBoundary(year=year, today=today)
         self.current_year = self._year.year
 
@@ -78,24 +104,22 @@ class RiskStats:
         return self._year.days_elapsed
 
     @staticmethod
-    def _week_start(day: date) -> date:
-        return day - timedelta(days=day.weekday())
-
-    @staticmethod
-    def _week_end(monday: date) -> date:
-        return monday + timedelta(days=6)
-
-    @staticmethod
     def _aggregate_weekly_units(records: Iterable[DataRow]) -> dict[date, float]:
         weekly_units: dict[date, float] = defaultdict(float)
         for row in records:
-            monday = RiskStats._week_start(row.date)
+            monday = _week_start(row.date)
             weekly_units[monday] += row.stdav
         return dict(weekly_units)
 
     @cached_property
     def _current_weekly_units(self) -> dict[date, float]:
-        return self._aggregate_weekly_units(self._current_daily_records)
+        # last year's December is no week of a Coming year yet
+        if not self._year.days_elapsed:
+            return {}
+
+        return self._aggregate_weekly_units(
+            [*self._current_daily_records, *self._current_outside_records]
+        )
 
     @cached_property
     def _past_clipped_records(self) -> list[DataRow]:
@@ -104,7 +128,22 @@ class RiskStats:
 
     @cached_property
     def _past_clipped_weekly_units(self) -> dict[date, float]:
-        return self._aggregate_weekly_units(self._past_clipped_records)
+        return self._aggregate_weekly_units(
+            [*self._past_clipped_records, *self._past_clipped_outside]
+        )
+
+    @property
+    def _past_clipped_outside(self) -> list[DataRow]:
+        """The days after last year belong to its last week once this year is over;
+        while it runs, last year is read to the same date and stops before them."""
+        if self._year.is_current:
+            return [
+                row
+                for row in self._past_outside_records
+                if row.date <= self._year.previous_end_date
+            ]
+
+        return list(self._past_outside_records)
 
     @staticmethod
     def _week_mondays(start_monday: date, end_monday: date):
@@ -118,8 +157,8 @@ class RiskStats:
         if not self._year.days_elapsed:
             return []
 
-        first_monday = self._week_start(date(self.current_year, 1, 1))
-        last_monday = self._week_start(self._year.end_date)
+        first_monday = _week_start(date(self.current_year, 1, 1))
+        last_monday = _week_start(self._year.end_date)
         units_by_week = self._current_weekly_units
 
         return [
@@ -137,14 +176,14 @@ class RiskStats:
                 high_risk=WEEKLY_HIGH_RISK_STDAV,
             ),
             label=monday.isoformat(),
-            end=self._week_end(monday).isoformat(),
+            end=_week_end(monday).isoformat(),
         )
 
     def current_week(self) -> WeeklyRiskZone | EmptyWeeklyRiskZone:
         if not self._year.days_elapsed:
             return EmptyWeeklyRiskZone()
 
-        monday = self._week_start(self._year.end_date)
+        monday = _week_start(self._year.end_date)
         return self._make_weekly_risk_zone(
             monday, self._current_weekly_units.get(monday, 0.0)
         )

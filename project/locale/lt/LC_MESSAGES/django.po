@@ -1287,7 +1287,7 @@ msgstr "Vienai vartojimo dienai"
 #: .\project\drinks\services\habits_tab.py:86
 #: .\project\drinks\services\habits_tab.py:115
 #: .\project\drinks\services\index_tab.py:118
-#: .\project\drinks\services\risk_tab.py:106
+#: .\project\drinks\services\risk_tab.py:108
 #: .\project\drinks\services\typical_year.py:275
 #: .\project\drinks\tests\services\test_habits.py:93
 msgid "Heavy day"
@@ -1295,7 +1295,7 @@ msgstr "Rizikingo vartojimo diena"
 
 #: .\project\drinks\services\habits_tab.py:98
 #: .\project\drinks\services\index_tab.py:198
-#: .\project\drinks\services\risk_tab.py:126
+#: .\project\drinks\services\risk_tab.py:128
 #: .\project\drinks\services\trends_tab.py:134
 #: .\project\drinks\templates\drinks\includes\tbl_std_av.html:29
 #: .\project\drinks\tests\services\test_index.py:235
@@ -1485,16 +1485,16 @@ msgstr "Vakar"
 msgid "Weekly units with risk bands"
 msgstr "Savaitės vartojimas ir rizikos zonos"
 
-#: .\project\drinks\services\risk_tab.py:84
+#: .\project\drinks\services\risk_tab.py:86
 msgid "Weekly units"
 msgstr "Savaitės vartojimas"
 
-#: .\project\drinks\services\risk_tab.py:85
-#: .\project\drinks\services\risk_tab.py:108
+#: .\project\drinks\services\risk_tab.py:87
+#: .\project\drinks\services\risk_tab.py:110
 msgid "Low-risk guideline"
 msgstr "Mažos rizikos riba"
 
-#: .\project\drinks\services\risk_tab.py:86
+#: .\project\drinks\services\risk_tab.py:88
 msgid "High-risk threshold"
 msgstr "Aukštos rizikos riba"
 
@@ -1506,41 +1506,41 @@ msgstr "Rizikingo vartojimo dienos per mėnesį"
 msgid "Days"
 msgstr "Dienos"
 
-#: .\project\drinks\services\risk_tab.py:106
-#: .\project\drinks\services\risk_tab.py:162
+#: .\project\drinks\services\risk_tab.py:108
+#: .\project\drinks\services\risk_tab.py:164
 msgid "Heavy days"
 msgstr "Rizikingo vartojimo dienos"
 
-#: .\project\drinks\services\risk_tab.py:123
+#: .\project\drinks\services\risk_tab.py:125
 msgid "This week"
 msgstr "Ši savaitė"
 
-#: .\project\drinks\services\risk_tab.py:137
+#: .\project\drinks\services\risk_tab.py:139
 msgid "Worst week"
 msgstr "Blogiausia savaitė"
 
-#: .\project\drinks\services\risk_tab.py:151
+#: .\project\drinks\services\risk_tab.py:153
 #, python-format
 msgid ""
 "Weeks whose total exceeds the low-risk guideline of %(threshold)s Std Av."
 msgstr ""
 "Savaitės, kurių suma viršija mažos rizikos ribą (%(threshold)s Std Av)."
 
-#: .\project\drinks\services\risk_tab.py:154
+#: .\project\drinks\services\risk_tab.py:156
 msgid "Weeks over guideline"
 msgstr "Savaitės virš ribos"
 
-#: .\project\drinks\services\risk_tab.py:158
+#: .\project\drinks\services\risk_tab.py:160
 #, python-format
 msgid "Days with more than %(threshold)s Std Av in a single day."
 msgstr "Dienos, kai per parą suvartota daugiau nei %(threshold)s Std Av."
 
-#: .\project\drinks\services\risk_tab.py:179
+#: .\project\drinks\services\risk_tab.py:181
 #: .\project\drinks\services\trends_tab.py:173
 msgid "No prior year"
 msgstr "Nėra praėjusių metų"
 
-#: .\project\drinks\services\risk_tab.py:184
+#: .\project\drinks\services\risk_tab.py:186
 #: .\project\drinks\services\trends_tab.py:187
 msgid "The two numbers are this year and last year, up to the same date."
 msgstr "Du skaičiai – šie ir praėję metai iki tos pačios dienos."

@@ -54,6 +54,8 @@ class RiskTab:
         stats = RiskStats(
             current_daily=records.daily,
             past_daily=records.previous.daily,
+            current_outside=records.outside,
+            past_outside=records.previous.outside,
             year=year,
             today=today,
         )
