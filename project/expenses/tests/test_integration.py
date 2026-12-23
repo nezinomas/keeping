@@ -638,6 +638,18 @@ class Expenses(Browser):
 
         assert self._review_totals() == expected
 
+    # no line has an Expense name, so the Save is refused and draws the Review again
+    def test_the_totals_follow_a_typed_price_after_a_refused_save(self):
+        self._open_the_review("maxima")
+        self._type_price(0, "2,89")
+        self.page.locator("#review button[type=submit]").click()
+        self.page.locator("#review .invalid-feedback").first.wait_for()
+        self.wait_until_idle()
+
+        self._type_price(0, "3,95")
+
+        assert self._review_totals() == ("15,57", "", [False])
+
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):
         ExpenseFactory()

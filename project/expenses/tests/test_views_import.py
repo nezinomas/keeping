@@ -556,6 +556,14 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
     )
 
 
+# its error, and the first line's radio chosen
+_LINE_OFF_THE_RECEIPT = (
+    _hook("div", "invalid-feedback")
+    + r"[^>]*>Parduotuvės pinigų eilutės šiame čekyje nėra\."
+    + r'.*name="shop_money_line" value="0"[^>]*\bchecked>'
+)
+
+
 @pytest.mark.parametrize(
     "tamper, pattern",
     [
@@ -566,10 +574,12 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
             id="account",
         ),
         pytest.param(
-            "shop_money_line",
-            _hook("div", "invalid-feedback")
-            + r"[^>]*>Parduotuvės pinigų eilutės šiame čekyje nėra\.",
-            id="shop_money_line_out_of_range",
+            "shop_money_line", _LINE_OFF_THE_RECEIPT, id="shop_money_line_out_of_range"
+        ),
+        pytest.param(
+            "shop_money_line_and_title",
+            _LINE_OFF_THE_RECEIPT,
+            id="shop_money_line_out_of_range_beside_a_rows_error",
         ),
         pytest.param(
             "shop_money",
@@ -597,6 +607,11 @@ def test_import_save_tampered_input_is_refused(
             account,
             {"shop_money": "100", "shop_money_line": "5"},
         ),
+        "shop_money_line_and_title": (
+            [_jogurt_row(pieno, title="")],
+            account,
+            {"shop_money": "100", "shop_money_line": "1"},
+        ),
         "shop_money": ([_jogurt_row(pieno)], account, {"shop_money": "-100"}),
         "expense_type": ([_jogurt_row(foreign_name)], account, {}),
     }
@@ -611,8 +626,8 @@ def test_import_save_tampered_input_is_refused(
 
 @pytest.mark.parametrize(
     "line, checked",
-    [("1", "1"), ("x", "0")],
-    ids=["line_posted", "line_unreadable"],
+    [("1", "1"), ("x", "0"), ("5", "0")],
+    ids=["line_posted", "line_unreadable", "line_off_the_receipt"],
 )
 def test_import_save_tampered_account_still_shows_shop_money_radios(
     client_logged, foreign_account, pieno, line, checked
@@ -661,6 +676,82 @@ def test_import_save_refused_still_shows_the_totals(
         ("3", "Eilučių suma", True, "", "8,00", "3"),
         ("3", "Čekio suma", True, *total_cell, "3"),
     ]
+
+
+@pytest.mark.parametrize(
+    "price, total, shop_money, hidden",
+    [
+        ("3,00", "700", "100", " hidden"),
+        # the lines are the printed total, the Shop money is over it
+        ("3,00", "800", "100", ""),
+        # the other line alone is the printed total
+        ("-3,00", "500", "0", ""),
+    ],
+    ids=["agreeing", "disagreeing", "negative_price"],
+)
+def test_import_save_refused_still_shows_the_notice(
+    client_logged, foreign_account, pieno, price, total, shop_money, hidden
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno), _jogurt_row(pieno, price=price)],
+        foreign_account,
+        total=total,
+        shop_money=shop_money,
+    )
+
+    notice = f'<p :hidden="!disagree"{hidden}>Sumos nesutampa'
+    assert notice in response.content.decode()
+
+
+@pytest.mark.parametrize(
+    "row, posted, total",
+    [
+        pytest.param(
+            {"price": "1,00"},
+            {"shop_money": "100"},
+            "6,00",
+            id="price_no_more_than_shop_money",
+        ),
+        pytest.param({"price": "1,00", "skip": "on"}, {}, "6,00", id="skipped_row"),
+        pytest.param({"price": ""}, {}, "5,00", id="no_price"),
+        pytest.param({"price": "abc"}, {}, "5,00", id="price_unreadable"),
+    ],
+)
+def test_import_save_refused_counts_every_price_typed(
+    client_logged, foreign_account, pieno, row, posted, total
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno, **row), _jogurt_row(pieno)],
+        foreign_account,
+        **posted,
+    )
+
+    lines_total, *_ = _total_rows(response.content.decode())
+    assert lines_total[:5] == ("3", "Eilučių suma", True, "", total)
+
+
+def test_import_save_refused_keeps_the_skipped_row(
+    client_logged, foreign_account, pieno
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno), _jogurt_row(pieno, skip="on")],
+        foreign_account,
+    )
+
+    boxes = re.findall(
+        r'<input\b[^>]*name="form-\d-skip"[^>]*>', response.content.decode()
+    )
+    assert ["checked" in box for box in boxes] == [False, True]
+
+
+def test_import_save_of_skipped_rows_alone_saves_nothing(client_logged, account):
+    response = _post_save(client_logged, [{"skip": "on"}, {"skip": "on"}], account)
+
+    assert response.get("HX-Redirect") == "/expenses/data/1/"
+    assert _saved() == (0, 0)
 
 
 def _n_rows(n, run, price="5,00"):

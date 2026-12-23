@@ -124,16 +124,13 @@ class ImportSave(View):
         formset_valid = formset.is_valid()
 
         if not receipt_valid or not formset_valid:
-            lines_total = sum(
-                form.cleaned_data.get("price") or 0 for form in formset.forms
-            )
             context = _review_context(
                 receipt_form,
                 formset,
-                lines_total=lines_total,
+                lines_total=formset.lines_total(),
                 receipt_total=receipt_form.cleaned_data.get("total", 0),
                 shop_money=shop_money,
-                shop_money_line=shop_money_line,
+                shop_money_line=formset.drawn_shop_money_line(),
             )
             return render(request, REVIEW_TEMPLATE, context)
 

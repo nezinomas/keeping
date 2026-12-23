@@ -362,18 +362,40 @@ def test_formset_shop_money_on_skipped_row(main_user):
     assert formset.forms[0].non_field_errors() == [msg]
 
 
-def test_formset_shop_money_line_out_of_range(main_user):
+@pytest.mark.parametrize("line", [1, -1])
+def test_formset_shop_money_line_out_of_range(main_user, line):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
 
     data = management_data(1)
     data |= row_data(0, expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
 
-    formset = _formset(data, main_user, shop_money=100, shop_money_line=1)
+    formset = _formset(data, main_user, shop_money=1, shop_money_line=line)
 
     assert not formset.is_valid()
     msg = "Parduotuvės pinigų eilutės šiame čekyje nėra."
     assert formset.non_form_errors() == [msg]
+
+
+def test_formset_reads_no_shop_money_line_without_shop_money(main_user):
+    data = management_data(1) | row_data(0, skip="on")
+
+    formset = _formset(data, main_user, shop_money=0, shop_money_line=1)
+
+    assert formset.is_valid(), formset.non_form_errors()
+
+
+def test_formset_lines_total_sums_the_prices_typed(main_user):
+    data = management_data(3)
+    data |= row_data(0, price="5,00") | row_data(1, price="3,00")
+    # a blank row is never cleaned
+    data |= row_data(2, title="", amount="", price="")
+
+    formset = _formset(data, main_user)
+
+    # a row's price is read once the formset is validated
+    assert not formset.is_valid()
+    assert formset.lines_total() == 800
 
 
 _PRICE_GONE = "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
