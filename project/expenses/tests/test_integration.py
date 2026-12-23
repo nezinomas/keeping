@@ -501,10 +501,14 @@ class Expenses(Browser):
         }
 
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_filled_insert_clears_the_form_and_its_error(self):
+    def test_a_filled_insert_leaves_no_trace_of_a_refused_one(self):
         self._fill_selects()
         self._submit_new()
-        assert self._insert_form_state()["invalid"] == ["id_price"]
+        # a refusal never drawn would leave nothing to clear
+        self.page.wait_for_function(
+            "() => [...document.querySelectorAll('#mainModal .is-invalid')]"
+            ".map(element => element.id).join() === 'id_price'"
+        )
 
         self._fill_and_insert()
 
