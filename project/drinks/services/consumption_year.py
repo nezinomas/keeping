@@ -4,7 +4,7 @@ from functools import cached_property
 from ...core.lib.day_stats import NoPastRecord, PastRecord
 from ..lib.drinks_options import DrinkConverter
 from ..lib.drinks_risk import days_outside
-from ..lib.drinks_stats import DataRow
+from ..lib.drinks_stats import DataRow, days_dry_until
 from .model_services import (
     DrinkModelService,
     DrinkTargetDTO,
@@ -57,8 +57,7 @@ class ConsumptionYear:
     @cached_property
     def latest(self) -> PastRecord | NoPastRecord:
         """The last Drink on or before today, none later than the year's end."""
-        through = min(self.today, date(self.year, 12, 31))
-        return self._service.latest_record(through)
+        return self._service.latest_record(days_dry_until(self.year, self.today))
 
     @cached_property
     def previous(self) -> "ConsumptionYear":

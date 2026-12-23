@@ -34,6 +34,7 @@ from ..lib.drinks_stats import (
     YearlyStatsDTO,
     YearOverYear,
     YearOverYearReading,
+    days_dry_until,
 )
 from ..tabs import TABS
 from .consumption_year import ConsumptionYear
@@ -203,9 +204,11 @@ class IndexBuilder:
         if not self._latest.has_record:
             return self._no_data(title)
 
+        until = days_dry_until(self._drink_stats.year, self._today)
+
         return StatCard(
             title=title,
-            value=str(self._latest.days_to(self._today)),
+            value=str(self._latest.days_to(until)),
             note=self._latest.date.strftime("%Y-%m-%d"),
         )
 

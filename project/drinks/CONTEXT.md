@@ -120,7 +120,8 @@ the threshold. A week's are the two above; a month's are 3 and 6 Heavy days.
 _Avoid_: level, severity
 
 **Dry days**:
-Consecutive days since the last recorded Drink.
+Consecutive days since the last recorded Drink, up to today; for a finished year up to
+its 31 December.
 _Avoid_: gap, streak, sober days
 
 ### Presentation

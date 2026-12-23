@@ -8,6 +8,11 @@ from ...core.lib.year_boundary import YearBoundary
 from ..lib.drinks_options import DrinkConverter, stdav_to_alcohol
 
 
+def days_dry_until(year: int, today: date) -> date:
+    """The day a year's Days dry counts to: today, or a finished year's 31 December."""
+    return min(today, date(year, 12, 31))
+
+
 @dataclass(frozen=True)
 class DataRow:
     date: date

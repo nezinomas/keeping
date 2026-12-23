@@ -424,6 +424,25 @@ def test_index_tab_build_limit_no_target(main_user):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize(
+    "year, value, note",
+    [
+        pytest.param(2024, "213", "2024-06-01", id="a_finished_year_to_its_end"),
+        pytest.param(2025, "578", "2024-06-01", id="a_finished_year_without_a_drink"),
+        pytest.param(2026, "9", "2026-03-01", id="the_running_year_to_today"),
+    ],
+)
+def test_index_tab_build_days_dry_end_with_the_year(main_user, year, value, note):
+    DrinkFactory(date=date(2024, 6, 1), stdav=2.5)
+    DrinkFactory(date=date(2026, 3, 1), stdav=2.5)
+    DrinkFactory(date=date(2026, 3, 20), stdav=2.5)  # dated ahead
+
+    card = IndexTab.build(main_user, year, date(2026, 3, 10))["cards"][0]
+
+    assert (card.title, card.value, card.note) == ("Blaivios dienos", value, note)
+
+
+@pytest.mark.django_db
 def test_index_tab_build_limit_of_a_stored_0_edits_that_target(main_user):
     target = DrinkTargetFactory(user=main_user, year=1999, quantity=0)
 
@@ -522,19 +541,6 @@ def test_chart_consumption_draws_the_year_average_once_a_day_has_gone(
     chart = IndexTab.build(main_user, year, date(1999, 6, 1))["chart_consumption"]
 
     assert chart.as_dict["has_avg"] is expect
-
-
-@pytest.mark.django_db
-def test_index_tab_build_counts_days_dry_from_the_last_drink_not_after_today(
-    main_user,
-):
-    DrinkFactory(date=date(1999, 1, 10), stdav=2.5)
-    DrinkFactory(date=date(1999, 8, 1), stdav=2.5)
-
-    card = IndexTab.build(main_user, 1999, date(1999, 6, 1))["cards"][0]
-
-    assert card.value == "142"
-    assert card.note == "1999-01-10"
 
 
 @pytest.fixture(name="coming_year_cards", scope="module")
