@@ -10,6 +10,12 @@ from ...core.lib.stat_card import Card, EmptyStatCard, StatCard, no_records_card
 from .counter_life import CounterLife
 
 
+def _total(quantity: float) -> str:
+    """One decimal when there is a fraction, none for a whole total. Rounded to a
+    millionth first: 0.7 + 0.2 + 0.1 is 0.9999999999999999 in floats, and whole."""
+    return floatformat(round(quantity, 6), "-1g")
+
+
 def card_total_ever(life: CounterLife) -> Card:
     """On two Tabs on purpose: Overview reads the year against it, History is
     about it."""
@@ -20,7 +26,7 @@ def card_total_ever(life: CounterLife) -> Card:
 
     return StatCard(
         title=title,
-        value=floatformat(life.total_ever, "0g"),
+        value=_total(life.total_ever),
         note=_("since %(year)s") % {"year": life.first_year},
     )
 
@@ -37,6 +43,12 @@ class CounterCards(ABC):
     def _cards(self) -> list[Card]:
         """The Tab's Cards, in the order it draws them."""
 
+    def _no_gap_card(self, title: str) -> Card:
+        if not self.life.records:
+            return no_records_card(title)
+
+        return EmptyStatCard(title, _("No gaps yet"))
+
 
 class OverviewCards(CounterCards):
     def _cards(self) -> list[Card]:
@@ -49,7 +61,7 @@ class OverviewCards(CounterCards):
             note = _("No records in %(year)s.") % {"year": self.life.boundary.year}
             return EmptyStatCard(title, note)
 
-        return StatCard(title=title, value=floatformat(self.life.year_total, "0g"))
+        return StatCard(title=title, value=_total(self.life.year_total))
 
     def _card_gap(self) -> Card:
         title = _("Gap")
@@ -62,20 +74,18 @@ class OverviewCards(CounterCards):
                 "days": floatformat(typical.days, "0g")
             }
 
-        has_figure = self.life.boundary.is_current and bool(self.life.records)
+        if rhythm.has_current_gap:
+            return StatCard(
+                title=title,
+                value=floatformat(rhythm.current_gap, "0g"),
+                note=note,
+                explanation=(_("Days since the last record"),),
+            )
 
-        if not has_figure and not note:
-            return no_records_card(title)
-
-        if not has_figure:
+        if note:
             return EmptyStatCard(title, note)
 
-        return StatCard(
-            title=title,
-            value=floatformat(rhythm.current_gap, "0g"),
-            note=note,
-            explanation=(_("Days since the last record"),),
-        )
+        return self._no_gap_card(title)
 
 
 class HistoryCards(CounterCards):
@@ -116,13 +126,13 @@ class HistoryCards(CounterCards):
             return EmptyStatCard(title, _("No finished year yet"))
 
         note = _("from %(low)s to %(high)s") % {
-            "low": floatformat(min(totals), "0g"),
-            "high": floatformat(max(totals), "0g"),
+            "low": _total(min(totals)),
+            "high": _total(max(totals)),
         }
 
         return StatCard(
             title=title,
-            value=floatformat(median(totals), "0g"),
+            value=_total(median(totals)),
             note=note,
             explanation=(_("The median of the finished years' totals"),),
         )
@@ -159,7 +169,7 @@ class PeriodicityCards(CounterCards):
         typical = rhythm.typical_gap
 
         if not typical.has_data:
-            return no_records_card(title)
+            return self._no_gap_card(title)
 
         note = ""
         if rhythm.year_median_gap.has_data:
@@ -179,7 +189,7 @@ class PeriodicityCards(CounterCards):
         longest = self.life.rhythm.longest_gap
 
         if not longest.has_data:
-            return no_records_card(title)
+            return self._no_gap_card(title)
 
         return StatCard(
             title=title,

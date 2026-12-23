@@ -27,7 +27,9 @@ _Avoid_: count, entry, log, event, occurrence
 How much one Record carries. It is a real amount and it is summed — a Counter
 whose Records are all 1 is counting occurrences, and the app does not treat that
 as a separate kind of Counter. It has no unit: what a Quantity of 3 means is the
-user's business, so nothing in the app labels one.
+user's business, so nothing in the app labels one. A sum of them draws one decimal
+when it has a fraction and none when it is whole, on a Card, over a year's,
+weekday's or month's bar and in the bar's hover text.
 _Avoid_: amount, value, count, units
 
 **Counter year**:
@@ -64,10 +66,11 @@ before, so January is not measured from Jan 1.
 _Avoid_: interval, break, streak, period
 
 **Current gap**:
-Days since the last Record. It is open, so it is not a Gap: it never enters the
-Longest gap or the Median gap, or a Counter left alone would set a new record
-every day. Only a year still running has one. It is read beside the Typical gap,
-which is what makes it mean anything.
+Days since the last Record dated today or earlier: one dated ahead has not happened
+yet, and a Counter whose every Record is ahead has none. It is open, so it is not a
+Gap: it never enters the Longest gap or the Median gap, or a Counter left alone would
+set a new record every day. Only a year still running has one. It is read beside the
+Typical gap, which is what makes it mean anything.
 _Avoid_: last time, days since, streak, dry days
 
 **Longest gap**, **Median gap**:
@@ -148,11 +151,11 @@ _Avoid_: all time, archive, years
 
 **Median year**:
 The median of a Counter's yearly totals over its finished calendar years, noted with
-the lowest and the highest of those totals. The running calendar year is never in it, whichever
-Counter year is viewed, nor is a year ahead: a part-total is not a year's. The Counter's
-first year counts whole, however late in it the first Record falls, and a year with no
-Record is left out, not read as 0. A Counter with Records and no finished year has an
-empty Card that says so.
+the lowest and the highest of those totals. The running calendar year is never in it,
+whichever Counter year is viewed, nor is a year ahead: a part-total is not a year's. The
+Counter's first year counts whole, however late in it the first Record falls, and a year
+with no Record is left out, not read as 0. A Counter with Records and no finished year
+has an empty Card that says so.
 _Avoid_: average year, mean year, typical year
 
 **Card**:
@@ -176,7 +179,7 @@ already have:
 - **A note**, and only when there is a Lifetime figure to read the value against,
   a span to name, the lowest and highest yearly total around the Median year, or — on
   the Rate — the year's Records its pace is read from. An empty Card with none of
-  these to note says what it lacks. A note
+  these to note says what it lacks — no Record, no Gap, no finished year. A note
   is a second fact, never the value said again, though the two may read alike — a
   finished year's three Records read *3,0 · šiemet: 3*. It never says whether the value
   is good — *63 d · typically 82 d* is two facts, and which the reader prefers is

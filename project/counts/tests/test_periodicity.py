@@ -47,6 +47,17 @@ def _script_keys() -> set[str]:
             ],
             id="figures",
         ),
+        # two Records on one day are a Gap of none, which is a figure
+        pytest.param(
+            [date(1999, 5, 1), date(1999, 5, 1)],
+            stat_cards,
+            [
+                ("Per metus", "3,8", "šiemet: 2"),
+                ("Tipinis tarpas", "0", "šiemet: 0 d."),
+                ("Ilgiausias tarpas", "0", "1999-05-01 → 1999-05-01"),
+            ],
+            id="a_gap_of_no_days",
+        ),
         # which median, which denominator
         pytest.param(
             [date(1997, 1, 1), date(1999, 1, 1)],

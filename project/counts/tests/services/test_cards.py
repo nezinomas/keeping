@@ -121,6 +121,50 @@ def test_a_counter_with_no_records_has_empty_cards(main_user, build, notes):
     ]
 
 
+@pytest.mark.parametrize(
+    "dates, figure",
+    [
+        pytest.param(
+            [date(1999, 7, 1), date(1999, 8, 1)],
+            ("11", "įprastai 31 d."),
+            id="one-ahead",
+        ),
+        pytest.param(
+            [date(1999, 8, 1), date(1999, 9, 1)],
+            ("", "įprastai 31 d."),
+            id="every-one-ahead",
+        ),
+        pytest.param([date(2000, 3, 1)], ("", "Dar nėra tarpų"), id="one-alone-ahead"),
+        pytest.param([TODAY], ("0", ""), id="today-alone"),
+    ],
+)
+def test_overview_gap_counts_from_the_last_record_to_date(main_user, dates, figure):
+    for day in dates:
+        CountFactory(date=day)
+
+    gap = _overview(main_user, YEAR, TODAY)[2]
+
+    assert (gap.value, gap.note) == figure
+
+
+# one Record has no Gap: Periodicity's gap Cards, and Overview's off the running year
+@pytest.mark.parametrize(
+    "build, year, gap_cards",
+    [
+        pytest.param(_overview, 1998, slice(2, 3), id="overview-year-before"),
+        pytest.param(_periodicity, 1999, slice(1, 3), id="periodicity"),
+    ],
+)
+def test_a_gap_card_with_one_record_says_there_is_no_gap(
+    main_user, build, year, gap_cards
+):
+    CountFactory(date=date(1999, 5, 1))
+
+    cards = build(main_user, year, TODAY)[gap_cards]
+
+    assert {(card.state, card.note) for card in cards} == {(EMPTY, "Dar nėra tarpų")}
+
+
 def test_overview_year_alone_is_empty_when_the_year_has_no_records(main_user):
     CountFactory(date=date(1998, 5, 1))
 
@@ -254,3 +298,64 @@ def test_history_median_year_is_empty_when_no_year_has_finished(
     median = _history(main_user, year, TODAY)[2]
 
     assert (median.state, median.note) == (EMPTY, "Dar nėra pasibaigusių metų")
+
+
+# this year's, the total ever and the Median year with its range; 0.7 + 0.2 + 0.1,
+# read from the last Record back, is not 1 in floats
+@pytest.mark.parametrize(
+    "of_1997, of_1998, of_1999, figures",
+    [
+        pytest.param(
+            [0.1],
+            [0.4],
+            [0.3],
+            ["0,3", "0,8", "0,3", "nuo 0,1 iki 0,4"],
+            id="under-one",
+        ),
+        pytest.param(
+            [2.5],
+            [7.25],
+            [1.5],
+            ["1,5", "11,3", "4,9", "nuo 2,5 iki 7,3"],
+            id="over-one",
+        ),
+        pytest.param(
+            [0.1, 0.2, 0.7],
+            [0.1, 0.2, 0.7],
+            [0.1, 0.2, 0.7],
+            ["1", "3", "1", "nuo 1 iki 1"],
+            id="whole-sums",
+        ),
+        # 0.35 + 0.1 is 0.44999999999999996; 330 Records of 500.1 sum to 1997's total
+        pytest.param(
+            [165033.00000000102],
+            [0.1, 0.35],
+            [1234567890.5],
+            [
+                "1.234.567.890,5",
+                "1.234.732.924,0",
+                "82.516,7",
+                "nuo 0,5 iki 165.033",
+            ],
+            id="noise-in-large-and-small",
+        ),
+        pytest.param(
+            [1.0000001],
+            [1.000001],
+            [0.96],
+            ["1,0", "3,0", "1,0", "nuo 1 iki 1,0"],
+            id="noise-ends-at-a-millionth",
+        ),
+    ],
+)
+def test_a_total_draws_one_decimal_only_for_a_fraction(
+    main_user, of_1997, of_1998, of_1999, figures
+):
+    for year, quantities in ((1997, of_1997), (1998, of_1998), (1999, of_1999)):
+        for day, quantity in enumerate(quantities, start=1):
+            CountFactory(date=date(year, 1, day), quantity=quantity)
+
+    this_year, total = _overview(main_user, YEAR, TODAY)[:2]
+    median = _history(main_user, YEAR, TODAY)[2]
+
+    assert [this_year.value, total.value, median.value, median.note] == figures
