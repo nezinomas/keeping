@@ -17,7 +17,7 @@ def fixture_drink_converter():
 
 
 @pytest.mark.parametrize(
-    "drink_type, stdav, qty, expect_qty, expect_vol",
+    "drink_type, stdav, qty, expect_qty, expect_vol, expect_avg",
     [
         (
             "beer",
@@ -25,6 +25,7 @@ def fixture_drink_converter():
             1,
             [1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             [500.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [16.129, 35.714, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ),
         (
             "wine",
@@ -32,10 +33,11 @@ def fixture_drink_converter():
             1,
             [1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             [750.0, 1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [24.194, 53.571, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ),
     ],
 )
-def test_monthly_stats(drink_type, stdav, qty, expect_qty, expect_vol):
+def test_monthly_stats(drink_type, stdav, qty, expect_qty, expect_vol, expect_avg):
     data = [
         DataRow(date=date(1999, 1, 1), qty=qty, stdav=stdav),
         DataRow(date=date(1999, 2, 1), qty=qty * 2, stdav=stdav * 2),
@@ -47,7 +49,21 @@ def test_monthly_stats(drink_type, stdav, qty, expect_qty, expect_vol):
 
     assert stats.total_quantity == expect_qty
     assert stats.total_volume == expect_vol
-    assert len(stats.avg_daily_volume) == 12
+    assert stats.avg_daily_volume == pytest.approx(expect_avg, abs=0.001)
+
+
+def test_monthly_stats_add_up_the_drinks_of_one_month(drink_converter):
+    data = [
+        DataRow(date=date(1999, 1, 1), qty=1, stdav=2.5),
+        DataRow(date=date(1999, 1, 2), qty=3, stdav=7.5),
+    ]
+
+    stats = DrinkStats(
+        drink_converter, data, year=1999, today=date(1999, 1, 31)
+    ).monthly
+
+    assert stats.total_quantity == [4.0]
+    assert stats.total_stdav == [10.0]
 
 
 @pytest.mark.parametrize(
