@@ -4,6 +4,7 @@ import pytest
 from parameterized import parameterized
 
 from ...core.tests.browser import Browser
+from ..tabs import TABS
 from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
 
@@ -219,3 +220,56 @@ class CountsChartFigures(Browser):
         assert self.read_chart(f"chart-{chart}-container", LABEL_AND_HOVER) == [
             [figure, f"{category}: {figure}"] for category, figure in figures.items()
         ]
+
+
+# the charts Highcharts holds, those on the page, and the hover boxes: each box is put
+# on `body`, outside the tab a swap takes away
+HELD_DRAWN_AND_BOXES = """() => [
+    Highcharts.charts.filter(c => c).length,
+    document.querySelectorAll("#tab_content .highcharts-root").length,
+    document.querySelectorAll("body > .highcharts-tooltip-container").length,
+];"""
+
+
+@pytest.mark.webtest
+class CountsChartsLeftBySwaps(Browser):
+    def _reload(self, tab):
+        # a Counts tab reloads on its own event, never on `reload_the_tab`'s
+        self.page.evaluate(
+            "name => htmx.trigger(document.body, name)", TABS[tab].reload_trigger
+        )
+        self.wait_until_idle()
+
+    def test_a_swap_keeps_no_chart_or_hover_box_it_took_out(self):
+        counter = CountTypeFactory()
+        for day in TWO_FRIDAYS_AND_A_MONDAY:
+            CountFactory(count_type=counter, date=day, quantity=1)
+        errors = self.watch_page_errors()
+        self.open(counter_url("counts:index", counter))
+
+        left, boxes = {}, []
+        for step, swap in (
+            ("history", lambda: self.click_tab("history")),
+            ("a save's reload", lambda: self._reload("history")),
+            ("periodicity", lambda: self.click_tab("periodicity")),
+            ("data", lambda: self.click_tab("data")),
+        ):
+            swap()
+            left[step] = self.page.evaluate(HELD_DRAWN_AND_BOXES)
+            # a hover box open on the last chart drawn as the next swap comes
+            self.page.evaluate(
+                "() => Highcharts.charts.filter(c => c).slice(-1)"
+                ".forEach(c => c.tooltip.refresh(c.series[0].points[0]))"
+            )
+            boxes.append(self.page.evaluate(HELD_DRAWN_AND_BOXES)[2])
+
+        assert (errors, boxes, left) == (
+            [],
+            [1, 1, 1, 0],
+            {
+                "history": [1, 1, 0],
+                "a save's reload": [1, 1, 0],
+                "periodicity": [3, 3, 0],
+                "data": [0, 0, 0],
+            },
+        )
