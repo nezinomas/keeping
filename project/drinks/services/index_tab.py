@@ -362,7 +362,7 @@ class IndexBuilder:
             return EmptyStatCard(
                 title=title,
                 note=_("No limit set"),
-                edit_url=TABS["index"].form_url("drinks:target_new"),
+                edit_url=self._target_url,
                 edit_label=label,
             )
 
@@ -373,11 +373,18 @@ class IndexBuilder:
             value=f"{self._limit.amount:.{decimals}f}",
             unit=self._converter.figure_unit,
             note=_("%(amount)s per year") % {"amount": self._target_a_year()},
-            edit_url=reverse(
-                "drinks:target_update", kwargs={"pk": self._target.target_id}
-            ),
+            edit_url=self._target_url,
             edit_label=label,
         )
+
+    @property
+    def _target_url(self) -> str:
+        """The year's stored target, or a new one: a stored 0 is no Limit, yet the
+        year has its target and the form refuses a second."""
+        if not self._target.has_data:
+            return TABS["index"].form_url("drinks:target_new")
+
+        return reverse("drinks:target_update", kwargs={"pk": self._target.target_id})
 
     def _target_a_year(self) -> str:
         """A daily limit as the year it adds up to, in the unit a total takes."""

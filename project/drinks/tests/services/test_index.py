@@ -424,6 +424,19 @@ def test_index_tab_build_limit_no_target(main_user):
 
 
 @pytest.mark.django_db
+def test_index_tab_build_limit_of_a_stored_0_edits_that_target(main_user):
+    target = DrinkTargetFactory(user=main_user, year=1999, quantity=0)
+
+    card = IndexTab.build(main_user, 1999, date(1999, 6, 1))["cards"][5]
+
+    # a new target would be refused: the year already has one
+    assert (card.note, card.edit_url) == (
+        "Riba nenustatyta",
+        reverse("drinks:target_update", kwargs={"pk": target.pk}),
+    )
+
+
+@pytest.mark.django_db
 def test_index_tab_build_states_last_year_only_as_far_as_today(main_user):
     """Last year's 1 June is in the baseline the cards state, its 2 June is not: the
     Year boundary cuts it off by the day, not the month."""
