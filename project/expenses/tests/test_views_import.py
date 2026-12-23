@@ -535,6 +535,25 @@ def test_import_save_disagreeing_totals_still_saves(
     ]
 
 
+def test_import_save_blank_shop_money_line_lowers_the_first_line(
+    client_logged, account, pieno
+):
+    duona = ExpenseNameFactory(title="Duona", parent=pieno.parent)
+
+    _post_save(
+        client_logged,
+        [_jogurt_row(pieno), _jogurt_row(duona, title="Duona", keyword="duon")],
+        account,
+        shop_money="100",
+        shop_money_line="",
+    )
+
+    assert dict(Expense.objects.values_list("expense_name", "price")) == {
+        pieno.pk: 400,
+        duona.pk: 500,
+    }
+
+
 def _saved():
     return Expense.objects.count(), ExpenseKeyword.objects.count()
 
