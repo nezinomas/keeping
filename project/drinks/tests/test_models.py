@@ -78,6 +78,13 @@ def test_service_reads_only_own_rows(
     assert list(actual) == [own]
 
 
+@pytest.mark.parametrize("service", [DrinkModelService, DrinkTargetModelService])
+def test_services_join_nothing(service, main_user):
+    sql = str(service(main_user).items().query)
+
+    assert "JOIN" not in sql
+
+
 @pytest.mark.parametrize(
     "drink_type, stdav, expect",
     [
