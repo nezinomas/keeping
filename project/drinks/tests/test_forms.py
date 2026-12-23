@@ -163,14 +163,12 @@ def test_drink_form_saves_the_users_drink(
         round(saved.stdav, 2),
         saved.converted_from_ml,
         saved.user,
-        saved.counter_type,
     ) == (
         day,
         drink_type,
         expect_stdav,
         expect_converted_from_ml,
         main_user,
-        "drinks",
     )
 
 
