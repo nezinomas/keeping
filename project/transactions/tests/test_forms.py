@@ -12,7 +12,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping import balance_sources
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_build
-from ...core.tests.utils import ACCOUNT_CLOSED, FUND_CLOSED
+from ...core.tests.utils import ACCOUNT_CLOSED, FUND_CLOSED, OPTIONS
 from ...plans.tests.factories import SavingPlanFactory
 from ...savings.forms import SavingTypeForm
 from ...savings.models import SavingBalance, SavingType
@@ -39,6 +39,11 @@ def _parents(kind, **kwargs):
         kind.from_factory(title="From", **kwargs),
         kind.to_factory(title="To", **kwargs),
     )
+
+
+def _titles(select):
+    """The owners a select offers, its empty choice left out."""
+    return [title for value, _, title in OPTIONS.findall(str(select)) if value]
 
 
 def _post(a_from, a_to, **fields):
@@ -331,29 +336,69 @@ def test_form_price_null(main_user, name):
 
 
 @pytest.mark.parametrize(
-    "year, closed_listed",
+    "year, state",
     [
-        pytest.param(3000, False, id="closed_in_past"),
-        pytest.param(1000, True, id="closed_in_future"),
-        pytest.param(2000, True, id="closed_in_current_year"),
+        pytest.param(3000, "closed", id="closed_in_past"),
+        pytest.param(1000, "open", id="closed_in_future"),
+        pytest.param(2000, "open", id="closed_in_current_year"),
     ],
 )
-@pytest.mark.parametrize("name", FUND_MOVES)
-def test_form_lists_a_fund_closed_only_up_to_the_year(
-    main_user, name, year, closed_listed
+@pytest.mark.parametrize(
+    "name, posted, listed",
+    [
+        pytest.param(
+            "transaction",
+            ["from_account"],
+            {
+                "open": (["A1", "A2", "A3"], ["A2", "A3"]),
+                "closed": (["A1", "A2"], ["A2"]),
+            },
+            id="transaction",
+        ),
+        pytest.param(
+            "sale",
+            ["from_account"],
+            {
+                "open": (["F1", "F2", "F3"], ["A1", "A2", "A3"]),
+                "closed": (["F1", "F2"], ["A1", "A2"]),
+            },
+            id="sale",
+        ),
+        pytest.param(
+            "switch",
+            ["from_account"],
+            {
+                "open": (["F1", "F2", "F3"], ["F2", "F3"]),
+                "closed": (["F1", "F2"], ["F2"]),
+            },
+            id="switch",
+        ),
+        pytest.param(
+            "switch",
+            [],
+            {"open": (["F1", "F2", "F3"], []), "closed": (["F1", "F2"], [])},
+            id="switch_unpicked",
+        ),
+    ],
+)
+def test_form_lists_a_closed_owner_only_up_to_its_year(
+    main_user, name, posted, listed, year, state
 ):
     main_user.year = year
+    first = {}
+    for prefix, factory in (("A", AccountFactory), ("F", SavingTypeFactory)):
+        first[factory] = factory(title=f"{prefix}1")
+        factory(title=f"{prefix}2")
+        factory(title=f"{prefix}3", closed=2000)
+    kind = KINDS[name]
 
-    SavingTypeFactory(title="S1")
-    SavingTypeFactory(title="S2", closed=2000)
+    form = kind.form(
+        user=main_user,
+        today=TODAY,
+        data=dict.fromkeys(posted, first[kind.from_factory].pk),
+    )
 
-    form = KINDS[name].form(user=main_user, today=TODAY, data={})
-
-    assert "S1" in str(form["from_account"])
-    assert ("S2" in str(form["from_account"])) is closed_listed
-
-    assert "S1" not in str(form["to_account"])
-    assert "S2" not in str(form["to_account"])
+    assert (_titles(form["from_account"]), _titles(form["to_account"])) == listed[state]
 
 
 def _balances():
