@@ -127,7 +127,11 @@ def test_worst_week_empty_without_data():
 
 def test_worst_week_picks_highest_week():
     # 2026-02-09 is a Monday
-    rows = [_row(date(2026, 1, 5), 4), _row(date(2026, 2, 9), 30)]
+    rows = [
+        _row(date(2026, 1, 5), 4),
+        _row(date(2026, 2, 9), 30),
+        _row(date(2026, 2, 16), 5),
+    ]
     week = RiskStats(current_daily=rows, year=2026, today=date(2026, 3, 1)).worst_week()
 
     assert week.stdav == 30.0
@@ -137,7 +141,11 @@ def test_worst_week_picks_highest_week():
 
 
 def test_heavy_days_counts_days_over_threshold():
-    rows = [_row(date(2026, 1, 1), 7), _row(date(2026, 1, 2), 3)]
+    rows = [
+        _row(date(2026, 1, 1), 7),
+        _row(date(2026, 1, 2), 3),
+        _row(date(2026, 1, 3), HEAVY_DAY_STDAV),
+    ]
     heavy = RiskStats(
         current_daily=rows, year=2026, today=date(2026, 6, 1)
     ).heavy_days()
@@ -228,7 +236,11 @@ def test_weeks_over_guideline_counts_current_year(stdav, expected):
 
 def test_weeks_over_guideline_vs_last_year():
     current = [_row(date(2026, 1, 5), 15)]
-    past = [_row(date(2025, 1, 6), 15), _row(date(2025, 2, 3), 20)]
+    past = [
+        _row(date(2025, 1, 6), 15),
+        _row(date(2025, 2, 3), 20),
+        _row(date(2025, 9, 1), 20),  # after today's month and day, left out
+    ]
     over = RiskStats(
         current_daily=current, past_daily=past, year=2026, today=date(2026, 6, 1)
     ).weeks_over_guideline()
@@ -244,12 +256,10 @@ def test_monthly_heavy_days():
         _row(date(2026, 1, 2), 8),
         _row(date(2026, 3, 1), 9),
         _row(date(2026, 3, 2), 2),
+        _row(date(2026, 6, 1), HEAVY_DAY_STDAV),
     ]
     counts = RiskStats(
         current_daily=rows, year=2026, today=date(2026, 12, 31)
     ).monthly_heavy_days()
 
-    assert len(counts) == 12
-    assert counts[0] == 2
-    assert counts[2] == 1
-    assert counts[5] == 0
+    assert counts == [2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]

@@ -89,42 +89,54 @@ def test_rolling_average_seeds_from_previous_december(converter):
     assert stats.calculate_rolling_average(7)[0] == pytest.approx(2000 / 7)
 
 
+# last 14 days Jan 19 - Feb 1, prior 14 days Jan 5 - Jan 18
 @pytest.mark.parametrize(
-    "recent, prior, change, improving",
+    "rows, expected",
     [
-        pytest.param(3, 9, 66.7, True, id="lower"),  # abs(3 - 9) / 9 * 100
-        pytest.param(10, 2, 400.0, False, id="higher"),  # abs(10 - 2) / 2 * 100
+        pytest.param(
+            [
+                _row(date(2026, 1, 4), 50),  # before both windows
+                _row(date(2026, 1, 5), 1),
+                _row(date(2026, 1, 18), 8),
+                _row(date(2026, 1, 19), 2),
+                _row(date(2026, 2, 1), 1),
+                _row(date(2026, 2, 2), 50),  # after today
+            ],
+            (3, 9, 66.7, True),  # abs(3 - 9) / 9 * 100
+            id="lower",
+        ),
+        pytest.param(
+            [
+                _row(date(2026, 1, 4), 50),  # before both windows
+                _row(date(2026, 1, 5), 1),
+                _row(date(2026, 1, 18), 1),
+                _row(date(2026, 1, 19), 9),
+                _row(date(2026, 2, 1), 1),
+                _row(date(2026, 2, 2), 50),  # after today
+            ],
+            (10, 2, 400.0, False),  # abs(10 - 2) / 2 * 100
+            id="higher",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 27), 4)],
+            (4, 0.0, 0.0, False),
+            id="no_prior_drink_has_no_percentage",
+        ),
     ],
 )
 def test_period_compares_the_recent_window_with_the_one_before(
-    converter, recent, prior, change, improving
+    converter, rows, expected
 ):
-    # last 14 days (Jan 18 - Feb 1), prior 14 days (Jan 4 - Jan 18)
-    rows = [_row(date(2026, 1, 25), recent), _row(date(2026, 1, 10), prior)]
     stats = TrendStats(converter, current_daily=rows, year=2026, today=date(2026, 2, 1))
 
     p = stats.compare_recent_period(14)
 
-    assert (p.current_period_average, p.previous_period_average) == (recent, prior)
-    assert p.percentage_change == change
-    assert p.improving is improving
-    assert p.has_data is True
-
-
-def test_period_without_prior_baseline(converter):
-    # only recent drinking, nothing in the previous window -> no percentage
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 15), 4)],
-        year=2026,
-        today=date(2026, 1, 20),
-    )
-
-    p = stats.compare_recent_period(14)
-
-    assert p.current_period_average == 4
-    assert p.previous_period_average == 0.0
-    assert p.percentage_change == 0.0
+    assert (
+        p.current_period_average,
+        p.previous_period_average,
+        p.percentage_change,
+        p.improving,
+    ) == expected
     assert p.has_data is True
 
 
@@ -309,6 +321,7 @@ def test_projection_without_target(converter):
 
     projection = stats.calculate_projection()
 
+    assert projection.projected_total == 73.0  # 2000 ml over 10 days, * 365 / 1000
     assert projection.has_target is False
     assert projection.percentage_difference == 0.0
 

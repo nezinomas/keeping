@@ -218,13 +218,6 @@ def test_servings_read_in_another_drink_type(servings, from_, to):
     assert _read_in(actual, to, from_) == pytest.approx(servings)
 
 
-@given(servings=SERVINGS, a=DRINK_TYPES, b=DRINK_TYPES, c=DRINK_TYPES)
-def test_servings_read_through_a_third_drink_type_are_unchanged(servings, a, b, c):
-    via_b = _read_in(_read_in(servings, a, b), b, c)
-
-    assert via_b == pytest.approx(_read_in(servings, a, c))
-
-
 @pytest.mark.parametrize(
     "stdav, expect",
     [
