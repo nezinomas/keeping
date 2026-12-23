@@ -327,21 +327,32 @@ class DrinksChartTooltip(Browser):
 
         assert self.read_chart(container, FIRST_READING) == expected
 
-    def test_the_overview_reads_its_month(self):
-        # 31 Std Av of beer: 6200 ml over January's 31 days, 12.4 bottles of 500 ml
-        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=31)
-        self.open("/drinks/drink_type/beer/")
+    # over January's 31 days: 186 Std Av of beer is 37 200 ml, 1200 a day and 74.4
+    # bottles of 500 ml; 46.5 Std Av is 1.5 a day
+    @parameterized.expand(
+        [
+            (
+                "beer",
+                186,
+                ["Alkoholio kiekis per dieną, ml: 1.200 ml", "Kiekis: 74,4"],
+            ),
+            (
+                "stdav",
+                46.5,
+                ["Alkoholio kiekis per dieną, Std Av: 1,5 Std Av", "Kiekis: 46,5"],
+            ),
+        ]
+    )
+    def test_the_overview_reads_its_month(self, drink_type, stdav, figures):
+        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
+        self.open(f"/drinks/drink_type/{drink_type}/")
 
         tooltip = self.read_chart(
             "chart-overview-container",
             f"{TOOLTIP_ON_THE_FIRST} return {TOOLTIP_LINES};",
         )
 
-        assert tooltip == [
-            "Sausis",
-            "Alkoholio kiekis per dieną, ml: 200 ml",
-            "Kiekis: 12,4",
-        ]
+        assert tooltip == ["Sausis", *figures]
 
     # 6 Std Av on the first day, 1200 ml of beer, a 30th and a 7th of it its averages; a
     # Limit of 0,8 Std Av. The 7-day average starts hidden, so the tooltip leaves it out
