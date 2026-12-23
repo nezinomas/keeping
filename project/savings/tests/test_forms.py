@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime
 
 import pytest
@@ -43,9 +44,13 @@ def test_saving_type_init(main_user):
 def test_saving_type_init_fields(main_user):
     form = SavingTypeForm(user=main_user, today=TODAY).as_p()
 
-    assert '<input type="text" name="title"' in form
-    assert '<input type="text" name="closed"' in form
-    assert '<select name="user"' not in form
+    assert re.findall(r'<(input type="\w+"|select|textarea) name="(\w+)"', form) == [
+        ('input type="text"', "title"),
+        ("select", "type"),
+        ("select", "fee_source"),
+        ('input type="text"', "closed"),
+        ('input type="hidden"', "journal"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -359,12 +364,17 @@ def test_saving_form_labels(main_user, field, label):
 
 def test_saving_select_first_account(main_user, second_user):
     AccountFactory(title="S1", journal=second_user.journal)
-    s2 = AccountFactory(title="S2")
+    # the first by title is neither the oldest nor the newest
+    s3, s2, s4 = (AccountFactory(title=title) for title in ("S3", "S2", "S4"))
 
-    form = SavingForm(user=main_user, today=TODAY).as_p()
+    form = SavingForm(user=main_user, today=TODAY)
 
-    expect = f'<option value="{s2.pk}" selected>{s2}</option>'
-    assert expect in form
+    assert OPTIONS.findall(str(form["account"])) == [
+        ("", "", PICK),
+        (str(s2.pk), " selected", "S2"),
+        (str(s3.pk), "", "S3"),
+        (str(s4.pk), "", "S4"),
+    ]
 
 
 @pytest.mark.parametrize(
