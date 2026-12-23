@@ -1216,15 +1216,19 @@ msgstr "Grąžinta"
 msgid "You can't close a debt that hasn't been returned."
 msgstr "Negalite uždaryti dar negrąžintos skolos."
 
-#: .\project\debts\forms.py:157
+#: .\project\debts\forms.py:170
 msgid "The amount due exceeds the debt."
 msgstr "Mokėtina suma viršija skolą."
 
-#: .\project\debts\forms.py:114
+#: .\project\debts\forms.py:127
 msgid "The debt can't be less than what has been returned."
 msgstr "Skola negali būti mažesnė nei grąžinta suma."
 
-#: .\project\debts\forms.py:168
+#: .\project\debts\forms.py:90
+msgid "The date is later than the debt's first return."
+msgstr "Data yra vėlesnė nei pirmojo grąžinimo data."
+
+#: .\project\debts\forms.py:181
 msgid "The date preceding the debt's date."
 msgstr "Data yra ankstesnė nei skolos data."
 

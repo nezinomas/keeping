@@ -174,6 +174,24 @@ def _closed_debt_beside_its_name(debt_type):
     )
 
 
+def _debt_with_returns(debt_type, saved_on):
+    debt = DEBT_FACTORIES[debt_type](name="XXX", date=saved_on, price=5_00)
+    for day in (9, 4):
+        RETURN_FACTORIES[debt_type](debt=debt, date=date(1999, 1, day))
+    return debt
+
+
+def _debt_before_its_returns(debt_type):
+    return _debt_with_returns(debt_type, date(1999, 1, 1))
+
+
+def _debt_saved_after_its_first_return(debt_type):
+    return _debt_with_returns(debt_type, date(1999, 1, 5))
+
+
+AFTER_A_RETURN = ("date", "Data yra vėlesnė nei pirmojo grąžinimo data.")
+
+
 @pytest.mark.parametrize(
     "debt_type, saved, posted, error",
     [
@@ -189,10 +207,16 @@ def _closed_debt_beside_its_name(debt_type):
             {},
             ("name", "Vardas turi būti unikalus."),
         ),
+        (LEND, _debt_before_its_returns, {}, AFTER_A_RETURN),
+        (BORROW, _debt_before_its_returns, {}, AFTER_A_RETURN),
+        (LEND, _debt_saved_after_its_first_return, {}, AFTER_A_RETURN),
     ],
     ids=[
         "closed_before_it_is_returned",
         "reopened_beside_its_name",
+        "lend_moved_after_its_first_return",
+        "borrow_moved_after_its_first_return",
+        "saved_after_its_first_return_before",
     ],
 )
 def test_a_refused_edit_leaves_the_debt_as_it_was(
@@ -212,6 +236,22 @@ def test_a_refused_edit_leaves_the_debt_as_it_was(
 
     assert _saved_row(main_user, debt) == before
     assert field_errors(response.content.decode()) == [error]
+
+
+@pytest.mark.parametrize("debt_type", DEBT_TYPES)
+def test_a_debt_dated_on_its_first_returns_day_saves(
+    main_user, client_logged, debt_type
+):
+    debt = DEBT_FACTORIES[debt_type](name="Jonas", price=5_00)
+    RETURN_FACTORIES[debt_type](debt=debt, date=date(1999, 1, 4))
+    # another Debt's earlier Return does not hold this one
+    other = DEBT_FACTORIES[debt_type](name="Petras")
+    RETURN_FACTORIES[debt_type](debt=other, date=date(1999, 1, 2))
+
+    data = _debt_data(debt) | {"date": "1999-01-04"}
+    client_logged.post(_debt_update(debt), data)
+
+    assert _saved_row(main_user, debt)["date"] == date(1999, 1, 4)
 
 
 def _debt_new(debt):

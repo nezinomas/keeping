@@ -70,11 +70,24 @@ class DebtForm(DebtFormMixin):
     def clean(self):
         cleaned_data = super().clean()
 
+        self._check_date(cleaned_data)
         self._check_name_unique(cleaned_data)
         self._check_close(cleaned_data)
         self._check_price(cleaned_data)
 
         return cleaned_data
+
+    def _check_date(self, cleaned_data):
+        if self.instance.pk is None:
+            return
+
+        if "date" not in cleaned_data:
+            return
+
+        returns = DebtReturnModelService(self.user, self.debt_type).items()
+        earlier = returns.filter(debt=self.instance, date__lt=cleaned_data["date"])
+        if earlier.exists():
+            self.add_error("date", _("The date is later than the debt's first return."))
 
     def _check_name_unique(self, cleaned_data):
         name = cleaned_data.get("name")

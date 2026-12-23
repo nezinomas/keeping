@@ -309,6 +309,7 @@ def _saved_lend(closed):
             {"closed": False, "price": "99"},
             {"price": [BELOW_RETURNED]},
         ),
+        ({"name": "YYY"}, False, {"date": ""}, {"date": [REQUIRED]}),
     ],
     ids=[
         "reopened_beside_an_open_debt_of_its_name",
@@ -321,6 +322,7 @@ def _saved_lend(closed):
         "reopened_beside_its_name_at_an_invalid_price",
         "left_closed_above_what_is_returned",
         "reopened_below_what_is_returned",
+        "without_a_date",
     ],
 )
 def test_debt_form_refuses_a_saved_debt(main_user, namesake, closed, posted, errors):
