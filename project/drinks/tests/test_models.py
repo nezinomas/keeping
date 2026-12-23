@@ -109,12 +109,8 @@ SUMS = [
         methodcaller("sum_by_year", date(2000, 12, 31)),
         [{"year": 1999}, {"year": 2000}],
         [6.5, 2.5],
-        {
-            "beer": [2.6, 1.0],
-            "wine": [0.8125, 0.3125],
-            "vodka": [0.1625, 0.0625],
-            "stdav": [6.5, 2.5],
-        },
+        # no servings: no reader of a year's sum counts pieces
+        {"beer": [{}, {}], "wine": [{}, {}], "vodka": [{}, {}], "stdav": [{}, {}]},
         id="year",
     ),
     # January's two drinking days sum into one month
@@ -123,10 +119,10 @@ SUMS = [
         [{"date": date(1999, 1, 1)}, {"date": date(1999, 2, 1)}],
         [3.5, 3.0],
         {
-            "beer": [1.4, 1.2],
-            "wine": [0.4375, 0.375],
-            "vodka": [0.0875, 0.075],
-            "stdav": [3.5, 3.0],
+            "beer": [{"qty": 1.4}, {"qty": 1.2}],
+            "wine": [{"qty": 0.4375}, {"qty": 0.375}],
+            "vodka": [{"qty": 0.0875}, {"qty": 0.075}],
+            "stdav": [{"qty": 3.5}, {"qty": 3.0}],
         },
         id="month",
     ),
@@ -147,10 +143,10 @@ SUMS = [
         ],
         [2.5, 1.0, 3.0],
         {
-            "beer": [1.0, 0.4, 1.2],
-            "wine": [0.3125, 0.125, 0.375],
-            "vodka": [0.0625, 0.025, 0.075],
-            "stdav": [2.5, 1.0, 3.0],
+            "beer": [{"qty": 1.0}, {"qty": 0.4}, {"qty": 1.2}],
+            "wine": [{"qty": 0.3125}, {"qty": 0.125}, {"qty": 0.375}],
+            "vodka": [{"qty": 0.0625}, {"qty": 0.025}, {"qty": 0.075}],
+            "stdav": [{"qty": 2.5}, {"qty": 1.0}, {"qty": 3.0}],
         },
         id="day",
     ),
@@ -183,14 +179,14 @@ def fixture_drink_sums(django_db_setup, draw_once):
 
 
 @pytest.mark.parametrize("drink_type", DRINK_TYPES)
-@pytest.mark.parametrize("read, periods, stdav, qty", SUMS)
+@pytest.mark.parametrize("read, periods, stdav, servings", SUMS)
 @pytest.mark.no_main_user
-def test_drink_sums(drink_sums, read, periods, stdav, qty, drink_type):
+def test_drink_sums(drink_sums, read, periods, stdav, servings, drink_type):
     actual = drink_sums[read, drink_type]
 
-    assert [{**row, "qty": round(row["qty"], 4)} for row in actual] == [
-        {**period, "stdav": total, "qty": servings}
-        for period, total, servings in zip(periods, stdav, qty[drink_type], strict=True)
+    assert actual == [
+        {**period, "stdav": total, **{k: pytest.approx(v) for k, v in qty.items()}}
+        for period, total, qty in zip(periods, stdav, servings[drink_type], strict=True)
     ]
 
 

@@ -35,10 +35,6 @@ class HistoryService:
         return self._data_frame_column("per_day")
 
     @property
-    def quantity(self) -> list[int]:
-        return self._data_frame_column("qty")
-
-    @property
     def forecast(self) -> list[dict]:
         """The running year's straight-line pace of pure alcohol, as one point."""
         calendar_year = self._today.year
@@ -69,15 +65,12 @@ class HistoryService:
         )
 
         return (
-            columns.join(self._aggregate_by_year(recorded), on="year", how="left")
+            columns.join(recorded.lazy(), on="year", how="left")
             .fill_null(0)
             .pipe(self._calculate_consumption_stats)
             .sort(pl.col.year)
             .collect()
         )
-
-    def _aggregate_by_year(self, df: pl.DataFrame) -> pl.LazyFrame:
-        return df.lazy().group_by("year").agg(pl.col.qty.sum(), pl.col.stdav.sum())
 
     def _calculate_consumption_stats(self, df: pl.LazyFrame) -> pl.LazyFrame:
         # pure alcohol is a real volume whatever the drink type, but the amount

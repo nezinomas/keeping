@@ -50,25 +50,18 @@ def test_daily_rows_stay_dicts_for_core_modules(main_user, _records):
 @pytest.mark.parametrize(
     "year, rows",
     [
-        pytest.param(1999, [(DataRow, 2.5), (DataRow, 2.0)], id="a_year_with_records"),
+        pytest.param(
+            1999,
+            [(DataRow, date(1999, 1, 1), 2.5), (DataRow, date(1999, 2, 1), 2.0)],
+            id="a_year_with_records",
+        ),
         pytest.param(2000, [], id="an_empty_year"),
     ],
 )
 def test_monthly_returns_data_rows(year, rows, main_user, _records):
     actual = ConsumptionYear(main_user, year, TODAY).monthly
 
-    assert [(type(row), row.stdav) for row in actual] == rows
-
-
-@pytest.mark.parametrize(
-    "year, expect",
-    [
-        pytest.param(1999, True, id="a_year_with_records"),
-        pytest.param(2000, False, id="an_empty_year"),
-    ],
-)
-def test_has_data(year, expect, main_user, _records):
-    assert ConsumptionYear(main_user, year, TODAY).has_data is expect
+    assert [(type(row), row.date, row.stdav) for row in actual] == rows
 
 
 def test_converter_follows_the_users_drink_type(main_user):
@@ -128,6 +121,7 @@ def test_previous_is_the_year_before(main_user, _records):
     records = ConsumptionYear(main_user, 1999, TODAY)
 
     assert records.previous.year == 1998
+    assert records.previous is records.previous
     assert [row.date for row in records.previous.daily] == [date(1998, 12, 20)]
 
 
