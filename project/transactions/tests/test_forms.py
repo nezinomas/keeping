@@ -335,6 +335,13 @@ def test_form_price_null(main_user, name):
     assert "price" in form.errors
 
 
+# picked or not, a sale leaves any fund for any account
+SALE_LISTS = {
+    "open": (["F1", "F2", "F3"], ["A1", "A2", "A3"]),
+    "closed": (["F1", "F2"], ["A1", "A2"]),
+}
+
+
 @pytest.mark.parametrize(
     "year, state",
     [
@@ -358,10 +365,7 @@ def test_form_price_null(main_user, name):
         pytest.param(
             "sale",
             ["from_account"],
-            {
-                "open": (["F1", "F2", "F3"], ["A1", "A2", "A3"]),
-                "closed": (["F1", "F2"], ["A1", "A2"]),
-            },
+            SALE_LISTS,
             id="sale",
         ),
         pytest.param(
@@ -372,6 +376,12 @@ def test_form_price_null(main_user, name):
                 "closed": (["F1", "F2"], ["F2"]),
             },
             id="switch",
+        ),
+        pytest.param(
+            "sale",
+            [],
+            SALE_LISTS,
+            id="sale_unpicked",
         ),
         pytest.param(
             "switch",
