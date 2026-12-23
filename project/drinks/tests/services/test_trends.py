@@ -202,6 +202,28 @@ def test_builder_get_cards(converter):
     ]
 
 
+def test_each_period_card_reads_its_own_days():
+    # to 1 March: 14 days from 16 February, 30 from 31 January, 90 from 2 December
+    stats = TrendStats(
+        DrinkConverter("stdav"),
+        current_daily=[
+            _row(date(2026, 2, 20), 1),
+            _row(date(2026, 2, 5), 2),
+            _row(date(2026, 1, 10), 4),
+        ],
+        year=2026,
+        today=date(2026, 3, 1),
+    )
+
+    cards = TrendsBuilder(stats).get_cards()[:3]
+
+    assert [card.note for card in cards] == [
+        "1.0 / 2.0 Std Av",
+        "3.0 / 4.0 Std Av",
+        "7.0 / 0.0 Std Av",
+    ]
+
+
 def test_period_card_carries_its_percent_apart_from_the_figure(converter):
     # a percentage needs both halves of the window: the last 14 days and the 14
     # before them
@@ -214,8 +236,7 @@ def test_period_card_carries_its_percent_apart_from_the_figure(converter):
 
     card = TrendsBuilder(stats).get_cards()[0]
 
-    assert card.unit == "%"
-    assert "%" not in card.value
+    assert (card.value, card.unit) == ("100.0", "%")
 
 
 def test_ytd_card_says_it_reads_to_date_in_its_explanation(converter):
@@ -251,38 +272,22 @@ def test_ytd_card_carries_its_percent_apart_from_the_figure(converter):
 
     card = TrendsBuilder(stats).get_cards()[3]
 
-    assert card.unit == "%"
-    assert "%" not in card.value
-
-
-def test_card_notes_join_their_values_with_a_slash(converter):
-    """Every Stat Card note joins its values with "/" — one card on a second
-    separator reads as a different kind of note than the four beside it."""
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 10), 10)],
-        limit=DailyLimit(250),
-        year=2026,
-        today=date(2026, 3, 1),
-    )
-
-    notes = [c.note for c in TrendsBuilder(stats).get_cards()]
-
-    assert not [n for n in notes if "·" in n]
+    assert (card.value, card.unit) == ("100.0", "%")
 
 
 def test_forecast_card_note_separates_the_limit_from_the_difference(converter):
     stats = TrendStats(
         converter,
         current_daily=[_row(date(2026, 1, 10), 10)],
-        limit=DailyLimit(250),
+        limit=DailyLimit(200),
         year=2026,
         today=date(2026, 3, 1),
     )
 
     card = TrendsBuilder(stats).get_cards()[4]
 
-    assert re.fullmatch(rf"{_('Limit')}: [\d.]+ \S+ / -?[\d.]+%", card.note)
+    # 200 ml over 365 days is 73 l; 2 l by day 60 paces 12.17 l, 83.3 % under it
+    assert card.note == "Riba: 73.0 L / -83.3%"
 
 
 @pytest.mark.parametrize("target, state", [(100, HIGH), (300, LOW)])
@@ -383,7 +388,7 @@ def test_ytd_card_figure_follows_the_selected_drink_type_without_a_past_year():
     assert card.value == "2.0"
 
 
-def test_forecast_card_carries_its_unit_apart_from_the_figure(converter):
+def test_forecast_card_without_a_limit_says_so_beside_its_figure(converter):
     stats = TrendStats(
         converter,
         current_daily=[_row(date(2026, 1, 10), 10)],
@@ -393,18 +398,22 @@ def test_forecast_card_carries_its_unit_apart_from_the_figure(converter):
 
     card = TrendsBuilder(stats).get_cards()[4]
 
-    assert card.unit == stats.total_unit
-    assert card.unit not in card.value
+    # 2 l by day 60, paced over 365
+    assert (card.value, card.unit, card.note) == ("12.2", "L", "Riba nenustatyta")
 
 
-def test_trends_tab_build_returns_charts_and_cards(main_user):
+def test_trends_tab_build_reads_each_year_as_its_own(main_user):
+    main_user.drink_type = "stdav"
     DrinkFactory(user=main_user, date=date(2026, 1, 10), stdav=3)
     DrinkFactory(user=main_user, date=date(2025, 1, 10), stdav=2)
 
     result = TrendsTab.build(main_user, 2026, date(2026, 3, 1))
 
-    assert set(result) == {"chart_trend", "chart_cumulative", "cards"}
-    assert len(result["cards"]) == 5
+    assert result["chart_trend"].daily[8:11] == [0.0, 3.0, 0.0]
+    cumulative = result["chart_cumulative"]
+    assert (cumulative.this_year[-1], cumulative.last_year[-1]) == (3.0, 2.0)
+    # this year's total, then last year's
+    assert result["cards"][3].note == "3.0 / 2.0 Std Av"
 
 
 @pytest.mark.parametrize(

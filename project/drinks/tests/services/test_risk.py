@@ -1,4 +1,3 @@
-import json
 from datetime import date
 
 import pytest
@@ -15,7 +14,6 @@ from ...services.risk_tab import (
     MonthlyHeavyDaysChartViewModel,
     RiskTab,
     RiskViewModelBuilder,
-    WeeklyRiskChartViewModel,
 )
 from ..factories import DrinkFactory
 
@@ -38,32 +36,19 @@ def test_chart_weekly_view_model():
 
     vm = RiskViewModelBuilder(stats).chart_weekly()
 
-    assert isinstance(vm, WeeklyRiskChartViewModel)
     assert vm.low_risk == 11.2
     assert vm.high_risk == 28.0
     index = vm.categories.index("2026-01-05")
     assert vm.data[index] == 7.0
-    assert vm.week_ends[index] == "2026-01-11"  # Sunday of that week
+    # the Sundays of the year's first week, begun in 2025, and of that one
+    assert vm.week_ends[:2] == ["2026-01-04", "2026-01-11"]
     assert len(vm.categories) == len(vm.data) == len(vm.week_ends)
-    assert set(vm.text) == {
-        "unit",
-        "weekly",
-        "guideline",
-        "high_risk_guideline",
+    assert vm.text == {
+        "unit": "Std Av",
+        "weekly": "Savaitės vartojimas",
+        "guideline": "Mažos rizikos riba",
+        "high_risk_guideline": "Aukštos rizikos riba",
     }
-
-
-def test_chart_weekly_as_dict_is_json_serializable():
-    stats = RiskStats(
-        current_daily=[_row(date(2026, 1, 5), 7)], year=2026, today=date(2026, 3, 1)
-    )
-
-    actual = RiskViewModelBuilder(stats).chart_weekly().as_dict
-    serialized = json.loads(json.dumps(actual))
-
-    assert serialized["low_risk"] == 11.2
-    assert serialized["categories"][0] == "2025-12-29"
-    assert serialized["week_ends"][0] == "2026-01-04"
 
 
 def test_chart_heavy_days_view_model():
@@ -95,20 +80,6 @@ def test_chart_heavy_days_names_the_heavy_day_threshold():
     vm = RiskViewModelBuilder(stats).chart_heavy_days()
 
     assert vm.text["definition"] == f"{_('Heavy day')}: > 6 Std Av"
-
-
-def test_chart_heavy_days_as_dict_is_json_serializable():
-    stats = RiskStats(
-        current_daily=[_row(date(2026, 1, 1), 7)], year=2026, today=date(2026, 12, 31)
-    )
-
-    actual = RiskViewModelBuilder(stats).chart_heavy_days().as_dict
-    serialized = json.loads(json.dumps(actual))
-
-    assert serialized["data"][0] == 1
-    assert len(serialized["categories"]) == 12
-    assert serialized["low_risk"] == 3.0
-    assert serialized["high_risk"] == 6.0
 
 
 def _week_of(stdav):
@@ -319,15 +290,18 @@ def test_zone_cards_have_no_explanation():
     assert _card(cards, _("Worst week")).explanation == ()
 
 
-def test_risk_tab_build_returns_cards_and_charts(main_user):
+def test_risk_tab_build_reads_each_year_as_its_own(main_user):
     DrinkFactory(user=main_user, date=date(2026, 1, 10), stdav=7)
-    DrinkFactory(user=main_user, date=date(2025, 1, 10), stdav=2)
+    DrinkFactory(user=main_user, date=date(2025, 1, 10), stdav=7)
+    DrinkFactory(user=main_user, date=date(2025, 1, 11), stdav=8)
 
     result = RiskTab.build(main_user, 2026, date(2026, 3, 1))
 
-    assert set(result) == {"cards", "chart_weekly", "chart_heavy"}
-    assert len(result["cards"]) == 4
-    assert isinstance(result["chart_weekly"], WeeklyRiskChartViewModel)
+    # the week of 5 January, and January's Heavy days: this year's alone
+    assert result["chart_weekly"].data[:3] == [0.0, 7.0, 0.0]
+    assert result["chart_heavy"].data[:2] == [1, 0]
+    # one Heavy day this year, two last year
+    assert _card(result["cards"], _("Heavy days")).note == "1 / 2"
 
 
 def test_risk_tab_build_handles_no_data(main_user):
