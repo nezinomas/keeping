@@ -65,9 +65,5 @@ class ConsumptionYear:
         return ConsumptionYear(self.user, self.year - 1, self.today)
 
     @property
-    def has_data(self) -> bool:
-        return bool(self.daily_rows)
-
-    @property
     def _service(self) -> DrinkModelService:
         return DrinkModelService(self.user)
