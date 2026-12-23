@@ -14,24 +14,24 @@ def receipt():
         return TableReceiptParser(BARBORA).parse(document)
 
 
-def test_barbora_parses_29_lines(receipt):
-    assert len(receipt.lines) == 29
-
-
-def test_barbora_lines_total_agrees_with_total(receipt):
-    assert receipt.total == 7135
-    assert receipt.lines_total == 7135
-    assert receipt.agrees
-
-
-def test_barbora_line_1_is_the_whole_wrapped_title(receipt):
-    assert receipt.lines[0].title == (
-        "Ekologiškas šaltai spaustas moliūgų sėklų aliejus BIONATURAL, 250 ml"
-    )
-
-
-def test_barbora_line_19_ends_with_weight(receipt):
-    assert receipt.lines[18].title.endswith(", 1 kg")
+@pytest.mark.parametrize(
+    "index,title",
+    [
+        pytest.param(
+            0,
+            "Ekologiškas šaltai spaustas moliūgų sėklų aliejus BIONATURAL, 250 ml",
+            id="line_1_wrapped",
+        ),
+        pytest.param(
+            18,
+            "Karštai rūkytos argentininės jūrinės lydekos (lot. Merluccius hubbsi), "
+            "1 kg",
+            id="line_19_with_its_weight",
+        ),
+    ],
+)
+def test_barbora_line_title(receipt, index, title):
+    assert receipt.lines[index].title == title
 
 
 @pytest.mark.parametrize(

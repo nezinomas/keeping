@@ -89,6 +89,8 @@ class ReviewReceiptForm(_JournalAccountChoicesMixin, forms.Form):
 
 class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form):
     price_fields = ("price",)
+    # in cents, kept when the price is refused and leaves cleaned_data
+    typed_price = 0
     title = forms.CharField(required=False)
     amount = forms.IntegerField(required=False)
     price = CommaFloatField(required=False)
@@ -146,6 +148,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
 
     def clean(self):
         cleaned_data = super().clean()
+        self.typed_price = cleaned_data.get("price") or 0
 
         if cleaned_data.get("skip"):
             return self._clean_skipped_row(cleaned_data)
@@ -228,6 +231,9 @@ class _ReviewFormSet(forms.BaseFormSet):
         super().__init__(*args, **kwargs)
 
     def clean(self):
+        if self.shop_money > 0 and not self._holds_shop_money_line():
+            raise ValidationError(_("The Shop money line is not on this receipt."))
+
         if any(self.errors):
             return
 
@@ -259,11 +265,7 @@ class _ReviewFormSet(forms.BaseFormSet):
         if self.shop_money <= 0:
             return
 
-        index = self.shop_money_line
-        if not (0 <= index < len(self.forms)):
-            raise ValidationError(_("The Shop money line is not on this receipt."))
-
-        row = self.forms[index]
+        row = self.forms[self.shop_money_line]
         if row.cleaned_data.get("skip"):
             row.add_error(None, _("Shop money cannot go on a skipped line."))
             return
@@ -273,6 +275,18 @@ class _ReviewFormSet(forms.BaseFormSet):
             row.add_error(
                 "price", _("Shop money would leave this price at zero or below.")
             )
+
+    def _holds_shop_money_line(self) -> bool:
+        return 0 <= self.shop_money_line < len(self.forms)
+
+    def drawn_shop_money_line(self) -> int:
+        if not self._holds_shop_money_line():
+            return 0
+
+        return self.shop_money_line
+
+    def lines_total(self) -> int:
+        return sum(form.typed_price for form in self.forms)
 
     def reviewed_lines(self) -> tuple[ReviewedLine, ...]:
         lines = []

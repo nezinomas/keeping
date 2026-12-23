@@ -16,12 +16,14 @@ from ...lib.convert_price import (
 
 @st.composite
 def prices_and_cents(draw):
-    """A price written with a third decimal digit, and the cents it truncates to."""
+    """A price written with a third decimal digit, and the cents it truncates to,
+    toward zero on either side of it."""
+    sign = draw(st.sampled_from([1, -1]))
     cents = draw(st.integers(0, 10**9))
     past_the_cent = draw(st.sampled_from("0123456789"))
     whole, part = divmod(cents, 100)
 
-    return float(f"{whole}.{part:02d}{past_the_cent}"), cents
+    return sign * float(f"{whole}.{part:02d}{past_the_cent}"), sign * cents
 
 
 @given(prices_and_cents())
@@ -31,6 +33,9 @@ def prices_and_cents(draw):
 @example((466.73, 46673))
 @example((0.0, 0))
 @example((0.019, 1))
+@example((-5.0, -500))
+@example((-4669.73, -466973))
+@example((-0.019, -1))
 def test_float_to_int_cents_drops_the_digits_past_the_cent(case):
     price, cents = case
 

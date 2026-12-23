@@ -90,12 +90,13 @@ def text_pdf(path: Path, lines, *, more_pages=()) -> Path:
 
 
 def _euros(cents: int) -> str:
-    return f"{cents // 100},{cents % 100:02d}"
+    sign = "-" if cents < 0 else ""
+    return f"{sign}{abs(cents) // 100},{abs(cents) % 100:02d}"
 
 
 def maxima_pdf(path: Path, lines, total: int, shop_money: int = 0) -> Path:
     """A Maxima receipt of (title, price in cents) lines, its total and Shop money."""
-    paid = [f"Atsiskaityta MAXIMOS pinigais -{_euros(shop_money)} A"]
+    paid = [f"Atsiskaityta MAXIMOS pinigais {_euros(-shop_money)} A"]
     return text_pdf(
         path,
         [

@@ -29,9 +29,6 @@ class ShopMoney:
     def apply(
         cls, lines: tuple[ReviewedLine, ...], amount: int
     ) -> tuple[ReviewedLine, ...]:
-        if amount == 0:
-            return lines
-
         return tuple(
             replace(
                 reviewed,

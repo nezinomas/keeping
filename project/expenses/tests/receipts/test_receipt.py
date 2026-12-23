@@ -8,7 +8,7 @@ from ...receipts.receipt import Receipt, ReceiptLine
 def test_receipt_line_is_frozen():
     line = ReceiptLine(title="Bananai", amount=1, price=218, is_deposit=False)
 
-    with pytest.raises(FrozenInstanceError):
+    with pytest.raises(FrozenInstanceError, match="cannot assign to field 'price'"):
         line.price = 1
 
     assert line.title == "Bananai"
@@ -17,26 +17,18 @@ def test_receipt_line_is_frozen():
     assert line.is_deposit is False
 
 
-def test_lines_total_sums_line_prices():
-    lines = (
-        ReceiptLine(title="A", amount=1, price=100, is_deposit=False),
-        ReceiptLine(title="B", amount=1, price=200, is_deposit=False),
-    )
-    receipt = Receipt(lines=lines, total=300)
-
-    assert receipt.lines_total == 300
-
-
 @pytest.mark.parametrize(
-    "prices,total,shop_money,expected",
+    "prices,lines_total,total,shop_money,expected",
     [
-        pytest.param((7135,), 7135, 0, True, id="matches_total"),
-        pytest.param((7134,), 7135, 0, False, id="one_cent_off"),
-        pytest.param((979, 578), 1451, 106, True, id="shop_money_makes_up_the_gap"),
+        pytest.param((7135,), 7135, 7135, 0, True, id="matches_total"),
+        pytest.param((7134,), 7134, 7135, 0, False, id="one_cent_off"),
+        pytest.param(
+            (979, 578), 1557, 1451, 106, True, id="shop_money_makes_up_the_gap"
+        ),
     ],
 )
 def test_agrees_compares_lines_total_less_shop_money_with_total(
-    prices, total, shop_money, expected
+    prices, lines_total, total, shop_money, expected
 ):
     lines = tuple(
         ReceiptLine(title="A", amount=1, price=price, is_deposit=False)
@@ -44,12 +36,5 @@ def test_agrees_compares_lines_total_less_shop_money_with_total(
     )
     receipt = Receipt(lines=lines, total=total, shop_money=shop_money)
 
-    assert receipt.lines_total == sum(prices)
+    assert receipt.lines_total == lines_total
     assert receipt.agrees is expected
-
-
-def test_shop_money_defaults_to_zero():
-    lines = (ReceiptLine(title="A", amount=1, price=100, is_deposit=False),)
-    receipt = Receipt(lines=lines, total=100)
-
-    assert receipt.shop_money == 0

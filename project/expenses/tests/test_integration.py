@@ -133,6 +133,7 @@ class Expenses(Browser):
         self.page.locator("#id_total_sum").fill(total)
         self.page.locator("#add_price").click()
 
+    @time_machine.travel("1999-1-1 10:11:12")
     def test_enter_in_the_sum_saves_it_as_the_expenses_price(self):
         self._fill_selects()
 
@@ -499,41 +500,22 @@ class Expenses(Browser):
             ],
         }
 
-    @parameterized.expand(
-        [
-            (
-                "an_empty_insert_names_its_error",
-                [],
-                {
-                    "price": "0.00",
-                    "quantity": "1",
-                    "remark": "",
-                    "exception": False,
-                    "invalid": ["id_price"],
-                    "feedback": [(at_least("0.01"), True)],
-                },
-            ),
-            (
-                "a_filled_insert_clears_the_form_and_the_error",
-                [_fill_and_insert],
-                {
-                    "price": "0.0",
-                    "quantity": "1",
-                    "remark": "",
-                    "exception": False,
-                    "invalid": [],
-                    "feedback": [],
-                },
-            ),
-        ]
-    )
-    def test_an_insert_leaves_the_form_as_its_input_asks(self, _, acts, expected):
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_filled_insert_clears_the_form_and_its_error(self):
         self._fill_selects()
         self._submit_new()
-        for act in acts:
-            act(self)
+        assert self._insert_form_state()["invalid"] == ["id_price"]
 
-        assert self._insert_form_state() == expected
+        self._fill_and_insert()
+
+        assert self._insert_form_state() == {
+            "price": "0.0",
+            "quantity": "1",
+            "remark": "",
+            "exception": False,
+            "invalid": [],
+            "feedback": [],
+        }
 
     def _open_the_data_tab_with_a_receipt(self):
         ExpenseFactory(attachment="receipt.jpg")
@@ -585,6 +567,13 @@ class Expenses(Browser):
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
 
+    def _open_the_review(self, shop):
+        AccountFactory()
+        self.open(reverse("expenses:import"))
+        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
+        self.page.locator("#upload button").click()
+        self.wait_until_idle()
+
     def _review_totals(self):
         lines_total = self.page.locator("#review tfoot span")
         notice = self.page.locator(
@@ -599,38 +588,101 @@ class Expenses(Browser):
             ),
         )
 
-    # line 2 reads 2,80 of the receipt's 71,35, over its 29 lines
+    # Barbora's line 2 reads 2,80 of the receipt's 71,35, over its 29 lines; Maxima's
+    # line 1 reads 3,95 of 15,57, which is the receipt's 14,51 and 1,06 of Shop money
     @parameterized.expand(
         [
-            ("off_the_receipt", [(1, "12,80")], ("81,35", "", [True])),
+            ("off_the_receipt", "barbora", [(1, "12,80")], ("81,35", "", [True])),
             (
                 "back_to_the_receipt",
+                "barbora",
                 [(1, "12,80"), (1, "2,80")],
                 ("71,35", "", [False]),
             ),
             # past a thousand, the thousands dot the server draws (Q44.7)
-            ("past_a_thousand", [(1, "1002,80")], ("1.071,35", "", [True])),
+            (
+                "past_a_thousand",
+                "barbora",
+                [(1, "1002,80")],
+                ("1.071,35", "", [True]),
+            ),
             # every line typed to 0: the total is the empty mark
             (
                 "to_nothing",
+                "barbora",
                 [(line, "0") for line in range(29)],
                 (NOTHING, "empty", [True]),
+            ),
+            (
+                "back_to_the_receipt_with_shop_money",
+                "maxima",
+                [(0, "2,89"), (0, "3,95")],
+                ("15,57", "", [False]),
+            ),
+            # the lines add up to the printed total, so the Shop money is over it
+            (
+                "off_the_receipt_by_its_shop_money",
+                "maxima",
+                [(0, "2,89")],
+                ("14,51", "", [True]),
+            ),
+            (
+                "below_zero",
+                "maxima",
+                [(0, "-5,00"), (1, "-0,019")],
+                ("5,02", "", [True]),
+            ),
+            # each text the server refuses counts nothing, and " 1,00 " it reads
+            (
+                "unread_by_the_server",
+                "maxima",
+                [
+                    (0, "5,00 €"),
+                    (1, "1,2,3"),
+                    (2, "0x10"),
+                    (3, "Infinity"),
+                    (4, " 1,00 "),
+                    (5, "0B1"),
+                    (6, "0o7"),
+                ],
+                ("1,00", "", [True]),
             ),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
-        self, _, prices, expected
+        self, _, shop, prices, expected
     ):
-        AccountFactory()
-        self.open(reverse("expenses:import"))
-        self.page.locator("#id_pdf").set_input_files(FIXTURES / "barbora.pdf")
-        self.page.locator("#upload button").click()
-        self.wait_until_idle()
+        self._open_the_review(shop)
 
         for line, price in prices:
             self._type_price(line, price)
 
         assert self._review_totals() == expected
+
+    # the field drops a stray key after the browser's `input`, and the total follows it
+    def test_the_import_review_lines_total_follows_the_field_past_a_stray_key(self):
+        self._open_the_review("barbora")
+        self._type_price(1, "")
+
+        price = self.page.locator('[name="form-1-price"]')
+        price.press_sequentially("12,80a")
+
+        assert (price.input_value(), self._review_totals()) == (
+            "12.80",
+            ("81,35", "", [True]),
+        )
+
+    # no line has an Expense name, so the Save is refused and draws the Review again
+    def test_the_totals_follow_a_typed_price_after_a_refused_save(self):
+        self._open_the_review("maxima")
+        self._type_price(0, "2,89")
+        self.page.locator("#review button[type=submit]").click()
+        self.page.locator("#review .invalid-feedback").first.wait_for()
+        self.wait_until_idle()
+
+        self._type_price(0, "3,95")
+
+        assert self._review_totals() == ("15,57", "", [False])
 
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):

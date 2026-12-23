@@ -2406,7 +2406,7 @@ msgstr ""
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:22 .\project\expenses\templates\expenses\import.html:7 .\project\expenses\templates\expenses\import.html:16 .\project\expenses\templates\expenses\includes\import_review.html:39 .\project\expenses\templates\expenses\index.html:21
+#: .\project\bookkeeping\templates\bookkeeping\month.html:27 .\project\expenses\templates\expenses\import.html:7 .\project\expenses\templates\expenses\import.html:16 .\project\expenses\templates\expenses\includes\import_review.html:43 .\project\expenses\templates\expenses\index.html:21
 msgid "Import receipt"
 msgstr "Importuoti čekį"
 
@@ -2462,7 +2462,7 @@ msgstr "Čekio nepavyko nuskaityti."
 msgid "Shop money cannot go on a skipped line."
 msgstr "Parduotuvės pinigų negalima priskirti praleistai eilutei."
 
-#: .\project\expenses\forms_import.py:1
+#: .\project\expenses\forms_import.py:235
 msgid "The Shop money line is not on this receipt."
 msgstr "Parduotuvės pinigų eilutės šiame čekyje nėra."
 
