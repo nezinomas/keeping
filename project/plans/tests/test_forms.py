@@ -228,7 +228,7 @@ def test_plan_edit_locks_the_year_and_category(main_user, kind):
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_edit_rewrites_its_own_years_rows(main_user, kind):
+def test_plan_edit_rewrites_only_its_own_rows(main_user, second_user, kind):
     types = _owned_types(kind, main_user.journal)
     plans = {"journal": main_user.journal, **kind.extra, **types}
     plan_jan = kind.factory(year=2026, month=1, price=10000, **plans)
@@ -236,6 +236,14 @@ def test_plan_edit_rewrites_its_own_years_rows(main_user, kind):
     kind.factory(year=2026, month=3, price=25000, **plans)
     for year, month in ((2025, 2), (2025, 4), (2027, 2), (2027, 4)):
         kind.factory(year=year, month=month, price=500, **plans)
+    # my category on their rows: only the journal tells them apart
+    for month in (2, 3, 4):
+        kind.factory(
+            **{**plans, "journal": second_user.journal},
+            year=2026,
+            month=month,
+            price=700,
+        )
     pks = {f: t.pk for f, t in types.items()}
 
     form = kind.form(
@@ -255,14 +263,19 @@ def test_plan_edit_rewrites_its_own_years_rows(main_user, kind):
     assert form.is_valid()
     form.save()
 
-    assert sorted(kind.model.objects.values_list("year", "month", "price")) == [
-        (2025, 2, 500),
-        (2025, 4, 500),
-        (2026, 1, 15000),
-        (2026, 3, 30000),
-        (2026, 4, 40000),
-        (2027, 2, 500),
-        (2027, 4, 500),
+    mine, theirs = main_user.journal.pk, second_user.journal.pk
+    actual = kind.model.objects.values_list("year", "month", "price", "journal")
+    assert sorted(actual) == [
+        (2025, 2, 500, mine),
+        (2025, 4, 500, mine),
+        (2026, 1, 15000, mine),
+        (2026, 2, 700, theirs),
+        (2026, 3, 700, theirs),
+        (2026, 3, 30000, mine),
+        (2026, 4, 700, theirs),
+        (2026, 4, 40000, mine),
+        (2027, 2, 500, mine),
+        (2027, 4, 500, mine),
     ]
 
 
@@ -644,10 +657,18 @@ def _create_query_count(main_user, kind, year, months):
     return _save_query_count(main_user, kind, data)
 
 
-def _update_query_count(main_user, kind, year, months):
-    instance = _stored_plans(main_user, kind, year, range(1, months + 1))
-    data = {**_months(year, months), **_grouping_of(kind, instance)}
+def _edit_query_count(main_user, kind, year, stored, posted):
+    instance = _stored_plans(main_user, kind, year, range(1, stored + 1))
+    data = {**_months(year, posted), **_grouping_of(kind, instance)}
     return _save_query_count(main_user, kind, data, instance=instance)
+
+
+def _update_query_count(main_user, kind, year, months):
+    return _edit_query_count(main_user, kind, year, stored=months, posted=months)
+
+
+def _empty_query_count(main_user, kind, year, months):
+    return _edit_query_count(main_user, kind, year, stored=months, posted=0)
 
 
 def _copy_query_count(main_user, kind, year, months):
@@ -660,6 +681,7 @@ def _copy_query_count(main_user, kind, year, months):
     [
         pytest.param(_create_query_count, id="create"),
         pytest.param(_update_query_count, id="update"),
+        pytest.param(_empty_query_count, id="empty"),
         pytest.param(_copy_query_count, id="copy"),
     ],
 )
