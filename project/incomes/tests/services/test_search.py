@@ -4,12 +4,15 @@ import factory
 import pytest
 from django.db.models.signals import post_save
 
+from ....accounts.tests.factories import AccountFactory
 from ...services.search import search_incomes
-from ..factories import IncomeFactory
+from ..factories import IncomeFactory, IncomeTypeFactory
 
 FOUND = (date(1999, 1, 1), "Income Type")
 SAME_MONTH = (date(1999, 1, 2), "Y")
 FEBRUARY = (date(1999, 2, 1), "Income Type")
+# the other field holds each word: only a plain word or the other flag finds it
+CROSSED = (date(2222, 1, 1), "Remark")
 
 
 @pytest.mark.django_db
@@ -26,25 +29,37 @@ FEBRUARY = (date(1999, 2, 1), "Income Type")
         ("-y 2000", []),
         ("a", []),
         ("in", []),  # in "Income Type", too short to search
-        ("type", [FEBRUARY, FOUND]),
+        ("type", [CROSSED, FEBRUARY, FOUND]),
         ("-c type", [FEBRUARY, FOUND]),
-        ("remark", [FOUND]),
+        ("remark", [CROSSED, FOUND]),
         ("-r remark", [FOUND]),
         ("1999.1 type", [FOUND]),
         ("1999-1 type", [FOUND]),
         ("-y 1999 -m 1 -c type", [FOUND]),
+        ("-r type", [CROSSED]),
+        ("kasa", []),  # the user's own account, which no search reads
     ],
 )
-def test_incomes_search(main_user, _search, found):
-    IncomeFactory(
-        date=date(1999, 1, 1), income_type__title="Income Type", remark="remark"
-    )
-    for on, title in (
-        (date(1999, 1, 2), "Y"),
-        (date(1999, 2, 1), "Income Type"),
-        (date(3333, 1, 1), "Y"),
+def test_incomes_search(main_user, second_user, _search, found):
+    for (on, title), remark in (
+        (FOUND, "a remark"),
+        (SAME_MONTH, "ZZZ"),
+        (FEBRUARY, "ZZZ"),
+        (CROSSED, "a type"),
+        ((date(3333, 1, 1), "Y"), "ZZZ"),
     ):
-        IncomeFactory(date=on, income_type__title=title, remark="ZZZ")
+        IncomeFactory(
+            date=on,
+            income_type__title=title,
+            account__title="Kasa",
+            remark=remark,
+        )
+    IncomeFactory(
+        date=date(1999, 1, 1),
+        income_type=IncomeTypeFactory(title="Their Type", journal=second_user.journal),
+        account=AccountFactory(title="Theirs", journal=second_user.journal),
+        remark="remark",
+    )
 
     actual = [
         (row["date"], row["income_type__title"])
