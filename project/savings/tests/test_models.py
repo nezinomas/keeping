@@ -749,19 +749,37 @@ def test_saving_balance_filter_by_types(main_user):
 
 
 @pytest.mark.parametrize(
-    "funds, expect_titles",
+    "read, funds, expect_titles",
     [
-        pytest.param([("B", "x"), ("A", "z")], ["B", "A"], id="every_type"),
-        pytest.param([("B", "x"), ("A", "x")], ["A", "B"], id="one_type_by_title"),
+        pytest.param(
+            lambda s: s.year(1999),
+            [("B", "x"), ("A", "z")],
+            ["B", "A"],
+            id="every_type",
+        ),
+        pytest.param(
+            lambda s: s.year(1999),
+            [("B", "x"), ("A", "x")],
+            ["A", "B"],
+            id="one_type_by_title",
+        ),
+        pytest.param(
+            lambda s: s.year_of_types(1999, ["z", "x"]),
+            [("C", "x"), ("A", "z"), ("B", "x")],
+            ["B", "C", "A"],
+            id="picked_types",
+        ),
     ],
 )
-def test_saving_balance_year_orders_by_type_then_title(main_user, funds, expect_titles):
+def test_saving_balance_year_orders_by_type_then_title(
+    main_user, read, funds, expect_titles
+):
     for title, fund_type in funds:
         SavingFactory(
             date=JAN_1999, saving_type=SavingTypeFactory(title=title, type=fund_type)
         )
 
-    actual = SavingBalanceModelService(main_user).year(1999)
+    actual = read(SavingBalanceModelService(main_user))
 
     assert [a.saving_type.title for a in actual] == expect_titles
 
