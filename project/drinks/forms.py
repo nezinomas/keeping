@@ -128,6 +128,12 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         )
 
 
+def year_field() -> forms.IntegerField:
+    return forms.IntegerField(
+        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
+    )
+
+
 def add_no_records_errors(
     form: forms.Form, fields: tuple[str, ...], years: list[int]
 ) -> None:
@@ -138,12 +144,8 @@ def add_no_records_errors(
 
 
 class TypicalYearForm(UserTodayMixin, forms.Form):
-    year_from = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
-    year_to = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
+    year_from = year_field()
+    year_to = year_field()
 
     field_order = ["year_from", "year_to"]
 
@@ -169,7 +171,7 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
         add_no_records_errors(self, ("year_from", "year_to"), self._years)
 
         # a reversed range is a mistake to report, not one to correct: swapping
-        # it would caption the chart with a span the user never asked for
+        # it would caption the chart with a range the user never asked for
         if year_from and year_to and year_from > year_to:
             self.add_error("year_from", _("Years must be in order"))
 
@@ -177,12 +179,8 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
 
 
 class DrinkCompareForm(UserTodayMixin, forms.Form):
-    year1 = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
-    year2 = forms.IntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2100)]
-    )
+    year1 = year_field()
+    year2 = year_field()
 
     field_order = ["year1", "year2"]
 

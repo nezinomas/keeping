@@ -13,44 +13,51 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize(
-    "drink_type, data, saved",
+    "drink_type, year, data, saved",
     [
         pytest.param(
             "beer",
+            1999,
             {"quantity": 2.5, "option": "beer", "date": "1999-01-01"},
             ("beer", 6.25, date(1999, 1, 1)),
             id="the_posted_drink",
         ),
         pytest.param(
             "wine",
+            1999,
             {"quantity": 8, "date": "1999-01-01"},
             ("wine", 64.0, date(1999, 1, 1)),
             id="no_option_takes_the_users_drink_type",
         ),
         pytest.param(
             "beer",
+            1999,
             {"quantity": 2.5, "option": "beer", "date": "1999-01-13"},
             ("beer", 6.25, date(1999, 1, 13)),
             id="the_chosen_day",
         ),
         pytest.param(
             "beer",
+            2000,
             {"quantity": 2.5, "option": "beer"},
-            ("beer", 6.25, date(1999, 1, 15)),
-            id="no_date_takes_today",
+            ("beer", 6.25, date(2000, 1, 15)),
+            id="no_date_takes_todays_day_in_the_header_year",
         ),
     ],
 )
 @time_machine.travel("1999-01-15")
 def test_quick_add_post_stores_the_drink(
-    client_logged, main_user, drink_type, data, saved
+    client_logged, main_user, drink_type, year, data, saved
 ):
     main_user.drink_type = drink_type
+    main_user.year = year
     main_user.save()
 
     response = client_logged.post(reverse("drinks:quick_add"), {**data, "tab": "index"})
 
-    stored = models.Drink.objects.values_list("option", "stdav", "date")
+    stored = models.Drink.objects.filter(user=main_user).values_list(
+        "option", "stdav", "date"
+    )
     assert (response.status_code, list(stored)) == (204, [saved])
 
 

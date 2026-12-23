@@ -42,6 +42,7 @@ from ...users.tests.factories import User
 from .. import forms, models, views
 from ..services.index_tab import ConversionRowViewModel, StdAvViewModel
 from .factories import DrinkFactory, DrinkTargetFactory
+from .services.card_notes import ARROW_NOTE
 
 pytestmark = pytest.mark.django_db
 
@@ -940,8 +941,12 @@ def test_typical_year_opens_on_the_header_year_alone(client_logged):
     assert [layer["label"] for layer in layers] == ["1999"]
 
 
-def test_typical_year_preset_fills_the_form_with_the_pooled_span(client_logged):
-    # a year before the span, so the form's own default (the first year) differs
+def test_typical_year_preset_fills_the_form_with_the_pooled_range(
+    client_logged, main_user
+):
+    main_user.year = 1999
+    main_user.save()
+    # a year before the range, so the form's own default (the first year) differs
     DrinkFactory(date=date(1997, 1, 1))
     DrinkFactory(date=date(1998, 1, 1))
     DrinkFactory(date=date(1999, 1, 1))
@@ -1014,8 +1019,10 @@ def test_tab_risk_heavy_panel_leaves_the_threshold_to_its_chart(client_logged):
 
 
 def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
-    client_logged, mocker
+    client_logged, main_user, mocker
 ):
+    main_user.year = 1999
+    main_user.save()
     view_today(mocker, date(1999, 6, 1))
     DrinkFactory(date=date(1999, 1, 10), stdav=7)
     DrinkFactory(date=date(1998, 1, 10), stdav=7)
@@ -1035,7 +1042,7 @@ def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
     parts = (
         "1% metų dienų iki šiandien",
         "Kalendorinės dienos, kuriomis užfiksuotas bent vienas vartojimas.",
-        "Rodyklė lygina su pernai iki tos pačios datos.",
+        ARROW_NOTE,
     )
     assert card[2] == "".join(f"<p>{part}</p>" for part in parts)
     # a label cannot hold markup, so it stays the parts run together
@@ -1141,6 +1148,17 @@ def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
         "cells": [("1999-01-02", drink_type, figure)],
         "acts": both_ways(DRINK_ACTS(pk)),
     }
+
+
+def test_tab_data_lists_a_drink_dated_after_today(client_logged, main_user, mocker):
+    view_today(mocker, date(1999, 1, 1))
+    main_user.year = 1999
+    main_user.save()
+    DrinkFactory(date=date(1999, 1, 2), stdav=2.5, option="beer")
+
+    page = client_logged.get(reverse("drinks:tab_data")).content.decode()
+
+    assert DRINK_ROW.findall(page) == [("1999-01-02", "Alus", "1,0 vnt")]
 
 
 # TabHistory View

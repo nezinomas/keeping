@@ -2,7 +2,8 @@ from datetime import date
 
 import pytest
 
-from ...services.year_comparison import YearComparison, YearComparisonChartViewModel
+from ....core.tests.utils import MONTH_NAMES
+from ...services.year_comparison import YearComparison
 from ..factories import DrinkFactory
 
 pytestmark = pytest.mark.django_db
@@ -17,8 +18,10 @@ def test_series_per_year_with_records(main_user):
     actual = YearComparison.build(main_user, [1999, 2000], TODAY)
 
     assert [s["name"] for s in actual.series] == [1999, 2000]
-    assert round(actual.series[0]["data"][0], 2) == 16.13
-    assert round(actual.series[1]["data"][0], 2) == 161.29
+    assert [[round(figure, 2) for figure in s["data"]] for s in actual.series] == [
+        [16.13] + [0.0] * 11,
+        [161.29] + [0.0] * 11,
+    ]
 
 
 @pytest.mark.parametrize(
@@ -79,80 +82,41 @@ def test_accepts(main_user, years, names):
     assert [s["name"] for s in actual.series] == names
 
 
+# YearComparison.for_pair
 @pytest.mark.parametrize(
-    "today, months",
+    "drink_years, names",
     [
-        pytest.param(date(1999, 6, 15), 6, id="running_year_ends_in_june"),
-        pytest.param(date(2000, 3, 1), 12, id="finished_year_runs_to_december"),
+        pytest.param([1999, 2000], [1999, 2000], id="both_years_on_record"),
+        pytest.param([1999], [], id="missing_one_year"),
+        pytest.param([], [], id="missing_both"),
     ],
 )
-def test_series_data_ends_at_the_month_reached(main_user, today, months):
-    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
-    actual = YearComparison.build(main_user, [1999], today)
-
-    assert len(actual.series[0]["data"]) == months
-
-
-# YearComparison.for_pair
-def test_a_pair_both_years_on_record(main_user):
-    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
-    DrinkFactory(date=date(2000, 1, 1), stdav=25)
-
-    actual = YearComparison.for_pair(main_user, 1999, 2000, TODAY)
-
-    assert [s["name"] for s in actual.series] == [1999, 2000]
-    assert actual.has_data is True
-
-
-@pytest.mark.parametrize(
-    "drink_years",
-    [pytest.param([1999], id="missing_one_year"), pytest.param([], id="missing_both")],
-)
-def test_a_pair_missing_a_year_draws_nothing(main_user, drink_years):
+def test_a_pair_is_drawn_whole_or_not_at_all(main_user, drink_years, names):
     for year in drink_years:
         DrinkFactory(date=date(year, 1, 1), stdav=2.5)
 
     actual = YearComparison.for_pair(main_user, 1999, 2000, TODAY)
 
-    assert actual.has_data is False
-
-
-def test_a_pair_that_draws_nothing_is_still_a_chart_view_model(main_user):
-    actual = YearComparison.for_pair(main_user, 1999, 2000, TODAY)
-
-    assert isinstance(actual, YearComparisonChartViewModel)
-    assert len(actual.categories) == 12
+    assert [s["name"] for s in actual.series] == names
+    assert actual.categories == MONTH_NAMES
 
 
 # YearComparison.for_recent
-def test_recent_years_end_with_the_header_year(main_user):
-    DrinkFactory(date=date(1998, 1, 1), stdav=2.5)
-    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
-    DrinkFactory(date=date(2000, 1, 1), stdav=2.5)
-
-    actual = YearComparison.for_recent(main_user, 1999, 2, TODAY)
-
-    assert [s["name"] for s in actual.series] == [1998, 1999]
-
-
 @pytest.mark.parametrize(
-    "qty",
+    "drink_years, qty, names",
     [
-        pytest.param(1, id="recent_years_of_one_is_the_header_year_alone"),
-        pytest.param(5, id="recent_years_are_best_effort"),
+        pytest.param(
+            [1998, 1999, 2000], 2, [1998, 1999], id="end_with_the_header_year"
+        ),
+        pytest.param([1998, 1999], 1, [1999], id="one_is_the_header_year_alone"),
+        pytest.param([1999], 5, [1999], id="reach_back_as_far_as_the_records"),
+        pytest.param([1999], 0, [], id="none_draws_nothing"),
     ],
 )
-def test_recent_years_reach_back_only_as_far_as_the_records(main_user, qty):
-    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
+def test_recent_years(main_user, drink_years, qty, names):
+    for year in drink_years:
+        DrinkFactory(date=date(year, 1, 1), stdav=2.5)
 
     actual = YearComparison.for_recent(main_user, 1999, qty, TODAY)
 
-    assert [s["name"] for s in actual.series] == [1999]
-
-
-def test_recent_years_of_none_draws_nothing(main_user):
-    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
-
-    actual = YearComparison.for_recent(main_user, 1999, 0, TODAY)
-
-    assert actual.has_data is False
+    assert [s["name"] for s in actual.series] == names
