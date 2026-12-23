@@ -1,26 +1,15 @@
 from django import forms
 from django.utils.translation import gettext as _
 
-from ..accounts.forms import ACCOUNT_CLOSED
+from ..accounts.forms import AccountPriceFormMixin
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.convert_price import PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
-from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
+from ..core.lib.form_fields import date_field, pin
+from ..core.mixins.forms import UserTodayMixin, YearNotLaterMixin
 from .models import Income, IncomeType
 from .services.model_services import IncomeTypeModelService
 
 
-class IncomeForm(
-    UserTodayMixin,
-    ClosedYearMixin,
-    PriceToCentsFormMixin,
-    YearNotLaterMixin,
-    forms.ModelForm,
-):
-    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
-    price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
-
+class IncomeForm(YearNotLaterMixin, AccountPriceFormMixin):
     class Meta:
         model = Income
         fields = ("date", "price", "remark", "account", "income_type")
