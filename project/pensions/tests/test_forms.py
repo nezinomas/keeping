@@ -23,7 +23,10 @@ def test_pension_type_init_fields(main_user):
     form = PensionTypeForm(user=main_user, today=TODAY).as_p()
 
     assert '<input type="text" name="title"' in form
-    assert '<select name="user"' not in form
+    assert ">Fondo pavadinimas:</label>" in form
+    assert '<input type="hidden" name="journal"' in form
+    assert '<select name="journal"' not in form
+    assert 'name="closed"' not in form
 
 
 def test_pension_type_valid_data(main_user):
@@ -72,6 +75,22 @@ def test_pension_init_fields(main_user):
     assert '<input type="text" name="price"' in form
     assert '<input type="text" name="fee"' in form
     assert '<textarea name="remark"' in form
+
+
+@pytest.mark.parametrize(
+    ("field", "label"),
+    [
+        ("date", "Data"),
+        ("pension_type", "Fondas"),
+        ("price", "Suma"),
+        ("fee", "Mokestis"),
+        ("remark", "Pastaba"),
+    ],
+)
+def test_pension_form_labels(main_user, field, label):
+    form = PensionForm(user=main_user, today=TODAY)
+
+    assert form[field].label == label
 
 
 @pytest.mark.parametrize(
