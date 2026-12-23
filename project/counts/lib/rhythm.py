@@ -154,14 +154,23 @@ class Rhythm:
         return rate
 
     @property
+    def has_current_gap(self) -> bool:
+        return self.boundary.is_current and bool(self._dates_to_today)
+
+    @property
     def current_gap(self) -> int:
         gap = 0
 
-        if self._dates:
-            gap = (self.boundary.today - max(self._dates)).days
+        if self._dates_to_today:
+            gap = (self.boundary.today - max(self._dates_to_today)).days
 
         return gap
 
-    @property
-    def _dates(self) -> list[date]:
-        return [record["date"] for record in self.records]
+    @cached_property
+    def _dates_to_today(self) -> list[date]:
+        """A Record dated ahead has not happened yet."""
+        return [
+            record["date"]
+            for record in self.records
+            if record["date"] <= self.boundary.today
+        ]

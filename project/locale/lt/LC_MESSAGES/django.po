@@ -757,7 +757,7 @@ msgstr "Kiekis"
 #: .\project\core\tests\lib\test_calendar_grid.py:167
 #: .\project\core\tests\lib\test_calendar_grid.py:185
 #: .\project\core\tests\lib\test_calendar_grid.py:223
-#: .\project\counts\services\cards.py:50
+#: .\project\counts\services\cards.py:67
 msgid "Gap"
 msgstr "Tarpas"
 
@@ -1025,16 +1025,16 @@ msgstr "Pavadinimas per daug panašus į jau esantį „%(title)s“."
 msgid "“%(title)s” already exists."
 msgstr "„%(title)s“ jau yra."
 
-#: .\project\counts\services\cards.py:15
+#: .\project\counts\services\cards.py:22
 msgid "Total ever"
 msgstr "Iš viso"
 
-#: .\project\counts\services\cards.py:23
+#: .\project\counts\services\cards.py:30
 #, python-format
 msgid "since %(year)s"
 msgstr "nuo %(year)s"
 
-#: .\project\counts\services\cards.py:41
+#: .\project\counts\services\cards.py:58
 msgctxt "counts card"
 msgid "This year"
 msgstr "Šiais metais"
@@ -1044,64 +1044,72 @@ msgctxt "overview card"
 msgid "This year"
 msgstr "Šiais metais"
 
-#: .\project\counts\services\cards.py:56
+#: .\project\counts\services\cards.py:73
 #, python-format
 msgid "typically %(days)s d."
 msgstr "įprastai %(days)s d."
 
-#: .\project\counts\services\cards.py:72
+#: .\project\counts\services\cards.py:82
 msgid "Days since the last record"
 msgstr "Dienos nuo paskutinio įrašo"
 
-#: .\project\counts\services\cards.py:85
+#: .\project\counts\services\cards.py:100
 msgctxt "counts card"
 msgid "Years"
 msgstr "Metų"
 
-#: .\project\counts\services\cards.py:87
+#: .\project\counts\services\cards.py:109
 msgid "Years with at least one record"
 msgstr "Metai, kuriais yra bent vienas įrašas"
 
-#: .\project\counts\services\cards.py:100
+#: .\project\counts\services\cards.py:113
 msgid "Median year"
 msgstr "Vidutiniai metai"
 
-#: .\project\counts\services\cards.py:101
-msgid "The median of the yearly totals"
-msgstr "Metinių sumų mediana"
+#: .\project\counts\services\cards.py:137
+msgid "The median of the finished years' totals"
+msgstr "Pasibaigusių metų sumų mediana"
 
-#: .\project\counts\services\cards.py:111
+#: .\project\counts\services\cards.py:126
+msgid "No finished year yet"
+msgstr "Dar nėra pasibaigusių metų"
+
+#: .\project\counts\services\cards.py:50
+msgid "No gaps yet"
+msgstr "Dar nėra tarpų"
+
+#: .\project\counts\services\cards.py:128
 #, python-format
 msgid "from %(low)s to %(high)s"
 msgstr "nuo %(low)s iki %(high)s"
 
-#: .\project\counts\services\cards.py:129
+#: .\project\counts\services\cards.py:146
 msgid "Per year"
 msgstr "Per metus"
 
-#: .\project\counts\services\cards.py:135
+#: .\project\counts\services\cards.py:152
 #, python-format
 msgid "this year: %(value)s"
 msgstr "šiemet: %(value)s"
 
-#: .\project\counts\services\cards.py:146
+#: .\project\counts\services\cards.py:163
 msgid "Records a year, at this year's pace"
 msgstr "Įrašų per metus, šių metų tempu"
 
-#: .\project\counts\services\cards.py:150
+#: .\project\counts\services\cards.py:167
 msgid "Typical gap"
 msgstr "Tipinis tarpas"
 
-#: .\project\counts\services\cards.py:159
+#: .\project\counts\services\cards.py:176
 #, python-format
 msgid "this year: %(days)s d."
 msgstr "šiemet: %(days)s d."
 
-#: .\project\counts\services\cards.py:167
+#: .\project\counts\services\cards.py:184
 msgid "The median of every gap"
 msgstr "Visų tarpų mediana"
 
-#: .\project\counts\services\cards.py:171
+#: .\project\counts\services\cards.py:188
 msgid "Longest gap"
 msgstr "Ilgiausias tarpas"
 

@@ -21,6 +21,7 @@
 {% block tab_listeners %}
 <script nonce="{{ csp_nonce }}">
     function initCountsCharts() {
+        paperDropDetachedCharts();
         if (document.getElementById('chart-months-container')) {
             {# the three share a row: one margin keeps their x axes on one line however their labels tilt #}
             chartPeriodicity('chart-weekdays-data', 'chart-weekdays-container', 60);

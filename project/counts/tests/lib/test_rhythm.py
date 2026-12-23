@@ -208,6 +208,14 @@ def test_the_rate_is_zero_under_thirty_days(dates, today):
             8,
             id="after_a_completed_gap_from_the_last_record",
         ),
+        pytest.param(
+            (date(1999, 1, 1), date(1999, 1, 20)),
+            10,
+            id="a_record_ahead_is_not_the_last",
+        ),
+        pytest.param(
+            (date(1999, 1, 1), date(1999, 1, 11)), 0, id="a_record_today_is_the_last"
+        ),
         pytest.param((), 0, id="no_records"),
     ],
 )
@@ -279,6 +287,12 @@ def test_year_records_counts_the_records_of_the_year_on_view(dates, expect):
             730,
             "1997-01-01 → 1999-01-01",
             id="across_the_counters_whole_life",
+        ),
+        pytest.param(
+            (date(1999, 1, 1), date(1999, 1, 3), date(2000, 3, 1)),
+            423,
+            "1999-01-03 → 2000-03-01",
+            id="up_to_a_record_ahead",
         ),
     ],
 )
