@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from ....accounts.tests.factories import AccountFactory
 from ... import models
 from ...services.model_services import (
     ExpenseKeywordModelService,
@@ -59,20 +60,25 @@ class TestExpenseService:
         }
 
     def test_expenses_list_ordering(self, service):
-        # the rows of one date follow their ids neither up nor down
-        for when, type_title, name in [
-            (date(2000, 1, 1), "Type_A", "Name_1"),
+        # titles follow the ids of their types, names and rows neither up nor down,
+        # and no more the price, account and `valid_for` numbered with the rows
+        rows = [
+            (date(2025, 1, 1), "Type_B", "Name_0"),
             (date(2025, 1, 1), "Type_A", "Name_2"),
             (date(2025, 1, 1), "Type_A", "Name_1"),
             (date(2025, 1, 1), "Type_A", "Name_3"),
-            (date(2025, 1, 1), "Type_B", "Name_0"),
-        ]:
+            (date(2025, 1, 1), "Type_C", "Name_0"),
+            (date(2000, 1, 1), "Type_A", "Name_1"),
+        ]
+        for number, (when, type_title, name) in enumerate(rows, start=1):
             expense_type = factories.ExpenseTypeFactory(title=type_title)
             factories.ExpenseFactory(
                 date=when,
+                price=number,
+                account=AccountFactory(title=f"Account{number}"),
                 expense_type=expense_type,
                 expense_name=factories.ExpenseNameFactory(
-                    title=name, parent=expense_type
+                    title=name, parent=expense_type, valid_for=number
                 ),
             )
 
@@ -86,6 +92,7 @@ class TestExpenseService:
             (2025, "Type_A", "Name_2"),
             (2025, "Type_A", "Name_3"),
             (2025, "Type_B", "Name_0"),
+            (2025, "Type_C", "Name_0"),
             (2000, "Type_A", "Name_1"),
         ]
 
