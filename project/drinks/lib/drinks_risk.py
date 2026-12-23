@@ -73,6 +73,10 @@ class RiskStats:
         self._year = YearBoundary(year=year, today=today)
         self.current_year = self._year.year
 
+    @property
+    def days_elapsed(self) -> int:
+        return self._year.days_elapsed
+
     @staticmethod
     def _week_start(day: date) -> date:
         return day - timedelta(days=day.weekday())

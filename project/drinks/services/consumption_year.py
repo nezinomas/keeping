@@ -2,7 +2,6 @@ from datetime import date
 from functools import cached_property
 
 from ...core.lib.day_stats import NoPastRecord, PastRecord
-from ..lib.daily_limit import DailyLimit, NoDailyLimit
 from ..lib.drinks_options import DrinkConverter
 from ..lib.drinks_stats import DataRow
 from .model_services import (
@@ -31,23 +30,17 @@ class ConsumptionYear:
 
     @cached_property
     def monthly(self) -> list[DataRow]:
-        return [DataRow(**row) for row in self._service.sum_by_month(self.year)]
+        rows = self._service.sum_by_month(self.year, self.today)
+        return [DataRow(**row) for row in rows]
 
     @cached_property
     def daily_rows(self) -> list[dict]:
         """The daily rows unconverted, for core modules that take dicts."""
-        return list(self._service.sum_by_day(self.year))
+        return list(self._service.sum_by_day(self.year, self.today))
 
     @cached_property
     def target(self) -> DrinkTargetDTO | NoDrinkTarget:
         return DrinkTargetModelService(self.user).get_target(self.year)
-
-    @cached_property
-    def limit(self) -> DailyLimit | NoDailyLimit:
-        """The Drink Target as a chart draws it."""
-        if not self.target.qty:
-            return NoDailyLimit()
-        return DailyLimit(self.target.qty)
 
     @cached_property
     def earlier(self) -> PastRecord | NoPastRecord:

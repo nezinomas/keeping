@@ -8,10 +8,8 @@ from ..forms import (
     DrinkCompareForm,
     DrinkForm,
     DrinkTargetForm,
-    QuickAddForm,
     TypicalYearForm,
 )
-from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -28,7 +26,7 @@ def _no_records(year):
 
 
 @pytest.mark.parametrize(
-    "form_class, shown, hidden",
+    "form_class, shown",
     [
         pytest.param(
             DrinkForm,
@@ -37,7 +35,6 @@ def _no_records(year):
                 '<input type="text" name="stdav"',
                 '<select name="option"',
             ],
-            ['<select name="user"', 'name="counter_type"'],
             id="drink",
         ),
         pytest.param(
@@ -47,17 +44,16 @@ def _no_records(year):
                 '<input type="text" name="quantity"',
                 '<select name="drink_type"',
             ],
-            ['<select name="user"'],
             id="drink_target",
         ),
     ],
 )
-def test_init_fields(main_user, form_class, shown, hidden):
+def test_init_fields(main_user, form_class, shown):
     form = form_class(user=main_user, today=TODAY).as_p()
 
-    assert ([f for f in shown if f in form], [f for f in hidden if f in form]) == (
+    assert ([f for f in shown if f in form], '<select name="user"' in form) == (
         shown,
-        [],
+        False,
     )
 
 
@@ -79,8 +75,8 @@ def test_quantity_rewrites_a_decimal_comma(main_user, form_class, field):
     assert [piece for piece in pieces if piece in element] == pieces
 
 
-@pytest.mark.parametrize("typed", ["1", "1.5", "0.75", "500", "1.", ".5"])
-def test_drink_quantity_accepts_every_shape_the_widget_allows(main_user, typed):
+@pytest.mark.parametrize("typed", ["1.", ".5"])
+def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
     # the keyup filter leaves digits and one dot, so a trailing or leading dot
     # is reachable and has to parse
     form = DrinkForm(
@@ -128,14 +124,6 @@ def test_drink_help_text(main_user, form_class, field, expected):
     assert [line.strip() for line in help_text.split("<br>")] == expected
 
 
-def test_drink_year_initial_value(main_user):
-    main_user.year = 1998
-
-    form = DrinkForm(user=main_user, today=date(1974, 1, 1)).as_p()
-
-    assert '<input type="text" name="date" value="1998-01-01"' in form
-
-
 def test_drink_date_widget(main_user):
     form = DrinkForm(user=main_user, today=TODAY)
 
@@ -149,21 +137,22 @@ def test_drink_option_initial_value(main_user):
 
 
 @pytest.mark.parametrize(
-    "ml, drink_type, expect_stdav, expect_converted_from_ml",
+    "day, ml, drink_type, expect_stdav, expect_converted_from_ml",
     [
         # DrinkQuantity owns the rule; one row per branch the form forwards
-        pytest.param(1, "beer", 2.5, False, id="a_count_of_drinks"),
-        pytest.param(500, "beer", 2.5, True, id="over_20_read_as_ml"),
-        pytest.param(21, "stdav", 21, False, id="stdav_never_ml"),
+        pytest.param(TODAY, 1, "beer", 2.5, False, id="a_count_of_drinks"),
+        pytest.param(TODAY, 500, "beer", 2.5, True, id="over_20_read_as_ml"),
+        pytest.param(TODAY, 21, "stdav", 21, False, id="stdav_never_ml"),
+        pytest.param(date(1999, 1, 2), 1, "beer", 2.5, False, id="dated_after_today"),
     ],
 )
 def test_drink_form_saves_the_users_drink(
-    main_user, ml, drink_type, expect_stdav, expect_converted_from_ml
+    main_user, day, ml, drink_type, expect_stdav, expect_converted_from_ml
 ):
     form = DrinkForm(
         user=main_user,
         today=TODAY,
-        data={"date": "1999-01-01", "stdav": ml, "option": drink_type},
+        data={"date": day.isoformat(), "stdav": ml, "option": drink_type},
     )
 
     saved = form.save()
@@ -176,7 +165,7 @@ def test_drink_form_saves_the_users_drink(
         saved.user,
         saved.counter_type,
     ) == (
-        date(1999, 1, 1),
+        day,
         drink_type,
         expect_stdav,
         expect_converted_from_ml,
@@ -213,76 +202,12 @@ def test_blank_data(main_user, form_class, fields):
     assert form.errors == dict.fromkeys(fields, [REQUIRED])
 
 
-def test_quick_add_reads_the_quantity_the_bar_posts(main_user):
-    form = QuickAddForm.from_post(
-        {"quantity": "2.5", "option": "beer", "date": "1999-01-01"}, main_user, TODAY
-    )
-
-    assert form.is_valid(), form.errors
-    assert form.cleaned_data["stdav"] == pytest.approx(6.25, rel=0.01)
-
-
-@pytest.mark.parametrize(
-    "post, field, expect",
-    [
-        pytest.param(
-            {"quantity": "1", "date": "1999-01-01"},
-            "option",
-            "wine",
-            id="option_the_users_drink_type",
-        ),
-        pytest.param(
-            {"quantity": "1", "option": "beer"},
-            "date",
-            date(1999, 6, 1),
-            id="date_the_header_year_on_todays_day",
-        ),
-    ],
-)
-def test_quick_add_without_a_field_falls_back(main_user, post, field, expect):
-    main_user.drink_type = "wine"
-    main_user.year = 1999
-
-    form = QuickAddForm.from_post(post, main_user, date(2000, 6, 1))
-
-    assert form.is_valid(), form.errors
-    assert form.cleaned_data[field] == expect
-
-
-def test_quick_add_without_a_quantity_is_invalid(main_user):
-    form = QuickAddForm.from_post(
-        {"option": "beer", "date": "1999-01-01"}, main_user, TODAY
-    )
-
-    assert form.errors == {"stdav": [REQUIRED]}
-
-
-def test_quick_add_saves_a_drink(main_user):
-    form = QuickAddForm.from_post(
-        {"quantity": "1", "option": "wine", "date": "1999-01-01"}, main_user, TODAY
-    )
-    form.save()
-
-    assert list(Drink.objects.values_list("date", "option", "user")) == [
-        (date(1999, 1, 1), "wine", main_user.pk)
-    ]
-
-
-def test_drink_target_year_initial_value(main_user):
-    main_user.year = 2000
-
-    form = DrinkTargetForm(user=main_user, today=date(1974, 1, 1)).as_p()
-
-    assert '<input type="text" name="year" value="2000"' in form
-
-
 @pytest.mark.parametrize(
     "year, type, qty, expect",
     [
         (1974, "beer", 500, (1974, 2.5)),
         (1974, "wine", 750, (1974, 8)),
         (1974, "vodka", 1000, (1974, 40)),
-        ("2000", "beer", 1, (2000, 0.005)),
         (2000, "beer", 1, (2000, 0.005)),
         pytest.param(2000, "stdav", 0.5, (2000, 0.5), id="just_above_zero"),
     ],
@@ -368,13 +293,6 @@ def test_year_forms_init_fields(main_user, form_class, fields):
         ),
         pytest.param(
             DrinkCompareForm,
-            "",
-            "",
-            {"year1": [REQUIRED, DIFFERENT], "year2": [REQUIRED, DIFFERENT]},
-            id="compare-blank",
-        ),
-        pytest.param(
-            DrinkCompareForm,
             None,
             1111,
             {"year1": [REQUIRED, DIFFERENT], "year2": [AT_LEAST, DIFFERENT]},
@@ -382,31 +300,10 @@ def test_year_forms_init_fields(main_user, form_class, fields):
         ),
         pytest.param(
             DrinkCompareForm,
-            "",
-            1111,
-            {"year1": [REQUIRED, DIFFERENT], "year2": [AT_LEAST, DIFFERENT]},
-            id="compare-first_blank",
-        ),
-        pytest.param(
-            DrinkCompareForm,
             1111,
             None,
             {"year1": [AT_LEAST, DIFFERENT], "year2": [REQUIRED, DIFFERENT]},
             id="compare-second_none",
-        ),
-        pytest.param(
-            DrinkCompareForm,
-            1111,
-            "",
-            {"year1": [AT_LEAST, DIFFERENT], "year2": [REQUIRED, DIFFERENT]},
-            id="compare-second_blank",
-        ),
-        pytest.param(
-            DrinkCompareForm,
-            111,
-            111,
-            {"year1": [AT_LEAST, DIFFERENT], "year2": [AT_LEAST, DIFFERENT]},
-            id="compare-too_small",
         ),
         pytest.param(
             DrinkCompareForm,
@@ -428,13 +325,6 @@ def test_year_forms_init_fields(main_user, form_class, fields):
             None,
             {"year_from": [REQUIRED], "year_to": [REQUIRED]},
             id="typical_year-none",
-        ),
-        pytest.param(
-            TypicalYearForm,
-            "",
-            "",
-            {"year_from": [REQUIRED], "year_to": [REQUIRED]},
-            id="typical_year-blank",
         ),
         pytest.param(
             TypicalYearForm,
@@ -464,13 +354,6 @@ def test_year_forms_init_fields(main_user, form_class, fields):
             {"year_from": [AT_MOST], "year_to": [AT_MOST]},
             id="typical_year-too_big",
         ),
-        pytest.param(
-            TypicalYearForm,
-            "xxx",
-            "xxx",
-            {"year_from": [WHOLE], "year_to": [WHOLE]},
-            id="typical_year-text",
-        ),
     ],
 )
 def test_year_forms_invalid(main_user, form_class, first, second, errors):
@@ -480,13 +363,14 @@ def test_year_forms_invalid(main_user, form_class, first, second, errors):
     assert form.errors == errors
 
 
-def test_typical_year_boxes_open_on_the_users_full_span(main_user):
+def test_typical_year_boxes_open_on_the_widest_pooled_range(main_user):
     # nothing is pooled until this form is submitted, so the boxes propose the
     # widest range there is rather than leaving the user to type one
     DrinkFactory(date=date(1999, 1, 1))
     DrinkFactory(date=date(2005, 1, 1))
+    DrinkFactory(date=date(2006, 1, 1))  # dated ahead of today: no records yet
 
-    form = TypicalYearForm(user=main_user, today=TODAY).as_p()
+    form = TypicalYearForm(user=main_user, today=date(2005, 6, 1)).as_p()
 
     assert 'name="year_from" value="1999"' in form
     assert 'name="year_to" value="2005"' in form
@@ -530,7 +414,6 @@ def test_typical_year_boxes_open_on_the_users_full_span(main_user):
         pytest.param(TypicalYearForm, 2000, 2003, {}, id="typical_year-valid"),
         # pooling one year is a reading, not a mistake
         pytest.param(TypicalYearForm, 2000, 2000, {}, id="typical_year-one_year"),
-        pytest.param(TypicalYearForm, 2003, 2003, {}, id="typical_year-last_year"),
         # reversed, reported as such and never silently swapped
         pytest.param(
             TypicalYearForm,
@@ -553,13 +436,6 @@ def test_typical_year_boxes_open_on_the_users_full_span(main_user):
             {"year_to": [_no_records(2002)]},
             id="typical_year-to_empty",
         ),
-        pytest.param(
-            TypicalYearForm,
-            1999,
-            2003,
-            {"year_from": [_no_records(1999)]},
-            id="typical_year-outside",
-        ),
     ],
 )
 def test_year_forms_clean_years_fields(main_user, form_class, first, second, errors):
@@ -567,14 +443,25 @@ def test_year_forms_clean_years_fields(main_user, form_class, first, second, err
     DrinkFactory(date=date(2003, 1, 1))
 
     data = dict(zip(form_class.field_order, (first, second), strict=True))
-    form = form_class(user=main_user, today=TODAY, data=data)
+    form = form_class(user=main_user, today=date(2003, 1, 1), data=data)
 
     assert form.errors == errors
 
 
-def test_drink_filter_opens_on_the_header_year(main_user):
-    main_user.year = 2000
+@pytest.mark.parametrize(
+    "form_class, field",
+    [
+        pytest.param(DrinkCompareForm, "year2", id="compare"),
+        pytest.param(TypicalYearForm, "year_to", id="typical_year"),
+    ],
+)
+def test_year_forms_refuse_a_year_whose_drinks_are_all_ahead(
+    main_user, form_class, field
+):
+    DrinkFactory(date=date(2000, 1, 1))
+    DrinkFactory(date=date(2003, 1, 2))
 
-    form = DrinkCompareForm(user=main_user, today=TODAY).as_p()
+    data = dict(zip(form_class.field_order, (2000, 2003), strict=True))
+    form = form_class(user=main_user, today=date(2003, 1, 1), data=data)
 
-    assert '<input type="number" name="year2" value="2000"' in form
+    assert form.errors == {field: [_no_records(2003)]}

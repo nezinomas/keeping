@@ -19,7 +19,9 @@ reading converts from.
 _Avoid_: option, category, beverage
 
 **Drink**:
-One amount recorded on one date.
+One amount recorded on one date. A Drink dated after today counts from its day: until
+then the Data Tab lists it, no figure reads it, and a year holding no other Drink has no
+records.
 _Avoid_: entry, record, log, counter
 
 **Drink Quantity**:

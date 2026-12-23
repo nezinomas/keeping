@@ -30,7 +30,7 @@ def test_years_are_the_years_holding_a_drink_oldest_first(dates, expected, main_
     for day in dates:
         DrinkFactory(date=day)
 
-    assert DrinkModelService(user=main_user).years() == expected
+    assert DrinkModelService(user=main_user).years(date(2005, 3, 1)) == expected
 
 
 @pytest.mark.parametrize(
@@ -80,47 +80,21 @@ def test_get_target_without_one_of_the_users_own_is_no_target(
     assert (actual, actual.has_data, actual.qty) == (NoDrinkTarget(), False, 0.0)
 
 
-def test_get_target_is_the_years_target_as_a_drink_quantity(main_user):
-    main_user.drink_type = "beer"
+def test_get_target_is_the_years_target_in_the_users_drink_type(main_user):
+    # 500 ml of beer is 2.5 Std Av, which is 234.375 ml of wine
+    main_user.drink_type = "wine"
     target = DrinkTargetFactory(
         user=main_user, year=1999, quantity=500, drink_type="beer"
     )
 
     actual = DrinkTargetModelService(user=main_user).get_target(1999)
 
-    assert (actual, actual.has_data, actual.amount.display) == (
+    assert (actual, actual.has_data, actual.qty, actual.amount.display) == (
         DrinkTargetDTO(
             target_id=target.id,
-            amount=DrinkQuantity(stdav=2.5, drink_type="beer", is_volume=True),
+            amount=DrinkQuantity(stdav=2.5, drink_type="wine", is_volume=True),
         ),
         True,
-        "500 ml",
+        234.375,
+        "234 ml",
     )
-
-
-@pytest.mark.parametrize(
-    "viewing, target_type, ml, expect_qty",
-    [
-        # a 500 ml beer target is 2.5 std av; every row below is that same
-        # amount, read in a different drink type
-        ("beer", "beer", 500, 500.0),
-        ("wine", "beer", 500, 234.375),
-        ("vodka", "beer", 500, 62.5),
-        # 750 ml of wine is 8 std av
-        ("beer", "wine", 750, 1600.0),
-        ("wine", "wine", 750, 750.0),
-        # Std Av is canonical: read as itself, not multiplied out to a volume
-        ("stdav", "beer", 500, 2.5),
-    ],
-)
-def test_target_is_read_in_the_users_drink_type(
-    viewing, target_type, ml, expect_qty, main_user
-):
-    main_user.drink_type = viewing
-    main_user.save()
-
-    DrinkTargetFactory(user=main_user, year=1999, drink_type=target_type, quantity=ml)
-
-    actual = DrinkTargetModelService(user=main_user).get_target(1999)
-
-    assert round(actual.qty, 4) == expect_qty

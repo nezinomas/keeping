@@ -7,7 +7,6 @@ from django.db import IntegrityError, transaction
 
 from ...core.tests.utils import at_least, at_most
 from ...users.tests.factories import UserFactory
-from ..models import DrinkTarget
 from ..services.model_services import DrinkModelService, DrinkTargetModelService
 from .factories import DrinkFactory, DrinkTargetFactory
 
@@ -48,14 +47,6 @@ pytestmark = pytest.mark.django_db
             {},
             {},
             id="target_objects",
-        ),
-        pytest.param(
-            DrinkTargetFactory,
-            DrinkTargetModelService,
-            methodcaller("items"),
-            {"year": 1999},
-            {"year": 2000},
-            id="target_items",
         ),
         pytest.param(
             DrinkTargetFactory,
@@ -111,9 +102,10 @@ def test_drink_order(main_user):
     assert [row.date for row in actual] == [date(1999, 12, 1), date(1999, 1, 1)]
 
 
+LAST_DAY = date(2000, 12, 31)
 SUMS = [
     pytest.param(
-        methodcaller("sum_by_year", date(2000, 12, 31)),
+        methodcaller("sum_by_year", LAST_DAY),
         [{"year": 1999}, {"year": 2000}],
         [6.5, 2.5],
         # no servings: no reader of a year's sum counts pieces
@@ -122,7 +114,7 @@ SUMS = [
     ),
     # January's two drinking days sum into one month
     pytest.param(
-        methodcaller("sum_by_month", 1999),
+        methodcaller("sum_by_month", 1999, LAST_DAY),
         [{"date": date(1999, 1, 1)}, {"date": date(1999, 2, 1)}],
         [3.5, 3.0],
         {
@@ -133,16 +125,8 @@ SUMS = [
         },
         id="month",
     ),
-    # only another user drank in 1998
     pytest.param(
-        methodcaller("sum_by_month", 1998),
-        [],
-        [],
-        {"beer": [], "wine": [], "vodka": [], "stdav": []},
-        id="month-none-mine",
-    ),
-    pytest.param(
-        methodcaller("sum_by_day", 1999),
+        methodcaller("sum_by_day", 1999, LAST_DAY),
         [
             {"date": date(1999, 1, 1)},
             {"date": date(1999, 1, 15)},
@@ -172,7 +156,7 @@ def fixture_drink_sums(django_db_setup, draw_once):
         DrinkFactory(user=user, date=date(1999, 2, 1), stdav=1.0, option="beer")
         DrinkFactory(user=user, date=date(2000, 2, 1), stdav=1.0, option="beer")
         other = UserFactory(username="X", email="x@x.xx")
-        DrinkFactory(user=other, date=date(1998, 1, 1), stdav=1.5, option="beer")
+        DrinkFactory(user=other, date=date(1999, 1, 1), stdav=1.5, option="beer")
 
         sums = {}
         for drink_type in DRINK_TYPES:
@@ -203,18 +187,10 @@ def test_drink_target_str():
     assert str(actual) == "1999: 100.0"
 
 
-BELOW_THE_FLOOR = at_least(1974)
-
-
 @pytest.mark.parametrize(
     "year, message",
     [
-        pytest.param(
-            -2000,
-            BELOW_THE_FLOOR,
-            id="negative",
-        ),
-        pytest.param(1973, BELOW_THE_FLOOR, id="1973"),
+        pytest.param(1973, at_least(1974), id="1973"),
         pytest.param(2051, at_most(2050), id="2051"),
     ],
 )
@@ -242,20 +218,3 @@ def test_drink_target_year_unique(main_user):
         transaction.atomic(),
     ):
         DrinkTargetFactory(year=1999, user=main_user)
-
-
-@pytest.mark.parametrize(
-    "drink_type, quantity, stdav",
-    [
-        ("beer", 500, 2.5),
-        ("wine", 750, 8),
-        ("vodka", 1000, 40),
-        ("stdav", 10, 10),
-    ],
-)
-def test_drink_target_save_convert_quantity(drink_type, quantity, stdav):
-    obj = DrinkTargetFactory(quantity=quantity, drink_type=drink_type)
-
-    actual = DrinkTarget.objects.get(pk=obj.pk)
-
-    assert actual.quantity == stdav

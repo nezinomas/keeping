@@ -51,7 +51,7 @@ class TrendsTab:
             records.converter,
             current_daily=records.daily,
             past_daily=records.previous.daily,
-            limit=records.limit,
+            limit=records.target.limit,
             year=year,
             today=today,
         )

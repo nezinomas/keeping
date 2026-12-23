@@ -199,9 +199,6 @@ class TrendStats:
         self, days: int
     ) -> RecentPeriodComparison | EmptyRecentPeriodComparison:
         """Most recent ``days`` vs the equal-length window right before it."""
-        if not self.days_elapsed:
-            return EmptyRecentPeriodComparison()
-
         end = self._year.end_date
         current_start = end - timedelta(days=days)
         previous_start = end - timedelta(days=2 * days)
@@ -223,11 +220,7 @@ class TrendStats:
         )
 
     def compare_year_to_date(self) -> YearToDateComparison | EmptyYearToDateComparison:
-        current = sum(
-            row.stdav
-            for row in self._current_year_records
-            if row.date <= self._year.last_day_reached
-        )
+        current = sum(row.stdav for row in self._current_year_records)
 
         if not self._past_year_records:
             return EmptyYearToDateComparison(current)

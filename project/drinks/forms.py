@@ -155,7 +155,7 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
 
         # one query, read twice: the years propose the defaults here and decide
         # what is a real year in clean()
-        self._years = DrinkModelService(self.user).years()
+        self._years = DrinkModelService(self.user).years(self.today)
 
         self.fields["year_from"].label = ""
         self.fields["year_to"].label = ""
@@ -204,7 +204,7 @@ class DrinkCompareForm(UserTodayMixin, forms.Form):
         year2 = cleaned.get("year2")
 
         add_no_records_errors(
-            self, ("year1", "year2"), DrinkModelService(self.user).years()
+            self, ("year1", "year2"), DrinkModelService(self.user).years(self.today)
         )
 
         msg_different = _("Years must be different")
