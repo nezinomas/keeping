@@ -34,7 +34,7 @@ from ..factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
         ("-y 1999 -m 1", [{"type": "Type_A", "name": "Name_A", "remark": "XXX"}]),
         ("3000", []),
         ("a", []),
-        ("ab", []),
+        ("na", []),
         (
             "type_a",
             [

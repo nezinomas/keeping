@@ -2,7 +2,12 @@ import pdfplumber
 import pytest
 
 from ...receipts.errors import UnreadableReceiptTextError
-from ...receipts.layout import TextLayout
+from ...receipts.layout import (
+    DEFAULT_DEPOSIT_WORDS,
+    DEFAULT_UNIT_WORDS,
+    TextLayout,
+    Unit,
+)
 from ...receipts.shop_parser import ShopParser
 from ...receipts.text_parser import TextReceiptParser
 from .pdfs import text_pdf
@@ -16,11 +21,17 @@ LAYOUT = TextLayout(
     item_discount_prefixes=("Deal on:", "Markdown"),
     shop_money_label="Paid with points",
     total_label="Total due",
+    unit_words=DEFAULT_UNIT_WORDS | {"g": Unit.WEIGHT},
+    deposit_words=DEFAULT_DEPOSIT_WORDS + ("DEPOSIT",),
 )
 
 BASE_LINES = [
     "CORNER SHOP LTD",
     "Some header line",
+    # above the lines, or not at its line's start, a label is not the shop's
+    "Total due 9,99",
+    "Paid with points -9,99 A",
+    "-----",
     "Items:",
     "Bread 1,20 A",
     "0,40 x 3 vnt.",
@@ -30,6 +41,8 @@ BASE_LINES = [
     "Butter 2,00 A",
     "-----",
     "Some footer line",
+    "Not Paid with points -8,88 A",
+    "VAT in Total due 8,88",
     "Paid with points -0,30 A",
     "Total due 5,40",
 ]
@@ -79,6 +92,28 @@ def test_text_receipt_parser_reads_the_base_receipt(tmp_path, read, expected):
     receipt = _receipt(tmp_path, BASE_LINES)
 
     assert read(receipt) == expected
+
+
+def test_text_receipt_parser_reads_words_of_the_shops_own(tmp_path):
+    lines = [
+        "CORNER SHOP LTD",
+        "Items:",
+        "Plums 1,20 A",
+        "2,40 x 500 g",
+        "Bottle (DEPOSIT) 0,10 A",
+        # a shared word still counts beside the shop's own
+        "Can (UŽSTATAS) 0,10 A",
+        "-----",
+        "Total due 1,40",
+    ]
+
+    receipt = _receipt(tmp_path, lines)
+
+    assert [(line.title, line.amount, line.is_deposit) for line in receipt.lines] == [
+        ("Plums", 1, False),
+        ("Bottle (DEPOSIT)", 1, True),
+        ("Can (UŽSTATAS)", 1, True),
+    ]
 
 
 def test_text_receipt_parser_folds_a_second_discount_prefix_into_the_line_above(

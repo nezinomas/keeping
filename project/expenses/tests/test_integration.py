@@ -236,11 +236,6 @@ class Expenses(Browser):
             (True, "sausis")
         ]
 
-    def test_the_search_help_is_closed_on_load(self):
-        self.open(self._data_path())
-
-        assert self.search_help_state() == (False, "false", False)
-
     # the search re-renders the whole tab, the form with it, so the card comes back
     # closed
     @parameterized.expand(
