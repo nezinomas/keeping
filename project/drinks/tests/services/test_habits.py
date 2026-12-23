@@ -187,6 +187,11 @@ def test_build_on_a_year_with_no_drinks_does_not_raise(main_user):
     assert actual["cards"][0].state == "empty"
 
 
+def test_build_makes_one_query(main_user, django_assert_num_queries):
+    with django_assert_num_queries(1):
+        HabitsTab.build(main_user, 1999, date(1999, 6, 1))
+
+
 @pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
 def test_build_is_the_same_tab_under_every_drink_type(drink_type, main_user):
     """Nothing on this tab follows the drink-type dropdown.
