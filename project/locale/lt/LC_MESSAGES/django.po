@@ -1258,7 +1258,7 @@ msgstr "Metai turi būti skirtingi"
 #: .\project\drinks\templates\drinks\tab_index.html:23
 #: .\project\drinks\templates\drinks\tab_index.html:24
 #: .\project\drinks\templates\drinks\tab_index.html:25
-#: .\project\drinks\tests\services\test_index.py:207
+#: .\project\drinks\tests\services\test_index.py:208
 msgid "ml"
 msgstr "ml"
 
@@ -1333,7 +1333,7 @@ msgstr "Per metus gryno alkoholio, L"
 
 #: .\project\drinks\services\index_tab.py:160
 #: .\project\drinks\services\trends_tab.py:91
-#: .\project\drinks\services\trends_tab.py:209
+#: .\project\drinks\services\trends_tab.py:213
 msgid "Limit"
 msgstr "Riba"
 
@@ -1355,7 +1355,7 @@ msgid "Last year"
 msgstr "Pernai"
 
 #: .\project\drinks\services\index_tab.py:182
-#: .\project\drinks\services\trends_tab.py:161
+#: .\project\drinks\services\trends_tab.py:163
 #: .\project\drinks\tests\services\test_index.py:369
 #: .\project\drinks\tests\services\test_index.py:389
 #: .\project\drinks\tests\services\test_index.py:482
@@ -1422,7 +1422,7 @@ msgstr "per kalendorinę dieną"
 
 #: .\project\drinks\services\index_tab.py:295
 #: .\project\drinks\services\index_tab.py:364
-#: .\project\drinks\services\trends_tab.py:198
+#: .\project\drinks\services\trends_tab.py:202
 #: .\project\drinks\tests\services\test_index.py:202
 #: .\project\drinks\tests\services\test_index.py:318
 #: .\project\drinks\tests\services\test_index.py:638
@@ -1536,12 +1536,12 @@ msgid "Days with more than %(threshold)s Std Av in a single day."
 msgstr "Dienos, kai per parą suvartota daugiau nei %(threshold)s Std Av."
 
 #: .\project\drinks\services\risk_tab.py:179
-#: .\project\drinks\services\trends_tab.py:171
+#: .\project\drinks\services\trends_tab.py:173
 msgid "No prior year"
 msgstr "Nėra praėjusių metų"
 
 #: .\project\drinks\services\risk_tab.py:184
-#: .\project\drinks\services\trends_tab.py:183
+#: .\project\drinks\services\trends_tab.py:187
 msgid "The two numbers are this year and last year, up to the same date."
 msgstr "Du skaičiai – šie ir praėję metai iki tos pačios dienos."
 
@@ -1580,11 +1580,11 @@ msgstr "Tendencija (mėnuo)"
 msgid "Trend (90 days)"
 msgstr "Tendencija (90 dienų)"
 
-#: .\project\drinks\services\trends_tab.py:158
+#: .\project\drinks\services\trends_tab.py:160
 msgid "This year vs last"
 msgstr "Šiemet vs pernai"
 
-#: .\project\drinks\services\trends_tab.py:190
+#: .\project\drinks\services\trends_tab.py:194
 msgid "Year-end forecast"
 msgstr "Metų prognozė"
 

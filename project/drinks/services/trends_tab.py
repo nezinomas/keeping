@@ -136,14 +136,7 @@ class TrendsBuilder:
         current = self._stats.as_total(stats.current_period_average)
         previous = self._stats.as_total(stats.previous_period_average)
 
-        # with no period to compare against there is no percentage to show, so
-        # the card falls back to the level itself — and to no unit with it
-        value = f"{current:.1f}"
-        unit = ""
-
-        if stats.previous_period_average:
-            value = f"{stats.percentage_change:.1f}"
-            unit = "%"
+        value, unit = self._change(stats.percentage_change, current, previous)
 
         return ComparisonStatCard(
             title,
@@ -152,6 +145,15 @@ class TrendsBuilder:
             unit=unit,
             note=f"{current:.1f} / {previous:.1f} {self._stats.total_unit}",
         )
+
+    @staticmethod
+    def _change(percentage: float, current: float, previous: float) -> tuple[str, str]:
+        """A card's value and unit: nothing drunk before leaves no percentage to
+        show, so the card falls back to the level itself, and to no unit with it."""
+        if not previous:
+            return f"{current:.1f}", ""
+
+        return f"{percentage:.1f}", "%"
 
     def _build_ytd_card(self) -> Card:
         stats = self._stats.compare_year_to_date()
@@ -171,11 +173,13 @@ class TrendsBuilder:
                 note=f"{unit} / {_('No prior year')}",
             )
 
+        value, value_unit = self._change(stats.percentage_change, current, previous)
+
         return ComparisonStatCard(
             title,
             improving=stats.improving,
-            value=f"{stats.percentage_change:.1f}",
-            unit="%",
+            value=value,
+            unit=value_unit,
             note=f"{current:.1f} / {previous:.1f} {unit}",
             # the note is two figures with nothing naming them, and Risk already
             # owns that sentence for a note of the same shape

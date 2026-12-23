@@ -49,7 +49,8 @@ def _card_builder(
     drink_converter, stdav=0.0, past_stdav=0.0, limit=0.0, year=1999, **kwargs
 ):
     kwargs.setdefault("today", date(1999, 6, 1))
-    kwargs.setdefault("frequency_stats", _frequency())
+    past = [_row(date(year - 1, 1, 1), past_stdav)] if past_stdav else []
+    kwargs.setdefault("frequency_stats", _frequency(past=past, year=year))
     if limit:
         amount = DrinkQuantity(stdav=limit, drink_type=DrinkType.STDAV)
         kwargs.setdefault("target", DrinkTargetDTO(target_id=1, amount=amount))
@@ -440,6 +441,23 @@ def test_index_tab_build_states_last_year_only_as_far_as_today(main_user):
         cards[title].note
         for title in ("Std vnt.", "Vidutiniškai per dieną", "Grynas alkoholis")
     ] == ["Pernai 10", "Pernai 13", "Pernai 0.1"]
+
+
+@pytest.mark.django_db
+def test_index_tab_build_compares_with_a_last_year_dry_to_date(main_user):
+    """Last year's only Drink is a day past the date it is read to: it was a year, and
+    a dry one so far, so each card compares with 0."""
+    DrinkFactory(date=date(1999, 1, 10), stdav=2.5)
+    DrinkFactory(date=date(1998, 6, 2), stdav=10.0)
+
+    cards = IndexTab.build(main_user, 1999, date(1999, 6, 1))["cards"][1:5]
+
+    assert [(card.title, card.note, card.state) for card in cards] == [
+        ("Vartojimo dienos", "Pernai 0", "worsening"),
+        ("Std vnt.", "Pernai 0", "worsening"),
+        ("Vidutiniškai per dieną", "Pernai 0", "worsening"),
+        ("Grynas alkoholis", "Pernai 0.0", "worsening"),
+    ]
 
 
 @pytest.mark.django_db

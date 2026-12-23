@@ -184,7 +184,7 @@ class IndexBuilder:
     def _against_last_year(
         self, current: float, previous: float
     ) -> YearOverYearReading:
-        if not self._previous_stats.yearly.total_quantity:
+        if not self._frequency_stats.compare_frequency().has_past:
             return EmptyYearOverYear(current)
 
         return YearOverYear(current, previous)

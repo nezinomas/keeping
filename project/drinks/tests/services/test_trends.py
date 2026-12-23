@@ -229,17 +229,28 @@ def test_forecast_card_level_reads_the_pace_against_the_limit(converter, target,
     assert card.state == state
 
 
-def test_ytd_card_without_a_past_year_shows_its_figure(converter):
+@pytest.mark.parametrize(
+    "past, note, state",
+    [
+        pytest.param([], "L / Nėra praėjusių metų", "neutral", id="no_last_year"),
+        # last year's only Drink is a day past the date it is read to
+        pytest.param(
+            [_row(date(2025, 3, 2), 5)], "2.0 / 0.0 L", "worsening", id="dry_to_date"
+        ),
+    ],
+)
+def test_ytd_card_with_no_figure_to_compare_shows_its_own(converter, past, note, state):
     stats = TrendStats(
         converter,
         current_daily=[_row(date(2026, 1, 10), 10)],
+        past_daily=past,
         year=2026,
         today=date(2026, 3, 1),
     )
 
     card = TrendsBuilder(stats).get_cards()[3]
 
-    assert (card.value, card.note) == ("2.0", "L / Nėra praėjusių metų")
+    assert (card.value, card.unit, card.note, card.state) == ("2.0", "", note, state)
 
 
 @ten_against_five
