@@ -203,24 +203,32 @@ def test_builder_get_cards(converter):
 
 
 def test_each_period_card_reads_its_own_days():
-    # to 1 March: 14 days from 16 February, 30 from 31 January, 90 from 2 December
+    # each window's first day, and the day before it, which the window before ends on;
+    # then the two days either side of the earlier 14's start, today and tomorrow
     stats = TrendStats(
         DrinkConverter("stdav"),
         current_daily=[
-            _row(date(2026, 2, 20), 1),
-            _row(date(2026, 2, 5), 2),
-            _row(date(2026, 1, 10), 4),
+            _row(date(2026, 9, 17), 1),
+            _row(date(2026, 9, 16), 2),
+            _row(date(2026, 9, 1), 4),
+            _row(date(2026, 8, 31), 8),
+            _row(date(2026, 7, 3), 16),
+            _row(date(2026, 7, 2), 32),
+            _row(date(2026, 9, 3), 64),
+            _row(date(2026, 9, 2), 128),
+            _row(date(2026, 9, 30), 256),
+            _row(date(2026, 10, 1), 512),
         ],
         year=2026,
-        today=date(2026, 3, 1),
+        today=date(2026, 9, 30),
     )
 
     cards = TrendsBuilder(stats).get_cards()[:3]
 
     assert [card.note for card in cards] == [
-        "1.0 / 2.0 Std Av",
-        "3.0 / 4.0 Std Av",
-        "7.0 / 0.0 Std Av",
+        "257.0 / 66.0 Std Av",
+        "455.0 / 8.0 Std Av",
+        "479.0 / 32.0 Std Av",
     ]
 
 

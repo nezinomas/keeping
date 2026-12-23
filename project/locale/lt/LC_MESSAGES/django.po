@@ -1378,7 +1378,7 @@ msgstr "Pernai"
 #: .\project\drinks\tests\services\test_index.py:369
 #: .\project\drinks\tests\services\test_index.py:389
 #: .\project\drinks\tests\services\test_index.py:482
-#: .\project\drinks\tests\services\test_trends.py:260
+#: .\project\drinks\tests\services\test_trends.py:268
 msgid "The arrow compares with last year, up to the same date."
 msgstr "Rodyklė lygina su pernai iki tos pačios datos."
 
@@ -1579,14 +1579,14 @@ msgstr "Dienos, kai per parą suvartota daugiau nei %(threshold)s Std Av."
 #: .\project\drinks\services\risk_tab.py:155
 #: .\project\drinks\services\trends_tab.py:169
 #: .\project\drinks\tests\services\test_risk.py:274
-#: .\project\drinks\tests\services\test_trends.py:319
+#: .\project\drinks\tests\services\test_trends.py:327
 msgid "No prior year"
 msgstr "Nėra praėjusių metų"
 
 #: .\project\drinks\services\risk_tab.py:160
 #: .\project\drinks\services\trends_tab.py:181
 #: .\project\drinks\tests\services\test_risk.py:262
-#: .\project\drinks\tests\services\test_trends.py:259
+#: .\project\drinks\tests\services\test_trends.py:267
 msgid "The two numbers are this year and last year, up to the same date."
 msgstr "Du skaičiai – šie ir praėję metai iki tos pačios dienos."
 
@@ -1631,7 +1631,7 @@ msgstr "Tendencija (90 dienų)"
 
 #: .\project\drinks\services\trends_tab.py:156
 #: .\project\drinks\tests\services\test_trends.py:200
-#: .\project\drinks\tests\services\test_trends.py:255
+#: .\project\drinks\tests\services\test_trends.py:263
 msgid "This year vs last"
 msgstr "Šiemet vs pernai"
 
