@@ -29,14 +29,18 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
 def test_debt_return_update(client_logged, debt_type, others, price, saved, returned):
-    debt = DEBT_FACTORIES[debt_type](price=100_00)
+    debt = DEBT_FACTORIES[debt_type](date=date(1999, 1, 1), price=100_00)
     for other in others:
         RETURN_FACTORIES[debt_type](debt=debt, price=other)
-    e = RETURN_FACTORIES[debt_type](debt=debt, price=5_00)
+    # on another Debt and day than the posted ones: both have a change to make
+    left = DEBT_FACTORIES[debt_type](price=100_00)
+    # over what the posted Debt has left, were it counted there
+    RETURN_FACTORIES[debt_type](debt=left, price=50_00)
+    e = RETURN_FACTORIES[debt_type](debt=left, date=date(1999, 1, 2), price=5_00)
     a = AccountFactory(title="AAA")
 
     data = {
-        "date": "1999-1-2",
+        "date": "1999-1-5",
         "price": price,
         "remark": "Pastaba",
         "account": a.pk,
@@ -47,7 +51,7 @@ def test_debt_return_update(client_logged, debt_type, others, price, saved, retu
 
     actual = models.DebtReturn.objects.get(pk=e.pk)
     assert actual.debt == debt
-    assert actual.date == date(1999, 1, 2)
+    assert actual.date == date(1999, 1, 5)
     assert actual.price == saved
     assert actual.account.title == "AAA"
     assert actual.remark == "Pastaba"

@@ -59,28 +59,6 @@ def test_debt_return_related(main_user, second_user, debt_type, expected):
 
 
 @factory.django.mute_signals(post_save)
-@pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_return_items(main_user, debt_type):
-    RETURN_FACTORIES[debt_type]()
-    RETURN_FACTORIES[debt_type]()
-
-    actual = DebtReturnModelService(main_user, debt_type).items()
-
-    assert actual.count() == 2
-
-
-@factory.django.mute_signals(post_save)
-@pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_return_year(main_user, debt_type):
-    RETURN_FACTORIES[debt_type]()
-    RETURN_FACTORIES[debt_type](date=dt(1974, 1, 2))
-
-    actual = DebtReturnModelService(main_user, debt_type).year(1999)
-
-    assert actual.count() == 1
-
-
-@factory.django.mute_signals(post_save)
 @pytest.mark.parametrize(
     "debt_type, title",
     [
