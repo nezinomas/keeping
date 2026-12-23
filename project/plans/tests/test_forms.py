@@ -305,7 +305,7 @@ def test_necessary_form_title_valid(
     expense_type = ExpenseTypeFactory()
 
     data = {
-        "title": "Car Insurance-2026_A",
+        "title": "Mašinos įmoka-2026_A",
         "expense_type": expense_type.pk,
         "january": 100.50,
         "year": 1999,
