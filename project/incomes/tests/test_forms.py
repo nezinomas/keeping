@@ -25,7 +25,7 @@ def test_income_type_init_fields(main_user):
 
     assert '<input type="text" name="title"' in form
     assert '<select name="type"' in form
-    assert '<select name="user"' not in form
+    assert '<select name="journal"' not in form
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_income_type_valid_data(main_user):
         today=TODAY,
         data={
             "title": "Title",
-            "type": "salary",
+            "type": "other",
         },
     )
 
@@ -56,7 +56,7 @@ def test_income_type_valid_data(main_user):
     data = form.save()
 
     assert data.title == "Title"
-    assert data.type == "salary"
+    assert data.type == "other"
     assert data.journal == main_user.journal
 
 
@@ -138,6 +138,7 @@ def test_income_form_labels(main_user, field, label):
 
 
 def test_income_select_first_account(main_user, second_user):
+    AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
     AccountFactory(title="A1", journal=second_user.journal)
 
