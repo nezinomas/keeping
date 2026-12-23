@@ -49,17 +49,38 @@ def test_debt_name_field_label(main_user, debt_type, label):
     assert f'<label for="id_name">{label}:</label>' in form
 
 
-def test_debt_fields_are_labelled_in_order(main_user):
-    form = forms.DebtForm(user=main_user, today=TODAY, debt_type="lend")
+@pytest.mark.parametrize(
+    "form_class, fields",
+    [
+        pytest.param(
+            forms.DebtForm,
+            [
+                ("date", "Data"),
+                ("account", "Sąskaita"),
+                ("name", "Paskolos gavėjas"),
+                ("price", "Suma"),
+                ("remark", "Pastaba"),
+                ("closed", "Grąžinta"),
+            ],
+            id="debt",
+        ),
+        pytest.param(
+            forms.DebtReturnForm,
+            [
+                ("date", "Data"),
+                ("account", "Sąskaita"),
+                ("debt", "Paskolos gavėjas"),
+                ("price", "Suma"),
+                ("remark", "Pastaba"),
+            ],
+            id="return",
+        ),
+    ],
+)
+def test_debt_forms_label_their_fields_in_order(main_user, form_class, fields):
+    form = form_class(user=main_user, today=TODAY, debt_type="lend")
 
-    assert [(field.name, field.label) for field in form.visible_fields()] == [
-        ("date", "Data"),
-        ("account", "Sąskaita"),
-        ("name", "Paskolos gavėjas"),
-        ("price", "Suma"),
-        ("remark", "Pastaba"),
-        ("closed", "Grąžinta"),
-    ]
+    assert [(field.name, field.label) for field in form.visible_fields()] == fields
 
 
 def test_debt_initial_values(main_user):
@@ -228,12 +249,27 @@ def test_form_blank_data_requires(main_user, form_class, fields):
     assert form.errors == {field: [REQUIRED] for field in fields}
 
 
-def test_debt_same_name_for_diff_journal(main_user, second_user):
+def _lend_of_another_journal(second_user):
     factories.LendFactory(
         name="XXX",
         journal=second_user.journal,
         account=AccountFactory(journal=second_user.journal, title="a2"),
     )
+
+
+def _borrow_of_this_journal(_second_user):
+    factories.BorrowFactory(name="XXX")
+
+
+@pytest.mark.parametrize(
+    "hold_the_name",
+    [
+        pytest.param(_lend_of_another_journal, id="another_journal"),
+        pytest.param(_borrow_of_this_journal, id="other_debt_type"),
+    ],
+)
+def test_debt_name_held_elsewhere_is_free(main_user, second_user, hold_the_name):
+    hold_the_name(second_user)
 
     form = forms.DebtForm(
         user=main_user,
@@ -247,8 +283,7 @@ def test_debt_same_name_for_diff_journal(main_user, second_user):
         },
     )
 
-    assert form.is_bound
-    assert form.is_valid()
+    assert form.errors == {}
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
