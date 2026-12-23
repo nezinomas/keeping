@@ -271,9 +271,11 @@ def test_import_post_kg_line_amount_is_one(client_logged, account):
     assert f'name="{BARBORA_KG_ROW}-amount" value="1"' in text
 
 
-def test_import_post_jogurt_keyword_prefills_row(
-    main_user, client_logged, account, pieno
-):
+def test_import_post_jogurt_keyword_prefills_row(main_user, client_logged, account):
+    # a name of the receipt's year, not the user's 1999
+    pieno = ExpenseNameFactory(
+        title="Pieno produktai", parent=ExpenseTypeFactory(), valid_for=2026
+    )
     ExpenseKeywordFactory(
         journal=main_user.journal, keyword="jogurt", expense_name=pieno
     )
@@ -347,14 +349,30 @@ def test_import_post_shop_money_radios_only_when_positive(
 
 
 @pytest.mark.parametrize(
-    "total, warning",
+    "receipt, warning",
     [
-        pytest.param(999, '<p :hidden="!disagree">', id="disagreeing"),
-        pytest.param(500, '<p :hidden="!disagree" hidden>', id="agreeing"),
+        pytest.param(_receipt(total=999), '<p :hidden="!disagree">', id="disagreeing"),
+        pytest.param(
+            _receipt(total=400), '<p :hidden="!disagree">', id="lines_above_total"
+        ),
+        # the lines are the printed total, the Shop money is over it
+        pytest.param(
+            _receipt(total=500, shop_money=100),
+            '<p :hidden="!disagree">',
+            id="disagreeing_with_shop_money",
+        ),
+        pytest.param(
+            _receipt(total=500), '<p :hidden="!disagree" hidden>', id="agreeing"
+        ),
+        pytest.param(
+            _shop_money_receipt(),
+            '<p :hidden="!disagree" hidden>',
+            id="agreeing_with_shop_money",
+        ),
     ],
 )
-def test_import_post_totals_warning(client_logged, account, tmp_path, total, warning):
-    text = _post_review(client_logged, account, _receipt(total=total), tmp_path)
+def test_import_post_totals_warning(client_logged, account, tmp_path, receipt, warning):
+    text = _post_review(client_logged, account, receipt, tmp_path)
 
     assert f"{warning}Sumos nesutampa" in text
 
@@ -422,6 +440,12 @@ def _total_row(row):
     )
 
 
+def _total_rows(review):
+    tfoot = _section(flat_figure_cells(review), "tfoot")
+    rows = re.findall(_hook("tr", "main__total") + r">(.*?)</tr>", tfoot, re.DOTALL)
+    return [_total_row(row) for row in rows]
+
+
 @pytest.mark.parametrize(
     "receipt, rows",
     [
@@ -466,12 +490,9 @@ def test_import_review_tfoot_follows_shop_money(
     client_logged, account, tmp_path, receipt, rows
 ):
     review = _post_review(client_logged, account, receipt, tmp_path)
-    tfoot = _section(flat_figure_cells(review), "tfoot")
 
-    total_rows = re.findall(
-        _hook("tr", "main__total") + r">(.*?)</tr>", tfoot, re.DOTALL
-    )
-    assert [_total_row(row) for row in total_rows] == rows
+    assert _total_rows(review) == rows
+    tfoot = _section(flat_figure_cells(review), "tfoot")
     assert re.findall(r"&middot;|·|<td></td>", tfoot) == []
 
 
@@ -493,29 +514,63 @@ def test_import_post_query_count_equal_for_2_and_6_lines(
 
 
 def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pieno):
-    duona = ExpenseNameFactory(title="Duona", parent=pieno.parent)
+    # sorts before the posted account
+    AccountFactory(title="Account0")
+    # a name of the receipt's year, not the user's 1999
+    duona = ExpenseNameFactory(
+        title="Duona", parent=ExpenseTypeFactory(title="Kepiniai"), valid_for=1998
+    )
 
     response = _post_save(
         client_logged,
         [
-            _jogurt_row(pieno),
+            _jogurt_row(pieno, amount="3"),
             _jogurt_row(duona, title="Juoda duona", price="3,00", keyword="duon"),
         ],
         account,
-        total="800",
+        total="700",
+        shop_money="100",
+        shop_money_line="1",
         on=date(1998, 3, 5),
     )
 
     assert response.status_code == 200
-    assert response["HX-Redirect"] == "/expenses/data/3/"
-    assert [(e.expense_name, e.price) for e in Expense.objects.order_by("pk")] == [
-        (pieno, 500),
-        (duona, 300),
+    assert response.get("HX-Redirect") == "/expenses/data/3/"
+    assert [
+        (e.date, e.account, e.expense_type, e.expense_name, e.price, e.quantity)
+        for e in Expense.objects.order_by("pk")
+    ] == [
+        (date(1998, 3, 5), account, pieno.parent, pieno, 500, 3),
+        (date(1998, 3, 5), account, duona.parent, duona, 200, 1),
     ]
     assert dict(ExpenseKeyword.objects.values_list("keyword", "expense_name")) == {
         "jogurt": pieno.pk,
         "duon": duona.pk,
     }
+
+
+@pytest.mark.parametrize(
+    "total, shop_money, saved",
+    [
+        pytest.param("500", "0", 99900, id="lines_above_total"),
+        pytest.param("100000", "0", 99900, id="lines_below_total"),
+        pytest.param("99900", "100", 99800, id="with_shop_money"),
+    ],
+)
+def test_import_save_disagreeing_totals_still_saves(
+    client_logged, account, pieno, total, shop_money, saved
+):
+    _post_save(
+        client_logged,
+        [_jogurt_row(pieno, price="999,00")],
+        account,
+        total=total,
+        shop_money=shop_money,
+    )
+
+    assert [(e.expense_name, e.price) for e in Expense.objects.all()] == [
+        (pieno, saved)
+    ]
 
 
 def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, pieno):
@@ -548,6 +603,12 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
             id="shop_money_line_out_of_range",
         ),
         pytest.param(
+            "shop_money",
+            _hook("div", "invalid-feedback")
+            + r"[^>]*>Įsitikinkite, kad reikšmė yra didesnė arba lygi 0\.",
+            id="shop_money_below_zero",
+        ),
+        pytest.param(
             "expense_type",
             r'<select name="form-0-expense_type"[^>]*>(?:(?!</td>).)*</select>\s*'
             + _REFUSED_CHOICE,
@@ -567,6 +628,7 @@ def test_import_save_tampered_input_is_refused(
             account,
             {"shop_money": "100", "shop_money_line": "5"},
         ),
+        "shop_money": ([_jogurt_row(pieno)], account, {"shop_money": "-100"}),
         "expense_type": ([_jogurt_row(foreign_name)], account, {}),
     }
     rows, posted_account, overrides = posts[tamper]
@@ -583,17 +645,35 @@ def test_import_save_tampered_account_still_shows_shop_money_radios(
 ):
     response = _post_save(
         client_logged,
-        [_jogurt_row(pieno)],
+        [_jogurt_row(pieno), _jogurt_row(pieno)],
         foreign_account,
         shop_money="100",
-        shop_money_line="0",
+        shop_money_line="1",
     )
 
     assert response.status_code == 200
     assert Expense.objects.count() == 0
     text = response.content.decode()
     assert re.search(RADIO, text)
-    assert re.search(r'name="shop_money_line" value="0"[^>]*\bchecked>', text)
+    assert re.findall(r'name="shop_money_line" value="(\d+)"[^>]*\bchecked>', text) == [
+        "1"
+    ]
+
+
+def test_import_save_refused_still_shows_the_totals(
+    client_logged, foreign_account, pieno
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno), _jogurt_row(pieno, price="3,00")],
+        foreign_account,
+        total="700",
+    )
+
+    assert _total_rows(response.content.decode()) == [
+        ("3", "Eilučių suma", True, "", "8,00", "3"),
+        ("3", "Čekio suma", True, "", "7,00", "3"),
+    ]
 
 
 def _n_rows(n, run, price="5,00"):

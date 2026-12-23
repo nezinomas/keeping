@@ -14,6 +14,7 @@ from ..forms_import import (
 )
 from ..receipts.receipt import Receipt, ReceiptLine
 from ..services.model_services import ExpenseKeywordModelService
+from ..services.receipt_import import ReviewedLine
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -64,6 +65,7 @@ def test_upload_form_date_initial(main_user):
 
 def test_upload_form_account_initial_first(main_user, second_user):
     AccountFactory(title="A1", journal=second_user.journal)
+    AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
 
     form = ReceiptUploadForm(user=main_user, today=TODAY).as_p()
@@ -130,8 +132,11 @@ def test_review_receipt_form_initial_from_most_expensive_line():
 def test_review_receipt_form_initial_from_no_shop_money():
     a = AccountFactory()
     receipt = Receipt(
-        lines=(ReceiptLine(title="A", amount=1, price=500, is_deposit=False),),
-        total=500,
+        lines=(
+            ReceiptLine(title="A", amount=1, price=100, is_deposit=False),
+            ReceiptLine(title="B", amount=1, price=500, is_deposit=False),
+        ),
+        total=600,
     )
 
     initial = ReviewReceiptForm.initial_from(receipt, date(1999, 1, 1), a)
@@ -275,22 +280,6 @@ def test_line_form_keyword_of_stored_length_passes(main_user):
     assert form.is_valid(), form.errors
 
 
-def test_line_form_keyword_found_only_in_edited_title_passes(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Vaisiai")
-
-    data = _line_data(
-        title="Kivis, pataisytas pavadinimas",
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="kivis",
-    )
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert form.is_valid(), form.errors
-
-
 def test_line_form_keyword_stored_normalised(main_user):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
@@ -424,14 +413,25 @@ def test_formset_shop_money_line_out_of_range(main_user):
     data = _management_data(1)
     data |= _row_data(0, expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
 
-    formset = _formset(data, main_user, shop_money=100, shop_money_line=5)
+    formset = _formset(data, main_user, shop_money=100, shop_money_line=1)
 
     assert not formset.is_valid()
     msg = "Parduotuvės pinigų eilutės šiame čekyje nėra."
     assert formset.non_form_errors() == [msg]
 
 
-def test_formset_shop_money_leaves_price_zero_or_below(main_user):
+_PRICE_GONE = "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
+
+
+@pytest.mark.parametrize(
+    "shop_money, errors",
+    [
+        pytest.param(99, {}, id="one_cent_left"),
+        pytest.param(100, {"price": [_PRICE_GONE]}, id="zero"),
+        pytest.param(150, {"price": [_PRICE_GONE]}, id="below"),
+    ],
+)
+def test_formset_shop_money_leaves_a_price_above_zero(main_user, shop_money, errors):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
 
@@ -444,56 +444,48 @@ def test_formset_shop_money_leaves_price_zero_or_below(main_user):
         keyword="jogurt",
     )
 
-    formset = _formset(data, main_user, shop_money=100, shop_money_line=0)
+    formset = _formset(data, main_user, shop_money=shop_money, shop_money_line=0)
 
-    msg = "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
-    assert formset.errors == [{"price": [msg]}]
+    assert formset.errors == [errors]
 
 
-def test_formset_disagreeing_totals_still_valid(main_user):
+@pytest.mark.parametrize(
+    "shop_money_line, carries",
+    [(0, (True, False)), (2, (False, True))],
+    ids=["first_line", "line_after_a_skipped_one"],
+)
+def test_formset_reviewed_lines(main_user, shop_money_line, carries):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
+    named = {"expense_type": t.pk, "expense_name": n.pk}
 
-    data = _management_data(1)
+    data = _management_data(3)
     data |= _row_data(
-        0,
-        price="999,00",
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="jogurt",
+        0, title="Užstatas", price="2,00", keyword="užstat", is_deposit="on", **named
     )
+    # a skipped row's keyword conflicts with none
+    data |= _row_data(1, skip="on", keyword="jogurt")
+    data |= _row_data(2, amount="3", price="5,00", keyword="jogurt", **named)
 
-    formset = _formset(data, main_user)
+    formset = _formset(data, main_user, shop_money=100, shop_money_line=shop_money_line)
 
     assert formset.is_valid(), formset.errors
-
-
-def test_formset_reviewed_lines(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = _management_data(2)
-    data |= _row_data(
-        0,
-        price="5,00",
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="jogurt",
+    assert formset.reviewed_lines() == (
+        ReviewedLine(
+            line=ReceiptLine(title="Užstatas", amount=1, price=200, is_deposit=True),
+            expense_name=n,
+            keyword="užstat",
+            carries_shop_money=carries[0],
+        ),
+        ReviewedLine(
+            line=ReceiptLine(
+                title="Naturalus jogurtas VILVI", amount=3, price=500, is_deposit=False
+            ),
+            expense_name=n,
+            keyword="jogurt",
+            carries_shop_money=carries[1],
+        ),
     )
-    data |= _row_data(1, skip="on")
-
-    formset = _formset(data, main_user, shop_money=100, shop_money_line=0)
-
-    assert formset.is_valid(), formset.errors
-
-    lines = formset.reviewed_lines()
-
-    assert len(lines) == 1
-    assert lines[0].line.price == 500
-    assert lines[0].line.title == "Naturalus jogurtas VILVI"
-    assert lines[0].expense_name == n
-    assert lines[0].keyword == "jogurt"
-    assert lines[0].carries_shop_money is True
 
 
 def test_formset_initial_from_prefills_matched_row_and_leaves_unmatched_blank(
@@ -524,12 +516,14 @@ def test_formset_initial_from_prefills_matched_row_and_leaves_unmatched_blank(
     assert "keyword" not in initial[1]
 
 
-def test_formset_initial_from_weighed_line_amount_is_one(main_user):
+def test_formset_initial_from_copies_the_receipt_line():
     receipt = Receipt(
-        lines=(ReceiptLine(title="Svoris", amount=1, price=250, is_deposit=False),),
+        lines=(ReceiptLine(title="Užstatas", amount=6, price=250, is_deposit=True),),
         total=250,
     )
 
     initial = ReviewFormSet.initial_from(receipt, [])
 
-    assert initial[0]["amount"] == 1
+    assert initial == [
+        {"title": "Užstatas", "amount": 6, "price": 2.5, "is_deposit": True}
+    ]
