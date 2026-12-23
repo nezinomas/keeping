@@ -716,6 +716,7 @@ def test_import_save_refused_still_shows_the_notice(
         pytest.param({"price": "1,00", "skip": "on"}, {}, "6,00", id="skipped_row"),
         pytest.param({"price": ""}, {}, "5,00", id="no_price"),
         pytest.param({"price": "abc"}, {}, "5,00", id="price_unreadable"),
+        pytest.param({"price": "-3,00"}, {}, "2,00", id="negative_price"),
     ],
 )
 def test_import_save_refused_counts_every_price_typed(

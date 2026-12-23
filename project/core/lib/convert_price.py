@@ -1,3 +1,5 @@
+import math
+
 from django.utils.translation import gettext as _
 
 
@@ -6,9 +8,9 @@ def float_to_int_cents(value: float) -> int:
     Converts float to integer cents, discarding digits beyond two decimal places.
     Handles IEEE 754 precision issues using epsilon nudging.
     """
-    # Multiply by 100 and add epsilon to bridge binary noise
+    # Multiply by 100 and add epsilon, away from zero, to bridge binary noise
     # Then cast to int to truncate (discard) remaining decimals
-    return int(value * 100 + 0.00001)
+    return int(value * 100 + math.copysign(0.00001, value))
 
 
 def int_cents_to_float(value: float) -> float:

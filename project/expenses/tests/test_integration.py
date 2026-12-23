@@ -626,6 +626,27 @@ class Expenses(Browser):
                 [(0, "2,89")],
                 ("14,51", "", [True]),
             ),
+            (
+                "below_zero",
+                "maxima",
+                [(0, "-5,00"), (1, "-0,019")],
+                ("5,02", "", [True]),
+            ),
+            # each text the server refuses counts nothing, and " 1,00 " it reads
+            (
+                "unread_by_the_server",
+                "maxima",
+                [
+                    (0, "5,00 €"),
+                    (1, "1,2,3"),
+                    (2, "0x10"),
+                    (3, "Infinity"),
+                    (4, " 1,00 "),
+                    (5, "0B1"),
+                    (6, "0o7"),
+                ],
+                ("1,00", "", [True]),
+            ),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
@@ -637,6 +658,19 @@ class Expenses(Browser):
             self._type_price(line, price)
 
         assert self._review_totals() == expected
+
+    # the field drops a stray key after the browser's `input`, and the total follows it
+    def test_the_import_review_lines_total_follows_the_field_past_a_stray_key(self):
+        self._open_the_review("barbora")
+        self._type_price(1, "")
+
+        price = self.page.locator('[name="form-1-price"]')
+        price.press_sequentially("12,80a")
+
+        assert (price.input_value(), self._review_totals()) == (
+            "12.80",
+            ("81,35", "", [True]),
+        )
 
     # no line has an Expense name, so the Save is refused and draws the Review again
     def test_the_totals_follow_a_typed_price_after_a_refused_save(self):
