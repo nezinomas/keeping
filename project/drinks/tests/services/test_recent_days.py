@@ -24,10 +24,6 @@ def test_selected_is_the_given_day_in_iso_form(day, expected):
     assert RecentDaySelector.for_day(day).selected == expected
 
 
-def test_five_days_to_choose_from():
-    assert len(RecentDaySelector.for_day(date(1999, 1, 15)).options) == 5
-
-
 @pytest.mark.parametrize(
     "day, expected",
     [

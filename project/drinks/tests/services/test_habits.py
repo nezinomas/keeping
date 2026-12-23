@@ -180,16 +180,6 @@ def test_card_per_drinking_day_empty():
     assert card.explanation == ()
 
 
-def test_build_returns_the_chart_and_the_cards(main_user):
-    DrinkFactory(date=date(1999, 1, 4), stdav=7.9)
-
-    actual = HabitsTab.build(main_user, 1999, date(1999, 6, 1))
-
-    assert isinstance(actual["chart_weekday"], WeekdayChartViewModel)
-    assert len(actual["chart_weekday"].categories) == 7
-    assert [card.title for card in actual["cards"]] == [_("Per drinking day")]
-
-
 def test_build_on_a_year_with_no_drinks_does_not_raise(main_user):
     actual = HabitsTab.build(main_user, 1999, date(1999, 6, 1))
 

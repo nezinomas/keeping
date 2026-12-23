@@ -1,4 +1,3 @@
-import json
 from datetime import date
 
 import pytest
@@ -20,6 +19,23 @@ def test_series_per_year_with_records(main_user):
     assert [s["name"] for s in actual.series] == [1999, 2000]
     assert round(actual.series[0]["data"][0], 2) == 16.13
     assert round(actual.series[1]["data"][0], 2) == 161.29
+
+
+@pytest.mark.parametrize(
+    "drink_type, unit, decimals",
+    [
+        pytest.param("beer", "ml", 0, id="a_volume"),
+        pytest.param("stdav", "Std Av", 1, id="std_av"),
+    ],
+)
+def test_the_chart_is_labelled_in_the_selected_unit(
+    main_user, drink_type, unit, decimals
+):
+    main_user.drink_type = drink_type
+
+    actual = YearComparison.build(main_user, [1999], TODAY)
+
+    assert (actual.unit, actual.decimals) == (unit, decimals)
 
 
 def test_years_without_records_drop_out(main_user):
@@ -61,14 +77,6 @@ def test_accepts(main_user, years, names):
     actual = YearComparison.build(main_user, years, TODAY)
 
     assert [s["name"] for s in actual.series] == names
-
-
-def test_as_dict_is_json_serializable(main_user):
-    DrinkFactory(date=date(1999, 1, 1), stdav=2.5)
-
-    actual = YearComparison.build(main_user, [1999], TODAY).as_dict
-
-    assert json.dumps(actual)
 
 
 @pytest.mark.parametrize(

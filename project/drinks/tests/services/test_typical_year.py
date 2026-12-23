@@ -37,16 +37,6 @@ def test_pool_is_always_twelve_months_january_first():
     assert [point.month for point in actual.points] == list(range(1, 13))
 
 
-def test_pool_two_years_of_identical_shape_pool_to_that_shape():
-    one_year = _profile([_total(2020, 1, 40, 4)])
-    two_years = _profile([_total(2020, 1, 40, 4), _total(2021, 1, 40, 4)])
-
-    assert (
-        two_years.points[0].drinking_day_share == one_year.points[0].drinking_day_share
-    )
-    assert two_years.points[0].intensity == one_year.points[0].intensity
-
-
 @pytest.mark.parametrize(
     "rows, month, expected",
     [

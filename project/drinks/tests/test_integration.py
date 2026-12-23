@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from parameterized import parameterized
 
-from ...core.tests.browser import TOOLTIP_SPAN, Browser
+from ...core.tests.browser import TOOLTIP_ON_THE_FIRST, TOOLTIP_SPAN, Browser
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -12,6 +12,11 @@ HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
 DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
+# the open tooltip's lines, none while it is hidden
+TOOLTIP_LINES = (
+    "(tip => tip.checkVisibility() ? tip.innerText.trim().split('\\n') : [])"
+    f"({TOOLTIP_SPAN})"
+)
 # a chart read at its first category: its label, each series' name and figure in the
 # legend's order, the axes' titles, the rules' labels, the shown series' tooltip lines
 FIRST_READING = f"""
@@ -22,7 +27,7 @@ return {{
   axes: c.yAxis.map(axis => axis.options.title.text),
   rules: [...c.container.querySelectorAll('.highcharts-plot-line-label span')]
     .map(s => s.textContent),
-  tooltip: {TOOLTIP_SPAN}.innerText.trim().split('\\n'),
+  tooltip: {TOOLTIP_LINES},
 }};"""
 
 
@@ -87,16 +92,20 @@ class DrinksChartRuleLabel(Browser):
         self.open("/drinks/")
         self.click_tab("risk")
 
-        labels = _rule_labels(
-            self.page,
-            "#chart-weekly-container",
-            "s => [s.textContent.split(':')[0],"
-            " [...s.classList].find(c => c.startsWith('chart-rule-label--'))]",
+        # a rule's level, its label and the label's state
+        rules = self.read_chart(
+            "chart-weekly-container",
+            "return c && c.yAxis[0].plotLinesAndBands.filter(line => line.label)"
+            "  .map(line => {"
+            "    const label = line.label.element.querySelector('.chart-rule-label');"
+            "    return [line.options.value, label.textContent, [...label.classList]"
+            "      .find(name => name.startsWith('chart-rule-label--'))];"
+            "  });",
         )
 
-        assert labels == [
-            ["Mažos rizikos riba", "chart-rule-label--muted"],
-            ["Aukštos rizikos riba", "chart-rule-label--harm"],
+        assert rules == [
+            [11.2, "Mažos rizikos riba: 11.2", "chart-rule-label--muted"],
+            [28, "Aukštos rizikos riba: 28.0", "chart-rule-label--harm"],
         ]
 
 
@@ -168,29 +177,60 @@ class DrinksLimitRule(Browser):
     # the Overview's axis over the Limit of 150, and over 1999's 365 days its Avg is 200
     @parameterized.expand(
         [
-            ("trends", "#chart-trend-container", 1, False, []),
-            ("trends", "#chart-trend-container", 1, True, ["Riba: 150"]),
-            ("index", "#chart-overview-container", 365, False, ["Avg: 200"]),
+            ("trends", "chart-trend-container", "beer", 1, False, []),
+            (
+                "trends",
+                "chart-trend-container",
+                "beer",
+                1,
+                True,
+                [[0, 150, "Riba: 150"]],
+            ),
             (
                 "index",
-                "#chart-overview-container",
+                "chart-overview-container",
+                "beer",
+                365,
+                False,
+                [[0, 200, "Avg: 200"]],
+            ),
+            (
+                "index",
+                "chart-overview-container",
+                "beer",
                 365,
                 True,
-                ["Riba: 150", "Avg: 200"],
+                [[0, 150, "Riba: 150"], [0, 200, "Avg: 200"]],
+            ),
+            # Std Av keeps its decimal: 150 ml of beer is 0.75, 365 over 365 days 1
+            (
+                "index",
+                "chart-overview-container",
+                "stdav",
+                365,
+                True,
+                [[0, 0.75, "Riba: 0.8"], [0, 1, "Avg: 1.0"]],
             ),
         ]
     )
     def test_a_chart_draws_its_rules_the_limit_only_with_a_drink_target(
-        self, tab, container, stdav, has_target, expected
+        self, tab, container, drink_type, stdav, has_target, expected
     ):
         DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
         if has_target:
             DrinkTargetFactory(year=1999, quantity=150)
-        self.open("/drinks/")
+        self.open(f"/drinks/drink_type/{drink_type}/")
         self.click_tab(tab)
 
-        labels = _rule_labels(self.page, container, "s => s.textContent")
-        assert labels == expected
+        # a rule's axis, level and label; a chart its script never drew reads
+        # undefined, not a chart with no rules
+        drawn = self.read_chart(
+            container,
+            "return c && c.yAxis.flatMap((axis, i) => axis.plotLinesAndBands"
+            "  .filter(line => line.label)"
+            "  .map(line => [i, line.options.value, line.label.element.textContent]));",
+        )
+        assert drawn == expected
 
 
 @pytest.mark.webtest
@@ -287,6 +327,22 @@ class DrinksChartTooltip(Browser):
 
         assert self.read_chart(container, FIRST_READING) == expected
 
+    def test_the_overview_reads_its_month(self):
+        # 31 Std Av of beer: 6200 ml over January's 31 days, 12.4 bottles of 500 ml
+        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=31)
+        self.open("/drinks/drink_type/beer/")
+
+        tooltip = self.read_chart(
+            "chart-overview-container",
+            f"{TOOLTIP_ON_THE_FIRST} return {TOOLTIP_LINES};",
+        )
+
+        assert tooltip == [
+            "Sausis",
+            "Alkoholio kiekis per dieną, ml: 200 ml",
+            "Kiekis: 12,4",
+        ]
+
     # 6 Std Av on the first day, 1200 ml of beer, a 30th and a 7th of it its averages; a
     # Limit of 0,8 Std Av. The 7-day average starts hidden, so the tooltip leaves it out
     @parameterized.expand(
@@ -343,13 +399,33 @@ class DrinksChartTooltip(Browser):
             (
                 "chart-weekly-container",
                 [1, 5, 9],
-                [[7, "chart-tip--data"], [14, ""], [49, "chart-tip--harm"]],
+                [
+                    [
+                        "1999-01-04 – 1999-01-10",
+                        "Savaitės vartojimas: 7,0 Std Av",
+                        "chart-tip--data",
+                    ],
+                    [
+                        "1999-02-01 – 1999-02-07",
+                        "Savaitės vartojimas: 14,0 Std Av",
+                        "",
+                    ],
+                    [
+                        "1999-03-01 – 1999-03-07",
+                        "Savaitės vartojimas: 49,0 Std Av",
+                        "chart-tip--harm",
+                    ],
+                ],
             ),
             # January, February and March
             (
                 "chart-heavy-container",
                 [0, 1, 2],
-                [[3, "chart-tip--data"], [4, ""], [7, "chart-tip--harm"]],
+                [
+                    ["Sausis", "Rizikingo vartojimo dienos: 3", "chart-tip--data"],
+                    ["Vasaris", "Rizikingo vartojimo dienos: 4", ""],
+                    ["Kovas", "Rizikingo vartojimo dienos: 7", "chart-tip--harm"],
+                ],
             ),
         ]
     )
@@ -364,8 +440,14 @@ class DrinksChartTooltip(Browser):
 
         drawn = self.read_chart(
             chart,
-            "return args[0].map(i => c.series[0].points[i])"
-            "  .map(p => [p.y, p.options.tipClass]);",
+            # the open tooltip's lines, and the band's class around its figure
+            "return c && args[0].map(i => {"
+            "  c.tooltip.refresh(c.series[0].points[i]);"
+            f" const figure = {TOOLTIP_SPAN}.querySelector('b');"
+            "  const classes = [...figure.parentElement.classList];"
+            f" return [...{TOOLTIP_LINES},"
+            "    classes.find(name => name.startsWith('chart-tip--')) || ''];"
+            "});",
             bars,
         )
         assert drawn == expected

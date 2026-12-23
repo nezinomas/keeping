@@ -148,11 +148,16 @@ def test_forecast_does_not_follow_drink_type():
 
 
 @pytest.mark.django_db
-def test_chart_carries_forecast_and_its_text(main_user):
+def test_chart_names_its_forecast_point(main_user):
+    # 25 Std Av is 0.25 l, drunk on the one day 2000 has reached of its 366
+    DrinkFactory(date=date(2000, 1, 1), stdav=25)
+
     chart = history.load_service(main_user, 1999, "beer", date(2000, 1, 1))["chart"]
 
-    assert chart["forecast"] == []
-    assert chart["text"]["forecast"] == _("Forecast")
+    assert (chart["text"]["forecast"], chart["forecast"]) == (
+        "Prognozė",
+        [{"x": 0, "y": 91.5}],
+    )
 
 
 @pytest.mark.django_db
