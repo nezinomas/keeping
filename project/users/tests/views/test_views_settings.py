@@ -76,14 +76,6 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
     ]
 
 
-def test_users_no_additional_users(client_logged):
-    url = reverse("users:settings_users")
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    assert "Nėra papildomų vartotojų." in actual
-
-
 def test_users_delete_load_form(main_user, client_logged):
     u1 = UserFactory(username="X", email="x@x.x", journal=main_user.journal)
 

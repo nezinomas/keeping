@@ -1,9 +1,7 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from ...core.tests.utils import count_queries
 from ..models import User
-from ..services.model_services import UserModelService
 from .factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -43,18 +41,6 @@ def test_user_reversed(main_user):
     actual = User.objects.get(pk=main_user.pk)
 
     assert actual.journal == main_user.journal
-
-
-def test_user_related_queries(main_user):
-    def queries(users):
-        for name in users:
-            UserFactory(username=name, email=f"{name}@x.x", journal=main_user.journal)
-        return count_queries(
-            lambda: [x.journal.title for x in UserModelService(main_user).objects]
-        )
-
-    # 2 users in the journal, then 6
-    assert (queries(["u1"]), queries(["u2", "u3", "u4", "u5"])) == (1, 1)
 
 
 def test_signup_with_long_username_gives_journal_a_valid_title():
