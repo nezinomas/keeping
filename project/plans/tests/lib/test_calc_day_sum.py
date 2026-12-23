@@ -96,9 +96,8 @@ def test_remains_only_necessary_expenses():
 
     actual = PlanCalculateDaySum(data).row(CalcRow.REMAINS)
 
-    assert len(actual) == 12
-    assert round(actual["1"], 2) == -815.0
-    assert round(actual["2"], 2) == -824.0
+    others = {str(month): 450 for month in range(1, 13)}
+    assert actual == {**others, "1": -815, "2": -824, "5": -12050}
 
 
 def test_rows_are_calculated_once(data):

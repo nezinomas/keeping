@@ -1,5 +1,4 @@
 import pytest
-from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.signals import post_save
 from django.utils.translation import gettext as _
@@ -171,20 +170,15 @@ def test_plan_objects_are_the_users_only(main_user, second_user, service, factor
 def test_plan_year(main_user, second_user, service, factory):
     factory(year=1999, month=1, price=1)
     factory(year=1999, month=2, price=2)
-    factory(year=1974, journal=second_user.journal)
+    factory(year=1974, month=3, price=3)
+    factory(year=1999, month=4, price=4, journal=second_user.journal)
 
-    actual = list(service(main_user).year(1999))
+    actual = service(main_user).year(1999)
 
-    assert len(actual) == 2
-    assert actual[0].year == 1999
-    assert actual[0].journal.users.first().username == "bob"
-    assert actual[0].month == 1
-    assert actual[0].price == 1
-
-    assert actual[1].year == 1999
-    assert actual[1].journal.users.first().username == "bob"
-    assert actual[1].month == 2
-    assert actual[1].price == 2
+    assert list(actual.values_list("year", "month", "price", "journal")) == [
+        (1999, 1, 1, main_user.journal.pk),
+        (1999, 2, 2, main_user.journal.pk),
+    ]
 
 
 def test_income_summed_by_month(main_user, second_user):
@@ -194,7 +188,14 @@ def test_income_summed_by_month(main_user, second_user):
     IncomePlanFactory(year=1999, month=1, price=1, income_type=t1)
     IncomePlanFactory(year=1999, month=2, price=2, income_type=t1)
     IncomePlanFactory(year=1999, month=2, price=2, income_type=t2)
-    IncomePlanFactory(year=1974, journal=second_user.journal)
+    IncomePlanFactory(year=1974, month=1, price=100, income_type=t1)
+    IncomePlanFactory(
+        year=1999,
+        month=1,
+        price=1000,
+        income_type=IncomeTypeFactory(title="Theirs", journal=second_user.journal),
+        journal=second_user.journal,
+    )
 
     actual = list(IncomePlanModelService(main_user).summed_by_month(1999))
 
@@ -262,7 +263,14 @@ def test_expense_everyday_by_month(main_user, second_user):
     ExpensePlanFactory(year=1999, month=2, price=2, expense_type=t1)
     ExpensePlanFactory(year=1999, month=2, price=2, expense_type=t2)
     ExpensePlanFactory(year=1999, month=2, price=4, expense_type=t3)
-    ExpensePlanFactory(year=1974, journal=second_user.journal)
+    ExpensePlanFactory(year=1974, month=1, price=100, expense_type=t1)
+    ExpensePlanFactory(
+        year=1999,
+        month=1,
+        price=1000,
+        expense_type=ExpenseTypeFactory(title="Theirs", journal=second_user.journal),
+        journal=second_user.journal,
+    )
 
     actual = list(ExpensePlanModelService(main_user).everyday_by_month(1999))
 
@@ -278,7 +286,16 @@ def test_expense_necessary_by_month(main_user, second_user):
     ExpensePlanFactory(year=1999, month=2, price=2, expense_type=t1)
     ExpensePlanFactory(year=1999, month=2, price=2, expense_type=t2)
     ExpensePlanFactory(year=1999, month=2, price=4, expense_type=t3)
-    ExpensePlanFactory(year=1974, journal=second_user.journal)
+    ExpensePlanFactory(year=1974, month=1, price=100, expense_type=t1)
+    ExpensePlanFactory(
+        year=1999,
+        month=1,
+        price=1000,
+        expense_type=ExpenseTypeFactory(
+            title="Theirs", necessary=True, journal=second_user.journal
+        ),
+        journal=second_user.journal,
+    )
 
     actual = list(ExpensePlanModelService(main_user).necessary_by_month(1999))
 
@@ -286,16 +303,23 @@ def test_expense_necessary_by_month(main_user, second_user):
 
 
 def test_expense_summed_by_month_sums_every_plan(main_user, second_user):
-    ExpensePlanFactory(
-        year=1999, month=2, price=2, expense_type=ExpenseTypeFactory(title="AAA")
-    )
+    t1 = ExpenseTypeFactory(title="AAA")
+
+    ExpensePlanFactory(year=1999, month=2, price=2, expense_type=t1)
     ExpensePlanFactory(
         year=1999,
         month=2,
         price=4,
         expense_type=ExpenseTypeFactory(title="XXX", necessary=True),
     )
-    ExpensePlanFactory(year=1974, journal=second_user.journal)
+    ExpensePlanFactory(year=1974, month=1, price=100, expense_type=t1)
+    ExpensePlanFactory(
+        year=1999,
+        month=1,
+        price=1000,
+        expense_type=ExpenseTypeFactory(title="Theirs", journal=second_user.journal),
+        journal=second_user.journal,
+    )
 
     actual = list(ExpensePlanModelService(main_user).summed_by_month(1999))
 
@@ -309,9 +333,15 @@ def test_expense_summed_by_month_sums_every_plan(main_user, second_user):
         pytest.param(lambda service: service.items(), id="items"),
     ],
 )
-def test_expense_read_query_count(main_user, django_assert_max_num_queries, read):
-    with django_assert_max_num_queries(1):
-        list(read(ExpensePlanModelService(main_user)))
+def test_expense_read_query_count(main_user, django_assert_num_queries, read):
+    ExpensePlanFactory(year=1999, expense_type=ExpenseTypeFactory(title="AAA"))
+    ExpensePlanFactory(year=1999, expense_type=ExpenseTypeFactory(title="ZZZ"))
+
+    with django_assert_num_queries(1):
+        plans = read(ExpensePlanModelService(main_user))
+        titles = [plan.expense_type.title for plan in plans]
+
+    assert titles == ["AAA", "ZZZ"]
 
 
 def test_saving_summed_by_month(main_user, second_user):
@@ -321,7 +351,14 @@ def test_saving_summed_by_month(main_user, second_user):
     SavingPlanFactory(year=1999, month=1, price=1, saving_type=t1)
     SavingPlanFactory(year=1999, month=2, price=2, saving_type=t1)
     SavingPlanFactory(year=1999, month=2, price=2, saving_type=t2)
-    SavingPlanFactory(year=1974, journal=second_user.journal)
+    SavingPlanFactory(year=1974, month=1, price=100, saving_type=t1)
+    SavingPlanFactory(
+        year=1999,
+        month=1,
+        price=1000,
+        saving_type=SavingTypeFactory(title="Theirs", journal=second_user.journal),
+        journal=second_user.journal,
+    )
 
     actual = list(SavingPlanModelService(main_user).summed_by_month(1999))
 
@@ -400,26 +437,6 @@ def test_necessary_plan_title_valid(title):
     obj.full_clean()
 
 
-@pytest.mark.parametrize(
-    "title",
-    [
-        pytest.param("ab", id="too_short"),
-        pytest.param("a" * 101, id="too_long"),
-        pytest.param("Drop * table", id="asterisk"),
-        pytest.param("My@Plan", id="at_sign"),
-        pytest.param("<script>alert('x')</script>", id="script_tag"),
-        pytest.param("Hello!", id="exclamation"),
-    ],
-)
-def test_necessary_plan_title_invalid(title):
-    obj = NecessaryPlanFactory(title=title)
-
-    with pytest.raises(ValidationError) as exc:
-        obj.full_clean()
-
-    assert "title" in exc.value.message_dict
-
-
 def test_necessary_summed_by_month(main_user):
     t1 = ExpenseTypeFactory(title="AAA")
     t2 = ExpenseTypeFactory(title="XXX")
@@ -475,21 +492,6 @@ def test_plans_do_not_join_the_journal(main_user, service):
     sql = str(service(main_user).items().query)
 
     assert "journals_journal" not in sql
-
-
-@pytest.mark.parametrize(
-    "service, table",
-    [
-        (IncomePlanModelService, "incomes_incometype"),
-        (ExpensePlanModelService, "expenses_expensetype"),
-        (SavingPlanModelService, "savings_savingtype"),
-        (NecessaryPlanModelService, "expenses_expensetype"),
-    ],
-)
-def test_plans_select_their_type(main_user, service, table):
-    sql = str(service(main_user).items().query)
-
-    assert table in sql
 
 
 def test_necessary_same_title(main_user):
