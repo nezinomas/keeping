@@ -1,3 +1,4 @@
+import json
 import re
 
 import pytest
@@ -99,11 +100,14 @@ def test_users_delete_load_form(main_user, client_logged):
 
 def test_users_delete(main_user, client_logged):
     u1 = UserFactory(username="X", email="x@x.x", journal=main_user.journal)
+    kept = UserFactory(username="Y", email="y@x.x", journal=main_user.journal)
 
-    url = delete_url(u1)
-    client_logged.post(url, {})
+    response = client_logged.post(delete_url(u1), {})
 
-    assert User.objects.all().count() == 1
+    assert (
+        set(User.objects.values_list("pk", flat=True)),
+        json.loads(response.headers.get("HX-Trigger", "null")),
+    ) == ({main_user.pk, kept.pk}, {"delete_user": {}})
 
 
 def test_unnecessary_page_renders_its_form(client_logged):
