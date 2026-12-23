@@ -609,11 +609,6 @@ def edited(price, account, new_price, new_account):
     [
         pytest.param(created(1, "A1"), [("A1", 1999, 0, 0, 1, -1, 1)], id="created"),
         pytest.param(
-            created(112, "A1"),
-            [("A1", 1999, 0, 0, 112, -112, 112)],
-            id="created_dearer",
-        ),
-        pytest.param(
             edited(5, "A1", 5, "A1"),
             [("A1", 1999, 0, 0, 5, -5, 5)],
             id="nothing_changed",

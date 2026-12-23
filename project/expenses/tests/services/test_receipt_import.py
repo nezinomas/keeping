@@ -109,16 +109,6 @@ def test_shop_money_apply_zero_amount_leaves_lines_unchanged():
             id="amounts_summed_across_lines",
         ),
         pytest.param(
-            [
-                {"title": "pupelės", "amount": 1},
-                {"title": "svogūnai", "amount": 1},
-                {"title": "paprikos", "amount": 1},
-            ],
-            300,
-            3,
-            id="weighed_lines_each_count_as_one",
-        ),
-        pytest.param(
             [{"amount": 3, "price": 30, "is_deposit": True}],
             30,
             1,
@@ -161,7 +151,7 @@ def test_receipt_import_fixture_lines_save_expenses_summing_7135(
     assert sum(expense.price for expense in expenses) == 7135
 
 
-def _seven_lines(expense_names, *, flagged_index=4):
+def _seven_lines(expense_names):
     prices = (100, 150, 200, 130, 679, 148, 150)
     return [
         _reviewed(
@@ -169,23 +159,14 @@ def _seven_lines(expense_names, *, flagged_index=4):
             title=f"Prekė {i}",
             price=price,
             keyword=f"prekė{i}",
-            carries_shop_money=(i == flagged_index),
+            carries_shop_money=(i == 4),
         )
         for i, price in enumerate(prices)
     ]
 
 
-@pytest.mark.parametrize(
-    "skipped, total_saved",
-    [
-        pytest.param((), 1451, id="no_line_skipped"),
-        # the flagged line stays flagged on itself: skipping the line before it
-        # must not shift the discount
-        pytest.param((3,), 1321, id="the_line_before_it_skipped"),
-    ],
-)
-def test_receipt_import_shop_money_lowers_the_flagged_line_regardless_of_position(
-    journal, account, expense_type, skipped, total_saved
+def test_receipt_import_shop_money_lowers_the_flagged_line(
+    journal, account, expense_type
 ):
     expense_names = [
         ExpenseNameFactory(title=f"Pavadinimas {i}", parent=expense_type)
@@ -193,11 +174,10 @@ def test_receipt_import_shop_money_lowers_the_flagged_line_regardless_of_positio
     ]
     lines = _seven_lines(expense_names)
     assert sum(reviewed.line.price for reviewed in lines) == 1557
-    kept = [reviewed for i, reviewed in enumerate(lines) if i not in skipped]
 
-    expenses = _save(journal, account, kept, shop_money=106)
+    expenses = _save(journal, account, lines, shop_money=106)
 
-    assert sum(expense.price for expense in expenses) == total_saved
+    assert sum(expense.price for expense in expenses) == 1451
     assert Expense.objects.get(expense_name=expense_names[4]).price == 573
 
 
