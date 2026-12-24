@@ -368,6 +368,29 @@ def test_a_split_week_reads_its_true_total(stdavs, read, expected):
     assert read(stats) == expected
 
 
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(lambda stats: stats.heavy_days().current, 1, id="card"),
+        pytest.param(lambda stats: stats.heavy_days().previous, 1, id="last_year"),
+        pytest.param(lambda stats: stats.monthly_heavy_days()[:2], [0, 1], id="chart"),
+    ],
+)
+def test_a_day_split_over_drinks_is_heavy_by_its_true_total(read, expected):
+    # vodka of 30, 110 and 10 ml is 6.0, summed to 6.000000000000001 in floats
+    split = 1.2 + 4.4 + 0.4
+    # 415 ml of beer and 368 ml of wine, 6.00033
+    over = 2.075 + 368 * 8 / 750
+    stats = RiskStats(
+        current_daily=[_row(date(2026, 1, 5), split), _row(date(2026, 2, 2), over)],
+        past_daily=[_row(date(2025, 1, 6), split), _row(date(2025, 2, 3), over)],
+        year=2026,
+        today=date(2026, 3, 1),
+    )
+
+    assert read(stats) == expected
+
+
 def test_monthly_heavy_days():
     rows = [
         _row(date(2026, 1, 1), 7),
