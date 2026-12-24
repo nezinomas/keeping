@@ -483,8 +483,16 @@ def test_import_review_tfoot_follows_shop_money(
 
 
 def test_import_post_query_count_equal_for_2_and_6_lines(
-    client_logged, account, tmp_path
+    main_user, client_logged, account, tmp_path
 ):
+    # every line is matched, each with a type and a name of its own
+    for i in range(6):
+        parent = ExpenseTypeFactory(title=f"T{i}")
+        ExpenseKeywordFactory(
+            journal=main_user.journal,
+            keyword=f"product {i}",
+            expense_name=ExpenseNameFactory(title=f"N{i}", parent=parent),
+        )
     rendered = {}
 
     def post(n):
@@ -496,6 +504,9 @@ def test_import_post_query_count_equal_for_2_and_6_lines(
     six = count_queries(lambda: post(6))
 
     assert 'name="form-TOTAL_FORMS" value="6"' in rendered[6]
+    assert re.findall(r'name="form-\d-keyword" value="([^"]*)"', rendered[6]) == [
+        f"product {i}" for i in range(6)
+    ]
     assert two == six
 
 
