@@ -180,8 +180,8 @@ def test_worst_week_empty_without_data():
             [
                 _row(date(2026, 1, 5), 16.15),
                 _row(date(2026, 1, 6), 8.45),
-                _row(date(2026, 1, 7), 3.45),  # 28.049999999999997, shown as 28.0
-                _row(date(2026, 2, 9), 28.05),  # shown as 28.1
+                _row(date(2026, 1, 7), 3.45),  # 28.049999999999997 in floats
+                _row(date(2026, 2, 9), 28.05),
             ],
             (28.1, "high", "2026-01-05", "2026-01-11"),
             id="two_equal_keep_the_higher_band",
@@ -191,12 +191,29 @@ def test_worst_week_empty_without_data():
             (30.0, "high", "2026-02-09", "2026-02-15"),
             id="a_rise_too_small_to_show",
         ),
+        pytest.param(
+            # 337 ml of beer against 158 ml of wine
+            [_row(date(2026, 1, 5), 1.685), _row(date(2026, 2, 9), 158 * 8 / 750)],
+            (1.7, "low", "2026-02-09", "2026-02-15"),
+            id="a_rise_under_a_hundredth",
+        ),
     ],
 )
 def test_worst_week_picks_highest_week(rows, expected):
     week = RiskStats(current_daily=rows, year=2026, today=date(2026, 3, 1)).worst_week()
 
     assert (week.stdav, week.state, week.label, week.end) == expected
+
+
+def test_worst_week_ties_a_week_held_by_december_alone():
+    week = RiskStats(
+        current_daily=[_row(date(2026, 2, 9), 5)],
+        current_outside=[_row(date(2025, 12, 30), 5)],
+        year=2026,
+        today=date(2026, 3, 1),
+    ).worst_week()
+
+    assert (week.stdav, week.label) == (5.0, "2025-12-29")
 
 
 def test_heavy_days_counts_days_over_threshold():
@@ -307,6 +324,48 @@ def test_weeks_over_guideline_vs_last_year():
     assert over.current == 1
     assert over.previous == 2
     assert over.improving is True
+
+
+# a week of one total, however its days split it: 28.05 sums to 28.049999999999997,
+# 11.25 to 11.250000000000002
+@pytest.mark.parametrize(
+    "stdavs, read, expected",
+    [
+        pytest.param(
+            [16.15, 8.45, 3.45],
+            lambda stats: [(week.stdav, week.state) for week in stats.weekly_series()],
+            [(0.0, "low"), (28.1, "high")],
+            id="chart",
+        ),
+        pytest.param(
+            [4.95, 0.7, 3.95, 1.65],
+            lambda stats: (stats.current_week().stdav, stats.current_week().state),
+            (11.2, "low"),
+            id="current_week",
+        ),
+        pytest.param(
+            [4.95, 0.7, 3.95, 1.65],
+            lambda stats: stats.weeks_over_guideline().current,
+            0,
+            id="weeks_over_guideline",
+        ),
+        pytest.param(
+            [4.95, 0.7, 3.95, 1.65],
+            lambda stats: stats.weeks_over_guideline().previous,
+            0,
+            id="weeks_over_guideline_last_year",
+        ),
+    ],
+)
+def test_a_split_week_reads_its_true_total(stdavs, read, expected):
+    stats = RiskStats(
+        current_daily=[_row(date(2026, 1, 5 + i), v) for i, v in enumerate(stdavs)],
+        past_daily=[_row(date(2025, 1, 6 + i), v) for i, v in enumerate(stdavs)],
+        year=2026,
+        today=date(2026, 1, 11),
+    )
+
+    assert read(stats) == expected
 
 
 def test_monthly_heavy_days():

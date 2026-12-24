@@ -11,7 +11,6 @@ from .drinks_stats import (
     EmptyYearOverYear,
     YearOverYear,
     YearOverYearReading,
-    no_higher,
 )
 
 # In std av (10 g pure alcohol). UK CMO low-risk is 14 UK units of 8 g a week,
@@ -110,7 +109,8 @@ class RiskStats:
         for row in records:
             monday = _week_start(row.date)
             weekly_units[monday] += row.stdav
-        return dict(weekly_units)
+        # no float noise, or one total split over other days shows another figure
+        return {monday: round(total, 9) for monday, total in weekly_units.items()}
 
     @cached_property
     def _current_weekly_units(self) -> dict[date, float]:
@@ -194,11 +194,9 @@ class RiskStats:
         if not weekly_units:
             return EmptyWeeklyRiskZone()
 
-        highest = max(weekly_units.values())
-        monday = min(
-            day for day, stdav in weekly_units.items() if no_higher(highest, stdav)
-        )
-        return self._make_weekly_risk_zone(monday, highest)
+        # by date, so the earlier of two equal weeks
+        monday = max(sorted(weekly_units), key=weekly_units.__getitem__)
+        return self._make_weekly_risk_zone(monday, weekly_units[monday])
 
     def _compare_year_over_year(
         self, current: int, previous: int
