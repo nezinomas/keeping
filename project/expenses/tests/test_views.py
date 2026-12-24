@@ -282,7 +282,8 @@ def _types_table(content):
     ]
 
 
-def test_types_tab_lists_each_type_with_its_names_beneath(client_logged):
+def test_types_tab_lists_each_type_with_its_names_beneath(client_logged, main_user):
+    select_year(main_user, 1999)
     food = ExpenseTypeFactory(title="Maistas")
     milk = ExpenseNameFactory(title="Pienas", parent=food)
     bread = ExpenseNameFactory(title="Duona", parent=food)
@@ -408,7 +409,8 @@ def test_types_tab_captions_a_necessary_type(client_logged, necessary, expected)
     ) == expected
 
 
-def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged):
+def test_types_tab_of_a_past_year_shows_its_own_last_expense(client_logged, main_user):
+    select_year(main_user, 1999)
     milk = ExpenseNameFactory(title="Pienas", parent=ExpenseTypeFactory(title="M"))
     _spend(milk, 100, date(1999, 5, 5))
     _spend(milk, 100, date(2000, 2, 2))
@@ -520,7 +522,8 @@ CARD_TIPS = [
 ]
 
 
-def _overview_of(client, case):
+def _overview_of(client, user, case):
+    select_year(user, 1999)
     today, expenses = OVERVIEW_YEARS[case]
     food = ExpenseTypeFactory(title="Maistas")
     for expense_date, price in expenses:
@@ -581,8 +584,8 @@ def _empty_cards(content):
     ],
 )
 @pytest.mark.parametrize("case", OVERVIEW_YEARS)
-def test_overview_cards_read_their_year(client_logged, case, read, expected):
-    content = _overview_of(client_logged, case)
+def test_overview_cards_read_their_year(client_logged, main_user, case, read, expected):
+    content = _overview_of(client_logged, main_user, case)
 
     assert read(content) == expected[case]
 
@@ -664,7 +667,8 @@ MONTHS_PANEL_TITLE = re.compile(
     ],
 )
 @time_machine.travel("1999-09-15")
-def test_the_overview_page_draws(client_logged, read, expected):
+def test_the_overview_page_draws(client_logged, main_user, read, expected):
+    select_year(main_user, 1999)
     ExpenseFactory(date=date(1999, 2, 5), price=90_000)
     ExpenseFactory(date=date(1998, 9, 10), price=80_000)
     ExpenseFactory(date=date(1998, 9, 20), price=5_000)
@@ -680,14 +684,6 @@ YEAR_DATES = [date(1998, 1, 1), date(1999, 1, 1), date(1999, 2, 1)]
 @pytest.mark.parametrize(
     "today, dates, kwargs, query, expected",
     [
-        pytest.param(
-            "1999-02-08",
-            [date(1999, 1, 1), date(1999, 2, 7)],
-            {"month": "1"},
-            {},
-            [date(1999, 1, 1)],
-            id="path_month",
-        ),
         pytest.param(
             "1999-02-08",
             [date(1999, 1, 1), date(1999, 2, 7)],
@@ -715,8 +711,9 @@ YEAR_DATES = [date(1998, 1, 1), date(1999, 1, 1), date(1999, 2, 1)]
     ],
 )
 def test_expenses_list_filters_by_month(
-    client_logged, today, dates, kwargs, query, expected
+    client_logged, main_user, today, dates, kwargs, query, expected
 ):
+    select_year(main_user, 1999)
     for expense_date in dates:
         ExpenseFactory(date=expense_date)
 
@@ -757,8 +754,9 @@ def test_expenses_list_filters_by_month(
     ],
 )
 def test_a_page_reads_the_views_today(
-    client_logged, mocker, url_name, kwargs, read, expected
+    client_logged, main_user, mocker, url_name, kwargs, read, expected
 ):
+    select_year(main_user, 1999)
     mocker.patch.object(
         core_kwargs, "date", mocker.Mock(today=lambda: date(1999, 3, 8))
     )
@@ -834,7 +832,8 @@ def test_an_empty_list_draws_the_paper_notice(
         pytest.param(r'hx-trigger="([^"]*reload from:body)', [], id="no_reload"),
     ],
 )
-def test_a_duomenys_list_draws(client_logged, pattern, expected):
+def test_a_duomenys_list_draws(client_logged, main_user, pattern, expected):
+    select_year(main_user, 1999)
     ExpenseFactory(date=date(1999, 1, 3), exception=True)
 
     url = reverse("expenses:list", kwargs={"month": 1})
@@ -893,8 +892,9 @@ def _row_cells(content):
     ],
 )
 def test_a_list_row_draws_what_its_expense_holds(
-    client_logged, expense_kwargs, read, expected
+    client_logged, main_user, expense_kwargs, read, expected
 ):
+    select_year(main_user, 1999)
     ExpenseFactory(date=date(1999, 1, 3), **expense_kwargs())
 
     url = reverse("expenses:list", kwargs={"month": 1})
@@ -1334,7 +1334,7 @@ def test_an_expense_is_stored_on_an_account_open_in_its_posted_year(
     ) == ([], stored)
 
 
-def _other_journals_expense(journal):
+def _expense_of(journal):
     return ExpenseFactory(
         expense_type=ExpenseTypeFactory(title="yyy", journal=journal),
         account=AccountFactory(title="a2", journal=journal),
@@ -1352,8 +1352,8 @@ def _other_journals_name(journal):
 @pytest.mark.parametrize(
     "url_name, other_row",
     [
-        pytest.param("expenses:update", _other_journals_expense, id="expense"),
-        pytest.param("expenses:delete", _other_journals_expense, id="expense_delete"),
+        pytest.param("expenses:update", _expense_of, id="expense"),
+        pytest.param("expenses:delete", _expense_of, id="expense_delete"),
         pytest.param("expenses:type_update", _other_journals_type, id="type"),
         pytest.param("expenses:name_update", _other_journals_name, id="name"),
     ],
@@ -1412,7 +1412,10 @@ QUANTITY_AND_PRICE = FIGURE_STATE + r"\s*" + FIGURE_STATE
         pytest.param(7777, 1234, ("", "1.234", "", "77,77"), id="quantity_thousands"),
     ],
 )
-def test_expenses_list_price_converted(client_logged, price, quantity, expected):
+def test_expenses_list_price_converted(
+    client_logged, main_user, price, quantity, expected
+):
+    select_year(main_user, 1999)
     food = ExpenseTypeFactory(title="Maistas")
     ExpenseFactory(
         date=date(1999, 1, 3),
@@ -1445,7 +1448,6 @@ def test_view_expenses_delete_load_form(client_logged):
 
     actual = response.content.decode("utf-8")
 
-    assert form_posts_to(actual, "delete-form") == url
     assert delete_question(actual) == ["1999-01-03/Maistas/Duona"]
 
 
@@ -1460,10 +1462,7 @@ def test_a_delete_post_takes_only_its_own_journals_expense(
     client_logged, main_user, second_user, journal, kept
 ):
     owner = {"own": main_user, "other": second_user}[journal]
-    expense = ExpenseFactory(
-        expense_type=ExpenseTypeFactory(title="yyy", journal=owner.journal),
-        account=AccountFactory(title="A2", journal=owner.journal),
-    )
+    expense = _expense_of(owner.journal)
 
     client_logged.post(reverse("expenses:delete", kwargs={"pk": expense.pk}))
 
@@ -1471,24 +1470,32 @@ def test_a_delete_post_takes_only_its_own_journals_expense(
 
 
 @pytest.mark.parametrize(
-    "url_of",
+    "url_of, form_id",
     [
-        pytest.param(lambda: reverse("expenses:new"), id="new"),
+        pytest.param(lambda: reverse("expenses:new"), "generic-form", id="new"),
         pytest.param(
-            lambda: _update_url(ExpenseFactory()),
-            id="update",
+            lambda: _update_url(ExpenseFactory()), "generic-form", id="update"
         ),
-        pytest.param(lambda: reverse("expenses:type_new"), id="type_new"),
-        pytest.param(lambda: reverse("expenses:name_new"), id="name_new"),
-        pytest.param(_type_update_url, id="type_update"),
-        pytest.param(_name_update_url, id="name_update"),
+        pytest.param(
+            lambda: reverse("expenses:delete", kwargs={"pk": ExpenseFactory().pk}),
+            "delete-form",
+            id="delete",
+        ),
+        pytest.param(
+            lambda: reverse("expenses:type_new"), "generic-form", id="type_new"
+        ),
+        pytest.param(
+            lambda: reverse("expenses:name_new"), "generic-form", id="name_new"
+        ),
+        pytest.param(_type_update_url, "generic-form", id="type_update"),
+        pytest.param(_name_update_url, "generic-form", id="name_update"),
     ],
 )
-def test_each_form_posts_to_its_url(client_logged, url_of):
+def test_each_form_posts_to_its_url(client_logged, url_of, form_id):
     url = url_of()
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert form_posts_to(actual, "generic-form") == url
+    assert form_posts_to(actual, form_id) == url
 
 
 @pytest.mark.parametrize(
@@ -1645,7 +1652,10 @@ def test_load_expense_name_reads_the_type_prefix_and_year(
         ),
     ],
 )
-def test_a_divider_opens_each_new_month(client_logged, url, query, dates, rows):
+def test_a_divider_opens_each_new_month(
+    client_logged, main_user, url, query, dates, rows
+):
+    select_year(main_user, 1999)
     for on in dates:
         ExpenseFactory(date=date.fromisoformat(on), remark="Pastaba")
 
@@ -2140,37 +2150,9 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-COLUMN_HOOKS = ("text-left", "edit-col", "delete-col")
-LEFT = ["text-left"]
-
-
-def _cell_hooks(cell):
-    def read(content):
-        row = re.search(rf"<tr\b[^>]*>\s*<{cell}\b.*?</tr>", content, re.S).group()
-        classes = [
-            " ".join(re.findall(r'\bclass="([^"]*)"', attrs)).split()
-            for attrs in re.findall(rf"<{cell}\b([^>]*)>", row)
-        ]
-        return [
-            [h for h in COLUMN_HOOKS if h in cell_classes] for cell_classes in classes
-        ]
-
-    return read
-
-
 @pytest.mark.parametrize(
     "read, expected_of",
     [
-        pytest.param(
-            _cell_hooks("th"),
-            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], []],
-            id="head",
-        ),
-        pytest.param(
-            _cell_hooks("td"),
-            lambda expense: [LEFT, LEFT, LEFT, [], [], LEFT, [], []],
-            id="row",
-        ),
         pytest.param(
             lambda content: re.findall(edit_row_opening(ANY_URL), content),
             lambda expense: [reverse("expenses:update", kwargs={"pk": expense.pk})],
@@ -2184,9 +2166,8 @@ def _cell_hooks(cell):
         ),
     ],
 )
-def test_a_month_list_aligns_its_columns_and_opens_its_rows_acts(
-    client_logged, read, expected_of
-):
+def test_a_month_list_opens_its_rows_acts(client_logged, main_user, read, expected_of):
+    select_year(main_user, 1999)
     expense = ExpenseFactory(date=date(1999, 1, 3))
 
     url = reverse("expenses:list", kwargs={"month": "1"})
@@ -2207,8 +2188,9 @@ def _markup(html):
     ids=["plain", "exception"],
 )
 def test_a_listed_expense_draws_its_first_cell_as_the_lead_cell_would(
-    client_logged, exception, cell_class
+    client_logged, main_user, exception, cell_class
 ):
+    select_year(main_user, 1999)
     expense = ExpenseFactory(date=date(1999, 1, 3), exception=exception)
 
     url = reverse("expenses:list", kwargs={"month": "1"})

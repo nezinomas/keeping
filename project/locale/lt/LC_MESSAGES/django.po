@@ -1786,14 +1786,14 @@ msgstr "Trinti gėrimus"
 msgid "Full price"
 msgstr "Visa kaina"
 
-#: .\project\expenses\forms.py:160 .\project\expenses\forms.py:241
+#: .\project\expenses\forms.py:160 .\project\expenses\forms.py:239
 #: .\project\expenses\views\expenses_type.py:18
 #: .\project\expenses\views\expenses_type.py:27 .\project\plans\forms.py:233
 #: .\project\plans\forms.py:295
 msgid "Expense type"
 msgstr "Išlaidų rūšis"
 
-#: .\project\expenses\forms.py:161 .\project\expenses\forms.py:242
+#: .\project\expenses\forms.py:161 .\project\expenses\forms.py:240
 #: .\project\expenses\views\expenses_name.py:18
 #: .\project\expenses\views\expenses_name.py:27
 msgid "Expense name"
@@ -1838,7 +1838,7 @@ msgstr ""
 msgid "Necessary"
 msgstr "Būtina"
 
-#: .\project\expenses\forms.py:243
+#: .\project\expenses\forms.py:241
 msgid "Valid for"
 msgstr "Galioja"
 

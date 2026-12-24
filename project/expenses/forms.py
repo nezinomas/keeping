@@ -226,8 +226,6 @@ class ExpenseNameForm(UserTodayMixin, forms.ModelForm):
             "valid_for": YearPickerWidget(),
         }
 
-    field_order = ["parent", "title", "valid_for"]
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
