@@ -604,9 +604,11 @@ like a fund's, by `SavingBalanceRows` in `lib/balance_rows.py`.
 _Avoid_: balance table, snapshot, cache
 
 **Close year**:
-`closed` on an owner: the last year it has balance rows. Saving the owner re-syncs,
-so closing drops its later years and reopening (`closed` empty) brings them back.
-Empty means open.
+`closed` on an owner: the last year it has balance rows. Empty means open. Saving the
+owner re-syncs all its journal's rows of that kind: a close drops the owner's later
+years, and one past the years the journal would otherwise have lays rows up to it for
+every owner open in them (*Balance row*). Clearing it undoes both, but for the years
+another owner's Close year still reaches.
 _Avoid_: close date, end year, closing date
 
 **Worth**:

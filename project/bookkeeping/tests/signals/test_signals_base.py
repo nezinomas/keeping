@@ -11,31 +11,39 @@ def sources(incomes, types):
 
 
 @pytest.mark.parametrize(
-    "closed, years",
+    "closes, years",
     [
-        pytest.param(1999, {1: [1999], 2: [1999, 2000, 2001]}, id="before_the_last"),
+        pytest.param(
+            {1: 1999}, {1: [1999], 2: [1999, 2000, 2001]}, id="before_the_last"
+        ),
         # the journal's last entry is in 2000; the open owner's years reach the close
         pytest.param(
-            2003,
+            {1: 2003},
             {1: [*range(1999, 2004)], 2: [*range(1999, 2004)]},
             id="after_quiet_years",
         ),
         pytest.param(
-            20026,
+            {1: 2003, 2: 2006},
+            {1: [*range(1999, 2004)], 2: [*range(1999, 2007)]},
+            id="two_after_quiet_years",
+        ),
+        pytest.param(
+            {1: 20026},
             {1: [*range(1999, 2051)], 2: [*range(1999, 2051)]},
             id="a_mistyped_year",
         ),
     ],
 )
 @pytest.mark.parametrize("table", [AccountBalanceRows, SavingBalanceRows])
-def test_table_years_end_past_the_last_entry_or_at_a_close(table, closed, years):
+def test_table_years_end_past_the_last_entry_or_at_a_close(table, closes, years):
     incomes = [
         {"year": 1999, "incomes": 50, "category_id": 1},
         {"year": 1999, "incomes": 55, "category_id": 2},
         {"year": 2000, "incomes": 110, "category_id": 2},
     ]
     # an owner with no entry has no rows, and its close lays none
-    types = [owner(1, closed=closed), owner(2), owner(3, closed=2010)]
+    closes = closes | {3: 2010}
+    types = [owner(pk, closed=closes.get(pk)) for pk in (1, 2, 3)]
     actual = table(sources(incomes, types)).rows.collect()
 
     assert actual.select("category_id", "year").rows() == [
