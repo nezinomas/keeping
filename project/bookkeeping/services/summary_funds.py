@@ -8,7 +8,7 @@ from typing import NamedTuple
 import polars as pl
 from django.utils.translation import gettext as _
 
-from ...core.lib.money_cells import euros, percent
+from ...core.lib.money_cells import PERCENT_PLACES, euros, percent, rounded
 from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
 from ...pensions.services.model_services import PensionBalanceModelService
 from ...savings.models import SavingBalance, SavingType
@@ -45,10 +45,10 @@ def year_sums(data, switched: Mapping[int, int], today: date) -> pl.DataFrame:
         .with_columns((pl.col.total - pl.col.profit).alias("invested"))
         .filter(pl.col.year <= today.year)
         .with_columns(
+            # unrounded: the chart and the Card each round it once
             proc=pl.when(base > 0)
             .then((pl.col.profit * 100) / base)
             .otherwise(NO_BASE_PERCENT)
-            .round(1)
         )
         .sort(pl.col.year)
     ).collect()
@@ -95,9 +95,9 @@ def _chart(title: str, sums: pl.DataFrame) -> dict:
         .then(pl.lit("loss"))
         .otherwise(pl.lit("even")),
     )
-    return chart | {
-        key: parts[column].to_list() for key, column in CHART_SERIES.items()
-    }
+    series = {key: parts[column].to_list() for key, column in CHART_SERIES.items()}
+    proc = [float(rounded(figure, PERCENT_PLACES)) for figure in series["proc"]]
+    return chart | series | {"proc": proc}
 
 
 class ChartKeys(NamedTuple):

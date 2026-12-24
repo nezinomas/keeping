@@ -429,6 +429,7 @@ HEAD = [
 EMPTY = cell("main__figure", rest=' data-cell="empty"')
 SHOWN = cell("main__figure", rest=' data-cell=""')
 GAIN = cell("main__figure", rest=' data-sign="gain" data-cell=""')
+LOSS = cell("main__figure", rest=' data-sign="loss" data-cell=""')
 EMPTY_START = cell("main__figure", START, rest=' data-cell="empty"')
 SHOWN_START = cell("main__figure", START, rest=' data-cell=""')
 GAIN_START = cell("main__figure", START, rest=' data-sign="gain" data-cell=""')
@@ -574,6 +575,20 @@ def test_a_table_after_quiet_years_draws_each_funds_money(
         ),
         pytest.param(
             1000000, 999960, [(LOSS_START, "-0,40"), (EMPTY, NOTHING)], id="rounded"
+        ),
+        # rounded once: two decimals first would draw 2,5%, -2,5% and 0,1%
+        pytest.param(
+            1000000, 1024460, [(GAIN_START, "244,60"), (GAIN, "2,4%")], id="2.446"
+        ),
+        pytest.param(
+            1000000, 975540, [(LOSS_START, "-244,60"), (LOSS, "-2,4%")], id="-2.446"
+        ),
+        pytest.param(
+            1000000, 1000460, [(GAIN_START, "4,60"), (EMPTY, NOTHING)], id="0.046"
+        ),
+        # an exact half, away from zero: divided first it is -1.8499999999999999
+        pytest.param(
+            1000000, 981500, [(LOSS_START, "-185,00"), (LOSS, "-1,9%")], id="-1.85"
         ),
         pytest.param(
             0, 50000, [(GAIN_START, "500,00"), (EMPTY, NOTHING)], id="no-cost"

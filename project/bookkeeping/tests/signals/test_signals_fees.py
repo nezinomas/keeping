@@ -133,7 +133,7 @@ def test_one_account_is_debited_each_price_and_the_fees_its_types_charge_it(
             [(20300, 300), (60128, 128)],
             80100,
             (80428, 4572),
-            (80428, 428, 80100, -756, -0.94),
+            (80428, 428, 80100, -756, pytest.approx(-0.93997, abs=0.00001)),
             id="fee-inside-the-price",
         ),
     ],
@@ -145,9 +145,15 @@ def test_a_purchase_debits_its_account_and_profits_the_worth_less_price_and_fee(
         account = AccountFactory(title="IB")
         saving_type = SavingTypeFactory(title="VALL")
         for price in incomes:
-            IncomeFactory(account=account, price=price)
+            IncomeFactory(account=account, price=price, date=date(1999, 1, 1))
     for price, fee in purchases:
-        SavingFactory(account=account, saving_type=saving_type, price=price, fee=fee)
+        SavingFactory(
+            account=account,
+            saving_type=saving_type,
+            price=price,
+            fee=fee,
+            date=date(1999, 1, 1),
+        )
     worth(saving_type, worth_price)
 
     actual_account = _account_balance(account)

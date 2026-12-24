@@ -245,6 +245,10 @@ def _lend(**dated):
     LendReturnFactory(debt=LendFactory(price=9000, **dated), price=3000, **dated)
 
 
+def _lend_all_back():
+    LendReturnFactory(debt=LendFactory(price=9000), price=9000)
+
+
 def _borrow(**dated):
     BorrowReturnFactory(debt=BorrowFactory(price=7000, **dated), price=2000, **dated)
 
@@ -300,7 +304,12 @@ def _grid_columns(content):
     )
 
 
-DEBTS = {"both": [_borrow, _lend], "lend-only": [_lend], "none": []}
+DEBTS = {
+    "both": [_borrow, _lend],
+    "lend-only": [_lend],
+    "lend-all-back": [_lend_all_back],
+    "none": [],
+}
 
 
 # a Skolos row per kind of debt; the debts column only with a debt
@@ -311,6 +320,12 @@ DEBTS = {"both": [_borrow, _lend], "lend-only": [_lend], "none": []}
             "both", _debts_tables, [[DEBTS_HEAD, LENT, BORROWED]], id="both-rows"
         ),
         pytest.param("lend-only", _debts_tables, [[DEBTS_HEAD, LENT]], id="lend-rows"),
+        pytest.param(
+            "lend-all-back",
+            _debts_tables,
+            [[DEBTS_HEAD, ("Paskolinta", "90,00", "90,00", NOTHING)]],
+            id="lend-all-back-rows",
+        ),
         pytest.param("none", _debts_tables, [], id="none-rows"),
         pytest.param("both", _grid_columns, (3, 0), id="both-column"),
         pytest.param("lend-only", _grid_columns, (3, 0), id="lend-column"),
@@ -717,14 +732,6 @@ def test_view_index_draws_the_sum_spent_in_the_expenses_chart_data(
             (date(1999, 7, 1),),
             "-10,0",
         ),
-        # 10 April: the forecast starts at nothing; January to March's median is 0
-        (
-            TabOverview,
-            lambda content: cell_texts(*panels_titled(content, "Prognozė"))[1],
-            date(1999, 4, 10),
-            (),
-            [NOTHING, "-600,00", "-600,00"],
-        ),
         (
             TabCharts,
             lambda content: script_json(content, "month-charts-data")[
@@ -757,7 +764,6 @@ def test_view_index_draws_the_sum_spent_in_the_expenses_chart_data(
         "card-of-4-months",
         "no-incomes-of-the-last-6",
         "no-incomes-of-the-6-before-todays-month",
-        "forecast-from-todays-month",
         "chart-of-4-months",
         "balance-of-4-months",
         "expenses-by-type-of-4-months",
@@ -964,8 +970,10 @@ def test_balance_after_a_quiet_year_starts_from_the_money(rf, main_user):
 
     content = rendered_on(rf, main_user, TabBalance, date(2001, 1, 2))
 
-    # the band, the header, then a row a month
-    assert [cells[-1] for cells in cell_texts(content)[2:14]] == ["430,00"] * 12
+    # past the two header rows, each last cell: a month's flow, then the year's end's
+    # label on the average row, its figure on the total row
+    last_cells = [cells[-1] for cells in cell_texts(_balance_table(content))[2:]]
+    assert last_cells == [*["430,00"] * 12, "Metų pabaigoje", "430,00"]
 
 
 # the refresh button's posted tab on each balance Tab

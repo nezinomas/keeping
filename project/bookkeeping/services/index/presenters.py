@@ -220,10 +220,10 @@ class MonthCharts:
             "categories": list(month_names().values()),
             "incomes": self._drawn(self.incomes),
             "incomes_title": _("Incomes"),
-            "incomes_average": round(self.incomes_average),
+            "incomes_average": self.incomes_average,  # the chart alone rounds, once
             "expenses": self._drawn(self.expenses),
             "expenses_title": _("Expenses"),
-            "expenses_average": round(self.expenses_average),
+            "expenses_average": self.expenses_average,
             "current_month": [
                 self.boundary.is_current and month == self.boundary.today.month
                 for month in MONTHS
