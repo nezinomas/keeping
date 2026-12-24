@@ -27,8 +27,6 @@ class DrinkTypeSelector:
 
     @property
     def options(self) -> list[tuple[str, str]]:
-        # a list, not the zip it used to be: two templates iterate this on the
-        # same page and an iterator would be empty for the second
         return list(zip(DrinkType.labels, DrinkType.values))
 
 
