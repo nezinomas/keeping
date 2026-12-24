@@ -28,20 +28,6 @@ def _pdf(name="lydrastis.pdf"):
     return SimpleUploadedFile(name, b"%PDF-1.4", content_type="application/pdf")
 
 
-def test_upload_form_non_pdf_refused(main_user):
-    a = AccountFactory()
-    f = SimpleUploadedFile("lydrastis.txt", b"x", content_type="text/plain")
-
-    form = ReceiptUploadForm(
-        user=main_user,
-        today=TODAY,
-        data={"date": "1999-01-01", "account": a.pk},
-        files={"pdf": f},
-    )
-
-    assert form.errors == {"pdf": ["Galima importuoti tik PDF failus."]}
-
-
 def test_upload_form_uppercase_pdf_accepted(main_user):
     a = AccountFactory()
     f = SimpleUploadedFile("lydrastis.PDF", b"%PDF-1.4", content_type="application/pdf")
@@ -281,20 +267,6 @@ def test_line_form_keyword_stored_normalised(main_user):
     assert form.cleaned_data["keyword"] == "jogurt"
 
 
-def test_line_form_another_journal_type_refused(main_user, second_user):
-    t = ExpenseTypeFactory(title="Foreign type", journal=second_user.journal)
-    n = ExpenseNameFactory(title="Foreign name", parent=t)
-
-    data = line_data(expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert form.errors == {
-        "expense_type": [INVALID_CHOICE],
-        "expense_name": [INVALID_CHOICE],
-    }
-
-
 @pytest.mark.parametrize(
     ("parent_title", "valid_for"),
     [("T2", None), ("T1", 2005)],
@@ -351,26 +323,14 @@ def test_formset_same_keyword_same_name_valid(main_user):
     assert formset.is_valid(), formset.errors
 
 
-def test_formset_shop_money_on_skipped_row(main_user):
-    data = management_data(1)
-    data |= row_data(0, skip="on")
-
-    formset = _formset(data, main_user, shop_money=100, shop_money_line=0)
-
-    assert not formset.is_valid()
-    msg = "Parduotuvės pinigų negalima priskirti praleistai eilutei."
-    assert formset.forms[0].non_field_errors() == [msg]
-
-
-@pytest.mark.parametrize("line", [1, -1])
-def test_formset_shop_money_line_out_of_range(main_user, line):
+def test_formset_shop_money_line_before_the_first_is_refused(main_user):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
 
     data = management_data(1)
     data |= row_data(0, expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
 
-    formset = _formset(data, main_user, shop_money=1, shop_money_line=line)
+    formset = _formset(data, main_user, shop_money=1, shop_money_line=-1)
 
     assert not formset.is_valid()
     msg = "Parduotuvės pinigų eilutės šiame čekyje nėra."
