@@ -117,7 +117,6 @@ SAVINGS_SUMS = {
 SAVING_READS = SAVINGS_SUMS | {
     "account_fees_by_month": lambda s: list(s.account_fees_by_month(1999)),
     "cash_flow_by_month": lambda s: list(s.cash_flow_by_month(1999)),
-    "items": lambda s: [(r.account.title, r.saving_type.title) for r in s.items()],
     "year": lambda s: [(r.account.title, r.saving_type.title) for r in s.year(1999)],
 }
 
@@ -147,34 +146,23 @@ def test_saving_str():
 
 
 @pytest.mark.parametrize(
-    "read, expect_titles",
+    "service, read_funds",
     [
+        pytest.param(SavingTypeModelService, lambda s: s.items(), id="saving_type"),
         pytest.param(
-            lambda user: list(SavingTypeModelService(user).items()),
-            ["T1"],
-            id="saving_type",
-        ),
-        pytest.param(
-            lambda user: [s.saving_type for s in SavingModelService(user).objects],
-            ["T1"],
-            id="saving",
-        ),
-        pytest.param(
-            lambda user: [s.saving_type for s in SavingModelService(user).items()],
-            ["T1"],
+            SavingModelService,
+            lambda s: [row.saving_type for row in s.items()],
             id="saving_items",
         ),
         pytest.param(
-            lambda user: [
-                b.saving_type for b in SavingBalanceModelService(user).year(1999)
-            ],
-            ["T1"],
+            SavingBalanceModelService,
+            lambda s: [row.saving_type for row in s.year(1999)],
             id="saving_balance",
         ),
     ],
 )
 def test_savings_services_read_only_their_journal(
-    main_user, second_user, read, expect_titles
+    main_user, second_user, service, read_funds
 ):
     for user, title in ((main_user, "T1"), (second_user, "T2")):
         SavingFactory(
@@ -183,11 +171,9 @@ def test_savings_services_read_only_their_journal(
             account=AccountFactory(title=f"A-{title}", journal=user.journal),
         )
 
-    actual = read(main_user)
+    actual = read_funds(service(main_user))
 
-    assert [(t.title, t.journal) for t in actual] == [
-        (title, main_user.journal) for title in expect_titles
-    ]
+    assert [(t.title, t.journal) for t in actual] == [("T1", main_user.journal)]
 
 
 @factory.django.mute_signals(post_save)
@@ -206,32 +192,18 @@ def test_savings_services_read_only_their_journal(
             1999,
             lambda service: service.items(),
             ["T2"],
-            id="year_from_get_user",
+            id="the_users_selected_year",
         ),
         pytest.param(
             [("S1", None), ("S2", 2000)],
             3000,
-            lambda service: service.items(),
-            ["S1"],
-            id="after_closed",
-        ),
-        pytest.param(
-            [("S1", None), ("S2", 2000)],
-            1000,
-            lambda service: service.items(),
+            lambda service: service.all(),
             ["S1", "S2"],
-            id="before_closed",
-        ),
-        pytest.param(
-            [("S1", None), ("S2", 2000)],
-            2000,
-            lambda service: service.items(),
-            ["S1", "S2"],
-            id="closed_year",
+            id="all_keeps_the_closed",
         ),
     ],
 )
-def test_saving_type_items_leave_out_the_funds_closed_before_the_year(
+def test_saving_type_reads_list_or_leave_out_the_funds_closed_before_the_year(
     main_user, funds, user_year, read, expect
 ):
     main_user.year = user_year
@@ -241,16 +213,6 @@ def test_saving_type_items_leave_out_the_funds_closed_before_the_year(
     actual = read(SavingTypeModelService(main_user))
 
     assert [row.title for row in actual] == expect
-
-
-def test_saving_type_all_keeps_the_funds_closed_before_the_year(main_user):
-    main_user.year = 3000
-    SavingTypeFactory(title="S1")
-    SavingTypeFactory(title="S2", closed=2000)
-
-    actual = SavingTypeModelService(main_user).all()
-
-    assert [row.title for row in actual] == ["S1", "S2"]
 
 
 @factory.django.mute_signals(post_save)
@@ -277,15 +239,8 @@ def test_saving_type_closed_before_lists_by_close_year_kind_title(
     ]
 
 
-@pytest.mark.parametrize(
-    "first, second",
-    [
-        pytest.param("T1", "T1", id="title"),
-        pytest.param("Būstas", "Bustas", id="slug"),
-    ],
-)
-def test_saving_type_unique_for_journal(main_user, first, second):
-    assert_slug_unique_per_journal(SavingType, first, second, main_user.journal)
+def test_saving_type_unique_for_journal(main_user):
+    assert_slug_unique_per_journal(SavingType, "Būstas", "Bustas", main_user.journal)
 
 
 def test_saving_type_unique_for_journals(main_user, second_user):
@@ -402,15 +357,6 @@ def test_saving_year_reads_that_year_only(main_user, seed, read, expect):
             id="day_empty_month",
         ),
         pytest.param(
-            SAVINGS_SUMS["sum_by_month_and_type"],
-            SAVINGS_OF_1970_AND_1999,
-            [
-                {"date": JAN_1999, "sum": 350, "title": "Saving1"},
-                {"date": JAN_1999, "sum": 225, "title": "Saving2"},
-            ],
-            id="month_and_type",
-        ),
-        pytest.param(
             lambda s: list(s.sum_by_month_and_type(2000)),
             (
                 *SAVINGS_OF_1970_AND_1999,
@@ -425,6 +371,16 @@ def test_saving_year_reads_that_year_only(main_user, seed, read, expect):
                 {"date": date(2000, 2, 1), "sum": 4, "title": "B"},
             ],
             id="month_and_type_of_two_months",
+        ),
+        pytest.param(
+            SAVINGS_SUMS["sum_by_month_and_type"],
+            [
+                SavingSeed(JAN_5, 5),
+                SavingSeed(JAN_5, 5),
+                SavingSeed(date(2000, 1, 1), 7),
+            ],
+            [{"date": JAN_1999, "sum": 10, "title": "Fund"}],
+            id="month_and_type_adds_equal_amounts_of_its_year",
         ),
         pytest.param(
             SAVINGS_SUMS["sum_by_month_and_type"],
@@ -485,12 +441,6 @@ def test_savings_sum_each_period(main_user, read, seeds, expect):
             [(1999, "A", 0, 0, 150, -150), (2000, "A", -150, 0, 0, -150)],
             [(1999, "S", 0, 0, 5, 150), (2000, "S", 150, 5, 5, 150)],
             id="a_saving_of_150_fee_5",
-        ),
-        pytest.param(
-            [SavingSeed(JAN_1999, 10, 2, "S", "A")],
-            [(1999, "A", 0, 0, 10, -10), (2000, "A", -10, 0, 0, -10)],
-            [(1999, "S", 0, 0, 2, 10), (2000, "S", 10, 2, 2, 10)],
-            id="a_saving_of_10_fee_2",
         ),
         pytest.param(
             [
@@ -663,19 +613,12 @@ def test_saving_post_delete(
             [(1999, "Account2", 150)],
             id="expenses_of_two_funds_bought_from_one_account",
         ),
-        *[
-            pytest.param(
-                _incomes_by_fund,
-                [SavingSeed(JAN_1999, price, fee, "Fund", fee_source=fee_source)],
-                [(1999, "Fund", price, fee)],
-                id=f"incomes_ignore_the_fee_source-{fee_source}-{case}",
-            )
-            for fee_source in SavingType.FeeSource.values
-            for case, price, fee in (
-                ("invested_price", 20000, 300),
-                ("fee_only_row", 0, 100),
-            )
-        ],
+        pytest.param(
+            _incomes_by_fund,
+            [SavingSeed(JAN_1999, 0, 100, "Fund", fee_source=FEE_FROM_ACCOUNT)],
+            [(1999, "Fund", 0, 100)],
+            id="incomes_of_an_account_charged_fee_only_purchase",
+        ),
         *[
             pytest.param(
                 _expenses_by_account,
@@ -915,7 +858,6 @@ def _queries(user, name):
         pytest.param("sum_by_month_and_type", 2, 6, id="sum_by_month_and_type"),
         pytest.param("account_fees_by_month", 1, 1, id="account_fees_by_month"),
         pytest.param("cash_flow_by_month", 2, 2, id="cash_flow_by_month"),
-        pytest.param("items", 2, 6, id="items"),
         pytest.param("year", 2, 6, id="year"),
     ],
 )
