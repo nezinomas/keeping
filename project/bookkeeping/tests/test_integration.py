@@ -716,6 +716,19 @@ class BookkeepingIndex(_Webtest):
                 ],
             ),
             (
+                # 17,94€ over twelve is 1,495€: 1€ as its Card reads, not 1,50€'s 2€
+                "rules_an_average_just_under_1_50",
+                [1794],
+                _line_rules,
+                [
+                    [100, 1.495],
+                    [
+                        ["Vidurkis: 100€", "chart-rule-label--data"],
+                        ["Vidurkis: 1€", "chart-rule-label--harm"],
+                    ],
+                ],
+            ),
+            (
                 "rules_no_expenses",
                 [],
                 _line_rules,

@@ -126,23 +126,12 @@ GAP = [None] * 8
             date(1999, 9, 30),
             {
                 "incomes": [120] + [0] * 8 + [None] * 2 + [0],
-                "incomes_average": 13,
+                "incomes_average": pytest.approx(13.333, abs=0.001),
                 "expenses": [0, 24] + [0] * 7 + [None] * 2 + [36],
-                "expenses_average": 3,
+                "expenses_average": pytest.approx(2.667, abs=0.001),
                 "current_month": [False] * 8 + [True] + [False] * 3,
             },
-            id="expenses_average_of_2_67_rounded_up",
-        ),
-        pytest.param(
-            date(1999, 11, 30),
-            {
-                "incomes": [120] + [0] * 11,
-                "incomes_average": 11,
-                "expenses": [0, 24] + [0] * 9 + [36],
-                "expenses_average": 2,
-                "current_month": [False] * 10 + [True, False],
-            },
-            id="incomes_average_of_10_91_rounded_up",
+            id="september_averages_sent_unrounded",
         ),
     ],
 )

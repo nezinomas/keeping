@@ -217,7 +217,8 @@ year has none. The Charts Tab's two month charts draw its marks paler (the balan
 each line's point), and its tooltip says *iki šiol*. A month after it, and every month
 of a coming year, is a gap on both charts unless it already holds incomes or expenses,
 which draw. Each line's average rule (*Vidurkis*) averages the months reached, the
-current month included: all twelve for a past year, none for a coming one. An average
+current month included: all twelve for a past year, none for a coming one, and reads the
+whole euro its Card on Apžvalga reads. An average
 of nought, a coming year's or a year with no incomes, draws no rule.
 _Avoid_: this month, open month, running month
 
