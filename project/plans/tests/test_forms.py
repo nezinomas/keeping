@@ -363,10 +363,13 @@ def test_a_saving_plan_edit_saves_on_its_own_closed_fund(main_user):
     actual = SavingPlan.objects.order_by("month").values_list(
         "saving_type__title", "year", "month", "price", "journal"
     )
-    assert list(actual) == [
-        ("Own", 1999, 1, 15_000, main_user.journal.pk),
-        ("Own", 1999, 3, 30_000, main_user.journal.pk),
-    ]
+    assert (list(form.fields["saving_type"].queryset), list(actual)) == (
+        [own],
+        [
+            ("Own", 1999, 1, 15_000, main_user.journal.pk),
+            ("Own", 1999, 3, 30_000, main_user.journal.pk),
+        ],
+    )
 
 
 def test_a_new_saving_plan_takes_only_a_fund_open_in_the_selected_year(main_user):
