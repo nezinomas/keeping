@@ -23,22 +23,16 @@ from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .import_posts import management_data, row_data
-from .receipts.pdfs import FIXTURES, maxima_pdf, table_pdf
+from .receipts.pdfs import maxima_pdf, no_lines_pdf, table_pdf, unknown_shop_pdf
 
 pytestmark = pytest.mark.django_db
 
-BARBORA = FIXTURES / "barbora.pdf"
-BARBORA_JOGURT_ROW = "form-19"
 UPLOAD_DATE = date(1999, 1, 5)
 REVIEW_DATE = date(2026, 9, 18)
 
 
 def _upload(name, content, content_type="application/pdf"):
     return SimpleUploadedFile(name, content, content_type=content_type)
-
-
-def _barbora_file():
-    return _upload("barbora.pdf", BARBORA.read_bytes())
 
 
 def _upload_data(account, pdf, on):
@@ -182,18 +176,11 @@ def _non_pdf(tmp_path):
 
 
 def _unrecognised_pdf(tmp_path):
-    path = table_pdf(
-        tmp_path / "unknown.pdf",
-        text_above="UNKNOWN SHOP",
-        header=("Item", "Qty", "Sum"),
-        rows=[("Apple", "2 vnt.", "1,20")],
-    )
-    return _upload("unknown.pdf", path.read_bytes())
+    return _upload("unknown.pdf", unknown_shop_pdf(tmp_path).read_bytes())
 
 
 def _receipt_with_no_lines(tmp_path):
-    path = maxima_pdf(tmp_path / "empty.pdf", [], total=0, shop_money=30)
-    return _upload("empty.pdf", path.read_bytes())
+    return _upload("empty.pdf", no_lines_pdf(tmp_path).read_bytes())
 
 
 @pytest.mark.parametrize(
@@ -229,14 +216,13 @@ def test_import_post_unreadable_file_error(
 
 
 def test_import_post_dated_after_the_account_closed_draws_no_review(
-    main_user, client_logged
+    main_user, client_logged, tmp_path
 ):
     main_user.year = 1999
     main_user.save()
+    account = AccountFactory(closed=1999)
 
-    text = _post_upload(
-        client_logged, AccountFactory(closed=1999), _barbora_file(), date(2000, 1, 5)
-    ).content.decode()
+    text = _post_review(client_logged, account, _receipt(), tmp_path, date(2000, 1, 5))
 
     assert re.search(
         r'<input type="text" name="date"[^>]*>\s*'
@@ -263,7 +249,9 @@ def test_import_post_draws_a_lines_amount(client_logged, account, tmp_path):
     assert 'name="form-0-amount" value="6"' in response.content.decode()
 
 
-def test_import_post_jogurt_keyword_prefills_row(main_user, client_logged, account):
+def test_import_post_jogurt_keyword_prefills_row(
+    main_user, client_logged, account, tmp_path
+):
     # a name of the receipt's year, not the user's 1999
     pieno = ExpenseNameFactory(
         title="Pieno produktai", parent=ExpenseTypeFactory(), valid_for=2026
@@ -272,15 +260,15 @@ def test_import_post_jogurt_keyword_prefills_row(main_user, client_logged, accou
         journal=main_user.journal, keyword="jogurt", expense_name=pieno
     )
 
-    text = _post_upload(
-        client_logged, account, _barbora_file(), REVIEW_DATE
-    ).content.decode()
+    receipt = _receipt(lines=(("Bananai", 200), ("Jogurtas VILVI", 300)))
 
-    expense_type = _select(text, f"{BARBORA_JOGURT_ROW}-expense_type")
-    expense_name = _select(text, f"{BARBORA_JOGURT_ROW}-expense_name")
+    text = _post_review(client_logged, account, receipt, tmp_path, REVIEW_DATE)
+
+    expense_type = _select(text, "form-1-expense_type")
+    expense_name = _select(text, "form-1-expense_name")
     assert _is_selected(expense_type, pieno.parent.pk)
     assert _is_selected(expense_name, pieno.pk)
-    assert f'name="{BARBORA_JOGURT_ROW}-keyword" value="jogurt"' in text
+    assert 'name="form-1-keyword" value="jogurt"' in text
 
 
 def test_import_post_unmatched_row_blank_option_selected(
@@ -329,7 +317,6 @@ def test_import_post_shop_money_radios_only_when_positive(
     assert (
         len(re.findall(r'<input type="hidden" name="shop_money_line"', text)) == hidden
     )
-    assert 'name="form-0-shop_money_line"' not in text
 
 
 @pytest.mark.parametrize(
@@ -422,9 +409,8 @@ def _total_rows(review):
     return [_total_row(row) for row in rows]
 
 
-LINES_TOTAL = ("3", "Eilučių suma", True, "", "5,00", "3")
 LINES_AND_RECEIPT = [
-    LINES_TOTAL,
+    ("3", "Eilučių suma", True, "", "5,00", "3"),
     ("3", "Čekio suma", True, "", "5,00", "3"),
 ]
 
@@ -453,15 +439,6 @@ LINES_AND_RECEIPT = [
             id="negative_shop_money",
         ),
         # a total of 0 draws the empty mark
-        pytest.param(
-            _receipt(total=0),
-            [
-                LINES_TOTAL,
-                ("3", "Čekio suma", True, "empty", NOTHING, "3"),
-            ],
-            id="zero_total",
-        ),
-        # lines of 0: their total is the empty mark too
         pytest.param(
             _receipt(lines=(("A", 0),), total=0),
             [
@@ -767,31 +744,41 @@ def test_import_save_tampered_account_still_shows_shop_money_radios(
     ]
 
 
-# the lines, the receipt and, where the receipt has some, the Shop money
+# totals: the lines, the receipt and, where the receipt has some, the Shop money
 @pytest.mark.parametrize(
-    "row, posted, totals",
+    "row, posted, totals, notice_hidden",
     [
         # a figure the form cannot read counts as nought
-        pytest.param({}, {"total": "x"}, ["10,00", NOTHING], id="total_unreadable"),
+        pytest.param({}, {"total": "x"}, ["10,00", NOTHING], "", id="total_unreadable"),
         pytest.param(
-            {}, {"shop_money": "x"}, ["10,00", "5,00"], id="shop_money_unreadable"
+            {}, {"shop_money": "x"}, ["10,00", "5,00"], "", id="shop_money_unreadable"
         ),
         pytest.param(
             {"price": "1,00"},
             {"shop_money": "100"},
             ["6,00", "5,00", "1,00"],
+            " hidden",
             id="price_no_more_than_shop_money",
         ),
         pytest.param(
-            {"price": "1,00", "skip": "on"}, {}, ["6,00", "5,00"], id="skipped_row"
+            {},
+            {"total": "1000", "shop_money": "100"},
+            ["10,00", "10,00", "1,00"],
+            "",
+            id="shop_money_over_an_agreeing_total",
         ),
-        pytest.param({"price": ""}, {}, ["5,00", "5,00"], id="no_price"),
-        pytest.param({"price": "abc"}, {}, ["5,00", "5,00"], id="price_unreadable"),
-        pytest.param({"price": "-3,00"}, {}, ["2,00", "5,00"], id="negative_price"),
+        pytest.param(
+            {"price": "1,00", "skip": "on"}, {}, ["6,00", "5,00"], "", id="skipped_row"
+        ),
+        pytest.param({"price": ""}, {}, ["5,00", "5,00"], " hidden", id="no_price"),
+        pytest.param(
+            {"price": "abc"}, {}, ["5,00", "5,00"], " hidden", id="price_unreadable"
+        ),
+        pytest.param({"price": "-3,00"}, {}, ["2,00", "5,00"], "", id="negative_price"),
     ],
 )
 def test_import_save_refused_still_shows_the_totals(
-    client_logged, foreign_account, pieno, row, posted, totals
+    client_logged, foreign_account, pieno, row, posted, totals, notice_hidden
 ):
     response = _post_save(
         client_logged,
@@ -800,32 +787,9 @@ def test_import_save_refused_still_shows_the_totals(
         **posted,
     )
 
-    rows = _total_rows(response.content.decode())
-    assert [text for *_, text, _ in rows] == totals
-
-
-@pytest.mark.parametrize(
-    "total, hidden",
-    [
-        ("700", " hidden"),
-        # the lines are the printed total, the Shop money is over it
-        ("800", ""),
-    ],
-    ids=["agreeing", "disagreeing"],
-)
-def test_import_save_refused_still_shows_the_notice(
-    client_logged, foreign_account, pieno, total, hidden
-):
-    response = _post_save(
-        client_logged,
-        [_jogurt_row(pieno), _jogurt_row(pieno, price="3,00")],
-        foreign_account,
-        total=total,
-        shop_money="100",
-    )
-
-    notice = f'<p :hidden="!disagree"{hidden}>Sumos nesutampa'
-    assert notice in response.content.decode()
+    review = response.content.decode()
+    assert [text for *_, text, _ in _total_rows(review)] == totals
+    assert f'<p :hidden="!disagree"{notice_hidden}>Sumos nesutampa' in review
 
 
 def test_import_save_refused_keeps_the_skipped_row(

@@ -8,24 +8,11 @@ from ...receipts import converters
 from ...receipts.errors import UnreadableReceiptTextError, UnrecognisedReceiptError
 from ...receipts.layouts import BARBORA, MAXIMA
 from ...receipts.reader import PARSERS, ReceiptReader
-from .pdfs import FIXTURES, maxima_pdf, table_pdf
-
-
-def _an_unknown_shops_receipt(tmp_path):
-    return table_pdf(
-        tmp_path / "unknown.pdf",
-        text_above="UNKNOWN SHOP",
-        header=("Item", "Qty", "Sum"),
-        rows=[("Apple", "2 vnt.", "€1,20")],
-    )
+from .pdfs import FIXTURES, no_lines_pdf, table_pdf, unknown_shop_pdf
 
 
 def _not_a_pdf(tmp_path):
     return BytesIO(b"hello, not a pdf")
-
-
-def _a_text_receipt_with_no_lines(tmp_path):
-    return maxima_pdf(tmp_path / "empty.pdf", [], total=0, shop_money=30)
 
 
 def _a_table_receipt_with_no_rows(tmp_path):
@@ -41,7 +28,7 @@ def _a_table_receipt_with_no_rows(tmp_path):
     "make_file, error, cause",
     [
         pytest.param(
-            _an_unknown_shops_receipt,
+            unknown_shop_pdf,
             UnrecognisedReceiptError,
             type(None),
             id="no_parser_recognises_it",
@@ -50,7 +37,7 @@ def _a_table_receipt_with_no_rows(tmp_path):
             _not_a_pdf, UnreadableReceiptTextError, PdfminerException, id="not_a_pdf"
         ),
         pytest.param(
-            _a_text_receipt_with_no_lines,
+            no_lines_pdf,
             UnreadableReceiptTextError,
             type(None),
             id="text_no_lines",

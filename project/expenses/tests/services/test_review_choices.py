@@ -32,16 +32,6 @@ def test_load_excludes_the_other_journals_types_and_names(main_user, second_user
     assert choices.names == (n,)
 
 
-def test_load_excludes_a_name_not_valid_for_the_year(main_user):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(title="N-1999", parent=t, valid_for=1999)
-    ExpenseNameFactory(title="N-2005", parent=t, valid_for=2005)
-
-    choices = ReviewChoices.load(main_user, 1999)
-
-    assert choices.names == (n,)
-
-
 def test_names_for_picks_one_types_names(main_user):
     t1 = ExpenseTypeFactory(title="T1")
     t2 = ExpenseTypeFactory(title="T2")

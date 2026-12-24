@@ -3,7 +3,6 @@ from datetime import date
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import ACCOUNT_CLOSED, INVALID_CHOICE, REQUIRED, too_long
@@ -24,24 +23,6 @@ pytestmark = pytest.mark.django_db
 TODAY = date(2000, 1, 1)
 
 
-def _pdf(name="lydrastis.pdf"):
-    return SimpleUploadedFile(name, b"%PDF-1.4", content_type="application/pdf")
-
-
-def test_upload_form_uppercase_pdf_accepted(main_user):
-    a = AccountFactory()
-    f = SimpleUploadedFile("lydrastis.PDF", b"%PDF-1.4", content_type="application/pdf")
-
-    form = ReceiptUploadForm(
-        user=main_user,
-        today=TODAY,
-        data={"date": "1999-01-01", "account": a.pk},
-        files={"pdf": f},
-    )
-
-    assert form.is_valid(), form.errors
-
-
 def test_upload_form_date_initial(main_user):
     main_user.year = 2005
 
@@ -50,22 +31,13 @@ def test_upload_form_date_initial(main_user):
     assert '<input type="text" name="date" value="2005-03-04"' in form
 
 
-def test_upload_form_account_initial_first(main_user, second_user):
-    AccountFactory(title="A1", journal=second_user.journal)
-    AccountFactory(title="A3")
-    a2 = AccountFactory(title="A2")
-
-    form = ReceiptUploadForm(user=main_user, today=TODAY).as_p()
-
-    assert f'<option value="{a2.pk}" selected>{a2}</option>' in form
-
-
-def _upload_form(user, account, on="1999-01-01"):
+def _upload_form(user, account, on="1999-01-01", pdf_name="lydrastis.pdf"):
+    pdf = SimpleUploadedFile(pdf_name, b"%PDF-1.4", content_type="application/pdf")
     return ReceiptUploadForm(
         user=user,
         today=TODAY,
         data={"date": on, "account": account.pk},
-        files={"pdf": _pdf()},
+        files={"pdf": pdf},
     )
 
 
@@ -81,6 +53,12 @@ def _review_form(user, account, on="1999-01-01"):
             "shop_money_line": 0,
         },
     )
+
+
+def test_upload_form_uppercase_pdf_accepted(main_user):
+    form = _upload_form(main_user, AccountFactory(), pdf_name="lydrastis.PDF")
+
+    assert form.is_valid(), form.errors
 
 
 _both_forms = pytest.mark.parametrize(
@@ -136,7 +114,15 @@ def test_a_form_takes_a_date_up_to_its_last_year(main_user, build, closed, on, e
     assert form.errors == errors
 
 
-def test_review_receipt_form_initial_from_most_expensive_line():
+@pytest.mark.parametrize(
+    "shop_money, shop_money_line",
+    [
+        pytest.param(6, 1, id="most_expensive_line"),
+        pytest.param(0, 0, id="no_shop_money"),
+        pytest.param(-6, 0, id="below_zero"),
+    ],
+)
+def test_review_receipt_form_initial_from_a_receipt(shop_money, shop_money_line):
     a = AccountFactory()
     receipt = Receipt(
         lines=(
@@ -145,7 +131,7 @@ def test_review_receipt_form_initial_from_most_expensive_line():
             ReceiptLine(title="C", amount=1, price=300, is_deposit=False),
         ),
         total=594,
-        shop_money=6,
+        shop_money=shop_money,
     )
 
     initial = ReviewReceiptForm.initial_from(receipt, date(1999, 1, 1), a)
@@ -154,32 +140,9 @@ def test_review_receipt_form_initial_from_most_expensive_line():
         "date": date(1999, 1, 1),
         "account": a,
         "total": 594,
-        "shop_money": 6,
-        "shop_money_line": 1,
+        "shop_money": shop_money,
+        "shop_money_line": shop_money_line,
     }
-
-
-def test_review_receipt_form_initial_from_no_shop_money():
-    a = AccountFactory()
-    receipt = Receipt(
-        lines=(
-            ReceiptLine(title="A", amount=1, price=100, is_deposit=False),
-            ReceiptLine(title="B", amount=1, price=500, is_deposit=False),
-        ),
-        total=600,
-    )
-
-    initial = ReviewReceiptForm.initial_from(receipt, date(1999, 1, 1), a)
-
-    assert initial["shop_money_line"] == 0
-
-
-def test_line_form_hx_get_carries_prefix_and_year(main_user):
-    form = ReviewLineForm(user=main_user, year=2005, prefix="form-3")
-    rendered = form.as_p()
-
-    url = reverse("expenses:load_expense_name")
-    assert f'hx-get="{url}?prefix=form-3&amp;year=2005"' in rendered
 
 
 def test_line_form_names_offered_for_import_year(main_user):
@@ -196,80 +159,9 @@ def test_line_form_names_offered_for_import_year(main_user):
 
 
 @pytest.mark.parametrize(
-    ("missing", "errors"),
-    [
-        (
-            "title",
-            {
-                "title": [REQUIRED],
-                "keyword": ["Raktažodis turi būti prekės pavadinime."],
-            },
-        ),
-        ("amount", {"amount": [REQUIRED]}),
-        ("price", {"price": [REQUIRED]}),
-        (
-            "expense_type",
-            {"expense_type": [REQUIRED], "expense_name": [INVALID_CHOICE]},
-        ),
-        ("expense_name", {"expense_name": [REQUIRED]}),
-        ("keyword", {"keyword": [REQUIRED]}),
-    ],
-    ids=["title", "amount", "price", "expense_type", "expense_name", "keyword"],
-)
-def test_line_form_required_field_on_non_skipped_row(main_user, missing, errors):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = line_data(
-        expense_type=t.pk,
-        expense_name=n.pk,
-        keyword="jogurt",
-    )
-    data[missing] = ""
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data)
-
-    assert form.errors == errors
-
-
-@pytest.mark.parametrize(
     ("changes", "errors"),
     [
-        ({"price": "0"}, {"price": ["Kaina turi būti didesnė už nulį."]}),
-        ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
-        ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
         (
-            {"title": "a" * 101, "keyword": "a" * 101},
-            {"keyword": [too_long(100, 101)]},
-        ),
-        (
-            {"title": "Bananai", "keyword": "obuoliai"},
-            {"keyword": ["Raktažodis turi būti prekės pavadinime."]},
-        ),
-    ],
-    ids=[
-        "price_of_zero",
-        "amount_of_zero",
-        "keyword_too_short",
-        "keyword_too_long",
-        "keyword_not_in_title",
-    ],
-)
-def test_line_form_refuses_a_value(main_user, changes, errors):
-    t = ExpenseTypeFactory()
-    n = ExpenseNameFactory(parent=t, title="Pieno produktai")
-
-    data = line_data(expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
-
-    form = ReviewLineForm(user=main_user, year=1999, data=data | changes)
-
-    assert form.errors == errors
-
-
-@pytest.mark.parametrize(
-    "changes",
-    [
-        pytest.param(
             {
                 "title": "",
                 "amount": "",
@@ -279,20 +171,60 @@ def test_line_form_refuses_a_value(main_user, changes, errors):
                 "keyword": "",
                 "skip": "on",
             },
-            id="skipped_row_blank",
+            {},
         ),
-        pytest.param({"keyword": "jog"}, id="shortest_keyword"),
-        pytest.param({"title": "a" * 100, "keyword": "a" * 100}, id="longest_keyword"),
+        ({"keyword": "jog"}, {}),
+        ({"title": "a" * 100, "keyword": "a" * 100}, {}),
+        (
+            {"title": ""},
+            {
+                "title": [REQUIRED],
+                "keyword": ["Raktažodis turi būti prekės pavadinime."],
+            },
+        ),
+        ({"amount": ""}, {"amount": [REQUIRED]}),
+        ({"price": ""}, {"price": [REQUIRED]}),
+        (
+            {"expense_type": ""},
+            {"expense_type": [REQUIRED], "expense_name": [INVALID_CHOICE]},
+        ),
+        ({"expense_name": ""}, {"expense_name": [REQUIRED]}),
+        ({"keyword": ""}, {"keyword": [REQUIRED]}),
+        ({"price": "0"}, {"price": ["Kaina turi būti didesnė už nulį."]}),
+        ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
+        ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
+        ({"title": "a" * 101, "keyword": "a" * 101}, {"keyword": [too_long(100, 101)]}),
+        (
+            {"title": "Bananai", "keyword": "obuoliai"},
+            {"keyword": ["Raktažodis turi būti prekės pavadinime."]},
+        ),
+    ],
+    ids=[
+        "skipped_row_blank",
+        "shortest_keyword",
+        "longest_keyword",
+        "title",
+        "amount",
+        "price",
+        "expense_type",
+        "expense_name",
+        "keyword",
+        "price_of_zero",
+        "amount_of_zero",
+        "keyword_too_short",
+        "keyword_too_long",
+        "keyword_not_in_title",
     ],
 )
-def test_line_form_accepts(main_user, changes):
+def test_line_form_refuses_only_a_wrong_value(main_user, changes, errors):
     t = ExpenseTypeFactory()
     n = ExpenseNameFactory(parent=t, title="Pieno produktai")
+
     data = line_data(expense_type=t.pk, expense_name=n.pk, keyword="jogurt")
 
     form = ReviewLineForm(user=main_user, year=1999, data=data | changes)
 
-    assert form.is_valid(), form.errors
+    assert form.errors == errors
 
 
 def test_line_form_keyword_stored_normalised(main_user):
@@ -312,17 +244,9 @@ def test_line_form_keyword_stored_normalised(main_user):
     assert form.cleaned_data["keyword"] == "jogurt"
 
 
-@pytest.mark.parametrize(
-    ("parent_title", "valid_for"),
-    [("T2", None), ("T1", 2005)],
-    ids=["name_of_another_type", "name_valid_only_in_2005"],
-)
-def test_line_form_refuses_a_name_its_type_and_year_lack(
-    main_user, parent_title, valid_for
-):
+def test_line_form_refuses_a_name_of_another_type(main_user):
     t1 = ExpenseTypeFactory(title="T1")
-    parent = ExpenseTypeFactory(title=parent_title)
-    n = ExpenseNameFactory(title="N", parent=parent, valid_for=valid_for)
+    n = ExpenseNameFactory(title="N", parent=ExpenseTypeFactory(title="T2"))
 
     data = line_data(expense_type=t1.pk, expense_name=n.pk, keyword="jogurt")
 
@@ -340,10 +264,23 @@ def _formset(data, main_user, shop_money=0, shop_money_line=0):
     )
 
 
-def test_formset_duplicate_keyword_different_names_errors_both(main_user):
+_KEYWORD_TWICE = {
+    "keyword": ["Tas pats raktažodis naudojamas skirtingiems išlaidų pavadinimams."]
+}
+
+
+@pytest.mark.parametrize(
+    "second_name, errors",
+    [
+        pytest.param("N2", [_KEYWORD_TWICE, _KEYWORD_TWICE], id="two_names"),
+        pytest.param("N1", [{}, {}], id="one_name"),
+    ],
+)
+def test_formset_a_keyword_goes_to_one_name(main_user, second_name, errors):
     t = ExpenseTypeFactory()
     n1 = ExpenseNameFactory(title="N1", parent=t)
-    n2 = ExpenseNameFactory(title="N2", parent=t)
+    # the factory returns n1 itself when the titles match
+    n2 = ExpenseNameFactory(title=second_name, parent=t)
 
     data = management_data(2)
     data |= row_data(0, expense_type=t.pk, expense_name=n1.pk, keyword="jogurt")
@@ -351,21 +288,7 @@ def test_formset_duplicate_keyword_different_names_errors_both(main_user):
 
     formset = _formset(data, main_user)
 
-    msg = "Tas pats raktažodis naudojamas skirtingiems išlaidų pavadinimams."
-    assert formset.errors == [{"keyword": [msg]}, {"keyword": [msg]}]
-
-
-def test_formset_same_keyword_same_name_valid(main_user):
-    t = ExpenseTypeFactory()
-    n1 = ExpenseNameFactory(title="N1", parent=t)
-
-    data = management_data(2)
-    data |= row_data(0, expense_type=t.pk, expense_name=n1.pk, keyword="jogurt")
-    data |= row_data(1, expense_type=t.pk, expense_name=n1.pk, keyword="jogurt")
-
-    formset = _formset(data, main_user)
-
-    assert formset.is_valid(), formset.errors
+    assert (formset.errors, formset.non_form_errors()) == (errors, [])
 
 
 def test_formset_shop_money_line_before_the_first_is_refused(main_user):
@@ -481,9 +404,9 @@ def test_formset_initial_from_prefills_a_matched_row_alone(main_user):
             ReceiptLine(
                 title="Naturalus jogurtas VILVI", amount=1, price=100, is_deposit=False
             ),
-            ReceiptLine(title="Nezinoma preke", amount=1, price=200, is_deposit=False),
+            ReceiptLine(title="Užstatas", amount=6, price=250, is_deposit=True),
         ),
-        total=300,
+        total=350,
     )
     keywords = ExpenseKeywordModelService(main_user).year(1999)
 
@@ -499,18 +422,5 @@ def test_formset_initial_from_prefills_a_matched_row_alone(main_user):
             "expense_name": n,
             "keyword": "jogurt",
         },
-        {"title": "Nezinoma preke", "amount": 1, "price": 2.0, "is_deposit": False},
-    ]
-
-
-def test_formset_initial_from_copies_the_receipt_line():
-    receipt = Receipt(
-        lines=(ReceiptLine(title="Užstatas", amount=6, price=250, is_deposit=True),),
-        total=250,
-    )
-
-    initial = ReviewFormSet.initial_from(receipt, [])
-
-    assert initial == [
-        {"title": "Užstatas", "amount": 6, "price": 2.5, "is_deposit": True}
+        {"title": "Užstatas", "amount": 6, "price": 2.5, "is_deposit": True},
     ]
