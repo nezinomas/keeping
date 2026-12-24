@@ -11,6 +11,7 @@ from .drinks_stats import (
     EmptyYearOverYear,
     YearOverYear,
     YearOverYearReading,
+    no_higher,
 )
 
 # In std av (10 g pure alcohol). UK CMO low-risk is 14 UK units of 8 g a week,
@@ -193,8 +194,11 @@ class RiskStats:
         if not weekly_units:
             return EmptyWeeklyRiskZone()
 
-        monday, raw_stdav = max(weekly_units.items(), key=lambda item: item[1])
-        return self._make_weekly_risk_zone(monday, raw_stdav)
+        highest = max(weekly_units.values())
+        monday = min(
+            day for day, stdav in weekly_units.items() if no_higher(highest, stdav)
+        )
+        return self._make_weekly_risk_zone(monday, highest)
 
     def _compare_year_over_year(
         self, current: int, previous: int
