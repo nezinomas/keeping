@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from ....accounts.tests.factories import AccountFactory
+from ....accounts.tests.factories import AccountBalanceFactory, AccountFactory
 from ....core.tests.utils import select_year
 from ....debts.tests.factories import (
     BorrowFactory,
@@ -10,11 +10,11 @@ from ....debts.tests.factories import (
     LendFactory,
     LendReturnFactory,
 )
-from ....expenses.tests.factories import ExpenseFactory
+from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....plans.tests.factories import IncomePlanFactory
 from ....savings.models import SavingType
-from ....savings.tests.factories import SavingTypeFactory
+from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...services.forecast.calculators import ForecastCalculator
 from ...services.forecast.dtos import AveragesDTO, CurrentMonthDTO, ForecastDataDTO
 from ...services.forecast.presenters import load_service
@@ -130,7 +130,7 @@ def _edited(data, edits):
             1,
             id="forecast-only_planned_data",
         ),
-        # the current month's figure past its estimate
+        # the current month's figure past its median or its plan
         pytest.param(
             ForecastCalculator.forecast,
             4,
@@ -165,15 +165,16 @@ def _edited(data, edits):
             4,
             _three_months(savings_close={3: 200}),
             173,
-            id="forecast-a_sale_this_month",
+            id="forecast-a_sale_in_the_current_month",
         ),
         pytest.param(
             ForecastCalculator.forecast,
             4,
             _three_months(debts={3: -50}),
             -77,
-            id="forecast-a_debt_this_month",
+            id="forecast-a_debt_in_the_current_month",
         ),
+        # their net is 30, so counting them all shows as well as counting one
         pytest.param(
             ForecastCalculator.forecast,
             4,
@@ -181,7 +182,7 @@ def _edited(data, edits):
                 incomes={4: 100},
                 expenses={4: 200},
                 savings={4: 300},
-                savings_close={4: 450},
+                savings_close={4: 480},
                 debts={4: -50},
             ),
             -27,
@@ -220,22 +221,32 @@ def _seed_forecast_year(year, scale):
 
 
 def _seed_another_journal(user):
+    """Every flow in one January and a plan, no two of a size, so none hides another."""
+    january = date(1999, 1, 1)
+    account = AccountFactory(title="Theirs", journal=user.journal)
     income_type = IncomeTypeFactory(title="Theirs", journal=user.journal)
-    IncomeFactory(
-        date=date(1999, 1, 1),
-        price=100_000,
-        account=AccountFactory(title="Theirs", journal=user.journal),
-        income_type=income_type,
+    IncomeFactory(date=january, price=100_000, account=account, income_type=income_type)
+    ExpenseFactory(
+        date=january,
+        price=200_000,
+        account=account,
+        expense_type=ExpenseTypeFactory(title="Theirs", journal=user.journal),
     )
+    fund = SavingTypeFactory(title="Theirs", journal=user.journal)
+    SavingFactory(date=january, price=300_000, account=account, saving_type=fund)
+    sell(fund, 400_000, when=january, to_account=account)
     IncomePlanFactory(
         year=1999,
         month=1,
-        price=100_000,
+        price=800_000,
         income_type=income_type,
         journal=user.journal,
     )
-    for debt in (BorrowFactory, LendFactory):
-        debt(date=date(1999, 1, 1), price=100_000, journal=user.journal)
+    theirs = {"date": january, "account": account}
+    borrowed = BorrowFactory(price=500_000, journal=user.journal, **theirs)
+    lent = LendFactory(price=700_000, journal=user.journal, **theirs)
+    BorrowReturnFactory(price=10_000, debt=borrowed, **theirs)
+    LendReturnFactory(price=30_000, debt=lent, **theirs)
 
 
 # 1999's figures alone: not another year's, nor another journal's rows
@@ -256,6 +267,9 @@ def test_forecast_data_provider_get_forecast_data(
     with quiet_build(main_user):
         _seed_forecast_year(1999, 1)
         seed_other(second_user)
+    # after the sync, which would delete it
+    their_account = AccountFactory(title="Their start", journal=second_user.journal)
+    AccountBalanceFactory(account=their_account, year=1999, past=600_000)
 
     actual = ForecastDataProvider(main_user, 1999).get_forecast_data()
 
@@ -369,6 +383,18 @@ def _a_start_below_nothing():
     IncomeFactory(date=date(1999, 3, 1), price=100)
 
 
+def _every_flow_in_june():
+    """After March's Income, rows of June alone, their net 340."""
+    june = date(1999, 6, 1)
+    fund = SavingTypeFactory(title="Fund")
+    IncomeFactory(date=date(1999, 3, 1), price=100)
+    IncomeFactory(date=june, price=500)
+    ExpenseFactory(date=june, price=300)
+    buy(fund, 50, when=june)
+    sell(fund, 40, when=june)
+    BorrowFactory(date=june, price=150)
+
+
 def _half_a_cent_median(march_income):
     """January's 1 and February's 2 foresee 1.5 in each of the nine months left."""
     IncomeFactory(date=date(1998, 1, 1), price=1001)
@@ -404,6 +430,12 @@ def _half_a_cent_median(march_income):
             date(1999, 3, 15),
             [-500, -400, 100],
             id="a_start_below_nothing",
+        ),
+        pytest.param(
+            _every_flow_in_june,
+            date(1999, 3, 15),
+            [0, 100, 100],
+            id="later_rows_wait",
         ),
         # -114.5 and 114.5: a half goes away from zero, and the end is the start and the
         # balance as drawn

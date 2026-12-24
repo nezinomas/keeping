@@ -30,6 +30,10 @@ class AveragesDTO:
     savings: float
 
 
+# January's, with no month before it
+EMPTY_AVERAGES = AveragesDTO(expenses=0.0, savings=0.0)
+
+
 @dataclass(frozen=True)
 class CurrentMonthDTO:
     expenses: int
