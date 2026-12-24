@@ -199,6 +199,77 @@ def test_expense_form_offers_only_the_names_of_its_year(main_user, kwargs_of, of
     assert [option[1:] for option in options] == [("", PICK), offered]
 
 
+@pytest.mark.parametrize(
+    ("edited", "posted_date", "offered"),
+    [
+        pytest.param(
+            True,
+            "1997-06-01",
+            ["Iki 1997", "Iki 1998", "Iki 1999", "Kasa"],
+            id="date_moved",
+        ),
+        pytest.param(True, "", ["Iki 1998", "Iki 1999", "Kasa"], id="date_missing"),
+        pytest.param(
+            False,
+            "1998-06-01",
+            ["Iki 1998", "Iki 1999", "Kasa"],
+            id="new_dated",
+        ),
+        pytest.param(False, "", ["Iki 1999", "Kasa"], id="new_date_missing"),
+    ],
+)
+def test_a_posted_expense_form_offers_the_accounts_open_in_its_year(
+    main_user, edited, posted_date, offered
+):
+    main_user.year = 1999
+    for year in (1997, 1998, 1999):
+        AccountFactory(title=f"Iki {year}", closed=year)
+    expense = ExpenseFactory(
+        date=date(1998, 6, 1), account=AccountFactory(title="Kasa")
+    )
+    kwargs = {"instance": expense} if edited else {}
+
+    form = _expense_form(
+        main_user, data=_expense_data_dated(expense, posted_date), **kwargs
+    )
+
+    options = OPTIONS.findall(str(form["account"]))
+    assert [label for _, _, label in options] == [PICK, *offered]
+
+
+@pytest.mark.parametrize(
+    ("journal", "errors", "options"),
+    [
+        pytest.param(
+            "own",
+            {"date": [ACCOUNT_CLOSED]},
+            [("", PICK), ("", "Kasa"), (" selected", "Uždaryta")],
+            id="own",
+        ),
+        pytest.param(
+            "other",
+            {"account": [INVALID_CHOICE]},
+            [("", PICK), ("", "Kasa")],
+            id="other_journal",
+        ),
+    ],
+)
+def test_a_closed_account_just_posted_stays_chosen_in_its_own_journal(
+    main_user, second_user, expense_name, journal, errors, options
+):
+    main_user.year = 1999
+    AccountFactory(title="Kasa")
+    owner = {"own": main_user, "other": second_user}[journal]
+    closed = AccountFactory(title="Uždaryta", closed=1999, journal=owner.journal)
+
+    form = _expense_form(
+        main_user, data=_expense_data(closed, expense_name, date="2000-06-01")
+    )
+
+    offered = OPTIONS.findall(str(form["account"]))
+    assert (form.errors, [option[1:] for option in offered]) == (errors, options)
+
+
 def test_expense_edit_form_looks_up_no_default_account(
     main_user, django_assert_num_queries
 ):
@@ -674,16 +745,19 @@ def test_expense_type_is_stored_as_posted_in_its_own_journal(
 
 
 @pytest.mark.parametrize(
-    "field, refused",
+    "posted, refused",
     [
         ("account", ["account"]),
-        # a foreign type leaves its name no parent to belong to
+        # a type refused leaves its name no parent to belong to
         ("expense_type", ["expense_type", "expense_name"]),
         ("expense_name", ["expense_type", "expense_name"]),
+        ("unreadable_account", ["account"]),
+        ("unreadable_type", ["expense_type", "expense_name"]),
     ],
+    ids=["account", "type", "name", "unreadable_account", "unreadable_type"],
 )
-def test_expense_rejects_an_account_type_or_name_of_another_journal(
-    main_user, second_user, field, refused
+def test_expense_refuses_an_account_type_or_name_it_never_offered(
+    main_user, second_user, posted, refused
 ):
     mine_type = ExpenseTypeFactory(title="Mine", journal=main_user.journal)
     theirs_type = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
@@ -693,7 +767,7 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
     )
     theirs_name = ExpenseNameFactory(title="Theirs", parent=theirs_type)
     # a foreign name comes with its own type, or the parent filter rejects it first
-    foreign = {
+    never_offered = {
         "account": {
             "account": AccountFactory(title="Theirs", journal=second_user.journal).pk
         },
@@ -702,8 +776,10 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
             "expense_type": theirs_type.pk,
             "expense_name": theirs_name.pk,
         },
+        "unreadable_account": {"account": "abc"},
+        "unreadable_type": {"expense_type": "abc"},
     }
 
-    form = ExpenseForm(user=main_user, today=TODAY, data=data | foreign[field])
+    form = ExpenseForm(user=main_user, today=TODAY, data=data | never_offered[posted])
 
     assert form.errors == {name: [INVALID_CHOICE] for name in refused}

@@ -1289,6 +1289,51 @@ def test_a_new_expense_takes_only_a_name_of_its_posted_year(
     ) == (errors, stored)
 
 
+@pytest.mark.parametrize(
+    "url_of, posted_date, closed, stored",
+    [
+        pytest.param(
+            _new_url,
+            "1998-06-01",
+            1998,
+            [
+                (date(1998, 1, 3), 555, "Kasa"),
+                (date(1998, 6, 1), 15_000, "Uždaryta"),
+            ],
+            id="new",
+        ),
+        pytest.param(
+            _update_url,
+            "1997-06-01",
+            1997,
+            [(date(1997, 6, 1), 15_000, "Uždaryta")],
+            id="update",
+        ),
+    ],
+)
+def test_an_expense_is_stored_on_an_account_open_in_its_posted_year(
+    main_user, client_logged, url_of, posted_date, closed, stored
+):
+    select_year(main_user, 1999)
+    expense = ExpenseFactory(
+        date=date(1998, 1, 3), price=555, account=AccountFactory(title="Kasa")
+    )
+    account = AccountFactory(title="Uždaryta", closed=closed)
+
+    response = client_logged.post(
+        url_of(expense), _update_data(expense, date=posted_date, account=account.pk)
+    )
+
+    assert (
+        field_errors(response.content.decode()),
+        list(
+            models.Expense.objects.order_by("pk").values_list(
+                "date", "price", "account__title"
+            )
+        ),
+    ) == ([], stored)
+
+
 def _other_journals_expense(journal):
     return ExpenseFactory(
         expense_type=ExpenseTypeFactory(title="yyy", journal=journal),
