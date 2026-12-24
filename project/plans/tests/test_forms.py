@@ -613,6 +613,21 @@ def test_copy_data(main_user, kind):
     ]
 
 
+@pytest.mark.parametrize("ticked", PLAN_KINDS[:2], ids=lambda k: k.model.__name__)
+def test_copy_leaves_the_unticked_kinds_as_they_are(main_user, ticked):
+    for kind in PLAN_KINDS:
+        kind.factory(journal=main_user.journal, year=1999)
+
+    _copy_form(main_user, ticked, 1999).save()
+
+    actual = {
+        kind.model: sorted(kind.model.objects.values_list("year", flat=True))
+        for kind in PLAN_KINDS
+    }
+    as_seeded = {kind.model: [1999] for kind in PLAN_KINDS}
+    assert actual == {**as_seeded, ticked.model: [1999, 2000]}
+
+
 def test_copy_a_failing_kind_leaves_no_kind_copied(main_user):
     IncomePlanFactory(journal=main_user.journal, year=1999, month=1)
     ExpensePlanFactory(journal=main_user.journal, year=1999, month=1)
