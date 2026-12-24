@@ -60,6 +60,9 @@ SORT_TH_BUTTON = (
 )
 
 
+# the notice of a search that finds no row
+NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
+
 # (url, the element its answer swaps, its search box's name) of each search form
 SEARCH_FORM = re.compile(
     r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'

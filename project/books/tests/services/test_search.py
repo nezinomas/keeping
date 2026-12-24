@@ -29,6 +29,7 @@ CROSSED = _book(date(2222, 1, 1), "Remark", "Remark", "Author, title")
         ("1999.1", [JANUARY_OTHER, JANUARY]),
         ("1999-1", [JANUARY_OTHER, JANUARY]),
         ("-y 1999 -m 1", [JANUARY_OTHER, JANUARY]),
+        ("-m 1", [LATER, CROSSED, JANUARY_OTHER, JANUARY]),
         ("2000", []),
         ("-y 2000", []),
         ("a", []),
@@ -62,3 +63,24 @@ def test_books_search(main_user, second_user, _search, books):
     ]
 
     assert actual == books
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "_search, years",
+    [
+        pytest.param("-y 1", [1], id="first"),
+        pytest.param("-y 9999", [9999], id="last"),
+        pytest.param("-y 0 -c auth", [9999, 1999, 1], id="zero_is_no_year"),
+        # nor the nearest end's row
+        pytest.param("-y -5", [], id="below_the_first"),
+        pytest.param("-y 10000", [], id="above_the_last"),
+    ],
+)
+def test_books_search_reads_the_years_at_the_ends(main_user, _search, years):
+    for year in (1, 1999, 9999):
+        BookFactory(started=date(year, 1, 1), author="Author")
+
+    actual = [row["started"].year for row in search_books(main_user, _search)]
+
+    assert actual == years

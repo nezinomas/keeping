@@ -9,6 +9,7 @@ from django.urls import reverse, reverse_lazy
 from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
     MAIN_NAV,
+    NOTHING_FOUND,
     OPEN_TAB,
     PAGE_TITLE,
     PAPER_PARTS,
@@ -369,9 +370,6 @@ def test_page_links_keep_their_query(
     ] == [(f"{link_url}?{query}", "#data", title, text) for title, text in links]
 
 
-NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
-
-
 @pytest.mark.parametrize(
     ("url_name", "kwargs", "params", "rows", "notices"),
     [
@@ -381,8 +379,22 @@ NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
         ("books:search", {}, {"search": "Old Book"}, [OLD_BOOK], 0),
         ("books:search", {}, {"search": "1999 year"}, [THIS_YEAR], 0),
         ("books:search", {}, {"search": "xxx"}, [], 1),
+        ("books:search", {}, {"search": "-y -5"}, [], 1),
+        ("books:search", {}, {"search": "-y 10000"}, [], 1),
+        # flags combine by and: the word alone would find a Book
+        ("books:search", {}, {"search": "-y 99999 -c Ona"}, [], 1),
     ],
-    ids=["list", "list_all", "list_junk", "search", "search_year", "search_none"],
+    ids=[
+        "list",
+        "list_all",
+        "list_junk",
+        "search",
+        "search_year",
+        "search_none",
+        "search_below_the_first_year",
+        "search_above_the_last_year",
+        "search_impossible_year_and_a_word",
+    ],
 )
 def test_a_listing_shows_the_books_of_its_scope(
     client_logged, url_name, kwargs, params, rows, notices

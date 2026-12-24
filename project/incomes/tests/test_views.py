@@ -12,6 +12,7 @@ from ...core.tests.utils import (
     EMPTY_FIGURE,
     FIGURE_STATE,
     FILLED_FIGURE,
+    NOTHING_FOUND,
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
@@ -383,7 +384,9 @@ def test_a_delete_post_takes_only_its_own_journals_income(
 @pytest.mark.parametrize(
     "search, shown",
     [
-        ("xxx", rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"),
+        ("xxx", NOTHING_FOUND),
+        ("-y -5", NOTHING_FOUND),
+        ("-y 10000", NOTHING_FOUND),
         (
             "1999 alga",
             rf"{lead_text('main__date', '1999-01-03')}\s*"
@@ -392,7 +395,7 @@ def test_a_delete_post_takes_only_its_own_journals_income(
             r"<td\b[^>]*>Pastaba</td>",
         ),
     ],
-    ids=["not_found", "found"],
+    ids=["not_found", "below_the_first_year", "above_the_last_year", "found"],
 )
 def test_search_answers_the_matches_or_nothing_found(client_logged, search, shown):
     _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba")
