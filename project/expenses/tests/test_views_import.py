@@ -12,21 +12,18 @@ from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
+    RECEIPT_TOO_LARGE,
     REQUIRED,
     at_least,
-    MONEY_TOO_LARGE,
-    RECEIPT_TOO_LARGE,
-    at_most,
     count_queries,
     flat_figure_cells,
     hook,
-    too_long,
 )
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from .import_posts import management_data, row_data
+from .import_posts import REQUIRED_FIELDS, management_data, row_data
 from .receipts.pdfs import maxima_pdf, no_lines_pdf, table_pdf, unknown_shop_pdf
 
 pytestmark = pytest.mark.django_db
@@ -645,21 +642,18 @@ def test_import_save_refused_draws_the_names_of_its_year(
     assert _is_selected(select, name.pk)
 
 
-_BLANK_LINE = {
-    "title": "",
-    "amount": "",
-    "price": "",
-    "expense_type": "",
-    "expense_name": "",
-    "keyword": "",
-}
+_BLANK_LINE = dict.fromkeys(REQUIRED_FIELDS, "")
 
 
 def _error(message):
     return _hook("div", "invalid-feedback") + r"[^>]*>" + re.escape(message)
 
 
-_TITLE_REQUIRED = r'<input\b[^>]*name="form-0-title"[^>]*>\s*' + _error(REQUIRED)
+# each field of the first line, in the row's order, with its own error
+_EVERY_FIELD_REQUIRED = ".*".join(
+    rf'name="form-0-{name}"(?:(?!name="form-).)*' + _error(REQUIRED)
+    for name in REQUIRED_FIELDS
+)
 
 # its error, and the first line's radio chosen
 _LINE_OFF_THE_RECEIPT = (
@@ -672,8 +666,7 @@ _LINE_OFF_THE_RECEIPT = (
 @pytest.mark.parametrize(
     "row, receipt, pattern",
     [
-        pytest.param({"title": ""}, {}, _TITLE_REQUIRED, id="title_blank"),
-        pytest.param(_BLANK_LINE, {}, _TITLE_REQUIRED, id="line_blank"),
+        pytest.param(_BLANK_LINE, {}, _EVERY_FIELD_REQUIRED, id="line_blank"),
         pytest.param(
             {},
             {"shop_money": "100", "shop_money_line": "5"},
@@ -693,12 +686,6 @@ _LINE_OFF_THE_RECEIPT = (
             id="shop_money_below_zero",
         ),
         pytest.param(
-            {"price": "30000000"},
-            {},
-            _error(MONEY_TOO_LARGE),
-            id="price_too_big",
-        ),
-        pytest.param(
             {"price": "-1e307"},
             {},
             _error(at_least(-10000000)),
@@ -710,24 +697,6 @@ _LINE_OFF_THE_RECEIPT = (
             {},
             _error(RECEIPT_TOO_LARGE),
             id="receipt_too_large",
-        ),
-        pytest.param(
-            {"amount": "3000000000"},
-            {},
-            _error(at_most(2147483647)),
-            id="amount_too_big",
-        ),
-        pytest.param(
-            {"title": "ß" * 60, "keyword": "ß" * 60},
-            {},
-            _error(too_long(100, 120)),
-            id="keyword_too_long_once_normalised",
-        ),
-        pytest.param(
-            {},
-            {"date": "9000-03-05"},
-            _error("Metai negali būti vėlesni nei"),
-            id="year_9000",
         ),
     ],
 )

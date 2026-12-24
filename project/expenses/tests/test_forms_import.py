@@ -26,7 +26,7 @@ from ..receipts.receipt import Receipt, ReceiptLine
 from ..services.model_services import ExpenseKeywordModelService
 from ..services.receipt_import import ReviewedLine
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from .import_posts import line_data, management_data, row_data
+from .import_posts import REQUIRED_FIELDS, line_data, management_data, row_data
 
 pytestmark = pytest.mark.django_db
 
@@ -221,14 +221,14 @@ def test_line_form_names_offered_for_import_year(main_user):
                 "keyword": ["Raktažodis turi būti prekės pavadinime."],
             },
         ),
-        ({"amount": ""}, {"amount": [REQUIRED]}),
-        ({"price": ""}, {"price": [REQUIRED]}),
+        (
+            dict.fromkeys(REQUIRED_FIELDS, ""),
+            dict.fromkeys(REQUIRED_FIELDS, [REQUIRED]),
+        ),
         (
             {"expense_type": ""},
             {"expense_type": [REQUIRED], "expense_name": [INVALID_CHOICE]},
         ),
-        ({"expense_name": ""}, {"expense_name": [REQUIRED]}),
-        ({"keyword": ""}, {"keyword": [REQUIRED]}),
         ({"price": "0"}, {"price": ["Kaina turi būti didesnė už nulį."]}),
         ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
         ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
@@ -252,11 +252,8 @@ def test_line_form_names_offered_for_import_year(main_user):
         "largest_price",
         "largest_amount",
         "title",
-        "amount",
-        "price",
+        "line_blank",
         "expense_type",
-        "expense_name",
-        "keyword",
         "price_of_zero",
         "amount_of_zero",
         "keyword_too_short",

@@ -1,3 +1,14 @@
+# a line's fields a kept row must fill, in the row's order
+REQUIRED_FIELDS = (
+    "title",
+    "amount",
+    "price",
+    "expense_type",
+    "expense_name",
+    "keyword",
+)
+
+
 def line_data(**overrides):
     return {
         "title": "Naturalus jogurtas VILVI",
