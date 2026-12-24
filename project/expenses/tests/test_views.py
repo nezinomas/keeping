@@ -46,6 +46,7 @@ from ...core.tests.utils import (
     render_cotton,
     select_year,
     split_class,
+    stat_card_figures,
     stat_card_tooltips,
     stat_cards,
     table_shells,
@@ -206,20 +207,49 @@ def test_a_tab_url_returns_the_whole_page_or_the_fragment_alone(
 def _expense_under_its_own_name(i, account):
     expense_type = ExpenseTypeFactory(title=f"T{i}")
     name = ExpenseNameFactory(title=f"N{i}", parent=expense_type)
-    ExpenseFactory(expense_type=expense_type, expense_name=name, account=account)
+    ExpenseFactory(
+        date=date(1999, 1, 3),
+        price=100,
+        expense_type=expense_type,
+        expense_name=name,
+        account=account,
+    )
 
 
+# the six Expenses are read on each tab: an empty tab gives equal counts too
 @pytest.mark.parametrize(
-    "url_name, kwargs",
+    "url_name, kwargs, read, drawn",
     [
-        pytest.param("expenses:tab_index", {}, id="expenses:tab_index"),
-        pytest.param("expenses:list", {"month": "all"}, id="expenses:list"),
-        pytest.param("expenses:tab_types", {}, id="expenses:tab_types"),
+        pytest.param(
+            "expenses:tab_index",
+            {},
+            lambda content: stat_card_figures(content)["Šiais metais"],
+            "6",
+            id="expenses:tab_index",
+        ),
+        pytest.param(
+            "expenses:list",
+            {"month": "all"},
+            DATE_CELL.findall,
+            ["1999-01-03"] * 6,
+            id="expenses:list",
+        ),
+        pytest.param(
+            "expenses:tab_types",
+            {},
+            # each type's share of the year
+            re.compile(
+                element("td", "main__figure") + r"[^>]*>\s*(17%)\s*</td>"
+            ).findall,
+            ["17%"] * 6,
+            id="expenses:tab_types",
+        ),
     ],
 )
 def test_tab_query_count_does_not_grow_with_the_expenses(
-    client_logged, url_name, kwargs
+    client_logged, main_user, url_name, kwargs, read, drawn
 ):
+    select_year(main_user, 1999)
     url = reverse(url_name, kwargs=kwargs)
     account = AccountFactory()
     for i in range(2):
@@ -230,8 +260,9 @@ def test_tab_query_count_does_not_grow_with_the_expenses(
     for i in range(2, 6):
         _expense_under_its_own_name(i, account)
     six = count_queries(lambda: client_logged.get(url, headers=fragment))
+    content = client_logged.get(url, headers=fragment).content.decode()
 
-    assert six == two
+    assert (six, read(content)) == (two, drawn)
 
 
 @time_machine.travel("1999-02-08")
@@ -1734,13 +1765,14 @@ def _statistic(content):
 
 
 @pytest.mark.parametrize(
-    "url, query, read, expected",
+    "url, query, read, expected, rows",
     [
         pytest.param(
             reverse_lazy("expenses:search"),
             {"search": "xxx"},
             TOTALS_ROW.findall,
             [("", "5", "", "5,00")],
+            2,
             id="search_totals",
         ),
         # rows summing to 0 still draw the total row, its price the empty mark
@@ -1749,6 +1781,7 @@ def _statistic(content):
             {"search": "zero"},
             TOTALS_ROW.findall,
             [("", "1", "empty", NOTHING)],
+            1,
             id="search_zero_totals",
         ),
         # rows with no quantity draw the quantity's total as the empty mark
@@ -1757,6 +1790,7 @@ def _statistic(content):
             {"search": "noqty"},
             TOTALS_ROW.findall,
             [("empty", NOTHING, "", "4,00")],
+            1,
             id="search_no_quantity_totals",
         ),
         # the Cards and the chart are a search's alone, beside the month list's and
@@ -1766,14 +1800,16 @@ def _statistic(content):
             {"search": "xxx"},
             _statistic,
             (3, 0),
+            2,
             id="search_cards",
         ),
         # a miss draws the notice alone (A5)
         pytest.param(
             reverse_lazy("expenses:search"),
             {"search": "nothing"},
-            _statistic,
-            (0, 0),
+            lambda content: (*_statistic(content), content.count("Nieko nerasta")),
+            (0, 0, 1),
+            0,
             id="miss_cards",
         ),
         pytest.param(
@@ -1781,6 +1817,7 @@ def _statistic(content):
             {},
             _statistic,
             (0, 0),
+            5,
             id="month_cards",
         ),
         pytest.param(
@@ -1790,6 +1827,7 @@ def _statistic(content):
             {},
             _statistic,
             (0, 0),
+            5,
             id="opened_day_cards",
         ),
         pytest.param(
@@ -1797,6 +1835,7 @@ def _statistic(content):
             {},
             lambda content: content.count("<tfoot>"),
             0,
+            5,
             id="month_totals",
         ),
         pytest.param(
@@ -1804,11 +1843,15 @@ def _statistic(content):
             {},
             lambda content: content.count("<caption>"),
             0,
+            5,
             id="month_average",
         ),
     ],
 )
-def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected):
+def test_a_search_alone_sums_its_rows(
+    client_logged, main_user, url, query, read, expected, rows
+):
+    select_year(main_user, 1999)
     ExpenseFactory(date=date(1999, 1, 3), price=100)
     ExpenseFactory(date=date(1999, 1, 3), price=200, quantity=2, remark="xxx")
     ExpenseFactory(date=date(1999, 1, 3), price=300, quantity=3, remark="xxx")
@@ -1817,7 +1860,10 @@ def test_a_search_alone_sums_its_rows(client_logged, url, query, read, expected)
 
     content = client_logged.get(url, query).content.decode("utf-8")
 
-    assert read(flat_figure_cells(content)) == expected
+    assert (DATE_CELL.findall(content), read(flat_figure_cells(content))) == (
+        ["1999-01-03"] * rows,
+        expected,
+    )
 
 
 def _match(when, cents, quantity, **kwargs):
