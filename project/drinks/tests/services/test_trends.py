@@ -230,19 +230,35 @@ def test_forecast_card_level_reads_the_pace_against_the_limit(converter, target,
 
 
 @pytest.mark.parametrize(
-    "past, note, state",
+    "stdav, past, expected",
     [
-        pytest.param([], "L / Nėra praėjusių metų", "neutral", id="no_last_year"),
+        pytest.param(
+            10,
+            [],
+            ("2.0", "", "L / Nėra praėjusių metų", "neutral"),
+            id="no_last_year",
+        ),
         # last year's only Drink is a day past the date it is read to
         pytest.param(
-            [_row(date(2025, 3, 2), 5)], "2.0 / 0.0 L", "worsening", id="dry_to_date"
+            10,
+            [_row(date(2025, 3, 2), 5)],
+            ("2.0", "", "2.0 / 0.0 L", "worsening"),
+            id="dry_to_date",
+        ),
+        pytest.param(
+            0,
+            [_row(date(2025, 3, 2), 5)],
+            ("0.0", "", "0.0 / 0.0 L", "improving"),
+            id="both_dry_to_date",
         ),
     ],
 )
-def test_ytd_card_with_no_figure_to_compare_shows_its_own(converter, past, note, state):
+def test_ytd_card_with_no_figure_to_compare_shows_its_own(
+    converter, stdav, past, expected
+):
     stats = TrendStats(
         converter,
-        current_daily=[_row(date(2026, 1, 10), 10)],
+        current_daily=[_row(date(2026, 1, 10), stdav)],
         past_daily=past,
         year=2026,
         today=date(2026, 3, 1),
@@ -250,7 +266,7 @@ def test_ytd_card_with_no_figure_to_compare_shows_its_own(converter, past, note,
 
     card = TrendsBuilder(stats).get_cards()[3]
 
-    assert (card.value, card.unit, card.note, card.state) == ("2.0", "", note, state)
+    assert (card.value, card.unit, card.note, card.state) == expected
 
 
 @ten_against_five
@@ -269,6 +285,26 @@ def test_period_card_note_follows_the_selected_drink_type(drink_type, note):
     card = TrendsBuilder(stats).get_cards()[0]
 
     assert (card.value, card.unit, card.note) == ("100.0", "%", note)
+
+
+@pytest.mark.parametrize(
+    "recent, state",
+    [
+        pytest.param(5, "improving", id="equal"),
+        pytest.param(6, "worsening", id="higher"),
+    ],
+)
+def test_period_card_wears_its_direction(converter, recent, state):
+    stats = TrendStats(
+        converter,
+        current_daily=[_row(date(2026, 2, 25), recent), _row(date(2026, 2, 10), 5)],
+        year=2026,
+        today=date(2026, 3, 1),
+    )
+
+    card = TrendsBuilder(stats).get_cards()[0]
+
+    assert card.state == state
 
 
 def test_period_card_level_figure_follows_the_selected_drink_type():
