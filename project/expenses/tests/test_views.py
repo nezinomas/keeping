@@ -1565,6 +1565,11 @@ def test_load_expense_name_reads_the_type_prefix_and_year(
     expense_type = ExpenseTypeFactory(journal=owner.journal)
     for name in names:
         ExpenseNameFactory(parent=expense_type, **name)
+    # a name every year has, under a type nobody asks for
+    ExpenseNameFactory(
+        title="Other",
+        parent=ExpenseTypeFactory(title="Other", journal=main_user.journal),
+    )
 
     url = reverse("expenses:load_expense_name")
     response = client_logged.get(url, {type_field: value_of(expense_type)} | params)

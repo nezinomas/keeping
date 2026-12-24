@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
+    hook,
     slug_taken,
     too_long,
     too_short,
@@ -67,19 +68,18 @@ def _saved_with_title(form_class, title, parent):
 
 
 @pytest.mark.parametrize(
-    "field, attr, expected",
+    "field, mark",
     [
-        pytest.param("date", "class", "date-picker", id="date_picks_a_day"),
-        pytest.param("total_sum", "inputmode", "decimal", id="price_typed_in_decimals"),
-        pytest.param("price", "readonly", True, id="full_price_not_typed"),
+        pytest.param("date", hook("date-picker"), id="date_picks_a_day"),
+        pytest.param("total_sum", 'inputmode="decimal"', id="price_typed_in_decimals"),
+        pytest.param("price", "readonly[ >]", id="full_price_not_typed"),
     ],
 )
-def test_expense_form_gives_its_inputs_their_attributes(
-    main_user, field, attr, expected
-):
+def test_expense_form_gives_its_inputs_their_attributes(main_user, field, mark):
     form = ExpenseForm(user=main_user, today=TODAY)
 
-    assert form.fields[field].widget.attrs.get(attr) == expected
+    named = rf'<input type="text" name="(\w+)"[^>]* {mark}'
+    assert re.findall(named, str(form[field])) == [field]
 
 
 @pytest.mark.parametrize(
