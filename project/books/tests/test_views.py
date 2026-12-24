@@ -419,6 +419,40 @@ def test_a_listing_shows_the_books_of_its_scope(
     )
 
 
+def test_the_reading_shelf_lists_alike_books_newest_first(main_user, client_logged):
+    select_year(main_user, 1999)
+    for title in ("Title 1", "Title 3", "Title 2"):
+        BookFactory(started=date(1999, 1, 1), author="Ona", title=title)
+
+    url = reverse("books:tab_data", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    actual = [spine["title"] for spine in SHELF_SPINE.finditer(content)]
+    assert actual == ["Title 2", "Title 3", "Title 1"]
+
+
+@pytest.mark.parametrize("scope", ["year", "all"])
+def test_the_book_table_lists_alike_books_newest_first(main_user, client_logged, scope):
+    select_year(main_user, 1999)
+    day = date(1999, 1, 1)
+    BookFactory(started=day, author="Ada", title="Another Author")
+    BookFactory(started=date(1999, 1, 2), author="Zita", title="Next Day")
+    BookFactory(started=day, author="Ona", title="Title 1")
+    BookFactory(started=day, author="Ona", title="Title 3", ended=day)
+    BookFactory(started=day, author="Ona", title="Title 2")
+
+    url = reverse("books:list", kwargs={"scope": scope})
+    actual = client_logged.get(url).content.decode("utf-8")
+
+    assert [row[1] for row in ROW.findall(actual)] == [
+        "Next Day",
+        "Another Author",
+        "Title 2",
+        "Title 3",
+        "Title 1",
+    ]
+
+
 @pytest.mark.parametrize(
     ("ended", "end_cell"),
     [(None, (("open-book",), "skaitoma")), (date(1999, 1, 31), ((), "1999-01-31"))],
