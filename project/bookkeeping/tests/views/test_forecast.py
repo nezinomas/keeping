@@ -16,7 +16,7 @@ def test_the_forecast_has_no_route_of_its_own(client_logged):
     assert client_logged.get("/bookkeeping/forecast/").status_code == 404
 
 
-def test_forecast_reads_the_month_of_the_views_today(rf, main_user):
+def test_a_running_years_forecast_stands_beside_its_year_strip(rf, main_user):
     select_year(main_user, 1999)
     IncomeFactory(price=1000, date=date(1999, 1, 5))
     ExpenseFactory(price=200, date=date(1999, 1, 6))
@@ -24,5 +24,10 @@ def test_forecast_reads_the_month_of_the_views_today(rf, main_user):
     content = rendered_on(rf, main_user, TabOverview, date(1999, 2, 10))
 
     (forecast,) = panels_titled(content, "Prognozė")
+    (year_strip,) = panels_titled(content, "1999 metai")
 
-    assert cell_texts(forecast)[1] == [NOTHING, "-15,00", "-15,00"]
+    # the Year strip beside it reads the rows alone: the two Panels are not swapped
+    assert (cell_texts(forecast)[1], cell_texts(year_strip)[1]) == (
+        [NOTHING, "-15,00", "-15,00"],
+        [NOTHING, "5,00", "5,00"],
+    )

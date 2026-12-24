@@ -150,9 +150,20 @@ The Apžvalga line *2026 pradžioje / pabaigoje / Balansas*. *Pradžioje* is the
 accounts' money carried into the year (their balance rows' past sum); *pabaigoje* is
 the year-end cash flow, that start plus the year's flow, the same figure as the
 Cash-flow check's Balansas cell, not an accounts total; *Balansas* is end less start.
-It sits in a Panel titled with the selected year (*2026 metai*). The Forecast, under
-the same three titles: its own Panel, drawn with the tab.
+It sits in a Panel titled with the selected year (*2026 metai*).
 _Avoid_: summary, header row
+
+**Forecast**:
+Apžvalga's Panel *Prognozė*, where the selected year is heading, under the Year strip's
+three titles and from its *pradžioje*. A finished year is read as it happened, so it
+equals the Year strip. While the year runs: every flow of the months before this one;
+the larger of the Current month's expenses and their median over those months, of its
+savings (with the fees an account pays) and theirs, and of its incomes and its Income
+plans; its Fund sales, debts and debt returns as entered; then the medians and the
+Income plans of the months left. A row dated after the Current month waits for its
+month, which the Year strip does not. A Coming year is forecast from its January.
+*Balansas* is rounded to whole cents, and *pabaigoje* is *pradžioje* plus it.
+_Avoid_: projection (the Free money chart's dashed line), estimate, plan
 
 **No-incomes table**:
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:

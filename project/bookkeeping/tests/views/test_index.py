@@ -108,7 +108,7 @@ def _add_items(first, last, year):
 
 
 # Balansas' cap holds its one read of the accounts, the Cash-flow check's other side
-QUERY_CAPS = {"overview": 27, "funds": 11, "balance": 16, "charts": 8}
+QUERY_CAPS = {"overview": 31, "funds": 11, "balance": 16, "charts": 8}
 
 
 def _queries_after(client, user, first, last):
@@ -192,8 +192,10 @@ EMPTY_CARD = (
 FIGURES = {
     "accounts": r"<span[^>]*>Cash</span>",
     "accounts_total": _figure_cell(data_cell="", data_check="match"),
-    # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00
+    # start, end and balance of the year: 6,00 - 1,00 - 1,50 + 70,00 - 90,00; in its own
+    # Panel, as a finished year's Forecast draws the same three
     "year_strip": (
+        r"1999 metai</h2>(?:(?!</section>)[\s\S])*?"
         rf'<tr>\s*<td{FIGURE} data-cell="empty">{NOTHING}</td>\s*'
         rf'<td{FIGURE} data-cell="">-16,50</td>\s*'
         rf'<td{FIGURE} (?=[^>]*data-cell="")(?=[^>]*data-sign="loss")[^>]*>-16,50</td>'
@@ -991,7 +993,7 @@ def _signed_year():
         pytest.param(
             "overview",
             [_signed_year],
-            r"(?s)Prognozė</h2>.*?<td([^>]*)>[^<]*</td>\s*<td([^>]*)>[^<]*</td>\s*"
+            r"(?s)Prognozė</h2>(?:(?!</section>).)*?<td([^>]*)>[^<]*</td>\s*<td([^>]*)>[^<]*</td>\s*"
             r"<td([^>]*)>",
             [
                 (
