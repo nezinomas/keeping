@@ -12,6 +12,7 @@ from ..core.lib.translation import month_names
 from ..core.mixins.forms import UserTodayMixin
 from ..expenses.services.model_services import ExpenseTypeModelService
 from ..incomes.services.model_services import IncomeTypeModelService
+from ..savings.forms import FUND_CLOSED
 from ..savings.services.model_services import SavingTypeModelService
 from .models import (
     DayPlan,
@@ -257,8 +258,28 @@ class SavingPlanForm(CommonPlanFormMixin):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["saving_type"].queryset = SavingTypeModelService(self.user).items()
+        self.fields["saving_type"].queryset = self._funds()
         self.fields["saving_type"].label = _("Saving type")
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        if self.errors or self.instance.pk:
+            return cleaned_data
+
+        closed = cleaned_data["saving_type"].closed
+        if closed and cleaned_data["year"] > closed:
+            self.add_error("saving_type", FUND_CLOSED % {"year": closed})
+
+        return cleaned_data
+
+    def _funds(self):
+        service = SavingTypeModelService(self.user)
+        if not self.instance.pk:
+            return service.items()
+
+        # the edit locks the plan's own Fund, which may be closed
+        return service.objects.filter(pk=self.instance.saving_type_id)
 
 
 class DayPlanForm(CommonPlanFormMixin):

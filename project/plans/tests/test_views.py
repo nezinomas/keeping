@@ -142,6 +142,9 @@ SAVING = Kind(
         "saving_type": SavingTypeFactory(**{"title": "Saving Type", **kwargs})
     },
 )
+CLOSED_SAVING = SAVING._replace(
+    owner=lambda **kwargs: SAVING.owner(closed=1998, **kwargs)
+)
 DAY = Kind(
     factory=DayPlanFactory,
     model=DayPlan,
@@ -188,7 +191,7 @@ def _select(content, field):
 
 def _rendered_selected(content, field):
     select = _select(content, field)
-    return re.search(r"<option [^>]*selected>([^<]*)</option>", select).group(1)
+    return "".join(re.findall(r"<option [^>]*selected>([^<]*)</option>", select))
 
 
 def _between(content, start_id, end_id=""):
@@ -592,6 +595,21 @@ def test_plan_new_invalid_data(client_logged, kind, own_data, error_fields):
     assert field_errors(content) == error_fields
 
 
+def test_a_new_saving_plan_after_its_funds_close_year_is_refused(
+    client_logged, main_user
+):
+    select_year(main_user, 1999)
+    fund = SavingTypeFactory(closed=2000)
+    data = {"year": 2005, "saving_type": fund.pk, "january": 9.99}
+
+    content = client_logged.post(reverse("plans:saving_new"), data).content.decode()
+
+    assert (field_errors(content), SavingPlan.objects.count()) == (
+        [("saving_type", "Fondas uždarytas 2000.")],
+        0,
+    )
+
+
 @pytest.mark.parametrize(
     "kind, plan_kwargs, selected, months",
     [
@@ -617,6 +635,13 @@ def test_plan_new_invalid_data(client_logged, kind, own_data, error_fields):
             id="saving_load_update_form_field_values",
         ),
         pytest.param(
+            CLOSED_SAVING,
+            {},
+            {"saving_type": "Saving Type"},
+            {"january": "0.01"},
+            id="saving_of_a_closed_fund_load_update_form_field_values",
+        ),
+        pytest.param(
             DAY,
             {"month": 1, "price": 5},
             {},
@@ -633,8 +658,9 @@ def test_plan_new_invalid_data(client_logged, kind, own_data, error_fields):
     ],
 )
 def test_plan_load_update_form_field_values(
-    client_logged, kind, plan_kwargs, selected, months
+    client_logged, main_user, kind, plan_kwargs, selected, months
 ):
+    select_year(main_user, 1999)
     obj = kind.factory(year=1999, **kind.owner(), **plan_kwargs)
 
     url = reverse(kind.update, kwargs={"year": 1999, **kind.own_kwargs(obj)})
