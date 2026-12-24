@@ -345,6 +345,17 @@ def field_errors(content):
     ]
 
 
+# each form control's tag, type (a select has none) and name
+CONTROL = re.compile(
+    r'<(input|select|textarea)\b(?:[^>]*?\btype="(\w+)")?[^>]*?\bname="(\w+)"'
+)
+
+# the text of a form's save-and-close button
+SAVE_AND_CLOSE = re.compile(
+    r'<button type="submit" id="_close"[^>]*>\s*([^<]*?)\s*</button>'
+)
+
+
 def field_value(content, name):
     """The value the rendered `<input>` named `name` holds, "" when it holds none."""
     field = re.search(rf'<input\b[^>]*\sname="{name}"[^>]*>', content)
