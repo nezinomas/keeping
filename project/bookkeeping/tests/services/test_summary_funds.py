@@ -171,7 +171,7 @@ def test_a_chart_keeps_what_every_chart_keeps(drawn, sources, today):
             ([2000], [300], [100], [400], [33.3]),
             id="a_third",
         ),
-        # an exact half goes away from zero, as the Card's
+        # an exact half goes away from zero, as the Card's; 2,246 % is rounded once
         pytest.param(
             TODAY,
             [
@@ -188,16 +188,22 @@ def test_a_chart_keeps_what_every_chart_keeps(drawn, sources, today):
                         "profit": -2_250,
                         "total": 97_750,
                     },
+                    {
+                        "year": 2002,
+                        "incomes": 100_000,
+                        "profit": 2_246,
+                        "total": 102_246,
+                    },
                 ]
             ],
             (
-                [2000, 2001],
-                [100_000, 100_000],
-                [2_250, -2_250],
-                [102_250, 97_750],
-                [2.3, -2.3],
+                [2000, 2001, 2002],
+                [100_000, 100_000, 100_000],
+                [2_250, -2_250, 2_246],
+                [102_250, 97_750, 102_246],
+                [2.3, -2.3, 2.2],
             ),
-            id="exact_halves",
+            id="halves_and_rounded_once",
         ),
     ],
 )
@@ -437,12 +443,13 @@ ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
             _card_row("700", "1.000", StatCard("Pelnas", value="-300", note="-30,0%")),
             id="below",
         ),
-        # an exact half of a tenth, away from zero as every other percent
+        # 2,246 %: two decimals first would read 2,3%
         pytest.param(
-            dict(funds={"incomes": 100_000, "profit": 2_250, "total": 102_250}),
-            _card_row("1.023", "1.000", StatCard("Pelnas", value="23", note="2,3%")),
-            id="half_a_tenth_above",
+            dict(funds={"incomes": 100_000, "profit": 2_246, "total": 102_246}),
+            _card_row("1.022", "1.000", StatCard("Pelnas", value="22", note="2,2%")),
+            id="rounded_once",
         ),
+        # an exact half of a tenth, away from zero as every other percent
         pytest.param(
             dict(funds={"incomes": 100_000, "profit": -2_250, "total": 97_750}),
             _card_row("978", "1.000", StatCard("Pelnas", value="-23", note="-2,3%")),
