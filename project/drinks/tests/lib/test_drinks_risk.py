@@ -154,19 +154,49 @@ def test_worst_week_empty_without_data():
     assert week.stdav == 0.0
 
 
-def test_worst_week_picks_highest_week():
-    # 2026-02-09 is a Monday
-    rows = [
-        _row(date(2026, 1, 5), 4),
-        _row(date(2026, 2, 9), 30),
-        _row(date(2026, 2, 16), 5),
-    ]
+# each label is a Monday, each end the Sunday of that week
+@pytest.mark.parametrize(
+    "rows, expected",
+    [
+        pytest.param(
+            [
+                _row(date(2026, 1, 5), 4),
+                _row(date(2026, 2, 9), 30),
+                _row(date(2026, 2, 16), 5),
+            ],
+            (30.0, "high", "2026-02-09", "2026-02-15"),
+            id="highest",
+        ),
+        pytest.param(
+            [
+                _row(date(2026, 2, 9), 0.1),
+                _row(date(2026, 2, 10), 0.2),  # 0.1 + 0.2 > 0.3 in floats
+                _row(date(2026, 1, 5), 0.3),
+            ],
+            (0.3, "low", "2026-01-05", "2026-01-11"),
+            id="the_earlier_of_two_equal",
+        ),
+        pytest.param(
+            [
+                _row(date(2026, 1, 5), 16.15),
+                _row(date(2026, 1, 6), 8.45),
+                _row(date(2026, 1, 7), 3.45),  # 28.049999999999997, shown as 28.0
+                _row(date(2026, 2, 9), 28.05),  # shown as 28.1
+            ],
+            (28.1, "high", "2026-01-05", "2026-01-11"),
+            id="two_equal_keep_the_higher_band",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 5), 30), _row(date(2026, 2, 9), 30.04)],
+            (30.0, "high", "2026-02-09", "2026-02-15"),
+            id="a_rise_too_small_to_show",
+        ),
+    ],
+)
+def test_worst_week_picks_highest_week(rows, expected):
     week = RiskStats(current_daily=rows, year=2026, today=date(2026, 3, 1)).worst_week()
 
-    assert week.stdav == 30.0
-    assert week.state == "high"
-    assert week.label == "2026-02-09"
-    assert week.end == "2026-02-15"  # Sunday of that week
+    assert (week.stdav, week.state, week.label, week.end) == expected
 
 
 def test_heavy_days_counts_days_over_threshold():
