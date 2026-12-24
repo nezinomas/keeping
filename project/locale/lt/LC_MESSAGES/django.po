@@ -1970,6 +1970,10 @@ msgstr "%(year)s metai jau turi tikslą."
 msgid " and "
 msgstr " ir "
 
+#: .\project\plans\forms.py:92
+msgid "At least one month needs a sum."
+msgstr "Reikia įvesti bent vieno mėnesio sumą."
+
 #: .\project\plans\forms.py:176 .\project\plans\tests\test_forms.py:97
 #: .\project\plans\tests\test_forms.py:305
 #: .\project\plans\tests\test_forms.py:514
@@ -1990,11 +1994,11 @@ msgstr "Taupymas"
 msgid "At least one plan needs to be selected."
 msgstr "Reikia pažymėti nors vieną planą."
 
-#: .\project\plans\forms.py:368
+#: .\project\plans\forms.py:371
 msgid "Copy from"
 msgstr "Kopijuoti iš"
 
-#: .\project\plans\forms.py:369
+#: .\project\plans\forms.py:372
 msgid "Copy to"
 msgstr "Kopijuoti į"
 
@@ -2003,12 +2007,12 @@ msgstr "Kopijuoti į"
 msgid "Incomes plans"
 msgstr "Pajamų planai"
 
-#: .\project\plans\forms.py:371 .\project\plans\views.py:114
+#: .\project\plans\forms.py:41 .\project\plans\views.py:112
 #: .\project\plans\views.py:125
 msgid "Expenses plans"
 msgstr "Išlaidų planai"
 
-#: .\project\plans\forms.py:372 .\project\plans\views.py:157
+#: .\project\plans\forms.py:45 .\project\plans\views.py:150
 #: .\project\plans\views.py:166
 msgid "Savings plans"
 msgstr "Taupymo planai"

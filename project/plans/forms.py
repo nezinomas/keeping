@@ -88,7 +88,10 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
         if self.errors or self.instance.pk:
             return cleaned_data
 
-        year = cleaned_data.get("year")
+        if not any(cleaned_data[month] for month in self.price_fields):
+            raise forms.ValidationError(_("At least one month needs a sum."))
+
+        year = cleaned_data["year"]
         grouping_data = self._extract_grouping_data(cleaned_data)
 
         if self._does_plan_exist(year, grouping_data):

@@ -610,6 +610,29 @@ def test_a_new_saving_plan_after_its_funds_close_year_is_refused(
     )
 
 
+def test_a_new_plan_without_a_month_is_refused(client_logged):
+    data = {
+        "year": 1999,
+        **_form_values(INCOME.owner()),
+        **dict.fromkeys(MONTHS, ""),
+    }
+
+    response = client_logged.post(
+        reverse(INCOME.new), data, headers={"HX-Request": "true"}
+    )
+
+    alerts = re.findall(
+        element("div", "alert", "alert-danger")
+        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
+        response.content.decode(),
+    )
+    assert (_trigger(response), alerts, IncomePlan.objects.count()) == (
+        {},
+        ["Reikia įvesti bent vieno mėnesio sumą."],
+        0,
+    )
+
+
 @pytest.mark.parametrize(
     "kind, plan_kwargs, selected, months",
     [
