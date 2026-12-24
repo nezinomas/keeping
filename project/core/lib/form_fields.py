@@ -32,6 +32,9 @@ class CommaFloatField(forms.FloatField):
 
     def to_python(self, value):
         if isinstance(value, str):
+            # float() reads "1_000", the page's own scripts do not
+            if "_" in value:
+                raise ValidationError(self.error_messages["invalid"], code="invalid")
             value = value.strip().replace(",", ".")
 
         return super().to_python(value)
