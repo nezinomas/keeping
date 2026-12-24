@@ -5,7 +5,13 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.utils import ACCOUNT_CLOSED, INVALID_CHOICE, REQUIRED, too_long
+from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
+    INVALID_CHOICE,
+    REQUIRED,
+    at_most,
+    too_long,
+)
 from ..forms_import import (
     ReceiptUploadForm,
     ReviewFormSet,
@@ -175,6 +181,8 @@ def test_line_form_names_offered_for_import_year(main_user):
         ),
         ({"keyword": "jog"}, {}),
         ({"title": "a" * 100, "keyword": "a" * 100}, {}),
+        ({"price": "21474836,47"}, {}),
+        ({"amount": "2147483647"}, {}),
         (
             {"title": ""},
             {
@@ -194,6 +202,8 @@ def test_line_form_names_offered_for_import_year(main_user):
         ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
         ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
         ({"title": "a" * 101, "keyword": "a" * 101}, {"keyword": [too_long(100, 101)]}),
+        ({"price": "21474836,48"}, {"price": [at_most(21474836.47)]}),
+        ({"amount": "2147483648"}, {"amount": [at_most(2147483647)]}),
         (
             {"title": "Bananai", "keyword": "obuoliai"},
             {"keyword": ["Raktažodis turi būti prekės pavadinime."]},
@@ -203,6 +213,8 @@ def test_line_form_names_offered_for_import_year(main_user):
         "skipped_row_blank",
         "shortest_keyword",
         "longest_keyword",
+        "largest_price",
+        "largest_amount",
         "title",
         "amount",
         "price",
@@ -213,6 +225,8 @@ def test_line_form_names_offered_for_import_year(main_user):
         "amount_of_zero",
         "keyword_too_short",
         "keyword_too_long",
+        "price_past_the_column",
+        "amount_past_the_column",
         "keyword_not_in_title",
     ],
 )

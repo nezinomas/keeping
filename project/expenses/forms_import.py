@@ -1,5 +1,6 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.backends.base.operations import BaseDatabaseOperations
 from django.utils.translation import gettext as _
 
 from ..accounts.forms import ACCOUNT_CLOSED
@@ -14,7 +15,7 @@ from ..core.lib.form_fields import (
 from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
 from .forms import ExpenseNameChoicesMixin
 from .keywords import KEYWORD_MIN_LENGTH, normalise_keyword
-from .models import ExpenseKeyword, ExpenseName, ExpenseType
+from .models import Expense, ExpenseKeyword, ExpenseName, ExpenseType
 from .receipts.receipt import ReceiptLine, has_shop_money
 from .services.keyword_match import KeywordMatcher
 from .services.receipt_import import ReviewedLine
@@ -99,13 +100,23 @@ class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
         }
 
 
+def _column_max(name):
+    # Django's table of what every database holds: MariaDB's own unsigned price takes
+    # twice the signed columns a balance is saved in
+    kind = Expense._meta.get_field(name).get_internal_type()
+    return BaseDatabaseOperations.integer_field_ranges[kind][1]
+
+
 class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form):
     price_fields = ("price",)
-    # in cents, kept when the price is refused and leaves cleaned_data
+    _price_max = int_cents_to_float(_column_max("price"))
+    # in cents, kept when `clean` refuses the price; one past the column counts nought
+    # here, and the page's own script adds it up
     typed_price = 0
     title = forms.CharField(required=False)
-    amount = forms.IntegerField(required=False)
-    price = CommaFloatField(required=False)
+    amount = forms.IntegerField(required=False, max_value=_column_max("quantity"))
+    # below as above: the cents of a price past 1e306 overflow, its sign no matter
+    price = CommaFloatField(required=False, min_value=-_price_max, max_value=_price_max)
     is_deposit = forms.BooleanField(required=False, widget=forms.HiddenInput())
     skip = forms.BooleanField(required=False)
     expense_type = PreloadedModelChoiceField(

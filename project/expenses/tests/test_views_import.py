@@ -14,6 +14,7 @@ from ...core.tests.utils import (
     INVALID_CHOICE,
     REQUIRED,
     at_least,
+    at_most,
     count_queries,
     flat_figure_cells,
     hook,
@@ -572,6 +573,15 @@ def test_import_save_takes_a_receipt_dated_next_year(client_logged, account, pie
     assert list(dates) == [date(2027, 12, 31)]
 
 
+def test_import_save_takes_the_largest_line(client_logged, account, pieno):
+    row = _jogurt_row(pieno, price="21474836,47", amount="2147483647")
+
+    _post_save(client_logged, [row], account)
+
+    saved = Expense.objects.values_list("price", "quantity")
+    assert list(saved) == [(2147483647, 2147483647)]
+
+
 def _saved():
     return Expense.objects.count(), ExpenseKeyword.objects.count()
 
@@ -637,12 +647,12 @@ _BLANK_LINE = {
     "keyword": "",
 }
 
-_TITLE_REQUIRED = (
-    r'<input\b[^>]*name="form-0-title"[^>]*>\s*'
-    + _hook("div", "invalid-feedback")
-    + r"[^>]*>"
-    + re.escape(REQUIRED)
-)
+
+def _error(message):
+    return _hook("div", "invalid-feedback") + r"[^>]*>" + re.escape(message)
+
+
+_TITLE_REQUIRED = r'<input\b[^>]*name="form-0-title"[^>]*>\s*' + _error(REQUIRED)
 
 # its error, and the first line's radio chosen
 _LINE_OFF_THE_RECEIPT = (
@@ -672,13 +682,31 @@ _LINE_OFF_THE_RECEIPT = (
         pytest.param(
             {},
             {"shop_money": "-100"},
-            _hook("div", "invalid-feedback") + r"[^>]*>" + re.escape(at_least(0)),
+            _error(at_least(0)),
             id="shop_money_below_zero",
+        ),
+        pytest.param(
+            {"price": "30000000"},
+            {},
+            _error(at_most(21474836.47)),
+            id="price_too_big",
+        ),
+        pytest.param(
+            {"price": "-1e307"},
+            {},
+            _error(at_least(-21474836.47)),
+            id="price_far_below_zero",
+        ),
+        pytest.param(
+            {"amount": "3000000000"},
+            {},
+            _error(at_most(2147483647)),
+            id="amount_too_big",
         ),
         pytest.param(
             {},
             {"date": "9000-03-05"},
-            _hook("div", "invalid-feedback") + r"[^>]*>Metai negali būti vėlesni nei",
+            _error("Metai negali būti vėlesni nei"),
             id="year_9000",
         ),
     ],
