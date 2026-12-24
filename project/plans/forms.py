@@ -1,5 +1,4 @@
 from django import forms
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import transaction
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
@@ -9,12 +8,13 @@ from ..core.lib.date import monthnames
 from ..core.lib.form_fields import CommaFloatField
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.lib.translation import month_names
-from ..core.mixins.forms import UserTodayMixin
+from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin
 from ..expenses.services.model_services import ExpenseTypeModelService
 from ..incomes.services.model_services import IncomeTypeModelService
 from ..savings.forms import FUND_CLOSED
 from ..savings.services.model_services import SavingTypeModelService
 from .models import (
+    YEAR_VALIDATORS,
     DayPlan,
     ExpensePlan,
     IncomePlan,
@@ -92,20 +92,21 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
             raise forms.ValidationError(_("At least one month needs a sum."))
 
         year = cleaned_data["year"]
-        grouping_data = self._extract_grouping_data(cleaned_data)
+        grouping = self._grouping_data()
 
-        if self._does_plan_exist(year, grouping_data):
-            self._raise_duplicate_plan_error(year, grouping_data)
+        if self._stored_rows(year, grouping).exists():
+            self._raise_duplicate_plan_error(year, grouping)
 
         return cleaned_data
 
     def save(self):
         grouping = self._grouping_data()
-        existing = self._existing_rows(grouping)
+        rows = self._stored_rows(self.cleaned_data["year"], grouping)
+        existing = {row.month: row for row in rows}
         created, changed, emptied = [], [], []
 
         for month, month_name in enumerate(monthnames(), start=1):
-            price = self.cleaned_data.get(month_name)
+            price = self.cleaned_data[month_name]
 
             if not price:
                 if month in existing:
@@ -129,13 +130,17 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
 
         return self.instance
 
-    def _grouping_data(self):
-        return {f: self.cleaned_data[f] for f in self.Meta.grouping_fields}
+    @property
+    def _grouping_fields(self):
+        # every field but the year is the plan's category
+        return [field for field in self.Meta.fields if field != "year"]
 
-    def _existing_rows(self, grouping):
+    def _grouping_data(self):
+        return {field: self.cleaned_data[field] for field in self._grouping_fields}
+
+    def _stored_rows(self, year, grouping):
         service = self.Meta.service_class(self.user)
-        rows = service.objects.filter(year=self.cleaned_data["year"], **grouping)
-        return {row.month: row for row in rows}
+        return service.objects.filter(year=year, **grouping)
 
     def _new_row(self, month, price, grouping):
         return self.Meta.model(
@@ -159,15 +164,11 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
         if not self.instance.pk:
             return
 
-        filter_kwargs = {"year": self.instance.year, "journal": self.user.journal}
-        for field_name in self.Meta.grouping_fields:
-            filter_kwargs[field_name] = getattr(self.instance, field_name)
-
-        service = self.Meta.service_class(self.user)
-        rows = service.objects.filter(**filter_kwargs)
+        plan = self.instance
+        grouping = {field: getattr(plan, field) for field in self._grouping_fields}
 
         months = monthnames()
-        for row in rows:
+        for row in self._stored_rows(plan.year, grouping):
             # a stored 0 would fail the month field's min_value=0.01 on re-save
             if not row.price:
                 continue
@@ -184,35 +185,23 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
 
         self._set_field_readonly("year")
 
-        for field_name in self.Meta.grouping_fields:
+        for field_name in self._grouping_fields:
             self._set_field_readonly(field_name)
 
-    def _extract_grouping_data(self, cleaned_data):
-        return {
-            f: cleaned_data.get(f)
-            for f in self.Meta.grouping_fields
-            if f in cleaned_data
-        }
-
-    def _does_plan_exist(self, year, grouping_data):
-        lookup = {"year": year, "journal": self.user.journal, **grouping_data}
-        service = self.Meta.service_class(self.user)
-        return service.objects.filter(**lookup).exists()
-
-    def _duplicate_message(self, year, grouping_data):
-        if not self.Meta.grouping_fields:
+    def _duplicate_message(self, year, grouping):
+        if not grouping:
             return _("Plan for %(year)s already exists.") % {"year": year}
 
-        values = _(" and ").join(str(v) for v in grouping_data.values())
+        values = _(" and ").join(str(v) for v in grouping.values())
         return _("A plan for %(year)s with %(values)s already exists.") % {
             "year": year,
             "values": f"'{values}'",
         }
 
-    def _raise_duplicate_plan_error(self, year, grouping_data):
-        error_msg = self._duplicate_message(year, grouping_data)
+    def _raise_duplicate_plan_error(self, year, grouping):
+        error_msg = self._duplicate_message(year, grouping)
         errors_dict = {"__all__": error_msg, "year": ""}
-        for field in self.Meta.grouping_fields:
+        for field in grouping:
             errors_dict[field] = ""
 
         raise forms.ValidationError(errors_dict)
@@ -223,8 +212,7 @@ class IncomePlanForm(CommonPlanFormMixin):
         model = IncomePlan
         service_class = IncomePlanModelService
 
-        grouping_fields = ["income_type"]
-        fields = ["year", *grouping_fields, *monthnames()]
+        fields = ["year", "income_type"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -233,14 +221,7 @@ class IncomePlanForm(CommonPlanFormMixin):
         self.fields["income_type"].label = _("Income type")
 
 
-class ExpensePlanForm(CommonPlanFormMixin):
-    class Meta(CommonPlanFormMixin.Meta):
-        model = ExpensePlan
-        service_class = ExpensePlanModelService
-
-        grouping_fields = ["expense_type"]
-        fields = ["year", *grouping_fields, *monthnames()]
-
+class ExpenseTypePlanForm(CommonPlanFormMixin):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -250,13 +231,22 @@ class ExpensePlanForm(CommonPlanFormMixin):
         self.fields["expense_type"].label = _("Expense type")
 
 
-class SavingPlanForm(CommonPlanFormMixin):
+class ExpensePlanForm(ExpenseTypePlanForm):
+    class Meta(CommonPlanFormMixin.Meta):
+        model = ExpensePlan
+        service_class = ExpensePlanModelService
+
+        fields = ["year", "expense_type"]
+
+
+class SavingPlanForm(ClosedYearMixin, CommonPlanFormMixin):
+    closed_fields = {"saving_type": (FUND_CLOSED, "saving_type")}
+
     class Meta(CommonPlanFormMixin.Meta):
         model = SavingPlan
         service_class = SavingPlanModelService
 
-        grouping_fields = ["saving_type"]
-        fields = ["year", *grouping_fields, *monthnames()]
+        fields = ["year", "saving_type"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -270,9 +260,7 @@ class SavingPlanForm(CommonPlanFormMixin):
         if self.errors or self.instance.pk:
             return cleaned_data
 
-        closed = cleaned_data["saving_type"].closed
-        if closed and cleaned_data["year"] > closed:
-            self.add_error("saving_type", FUND_CLOSED % {"year": closed})
+        self.add_errors_if_closed_before(cleaned_data["year"])
 
         return cleaned_data
 
@@ -290,35 +278,25 @@ class DayPlanForm(CommonPlanFormMixin):
         model = DayPlan
         service_class = DayPlanModelService
 
-        grouping_fields = []
-        fields = ["year", *grouping_fields, *monthnames()]
+        fields = ["year"]
 
 
-class NecessaryPlanForm(CommonPlanFormMixin):
+class NecessaryPlanForm(ExpenseTypePlanForm):
     class Meta(CommonPlanFormMixin.Meta):
         model = NecessaryPlan
         service_class = NecessaryPlanModelService
 
-        grouping_fields = ["expense_type", "title"]
-        fields = ["year", *grouping_fields, *monthnames()]
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        self.fields["expense_type"].queryset = ExpenseTypeModelService(
-            self.user
-        ).items()
-        self.fields["expense_type"].label = _("Expense type")
+        fields = ["year", "expense_type", "title"]
 
 
 class CopyPlanForm(UserTodayMixin, forms.Form):
     year_from = forms.IntegerField(
         widget=YearPickerWidget(),
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
+        validators=YEAR_VALIDATORS,
     )
     year_to = forms.IntegerField(
         widget=YearPickerWidget(),
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
+        validators=YEAR_VALIDATORS,
     )
 
     def __init__(self, *args, **kwargs):
@@ -330,31 +308,27 @@ class CopyPlanForm(UserTodayMixin, forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
-        year_from = cleaned_data.get("year_from")
-        year_to = cleaned_data.get("year_to")
 
-        if self.errors or not year_from or not year_to:
+        if self.errors:
             return cleaned_data
 
-        checkboxes = self._extract_selected_checkboxes(cleaned_data)
-        if not any(checkboxes.values()):
+        kinds = self._selected_kinds()
+        if not kinds:
             raise forms.ValidationError(_("At least one plan needs to be selected."))
 
-        self._validate_copy_operation(checkboxes, year_from, year_to)
+        self._validate_copy_operation(
+            kinds, cleaned_data["year_from"], cleaned_data["year_to"]
+        )
 
         return cleaned_data
 
     @transaction.atomic
     def save(self):
-        dict_ = self._extract_selected_checkboxes(self.cleaned_data)
         year_from = self.cleaned_data["year_from"]
         year_to = self.cleaned_data["year_to"]
 
-        for k, v in dict_.items():
-            if not v:
-                continue
-
-            service = COPY_PLANS[k]["service"](self.user)
+        for kind in self._selected_kinds():
+            service = COPY_PLANS[kind]["service"](self.user)
             source_rows = list(service.year(year_from))
 
             for obj in source_rows:
@@ -377,25 +351,22 @@ class CopyPlanForm(UserTodayMixin, forms.Form):
                 required=False, label=plan["label"], initial=True
             )
 
-    def _extract_selected_checkboxes(self, cleaned_data):
-        return {kind: cleaned_data.get(kind) for kind in COPY_PLANS}
+    def _selected_kinds(self):
+        return [kind for kind in COPY_PLANS if self.cleaned_data[kind]]
 
-    def _validate_copy_operation(self, checkboxes, year_from, year_to):
+    def _validate_copy_operation(self, kinds, year_from, year_to):
         errors = {}
         msg_empty = _("There is nothing to copy.")
         msg_exists = _("%(year)s year already has plans.") % {"year": year_to}
 
-        for k, v in checkboxes.items():
-            if not v:
-                continue
-
-            service = COPY_PLANS[k]["service"](self.user)
+        for kind in kinds:
+            service = COPY_PLANS[kind]["service"](self.user)
 
             if not service.year(year_from).exists():
-                errors.setdefault(k, []).append(msg_empty)
+                errors.setdefault(kind, []).append(msg_empty)
 
             if service.year(year_to).exists():
-                errors.setdefault(k, []).append(msg_exists)
+                errors.setdefault(kind, []).append(msg_exists)
 
         if errors:
             raise forms.ValidationError(errors)

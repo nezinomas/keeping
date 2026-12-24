@@ -45,6 +45,7 @@ from .. import forms, views
 from ..services.model_services import IncomePlanModelService
 from ..tabs import TABS
 from .factories import (
+    MONTHS,
     DayPlan,
     DayPlanFactory,
     ExpensePlan,
@@ -78,21 +79,6 @@ PLANS_TABLE_PANELS = {
     tab: [panel for panel, _ in panels if not panel.startswith("calculations-")]
     for tab, panels in TAB_PANELS.items()
 }
-
-MONTHS = (
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-)
 
 
 class Kind(NamedTuple):
@@ -557,12 +543,12 @@ def test_plan_new(
 
 
 @pytest.mark.parametrize(
-    "kind, own_data, error_fields",
+    "kind, make_data, error_fields",
     [
         *(
             pytest.param(
                 kind,
-                {field: 0},
+                lambda field=field: {"year": "x", field: 0},
                 [("year", "Įveskite pilną skaičių."), (field, INVALID_CHOICE)],
                 id=f"{name}_new_invalid_data",
             )
@@ -573,11 +559,14 @@ def test_plan_new(
             )
         ),
         pytest.param(
-            DAY, {}, [("year", "Įveskite pilną skaičių.")], id="day_invalid_data"
+            DAY,
+            lambda: {"year": "x"},
+            [("year", "Įveskite pilną skaičių.")],
+            id="day_invalid_data",
         ),
         pytest.param(
             NECESSARY,
-            {"title": ""},
+            lambda: {"year": "x", "title": ""},
             [
                 ("year", "Įveskite pilną skaičių."),
                 ("expense_type", REQUIRED),
@@ -585,29 +574,21 @@ def test_plan_new(
             ],
             id="necessary_invalid_data",
         ),
+        pytest.param(
+            SAVING,
+            lambda: {"year": 2005, **_form_values(SAVING.owner(closed=2000))},
+            [("saving_type", "Fondas uždarytas 2000.")],
+            id="saving_after_its_funds_close_year",
+        ),
     ],
 )
-def test_plan_new_invalid_data(client_logged, kind, own_data, error_fields):
-    data = {"year": "x", "january": 999, **own_data}
+def test_plan_new_invalid_data(client_logged, main_user, kind, make_data, error_fields):
+    select_year(main_user, 1999)
+    data = {"january": 9.99, **make_data()}
 
     content = client_logged.post(reverse(kind.new), data).content.decode()
 
-    assert field_errors(content) == error_fields
-
-
-def test_a_new_saving_plan_after_its_funds_close_year_is_refused(
-    client_logged, main_user
-):
-    select_year(main_user, 1999)
-    fund = SavingTypeFactory(closed=2000)
-    data = {"year": 2005, "saving_type": fund.pk, "january": 9.99}
-
-    content = client_logged.post(reverse("plans:saving_new"), data).content.decode()
-
-    assert (field_errors(content), SavingPlan.objects.count()) == (
-        [("saving_type", "Fondas uždarytas 2000.")],
-        0,
-    )
+    assert (field_errors(content), kind.model.objects.count()) == (error_fields, 0)
 
 
 def test_a_new_plan_without_a_month_is_refused(client_logged):

@@ -55,21 +55,23 @@ class OneTargetAYearMixin:
 
 
 class ClosedYearMixin:
-    # closed_fields = {field: (message with %(year)s, error field)}; core names no app
+    # closed_fields = {field: (message with %(year)s, error field)}; core names no app.
+    # A form with a year and no date calls the check itself.
 
     def clean(self):
         cleaned = super().clean()
-        dt = cleaned.get("date")
-        if not dt:
-            return cleaned
+        if dt := cleaned.get("date"):
+            self.add_errors_if_closed_before(dt.year)
 
+        return cleaned
+
+    def add_errors_if_closed_before(self, year):
         for field, (message, error_field) in self.closed_fields.items():
-            value = cleaned.get(field)
+            value = self.cleaned_data.get(field)
             if not value or not value.closed:
                 continue
-            if dt.year > value.closed:
+            if year > value.closed:
                 self.add_error(error_field, message % {"year": value.closed})
-        return cleaned
 
 
 class CloseNotBeforeRowsMixin:

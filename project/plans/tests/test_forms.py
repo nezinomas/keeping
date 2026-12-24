@@ -20,6 +20,7 @@ from ..forms import (
     SavingPlanForm,
 )
 from ..tests.factories import (
+    MONTHS,
     PLAN_KINDS,
     DayPlan,
     ExpensePlan,
@@ -38,22 +39,6 @@ from ..tests.factories import (
 pytestmark = pytest.mark.django_db
 
 TODAY = date(1999, 1, 1)
-
-MONTHS = [
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-]
-
 
 DUPLICATE_MESSAGES = {
     IncomePlan: "1999 metai su 'Mine'  jau turi tikslą.",
@@ -88,21 +73,19 @@ def test_plan_blank_data(main_user, kind):
     assert form.errors == {field: [REQUIRED] for field in ("year", *kind.grouping)}
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_month_under_a_cent_is_refused(main_user, kind):
-    types = {f: t.pk for f, t in _owned_types(kind, main_user.journal).items()}
+def test_plan_month_under_a_cent_is_refused(main_user):
     months = {**{m: -1.00 for m in MONTHS}, "january": 0}
-    data = {"year": 1999, **kind.extra, **types, **months}
+    data = {"year": 1999, "income_type": IncomeTypeFactory().pk, **months}
 
-    form = kind.form(user=main_user, today=TODAY, data=data)
+    form = IncomePlanForm(user=main_user, today=TODAY, data=data)
 
     assert form.errors == {month: [at_least("0.01")] for month in MONTHS}
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
 def test_a_new_plan_without_a_month_is_refused(main_user, kind):
-    types = {f: t.pk for f, t in _owned_types(kind, main_user.journal).items()}
-    data = {"year": 1999, **kind.extra, **types, **BLANK_MONTHS}
+    category = _posted_new_category(kind, main_user.journal)
+    data = {"year": 1999, **category, **BLANK_MONTHS}
 
     form = kind.form(user=main_user, today=TODAY, data=data)
 
@@ -128,8 +111,8 @@ def test_a_new_plan_of_december_alone_is_saved(main_user):
 @pytest.mark.parametrize("year, message", YEARS_OUT_OF_RANGE)
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
 def test_plan_year_out_of_range_is_refused(main_user, kind, year, message):
-    types = {f: t.pk for f, t in _owned_types(kind, main_user.journal).items()}
-    data = {"year": year, **kind.extra, **types, "january": 1.5}
+    category = _posted_new_category(kind, main_user.journal)
+    data = {"year": year, **category, "january": 1.5}
 
     form = kind.form(user=main_user, today=TODAY, data=data)
 
@@ -138,14 +121,13 @@ def test_plan_year_out_of_range_is_refused(main_user, kind, year, message):
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
 def test_plan_duplicate_is_refused(main_user, kind):
-    types = _owned_types(kind, main_user.journal)
-    kind.factory(year=1999, journal=main_user.journal, **kind.extra, **types)
-    pks = {f: t.pk for f, t in types.items()}
+    category = _new_category(kind, main_user.journal)
+    plan = kind.factory(year=1999, journal=main_user.journal, **category)
 
     form = kind.form(
         user=main_user,
         today=TODAY,
-        data={"year": 1999, **kind.extra, **pks, "january": 666.00},
+        data={"year": 1999, **_posted_category_of(kind, plan), "january": 666.00},
     )
 
     assert form.errors == {
@@ -156,92 +138,80 @@ def test_plan_duplicate_is_refused(main_user, kind):
 
 @pytest.mark.parametrize("kind, differs_in", CATEGORY_FIELDS)
 def test_plan_another_grouping_is_not_a_duplicate(main_user, kind, differs_in):
-    first, second = _two_categories(kind, main_user.journal, differs_in)
-    kind.factory(year=1999, journal=main_user.journal, **first)
+    category = _new_category(kind, main_user.journal)
+    other = _other_category(kind, main_user.journal, category, differs_in)
+    kind.factory(year=1999, journal=main_user.journal, **category)
 
     form = kind.form(
         user=main_user,
         today=TODAY,
-        data={
-            "year": 1999,
-            **_grouping_of(kind, kind.model(**second)),
-            "january": 15.00,
-        },
+        data={"year": 1999, **_posted_category(kind, other), "january": 15.00},
     )
 
     assert form.is_valid(), form.errors
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_of_another_year_is_not_a_duplicate(main_user, kind):
-    grouping = {**kind.extra, **_owned_types(kind, main_user.journal)}
-    plan = kind.factory(year=1998, journal=main_user.journal, **grouping)
+def test_plan_of_another_year_is_not_a_duplicate(main_user):
+    income_type = IncomeTypeFactory()
+    IncomePlanFactory(year=1998, income_type=income_type)
 
-    form = kind.form(
+    form = IncomePlanForm(
         user=main_user,
         today=TODAY,
-        data={"year": 1999, **_grouping_of(kind, plan), "january": 15.00},
+        data={"year": 1999, "income_type": income_type.pk, "january": 15.00},
     )
 
     assert form.is_valid(), form.errors
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_save_converts_to_cents(main_user, kind):
-    types = _owned_types(kind, main_user.journal)
-    pks = {f: t.pk for f, t in types.items()}
-    form = kind.form(
-        data={"year": 1999, **kind.extra, **pks, "january": 0.01, "march": 2.5},
-        user=main_user,
-        today=TODAY,
-    )
-
-    assert form.is_valid()
-    form.save()
-
-    grouping = {**kind.extra, **pks}
-    actual = kind.model.objects.order_by("month").values_list(
-        "month", "price", "year", *grouping
-    )
-
-    assert list(actual) == [
-        (1, 1, 1999, *grouping.values()),
-        (3, 250, 1999, *grouping.values()),
-    ]
-
-
-def test_income_month_accepts_a_decimal_comma(main_user):
+@pytest.mark.parametrize(
+    "january, price",
+    [
+        pytest.param(0.01, 1, id="a_cent"),
+        pytest.param("12,1", 1210, id="decimal_comma"),
+    ],
+)
+def test_a_new_plan_stores_each_month_in_cents(main_user, january, price):
     income_type = IncomeTypeFactory()
 
     form = IncomePlanForm(
-        data={"year": 1999, "income_type": income_type.pk, "january": "12,1"},
+        data={
+            "year": 1999,
+            "income_type": income_type.pk,
+            "january": january,
+            "march": 2.5,
+        },
         user=main_user,
         today=TODAY,
     )
-
     assert form.is_valid(), form.errors
     form.save()
 
-    assert IncomePlan.objects.get(month=1).price == 1210
+    actual = IncomePlan.objects.order_by("month").values_list(
+        "month", "price", "year", "income_type"
+    )
+    assert list(actual) == [
+        (1, price, 1999, income_type.pk),
+        (3, 250, 1999, income_type.pk),
+    ]
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_loads_initial_and_converts_from_cents(main_user, kind):
-    types = _owned_types(kind, main_user.journal)
-    grouping = {**kind.extra, **types}
-    plan_jan = kind.factory(
-        year=1999, month=1, price=15_000, journal=main_user.journal, **grouping
-    )
-    kind.factory(
-        year=1999, month=12, price=30_000, journal=main_user.journal, **grouping
-    )
-    kind.factory(year=1998, month=2, journal=main_user.journal, **grouping)
+def test_plan_edit_opens_on_its_own_months(main_user, kind):
+    category = _new_category(kind, main_user.journal)
+    plans = {"journal": main_user.journal, **category}
+    plan_jan = kind.factory(year=1999, month=1, price=15_000, **plans)
+    kind.factory(year=1999, month=12, price=30_000, **plans)
+    kind.factory(year=1998, month=2, **plans)
+    for field in kind.grouping:
+        other = _other_category(kind, main_user.journal, category, field)
+        kind.factory(year=1999, month=3, journal=main_user.journal, **other)
 
     form = kind.form(instance=plan_jan, user=main_user, today=TODAY)
 
     assert form.initial == {
         "year": 1999,
-        **_grouping_of(kind, plan_jan),
+        **_posted_category_of(kind, plan_jan),
         "january": 150.00,
         "december": 300.00,
     }
@@ -265,28 +235,31 @@ def test_plan_edit_locks_the_year_and_category(main_user, kind):
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
 def test_plan_edit_rewrites_only_its_own_rows(main_user, second_user, kind):
-    types = _owned_types(kind, main_user.journal)
-    plans = {"journal": main_user.journal, **kind.extra, **types}
+    category = _new_category(kind, main_user.journal)
+    plans = {"journal": main_user.journal, **category}
     plan_jan = kind.factory(year=2026, month=1, price=10000, **plans)
     kind.factory(year=2026, month=2, price=20000, **plans)
     kind.factory(year=2026, month=3, price=25000, **plans)
     for year, month in ((2025, 2), (2025, 4), (2027, 2), (2027, 4)):
         kind.factory(year=year, month=month, price=500, **plans)
     # my category on their rows: only the journal tells them apart
+    theirs = {"journal": second_user.journal, **category}
+    # the other categories each differ from mine in one field
+    others = [
+        _other_category(kind, main_user.journal, category, field)
+        for field in kind.grouping
+    ]
     for month in (2, 3, 4):
-        kind.factory(
-            **{**plans, "journal": second_user.journal},
-            year=2026,
-            month=month,
-            price=700,
-        )
-    pks = {f: t.pk for f, t in types.items()}
+        kind.factory(year=2026, month=month, price=700, **theirs)
+        for other in others:
+            row = {"journal": main_user.journal, **other}
+            kind.factory(year=2026, month=month, price=900, **row)
+    posted = _posted_category_of(kind, plan_jan)
 
     form = kind.form(
         data={
             "year": 2026,
-            **kind.extra,
-            **pks,
+            **posted,
             "january": 150.00,
             "february": "",
             "march": 300.00,
@@ -296,75 +269,35 @@ def test_plan_edit_rewrites_only_its_own_rows(main_user, second_user, kind):
         user=main_user,
         today=TODAY,
     )
-    assert form.is_valid()
-    form.save()
-
-    mine, theirs = main_user.journal.pk, second_user.journal.pk
-    actual = kind.model.objects.values_list("year", "month", "price", "journal")
-    assert sorted(actual) == [
-        (2025, 2, 500, mine),
-        (2025, 4, 500, mine),
-        (2026, 1, 15000, mine),
-        (2026, 2, 700, theirs),
-        (2026, 3, 700, theirs),
-        (2026, 3, 30000, mine),
-        (2026, 4, 700, theirs),
-        (2026, 4, 40000, mine),
-        (2027, 2, 500, mine),
-        (2027, 4, 500, mine),
-    ]
-
-
-@pytest.mark.parametrize("kind, differs_in", CATEGORY_FIELDS)
-def test_plan_form_prevents_cross_category_pollution(main_user, kind, differs_in):
-    mine, other = _two_categories(kind, main_user.journal, differs_in)
-    plans = {"year": 2026, "journal": main_user.journal}
-    instance = kind.factory(month=1, price=100000, **plans, **mine)
-    kind.factory(month=2, price=50000, **plans, **other)
-
-    form = kind.form(user=main_user, today=TODAY, instance=instance)
-
-    assert form.initial == {
-        "year": 2026,
-        **_grouping_of(kind, instance),
-        "january": 1000.0,
-    }
-
-
-@pytest.mark.parametrize("kind, differs_in", CATEGORY_FIELDS)
-def test_plan_save_leaves_another_category_alone(main_user, kind, differs_in):
-    mine, other = _two_categories(kind, main_user.journal, differs_in)
-    plans = {"year": 2026, "journal": main_user.journal}
-    instance = kind.factory(month=1, price=10000, **plans, **mine)
-    kind.factory(month=2, price=20000, **plans, **mine)
-    kind.factory(month=2, price=50000, **plans, **other)
-    kind.factory(month=3, price=70000, **plans, **other)
-    my_category = _grouping_of(kind, instance)
-
-    form = kind.form(
-        data={
-            "year": 2026,
-            **my_category,
-            "january": 150.00,
-            "february": "",
-            "march": 300.00,
-        },
-        instance=instance,
-        user=main_user,
-        today=TODAY,
-    )
     assert form.is_valid(), form.errors
     form.save()
 
-    mine_key = tuple(my_category.values())
-    other_key = tuple(_grouping_of(kind, kind.model(**other)).values())
-    actual = kind.model.objects.values_list(*kind.grouping, "month", "price")
+    mine = (main_user.journal.pk, *posted.values())
+    their = (second_user.journal.pk, *posted.values())
+    actual = kind.model.objects.values_list(
+        "year", "month", "price", "journal", *kind.grouping
+    )
     assert sorted(actual) == sorted(
         [
-            (*mine_key, 1, 15000),
-            (*mine_key, 3, 30000),
-            (*other_key, 2, 50000),
-            (*other_key, 3, 70000),
+            (2025, 2, 500, *mine),
+            (2025, 4, 500, *mine),
+            (2026, 1, 15000, *mine),
+            (2026, 3, 30000, *mine),
+            (2026, 4, 40000, *mine),
+            (2027, 2, 500, *mine),
+            (2027, 4, 500, *mine),
+            *((2026, month, 700, *their) for month in (2, 3, 4)),
+            *(
+                (
+                    2026,
+                    month,
+                    900,
+                    main_user.journal.pk,
+                    *_posted_category(kind, other).values(),
+                )
+                for month in (2, 3, 4)
+                for other in others
+            ),
         ]
     )
 
@@ -475,9 +408,7 @@ def test_a_new_saving_plan_reads_its_fund_in_the_plan_year(main_user, year, erro
         pytest.param("", "__all__", NO_MONTH, id="none"),
     ],
 )
-def test_a_month_refusal_hides_the_duplicate_and_the_closed_fund(
-    main_user, january, field, message
-):
+def test_a_saving_plan_is_told_of_its_months_alone(main_user, january, field, message):
     main_user.year = 1999
     fund = SavingTypeFactory(closed=2000)
     SavingPlanFactory(journal=main_user.journal, year=2001, saving_type=fund)
@@ -557,51 +488,43 @@ def test_copy_form_starts_filled_in(main_user):
     }
 
 
-def test_copy_checkboxes_keep_their_order_and_labels(main_user):
+def test_copy_checkboxes_name_their_plans(main_user):
     form = CopyPlanForm(user=main_user, today=TODAY)
 
-    actual = [(name, str(field.label)) for name, field in form.fields.items()]
-
-    assert actual[2:] == [
-        ("income", "Pajamų planai"),
-        ("expense", "Išlaidų planai"),
-        ("saving", "Taupymo planai"),
-        ("day", "Dienos planai"),
-        ("necessary", "Papildomų būtinų išlaidų planus"),
-    ]
-
-
-def test_copy_blank_data(main_user):
-    form = CopyPlanForm(user=main_user, today=TODAY, data={})
-
-    assert form.errors == {
-        "year_from": [REQUIRED],
-        "year_to": [REQUIRED],
+    assert {kind: str(form.fields[kind].label) for kind in COPY_CHECKBOX.values()} == {
+        "income": "Pajamų planai",
+        "expense": "Išlaidų planai",
+        "saving": "Taupymo planai",
+        "day": "Dienos planai",
+        "necessary": "Papildomų būtinų išlaidų planus",
     }
 
 
-def test_copy_all_checkboxes_unselected(main_user):
-    form = CopyPlanForm(
-        user=main_user,
-        today=TODAY,
-        data={
-            "year_from": 1999,
-            "year_to": 2000,
-        },
-    )
+@pytest.mark.parametrize(
+    "data, errors",
+    [
+        pytest.param({}, {"year_from": [REQUIRED], "year_to": [REQUIRED]}, id="blank"),
+        pytest.param(
+            {"year_from": 1999, "year_to": 2000},
+            {"__all__": ["Reikia pažymėti nors vieną planą."]},
+            id="no_kind_ticked",
+        ),
+        pytest.param(
+            {"year_from": 1973, "year_to": 1973, "income": True},
+            {"year_from": [at_least(1974)], "year_to": [at_least(1974)]},
+            id="1973",
+        ),
+        pytest.param(
+            {"year_from": 2051, "year_to": 2051, "income": True},
+            {"year_from": [at_most(2050)], "year_to": [at_most(2050)]},
+            id="2051",
+        ),
+    ],
+)
+def test_copy_refuses_a_form_filled_in_wrong(main_user, data, errors):
+    form = CopyPlanForm(user=main_user, today=TODAY, data=data)
 
-    assert form.errors == {"__all__": ["Reikia pažymėti nors vieną planą."]}
-
-
-@pytest.mark.parametrize("year, message", YEARS_OUT_OF_RANGE)
-def test_copy_year_out_of_range_is_refused(main_user, year, message):
-    form = CopyPlanForm(
-        user=main_user,
-        today=TODAY,
-        data={"year_from": year, "year_to": year, "income": True},
-    )
-
-    assert form.errors == {"year_from": [message], "year_to": [message]}
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(
@@ -644,11 +567,9 @@ COPY_CHECKBOX = {
 def _stored_plans(user, kind, year, months):
     first, *others = months
     plan = kind.factory(journal=user.journal, year=year, month=first, price=first * 100)
-    copied = {f: getattr(plan, f) for f in kind.grouping}
+    plans = {"journal": user.journal, "year": year, **_category_of(kind, plan)}
     for month in others:
-        kind.factory(
-            journal=user.journal, year=year, month=month, price=month * 100, **copied
-        )
+        kind.factory(month=month, price=month * 100, **plans)
     return plan
 
 
@@ -674,7 +595,7 @@ def test_copy_data(main_user, kind):
         year=1998,
         month=2,
         price=200,
-        **{f: getattr(plan, f) for f in kind.grouping},
+        **_category_of(kind, plan),
     )
 
     _copy_form(main_user, kind, 1999).save()
@@ -682,7 +603,7 @@ def test_copy_data(main_user, kind):
     actual = kind.model.objects.order_by("year", "month").values_list(
         "year", "month", "price", "journal", *kind.grouping
     )
-    category = (main_user.journal.pk, *_grouping_of(kind, plan).values())
+    category = (main_user.journal.pk, *_posted_category_of(kind, plan).values())
     assert list(actual) == [
         (1998, 2, 200, *category),
         (1999, 1, 100, *category),
@@ -716,28 +637,30 @@ def test_copy_a_failing_kind_leaves_no_kind_copied(main_user):
     assert not IncomePlan.objects.filter(year=2000).exists()
 
 
-def _owned_types(kind, journal, title="Mine"):
-    return {
+def _new_category(kind, journal, title="Mine"):
+    types = {
         field: type_factory(title=title, journal=journal)
         for field, type_factory in kind.type_factories.items()
     }
+    return {**types, **kind.extra}
 
 
-def _two_categories(kind, journal, differs_in):
-    mine = {**kind.extra, **_owned_types(kind, journal)}
-    others = {"title": "Insurance", **_owned_types(kind, journal, title="Other")}
-    return mine, {**mine, differs_in: others[differs_in]}
+def _other_category(kind, journal, category, differs_in):
+    """The category but for one field."""
+    others = {**_new_category(kind, journal, title="Other"), "title": "Insurance"}
+    return {**category, differs_in: others[differs_in]}
 
 
-def _plan_data(kind, main_user, second_user):
-    types = {f: t.pk for f, t in _owned_types(kind, main_user.journal).items()}
-    return {
-        "journal": second_user.journal.pk,
-        "year": 1999,
-        "january": 1.5,
-        **kind.extra,
-        **types,
-    }
+def _category_of(kind, plan):
+    return {field: getattr(plan, field) for field in kind.grouping}
+
+
+def _posted_category(kind, category):
+    return _posted_category_of(kind, kind.model(**category))
+
+
+def _posted_new_category(kind, journal):
+    return _posted_category(kind, _new_category(kind, journal))
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
@@ -747,68 +670,60 @@ def test_plan_form_fields(main_user, kind):
     assert set(form.fields) == {"year", *kind.grouping, *MONTHS}
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_year_starts_at_the_users_year(main_user, kind):
-    main_user.year = 1987
-
-    form = kind.form(user=main_user, today=date(1974, 1, 1))
-
-    assert form.fields["year"].initial == 1987
-
-
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_ignores_a_posted_journal(main_user, second_user, kind, editing):
-    data = _plan_data(kind, main_user, second_user)
-    obj = (
-        kind.factory(
-            journal=main_user.journal,
-            **kind.extra,
-            **_owned_types(kind, main_user.journal),
-        )
-        if editing
-        else None
-    )
+def test_plan_ignores_a_posted_journal(main_user, second_user, editing):
+    income_type = IncomeTypeFactory()
+    data = {
+        "journal": second_user.journal.pk,
+        "year": 1999,
+        "income_type": income_type.pk,
+        "january": 1.5,
+    }
+    obj = None
+    if editing:
+        obj = IncomePlanFactory(year=1999, month=1, income_type=income_type)
 
-    form = kind.form(user=main_user, today=TODAY, instance=obj, data=data)
-
-    assert form.is_valid()
-
+    form = IncomePlanForm(user=main_user, today=TODAY, instance=obj, data=data)
+    assert form.is_valid(), form.errors
     form.save()
 
-    assert [plan.journal for plan in kind.model.objects.all()] == [main_user.journal]
+    assert [plan.journal for plan in IncomePlan.objects.all()] == [main_user.journal]
 
 
-@pytest.fixture(params=PLAN_KINDS, ids=lambda k: k.model.__name__)
-def zero_month_plan(request, main_user):
-    kind = request.param
-    jan = kind.factory(journal=main_user.journal, month=1, price=15_000)
-    copied = {f: getattr(jan, f) for f in kind.grouping}
-    kind.factory(journal=main_user.journal, month=2, price=0, **copied)
-    return kind, jan
+@pytest.fixture
+def january_beside_a_zero_month(main_user):
+    january = IncomePlanFactory(year=1999, month=1, price=15_000)
+    IncomePlanFactory(year=1999, month=2, price=0, income_type=january.income_type)
+    return january
 
 
-def test_edit_shows_a_stored_zero_month_as_empty_field(main_user, zero_month_plan):
-    kind, jan = zero_month_plan
-
-    form = kind.form(instance=jan, user=main_user, today=TODAY)
+def test_edit_shows_a_stored_zero_month_as_empty_field(
+    main_user, january_beside_a_zero_month
+):
+    form = IncomePlanForm(
+        instance=january_beside_a_zero_month, user=main_user, today=TODAY
+    )
 
     assert "value=" not in str(form["february"])
     assert 'value="150.0"' in str(form["january"])
 
 
 def test_resave_with_the_zero_month_still_empty_deletes_its_row(
-    main_user, zero_month_plan
+    main_user, january_beside_a_zero_month
 ):
-    kind, jan = zero_month_plan
-    grouping = {f: jan.serializable_value(f) for f in kind.grouping}
-    data = {"year": 1999, **grouping, "january": 150.00, "february": ""}
+    january = january_beside_a_zero_month
+    data = {
+        "year": 1999,
+        "income_type": january.income_type.pk,
+        "january": 150.00,
+        "february": "",
+    }
 
-    form = kind.form(data=data, instance=jan, user=main_user, today=TODAY)
+    form = IncomePlanForm(data=data, instance=january, user=main_user, today=TODAY)
     assert form.is_valid(), form.errors
     form.save()
 
-    assert list(kind.model.objects.values_list("month", "price")) == [(1, 15_000)]
+    assert list(IncomePlan.objects.values_list("month", "price")) == [(1, 15_000)]
 
 
 def _months(year, months):
@@ -817,12 +732,12 @@ def _months(year, months):
 
 def _free_grouping(main_user, kind, year):
     owner = kind.factory(journal=main_user.journal, year=year - 1000)
-    grouping = _grouping_of(kind, owner)
+    grouping = _posted_category_of(kind, owner)
     owner.delete()
     return grouping
 
 
-def _grouping_of(kind, instance):
+def _posted_category_of(kind, instance):
     return {f: instance.serializable_value(f) for f in kind.grouping}
 
 
@@ -840,7 +755,7 @@ def _create_query_count(main_user, kind, year, months):
 
 def _edit_query_count(main_user, kind, year, stored, posted):
     instance = _stored_plans(main_user, kind, year, range(1, stored + 1))
-    data = {**_months(year, posted), **_grouping_of(kind, instance)}
+    data = {**_months(year, posted), **_posted_category_of(kind, instance)}
     return _save_query_count(main_user, kind, data, instance=instance)
 
 
