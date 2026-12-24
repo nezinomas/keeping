@@ -146,7 +146,7 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
                     output_field=BooleanField(),
                 ),
             )
-            .order_by("-date", "expense_type__title", F("expense_name__title").asc())
+            .order_by("-date", "expense_type__title", "expense_name__title", "-pk")
             .values(
                 "id",
                 "date",
