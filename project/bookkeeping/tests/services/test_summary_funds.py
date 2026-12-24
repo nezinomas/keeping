@@ -171,6 +171,34 @@ def test_a_chart_keeps_what_every_chart_keeps(drawn, sources, today):
             ([2000], [300], [100], [400], [33.3]),
             id="a_third",
         ),
+        # an exact half goes away from zero, as the Card's
+        pytest.param(
+            TODAY,
+            [
+                [
+                    {
+                        "year": 2000,
+                        "incomes": 100_000,
+                        "profit": 2_250,
+                        "total": 102_250,
+                    },
+                    {
+                        "year": 2001,
+                        "incomes": 100_000,
+                        "profit": -2_250,
+                        "total": 97_750,
+                    },
+                ]
+            ],
+            (
+                [2000, 2001],
+                [100_000, 100_000],
+                [2_250, -2_250],
+                [102_250, 97_750],
+                [2.3, -2.3],
+            ),
+            id="exact_halves",
+        ),
     ],
 )
 def test_chart_data_of_known_sources(today, sources, expected):
@@ -408,6 +436,17 @@ ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
             dict(funds={"incomes": 100_000, "profit": -30_000, "total": 70_000}),
             _card_row("700", "1.000", StatCard("Pelnas", value="-300", note="-30,0%")),
             id="below",
+        ),
+        # an exact half of a tenth, away from zero as every other percent
+        pytest.param(
+            dict(funds={"incomes": 100_000, "profit": 2_250, "total": 102_250}),
+            _card_row("1.023", "1.000", StatCard("Pelnas", value="23", note="2,3%")),
+            id="half_a_tenth_above",
+        ),
+        pytest.param(
+            dict(funds={"incomes": 100_000, "profit": -2_250, "total": 97_750}),
+            _card_row("978", "1.000", StatCard("Pelnas", value="-23", note="-2,3%")),
+            id="half_a_tenth_below",
         ),
         pytest.param(
             dict(funds={"incomes": 100_000, "profit": 30, "total": 100_030}),

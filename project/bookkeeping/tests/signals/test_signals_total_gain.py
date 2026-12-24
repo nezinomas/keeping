@@ -194,7 +194,11 @@ def _several_years(fund):
         ),
         pytest.param(
             _several_years,
-            [(1998, 0, -10100, 0.0), (1999, 0, 850, 5.67), (2000, 0, 850, 5.67)],
+            [
+                (1998, 0, -10100, 0.0),
+                (1999, 0, 850, pytest.approx(5.6667, abs=0.0001)),
+                (2000, 0, 850, pytest.approx(5.6667, abs=0.0001)),
+            ],
             id="several_years",
         ),
     ],

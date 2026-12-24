@@ -340,6 +340,13 @@ def _saved_years():
         buy(fund, price, when=date(year, 1, 1))
 
 
+def _a_fund_down_30_cents():
+    """1.000,00 paid in in 1997, worth 999,70 at its end: a loss of 0,03 %."""
+    fund = SavingTypeFactory(title="Fund")
+    buy(fund, 100000, when=date(1997, 1, 1))
+    worth(fund, 99970, year=1997)
+
+
 def _funds_years(first=1997):
     """Fondai: `first` 1.000,00 paid in, worth 1.200,00 at its end; the next year
     1.500,00, worth 1.300,00, a loss; one fund in each other group, so each of the
@@ -2185,6 +2192,14 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                     "Investuota: 1.700€",
                     "Nuostolis: -200€, -11,8%",
                 ],
+            ),
+            # a loss that reads 0 has no sign
+            (
+                "tooltip_funds_a_loss_that_reads_0",
+                _a_fund_down_30_cents,
+                FUNDS_SUM_CHART,
+                tooltip_on_mark("invested", 0) + " return tip[3];",
+                "Nuostolis: 0€, 0,0%",
             ),
             (
                 "tooltip_balance",

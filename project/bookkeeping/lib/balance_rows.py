@@ -131,9 +131,8 @@ class SavingBalanceRows(BalanceRows):
                 - pl.col("fee")
             )
         ).with_columns(
-            profit_proc=(
-                pl.when(nothing_paid_or_held)
-                .then(NO_BASE_PERCENT)
-                .otherwise(pl.col("profit_sum") / pl.col("incomes") * 100)
-            ).round(2),
+            # times 100 first: dividing first loses an exact half
+            profit_proc=pl.when(nothing_paid_or_held)
+            .then(NO_BASE_PERCENT)
+            .otherwise(pl.col("profit_sum") * 100 / pl.col("incomes"))
         )
