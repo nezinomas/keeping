@@ -1,58 +1,55 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
 
-from django.db.models import QuerySet, Sum
-
-from ....accounts.services.model_services import AccountBalanceModelService
-from ....expenses.services.model_services import ExpenseModelService
-from ....incomes.services.model_services import IncomeModelService
+from ....core.lib.table_columns import (
+    ACCOUNT_FEE,
+    BORROW,
+    BORROW_RETURN,
+    EXPENSES,
+    INCOMES,
+    LEND,
+    LEND_RETURN,
+    SAVINGS,
+    SAVINGS_CLOSE,
+)
 from ....plans.services.model_services import IncomePlanModelService
-from ....savings.services.model_services import SavingModelService
-from ....transactions.services.model_services import SavingCloseModelService
 from ....users.models import User
+from ..index.providers import IndexDataProvider
 from .dtos import ForecastDataDTO
 
-
-class MonthlyDataFormatter:
-    @staticmethod
-    def from_monthly_sum(data: QuerySet) -> list[int]:
-        arr = [0] * 12
-        for row in data:
-            if date := row.get("date"):
-                arr[date.month - 1] += row.get("sum")
-        return arr
-
-    @staticmethod
-    def from_planned_data(data: QuerySet) -> list[int]:
-        arr = [0] * 12
-        for row in data:
-            arr[row["month"] - 1] = row["amount"]
-        return arr
+# a debt's money comes in when borrowed, or lent and given back
+DEBT_SIGNS = {BORROW: 1, LEND_RETURN: 1, LEND: -1, BORROW_RETURN: -1}
 
 
-@dataclass
+def _by_month(rows: Iterable[dict], signs: dict[str, int]) -> list[int]:
+    """The `rows` of the titles in `signs`, each times its sign, summed by month."""
+    months = [0] * 12
+    for row in rows:
+        months[row["date"].month - 1] += signs.get(row["title"], 0) * row["sum"]
+    return months
+
+
+@dataclass(frozen=True)
 class ForecastDataProvider:
     user: User
     year: int
 
     def get_forecast_data(self) -> ForecastDataDTO:
-        incomes_qs = IncomeModelService(self.user).sum_by_month(self.year)
-        expenses_qs = ExpenseModelService(self.user).sum_by_month(self.year)
-        savings_qs = SavingModelService(self.user).cash_flow_by_month(self.year)
-        savings_close_qs = SavingCloseModelService(self.user).sum_by_month(self.year)
-
-        planned_qs = IncomePlanModelService(self.user).summed_by_month(self.year)
+        year = IndexDataProvider(self.user, self.year).get_data()
+        rows = year.monthly_data
 
         return ForecastDataDTO(
-            incomes=MonthlyDataFormatter.from_monthly_sum(incomes_qs),
-            expenses=MonthlyDataFormatter.from_monthly_sum(expenses_qs),
-            savings=MonthlyDataFormatter.from_monthly_sum(savings_qs),
-            savings_close=MonthlyDataFormatter.from_monthly_sum(savings_close_qs),
-            planned_incomes=MonthlyDataFormatter.from_planned_data(planned_qs),
+            beginning=year.amount_start,
+            incomes=_by_month(rows, {INCOMES: 1}),
+            expenses=_by_month(rows, {EXPENSES: 1}),
+            savings=_by_month(rows, {SAVINGS: 1, ACCOUNT_FEE: 1}),
+            savings_close=_by_month(rows, {SAVINGS_CLOSE: 1}),
+            debts=_by_month(rows, DEBT_SIGNS),
+            income_plans=self._income_plans(),
         )
 
-    def get_beginning_balance(self) -> int:
-        return (
-            AccountBalanceModelService(self.user)
-            .objects.filter(year=self.year)
-            .aggregate(Sum("past", default=0))["past__sum"]
-        )
+    def _income_plans(self) -> list[int]:
+        months = [0] * 12
+        for row in IncomePlanModelService(self.user).summed_by_month(self.year):
+            months[row["month"] - 1] = row["amount"]
+        return months
