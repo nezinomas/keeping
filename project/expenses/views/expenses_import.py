@@ -107,40 +107,43 @@ class ImportSave(View):
     def post(self, request):
         receipt_form = ReviewReceiptForm(user=request.user, data=request.POST)
         receipt_valid = receipt_form.is_valid()
+        receipt_data = receipt_form.cleaned_data
 
-        year = request.user.selected_year()
-        if "date" in receipt_form.cleaned_data:
-            year = receipt_form.cleaned_data["date"].year
-
-        shop_money = receipt_form.cleaned_data.get("shop_money", 0)
-        shop_money_line = receipt_form.cleaned_data.get("shop_money_line", 0)
-
-        formset = ReviewFormSet(
-            data=request.POST,
-            shop_money=shop_money,
-            shop_money_line=shop_money_line,
-            form_kwargs={"user": request.user, "year": year},
-        )
+        formset = self._formset(request, receipt_data)
         formset_valid = formset.is_valid()
 
         if not receipt_valid or not formset_valid:
-            context = _review_context(
-                receipt_form,
-                formset,
-                lines_total=formset.lines_total(),
-                receipt_total=receipt_form.cleaned_data.get("total", 0),
-                shop_money=shop_money,
-                shop_money_line=formset.drawn_shop_money_line(),
-            )
-            return render(request, REVIEW_TEMPLATE, context)
+            return self._render_refused(request, receipt_form, formset)
 
         ReceiptImport.save(
             lines=formset.reviewed_lines(),
-            shop_money=receipt_form.cleaned_data["shop_money"],
-            date=receipt_form.cleaned_data["date"],
-            account=receipt_form.cleaned_data["account"],
+            shop_money=receipt_data["shop_money"],
+            date=receipt_data["date"],
+            account=receipt_data["account"],
             journal=request.user.journal,
         )
-        return HttpResponseClientRedirect(
-            MonthFilter.at(receipt_form.cleaned_data["date"]).url()
+        return HttpResponseClientRedirect(MonthFilter.at(receipt_data["date"]).url())
+
+    def _formset(self, request, receipt_data):
+        # a refused form holds only the fields that were read
+        year = request.user.selected_year()
+        if "date" in receipt_data:
+            year = receipt_data["date"].year
+
+        return ReviewFormSet(
+            data=request.POST,
+            shop_money=receipt_data.get("shop_money", 0),
+            shop_money_line=receipt_data.get("shop_money_line", 0),
+            form_kwargs={"user": request.user, "year": year},
         )
+
+    def _render_refused(self, request, receipt_form, formset):
+        context = _review_context(
+            receipt_form,
+            formset,
+            lines_total=formset.lines_total(),
+            receipt_total=receipt_form.cleaned_data.get("total", 0),
+            shop_money=formset.shop_money,
+            shop_money_line=formset.drawn_shop_money_line(),
+        )
+        return render(request, REVIEW_TEMPLATE, context)
