@@ -1,6 +1,7 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from ..core.lib.balance_rows import LAST_ROW_YEAR
 from ..core.lib.db_sync import ACCOUNT_FIELDS
 from ..core.models import TitleAbstract
 from ..journals.models import Journal
@@ -34,7 +35,7 @@ class AccountBalance(models.Model):
         Account, on_delete=models.CASCADE, related_name="accounts_balance"
     )
     year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
+        validators=[MinValueValidator(1974), MaxValueValidator(LAST_ROW_YEAR)]
     )
     latest_check = models.DateTimeField(null=True, blank=True)
     past = models.IntegerField(default=0)

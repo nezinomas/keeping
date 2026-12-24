@@ -5,6 +5,8 @@ import polars as pl
 from ...users.models import User
 
 KEYS = ["category_id", "year"]
+# the last year a balance row's `year` accepts
+LAST_ROW_YEAR = 2050
 
 
 class BalanceSources:
@@ -121,14 +123,22 @@ class BalanceRows(ABC):
             .select(KEYS)
         )
 
-    @staticmethod
-    def _journal_years(df: pl.LazyFrame) -> pl.LazyFrame:
+    def _journal_years(self, df: pl.LazyFrame) -> pl.LazyFrame:
+        # to a Close year past them, so that an owner closed there has a row in it; a
+        # mistyped one (20026) lays no row past the last year a row accepts
         first_year, last_year = (
-            df.select(first=pl.col("year").min(), last=pl.col("year").max())
+            df.join(self._closed_years, on="category_id", how="left")
+            .select(
+                first=pl.col("year").min(),
+                last=pl.max_horizontal(
+                    pl.col("year").max() + 1,
+                    pl.col("closed").max().clip(upper_bound=LAST_ROW_YEAR),
+                ),
+            )
             .collect()
             .row(0)
         )
-        return pl.LazyFrame({"year": range(first_year, last_year + 2)})
+        return pl.LazyFrame({"year": range(first_year, last_year + 1)})
 
     def _drop_closed_years(self, df: pl.LazyFrame) -> pl.LazyFrame:
         return df.join(self._closed_years, on="category_id", how="inner").filter(

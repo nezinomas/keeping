@@ -350,17 +350,32 @@ def test_a_first_worth_equal_to_the_stored_amount_stores_its_check(
     "owner_factory, entry_factory, balance_model, owner_field",
     [
         (AccountFactory, IncomeFactory, AccountBalance, "account"),
+        (SavingTypeFactory, SavingFactory, SavingBalance, "saving_type"),
         (PensionTypeFactory, PensionFactory, PensionBalance, "pension_type"),
     ],
-    ids=["account", "pension"],
+    ids=["account", "fund", "pension"],
 )
+# the journal's rows end in 2002, or in a later Close year
 @pytest.mark.parametrize(
-    "closed, saved, years",
-    [(None, 1999, [1999]), (1999, None, [*range(1999, 2003)])],
-    ids=["closed", "reopened"],
+    "closed, saved, last, journal_last",
+    [
+        pytest.param(None, 1999, 1999, 2002, id="closed"),
+        pytest.param(1999, None, 2002, 2002, id="reopened"),
+        pytest.param(None, 2004, 2004, 2004, id="closed_in_a_quiet_year"),
+        pytest.param(2004, 2006, 2006, 2006, id="moved_later"),
+        pytest.param(2006, 2004, 2004, 2004, id="moved_earlier"),
+        pytest.param(2006, None, 2002, 2002, id="cleared"),
+    ],
 )
 def test_an_owners_years_follow_its_close_year(
-    owner_factory, entry_factory, balance_model, owner_field, closed, saved, years
+    owner_factory,
+    entry_factory,
+    balance_model,
+    owner_field,
+    closed,
+    saved,
+    last,
+    journal_last,
 ):
     owner = owner_factory(title="SEB", closed=closed)
     entry_factory(price=100, date=date(1999, 1, 1), **{owner_field: owner})
@@ -371,4 +386,7 @@ def test_an_owners_years_follow_its_close_year(
     owner.closed = saved
     owner.save()
 
-    assert _years(balance_model, **{owner_field: owner}) == years
+    assert [
+        _years(balance_model, **{owner_field: row_owner})
+        for row_owner in (owner, other)
+    ] == [[*range(1999, last + 1)], [*range(2001, journal_last + 1)]]
