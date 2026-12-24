@@ -2409,7 +2409,7 @@ msgstr "Čekio nepavyko nuskaityti."
 msgid "Shop money cannot go on a skipped line."
 msgstr "Parduotuvės pinigų negalima priskirti praleistai eilutei."
 
-#: .\project\expenses\forms_import.py:263
+#: .\project\expenses\forms_import.py:266
 msgid "The Shop money line is not on this receipt."
 msgstr "Parduotuvės pinigų eilutės šiame čekyje nėra."
 
@@ -2426,7 +2426,7 @@ msgstr "Kaina turi būti didesnė už nulį."
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."
 
-#: .\project\expenses\forms_import.py:237
+#: .\project\expenses\forms_import.py:243
 #, python-format
 msgid "Keyword must be at least %(min)s characters."
 msgstr "Raktažodis turi būti bent %(min)s simbolių."

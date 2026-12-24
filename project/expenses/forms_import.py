@@ -107,6 +107,13 @@ def _column_max(name):
     return BaseDatabaseOperations.integer_field_ranges[kind][1]
 
 
+class KeywordField(forms.CharField):
+    """Normalised before `max_length` is read: casefold can lengthen a text."""
+
+    def to_python(self, value):
+        return normalise_keyword(super().to_python(value))
+
+
 class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form):
     price_fields = ("price",)
     _price_max = int_cents_to_float(_column_max("price"))
@@ -125,7 +132,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
     expense_name = PreloadedModelChoiceField(
         queryset=ExpenseName.objects.none(), required=False
     )
-    keyword = forms.CharField(
+    keyword = KeywordField(
         required=False,
         max_length=ExpenseKeyword._meta.get_field("keyword").max_length,
     )
@@ -230,8 +237,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
         if not keyword or "keyword" in self.errors:
             return
 
-        normalised = normalise_keyword(keyword)
-        if len(normalised) < KEYWORD_MIN_LENGTH:
+        if len(keyword) < KEYWORD_MIN_LENGTH:
             self.add_error(
                 "keyword",
                 _("Keyword must be at least %(min)s characters.")
@@ -240,11 +246,8 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
             return
 
         title = cleaned_data.get("title") or ""
-        if normalised not in title.casefold():
+        if keyword not in title.casefold():
             self.add_error("keyword", _("Keyword must appear in the product title."))
-            return
-
-        cleaned_data["keyword"] = normalised
 
 
 class _ReviewFormSet(forms.BaseFormSet):

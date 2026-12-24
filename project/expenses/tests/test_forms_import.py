@@ -202,6 +202,11 @@ def test_line_form_names_offered_for_import_year(main_user):
         ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
         ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
         ({"title": "a" * 101, "keyword": "a" * 101}, {"keyword": [too_long(100, 101)]}),
+        # normalised, each letter is two
+        (
+            {"title": "ß" * 51, "keyword": "ß" * 51},
+            {"keyword": [too_long(100, 102)]},
+        ),
         ({"price": "21474836,48"}, {"price": [at_most(21474836.47)]}),
         ({"amount": "2147483648"}, {"amount": [at_most(2147483647)]}),
         (
@@ -225,6 +230,7 @@ def test_line_form_names_offered_for_import_year(main_user):
         "amount_of_zero",
         "keyword_too_short",
         "keyword_too_long",
+        "keyword_too_long_once_normalised",
         "price_past_the_column",
         "amount_past_the_column",
         "keyword_not_in_title",

@@ -18,6 +18,7 @@ from ...core.tests.utils import (
     count_queries,
     flat_figure_cells,
     hook,
+    too_long,
 )
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
@@ -574,12 +575,16 @@ def test_import_save_takes_a_receipt_dated_next_year(client_logged, account, pie
 
 
 def test_import_save_takes_the_largest_line(client_logged, account, pieno):
-    row = _jogurt_row(pieno, price="21474836,47", amount="2147483647")
+    keyword = "ß" * 50
+    row = _jogurt_row(
+        pieno, title=keyword, keyword=keyword, price="21474836,47", amount="2147483647"
+    )
 
     _post_save(client_logged, [row], account)
 
     saved = Expense.objects.values_list("price", "quantity")
     assert list(saved) == [(2147483647, 2147483647)]
+    assert ExpenseKeyword.objects.get().keyword == "s" * 100
 
 
 def _saved():
@@ -702,6 +707,12 @@ _LINE_OFF_THE_RECEIPT = (
             {},
             _error(at_most(2147483647)),
             id="amount_too_big",
+        ),
+        pytest.param(
+            {"title": "ß" * 60, "keyword": "ß" * 60},
+            {},
+            _error(too_long(100, 120)),
+            id="keyword_too_long_once_normalised",
         ),
         pytest.param(
             {},
