@@ -96,6 +96,16 @@ def test_a_form_refuses_another_journals_account(main_user, second_user, build):
 
 
 @_both_forms
+def test_a_form_refuses_an_account_closed_before_the_selected_year(main_user, build):
+    main_user.year = 1999
+
+    # open on the receipt's date, so the selected year alone refuses it
+    form = build(main_user, AccountFactory(closed=1998), "1998-06-01")
+
+    assert form.errors == {"account": [INVALID_CHOICE]}
+
+
+@_both_forms
 @pytest.mark.parametrize(
     "closed, on, errors",
     [

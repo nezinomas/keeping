@@ -13,6 +13,7 @@ from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
     REQUIRED,
+    at_least,
     count_queries,
     flat_figure_cells,
     hook,
@@ -538,15 +539,15 @@ def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pi
     "receipt, first_price",
     [
         pytest.param({"total": "500"}, 500, id="lines_above_total"),
-        # the lines are below the printed total, even without the Shop money
+        pytest.param({"total": "1200"}, 500, id="lines_below_total"),
         pytest.param(
             {"total": "1200", "shop_money": "100", "shop_money_line": ""},
             400,
-            id="lines_below_total_and_blank_shop_money_line",
+            id="blank_shop_money_line",
         ),
     ],
 )
-def test_import_save_stores_the_lines_less_the_shop_money(
+def test_import_save_saves_a_receipt_whose_totals_disagree(
     client_logged, account, pieno, receipt, first_price
 ):
     duona = ExpenseNameFactory(title="Duona", parent=pieno.parent)
@@ -683,8 +684,7 @@ _LINE_OFF_THE_RECEIPT = (
         pytest.param(
             {},
             {"shop_money": "-100"},
-            _hook("div", "invalid-feedback")
-            + r"[^>]*>Įsitikinkite, kad reikšmė yra didesnė arba lygi 0\.",
+            _hook("div", "invalid-feedback") + r"[^>]*>" + re.escape(at_least(0)),
             id="shop_money_below_zero",
         ),
         pytest.param(

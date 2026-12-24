@@ -6,16 +6,17 @@ from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.models import Account
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
-from ..core.lib.date import set_date_with_user_year
-from ..core.lib.form_fields import CommaFloatField, PreloadedModelChoiceField
-from ..core.lib.form_widgets import DatePickerWidget
+from ..core.lib.form_fields import (
+    CommaFloatField,
+    PreloadedModelChoiceField,
+    date_field,
+)
 from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
 from .forms import ExpenseNameChoicesMixin
 from .keywords import normalise_keyword
 from .models import ExpenseKeyword, ExpenseName, ExpenseType
 from .receipts.receipt import ReceiptLine
 from .services.keyword_match import KeywordMatcher
-from .services.model_services import ExpenseTypeModelService
 from .services.receipt_import import ReviewedLine
 from .services.review_choices import ReviewChoices
 
@@ -25,7 +26,7 @@ class _DatedAccountMixin(UserTodayMixin, YearNotLaterMixin, ClosedYearMixin):
 
     closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
 
-    def _limit_account_to_journal(self):
+    def _limit_account_to_open_in_selected_year(self):
         accounts = AccountModelService(self.user).items()
         self.fields["account"].queryset = accounts
         return accounts
@@ -33,14 +34,14 @@ class _DatedAccountMixin(UserTodayMixin, YearNotLaterMixin, ClosedYearMixin):
 
 class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
     pdf = forms.FileField()
-    date = forms.DateField(widget=DatePickerWidget())
+    date = forms.DateField()
     account = forms.ModelChoiceField(queryset=Account.objects.none())
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        accounts = self._limit_account_to_journal()
-        self.fields["date"].initial = set_date_with_user_year(self.user, self.today)
+        accounts = self._limit_account_to_open_in_selected_year()
+        date_field(self.fields["date"], self.user, self.today)
         if account := accounts.first():
             self.fields["account"].initial = account
         self._translate_fields()
@@ -71,7 +72,7 @@ class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
         super().__init__(*args, **kwargs)
 
         self.import_year = self.user.selected_year()
-        self._limit_account_to_journal()
+        self._limit_account_to_open_in_selected_year()
 
     def clean_date(self):
         dt = super().clean_date()
@@ -130,14 +131,14 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
     def __init__(self, *args, user, year, **kwargs):
         self.user = user
         self.year = year
-        if "choices" not in kwargs:
-            kwargs["choices"] = ReviewChoices.load(user, year)
-        self.choices = kwargs.pop("choices")
+        if "choices" in kwargs:
+            self.choices = kwargs.pop("choices")
+        else:
+            self.choices = ReviewChoices.load(user, year)
         super().__init__(*args, **kwargs)
         # a formset lets a blank line past the posted INITIAL_FORMS through uncleaned
         self.empty_permitted = False
 
-        self.fields["expense_type"].queryset = ExpenseTypeModelService(user).items()
         self.fields["expense_type"].preload(self.choices.types)
         self._set_expense_name_choices(self._expense_type_pk())
         self._set_htmx_attributes()

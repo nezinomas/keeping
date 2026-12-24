@@ -129,7 +129,7 @@ class ImportSave(TodayMixin, View):
         return HttpResponseClientRedirect(MonthFilter.at(receipt_data["date"]).url())
 
     def _formset(self, request, receipt_form):
-        # a refused form holds only the fields that were read
+        # a refused form holds its valid figures only
         receipt_data = receipt_form.cleaned_data
 
         return ReviewFormSet(
