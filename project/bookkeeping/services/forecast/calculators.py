@@ -1,6 +1,6 @@
 import statistics
 
-from .dtos import AveragesDTO, CurrentMonthDTO, ForecastDataDTO
+from .dtos import EMPTY_AVERAGES, AveragesDTO, CurrentMonthDTO, ForecastDataDTO
 
 
 class ForecastCalculator:
@@ -17,7 +17,7 @@ class ForecastCalculator:
 
     def medians(self) -> AveragesDTO:
         if not self._past_idx:
-            return AveragesDTO(expenses=0.0, savings=0.0)
+            return EMPTY_AVERAGES
 
         return AveragesDTO(
             expenses=statistics.median(self._data.expenses[: self._past_idx]),

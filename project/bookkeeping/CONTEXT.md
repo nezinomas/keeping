@@ -156,13 +156,13 @@ _Avoid_: summary, header row
 **Forecast**:
 Apžvalga's Panel *Prognozė*, where the selected year is heading, under the Year strip's
 three titles and from its *pradžioje*. A finished year is read as it happened, so it
-equals the Year strip. While the year runs: every flow of the months before this one;
-the larger of the Current month's expenses and their median over those months, of its
-savings (with the fees an account pays) and theirs, and of its incomes and its Income
-plans; its Fund sales, debts and debt returns as entered; then the medians and the
-Income plans of the months left. A row dated after the Current month waits for its
-month, which the Year strip does not. A Coming year is forecast from its January.
-*Balansas* is rounded to whole cents, and *pabaigoje* is *pradžioje* plus it.
+equals the Year strip. While the year runs: every flow of the months before the Current
+month; the larger of its expenses and their median over those months, of its savings
+(with the fees an account pays) and theirs, and of its incomes and its Income plans; its
+Fund sales, debts and debt returns as entered; then the medians and the Income plans of
+the months left. A row dated after the Current month waits for its month, which the Year
+strip does not. A Coming year is forecast from its January. *Balansas* is rounded to
+whole cents, and *pabaigoje* is *pradžioje* plus it.
 _Avoid_: projection (the Free money chart's dashed line), estimate, plan
 
 **No-incomes table**:
