@@ -114,6 +114,8 @@ def test_get_cards_carries_the_per_drinking_day_card():
         pytest.param(4.0, "4.0", "low", id="below_it"),
         # the Heavy day rule is a strict `>`, and this card must not disagree with it
         pytest.param(6.0, "6.0", "low", id="at_it_is_not_heavy"),
+        # vodka of 30, 110 and 10 ml, 6.000000000000001 in floats
+        pytest.param(1.2 + 4.4 + 0.4, "6.0", "low", id="at_it_split_over_drinks"),
     ],
 )
 def test_card_per_drinking_day_reads_against_the_heavy_threshold(stdav, value, state):

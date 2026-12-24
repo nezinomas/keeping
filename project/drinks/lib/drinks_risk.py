@@ -11,6 +11,7 @@ from .drinks_stats import (
     EmptyYearOverYear,
     YearOverYear,
     YearOverYearReading,
+    no_higher,
 )
 
 # In std av (10 g pure alcohol). UK CMO low-risk is 14 UK units of 8 g a week,
@@ -33,6 +34,10 @@ def risk_band(figure: float, *, low_risk: float, high_risk: float) -> str:
     if figure > low_risk:
         return MEDIUM
     return LOW
+
+
+def is_heavy(stdav: float) -> bool:
+    return not no_higher(stdav, HEAVY_DAY_STDAV)
 
 
 def _week_start(day: date) -> date:
@@ -221,13 +226,13 @@ class RiskStats:
     def monthly_heavy_days(self) -> list[int]:
         counts = [0] * 12
         for row in self._current_daily_records:
-            if row.stdav > HEAVY_DAY_STDAV:
+            if is_heavy(row.stdav):
                 counts[row.date.month - 1] += 1
         return counts
 
     @staticmethod
     def _count_heavy_days(records: Iterable[DataRow]) -> int:
-        return sum(1 for row in records if row.stdav > HEAVY_DAY_STDAV)
+        return sum(1 for row in records if is_heavy(row.stdav))
 
     @staticmethod
     def _count_weeks_exceeding_guideline(weekly_units: dict[date, float]) -> int:
