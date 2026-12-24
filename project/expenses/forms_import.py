@@ -9,7 +9,7 @@ from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
 from ..core.lib.date import set_date_with_user_year
 from ..core.lib.form_fields import CommaFloatField, PreloadedModelChoiceField
 from ..core.lib.form_widgets import DatePickerWidget
-from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin
+from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
 from .forms import ExpenseNameChoicesMixin
 from .keywords import normalise_keyword
 from .models import ExpenseKeyword, ExpenseName, ExpenseType
@@ -20,7 +20,7 @@ from .services.receipt_import import ReviewedLine
 from .services.review_choices import ReviewChoices
 
 
-class _DatedAccountMixin(UserTodayMixin, ClosedYearMixin):
+class _DatedAccountMixin(UserTodayMixin, YearNotLaterMixin, ClosedYearMixin):
     """The date and the account a Receipt is saved on."""
 
     closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
@@ -74,7 +74,7 @@ class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
         self._limit_account_to_journal()
 
     def clean_date(self):
-        dt = self.cleaned_data["date"]
+        dt = super().clean_date()
         # kept when the date is refused and leaves cleaned_data
         self.import_year = dt.year
         return dt

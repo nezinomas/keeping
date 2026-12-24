@@ -103,6 +103,19 @@ def test_a_form_refuses_another_journals_account(main_user, second_user, build):
         pytest.param(
             1999, "2000-01-01", {"date": [ACCOUNT_CLOSED]}, id="after_closing_year"
         ),
+        pytest.param(None, "2001-12-31", {}, id="latest_year"),
+        pytest.param(
+            None,
+            "2002-01-01",
+            {"date": ["Metai negali būti vėlesni nei 2001"]},
+            id="after_latest_year",
+        ),
+        pytest.param(
+            1999,
+            "2002-01-01",
+            {"date": ["Metai negali būti vėlesni nei 2001", ACCOUNT_CLOSED]},
+            id="after_both",
+        ),
     ],
 )
 def test_a_form_takes_a_date_up_to_its_last_year(main_user, build, closed, on, errors):

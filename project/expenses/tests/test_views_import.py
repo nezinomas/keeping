@@ -2,6 +2,7 @@ import re
 from datetime import date
 
 import pytest
+import time_machine
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -564,30 +565,56 @@ def test_import_save_stores_the_lines_less_the_shop_money(
     ]
 
 
+# 15 January: a clock a month behind would refuse next year
+@time_machine.travel("2026-01-15")
+def test_import_post_takes_a_receipt_dated_next_year(client_logged, account, tmp_path):
+    text = _post_review(
+        client_logged, account, _receipt(), tmp_path, date(2027, 12, 31)
+    )
+
+    assert re.search(r'<input[^>]*name="form-0-title"', text)
+
+
+@time_machine.travel("2026-01-15")
+def test_import_save_takes_a_receipt_dated_next_year(client_logged, account, pieno):
+    _post_save(client_logged, [_jogurt_row(pieno)], account, on=date(2027, 12, 31))
+
+    dates = Expense.objects.values_list("date", flat=True)
+    assert list(dates) == [date(2027, 12, 31)]
+
+
 def _saved():
     return Expense.objects.count(), ExpenseKeyword.objects.count()
 
 
 @pytest.mark.parametrize(
-    "posted, year, other_year, message",
+    "posted, year, other_year, messages",
     [
-        pytest.param({"total": ""}, 1998, 1999, REQUIRED, id="total_blank"),
+        pytest.param({"total": ""}, 1998, 1999, [REQUIRED], id="total_blank"),
         # no date to read a year from: the user's own
-        pytest.param({"date": ""}, 1999, 1998, REQUIRED, id="date_blank"),
+        pytest.param({"date": ""}, 1999, 1998, [REQUIRED], id="date_blank"),
         pytest.param(
             {"date": "x"},
             1999,
             1998,
-            "Įveskite tinkamą datą.",
+            ["Įveskite tinkamą datą."],
             id="date_unreadable",
         ),
         pytest.param(
-            {"date": "2000-03-05"}, 2000, 1999, ACCOUNT_CLOSED, id="account_closed"
+            {"date": "2000-03-05"}, 2000, 1999, [ACCOUNT_CLOSED], id="account_closed"
+        ),
+        pytest.param(
+            {"date": "9000-03-05"},
+            9000,
+            1999,
+            ["Metai negali būti vėlesni nei 2027", ACCOUNT_CLOSED],
+            id="year_too_late",
         ),
     ],
 )
+@time_machine.travel("2026-01-15")
 def test_import_save_refused_draws_the_names_of_its_year(
-    main_user, client_logged, posted, year, other_year, message
+    main_user, client_logged, posted, year, other_year, messages
 ):
     main_user.year = 1999
     main_user.save()
@@ -602,10 +629,11 @@ def test_import_save_refused_draws_the_names_of_its_year(
 
     assert _saved() == (0, 0)
     text = response.content.decode()
-    # the refused field's error is the only one
-    assert re.findall(_hook("div", "invalid-feedback") + r"[^>]*>([^<]*)<", text) == [
-        message
-    ]
+    # the refused field's errors are the only ones
+    assert (
+        re.findall(_hook("div", "invalid-feedback") + r"[^>]*>([^<]*)<", text)
+        == messages
+    )
     select = _select(text, "form-0-expense_name")
     assert re.findall(r'<option value="(\d+)"', select) == [str(name.pk)]
     assert _is_selected(select, name.pk)
@@ -649,6 +677,12 @@ _LINE_OFF_THE_RECEIPT = (
             _hook("div", "invalid-feedback")
             + r"[^>]*>Įsitikinkite, kad reikšmė yra didesnė arba lygi 0\.",
             id="shop_money_below_zero",
+        ),
+        pytest.param(
+            {},
+            {"date": "9000-03-05"},
+            _hook("div", "invalid-feedback") + r"[^>]*>Metai negali būti vėlesni nei",
+            id="year_9000",
         ),
     ],
 )
