@@ -1,5 +1,6 @@
 import argparse
 import re
+from datetime import MAXYEAR, MINYEAR
 from functools import reduce
 from operator import and_, or_
 
@@ -91,6 +92,11 @@ def generic_search(query, search_str, category_list, date_field="date"):
 
 
 def _apply_date_filters(query, search_dict, date_field):
+    year = search_dict["year"]
+    # no date has this year, and Django raises on filtering by it
+    if year and not MINYEAR <= year <= MAXYEAR:
+        return query.none()
+
     for key in ["year", "month"]:
         if not search_dict[key]:
             continue

@@ -789,6 +789,18 @@ def test_a_page_reads_the_views_today(
             id="no_match_on_page_2",
         ),
         pytest.param("/expenses/search/", {}, "Nieko nerasta", id="no_search_given"),
+        pytest.param(
+            "/expenses/search/",
+            {"search": "-y -5"},
+            "Nieko nerasta",
+            id="below_the_first_year",
+        ),
+        pytest.param(
+            "/expenses/search/",
+            {"search": "-y 10000"},
+            "Nieko nerasta",
+            id="above_the_last_year",
+        ),
     ],
 )
 @time_machine.travel("1999-02-08")
