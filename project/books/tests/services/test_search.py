@@ -84,3 +84,14 @@ def test_books_search_reads_the_years_at_the_ends(main_user, _search, years):
     actual = [row["started"].year for row in search_books(main_user, _search)]
 
     assert actual == years
+
+
+@pytest.mark.django_db
+def test_books_search_lists_a_day_newest_first(main_user):
+    older = BookFactory(author="Author 1", title="Title 1")
+    middle = BookFactory(author="Author 3", title="Title 3")
+    newest = BookFactory(author="Author 2", title="Title 2")
+
+    actual = [row["id"] for row in search_books(main_user, "remark")]
+
+    assert actual == [newest.pk, middle.pk, older.pk]
