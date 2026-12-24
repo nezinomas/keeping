@@ -49,6 +49,9 @@ class ExpenseNameModelService(DatedModelService):
     def year(self, year: int):
         return self.objects.filter(Q(valid_for__isnull=True) | Q(valid_for=year))
 
+    def of_type(self, expense_type_pk: int, year: int):
+        return self.year(year).filter(parent=expense_type_pk)
+
 
 class ExpenseKeywordModelService(DatedModelService):
     def get_queryset(self):

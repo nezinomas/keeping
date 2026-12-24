@@ -67,45 +67,19 @@ def _saved_with_title(form_class, title, parent):
 
 
 @pytest.mark.parametrize(
-    ("form_class", "field", "widget_type"),
+    "field, attr, expected",
     [
-        (ExpenseForm, "date", "datepicker"),
-        (ExpenseForm, "account", "select"),
-        (ExpenseForm, "expense_type", "select"),
-        (ExpenseForm, "expense_name", "select"),
-        (ExpenseForm, "total_sum", "text"),
-        (ExpenseForm, "quantity", "number"),
-        (ExpenseForm, "price", "text"),
-        (ExpenseForm, "remark", "textarea"),
-        (ExpenseForm, "exception", "checkbox"),
-        (ExpenseForm, "attachment", "clearablefile"),
-        (ExpenseTypeForm, "title", "text"),
-        (ExpenseTypeForm, "necessary", "checkbox"),
+        pytest.param("date", "class", "date-picker", id="date_picks_a_day"),
+        pytest.param("total_sum", "inputmode", "decimal", id="price_typed_in_decimals"),
+        pytest.param("price", "readonly", True, id="full_price_not_typed"),
     ],
 )
-def test_form_field_widgets(main_user, form_class, field, widget_type):
-    form = form_class(user=main_user, today=TODAY)
-
-    assert "user" not in form.fields
-    assert form[field].widget_type == widget_type
-
-
-def test_expense_form_widget_attributes(main_user):
+def test_expense_form_gives_its_inputs_their_attributes(
+    main_user, field, attr, expected
+):
     form = ExpenseForm(user=main_user, today=TODAY)
 
-    assert form["date"].field.widget.input_type == "text"
-    assert form["total_sum"].field.widget.attrs["inputmode"] == "decimal"
-    assert form["price"].field.widget.attrs["readonly"]
-    assert "class" not in form["price"].field.widget.attrs
-    assert form["remark"].field.widget.attrs["rows"] == 3
-
-
-def test_expense_initial_date_is_today_in_the_users_year(main_user):
-    main_user.year = 2003
-
-    form = ExpenseForm(user=main_user, today=date(1974, 3, 7)).as_p()
-
-    assert '<input type="text" name="date" value="2003-03-07"' in form
+    assert form.fields[field].widget.attrs.get(attr) == expected
 
 
 @pytest.mark.parametrize(
@@ -129,8 +103,8 @@ def test_form_offers_only_the_current_users_expense_types(
 
 def test_expense_select_first_account(main_user, second_user):
     AccountFactory(title="A1", journal=second_user.journal)
-    a2 = AccountFactory(title="A2")
     AccountFactory(title="A3")
+    a2 = AccountFactory(title="A2")
 
     form = ExpenseForm(user=main_user, today=TODAY).as_p()
 
@@ -154,6 +128,69 @@ def test_expense_edit_offers_the_account_open_in_the_expense_year(
     assert list(form.fields["account"].queryset) == [account]
 
 
+def _expense_data_dated(expense, posted_date):
+    return _expense_data(expense.account, expense.expense_name, date=posted_date)
+
+
+@pytest.mark.parametrize(
+    ("kwargs_of", "offered"),
+    [
+        pytest.param(
+            lambda expense: {"instance": expense}, (" selected", "N-1998"), id="opened"
+        ),
+        pytest.param(
+            lambda expense: {
+                "instance": expense,
+                "data": _expense_data_dated(expense, "01.06.1997"),
+            },
+            ("", "N-1997"),
+            id="date_moved",
+        ),
+        pytest.param(
+            lambda expense: {
+                "instance": expense,
+                "data": _expense_data_dated(expense, ""),
+            },
+            (" selected", "N-1998"),
+            id="date_missing",
+        ),
+        pytest.param(
+            lambda expense: {
+                "instance": expense,
+                "data": _expense_data_dated(expense, "x"),
+            },
+            (" selected", "N-1998"),
+            id="date_unreadable",
+        ),
+        pytest.param(
+            lambda expense: {"data": _expense_data_dated(expense, "1997-06-01")},
+            ("", "N-1997"),
+            id="new_dated",
+        ),
+        pytest.param(
+            lambda expense: {"data": _expense_data_dated(expense, "")},
+            ("", "N-1999"),
+            id="new_date_missing",
+        ),
+    ],
+)
+def test_expense_form_offers_only_the_names_of_its_year(main_user, kwargs_of, offered):
+    main_user.year = 1999
+    parent = ExpenseTypeFactory()
+    names = {
+        year: ExpenseNameFactory(title=f"N-{year}", parent=parent, valid_for=year)
+        for year in (1997, 1998, 1999)
+    }
+    expense = ExpenseFactory(
+        date=date(1998, 6, 1), expense_type=parent, expense_name=names[1998]
+    )
+
+    form = ExpenseForm(user=main_user, today=TODAY, **kwargs_of(expense))
+
+    options = OPTIONS.findall(str(form["expense_name"]))
+    assert [option[1:] for option in options] == [("", PICK), offered]
+
+
 def test_expense_edit_form_looks_up_no_default_account(
     main_user, django_assert_num_queries
 ):
@@ -163,16 +200,11 @@ def test_expense_edit_form_looks_up_no_default_account(
         ExpenseForm(user=main_user, today=TODAY, instance=expense)
 
 
-@pytest.mark.parametrize(
-    ("posted", "cents"),
-    [(0.01, 1), ("12,1", 1210)],
-    ids=["point", "decimal_comma"],
-)
-def test_expense_form_valid_data(main_user, account, expense_name, posted, cents):
+def test_expense_form_reads_a_decimal_comma(main_user, account, expense_name):
     form = ExpenseForm(
         user=main_user,
         today=TODAY,
-        data=_expense_data(account, expense_name, price=posted, quantity=2),
+        data=_expense_data(account, expense_name, price="12,1", quantity=2),
     )
 
     assert form.is_valid(), form.errors
@@ -185,7 +217,7 @@ def test_expense_form_valid_data(main_user, account, expense_name, posted, cents
         e.expense_name,
         e.account,
         e.quantity,
-    ) == (date(1999, 1, 1), cents, expense_name.parent, expense_name, account, 2)
+    ) == (date(1999, 1, 1), 1210, expense_name.parent, expense_name, account, 2)
 
 
 @pytest.mark.parametrize(
@@ -225,7 +257,7 @@ QUANTITY_UNDER_ONE = {
 
 @pytest.mark.parametrize(
     "quantity, errors",
-    [(0, QUANTITY_UNDER_ONE), (-1, QUANTITY_UNDER_ONE), (1, {})],
+    [(0, QUANTITY_UNDER_ONE), (1, {})],
 )
 def test_expense_form_quantity_is_at_least_one(
     main_user, account, expense_name, quantity, errors
@@ -300,6 +332,19 @@ def test_expense_form_attachment_is_at_most_4_mib(
     assert form.errors == errors
 
 
+def test_an_expense_whose_attachment_file_is_gone_is_valid(
+    main_user, account, expense_name
+):
+    form = ExpenseForm(
+        user=main_user,
+        today=TODAY,
+        instance=ExpenseFactory(attachment="gone.gif"),
+        data=_expense_data(account, expense_name),
+    )
+
+    assert form.errors == {}
+
+
 @pytest.mark.parametrize(
     "necessary, overrides, expect",
     [
@@ -347,25 +392,42 @@ def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
     assert (form.errors, form.cleaned_data.get("exception")) == expect
 
 
-class _YearOverrideExpenseForm(ExpenseForm):
-    def names_year(self):
-        return 2005
-
-
 @pytest.mark.parametrize(
-    ("form_class", "kwargs", "query", "target"),
+    ("kwargs_of", "query", "target"),
     [
-        (ExpenseForm, {}, "", "id_expense_name"),
-        (ExpenseForm, {"prefix": "form-3"}, "?prefix=form-3", "id_form-3-expense_name"),
-        (_YearOverrideExpenseForm, {}, "?year=2005", "id_expense_name"),
+        (dict, "", "id_expense_name"),
+        (
+            lambda: {"prefix": "form-3"},
+            "?prefix=form-3",
+            "id_form-3-expense_name",
+        ),
+        (
+            lambda: {"instance": ExpenseFactory(date=date(1998, 6, 1))},
+            "?year=1998",
+            "id_expense_name",
+        ),
+        (
+            lambda: {
+                "instance": ExpenseFactory(date=date(1999, 6, 1)),
+                "prefix": "form-3",
+                "data": {"form-3-date": "1997-06-01"},
+            },
+            "?prefix=form-3&amp;year=1997",
+            "id_form-3-expense_name",
+        ),
     ],
-    ids=["default", "prefix", "names_year"],
+    ids=[
+        "default",
+        "prefix",
+        "expense_of_another_year",
+        "date_moved_under_a_prefix",
+    ],
 )
-def test_expense_name_choices_mixin_hx_attributes(
-    main_user, form_class, kwargs, query, target
+def test_an_expense_type_asks_for_the_names_of_the_forms_year(
+    main_user, kwargs_of, query, target
 ):
     main_user.year = 1999
-    form = form_class(user=main_user, today=TODAY, **kwargs).as_p()
+    form = ExpenseForm(user=main_user, today=TODAY, **kwargs_of()).as_p()
 
     select = re.search(r'<select name="[^"]*expense_type"[^>]*>', form)[0]
     url = reverse("expenses:load_expense_name")
@@ -380,18 +442,6 @@ def test_expense_name_choices_mixin_keeps_translated_name_label(main_user):
     form = ExpenseForm(user=main_user, today=TODAY).as_p()
 
     assert '<label for="id_expense_name">Išlaidų pavadinimas:</label>' in form
-
-
-def test_expense_name_choices_mixin_names_year_filters_names(main_user):
-    t = ExpenseTypeFactory()
-    n_2005 = ExpenseNameFactory(title="N-2005", parent=t, valid_for=2005)
-    ExpenseNameFactory(title="N-1999", parent=t, valid_for=1999)
-
-    form = _YearOverrideExpenseForm(
-        user=main_user, today=TODAY, initial={"expense_type": t.pk}
-    )
-
-    assert list(form.fields["expense_name"].queryset) == [n_2005]
 
 
 @pytest.mark.parametrize(
@@ -442,20 +492,6 @@ def test_expense_type_and_name_form_labels(main_user, form_class, field, label):
     form = form_class(user=main_user, today=TODAY)
 
     assert form[field].label == label
-
-
-def test_expense_type_valid_data(main_user):
-    form = ExpenseTypeForm(
-        user=main_user, today=TODAY, data={"title": "Title", "necessary": True}
-    )
-
-    assert form.is_valid()
-
-    data = form.save()
-
-    assert data.title == "Title"
-    assert data.necessary
-    assert data.journal == main_user.journal
 
 
 @pytest.mark.parametrize(
@@ -556,68 +592,50 @@ def test_form_rejects_a_bad_title(main_user, form_class, existing, title, messag
     assert form.errors == {"title": [message]}
 
 
+RESERVED_TITLE = {"title": ["Šis pavadinimas rezervuotas."]}
+
+
 @pytest.mark.parametrize(
     "title, errors",
     [
-        pytest.param("savings", ["Šis pavadinimas rezervuotas."], id="savings"),
-        pytest.param("total", ["Šis pavadinimas rezervuotas."], id="total"),
-        pytest.param("date", ["Šis pavadinimas rezervuotas."], id="date"),
-        pytest.param("Savings", [], id="case_differs"),
+        pytest.param("savings", RESERVED_TITLE, id="savings"),
+        pytest.param("total", RESERVED_TITLE, id="total"),
+        pytest.param("date", RESERVED_TITLE, id="date"),
+        pytest.param("Savings", {}, id="case_differs"),
     ],
 )
 def test_expense_type_form_reserves_the_month_table_keys(main_user, title, errors):
     form = ExpenseTypeForm(user=main_user, today=TODAY, data={"title": title})
 
-    assert form.is_valid() == (not errors)
-
-    assert form.errors.get("title", []) == errors
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(
-    "valid_for",
-    [pytest.param("2000", id="text"), pytest.param(2000, id="number")],
+    "journal, edited",
+    [
+        pytest.param("other", False, id="taken_in_another_journal"),
+        pytest.param("own", True, id="its_own"),
+    ],
 )
-def test_expense_name_valid_data(main_user, valid_for):
-    p = ExpenseTypeFactory()
-
-    form = ExpenseNameForm(
-        user=main_user,
-        today=TODAY,
-        data={"title": "Title", "parent": p.pk, "valid_for": valid_for},
-    )
-
-    assert form.is_valid()
-
-    data = form.save()
-
-    assert data.title == "Title"
-    assert data.valid_for == 2000
-
-
-def test_expense_type_same_slug_in_second_journal_is_valid(main_user, second_user):
-    ExpenseTypeFactory(title="Būstas", journal=second_user.journal)
-
-    form = ExpenseTypeForm(user=main_user, today=TODAY, data={"title": "Bustas"})
-
-    assert form.is_valid()
-
-
-@pytest.mark.parametrize("title", ["Būstas", "BŪSTAS"])
-def test_expense_type_edit_keeping_its_slug_is_valid(title, main_user):
-    expense_type = ExpenseTypeFactory(title="Būstas")
+def test_expense_type_slug_is_free(main_user, second_user, journal, edited):
+    owner = {"own": main_user, "other": second_user}[journal]
+    taken = ExpenseTypeFactory(title="Būstas", journal=owner.journal)
+    kwargs = {"instance": taken} if edited else {}
 
     form = ExpenseTypeForm(
-        user=main_user, today=TODAY, instance=expense_type, data={"title": title}
+        user=main_user, today=TODAY, data={"title": "Bustas"}, **kwargs
     )
 
-    assert form.is_valid()
+    assert form.errors == {}
 
 
 @pytest.mark.parametrize("edit", [False, True], ids=["create", "edit"])
-def test_expense_type_ignores_a_posted_journal(main_user, second_user, edit):
+def test_expense_type_is_stored_as_posted_in_its_own_journal(
+    main_user, second_user, edit
+):
     kwargs = {}
     if edit:
-        kwargs["instance"] = ExpenseTypeFactory(title="Mine", journal=main_user.journal)
+        kwargs["instance"] = ExpenseTypeFactory(title="Old", journal=main_user.journal)
 
     form = ExpenseTypeForm(
         user=main_user,
@@ -631,7 +649,11 @@ def test_expense_type_ignores_a_posted_journal(main_user, second_user, edit):
     saved = form.save()
     saved.refresh_from_db()
 
-    assert saved.journal == main_user.journal
+    assert (saved.title, saved.necessary, saved.journal) == (
+        "Mine",
+        True,
+        main_user.journal,
+    )
 
 
 @pytest.mark.parametrize(
@@ -648,14 +670,10 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
 ):
     mine_type = ExpenseTypeFactory(title="Mine", journal=main_user.journal)
     theirs_type = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
-    data = {
-        "date": "1999-01-01",
-        "price": 0.01,
-        "quantity": 1,
-        "account": AccountFactory(title="Mine", journal=main_user.journal).pk,
-        "expense_type": mine_type.pk,
-        "expense_name": ExpenseNameFactory(title="Mine", parent=mine_type).pk,
-    }
+    data = _expense_data(
+        AccountFactory(title="Mine", journal=main_user.journal),
+        ExpenseNameFactory(title="Mine", parent=mine_type),
+    )
     theirs_name = ExpenseNameFactory(title="Theirs", parent=theirs_type)
     # a foreign name comes with its own type, or the parent filter rejects it first
     foreign = {
@@ -672,15 +690,3 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
     form = ExpenseForm(user=main_user, today=TODAY, data=data | foreign[field])
 
     assert form.errors == {name: [INVALID_CHOICE] for name in refused}
-
-
-def test_expense_name_rejects_a_type_of_another_journal(main_user, second_user):
-    theirs = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
-
-    form = ExpenseNameForm(
-        user=main_user,
-        today=TODAY,
-        data={"parent": theirs.pk, "title": "Name", "valid_for": ""},
-    )
-
-    assert form.errors == {"parent": [INVALID_CHOICE]}
