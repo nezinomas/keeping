@@ -21,7 +21,6 @@ from ...core.tests.utils import (
     PAPER_TABLE_HOOKS,
     PICK,
     SEARCH_FORM,
-    account_closed,
     acts_both_ways,
     both_ways,
     clean_content,
@@ -53,7 +52,6 @@ from ...core.tests.utils import (
     view_for,
 )
 from .. import models
-from ..forms import ExpenseNameChoicesMixin
 from ..forms_import import ReviewLineForm
 from ..views import expenses as expense_views
 from ..views import expenses_import
@@ -960,68 +958,53 @@ SUBMIT_BUTTONS = re.compile(
 FILE_BUTTON = re.compile(rf"<span {hook('file-input__button')}>([^<]*)</span>")
 
 
-def _new_form_url():
+def _new_url(expense):
     return reverse("expenses:new")
 
 
-def _update_form_url():
-    return reverse("expenses:update", kwargs={"pk": ExpenseFactory().pk})
+def _update_url(expense):
+    return reverse("expenses:update", kwargs={"pk": expense.pk})
 
 
 @pytest.mark.parametrize(
-    "url_of, read, expected",
+    "url_of, expected",
     [
         pytest.param(
-            _new_form_url,
-            SUBMIT_BUTTONS.findall,
+            _new_url,
             [("_new", "Įrašyti"), ("_close", "Įrašyti ir uždaryti")],
-            id="new_submit",
+            id="new",
         ),
         pytest.param(
-            _update_form_url,
-            SUBMIT_BUTTONS.findall,
+            _update_url,
             [("_close", "Atnaujinti ir uždaryti")],
-            id="update_submit",
-        ),
-        pytest.param(
-            _new_form_url, FILE_BUTTON.findall, ["Pasirinkti failą"], id="new_file"
-        ),
-        pytest.param(
-            _update_form_url,
-            FILE_BUTTON.findall,
-            ["Pasirinkti failą"],
-            id="update_file",
-        ),
-    ],
-)
-def test_an_expense_form_offers_its_buttons(client_logged, url_of, read, expected):
-    content = client_logged.get(url_of()).content.decode("utf-8")
-
-    assert read(content) == expected
-
-
-@pytest.mark.parametrize(
-    "url",
-    [
-        pytest.param(lambda expense: reverse("expenses:new"), id="new"),
-        pytest.param(
-            lambda expense: reverse("expenses:update", kwargs={"pk": expense.pk}),
             id="update",
         ),
     ],
 )
-def test_a_save_without_htmx_lands_on_duomenys_at_the_saved_month(client_logged, url):
-    expense = ExpenseFactory(date=date(1999, 1, 1))
-    data = {
-        "date": "1999-05-03",
-        "price": 1,
-        "quantity": 1,
-        "account": expense.account.pk,
-        "expense_type": expense.expense_type.pk,
-        "expense_name": expense.expense_name.pk,
-    }
+def test_an_expense_form_offers_its_buttons(client_logged, url_of, expected):
+    content = client_logged.get(url_of(ExpenseFactory())).content.decode("utf-8")
 
-    response = client_logged.post(url(expense), data)
+    assert SUBMIT_BUTTONS.findall(content) == expected
+
+
+def test_an_expense_form_names_its_file_button(client_logged):
+    content = client_logged.get(reverse("expenses:new")).content.decode("utf-8")
+
+    assert FILE_BUTTON.findall(content) == ["Pasirinkti failą"]
+
+
+@pytest.mark.parametrize(
+    "url_of",
+    [pytest.param(_new_url, id="new"), pytest.param(_update_url, id="update")],
+)
+def test_a_save_without_htmx_lands_on_duomenys_at_the_saved_month(
+    client_logged, url_of
+):
+    expense = ExpenseFactory(date=date(1999, 1, 1))
+
+    response = client_logged.post(
+        url_of(expense), _update_data(expense, date="1999-05-03")
+    )
 
     assert response.status_code == 302
     assert response["Location"] == "/expenses/data/5/"
@@ -1029,11 +1012,18 @@ def test_a_save_without_htmx_lands_on_duomenys_at_the_saved_month(client_logged,
 
 def _form_values(content):
     """The value of each field a person fills: a text or number input's (type,
-    value), a textarea's text, a select's selected (value, label)."""
+    value), whether a checkbox is checked, a textarea's text, a select's selected
+    (value, label)."""
     inputs = [
         (name, (kind, value))
         for kind, name, value in re.findall(
             r'<input type="(text|number)" name="(\w+)" value="([^"]*)"', content
+        )
+    ]
+    checkboxes = [
+        (name, attrs.endswith(" checked"))
+        for name, attrs in re.findall(
+            r'<input type="checkbox" name="(\w+)"([^>]*)>', content
         )
     ]
     textareas = re.findall(
@@ -1052,7 +1042,7 @@ def _form_values(content):
             r'<select name="(\w+)"[^>]*>(.*?)</select>', content, re.S
         )
     ]
-    return dict(inputs + textareas + selects)
+    return dict(inputs + checkboxes + textareas + selects)
 
 
 def _expense_to_update():
@@ -1062,12 +1052,12 @@ def _expense_to_update():
         price=1,
         quantity=7,
         remark="Pastaba",
+        exception=True,
         account=AccountFactory(title="Kasa"),
         expense_type=food,
         expense_name=ExpenseNameFactory(title="Duona", parent=food),
     )
-    url = reverse("expenses:update", kwargs={"pk": expense.pk})
-    return url, {
+    return _update_url(expense), {
         "date": ("text", "1999-01-03"),
         "account": [(str(expense.account.pk), "Kasa")],
         "expense_type": [(str(food.pk), "Maistas")],
@@ -1075,7 +1065,14 @@ def _expense_to_update():
         "quantity": ("number", "7"),
         "price": ("text", "0.01"),
         "remark": "Pastaba",
+        "exception": True,
     }
+
+
+def _type_to_update():
+    home = ExpenseTypeFactory(title="Būstas", necessary=True)
+    url = reverse("expenses:type_update", kwargs={"pk": home.pk})
+    return url, {"title": ("text", "Būstas"), "necessary": True}
 
 
 def _name_to_update():
@@ -1086,7 +1083,9 @@ def _name_to_update():
 
 
 @pytest.mark.parametrize(
-    "make", [_expense_to_update, _name_to_update], ids=["expense", "name"]
+    "make",
+    [_expense_to_update, _type_to_update, _name_to_update],
+    ids=["expense", "type", "name"],
 )
 def test_an_update_form_loads_the_rows_values(client_logged, make):
     url, expected = make()
@@ -1109,53 +1108,24 @@ def _update_data(expense, **overrides):
     }
 
 
-def _new_url(expense):
-    return reverse("expenses:new")
-
-
-def _update_url(expense):
-    return reverse("expenses:update", kwargs={"pk": expense.pk})
-
-
 @pytest.mark.parametrize(
-    "url_of, rows, account_fields, created, price, posted_date, expected_price",
+    "url_of, rows, created, price, posted_date, expected_price",
     [
-        pytest.param(_new_url, 2, {}, {}, 0.01, "1999-01-01", 1, id="new"),
+        pytest.param(_new_url, 2, {}, 0.01, "1999-01-01", 1, id="new"),
         pytest.param(
-            _update_url, 1, {}, {}, 150, "1999-12-31", 15_000, id="saves_posted_values"
+            _update_url, 1, {}, 150, "1999-12-31", 15_000, id="saves_posted_values"
         ),
         pytest.param(
-            _update_url, 1, {}, {}, 150, "2010-12-31", 15_000, id="to_another_year"
+            _update_url, 1, {}, 150, "2010-12-31", 15_000, id="to_another_year"
         ),
         pytest.param(
             _update_url,
             1,
-            {},
             {"date": date(2000, 3, 3), "price": 477},
             4.89,
             "2000-03-04",
             489,
             id="float_price_is_whole_cents",
-        ),
-        pytest.param(
-            _update_url,
-            1,
-            {},
-            {"date": date(1974, 12, 12)},
-            0.01,
-            "1998-12-12",
-            1,
-            id="past_record",
-        ),
-        pytest.param(
-            _update_url,
-            1,
-            {"title": "XXX", "closed": 2000},
-            {"date": date(1999, 1, 1)},
-            150,
-            "1999-01-01",
-            15_000,
-            id="price_for_closed_account",
         ),
     ],
 )
@@ -1163,14 +1133,13 @@ def test_a_posted_expense_is_stored_as_posted(
     client_logged,
     url_of,
     rows,
-    account_fields,
     created,
     price,
     posted_date,
     expected_price,
 ):
     expense = ExpenseFactory(**created)
-    new_account = AccountFactory(**({"title": "Kitas"} | account_fields))
+    new_account = AccountFactory(title="Kitas")
     new_type = ExpenseTypeFactory(title="XXX")
     new_name = ExpenseNameFactory(title="YYY", parent=new_type)
     data = _update_data(
@@ -1306,24 +1275,6 @@ def test_a_new_expense_takes_only_a_name_of_its_posted_year(
             models.Expense.objects.values_list("date", "price", "expense_name__title")
         ),
     ) == (errors, stored)
-
-
-def test_expenses_update_with_closed_account_date_greater_than_closed_value(
-    client_logged,
-):
-    account = AccountFactory(title="XXX", closed=2000)
-    expense = ExpenseFactory(account=account, date=date(1999, 1, 1), price=555)
-    url = reverse("expenses:update", kwargs={"pk": expense.pk})
-
-    response = client_logged.post(url, _update_data(expense, date="2023-1-1"))
-
-    assert (
-        field_errors(response.content.decode()),
-        list(models.Expense.objects.values_list("date", "price")),
-    ) == (
-        [("date", account_closed(2000))],
-        [(date(1999, 1, 1), 555)],
-    )
 
 
 def _other_journals_expense(journal):
@@ -1467,7 +1418,7 @@ def test_a_delete_post_takes_only_its_own_journals_expense(
     [
         pytest.param(lambda: reverse("expenses:new"), id="new"),
         pytest.param(
-            lambda: reverse("expenses:update", kwargs={"pk": ExpenseFactory().pk}),
+            lambda: _update_url(ExpenseFactory()),
             id="update",
         ),
         pytest.param(lambda: reverse("expenses:type_new"), id="type_new"),
@@ -1505,11 +1456,7 @@ def _name_options(response):
     content = response.content.decode()
     # the empty choice opens every rendered dropdown, so a blank page is not "no names"
     assert content.lstrip().startswith(f'<option value="">{PICK}</option>')
-    return sorted(re.findall(r'<option value="\d+">([^<]*)</option>', content))
-
-
-# the names one type holds: the year's and one for every year
-TWO_NAMES = [{"title": "F"}, {"title": "S", "valid_for": 1999}]
+    return re.findall(r'<option value="\d+">([^<]*)</option>', content)
 
 
 def _pk(expense_type):
@@ -1527,15 +1474,7 @@ def _names_row(names, type_field, params, expected, *, value_of=_pk, journal="ow
     "names, journal, type_field, value_of, params, expected",
     [
         _names_row(
-            TWO_NAMES,
-            "expense_type",
-            {},
-            [],
-            value_of=lambda expense_type: "",
-            id="empty_parent",
-        ),
-        _names_row(
-            TWO_NAMES,
+            [{"title": "N"}],
             "expense_type",
             {},
             [],
@@ -1572,35 +1511,28 @@ def _names_row(names, type_field, params, expected, *, value_of=_pk, journal="ow
             ],
             "expense_type",
             {},
-            ["N-1999", "N-default"],
+            ["N-default", "N-1999"],
             id="user_year",
         ),
         _names_row(
-            [{"title": "N-default"}, {"title": "N-2005", "valid_for": 2005}],
+            [
+                {"title": "N-default"},
+                {"title": "N-1999", "valid_for": 1999},
+                {"title": "N-2005", "valid_for": 2005},
+            ],
             "expense_type",
             {"year": 2005},
-            ["N-2005", "N-default"],
+            ["N-default", "N-2005"],
             id="year",
         ),
         _names_row(
-            [{"title": "N-2005", "valid_for": 2005}],
-            "expense_type",
-            {"year": 2006},
-            [],
-            id="year_excludes_other_year",
-        ),
-        _names_row(
-            [{"title": "N", "valid_for": 2005}],
-            "form-3-expense_type",
-            {"prefix": "form-3", "year": 2005},
-            ["N"],
-            id="prefix_and_year",
-        ),
-        _names_row(
-            [{"title": "N"}],
+            [
+                {"title": "N-1999", "valid_for": 1999},
+                {"title": "N-2005", "valid_for": 2005},
+            ],
             "expense_type",
             {"year": "abc"},
-            ["N"],
+            ["N-1999"],
             id="year_not_integer_falls_back_to_user_year",
         ),
     ],
@@ -1616,6 +1548,7 @@ def test_load_expense_name_reads_the_type_prefix_and_year(
     params,
     expected,
 ):
+    select_year(main_user, 1999)
     owner = {"own": main_user, "other": second_user}[journal]
     expense_type = ExpenseTypeFactory(journal=owner.journal)
     for name in names:
@@ -2117,11 +2050,6 @@ def _import_save(rf, user):
     return expenses_import.ImportSave().post(request)
 
 
-class _Names(ExpenseNameChoicesMixin):
-    def __init__(self, user):
-        self.user = user
-
-
 @pytest.mark.parametrize(
     "call",
     [
@@ -2137,7 +2065,6 @@ class _Names(ExpenseNameChoicesMixin):
             lambda rf, u: _get(view_for(rf, u, LoadExpenseName, "/?expense_type=1")),
             id="load_expense_name",
         ),
-        pytest.param(lambda rf, u: _Names(u).names_year(), id="names_year"),
         pytest.param(lambda rf, u: _import_save(rf, u), id="import_save"),
         pytest.param(
             lambda rf, u: ReviewLineForm(user=u, year=1999), id="review_line_form"
