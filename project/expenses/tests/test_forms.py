@@ -81,7 +81,7 @@ def _saved_with_title(form_class, title, parent):
     ],
 )
 def test_expense_form_gives_its_inputs_their_attributes(main_user, field, mark):
-    form = ExpenseForm(user=main_user, today=TODAY)
+    form = _expense_form(main_user)
 
     named = rf'<input type="text" name="(\w+)"[^>]* {mark}'
     assert re.findall(named, str(form[field])) == [field]
@@ -123,6 +123,7 @@ def test_expense_select_first_account(main_user, second_user, form_class):
 def test_expense_edit_offers_the_account_open_in_the_expense_year(
     main_user, expense_name
 ):
+    main_user.year = 1999
     account = AccountFactory(closed=1998)
     expense = ExpenseFactory(
         date=date(1998, 6, 1),
@@ -131,7 +132,7 @@ def test_expense_edit_offers_the_account_open_in_the_expense_year(
         expense_name=expense_name,
     )
 
-    form = ExpenseForm(user=main_user, today=TODAY, instance=expense)
+    form = _expense_form(main_user, instance=expense)
 
     assert list(form.fields["account"].queryset) == [account]
 
@@ -193,10 +194,81 @@ def test_expense_form_offers_only_the_names_of_its_year(main_user, kwargs_of, of
         date=date(1998, 6, 1), expense_type=parent, expense_name=names[1998]
     )
 
-    form = ExpenseForm(user=main_user, today=TODAY, **kwargs_of(expense))
+    form = _expense_form(main_user, **kwargs_of(expense))
 
     options = OPTIONS.findall(str(form["expense_name"]))
     assert [option[1:] for option in options] == [("", PICK), offered]
+
+
+@pytest.mark.parametrize(
+    ("edited", "posted_date", "offered"),
+    [
+        pytest.param(
+            True,
+            "1997-06-01",
+            ["Iki 1997", "Iki 1998", "Iki 1999", "Kasa"],
+            id="date_moved",
+        ),
+        pytest.param(True, "", ["Iki 1998", "Iki 1999", "Kasa"], id="date_missing"),
+        pytest.param(
+            False,
+            "1998-06-01",
+            ["Iki 1998", "Iki 1999", "Kasa"],
+            id="new_dated",
+        ),
+        pytest.param(False, "", ["Iki 1999", "Kasa"], id="new_date_missing"),
+    ],
+)
+def test_a_posted_expense_form_offers_the_accounts_open_in_its_year(
+    main_user, edited, posted_date, offered
+):
+    main_user.year = 1999
+    for year in (1997, 1998, 1999):
+        AccountFactory(title=f"Iki {year}", closed=year)
+    expense = ExpenseFactory(
+        date=date(1998, 6, 1), account=AccountFactory(title="Kasa")
+    )
+    kwargs = {"instance": expense} if edited else {}
+
+    form = _expense_form(
+        main_user, data=_expense_data_dated(expense, posted_date), **kwargs
+    )
+
+    options = OPTIONS.findall(str(form["account"]))
+    assert [label for _, _, label in options] == [PICK, *offered]
+
+
+@pytest.mark.parametrize(
+    ("journal", "errors", "options"),
+    [
+        pytest.param(
+            "own",
+            {"date": [ACCOUNT_CLOSED]},
+            [("", PICK), ("", "Kasa"), (" selected", "Uždaryta")],
+            id="own",
+        ),
+        pytest.param(
+            "other",
+            {"account": [INVALID_CHOICE]},
+            [("", PICK), ("", "Kasa")],
+            id="other_journal",
+        ),
+    ],
+)
+def test_a_closed_account_just_posted_stays_chosen_in_its_own_journal(
+    main_user, second_user, expense_name, journal, errors, options
+):
+    main_user.year = 1999
+    AccountFactory(title="Kasa")
+    owner = {"own": main_user, "other": second_user}[journal]
+    closed = AccountFactory(title="Uždaryta", closed=1999, journal=owner.journal)
+
+    form = _expense_form(
+        main_user, data=_expense_data(closed, expense_name, date="2000-06-01")
+    )
+
+    offered = OPTIONS.findall(str(form["account"]))
+    assert (form.errors, [option[1:] for option in offered]) == (errors, options)
 
 
 def test_expense_edit_form_looks_up_no_default_account(
@@ -205,17 +277,16 @@ def test_expense_edit_form_looks_up_no_default_account(
     expense = ExpenseFactory()
 
     with django_assert_num_queries(0):
-        ExpenseForm(user=main_user, today=TODAY, instance=expense)
+        _expense_form(main_user, instance=expense)
 
 
 def test_expense_form_reads_a_decimal_comma(main_user, account, expense_name):
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         data=_expense_data(account, expense_name, price="12,1", quantity=2),
     )
 
-    assert form.is_valid(), form.errors
+    assert form.errors == {}
 
     e = form.save()
     assert (
@@ -243,9 +314,8 @@ def test_expense_date_is_valid_up_to_the_accounts_closed_year(
     main_user, expense_name, posted, errors
 ):
     main_user.year = 1999
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         data=_expense_data(AccountFactory(closed=1999), expense_name, date=posted),
     )
 
@@ -253,7 +323,7 @@ def test_expense_date_is_valid_up_to_the_accounts_closed_year(
 
 
 def test_expense_form_quantity_starts_at_one(main_user):
-    form = ExpenseForm(user=main_user, today=TODAY)
+    form = _expense_form(main_user)
 
     assert form["quantity"].value() == 1
 
@@ -270,9 +340,8 @@ QUANTITY_UNDER_ONE = {
 def test_expense_form_quantity_is_at_least_one(
     main_user, account, expense_name, quantity, errors
 ):
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         data=_expense_data(account, expense_name, price=0.01, quantity=quantity),
     )
 
@@ -301,9 +370,8 @@ def test_expenses_form_filefield(
 ):
     attachment = SimpleUploadedFile(f"x.{ext}", content, content_type=f"image/{ext}")
 
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         data=_expense_data(account, expense_name),
         files={"attachment": attachment},
     )
@@ -330,9 +398,8 @@ def test_expense_form_attachment_is_at_most_4_mib(
     Image.new("RGB", (pixels_per_side, pixels_per_side)).save(buffer, "bmp")
     image = SimpleUploadedFile("test.bmp", buffer.getvalue(), content_type="image/bmp")
 
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         data=_expense_data(account, expense_name),
         files={"attachment": image},
     )
@@ -343,9 +410,8 @@ def test_expense_form_attachment_is_at_most_4_mib(
 def test_an_expense_whose_attachment_file_is_gone_is_valid(
     main_user, account, expense_name
 ):
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         instance=ExpenseFactory(attachment="gone.gif"),
         data=_expense_data(account, expense_name),
     )
@@ -391,9 +457,8 @@ def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
     expense_type = ExpenseTypeFactory(title="Būstas", necessary=necessary)
     expense_name = ExpenseNameFactory(parent=expense_type)
 
-    form = ExpenseForm(
-        user=main_user,
-        today=TODAY,
+    form = _expense_form(
+        main_user,
         data=_expense_data(account, expense_name, exception=True, **overrides),
     )
 
@@ -456,7 +521,7 @@ def test_an_expense_type_asks_for_the_names_of_the_forms_year(
 
 
 def test_expense_name_choices_mixin_keeps_translated_name_label(main_user):
-    form = ExpenseForm(user=main_user, today=TODAY).as_p()
+    form = _expense_form(main_user).as_p()
 
     assert '<label for="id_expense_name">Išlaidų pavadinimas:</label>' in form
 
@@ -490,7 +555,7 @@ def test_expense_name_choices_mixin_type_fills_names(main_user, form_kwargs, exp
         "N2": ExpenseNameFactory(title="N2", parent=t2),
     }
 
-    form = ExpenseForm(user=main_user, today=TODAY, **form_kwargs(t1, t2))
+    form = _expense_form(main_user, **form_kwargs(t1, t2))
 
     assert list(form.fields["expense_name"].queryset) == [names[expect]]
 
@@ -661,7 +726,7 @@ def test_expense_type_is_stored_as_posted_in_its_own_journal(
         data={"journal": second_user.journal.pk, "title": "Mine", "necessary": True},
     )
 
-    assert form.is_valid()
+    assert form.errors == {}
 
     saved = form.save()
     saved.refresh_from_db()
@@ -674,16 +739,19 @@ def test_expense_type_is_stored_as_posted_in_its_own_journal(
 
 
 @pytest.mark.parametrize(
-    "field, refused",
+    "posted, refused",
     [
         ("account", ["account"]),
-        # a foreign type leaves its name no parent to belong to
+        # a type refused leaves its name no parent to belong to
         ("expense_type", ["expense_type", "expense_name"]),
         ("expense_name", ["expense_type", "expense_name"]),
+        ("unreadable_account", ["account"]),
+        ("unreadable_type", ["expense_type", "expense_name"]),
     ],
+    ids=["account", "type", "name", "unreadable_account", "unreadable_type"],
 )
-def test_expense_rejects_an_account_type_or_name_of_another_journal(
-    main_user, second_user, field, refused
+def test_expense_refuses_an_account_type_or_name_it_never_offered(
+    main_user, second_user, posted, refused
 ):
     mine_type = ExpenseTypeFactory(title="Mine", journal=main_user.journal)
     theirs_type = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
@@ -693,7 +761,7 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
     )
     theirs_name = ExpenseNameFactory(title="Theirs", parent=theirs_type)
     # a foreign name comes with its own type, or the parent filter rejects it first
-    foreign = {
+    never_offered = {
         "account": {
             "account": AccountFactory(title="Theirs", journal=second_user.journal).pk
         },
@@ -702,8 +770,10 @@ def test_expense_rejects_an_account_type_or_name_of_another_journal(
             "expense_type": theirs_type.pk,
             "expense_name": theirs_name.pk,
         },
+        "unreadable_account": {"account": "abc"},
+        "unreadable_type": {"expense_type": "abc"},
     }
 
-    form = ExpenseForm(user=main_user, today=TODAY, data=data | foreign[field])
+    form = _expense_form(main_user, data=data | never_offered[posted])
 
     assert form.errors == {name: [INVALID_CHOICE] for name in refused}

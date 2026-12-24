@@ -26,8 +26,8 @@ class ExpenseNameChoicesMixin:
     def names_year(self):
         return self.user.selected_year()
 
-    def _posted_expense_type_pk(self):
-        return int_or_zero(self.data.get(self.add_prefix("expense_type")))
+    def _posted_pk(self, field):
+        return int_or_zero(self.data.get(self.add_prefix(field)))
 
     def _initial_expense_type_pk(self):
         initial = self.get_initial_for_field(
@@ -38,7 +38,7 @@ class ExpenseNameChoicesMixin:
 
     def _expense_type_pk(self):
         # a ModelForm's instance reaches here through its initial
-        return self._posted_expense_type_pk() or self._initial_expense_type_pk()
+        return self._posted_pk("expense_type") or self._initial_expense_type_pk()
 
     def _set_expense_name_choices(self, expense_type_pk):
         service = ExpenseNameModelService(self.user)
@@ -142,12 +142,11 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
 
     def _overwrite_account_query(self):
         service = AccountModelService(self.user)
-        qs = service.items()
+        open_in_year = service.items_in(self.names_year())
+        # a closed account just posted stays, so its refusal names its closing year
+        posted = service.objects.filter(pk=self._posted_pk("account"))
 
-        if self.instance.pk:
-            qs = service.items_in(self.instance.date.year)
-
-        self.fields["account"].queryset = qs
+        self.fields["account"].queryset = open_in_year | posted
 
     def _overwrite_expense_type_query(self):
         self.fields["expense_type"].queryset = ExpenseTypeModelService(
@@ -226,8 +225,6 @@ class ExpenseNameForm(UserTodayMixin, forms.ModelForm):
         widgets = {
             "valid_for": YearPickerWidget(),
         }
-
-    field_order = ["parent", "title", "valid_for"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
