@@ -116,6 +116,10 @@ def test_get_cards_carries_the_per_drinking_day_card():
         pytest.param(6.0, "6.0", "low", id="at_it_is_not_heavy"),
         # vodka of 30, 110 and 10 ml, 6.000000000000001 in floats
         pytest.param(1.2 + 4.4 + 0.4, "6.0", "low", id="at_it_split_over_drinks"),
+        # 415 ml of beer and 368 ml of wine, 6.00033
+        pytest.param(
+            2.075 + 368 * 8 / 750, "6.0", "high", id="a_rise_too_small_to_show"
+        ),
     ],
 )
 def test_card_per_drinking_day_reads_against_the_heavy_threshold(stdav, value, state):

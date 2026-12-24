@@ -184,7 +184,7 @@ def test_worst_week_empty_without_data():
                 _row(date(2026, 2, 9), 28.05),
             ],
             (28.1, "high", "2026-01-05", "2026-01-11"),
-            id="two_equal_keep_the_higher_band",
+            id="two_equal_on_the_edge_of_a_band",
         ),
         pytest.param(
             [_row(date(2026, 1, 5), 30), _row(date(2026, 2, 9), 30.04)],

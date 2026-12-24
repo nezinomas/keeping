@@ -14,7 +14,7 @@ def days_dry_until(year: int, today: date) -> date:
 
 
 def no_higher(current: float, previous: float) -> bool:
-    """One total split over other days sums to a float a hair apart: still equal."""
+    """One total split another way sums to a float a hair apart: still equal."""
     return current - previous < 1e-9
 
 

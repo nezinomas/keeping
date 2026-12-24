@@ -105,8 +105,8 @@ _Avoid_: binge, bad day
 
 **Low-risk guideline**:
 11.2 Std Av in a week, the UK CMO guideline restated in Std Av. Weeks above it
-are counted as over guideline. A week is whole, Monday to Sunday: one that crosses New
-Year counts in both years.
+are counted as over guideline, read as shown, to one decimal: 11.25 is 11.2, not over.
+A week is whole, Monday to Sunday: one that crosses New Year counts in both years.
 _Avoid_: safe limit, recommended limit
 
 **High-risk threshold**:
@@ -116,7 +116,8 @@ _Avoid_: danger zone, max
 **Risk band**:
 Where a week's Std Av, or a month's count of Heavy days, stands against its
 guideline and its threshold: low up to and at the guideline, medium past it, high past
-the threshold. A week's are the two above; a month's are 3 and 6 Heavy days.
+the threshold. A week's are the two above, its Std Av read as shown, to one decimal; a
+month's are 3 and 6 Heavy days.
 _Avoid_: level, severity
 
 **Dry days**:
