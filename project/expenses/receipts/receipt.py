@@ -9,6 +9,10 @@ class ReceiptLine:
     is_deposit: bool
 
 
+def has_shop_money(shop_money: int) -> bool:
+    return shop_money > 0
+
+
 def totals_agree(*, lines_total: int, receipt_total: int, shop_money: int) -> bool:
     return lines_total == receipt_total + shop_money
 

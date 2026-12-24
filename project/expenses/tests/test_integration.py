@@ -688,6 +688,16 @@ class Expenses(Browser):
 
         assert self._review_totals() == ("15,57", "", [False])
 
+    # the server counts it as nought, the page's own script adds it up
+    def test_a_refused_save_totals_a_price_past_its_column(self):
+        self._open_the_review("maxima")
+        self._type_price(0, "30000000")
+        self.page.locator("#review button[type=submit]").click()
+        self.page.locator("#review .invalid-feedback").first.wait_for()
+        self.wait_until_idle()
+
+        assert self._review_totals() == ("30.000.011,62", "", [True])
+
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):
         ExpenseFactory()

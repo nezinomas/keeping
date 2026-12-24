@@ -22,6 +22,7 @@ from ...core.tests.utils import (
     too_short,
 )
 from ..forms import ExpenseForm, ExpenseNameForm, ExpenseTypeForm
+from ..forms_import import ReceiptUploadForm, ReviewLineForm
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 
 pytestmark = pytest.mark.django_db
@@ -58,6 +59,10 @@ def _expense_data(account, expense_name, **overrides):
         "remark": "",
         **overrides,
     }
+
+
+def _expense_form(user, **kwargs):
+    return ExpenseForm(user=user, today=TODAY, **kwargs)
 
 
 def _saved_with_title(form_class, title, parent):
@@ -101,12 +106,15 @@ def test_form_offers_only_the_current_users_expense_types(
     )
 
 
-def test_expense_select_first_account(main_user, second_user):
+@pytest.mark.parametrize(
+    "form_class", [ExpenseForm, ReceiptUploadForm], ids=["expense", "upload"]
+)
+def test_expense_select_first_account(main_user, second_user, form_class):
     AccountFactory(title="A1", journal=second_user.journal)
     AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
 
-    form = ExpenseForm(user=main_user, today=TODAY).as_p()
+    form = form_class(user=main_user, today=TODAY).as_p()
 
     expect = f'<option value="{a2.pk}" selected>{a2}</option>'
     assert expect in form
@@ -393,26 +401,34 @@ def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
 
 
 @pytest.mark.parametrize(
-    ("kwargs_of", "query", "target"),
+    ("form_of", "query", "target"),
     [
-        (dict, "", "id_expense_name"),
+        (_expense_form, "", "id_expense_name"),
         (
-            lambda: {"prefix": "form-3"},
+            lambda user: _expense_form(user, prefix="form-3"),
             "?prefix=form-3",
             "id_form-3-expense_name",
         ),
         (
-            lambda: {"instance": ExpenseFactory(date=date(1998, 6, 1))},
+            lambda user: _expense_form(
+                user, instance=ExpenseFactory(date=date(1998, 6, 1))
+            ),
             "?year=1998",
             "id_expense_name",
         ),
         (
-            lambda: {
-                "instance": ExpenseFactory(date=date(1999, 6, 1)),
-                "prefix": "form-3",
-                "data": {"form-3-date": "1997-06-01"},
-            },
+            lambda user: _expense_form(
+                user,
+                instance=ExpenseFactory(date=date(1999, 6, 1)),
+                prefix="form-3",
+                data={"form-3-date": "1997-06-01"},
+            ),
             "?prefix=form-3&amp;year=1997",
+            "id_form-3-expense_name",
+        ),
+        (
+            lambda user: ReviewLineForm(user=user, year=2005, prefix="form-3"),
+            "?prefix=form-3&amp;year=2005",
             "id_form-3-expense_name",
         ),
     ],
@@ -421,13 +437,14 @@ def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
         "prefix",
         "expense_of_another_year",
         "date_moved_under_a_prefix",
+        "review_line",
     ],
 )
 def test_an_expense_type_asks_for_the_names_of_the_forms_year(
-    main_user, kwargs_of, query, target
+    main_user, form_of, query, target
 ):
     main_user.year = 1999
-    form = ExpenseForm(user=main_user, today=TODAY, **kwargs_of()).as_p()
+    form = form_of(main_user).as_p()
 
     select = re.search(r'<select name="[^"]*expense_type"[^>]*>', form)[0]
     url = reverse("expenses:load_expense_name")
