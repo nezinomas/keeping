@@ -6,7 +6,7 @@ from django.utils.translation import gettext as _
 from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import NeverEmptyFormMixin, PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field
+from ..core.lib.form_fields import MoneyField, date_field
 from ..core.lib.utils import int_or_zero
 from ..core.mixins.forms import (
     CLOSE_BEFORE_ROWS,
@@ -71,7 +71,7 @@ class TransactionForm(
         "to_account": (ACCOUNT_CLOSED, "date"),
     }
     price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
+    price = MoneyField(min_value=0.01)
 
     class Meta:
         model = Transaction
@@ -164,8 +164,8 @@ class FundMoveForm(
     price_fields = ("price", "fee")
     _never_empty = ("fee",)
 
-    price = CommaFloatField(min_value=0.01)
-    fee = CommaFloatField(min_value=0.01, required=False)
+    price = MoneyField(min_value=0.01)
+    fee = MoneyField(min_value=0.01, required=False)
     close = forms.BooleanField(required=False)
 
     class Meta:

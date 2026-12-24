@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy
 
 from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
 from ..core.lib.date import monthnames
-from ..core.lib.form_fields import CommaFloatField
+from ..core.lib.form_fields import MoneyField
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.lib.translation import month_names
 from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin
@@ -55,18 +55,18 @@ COPY_PLANS = {
 class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm):
     price_fields = tuple(monthnames())
 
-    january = CommaFloatField(**MONTH_FIELD_KWARGS)
-    february = CommaFloatField(**MONTH_FIELD_KWARGS)
-    march = CommaFloatField(**MONTH_FIELD_KWARGS)
-    april = CommaFloatField(**MONTH_FIELD_KWARGS)
-    may = CommaFloatField(**MONTH_FIELD_KWARGS)
-    june = CommaFloatField(**MONTH_FIELD_KWARGS)
-    july = CommaFloatField(**MONTH_FIELD_KWARGS)
-    august = CommaFloatField(**MONTH_FIELD_KWARGS)
-    september = CommaFloatField(**MONTH_FIELD_KWARGS)
-    october = CommaFloatField(**MONTH_FIELD_KWARGS)
-    november = CommaFloatField(**MONTH_FIELD_KWARGS)
-    december = CommaFloatField(**MONTH_FIELD_KWARGS)
+    january = MoneyField(**MONTH_FIELD_KWARGS)
+    february = MoneyField(**MONTH_FIELD_KWARGS)
+    march = MoneyField(**MONTH_FIELD_KWARGS)
+    april = MoneyField(**MONTH_FIELD_KWARGS)
+    may = MoneyField(**MONTH_FIELD_KWARGS)
+    june = MoneyField(**MONTH_FIELD_KWARGS)
+    july = MoneyField(**MONTH_FIELD_KWARGS)
+    august = MoneyField(**MONTH_FIELD_KWARGS)
+    september = MoneyField(**MONTH_FIELD_KWARGS)
+    october = MoneyField(**MONTH_FIELD_KWARGS)
+    november = MoneyField(**MONTH_FIELD_KWARGS)
+    december = MoneyField(**MONTH_FIELD_KWARGS)
 
     class Meta:
         widgets = {

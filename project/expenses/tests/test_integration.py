@@ -663,17 +663,26 @@ class Expenses(Browser):
 
         assert self._review_totals() == expected
 
-    # the field drops a stray key after the browser's `input`, and the total follows it
-    def test_the_import_review_lines_total_follows_the_field_past_a_stray_key(self):
+    # the field drops a stray key after the browser's `input`, and the total follows it;
+    # an amount with two marks stays whole, for the server to refuse
+    @parameterized.expand(
+        [
+            ("a_letter", "12,80a", "12.80", "81,35"),
+            ("a_thousands_dot", "1.500,50", "1.500.50", "68,55"),
+        ]
+    )
+    def test_the_import_review_lines_total_follows_what_the_field_keeps(
+        self, _, typed, kept, total
+    ):
         self._open_the_review("barbora")
         self._type_price(1, "")
 
         price = self.page.locator('[name="form-1-price"]')
-        price.press_sequentially("12,80a")
+        price.press_sequentially(typed)
 
         assert (price.input_value(), self._review_totals()) == (
-            "12.80",
-            ("81,35", "", [True]),
+            kept,
+            (total, "", [True]),
         )
 
     # no line has an Expense name, so the Save is refused and draws the Review again

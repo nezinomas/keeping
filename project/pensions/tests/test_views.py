@@ -7,12 +7,13 @@ from django.urls import reverse
 
 from ...core.tests.utils import (
     INVALID_CHOICE,
-    NO_AMOUNT,
     REQUIRED,
-    clean_content,
+    SAVE_AND_CLOSE,
     closed_fold,
+    delete_question,
     field_errors,
     field_value,
+    form_posts_to,
     hook,
     lead_link,
 )
@@ -31,8 +32,8 @@ def test_pensions_load_form(client_logged, main_user):
     response = client_logged.get(url)
     actual = response.content.decode()
 
-    assert f'hx-post="{url}"' in actual
-    assert 'name="date" value="1999-03-04"' in actual
+    assert form_posts_to(actual, "generic-form") == url
+    assert field_value(actual, "date") == "1999-03-04"
 
 
 def test_pensions_save(client_logged):
@@ -60,8 +61,6 @@ def test_pensions_save(client_logged):
                 ("date", "Įveskite tinkamą datą."),
                 ("pension_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
-                ("price", NO_AMOUNT),
-                ("fee", NO_AMOUNT),
             ],
             models.Pension,
             id="pension",
@@ -91,10 +90,10 @@ def test_pensions_load_update_load_form(client_logged):
 
     url = reverse("pensions:update", kwargs={"pk": obj.pk})
     response = client_logged.get(url)
-    actual = clean_content(response.content.decode("utf-8"))
+    actual = response.content.decode("utf-8")
 
-    assert f'hx-post="{url}"' in actual
-    assert "Atnaujinti ir uždaryti</button>" in actual
+    assert form_posts_to(actual, "generic-form") == url
+    assert SAVE_AND_CLOSE.findall(actual) == ["Atnaujinti ir uždaryti"]
 
 
 # a stored zero shows as an empty field
@@ -176,9 +175,8 @@ def test_view_pensions_delete_load_form(client_logged):
     response = client_logged.get(url)
     actual = response.content.decode("utf-8")
 
-    assert f'hx-post="{url}"' in actual
-    assert '<form method="POST"' in actual
-    assert "Ar tikrai norite ištrinti: <strong>1999-01-03: Fondas A</strong>?" in actual
+    assert form_posts_to(actual, "delete-form") == url
+    assert delete_question(actual) == ["1999-01-03: Fondas A"]
 
 
 def test_view_pensions_delete(client_logged):
@@ -269,5 +267,5 @@ def test_a_pension_fund_form_names_a_pension_fund(client_logged, url_of):
 
     actual = client_logged.get(url).content.decode("utf-8")
 
-    assert f'hx-post="{url}"' in actual
+    assert form_posts_to(actual, "generic-form") == url
     assert re.search(rf"<h5 {hook('modal-title')}>II pakopos fondas</h5>", actual)

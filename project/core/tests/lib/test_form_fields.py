@@ -3,7 +3,7 @@ from django import forms
 
 from ....accounts.models import Account
 from ....accounts.tests.factories import AccountFactory
-from ...lib.form_fields import CommaFloatField, PreloadedModelChoiceField
+from ...lib.form_fields import MoneyField, PreloadedModelChoiceField
 from ...lib.form_widgets import DecimalCommaWidget
 from ..utils import INVALID_CHOICE
 
@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 
 
 class Form(forms.Form):
-    price = CommaFloatField()
+    price = MoneyField()
 
 
 class PreloadedForm(forms.Form):
@@ -44,8 +44,10 @@ def test_accepts_a_decimal_comma(value, expected):
     assert form.cleaned_data["price"] == expected
 
 
-def test_rejects_a_non_number():
-    assert Form(data={"price": "abc"}).errors == {"price": ["Įveskite skaičių."]}
+# an amount with two marks is never guessed at; float() alone would read "1_000"
+@pytest.mark.parametrize("value", ["abc", "1_000", "1.500,50"])
+def test_rejects_a_non_number(value):
+    assert Form(data={"price": value}).errors == {"price": ["Įveskite skaičių."]}
 
 
 # ----------------------------------------------------------------------------

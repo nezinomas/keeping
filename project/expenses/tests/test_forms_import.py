@@ -8,7 +8,11 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
+    MONEY_TOO_LARGE,
+    RECEIPT_TOO_LARGE,
+    RECEIPT_TOO_MANY,
     REQUIRED,
+    at_least,
     at_most,
     too_long,
 )
@@ -22,7 +26,7 @@ from ..receipts.receipt import Receipt, ReceiptLine
 from ..services.model_services import ExpenseKeywordModelService
 from ..services.receipt_import import ReviewedLine
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from .import_posts import line_data, management_data, row_data
+from .import_posts import REQUIRED_FIELDS, line_data, management_data, row_data
 
 pytestmark = pytest.mark.django_db
 
@@ -47,7 +51,7 @@ def _upload_form(user, account, on="1999-01-01", pdf_name="lydrastis.pdf"):
     )
 
 
-def _review_form(user, account, on="1999-01-01"):
+def _review_form(user, account, on="1999-01-01", **changes):
     return ReviewReceiptForm(
         user=user,
         today=TODAY,
@@ -57,6 +61,7 @@ def _review_form(user, account, on="1999-01-01"):
             "total": 100,
             "shop_money": 0,
             "shop_money_line": 0,
+            **changes,
         },
     )
 
@@ -116,6 +121,32 @@ def test_a_form_takes_a_date_up_to_its_last_year(main_user, build, closed, on, e
     main_user.year = 1999
 
     form = build(main_user, AccountFactory(closed=closed), on)
+
+    assert form.errors == errors
+
+
+@pytest.mark.parametrize(
+    "field, cents, errors",
+    [
+        pytest.param("total", 1000000000, {}, id="total_at_the_top"),
+        pytest.param(
+            "total", 1000000001, {"total": [at_most(1000000000)]}, id="total_too_large"
+        ),
+        pytest.param("total", -1000000000, {}, id="total_at_the_bottom"),
+        pytest.param(
+            "total", -1000000001, {"total": [at_least(-1000000000)]}, id="total_too_low"
+        ),
+        pytest.param("shop_money", 1000000000, {}, id="shop_money_at_the_top"),
+        pytest.param(
+            "shop_money",
+            1000000001,
+            {"shop_money": [at_most(1000000000)]},
+            id="shop_money_too_large",
+        ),
+    ],
+)
+def test_review_receipt_form_bounds_its_hidden_money(main_user, field, cents, errors):
+    form = _review_form(main_user, AccountFactory(), **{field: cents})
 
     assert form.errors == errors
 
@@ -181,7 +212,7 @@ def test_line_form_names_offered_for_import_year(main_user):
         ),
         ({"keyword": "jog"}, {}),
         ({"title": "a" * 100, "keyword": "a" * 100}, {}),
-        ({"price": "21474836,47"}, {}),
+        ({"price": "10000000"}, {}),
         ({"amount": "2147483647"}, {}),
         (
             {"title": ""},
@@ -190,14 +221,14 @@ def test_line_form_names_offered_for_import_year(main_user):
                 "keyword": ["Raktažodis turi būti prekės pavadinime."],
             },
         ),
-        ({"amount": ""}, {"amount": [REQUIRED]}),
-        ({"price": ""}, {"price": [REQUIRED]}),
+        (
+            dict.fromkeys(REQUIRED_FIELDS, ""),
+            dict.fromkeys(REQUIRED_FIELDS, [REQUIRED]),
+        ),
         (
             {"expense_type": ""},
             {"expense_type": [REQUIRED], "expense_name": [INVALID_CHOICE]},
         ),
-        ({"expense_name": ""}, {"expense_name": [REQUIRED]}),
-        ({"keyword": ""}, {"keyword": [REQUIRED]}),
         ({"price": "0"}, {"price": ["Kaina turi būti didesnė už nulį."]}),
         ({"amount": "0"}, {"amount": ["Kiekis turi būti didesnis už nulį."]}),
         ({"keyword": "jo"}, {"keyword": ["Raktažodis turi būti bent 3 simbolių."]}),
@@ -207,7 +238,7 @@ def test_line_form_names_offered_for_import_year(main_user):
             {"title": "ß" * 51, "keyword": "ß" * 51},
             {"keyword": [too_long(100, 102)]},
         ),
-        ({"price": "21474836,48"}, {"price": [at_most(21474836.47)]}),
+        ({"price": "10000000,01"}, {"price": [MONEY_TOO_LARGE]}),
         ({"amount": "2147483648"}, {"amount": [at_most(2147483647)]}),
         (
             {"title": "Bananai", "keyword": "obuoliai"},
@@ -221,17 +252,14 @@ def test_line_form_names_offered_for_import_year(main_user):
         "largest_price",
         "largest_amount",
         "title",
-        "amount",
-        "price",
+        "line_blank",
         "expense_type",
-        "expense_name",
-        "keyword",
         "price_of_zero",
         "amount_of_zero",
         "keyword_too_short",
         "keyword_too_long",
         "keyword_too_long_once_normalised",
-        "price_past_the_column",
+        "price_past_the_limit",
         "amount_past_the_column",
         "keyword_not_in_title",
     ],
@@ -290,13 +318,22 @@ _KEYWORD_TWICE = {
 
 
 @pytest.mark.parametrize(
-    "second_name, errors",
+    "second_name, price, errors, receipt_errors",
     [
-        pytest.param("N2", [_KEYWORD_TWICE, _KEYWORD_TWICE], id="two_names"),
-        pytest.param("N1", [{}, {}], id="one_name"),
+        pytest.param("N2", "5", [_KEYWORD_TWICE] * 2, [], id="two_names"),
+        pytest.param("N1", "5", [{}, {}], [], id="one_name"),
+        pytest.param(
+            "N2",
+            "10000000",
+            [_KEYWORD_TWICE] * 2,
+            [RECEIPT_TOO_LARGE],
+            id="two_names_past_the_limit",
+        ),
     ],
 )
-def test_formset_a_keyword_goes_to_one_name(main_user, second_name, errors):
+def test_formset_a_keyword_goes_to_one_name(
+    main_user, second_name, price, errors, receipt_errors
+):
     t = ExpenseTypeFactory()
     n1 = ExpenseNameFactory(title="N1", parent=t)
     # the factory returns n1 itself when the titles match
@@ -304,11 +341,13 @@ def test_formset_a_keyword_goes_to_one_name(main_user, second_name, errors):
 
     data = management_data(2)
     data |= row_data(0, expense_type=t.pk, expense_name=n1.pk, keyword="jogurt")
-    data |= row_data(1, expense_type=t.pk, expense_name=n2.pk, keyword="jogurt")
+    data |= row_data(
+        1, expense_type=t.pk, expense_name=n2.pk, keyword="jogurt", price=price
+    )
 
     formset = _formset(data, main_user)
 
-    assert (formset.errors, formset.non_form_errors()) == (errors, [])
+    assert (formset.errors, formset.non_form_errors()) == (errors, receipt_errors)
 
 
 def test_formset_shop_money_line_before_the_first_is_refused(main_user):
@@ -331,6 +370,50 @@ def test_formset_reads_no_shop_money_line_without_shop_money(main_user):
     formset = _formset(data, main_user, shop_money=0, shop_money_line=1)
 
     assert formset.is_valid(), formset.non_form_errors()
+
+
+@pytest.mark.parametrize(
+    "second, errors",
+    [
+        pytest.param({"price": "0,01", "amount": "1"}, [], id="at_both_limits"),
+        pytest.param(
+            {"price": "0,02", "amount": "1"}, [RECEIPT_TOO_LARGE], id="sum_past"
+        ),
+        pytest.param(
+            {"price": "0,01", "amount": "2"}, [RECEIPT_TOO_MANY], id="quantity_past"
+        ),
+        pytest.param(
+            {"price": "0,02", "amount": "2"},
+            [RECEIPT_TOO_LARGE, RECEIPT_TOO_MANY],
+            id="both_past",
+        ),
+        pytest.param(
+            {"price": "0,02", "amount": "2", "skip": "on"}, [], id="skipped_line"
+        ),
+        # a Deposit line adds its price, never its amount
+        pytest.param(
+            {"price": "0,02", "amount": "2", "is_deposit": "on"},
+            [RECEIPT_TOO_LARGE],
+            id="deposit_line",
+        ),
+    ],
+)
+def test_formset_limits_what_the_lines_add_up_to(main_user, second, errors):
+    t = ExpenseTypeFactory()
+    n1 = ExpenseNameFactory(title="N1", parent=t)
+    n2 = ExpenseNameFactory(title="N2", parent=t)
+    first = {"price": "9999999,99", "amount": "2147483646", "keyword": "jogurt"}
+
+    data = management_data(2)
+    data |= row_data(0, expense_type=t.pk, expense_name=n1.pk, **first)
+    data |= row_data(
+        1, expense_type=t.pk, expense_name=n2.pk, keyword="vilvi", **second
+    )
+
+    # Shop money is not taken off the sum first
+    formset = _formset(data, main_user, shop_money=1)
+
+    assert (formset.errors, formset.non_form_errors()) == ([{}, {}], errors)
 
 
 def test_formset_lines_total_sums_the_prices_typed(main_user):

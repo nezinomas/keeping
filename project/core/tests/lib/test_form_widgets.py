@@ -8,10 +8,7 @@ from ...lib.form_widgets import (
 
 DATE = {"class": "date-picker", "placeholder": "Pasirinkti datą"}
 YEAR = {"class": "year-picker", "placeholder": "Pasirinkti metus"}
-KEYUP = (
-    "$el.value = $el.value.replace(',', '.')"
-    r".replace(/[^0-9.]/g, '').replace(/^(\d*\.?\d*).*/, '$1')"
-)
+KEYUP = "$el.value = $el.value.replace(/,/g, '.').replace(/[^0-9.]/g, '')"
 DECIMAL = {
     "inputmode": "decimal",
     "autocomplete": "off",

@@ -1,4 +1,3 @@
-import re
 from datetime import UTC, date, datetime
 
 import pytest
@@ -6,6 +5,7 @@ import pytest
 from ...bookkeeping.tests.factories import AccountWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
+    CONTROL,
     NO_LATIN_LETTER_OR_DIGIT,
     OPTIONS,
     PICK,
@@ -29,14 +29,10 @@ TODAY = date(1999, 2, 2)
 pytestmark = pytest.mark.django_db
 
 
-# each form control's tag, type (a select has none) and name
-CONTROL = r'<(input|select|textarea)\b(?:[^>]*?\btype="(\w+)")?[^>]*?\bname="(\w+)"'
-
-
 def test_account_form_has_fields(main_user):
     form = AccountForm(user=main_user, today=TODAY).as_p()
 
-    assert re.findall(CONTROL, form) == [
+    assert CONTROL.findall(form) == [
         ("input", "text", "title"),
         ("input", "number", "order"),
         ("input", "text", "closed"),

@@ -25,7 +25,7 @@ msgid "Account title"
 msgstr "Sąskaitos pavadinimas"
 
 #: .\project\accounts\forms.py:54
-#: .\project\savings\forms.py:30
+#: .\project\savings\forms.py:42
 msgid "Closed"
 msgstr "Uždaryta"
 
@@ -296,9 +296,9 @@ msgid "Sold"
 msgstr "Parduota"
 
 #: .\project\bookkeeping\services\index\presenters.py:154
-#: .\project\pensions\forms.py:44
+#: .\project\pensions\forms.py:43
 #: .\project\pensions\templates\pensions\pension_list.html:10
-#: .\project\savings\forms.py:29 .\project\savings\forms.py:70
+#: .\project\savings\forms.py:41 .\project\savings\forms.py:99
 #: .\project\savings\templates\savings\saving_list.html:12
 #: .\project\savings\views.py:81 .\project\savings\views.py:72
 msgid "Fund"
@@ -311,9 +311,9 @@ msgstr "Pensijų fondas"
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:21 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:23 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:25 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:27 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:30 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:31
 #: .\project\debts\forms.py:45
 #: .\project\debts\templates\debts\tab_debts.html:10 .\project\debts\templates\debts\tab_returns.html:10
-#: .\project\pensions\forms.py:41
+#: .\project\pensions\forms.py:40
 #: .\project\pensions\templates\pensions\pension_list.html:12
-#: .\project\savings\forms.py:67
+#: .\project\savings\forms.py:96
 #: .\project\savings\templates\savings\saving_list.html:15
 #: .\project\bookkeeping\templates\bookkeeping\includes\debts_table.html:7
 msgid "Sum"
@@ -321,9 +321,9 @@ msgstr "Suma"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:22 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:24 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:26 .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:28
 #: .\project\pensions\templates\pensions\pension_list.html:13
-#: .\project\savings\forms.py:68
+#: .\project\savings\forms.py:97
 #: .\project\savings\templates\savings\saving_list.html:16
-#: .\project\transactions\forms.py:105 .\project\transactions\forms.py:182
+#: .\project\transactions\forms.py:182
 #: .\project\transactions\templates\cotton\transactions_table.html:14
 msgid "Fees"
 msgstr "Mokesčiai"
@@ -338,12 +338,11 @@ msgstr "Mokesčiai"
 #: .\project\expenses\forms.py:157
 #: .\project\incomes\forms.py:38
 #: .\project\incomes\templates\incomes\income_list.html:8
-#: .\project\pensions\forms.py:40
+#: .\project\pensions\forms.py:39
 #: .\project\pensions\templates\pensions\pension_list.html:9
-#: .\project\savings\forms.py:65
+#: .\project\savings\forms.py:94
 #: .\project\savings\templates\savings\saving_list.html:11
-#: .\project\transactions\forms.py:66 .\project\transactions\forms.py:106
-#: .\project\transactions\forms.py:183
+#: .\project\transactions\forms.py:57
 #: .\project\transactions\templates\cotton\transactions_table.html:10
 msgid "Date"
 msgstr "Data"
@@ -537,38 +536,38 @@ msgstr "Fondų vertė"
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
-#: .\project\books\forms.py:35
+#: .\project\books\forms.py:27
 #: .\project\books\templates\books\book_list.html:12
 msgid "Started reading"
 msgstr "Pradėta skaityti"
 
-#: .\project\books\forms.py:36
+#: .\project\books\forms.py:28
 #: .\project\books\templates\books\book_list.html:13
 msgid "Ended reading"
 msgstr "Baigta skaityti"
 
-#: .\project\books\forms.py:37
+#: .\project\books\forms.py:29
 #: .\project\books\templates\books\book_list.html:10
 #: .\project\counts\forms.py:60 .\project\expenses\forms.py:208
 #: .\project\plans\templates\cotton\plans_table.html:12
 msgid "Title"
 msgstr "Pavadinimas"
 
-#: .\project\books\forms.py:38
+#: .\project\books\forms.py:30
 #: .\project\books\templates\books\book_list.html:9
 msgid "Author"
 msgstr "Autorius"
 
-#: .\project\books\forms.py:39
+#: .\project\books\forms.py:31
 #: .\project\books\templates\books\book_list.html:11
 #: .\project\debts\forms.py:46
 #: .\project\debts\templates\debts\includes\tail_heads.html:3
 #: .\project\expenses\forms.py:162
 #: .\project\incomes\forms.py:41
 #: .\project\incomes\templates\incomes\income_list.html:11
-#: .\project\pensions\forms.py:43
+#: .\project\pensions\forms.py:42
 #: .\project\pensions\templates\pensions\pension_list.html:11
-#: .\project\savings\forms.py:69
+#: .\project\savings\forms.py:98
 #: .\project\savings\templates\savings\saving_list.html:14
 msgid "Remark"
 msgstr "Pastaba"
@@ -578,11 +577,11 @@ msgstr "Pastaba"
 msgid "Year must be between %(year1)s and %(year2)s"
 msgstr "Metai turi būti tarp %(year1)s ir %(year2)s"
 
-#: .\project\books\forms.py:53 .\project\books\forms.py:61
+#: .\project\books\forms.py:48 .\project\books\forms.py:40
 msgid "Date cannot be in the future"
 msgstr "Data negali būti ateityje"
 
-#: .\project\books\forms.py:72
+#: .\project\books\forms.py:59
 msgid "Finished reading cannot precede start reading."
 msgstr "Baigta skaityti negali būti anksčiau nei pradėta skaityti."
 
@@ -884,7 +883,7 @@ msgstr "Pasirinktos vienodos sąskaitos."
 msgid "Close"
 msgstr "Uždaryti"
 
-#: .\project\transactions\forms.py:104
+#: .\project\transactions\forms.py:108
 msgid "Close from account"
 msgstr "Uždaryti iš sąskaitos"
 
@@ -1882,8 +1881,7 @@ msgstr "Trinti išlaidas"
 
 #: .\project\incomes\forms.py:40
 #: .\project\incomes\templates\incomes\income_list.html:12
-#: .\project\transactions\forms.py:40 .\project\transactions\forms.py:103
-#: .\project\transactions\forms.py:180
+#: .\project\transactions\forms.py:44
 #: .\project\transactions\templates\cotton\transactions_table.html:13
 msgid "Amount"
 msgstr "Suma"
@@ -1933,7 +1931,7 @@ msgstr "Svetainės pavadinimas"
 msgid "Too many expense types selected."
 msgstr "Pažymėta per daug išlaidų rūšių."
 
-#: .\project\pensions\forms.py:42
+#: .\project\pensions\forms.py:41
 msgid "Fee"
 msgstr "Mokestis"
 
@@ -1941,7 +1939,7 @@ msgstr "Mokestis"
 msgid "The `Sum` and `Fee` fields cannot both be empty."
 msgstr "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
 
-#: .\project\pensions\forms.py:74
+#: .\project\pensions\forms.py:56
 msgid "Fund title"
 msgstr "Fondo pavadinimas"
 
@@ -2070,11 +2068,9 @@ msgstr "Papildomos būtinos išlaidos"
 msgid "Delete plan"
 msgstr "Trinti planus"
 
-#: .\project\savings\forms.py:66
+#: .\project\savings\forms.py:95
 #: .\project\savings\templates\savings\saving_list.html:13
-#: .\project\transactions\forms.py:67 .\project\transactions\forms.py:107
-#: .\project\transactions\forms.py:110 .\project\transactions\forms.py:184
-#: .\project\transactions\forms.py:187
+#: .\project\transactions\forms.py:58
 #: .\project\transactions\templates\cotton\transactions_table.html:11
 msgid "From account"
 msgstr "Iš sąskaitos"
@@ -2164,13 +2160,12 @@ msgstr "Keisti slaptažodį"
 msgid "Settings"
 msgstr "Nustatymai"
 
-#: .\project\transactions\forms.py:68 .\project\transactions\forms.py:108
-#: .\project\transactions\forms.py:185
+#: .\project\transactions\forms.py:59
 #: .\project\transactions\templates\cotton\transactions_table.html:12
 msgid "To account"
 msgstr "Į sąskaitą"
 
-#: .\project\transactions\forms.py:104 .\project\transactions\forms.py:181
+#: .\project\transactions\forms.py:181
 msgid "Amount left after fee"
 msgstr "Suma kuri lieka atskaičius mokesčius"
 
@@ -2403,7 +2398,7 @@ msgstr "Čekio nepavyko nuskaityti."
 msgid "Shop money cannot go on a skipped line."
 msgstr "Parduotuvės pinigų negalima priskirti praleistai eilutei."
 
-#: .\project\expenses\forms_import.py:266
+#: .\project\expenses\forms_import.py:278
 msgid "The Shop money line is not on this receipt."
 msgstr "Parduotuvės pinigų eilutės šiame čekyje nėra."
 
@@ -2415,12 +2410,27 @@ msgstr "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
 msgid "Price must be greater than zero."
 msgstr "Kaina turi būti didesnė už nulį."
 
+#: core/lib/form_fields.py
+#, python-format
+msgid "The amount cannot be more than %(limit)s."
+msgstr "Suma negali būti didesnė nei %(limit)s."
+
+#: expenses/forms_import.py
+#, python-format
+msgid "The receipt's sum cannot be more than %(limit)s."
+msgstr "Čekio suma negali būti didesnė nei %(limit)s."
+
+#: expenses/forms_import.py
+#, python-format
+msgid "The receipt's quantity cannot be more than %(limit)s."
+msgstr "Čekio kiekis negali būti didesnis nei %(limit)s."
+
 #: .\project\drinks\forms.py:117
 #: .\project\expenses\forms.py:1
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."
 
-#: .\project\expenses\forms_import.py:243
+#: .\project\expenses\forms_import.py:255
 #, python-format
 msgid "Keyword must be at least %(min)s characters."
 msgstr "Raktažodis turi būti bent %(min)s simbolių."

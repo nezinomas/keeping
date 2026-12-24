@@ -70,14 +70,13 @@ def test_quantity_rewrites_a_decimal_comma(main_user, form_class, field):
         "@keyup=",
         "$el.value.replace(",
         "[^0-9.]",
-        r"^(\d*\.?\d*).*",
     ]
     assert [piece for piece in pieces if piece in element] == pieces
 
 
 @pytest.mark.parametrize("typed", ["1.", ".5"])
 def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
-    # the keyup filter leaves digits and one dot, so a trailing or leading dot
+    # the keyup filter leaves digits and dots, so a trailing or leading dot
     # is reachable and has to parse
     form = DrinkForm(
         user=main_user,
@@ -86,6 +85,16 @@ def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
     )
 
     assert form.is_valid(), form.errors
+
+
+@pytest.mark.parametrize(
+    "form_class, field",
+    [(DrinkForm, "stdav"), (DrinkTargetForm, "quantity")],
+)
+def test_a_quantity_with_two_marks_is_refused(main_user, form_class, field):
+    form = form_class(user=main_user, today=TODAY, data={field: "1.500.50"})
+
+    assert form.errors[field] == ["Įveskite skaičių."]
 
 
 @pytest.mark.parametrize(

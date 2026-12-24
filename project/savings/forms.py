@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy
 from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import PriceNeverEmptyFormMixin, PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import MoneyField, date_field, pin
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.mixins.forms import (
     ClosedYearMixin,
@@ -60,8 +60,8 @@ class SavingForm(
         "account": (ACCOUNT_CLOSED, "date"),
     }
     price_fields = ("price", "fee")
-    price = CommaFloatField(min_value=0, required=False)
-    fee = CommaFloatField(min_value=0, required=False)
+    price = MoneyField(min_value=0, required=False)
+    fee = MoneyField(min_value=0, required=False)
 
     class Meta:
         model = Saving

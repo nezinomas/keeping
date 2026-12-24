@@ -77,7 +77,10 @@ class PriceNeverEmptyFormMixin(NeverEmptyFormMixin):
     _never_empty = ("price", "fee")
 
     def _reject_empty(self, cleaned_data: dict) -> None:
-        if any(cleaned_data.get(name) for name in self._never_empty):
+        # a refused field was filled: its own error says what is wrong
+        if any(
+            name in self.errors or cleaned_data.get(name) for name in self._never_empty
+        ):
             return
 
         _msg = _("The `Sum` and `Fee` fields cannot both be empty.")
