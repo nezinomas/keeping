@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
 from ...accounts.tests.factories import AccountFactory
-from ...core.tests.utils import INVALID_CHOICE, REQUIRED, too_long
+from ...core.tests.utils import ACCOUNT_CLOSED, INVALID_CHOICE, REQUIRED, too_long
 from ..forms_import import (
     ReceiptUploadForm,
     ReviewFormSet,
@@ -60,20 +60,21 @@ def test_upload_form_account_initial_first(main_user, second_user):
     assert f'<option value="{a2.pk}" selected>{a2}</option>' in form
 
 
-def _upload_form(user, account):
+def _upload_form(user, account, on="1999-01-01"):
     return ReceiptUploadForm(
         user=user,
         today=TODAY,
-        data={"date": "1999-01-01", "account": account.pk},
+        data={"date": on, "account": account.pk},
         files={"pdf": _pdf()},
     )
 
 
-def _review_form(user, account):
+def _review_form(user, account, on="1999-01-01"):
     return ReviewReceiptForm(
         user=user,
+        today=TODAY,
         data={
-            "date": "1999-01-01",
+            "date": on,
             "account": account.pk,
             "total": 100,
             "shop_money": 0,
@@ -82,13 +83,34 @@ def _review_form(user, account):
     )
 
 
-@pytest.mark.parametrize(
+_both_forms = pytest.mark.parametrize(
     "build", [_upload_form, _review_form], ids=["upload", "review"]
 )
+
+
+@_both_forms
 def test_a_form_refuses_another_journals_account(main_user, second_user, build):
     form = build(main_user, AccountFactory(journal=second_user.journal))
 
     assert form.errors == {"account": [INVALID_CHOICE]}
+
+
+@_both_forms
+@pytest.mark.parametrize(
+    "closed, on, errors",
+    [
+        pytest.param(1999, "1999-12-31", {}, id="closing_year"),
+        pytest.param(
+            1999, "2000-01-01", {"date": [ACCOUNT_CLOSED]}, id="after_closing_year"
+        ),
+    ],
+)
+def test_a_form_takes_a_date_up_to_its_last_year(main_user, build, closed, on, errors):
+    main_user.year = 1999
+
+    form = build(main_user, AccountFactory(closed=closed), on)
+
+    assert form.errors == errors
 
 
 def test_review_receipt_form_initial_from_most_expensive_line():

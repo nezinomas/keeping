@@ -9,6 +9,7 @@ from django.urls import reverse
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
     INVALID_CHOICE,
     REQUIRED,
     count_queries,
@@ -221,6 +222,26 @@ def test_import_post_unreadable_file_error(
         + rf"[^>]*>{message}</div>",
         text,
         re.DOTALL,
+    )
+    assert not re.search(r'<input[^>]*name="form-0-title"', text)
+
+
+def test_import_post_dated_after_the_account_closed_draws_no_review(
+    main_user, client_logged
+):
+    main_user.year = 1999
+    main_user.save()
+
+    text = _post_upload(
+        client_logged, AccountFactory(closed=1999), _barbora_file(), date(2000, 1, 5)
+    ).content.decode()
+
+    assert re.search(
+        r'<input type="text" name="date"[^>]*>\s*'
+        + _hook("div", "invalid-feedback")
+        + r"[^>]*>"
+        + re.escape(ACCOUNT_CLOSED),
+        text,
     )
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
@@ -560,13 +581,17 @@ def _saved():
             "Įveskite tinkamą datą.",
             id="date_unreadable",
         ),
+        pytest.param(
+            {"date": "2000-03-05"}, 2000, 1999, ACCOUNT_CLOSED, id="account_closed"
+        ),
     ],
 )
 def test_import_save_refused_draws_the_names_of_its_year(
-    main_user, client_logged, account, posted, year, other_year, message
+    main_user, client_logged, posted, year, other_year, message
 ):
     main_user.year = 1999
     main_user.save()
+    account = AccountFactory(closed=1999)
     parent = ExpenseTypeFactory()
     ExpenseNameFactory(title="Another year's", parent=parent, valid_for=other_year)
     name = ExpenseNameFactory(title="Pieno produktai", parent=parent, valid_for=year)
@@ -824,7 +849,7 @@ def _skipped_row_given_shop_money(client, user, account, pieno):
 def _a_row_error_without_shop_money(client, user, account, pieno):
     # no post raises a row error without Shop money, so the review renders one
     data = _save_data([_jogurt_row(pieno)], account)
-    receipt_form = ReviewReceiptForm(user=user, data=data)
+    receipt_form = ReviewReceiptForm(user=user, today=UPLOAD_DATE, data=data)
     assert receipt_form.is_valid()
     formset = ReviewFormSet(
         data=data,

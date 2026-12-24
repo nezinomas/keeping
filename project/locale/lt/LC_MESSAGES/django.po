@@ -2409,7 +2409,7 @@ msgstr "Čekio nepavyko nuskaityti."
 msgid "Shop money cannot go on a skipped line."
 msgstr "Parduotuvės pinigų negalima priskirti praleistai eilutei."
 
-#: .\project\expenses\forms_import.py:235
+#: .\project\expenses\forms_import.py:246
 msgid "The Shop money line is not on this receipt."
 msgstr "Parduotuvės pinigų eilutės šiame čekyje nėra."
 

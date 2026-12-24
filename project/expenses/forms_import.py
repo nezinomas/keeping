@@ -2,12 +2,14 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 
+from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.models import Account
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
 from ..core.lib.date import set_date_with_user_year
 from ..core.lib.form_fields import CommaFloatField, PreloadedModelChoiceField
 from ..core.lib.form_widgets import DatePickerWidget
+from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin
 from .forms import ExpenseNameChoicesMixin
 from .keywords import normalise_keyword
 from .models import ExpenseKeyword, ExpenseName, ExpenseType
@@ -18,24 +20,27 @@ from .services.receipt_import import ReviewedLine
 from .services.review_choices import ReviewChoices
 
 
-class _JournalAccountChoicesMixin:
+class _DatedAccountMixin(UserTodayMixin, ClosedYearMixin):
+    """The date and the account a Receipt is saved on."""
+
+    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
+
     def _limit_account_to_journal(self):
         accounts = AccountModelService(self.user).items()
         self.fields["account"].queryset = accounts
         return accounts
 
 
-class ReceiptUploadForm(_JournalAccountChoicesMixin, forms.Form):
+class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
     pdf = forms.FileField()
     date = forms.DateField(widget=DatePickerWidget())
     account = forms.ModelChoiceField(queryset=Account.objects.none())
 
-    def __init__(self, *args, user, today, **kwargs):
-        self.user = user
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         accounts = self._limit_account_to_journal()
-        self.fields["date"].initial = set_date_with_user_year(user, today)
+        self.fields["date"].initial = set_date_with_user_year(self.user, self.today)
         if account := accounts.first():
             self.fields["account"].initial = account
         self._translate_fields()
@@ -53,7 +58,7 @@ class ReceiptUploadForm(_JournalAccountChoicesMixin, forms.Form):
         return pdf
 
 
-class ReviewReceiptForm(_JournalAccountChoicesMixin, forms.Form):
+class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
     date = forms.DateField()
     account = forms.ModelChoiceField(queryset=Account.objects.none())
     total = forms.IntegerField(widget=forms.HiddenInput())
@@ -62,11 +67,17 @@ class ReviewReceiptForm(_JournalAccountChoicesMixin, forms.Form):
         min_value=0, required=False, widget=forms.HiddenInput()
     )
 
-    def __init__(self, *args, user, **kwargs):
-        self.user = user
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        self.import_year = self.user.selected_year()
         self._limit_account_to_journal()
+
+    def clean_date(self):
+        dt = self.cleaned_data["date"]
+        # kept when the date is refused and leaves cleaned_data
+        self.import_year = dt.year
+        return dt
 
     def clean_shop_money_line(self):
         return self.cleaned_data.get("shop_money_line") or 0

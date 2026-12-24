@@ -85,7 +85,9 @@ class Import(TodayMixin, View):
         keywords = ExpenseKeywordModelService(request.user).year(date.year)
 
         receipt_initial = ReviewReceiptForm.initial_from(receipt, date, account)
-        receipt_form = ReviewReceiptForm(user=request.user, initial=receipt_initial)
+        receipt_form = ReviewReceiptForm(
+            user=request.user, today=self.today, initial=receipt_initial
+        )
         formset = ReviewFormSet(
             initial=ReviewFormSet.initial_from(receipt, keywords),
             shop_money=receipt.shop_money,
@@ -103,13 +105,15 @@ class Import(TodayMixin, View):
         )
 
 
-class ImportSave(View):
+class ImportSave(TodayMixin, View):
     def post(self, request):
-        receipt_form = ReviewReceiptForm(user=request.user, data=request.POST)
+        receipt_form = ReviewReceiptForm(
+            user=request.user, today=self.today, data=request.POST
+        )
         receipt_valid = receipt_form.is_valid()
         receipt_data = receipt_form.cleaned_data
 
-        formset = self._formset(request, receipt_data)
+        formset = self._formset(request, receipt_form)
         formset_valid = formset.is_valid()
 
         if not receipt_valid or not formset_valid:
@@ -124,17 +128,15 @@ class ImportSave(View):
         )
         return HttpResponseClientRedirect(MonthFilter.at(receipt_data["date"]).url())
 
-    def _formset(self, request, receipt_data):
+    def _formset(self, request, receipt_form):
         # a refused form holds only the fields that were read
-        year = request.user.selected_year()
-        if "date" in receipt_data:
-            year = receipt_data["date"].year
+        receipt_data = receipt_form.cleaned_data
 
         return ReviewFormSet(
             data=request.POST,
             shop_money=receipt_data.get("shop_money", 0),
             shop_money_line=receipt_data.get("shop_money_line", 0),
-            form_kwargs={"user": request.user, "year": year},
+            form_kwargs={"user": request.user, "year": receipt_form.import_year},
         )
 
     def _render_refused(self, request, receipt_form, formset):
