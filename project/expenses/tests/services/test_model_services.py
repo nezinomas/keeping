@@ -49,8 +49,12 @@ class TestExpenseService:
         ]
 
     def test_expenses_list_pdf_detection_vs_image(self, service):
-        factories.ExpenseFactory(attachment="contract.pdf", price=100)
-        factories.ExpenseFactory(attachment="photo.pdf.jpg", price=100)
+        factories.ExpenseFactory(
+            date=date(2025, 1, 2), attachment="contract.pdf", price=100
+        )
+        factories.ExpenseFactory(
+            date=date(2025, 1, 1), attachment="photo.pdf.jpg", price=100
+        )
 
         actual = service.expenses_list(models.Expense.objects.all())
 
@@ -96,6 +100,16 @@ class TestExpenseService:
             (2025, "Type C", "Name 0"),
             (2000, "Type &Z", "Name &9"),
         ]
+
+    def test_expenses_list_ties_run_newest_first(self, service):
+        # `items()` filters by journal, and SQLite lists its ties oldest first by itself
+        older = factories.ExpenseFactory(price=1)
+        middle = factories.ExpenseFactory(price=3)
+        newest = factories.ExpenseFactory(price=2)
+
+        actual = service.expenses_list(service.items())
+
+        assert [a["id"] for a in actual] == [newest.pk, middle.pk, older.pk]
 
 
 @pytest.mark.django_db

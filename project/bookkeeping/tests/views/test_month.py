@@ -1214,6 +1214,10 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
     ],
 )
 def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn):
+    # the Expenses of the days either side are not this day's
+    ExpenseFactory(date=date(1998, 12, 31))
+    ExpenseFactory(date=date(1999, 1, 2))
+
     actual = client_logged.get(OPENED_DAY_URL).content.decode("utf-8")
 
     assert [_text(found) for found in re.findall(markup, actual, re.S)] == drawn

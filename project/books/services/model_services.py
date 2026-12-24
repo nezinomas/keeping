@@ -7,7 +7,10 @@ from .. import models
 
 class BookModelService(DatedModelService):
     def get_queryset(self):
-        return models.Book.objects.filter(user=self.user)
+        # by pk last: no Book falls on two pages of the Book table, or on none
+        return models.Book.objects.filter(user=self.user).order_by(
+            "-started", "author", "-pk"
+        )
 
     def year(self, year):
         """The Book table of a year: its Open books and the Books finished in it."""

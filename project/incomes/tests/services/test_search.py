@@ -78,3 +78,15 @@ def test_incomes_search_orders_newest_first(main_user):
     actual = [row["date"] for row in search_incomes(main_user, "remark")]
 
     assert actual == [date(1999, 1, 1), date(1000, 1, 1)]
+
+
+@pytest.mark.django_db
+@factory.django.mute_signals(post_save)
+def test_incomes_search_lists_a_day_newest_first(main_user):
+    older = IncomeFactory(price=1)
+    middle = IncomeFactory(price=3)
+    newest = IncomeFactory(price=2)
+
+    actual = [row["id"] for row in search_incomes(main_user, "remark")]
+
+    assert actual == [newest.pk, middle.pk, older.pk]

@@ -88,7 +88,7 @@ def generic_search(query, search_str, category_list, date_field="date"):
     if combined_filters:
         query = query.filter(reduce(combine, combined_filters))
 
-    return query.order_by(f"-{date_field}")
+    return query.order_by(f"-{date_field}", "-pk")
 
 
 def _apply_date_filters(query, search_dict, date_field):
