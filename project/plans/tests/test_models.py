@@ -32,15 +32,6 @@ def mute_my_signals():
         yield
 
 
-KINDS = [
-    pytest.param(IncomePlanModelService, IncomePlanFactory, id="income"),
-    pytest.param(ExpensePlanModelService, ExpensePlanFactory, id="expense"),
-    pytest.param(SavingPlanModelService, SavingPlanFactory, id="saving"),
-    pytest.param(DayPlanModelService, DayPlanFactory, id="day"),
-    pytest.param(NecessaryPlanModelService, NecessaryPlanFactory, id="necessary"),
-]
-
-
 TYPED_KINDS = [
     pytest.param(
         IncomePlanModelService,
@@ -66,14 +57,6 @@ TYPED_KINDS = [
         ("ZZZ", "AAA"),
         id="saving",
     ),
-]
-
-SERVICES = [
-    pytest.param(IncomePlanModelService, id="income"),
-    pytest.param(ExpensePlanModelService, id="expense"),
-    pytest.param(SavingPlanModelService, id="saving"),
-    pytest.param(DayPlanModelService, id="day"),
-    pytest.param(NecessaryPlanModelService, id="necessary"),
 ]
 
 
@@ -127,14 +110,14 @@ def test_month_targets(main_user, type_titles, with_savings, expect):
     assert actual == expect
 
 
-@pytest.mark.parametrize("service, factory", KINDS)
-def test_plan_year(main_user, second_user, service, factory):
-    factory(year=1999, month=1, price=1)
-    factory(year=1999, month=2, price=2)
-    factory(year=1974, month=3, price=3)
-    factory(year=1999, month=4, price=4, journal=second_user.journal)
+@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
+def test_plan_year(main_user, second_user, kind):
+    kind.factory(year=1999, month=1, price=1)
+    kind.factory(year=1999, month=2, price=2)
+    kind.factory(year=1974, month=3, price=3)
+    kind.factory(year=1999, month=4, price=4, journal=second_user.journal)
 
-    actual = service(main_user).year(1999)
+    actual = kind.service(main_user).year(1999)
 
     assert list(actual.values_list("year", "month", "price", "journal")) == [
         (1999, 1, 1, main_user.journal.pk),
@@ -175,16 +158,17 @@ SUMMED = {
 }
 
 
-@pytest.mark.parametrize("service, factory", KINDS)
-def test_summed_by_month(main_user, second_user, service, factory):
-    category, february, expect = SUMMED[factory]
+@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
+def test_summed_by_month(main_user, second_user, kind):
+    category, february, expect = SUMMED[kind.factory]
     for plan in february:
-        factory(year=1999, month=2, **(category | plan))
-    factory(year=1999, month=1, price=1, **category)
-    factory(year=1974, month=1, price=100, **category)
-    factory(year=1999, month=1, price=1000, journal=second_user.journal, **category)
+        kind.factory(year=1999, month=2, **(category | plan))
+    kind.factory(year=1999, month=1, price=1, **category)
+    kind.factory(year=1974, month=1, price=100, **category)
+    theirs = {"journal": second_user.journal, **category}
+    kind.factory(year=1999, month=1, price=1000, **theirs)
 
-    actual = list(service(main_user).summed_by_month(1999))
+    actual = list(kind.service(main_user).summed_by_month(1999))
 
     assert actual == [{"month": 1, "amount": 1}, {"month": 2, "amount": expect}]
 
@@ -323,16 +307,16 @@ def test_day_pivot_table(main_user):
     assert actual == {"Dienai": {2: 22, 12: 222}}
 
 
-@pytest.mark.parametrize("service", SERVICES)
-def test_summed_by_month_joins_no_table(main_user, service):
-    sql = str(service(main_user).summed_by_month(1999).query)
+@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
+def test_summed_by_month_joins_no_table(main_user, kind):
+    sql = str(kind.service(main_user).summed_by_month(1999).query)
 
     assert "JOIN" not in sql
 
 
-@pytest.mark.parametrize("service", SERVICES)
-def test_plans_do_not_join_the_journal(main_user, service):
-    sql = str(service(main_user).items().query)
+@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
+def test_plans_do_not_join_the_journal(main_user, kind):
+    sql = str(kind.service(main_user).items().query)
 
     assert "journals_journal" not in sql
 
