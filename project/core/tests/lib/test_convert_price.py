@@ -12,6 +12,7 @@ from ...lib.convert_price import (
     float_to_int_cents,
     int_cents_to_float,
 )
+from ..utils import NO_AMOUNT
 
 
 @st.composite
@@ -239,8 +240,7 @@ def test_price_never_empty_shows_a_missing_value_as_empty():
 def test_price_never_empty_rejects_both_empty(price, fee):
     form = _PriceForm(data={"price": price, "fee": fee})
 
-    assert not form.is_valid()
-    assert set(form.errors) == {"price", "fee"}
+    assert form.errors == {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}
 
 
 def test_price_never_empty_accepts_one_of_the_two():

@@ -14,6 +14,7 @@ from ...core.tests.utils import (
     INVALID_CHOICE,
     REQUIRED,
     at_least,
+    MONEY_TOO_LARGE,
     at_most,
     count_queries,
     flat_figure_cells,
@@ -577,13 +578,13 @@ def test_import_save_takes_a_receipt_dated_next_year(client_logged, account, pie
 def test_import_save_takes_the_largest_line(client_logged, account, pieno):
     keyword = "ß" * 50
     row = _jogurt_row(
-        pieno, title=keyword, keyword=keyword, price="21474836,47", amount="2147483647"
+        pieno, title=keyword, keyword=keyword, price="10000000", amount="2147483647"
     )
 
     _post_save(client_logged, [row], account)
 
     saved = Expense.objects.values_list("price", "quantity")
-    assert list(saved) == [(2147483647, 2147483647)]
+    assert list(saved) == [(1000000000, 2147483647)]
     assert ExpenseKeyword.objects.get().keyword == "s" * 100
 
 
@@ -693,13 +694,13 @@ _LINE_OFF_THE_RECEIPT = (
         pytest.param(
             {"price": "30000000"},
             {},
-            _error(at_most(21474836.47)),
+            _error(MONEY_TOO_LARGE),
             id="price_too_big",
         ),
         pytest.param(
             {"price": "-1e307"},
             {},
-            _error(at_least(-21474836.47)),
+            _error(at_least(-10000000)),
             id="price_far_below_zero",
         ),
         pytest.param(

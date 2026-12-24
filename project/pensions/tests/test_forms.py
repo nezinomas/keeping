@@ -183,8 +183,8 @@ NOT_NEGATIVE = at_least(0)
     "posted, errors",
     [
         ({"price": "0", "fee": "0"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
-        ({"price": "-10"}, {"price": [NOT_NEGATIVE, NO_AMOUNT], "fee": [NO_AMOUNT]}),
-        ({"fee": "-10"}, {"price": [NO_AMOUNT], "fee": [NOT_NEGATIVE, NO_AMOUNT]}),
+        ({"price": "-10"}, {"price": [NOT_NEGATIVE]}),
+        ({"fee": "-10"}, {"fee": [NOT_NEGATIVE]}),
     ],
     ids=["zero", "negative_price", "negative_fee"],
 )

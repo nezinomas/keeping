@@ -8,7 +8,8 @@ from ..accounts.models import Account
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
 from ..core.lib.form_fields import (
-    CommaFloatField,
+    MONEY_MAX,
+    MoneyField,
     PreloadedModelChoiceField,
     date_field,
 )
@@ -100,11 +101,10 @@ class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
         }
 
 
-def _column_max(name):
-    # Django's table of what every database holds: MariaDB's own unsigned price takes
-    # twice the signed columns a balance is saved in
-    kind = Expense._meta.get_field(name).get_internal_type()
-    return BaseDatabaseOperations.integer_field_ranges[kind][1]
+# the most a quantity's column holds, the same on every database
+_QUANTITY_MAX = BaseDatabaseOperations.integer_field_ranges[
+    Expense._meta.get_field("quantity").get_internal_type()
+][1]
 
 
 class KeywordField(forms.CharField):
@@ -116,14 +116,13 @@ class KeywordField(forms.CharField):
 
 class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form):
     price_fields = ("price",)
-    _price_max = int_cents_to_float(_column_max("price"))
-    # in cents, kept when `clean` refuses the price; one past the column counts nought
+    # in cents, kept when `clean` refuses the price; one past the limit counts nought
     # here, and the page's own script adds it up
     typed_price = 0
     title = forms.CharField(required=False)
-    amount = forms.IntegerField(required=False, max_value=_column_max("quantity"))
+    amount = forms.IntegerField(required=False, max_value=_QUANTITY_MAX)
     # below as above: the cents of a price past 1e306 overflow, its sign no matter
-    price = CommaFloatField(required=False, min_value=-_price_max, max_value=_price_max)
+    price = MoneyField(required=False, min_value=-MONEY_MAX)
     is_deposit = forms.BooleanField(required=False, widget=forms.HiddenInput())
     skip = forms.BooleanField(required=False)
     expense_type = PreloadedModelChoiceField(

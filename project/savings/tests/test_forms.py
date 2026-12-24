@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
+    at_least,
     count_queries,
     not_a_choice,
     slug_taken,
@@ -491,7 +492,28 @@ def test_saving_date_after_the_parent_closed(
     assert form.errors == errors
 
 
-def test_saving_price_null_and_fee_null(main_user):
+@pytest.mark.parametrize(
+    "posted, errors",
+    [
+        pytest.param(
+            {"price": "", "fee": ""},
+            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            id="empty",
+        ),
+        pytest.param(
+            {"price": "0", "fee": "0"},
+            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            id="zero",
+        ),
+        pytest.param(
+            {"price": "-10", "fee": ""}, {"price": [at_least(0)]}, id="negative_price"
+        ),
+        pytest.param(
+            {"price": "", "fee": "-10"}, {"fee": [at_least(0)]}, id="negative_fee"
+        ),
+    ],
+)
+def test_saving_price_and_fee_need_a_positive_one(main_user, posted, errors):
     a = AccountFactory()
     t = SavingTypeFactory()
 
@@ -500,15 +522,14 @@ def test_saving_price_null_and_fee_null(main_user):
         today=TODAY,
         data={
             "date": "2000-01-01",
-            "price": "",
-            "fee": "",
             "remark": "remark",
             "account": a.pk,
             "saving_type": t.pk,
+            **posted,
         },
     )
 
-    assert form.errors == {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(

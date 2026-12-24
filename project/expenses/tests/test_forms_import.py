@@ -8,6 +8,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
+    MONEY_TOO_LARGE,
     REQUIRED,
     at_most,
     too_long,
@@ -181,7 +182,7 @@ def test_line_form_names_offered_for_import_year(main_user):
         ),
         ({"keyword": "jog"}, {}),
         ({"title": "a" * 100, "keyword": "a" * 100}, {}),
-        ({"price": "21474836,47"}, {}),
+        ({"price": "10000000"}, {}),
         ({"amount": "2147483647"}, {}),
         (
             {"title": ""},
@@ -207,7 +208,7 @@ def test_line_form_names_offered_for_import_year(main_user):
             {"title": "ß" * 51, "keyword": "ß" * 51},
             {"keyword": [too_long(100, 102)]},
         ),
-        ({"price": "21474836,48"}, {"price": [at_most(21474836.47)]}),
+        ({"price": "10000000,01"}, {"price": [MONEY_TOO_LARGE]}),
         ({"amount": "2147483648"}, {"amount": [at_most(2147483647)]}),
         (
             {"title": "Bananai", "keyword": "obuoliai"},
@@ -231,7 +232,7 @@ def test_line_form_names_offered_for_import_year(main_user):
         "keyword_too_short",
         "keyword_too_long",
         "keyword_too_long_once_normalised",
-        "price_past_the_column",
+        "price_past_the_limit",
         "amount_past_the_column",
         "keyword_not_in_title",
     ],

@@ -7,7 +7,6 @@ from django.urls import reverse
 
 from ...core.tests.utils import (
     INVALID_CHOICE,
-    NO_AMOUNT,
     REQUIRED,
     clean_content,
     closed_fold,
@@ -60,8 +59,6 @@ def test_pensions_save(client_logged):
                 ("date", "Įveskite tinkamą datą."),
                 ("pension_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
-                ("price", NO_AMOUNT),
-                ("fee", NO_AMOUNT),
             ],
             models.Pension,
             id="pension",

@@ -6,7 +6,7 @@ from django.utils.translation import gettext_lazy
 from ..accounts.models import Account
 from ..core.lib.convert_price import PriceToCentsFormMixin
 from ..core.lib.form_fields import (
-    CommaFloatField,
+    MoneyField,
     PreloadedModelChoiceField,
     date_field,
 )
@@ -21,7 +21,7 @@ class WorthForm(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm):
     # the owner field is declared, not in Meta.fields: model validation would
     # query it once per form; the formset hands every form the same owners
     price_fields = ("price",)
-    price = CommaFloatField(min_value=0, required=False, label="")
+    price = MoneyField(min_value=0, required=False, label="")
 
     class Meta:
         fields = ["date", "price"]

@@ -484,6 +484,11 @@ TITLE_CHARACTERS = (
 EXPANDS = "Pavadinime negali būti „½“."
 # a saving's or pension's refusal of an empty Amount beside an empty Fee
 NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
+# a money field's refusal of an amount past core's MONEY_MAX
+MONEY_TOO_LARGE = "Suma negali būti didesnė nei 10.000.000."
+# the receipt import's refusals of what its lines add up to
+RECEIPT_TOO_LARGE = "Čekio suma negali būti didesnė nei 10.000.000."
+RECEIPT_TOO_MANY = "Čekio kiekis negali būti didesnis nei 2.147.483.647."
 
 
 def account_closed(year: int) -> str:

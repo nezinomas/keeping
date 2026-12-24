@@ -3,10 +3,15 @@ from datetime import date
 from django import forms
 from django.core.exceptions import ValidationError
 from django.forms.models import ModelChoiceIterator
+from django.template.defaultfilters import floatformat
+from django.utils.translation import gettext as _
 
 from ...users.models import User
 from .date import set_date_with_user_year
 from .form_widgets import DatePickerWidget, DecimalCommaWidget
+
+# in euros; a balance's column holds 21 474 836,47, so the limit leaves room beside it
+MONEY_MAX = 10_000_000
 
 
 def date_field(field, user: User, today: date):
@@ -30,6 +35,18 @@ class CommaFloatField(forms.FloatField):
             value = value.strip().replace(",", ".")
 
         return super().to_python(value)
+
+
+def validate_money(value):
+    if value > MONEY_MAX:
+        raise ValidationError(
+            _("The amount cannot be more than %(limit)s."),
+            params={"limit": floatformat(MONEY_MAX, "0g")},
+        )
+
+
+class MoneyField(CommaFloatField):
+    default_validators = [validate_money]
 
 
 class PreloadedModelChoiceIterator(ModelChoiceIterator):
