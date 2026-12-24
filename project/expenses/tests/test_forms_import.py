@@ -383,7 +383,7 @@ def test_formset_reads_no_shop_money_line_without_shop_money(main_user):
 def test_formset_lines_total_sums_the_prices_typed(main_user):
     data = management_data(3)
     data |= row_data(0, price="5,00") | row_data(1, price="3,00")
-    # a blank row is never cleaned
+    # a price left blank counts as nought
     data |= row_data(2, title="", amount="", price="")
 
     formset = _formset(data, main_user)

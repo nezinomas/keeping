@@ -134,6 +134,8 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
             kwargs["choices"] = ReviewChoices.load(user, year)
         self.choices = kwargs.pop("choices")
         super().__init__(*args, **kwargs)
+        # a formset lets a blank line past the posted INITIAL_FORMS through uncleaned
+        self.empty_permitted = False
 
         self.fields["expense_type"].queryset = ExpenseTypeModelService(user).items()
         self.fields["expense_type"].preload(self.choices.types)

@@ -639,6 +639,22 @@ def test_import_save_refused_draws_the_names_of_its_year(
     assert _is_selected(select, name.pk)
 
 
+_BLANK_LINE = {
+    "title": "",
+    "amount": "",
+    "price": "",
+    "expense_type": "",
+    "expense_name": "",
+    "keyword": "",
+}
+
+_TITLE_REQUIRED = (
+    r'<input\b[^>]*name="form-0-title"[^>]*>\s*'
+    + _hook("div", "invalid-feedback")
+    + r"[^>]*>"
+    + re.escape(REQUIRED)
+)
+
 # its error, and the first line's radio chosen
 _LINE_OFF_THE_RECEIPT = (
     _hook("div", "invalid-feedback")
@@ -650,15 +666,8 @@ _LINE_OFF_THE_RECEIPT = (
 @pytest.mark.parametrize(
     "row, receipt, pattern",
     [
-        pytest.param(
-            {"title": ""},
-            {},
-            r'<input\b[^>]*name="form-0-title"[^>]*>\s*'
-            + _hook("div", "invalid-feedback")
-            + r"[^>]*>"
-            + re.escape(REQUIRED),
-            id="title_blank",
-        ),
+        pytest.param({"title": ""}, {}, _TITLE_REQUIRED, id="title_blank"),
+        pytest.param(_BLANK_LINE, {}, _TITLE_REQUIRED, id="line_blank"),
         pytest.param(
             {},
             {"shop_money": "100", "shop_money_line": "5"},
