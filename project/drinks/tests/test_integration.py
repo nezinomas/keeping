@@ -1,6 +1,7 @@
 from datetime import date
 
 import pytest
+import time_machine
 from parameterized import parameterized
 
 from ...core.tests.browser import TOOLTIP_ON_THE_FIRST, TOOLTIP_SPAN, Browser
@@ -107,6 +108,30 @@ class DrinksChartRuleLabel(Browser):
             [11.2, "Mažos rizikos riba: 11.2", "chart-rule-label--muted"],
             [28, "Aukštos rizikos riba: 28.0", "chart-rule-label--harm"],
         ]
+
+    # a week of 200 Std Av leaves a label room between Weekly's rules, one of 400 does
+    # not; in 1998, 1999 is a Coming year: Weekly holds no week, Heavy days still draws
+    @parameterized.expand(
+        [
+            ("midway", "2000-06-15", 200, "weekly", ["11.2", "28.0"]),
+            ("over_both", "2000-06-15", 400, "weekly", ["11.2", "28.0"]),
+            ("coming_year", "1998-06-15", 1, "heavy", ["3", "6"]),
+        ]
+    )
+    def test_risk_rules_keep_their_labels(self, _, today, stdav, chart, levels):
+        DrinkFactory(date=date(1998, 1, 1))
+        DrinkFactory(date=date(1999, 1, 4), stdav=stdav)
+        errors = self.watch_page_errors()
+        with time_machine.travel(today):
+            self.open("/drinks/")
+            self.click_tab("risk")
+
+        labels = _rule_labels(
+            self.page, f"#chart-{chart}-container", "s => s.textContent"
+        )
+        low, high = levels
+        texts = [f"Mažos rizikos riba: {low}", f"Aukštos rizikos riba: {high}"]
+        assert (labels, errors) == (texts, [])
 
 
 def _as_opened(test):

@@ -4,6 +4,7 @@ function chartDrinksWeekly(idData, idContainer) {
     Highcharts.chart(idContainer, {
         chart: {
             type: "column",
+            events: { render: drinksClearRuleLabels },
         },
         legend: {
             enabled: false,

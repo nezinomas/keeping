@@ -4,6 +4,7 @@ function chartDrinksHeavyDays(idData, idContainer) {
     Highcharts.chart(idContainer, {
         chart: Highcharts.merge(PAPER_PANE_TITLE_SPACE, {
             type: "column",
+            events: { render: drinksClearRuleLabels },
         }),
         legend: {
             enabled: false,
