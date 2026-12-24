@@ -10,7 +10,7 @@ from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....plans.tests.factories import IncomePlanFactory
 from ....savings.tests.factories import SavingTypeFactory
 from ...services.forecast.calculators import ForecastCalculator
-from ...services.forecast.dtos import ForecastDataDTO
+from ...services.forecast.dtos import AveragesDTO, CurrentMonthDTO, ForecastDataDTO
 from ...services.forecast.presenters import get_month, load_service
 from ...services.forecast.providers import ForecastDataProvider
 from ...services.index.presenters import YearStripFigure
@@ -48,98 +48,121 @@ def _edited(data, edits):
     return SimpleNamespace(**data)
 
 
-def test_current_month():
-    data = _three_months(expenses={3: 1}, savings={3: 2}, incomes={3: 3})
-
-    actual = ForecastCalculator(month=4, data=data).current_month()
-
-    assert (
-        actual.expenses,
-        actual.savings,
-        actual.incomes,
-        actual.planned_incomes,
-    ) == (
-        1,
-        2,
-        3,
-        7,
-    )
-
-
+# each figure the calculator gives: a month's own, the past months', the plans to come,
+# and the year's forecast from them
 @pytest.mark.parametrize(
-    "month, data, expect",
+    "read, month, data, expect",
     [
-        pytest.param(4, _three_months(), 12.0, id="three_months"),
         pytest.param(
-            4, _three_months(savings_close={2: 2}), 14, id="with_savings_close"
+            ForecastCalculator.current_month,
+            4,
+            _three_months(expenses={3: 1}, savings={3: 2}, incomes={3: 3}),
+            CurrentMonthDTO(expenses=1, savings=2, incomes=3, planned_incomes=7),
+            id="current_month",
         ),
-        pytest.param(1, _empty(), 0, id="no_data"),
-    ],
-)
-def test_balance(month, data, expect):
-    assert ForecastCalculator(month=month, data=data).balance() == expect
-
-
-@pytest.mark.parametrize(
-    "month, data, expect",
-    [
-        pytest.param(4, _three_months(), 17.0, id="three_months"),
-        pytest.param(1, _empty(), 0, id="no_data"),
-        pytest.param(1, _empty(planned_incomes={3: 1}), 1, id="only_planned_data"),
-    ],
-)
-def test_planned_incomes(month, data, expect):
-    assert ForecastCalculator(month=month, data=data).planned_incomes() == expect
-
-
-@pytest.mark.parametrize(
-    "month, data, expect",
-    [
         pytest.param(
+            ForecastCalculator.balance,
+            4,
+            _three_months(),
+            12,
+            id="balance-three_months",
+        ),
+        pytest.param(
+            ForecastCalculator.balance,
+            4,
+            _three_months(savings_close={1: 3, 2: 2}),
+            17,
+            id="balance-with_savings_close",
+        ),
+        pytest.param(ForecastCalculator.balance, 1, _empty(), 0, id="balance-no_data"),
+        pytest.param(
+            ForecastCalculator.planned_incomes,
+            4,
+            _three_months(),
+            17,
+            id="planned_incomes-three_months",
+        ),
+        pytest.param(
+            ForecastCalculator.planned_incomes,
+            1,
+            _empty(),
+            0,
+            id="planned_incomes-no_data",
+        ),
+        pytest.param(
+            ForecastCalculator.planned_incomes,
+            1,
+            _empty(planned_incomes={3: 1}),
+            1,
+            id="planned_incomes-only_planned_data",
+        ),
+        pytest.param(
+            ForecastCalculator.medians,
             7,
             _three_months(
                 expenses={3: 6.0, 4: 16.0, 5: 26.0},
                 savings={3: 7.0, 4: 17.0, 5: 27.0},
             ),
-            (4.5, 6.5),
-            id="six_months",
+            AveragesDTO(expenses=4.5, savings=6.5),
+            id="medians-six_months",
         ),
-        pytest.param(1, _empty(), (0, 0), id="no_data"),
-    ],
-)
-def test_medians(month, data, expect):
-    actual = ForecastCalculator(month=month, data=data).medians()
-
-    assert (actual.expenses, actual.savings) == expect
-
-
-@pytest.mark.parametrize(
-    "month, data, expect",
-    [
-        pytest.param(4, _three_months(), -27, id="three_months"),
         pytest.param(
-            4, _three_months(savings_close={2: 2}), -25, id="with_savings_close"
+            ForecastCalculator.medians,
+            1,
+            _empty(),
+            AveragesDTO(expenses=0, savings=0),
+            id="medians-no_data",
         ),
-        pytest.param(1, _empty(), 0, id="no_data"),
-        pytest.param(1, _empty(planned_incomes={3: 1}), 1, id="only_planned_data"),
+        pytest.param(
+            ForecastCalculator.forecast,
+            4,
+            _three_months(),
+            -27,
+            id="forecast-three_months",
+        ),
+        pytest.param(
+            ForecastCalculator.forecast,
+            4,
+            _three_months(savings_close={2: 2}),
+            -25,
+            id="forecast-with_savings_close",
+        ),
+        pytest.param(
+            ForecastCalculator.forecast, 1, _empty(), 0, id="forecast-no_data"
+        ),
+        pytest.param(
+            ForecastCalculator.forecast,
+            1,
+            _empty(planned_incomes={3: 1}),
+            1,
+            id="forecast-only_planned_data",
+        ),
+        # the current month's figure past its estimate
+        pytest.param(
+            ForecastCalculator.forecast,
+            4,
+            _three_months(expenses={3: 100}),
+            -125,
+            id="forecast-expenses_over_their_median",
+        ),
+        pytest.param(
+            ForecastCalculator.forecast,
+            4,
+            _three_months(incomes={3: 100}),
+            66,
+            id="forecast-incomes_over_their_plan",
+        ),
+        pytest.param(
+            ForecastCalculator.forecast,
+            4,
+            _three_months(savings={3: 100}),
+            -122,
+            id="forecast-savings_over_their_median",
+        ),
     ],
 )
-def test_forecast(month, data, expect):
-    assert ForecastCalculator(month=month, data=data).forecast() == expect
-
-
-@pytest.mark.parametrize(
-    "field, expect",
-    [
-        pytest.param("expenses", -125, id="expenses_over_their_median"),
-        pytest.param("incomes", 66, id="incomes_over_their_plan"),
-        pytest.param("savings", -122, id="savings_over_their_median"),
-    ],
-)
-def test_forecast_takes_the_current_months_figure_past_its_estimate(field, expect):
-    data = _three_months(**{field: {3: 100}})
-
-    assert ForecastCalculator(month=4, data=data).forecast() == expect
+def test_the_calculator_gives_each_figure(read, month, data, expect):
+    assert read(ForecastCalculator(month=month, data=data)) == expect
 
 
 @pytest.mark.parametrize(

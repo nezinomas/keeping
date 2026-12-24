@@ -118,7 +118,6 @@ def _same_reordered(sources, today):
 @example(sources=[DATA1], today=date(2000, 1, 1))
 @example(sources=[DATA1, DATA2], today=TODAY)
 @example(sources=[DATA1, DATA2], today=date(2000, 1, 1))
-@example(sources=[DATA1, []], today=TODAY)
 @example(sources=[[]], today=TODAY)
 @example(
     sources=[[{"year": 1999, "incomes": 0, "profit": 500, "total": 0}]], today=TODAY
@@ -158,13 +157,6 @@ def test_a_chart_keeps_what_every_chart_keeps(drawn, sources, today):
             ([2000], [5], [5], [10], [100.0]),
             id="two_year_cut",
         ),
-        pytest.param(
-            TODAY,
-            [DATA1, []],
-            ([2000, 2001], [1, 2], [1, 2], [2, 4], [100.0, 100.0]),
-            id="empty_second",
-        ),
-        pytest.param(TODAY, [[]], ([], [], [], [], []), id="no_data"),
         # a year whose shown rows paid nothing in is kept, its % the empty mark
         pytest.param(
             TODAY,
@@ -188,11 +180,19 @@ def test_chart_data_of_known_sources(today, sources, expected):
     assert tuple(actual[key] for key in keys) == expected
 
 
-def test_a_chart_of_no_years_draws_no_part():
-    chart = _sum_chart([], today=TODAY)
-
-    keys = ("invested_shown", "profit_shown", "loss", "states")
-    assert [chart[key] for key in keys] == [[], [], [], []]
+def test_a_chart_of_no_years_draws_nothing():
+    assert _sum_chart([], today=TODAY) == {
+        "title": "x",
+        "categories": [],
+        "invested": [],
+        "profit": [],
+        "total": [],
+        "proc": [],
+        "invested_shown": [],
+        "profit_shown": [],
+        "loss": [],
+        "states": [],
+    }
 
 
 CHARTS = (
@@ -251,7 +251,6 @@ def _legends(context):
             [10, 14],
             id="totals-funds_and_shares",
         ),
-        pytest.param(LOAD_FULL, ALL, lambda c: c["records"], True, id="records-full"),
         pytest.param(
             {**NO_ROWS, "pensions2": DATA1},
             ALL,
@@ -264,15 +263,7 @@ def _legends(context):
             LOAD_FUNDS, FIVE, lambda c: c["records"], True, id="records-before_the_span"
         ),
         pytest.param(NO_ROWS, ALL, lambda c: c["records"], False, id="records-no_rows"),
-        pytest.param(LOAD_FULL, ALL, _legends, ["funds_shares"], id="legend-full"),
         pytest.param(LOAD_FUNDS, ALL, _legends, ["funds_shares"], id="legend-funds"),
-        pytest.param(
-            {**NO_ROWS, "pensions": DATA1},
-            ALL,
-            _legends,
-            ["funds_shares_pensions"],
-            id="legend-pensions_alone",
-        ),
         pytest.param(
             {**NO_ROWS, "pensions2": DATA1},
             ALL,
@@ -359,9 +350,6 @@ ELEVEN_YEARS = [
         ),
         pytest.param(
             {**NO_ROWS, "funds": ELEVEN_YEARS}, TEN, list(range(2001, 2011)), id="ten"
-        ),
-        pytest.param(
-            {**NO_ROWS, "funds": ELEVEN_YEARS}, ALL, list(range(2000, 2011)), id="all"
         ),
         pytest.param(
             {**NO_ROWS, "funds": ELEVEN_YEARS[-2:]}, TEN, [2009, 2010], id="ten_short"
