@@ -177,10 +177,8 @@ class LoadExpenseName(ListViewMixin):
         self.object_list = []
         if expense_type_pk:
             year = int_or_zero(request.GET.get("year")) or request.user.selected_year()
-            self.object_list = (
-                ExpenseNameModelService(request.user)
-                .year(year)
-                .filter(parent=expense_type_pk)
+            self.object_list = ExpenseNameModelService(request.user).of_type(
+                expense_type_pk, year
             )
 
         return self.render_to_response({"object_list": self.object_list})

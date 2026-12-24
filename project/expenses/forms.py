@@ -40,18 +40,12 @@ class ExpenseNameChoicesMixin:
         # a ModelForm's instance reaches here through its initial
         return self._posted_expense_type_pk() or self._initial_expense_type_pk()
 
-    def _overwrite_expense_name_query(self):
-        self._set_expense_name_choices(self._expense_type_pk())
-
     def _set_expense_name_choices(self, expense_type_pk):
-        qs = ExpenseNameModelService(self.user).none()
+        service = ExpenseNameModelService(self.user)
+        qs = service.none()
 
         if expense_type_pk:
-            qs = (
-                ExpenseNameModelService(self.user)
-                .year(self.names_year())
-                .filter(parent=expense_type_pk)
-            )
+            qs = service.of_type(expense_type_pk, self.names_year())
 
         self.fields["expense_name"].queryset = qs
 
@@ -115,7 +109,7 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self._initial_fields_values()
         self._overwrite_account_query()
         self._overwrite_expense_type_query()
-        self._overwrite_expense_name_query()
+        self._set_expense_name_choices(self._expense_type_pk())
         self._set_htmx_attributes()
         self._translate_fields()
         self._set_widgets()

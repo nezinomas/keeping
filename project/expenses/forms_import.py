@@ -126,7 +126,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
 
         self.fields["expense_type"].queryset = ExpenseTypeModelService(user).items()
         self.fields["expense_type"].preload(self.choices.types)
-        self._overwrite_expense_name_query()
+        self._set_expense_name_choices(self._expense_type_pk())
         self._set_htmx_attributes()
         self._translate_fields()
 
