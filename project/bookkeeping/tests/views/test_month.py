@@ -1213,10 +1213,19 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
         pytest.param(r"<[^>]*\shx-trigger=", [], id="no_listener"),
     ],
 )
-def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn):
-    # the Expenses of the days either side are not this day's
+def test_an_empty_opened_day_draws_only_its_notice(
+    client_logged, second_user, markup, drawn
+):
+    # the Expenses of the days either side, and another journal's of the day itself
     ExpenseFactory(date=date(1998, 12, 31))
     ExpenseFactory(date=date(1999, 1, 2))
+    theirs = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
+    ExpenseFactory(
+        date=date(1999, 1, 1),
+        account=AccountFactory(title="Their Account", journal=second_user.journal),
+        expense_type=theirs,
+        expense_name=ExpenseNameFactory(parent=theirs),
+    )
 
     actual = client_logged.get(OPENED_DAY_URL).content.decode("utf-8")
 
