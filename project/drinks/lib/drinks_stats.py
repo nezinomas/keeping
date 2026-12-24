@@ -13,6 +13,11 @@ def days_dry_until(year: int, today: date) -> date:
     return min(today, date(year, 12, 31))
 
 
+def no_higher(current: float, previous: float) -> bool:
+    """One total split over other days sums to a float a hair apart: still equal."""
+    return current - previous < 1e-9
+
+
 @dataclass(frozen=True)
 class DataRow:
     date: date
@@ -51,7 +56,7 @@ class YearOverYear:
     def improving(self) -> bool:
         """Less is improving, so a figure where more is better needs its own
         rule. Equal improves: last year is not above itself."""
-        return self.current <= self.previous
+        return no_higher(self.current, self.previous)
 
 
 @dataclass(frozen=True)

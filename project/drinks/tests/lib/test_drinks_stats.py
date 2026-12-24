@@ -211,7 +211,13 @@ def test_year_is_the_year_asked_for_when_empty(drink_converter):
 
 @pytest.mark.parametrize(
     "current, previous, expect",
-    [(1.0, 2.0, True), (2.0, 1.0, False), (2.0, 2.0, True)],
+    [
+        (1.0, 2.0, True),
+        (2.0, 1.0, False),
+        (2.0, 2.0, True),
+        (0.1 + 0.2, 0.3, True),  # one total, split over other days
+        (0.0045260, 0.0045251, False),  # a real rise of a year's average per day
+    ],
 )
 def test_a_year_equal_to_the_last_one_crosses_nothing(current, previous, expect):
     """Harm means a threshold was crossed, and last year's own figure is not

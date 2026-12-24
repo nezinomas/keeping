@@ -118,6 +118,20 @@ def test_rolling_average_seeds_from_previous_december(converter):
             id="higher",
         ),
         pytest.param(
+            [
+                _row(date(2026, 1, 18), 0.3),
+                _row(date(2026, 1, 19), 0.1),
+                _row(date(2026, 1, 20), 0.2),  # 0.1 + 0.2 > 0.3 in floats
+            ],
+            (0.3, 0.3, 0.0, True),
+            id="equal_split_over_other_days",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 18), 100), _row(date(2026, 1, 19), 100.04)],
+            (100, 100, 0.0, False),
+            id="a_rise_too_small_to_show",
+        ),
+        pytest.param(
             [_row(date(2026, 1, 27), 4)],
             (4, 0.0, 0.0, False),
             id="no_prior_drink_has_no_percentage",
@@ -163,12 +177,45 @@ def test_period_straddles_year_boundary(converter):
     assert p.improving is True
 
 
-def test_ytd_vs_last_year(converter):
-    current = [_row(date(2026, 1, 1), 10), _row(date(2026, 2, 1), 5)]
-    past = [
-        _row(date(2025, 1, 1), 20),
-        _row(date(2025, 4, 10), 100),  # after today's month and day, left out
-    ]
+@pytest.mark.parametrize(
+    "current, past, expected",
+    [
+        pytest.param(
+            [_row(date(2026, 1, 1), 10), _row(date(2026, 2, 1), 5)],
+            [
+                _row(date(2025, 1, 1), 20),
+                _row(date(2025, 4, 10), 100),  # after today's month and day, left out
+            ],
+            (15, 20, 25.0, True),  # abs(15 - 20) / 20 * 100
+            id="lower",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 1), 10)],
+            [_row(date(2025, 2, 1), 10)],
+            (10, 10, 0.0, True),
+            id="equal",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 1), 100.04)],
+            [_row(date(2025, 2, 1), 100)],
+            (100.04, 100, 0.0, False),
+            id="a_rise_too_small_to_show",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 1), 0.1), _row(date(2026, 1, 2), 0.2)],
+            [_row(date(2025, 2, 1), 0.3)],
+            (pytest.approx(0.3), 0.3, 0.0, True),  # 0.1 + 0.2 > 0.3 in floats
+            id="equal_split_over_other_days",
+        ),
+        pytest.param(
+            [],
+            [_row(date(2025, 4, 10), 100)],  # after today's month and day, left out
+            (0, 0, 0.0, True),
+            id="both_dry_to_date",
+        ),
+    ],
+)
+def test_ytd_vs_last_year(converter, current, past, expected):
     stats = TrendStats(
         converter,
         current_daily=current,
@@ -179,12 +226,12 @@ def test_ytd_vs_last_year(converter):
 
     ytd = stats.compare_year_to_date()
 
-    assert ytd.current_year_average == 15
-    assert ytd.previous_year_average == 20
     assert (
-        ytd.percentage_change == 25.0
-    )  # magnitude; direction is carried by `improving`
-    assert ytd.improving is True
+        ytd.current_year_average,
+        ytd.previous_year_average,
+        ytd.percentage_change,
+        ytd.improving,
+    ) == expected
     assert ytd.has_past is True
 
 
