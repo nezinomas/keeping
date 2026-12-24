@@ -29,6 +29,7 @@ from ..tests.factories import (
     IncomePlanFactory,
     IncomeTypeFactory,
     NecessaryPlan,
+    NecessaryPlanFactory,
     SavingPlan,
     SavingPlanFactory,
     SavingTypeFactory,
@@ -62,6 +63,11 @@ DUPLICATE_MESSAGES = {
     DayPlan: "1999 metai jau turi tikslą.",
 }
 
+NO_MONTH = "Reikia įvesti bent vieno mėnesio sumą."
+
+# what the browser posts for months left empty
+BLANK_MONTHS = dict.fromkeys(MONTHS, "")
+
 YEARS_OUT_OF_RANGE = [
     pytest.param(1973, at_least(1974), id="1973"),
     pytest.param(2051, at_most(2050), id="2051"),
@@ -91,6 +97,32 @@ def test_plan_month_under_a_cent_is_refused(main_user, kind):
     form = kind.form(user=main_user, today=TODAY, data=data)
 
     assert form.errors == {month: [at_least("0.01")] for month in MONTHS}
+
+
+@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
+def test_a_new_plan_without_a_month_is_refused(main_user, kind):
+    types = {f: t.pk for f, t in _owned_types(kind, main_user.journal).items()}
+    data = {"year": 1999, **kind.extra, **types, **BLANK_MONTHS}
+
+    form = kind.form(user=main_user, today=TODAY, data=data)
+
+    assert form.errors == {"__all__": [NO_MONTH]}
+
+
+def test_a_new_plan_of_december_alone_is_saved(main_user):
+    income_type = IncomeTypeFactory()
+    data = {**BLANK_MONTHS, "december": 2.5}
+
+    form = IncomePlanForm(
+        data={"year": 1999, "income_type": income_type.pk, **data},
+        user=main_user,
+        today=TODAY,
+    )
+    assert form.is_valid(), form.errors
+    form.save()
+
+    actual = IncomePlan.objects.values_list("year", "month", "price", "income_type")
+    assert list(actual) == [(1999, 12, 250, income_type.pk)]
 
 
 @pytest.mark.parametrize("year, message", YEARS_OUT_OF_RANGE)
@@ -337,6 +369,32 @@ def test_plan_save_leaves_another_category_alone(main_user, kind, differs_in):
     )
 
 
+def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
+    rent, food = ExpenseTypeFactory(title="Rent"), ExpenseTypeFactory(title="Food")
+    mine = {"year": 1999, "expense_type": rent, "title": "Mine"}
+    january = NecessaryPlanFactory(**mine, month=1, price=100)
+    NecessaryPlanFactory(**mine, month=12, price=200)
+    NecessaryPlanFactory(**{**mine, "year": 1998}, month=1, price=300)
+    NecessaryPlanFactory(**{**mine, "year": 2000}, month=1, price=400)
+    NecessaryPlanFactory(**{**mine, "title": "Other"}, month=1, price=500)
+    NecessaryPlanFactory(**{**mine, "expense_type": food}, month=1, price=600)
+
+    data = {**mine, "expense_type": rent.pk, **BLANK_MONTHS}
+    form = NecessaryPlanForm(data, instance=january, user=main_user, today=TODAY)
+    assert form.is_valid(), form.errors
+    form.save()
+
+    actual = NecessaryPlan.objects.order_by("price").values_list(
+        "year", "expense_type__title", "title", "month", "price"
+    )
+    assert list(actual) == [
+        (1998, "Rent", "Mine", 1, 300),
+        (2000, "Rent", "Mine", 1, 400),
+        (1999, "Rent", "Other", 1, 500),
+        (1999, "Food", "Mine", 1, 600),
+    ]
+
+
 def test_a_saving_plan_edit_saves_on_its_own_closed_fund(main_user):
     main_user.year = 1999
     own = SavingTypeFactory(title="Own", closed=1998)
@@ -410,18 +468,50 @@ def test_a_new_saving_plan_reads_its_fund_in_the_plan_year(main_user, year, erro
     assert form.errors == errors
 
 
-def test_a_wrong_month_is_named_before_any_other_refusal(main_user):
+@pytest.mark.parametrize(
+    "january, field, message",
+    [
+        pytest.param(0, "january", at_least("0.01"), id="zero"),
+        pytest.param("", "__all__", NO_MONTH, id="none"),
+    ],
+)
+def test_a_month_refusal_hides_the_duplicate_and_the_closed_fund(
+    main_user, january, field, message
+):
     main_user.year = 1999
     fund = SavingTypeFactory(closed=2000)
     SavingPlanFactory(journal=main_user.journal, year=2001, saving_type=fund)
 
     form = SavingPlanForm(
-        data={"year": 2001, "saving_type": fund.pk, "january": 0},
+        data={"year": 2001, "saving_type": fund.pk, "january": january},
         user=main_user,
         today=TODAY,
     )
 
-    assert form.errors == {"january": [at_least("0.01")]}
+    assert form.errors == {field: [message]}
+
+
+@pytest.mark.parametrize(
+    "field, value, message",
+    [
+        pytest.param("year", 2051, at_most(2050), id="year"),
+        pytest.param("title", "ab", TOO_SHORT_OF_3.format(2), id="title"),
+    ],
+)
+def test_a_missing_month_is_named_beside_another_wrong_field(
+    main_user, field, value, message
+):
+    data = {
+        "title": "Rent",
+        "expense_type": ExpenseTypeFactory().pk,
+        "year": 1999,
+        **BLANK_MONTHS,
+        field: value,
+    }
+
+    form = NecessaryPlanForm(data=data, user=main_user, today=TODAY)
+
+    assert form.errors == {"__all__": [NO_MONTH], field: [message]}
 
 
 @pytest.mark.parametrize(
