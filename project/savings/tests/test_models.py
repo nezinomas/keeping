@@ -851,6 +851,11 @@ A_ZERO_ACCOUNT_FEE = [SavingSeed(JAN_1999, 500, 0, "T0", fee_source=FEE_FROM_ACC
         ("day", A_ZERO_ACCOUNT_FEE, []),
         (
             "month",
+            [SavingSeed(JAN_1999, 500, 1, "T0", fee_source=FEE_FROM_ACCOUNT)],
+            [{"date": JAN_1999, "sum": 1, "title": "savings_account_fee"}],
+        ),
+        (
+            "month",
             [SavingSeed(JAN_1999, 1000, 100, "T0", fee_source=FEE_FROM_INVESTMENT)],
             [],
         ),
@@ -880,6 +885,7 @@ A_ZERO_ACCOUNT_FEE = [SavingSeed(JAN_1999, 500, 0, "T0", fee_source=FEE_FROM_ACC
         "day_sums_only_account_charged",
         "month_ignores_a_zero_fee",
         "day_ignores_a_zero_fee",
+        "month_counts_a_fee_of_one_cent",
         "month_empty_without_account_charged",
         "month_reads_only_its_year",
         "day_reads_only_its_month",
