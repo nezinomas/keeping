@@ -13,9 +13,9 @@ from ..core.lib.form_fields import (
 )
 from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
 from .forms import ExpenseNameChoicesMixin
-from .keywords import normalise_keyword
+from .keywords import KEYWORD_MIN_LENGTH, normalise_keyword
 from .models import ExpenseKeyword, ExpenseName, ExpenseType
-from .receipts.receipt import ReceiptLine
+from .receipts.receipt import ReceiptLine, has_shop_money
 from .services.keyword_match import KeywordMatcher
 from .services.receipt_import import ReviewedLine
 from .services.review_choices import ReviewChoices
@@ -86,7 +86,7 @@ class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
     @classmethod
     def initial_from(cls, receipt, date, account) -> dict:
         shop_money_line = 0
-        if receipt.shop_money > 0:
+        if has_shop_money(receipt.shop_money):
             prices = [line.price for line in receipt.lines]
             shop_money_line = prices.index(max(prices))
 
@@ -148,7 +148,6 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
         return self.year
 
     def _set_expense_name_choices(self, expense_type_pk):
-        super()._set_expense_name_choices(expense_type_pk)
         self.fields["expense_name"].preload(self.choices.names_for(expense_type_pk))
 
     def _translate_fields(self):
@@ -221,8 +220,12 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
             return
 
         normalised = normalise_keyword(keyword)
-        if len(normalised) < 3:
-            self.add_error("keyword", _("Keyword must be at least 3 characters."))
+        if len(normalised) < KEYWORD_MIN_LENGTH:
+            self.add_error(
+                "keyword",
+                _("Keyword must be at least %(min)s characters.")
+                % {"min": KEYWORD_MIN_LENGTH},
+            )
             return
 
         title = cleaned_data.get("title") or ""
@@ -234,7 +237,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
 
 
 class _ReviewFormSet(forms.BaseFormSet):
-    def __init__(self, *args, shop_money=0, shop_money_line=0, **kwargs):
+    def __init__(self, *args, shop_money, shop_money_line, **kwargs):
         self.shop_money = shop_money
         self.shop_money_line = shop_money_line
 
@@ -245,7 +248,7 @@ class _ReviewFormSet(forms.BaseFormSet):
         super().__init__(*args, **kwargs)
 
     def clean(self):
-        if self.shop_money > 0 and not self._holds_shop_money_line():
+        if has_shop_money(self.shop_money) and not self._holds_shop_money_line():
             raise ValidationError(_("The Shop money line is not on this receipt."))
 
         if any(self.errors):
@@ -261,7 +264,7 @@ class _ReviewFormSet(forms.BaseFormSet):
                 continue
 
             by_keyword.setdefault(form.cleaned_data["keyword"], []).append(
-                (form, form.cleaned_data.get("expense_name"))
+                (form, form.cleaned_data["expense_name"])
             )
 
         for rows in by_keyword.values():
@@ -276,7 +279,7 @@ class _ReviewFormSet(forms.BaseFormSet):
                 )
 
     def _check_shop_money(self):
-        if self.shop_money <= 0:
+        if not has_shop_money(self.shop_money):
             return
 
         row = self.forms[self.shop_money_line]
@@ -284,8 +287,7 @@ class _ReviewFormSet(forms.BaseFormSet):
             row.add_error(None, _("Shop money cannot go on a skipped line."))
             return
 
-        price = row.cleaned_data.get("price") or 0
-        if price - self.shop_money <= 0:
+        if row.cleaned_data["price"] - self.shop_money <= 0:
             row.add_error(
                 "price", _("Shop money would leave this price at zero or below.")
             )
@@ -321,7 +323,8 @@ class _ReviewFormSet(forms.BaseFormSet):
                     expense_name=data["expense_name"],
                     keyword=data["keyword"],
                     carries_shop_money=(
-                        self.shop_money > 0 and index == self.shop_money_line
+                        has_shop_money(self.shop_money)
+                        and index == self.shop_money_line
                     ),
                 )
             )
