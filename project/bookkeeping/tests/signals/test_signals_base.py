@@ -10,17 +10,37 @@ def sources(incomes, types):
     return SimpleNamespace(moves=[], incomes=incomes, expenses=[], have=[], types=types)
 
 
+@pytest.mark.parametrize(
+    "closed, years",
+    [
+        pytest.param(1999, {1: [1999], 2: [1999, 2000, 2001]}, id="before_the_last"),
+        # the journal's last entry is in 2000; the open owner's years reach the close
+        pytest.param(
+            2003,
+            {1: [*range(1999, 2004)], 2: [*range(1999, 2004)]},
+            id="after_quiet_years",
+        ),
+        pytest.param(
+            20026,
+            {1: [*range(1999, 2051)], 2: [*range(1999, 2051)]},
+            id="a_mistyped_year",
+        ),
+    ],
+)
 @pytest.mark.parametrize("table", [AccountBalanceRows, SavingBalanceRows])
-def test_table_filtered_closed_categories(table):
+def test_table_years_end_past_the_last_entry_or_at_a_close(table, closed, years):
     incomes = [
         {"year": 1999, "incomes": 50, "category_id": 1},
         {"year": 1999, "incomes": 55, "category_id": 2},
         {"year": 2000, "incomes": 110, "category_id": 2},
     ]
-    actual = table(sources(incomes, [owner(1, closed=1999), owner(2)])).rows.collect()
+    # an owner with no entry has no rows, and its close lays none
+    types = [owner(1, closed=closed), owner(2), owner(3, closed=2010)]
+    actual = table(sources(incomes, types)).rows.collect()
 
-    assert actual["category_id"].to_list() == [1, 2, 2, 2]
-    assert actual["year"].to_list() == [1999, 1999, 2000, 2001]
+    assert actual.select("category_id", "year").rows() == [
+        (pk, year) for pk, laid in years.items() for year in laid
+    ]
 
 
 @pytest.mark.parametrize("table", [AccountBalanceRows, SavingBalanceRows])

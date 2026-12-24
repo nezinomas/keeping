@@ -22,9 +22,14 @@ CHECKED = datetime(1999, 1, 1, tzinfo=ZoneInfo("Europe/Vilnius"))
             id="the_years_rows_summed",
         ),
         pytest.param(
-            [("A", 1998, 1, 2, 3, 4, 5, 6)],
+            [("A", 2000, 1, 2, 3, 4, 5, 6)],
             dict.fromkeys(FIELDS, 0) | {"worth_check": "not_counted"},
-            id="another_years_row_adds_nothing",
+            id="a_later_years_row_adds_nothing",
+        ),
+        pytest.param(
+            [("A", 1998, 4, 0, 0, 4, 5, 6)],
+            dict(zip(FIELDS, (4, 0, 0, 4, 5, 6))) | {"worth_check": "mismatch"},
+            id="the_last_row_carried",
         ),
     ],
 )

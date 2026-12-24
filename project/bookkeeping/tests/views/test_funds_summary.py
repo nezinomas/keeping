@@ -20,8 +20,8 @@ ROW_DATE = date(2000, 1, 1)
 WORTH_DATE = datetime(2000, 1, 1, 2, 3, 4, tzinfo=ZoneInfo("Europe/Vilnius"))
 
 
-def _fund(title, kind, year=2000, bought=150_000, worth_of=180_000):
-    fund = SavingTypeFactory(title=title, type=kind)
+def _fund(title, kind, year=2000, bought=150_000, worth_of=180_000, closed=None):
+    fund = SavingTypeFactory(title=title, type=kind, closed=closed)
     buy(fund, bought, when=date(year, 1, 1))
     worth(fund, worth_of, month=1, day=1, year=year)
 
@@ -137,6 +137,34 @@ def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
     content = client_logged.get("/summary/funds/5/").content.decode()
 
     assert tab_cards(content) == FUNDS_CARDS
+
+
+# Q74.3: a fund closed in a quiet year has the journal's rows of its kind laid to it;
+# no year after the running one draws
+@time_machine.travel("2005-06-15")
+@pytest.mark.parametrize(
+    "closed, last, note",
+    [
+        pytest.param(2003, 2003, "2003", id="past"),
+        pytest.param(2010, 2005, "", id="to_come"),
+    ],
+)
+def test_the_funds_tab_draws_quiet_years_to_a_close_year(
+    main_user, client_logged, closed, last, note
+):
+    with quiet_build(main_user):
+        _fund("y", "funds")
+        _fund("x", "funds", bought=100_000, worth_of=130_000, closed=closed)
+
+    content = client_logged.get("/summary/funds/all/").content.decode()
+
+    assert {
+        "years": dict(_chart_data(content))["funds"],
+        "cards": [card[:3] for card in tab_cards(content)[:2]],
+    } == {
+        "years": [*range(2000, last + 1)],
+        "cards": [("Vertė", "3.100", note), ("Investuota", "2.500", note)],
+    }
 
 
 # the running day of the rows below: rows from 2001 draw 15 years, from 2000 sixteen

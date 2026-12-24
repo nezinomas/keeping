@@ -1,9 +1,9 @@
 from django.db.models import Sum
 
 from ...core.services.model_services import (
+    BalanceModelService,
     BaseModelService,
     DatedModelService,
-    YearRowModelService,
     profit_sums,
     yearly_sums,
 )
@@ -28,7 +28,7 @@ class PensionModelService(DatedModelService):
         )
 
 
-class PensionBalanceModelService(YearRowModelService):
+class PensionBalanceModelService(BalanceModelService):
     def get_queryset(self):
         return models.PensionBalance.objects.select_related("pension_type").filter(
             pension_type__journal=self.user.journal

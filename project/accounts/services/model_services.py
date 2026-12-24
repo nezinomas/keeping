@@ -1,8 +1,8 @@
 from django.db.models.functions import ExtractYear
 
 from ...core.services.model_services import (
+    BalanceModelService,
     ClosableOwnerModelService,
-    YearRowModelService,
     max_year,
 )
 from .. import models
@@ -30,7 +30,7 @@ class AccountModelService(ClosableOwnerModelService):
         )
 
 
-class AccountBalanceModelService(YearRowModelService):
+class AccountBalanceModelService(BalanceModelService):
     def get_queryset(self):
         return models.AccountBalance.objects.select_related("account").filter(
             account__journal=self.user.journal

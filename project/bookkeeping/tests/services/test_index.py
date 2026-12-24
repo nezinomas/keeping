@@ -239,7 +239,8 @@ def test_debts_context_is_a_row_per_debt_type_with_a_debt(debts, rows):
     "past_by_year, expect",
     [
         pytest.param({2026: [3000, 2000], 2025: [700]}, 5000, id="a_sum"),
-        pytest.param({2025: [700]}, 0, id="no_sum"),
+        pytest.param({2027: [700]}, 0, id="no_sum"),
+        pytest.param({2024: [700], 2023: [90]}, 700, id="the_last_row"),
     ],
 )
 def test_index_data_provider_amount_start(main_user, past_by_year, expect):
