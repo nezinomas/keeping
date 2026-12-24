@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     REQUIRED,
     at_least,
     MONEY_TOO_LARGE,
+    RECEIPT_TOO_LARGE,
     at_most,
     count_queries,
     flat_figure_cells,
@@ -702,6 +703,13 @@ _LINE_OFF_THE_RECEIPT = (
             {},
             _error(at_least(-10000000)),
             id="price_far_below_zero",
+        ),
+        # the other line's 5,00 takes it past
+        pytest.param(
+            {"price": "10000000"},
+            {},
+            _error(RECEIPT_TOO_LARGE),
+            id="receipt_too_large",
         ),
         pytest.param(
             {"amount": "3000000000"},

@@ -1,12 +1,17 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db.backends.base.operations import BaseDatabaseOperations
+from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 
 from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.models import Account
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
+from ..core.lib.convert_price import (
+    PriceToCentsFormMixin,
+    float_to_int_cents,
+    int_cents_to_float,
+)
 from ..core.lib.form_fields import (
     MONEY_MAX,
     MoneyField,
@@ -61,11 +66,19 @@ class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
         return pdf
 
 
+_CENTS_MAX = float_to_int_cents(MONEY_MAX)
+
+
 class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
     date = forms.DateField()
     account = forms.ModelChoiceField(queryset=Account.objects.none())
-    total = forms.IntegerField(widget=forms.HiddenInput())
-    shop_money = forms.IntegerField(min_value=0, widget=forms.HiddenInput())
+    # bounded, as a figure of 28 digits or more cannot be drawn
+    total = forms.IntegerField(
+        min_value=-_CENTS_MAX, max_value=_CENTS_MAX, widget=forms.HiddenInput()
+    )
+    shop_money = forms.IntegerField(
+        min_value=0, max_value=_CENTS_MAX, widget=forms.HiddenInput()
+    )
     shop_money_line = forms.IntegerField(
         min_value=0, required=False, widget=forms.HiddenInput()
     )
@@ -267,8 +280,11 @@ class _ReviewFormSet(forms.BaseFormSet):
         if any(self.errors):
             return
 
+        # read first: a row's error below takes its value out of the row
+        lines = [reviewed.line for reviewed in self.reviewed_lines()]
         self._check_duplicate_keywords()
         self._check_shop_money()
+        self._check_sums(lines)
 
     def _check_duplicate_keywords(self):
         by_keyword: dict[str, list[tuple[forms.Form, ExpenseName]]] = {}
@@ -304,6 +320,22 @@ class _ReviewFormSet(forms.BaseFormSet):
             row.add_error(
                 "price", _("Shop money would leave this price at zero or below.")
             )
+
+    def _check_sums(self, lines: list[ReceiptLine]):
+        # the whole receipt's, not each Expense name's: it is one amount on one account
+        errors = []
+        if sum(line.price for line in lines) > _CENTS_MAX:
+            errors.append(
+                _("The receipt's sum cannot be more than %(limit)s.")
+                % {"limit": floatformat(MONEY_MAX, "0g")}
+            )
+        if sum(line.amount for line in lines if not line.is_deposit) > _QUANTITY_MAX:
+            errors.append(
+                _("The receipt's quantity cannot be more than %(limit)s.")
+                % {"limit": floatformat(_QUANTITY_MAX, "0g")}
+            )
+        if errors:
+            raise ValidationError(errors)
 
     def _holds_shop_money_line(self) -> bool:
         return 0 <= self.shop_money_line < len(self.forms)
