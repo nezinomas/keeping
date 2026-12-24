@@ -597,7 +597,9 @@ from `owner`. Derived, never entered: a save or delete of anything that moves
 an owner's money re-syncs the whole journal's rows of that kind. An owner's years run
 from its first row to the journal's last entry of that kind plus one year, so an open
 owner's last row holds no entry, or to a later Close year of any owner with rows (none
-past `LAST_ROW_YEAR`); never past its own Close year. A pension type's rows are built
+past `LAST_ROW_YEAR`); never past its own Close year. A year past them reads the last
+row of each owner open in it (`BalanceModelService.year`); nothing is stored for it, so
+the Summary, which reads the stored rows, draws no such year. A pension type's rows are built
 like a fund's, by `SavingBalanceRows` in `lib/balance_rows.py`.
 _Avoid_: balance table, snapshot, cache
 

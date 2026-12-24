@@ -2,7 +2,6 @@ import itertools as it
 from dataclasses import dataclass
 
 from django.db.models import Sum
-from django.db.models.functions import Coalesce
 
 from ....accounts.services.model_services import AccountBalanceModelService
 from ....debts.models import Debt
@@ -38,7 +37,7 @@ class IndexDataProvider:
         return (
             AccountBalanceModelService(self.user)
             .year(self.year)
-            .aggregate(past=Coalesce(Sum("past"), 0))["past"]
+            .aggregate(past=Sum("past", default=0))["past"]
         )
 
     def _get_monthly_data(self) -> list[dict]:

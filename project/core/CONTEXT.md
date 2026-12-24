@@ -200,8 +200,9 @@ _Avoid_: future year, next year
 **Model service**:
 An app's read gateway to one model, scoped to the user's journal:
 `get_queryset()` holds the scope, `items()` the rows a page lists, and
-`year(year)` a year's rows for a dated one (`DatedModelService`). It is
-built from a real user only: `BaseModelService.__init__`
+`year(year)` a year's rows for a dated one (`DatedModelService`); a balance
+one (`BalanceModelService`) gives a year past its last rows each open owner's
+last row. Every one is built from a real user only: `BaseModelService.__init__`
 ([`core.services.model_services`](services/model_services.py)) refuses a
 missing or anonymous one, so a subclass adds no user check of its own.
 _Avoid_: manager, repository, DAO

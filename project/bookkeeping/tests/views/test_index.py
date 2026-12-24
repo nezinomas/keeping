@@ -37,7 +37,7 @@ from ....savings.models import SavingType
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...tabs import INDEX_TABS
 from ...views import TabBalance, TabCharts, TabOverview
-from ..factories import AccountWorthFactory
+from ..factories import AccountWorthFactory, PensionWorthFactory
 from ..helper import (
     BOXED_TABLE,
     FIGURE,
@@ -62,7 +62,7 @@ from ..helper import (
     tab_cards,
     total_cells,
 )
-from ..signals.helpers import buy, sell, worth
+from ..signals.helpers import buy, sell, worth, worth_date
 
 pytestmark = pytest.mark.django_db
 
@@ -98,11 +98,14 @@ def _figure_cell(**attrs):
 def _add_items(first, last, year):
     on = date(year, 1, 1)
     for i in range(first, last):
-        IncomeFactory(date=on, income_type=IncomeTypeFactory(title=f"Type {i}"))
+        IncomeFactory(
+            date=on,
+            income_type=IncomeTypeFactory(title=f"Type {i}"),
+            account=AccountFactory(title=f"Account {i}"),
+        )
         ExpenseFactory(date=on, expense_type=ExpenseTypeFactory(title=f"Type {i}"))
         buy(SavingTypeFactory(title=f"Type {i}"), 150, fee=5, when=on)
         PensionFactory(date=on, pension_type=PensionTypeFactory(title=f"Type {i}"))
-        AccountFactory(title=f"Account {i}")
         BorrowFactory(date=on, name=f"Name {i}")
         LendFactory(date=on, name=f"Name {i}")
 
@@ -897,6 +900,72 @@ def test_no_incomes_money_reads_the_account_balances_not_the_years_cash_flow(
     )
 
     assert row_cells(overview, "Pinigai, €") == ["999,00", "999,00"]
+
+
+def _entries_of_1999_alone():
+    """Cash ends 1999 at 430,00 and holds 410,00; beside it an account closed in the
+    last year with rows, two funds and a Pension fund."""
+    on = date(1999, 1, 1)
+    cash = AccountFactory(title="Cash")
+    IncomeFactory(date=on, price=100000, account=cash)
+    ExpenseFactory(date=on, price=3000, account=cash)
+    AccountWorthFactory(account=cash, price=41000, date=worth_date())
+    IncomeFactory(
+        date=on, price=7000, account=AccountFactory(title="Shut", closed=2000)
+    )
+    for kind, price, now in (("funds", 50000, 60000), ("pensions", 4000, 4500)):
+        fund = SavingTypeFactory(title=kind, type=kind)
+        SavingFactory(date=on, price=price, fee=0, saving_type=fund, account=cash)
+        worth(fund, now)
+    pension = PensionTypeFactory(title="Pension")
+    PensionFactory(date=on, price=20000, pension_type=pension)
+    PensionWorthFactory(pension_type=pension, price=23000, date=worth_date())
+
+
+@pytest.mark.parametrize(
+    "year, today",
+    [
+        pytest.param(2001, date(2000, 1, 2), id="coming"),
+        pytest.param(2001, date(2001, 1, 2), id="after_a_quiet_year"),
+        pytest.param(2002, date(2002, 1, 2), id="after_two"),
+    ],
+)
+def test_overview_after_quiet_years_starts_from_the_money(rf, main_user, year, today):
+    with quiet_build(main_user):
+        _entries_of_1999_alone()
+    select_year(main_user, year)
+
+    content = flat_figure_cells(rendered_on(rf, main_user, TabOverview, today))
+
+    accounts = ["430,00", NOTHING, NOTHING, "430,00", "410,00", "-20,00"]
+    ends = [["430,00", "430,00", NOTHING]]
+    assert {
+        "strip": cell_texts(*panels_titled(content, f"{year} metai"))[1:],
+        "forecast": cell_texts(*panels_titled(content, "Prognozė"))[1:],
+        "accounts": cell_texts(*panels_titled(content, "Sąskaitos"))[1:],
+        "no incomes": row_cells(content, "Pinigai, €"),
+        "cards": [card[:2] for card in tab_cards(content)[:2]],
+        "check": check_lines(content)[0][:2],
+    } == {
+        "strip": ends,
+        "forecast": ends,
+        "accounts": [["Cash", *accounts], ["Viso", *accounts]],
+        "no incomes": ["1.030,00", "1.075,00"],
+        # the funds' 600,00 and 45,00 with the accounts, then the Pension's 230,00
+        "cards": [("Pinigai", "1.075"), ("Turtas", "1.305")],
+        "check": (QUIET, MATCHES),
+    }
+
+
+def test_balance_after_a_quiet_year_starts_from_the_money(rf, main_user):
+    with quiet_build(main_user):
+        _entries_of_1999_alone()
+    select_year(main_user, 2001)
+
+    content = rendered_on(rf, main_user, TabBalance, date(2001, 1, 2))
+
+    # the band, the header, then a row a month
+    assert [cells[-1] for cells in cell_texts(content)[2:14]] == ["430,00"] * 12
 
 
 # the refresh button's posted tab on each balance Tab

@@ -496,6 +496,73 @@ def test_funds_and_pensions_tables_draw_each_column(
     ]
 
 
+def _a_fund_beside_one_closed():
+    """The closed one's Close year is the last year with rows."""
+    _bought_sold_and_worth()
+    closed_fund_with_a_sell("Shut", 70000, 80000, 2000)
+
+
+def _a_pension_with_a_worth():
+    fund = PensionTypeFactory(title="Pensija A")
+    PensionFactory(date=date(1999, 1, 1), price=500, fee=10, pension_type=fund)
+    PensionWorthFactory(pension_type=fund, price=610, date=worth_date(11, 30))
+
+
+@pytest.mark.parametrize(
+    "panel, seed, row, total",
+    [
+        pytest.param(
+            "savings",
+            _a_fund_beside_one_closed,
+            [
+                *["Fund", "1.200,00", "3,00", NOTHING, NOTHING, *PAID[4:]],
+                *["1999-11-30", *PROFIT],
+            ],
+            [
+                *["Viso", "1.200,00", "3,00", NOTHING, NOTHING, "1.200,00", "3,00"],
+                *["300,00", "4,00", *PROFIT],
+            ],
+            id="funds",
+        ),
+        pytest.param(
+            "pensions",
+            _a_pension_with_a_worth,
+            [
+                *["Pensija A", "5,00", "0,10", NOTHING, NOTHING, "5,00", "0,10"],
+                *[NOTHING, NOTHING, "1999-11-30", "6,10", "1,00", "20,0%"],
+            ],
+            [
+                *["Viso", "5,00", "0,10", NOTHING, NOTHING, "5,00", "0,10"],
+                *[NOTHING, NOTHING, "6,10", "1,00", "20,0%"],
+            ],
+            id="pensions",
+        ),
+        # its profit shows in its Close year, itself a quiet one
+        pytest.param(
+            "savings",
+            partial(closed_fund_with_a_sell, "Late", 100000, 110000, 2002),
+            [
+                *["Late", "1.000,00", NOTHING, NOTHING, NOTHING, "1.000,00", NOTHING],
+                *["1.100,00", NOTHING, NOTHING, NOTHING, "100,00", "10,0%"],
+            ],
+            [
+                *["Viso", "1.000,00", NOTHING, NOTHING, NOTHING, "1.000,00", NOTHING],
+                *["1.100,00", NOTHING, NOTHING, "100,00", "10,0%"],
+            ],
+            id="closed-in-a-quiet-year",
+        ),
+    ],
+)
+def test_a_table_after_quiet_years_draws_each_funds_money(
+    client_logged, main_user, panel, seed, row, total
+):
+    with quiet_build(main_user):
+        seed()
+    select_year(main_user, 2002)
+
+    assert cell_texts(funds_table(client_logged, panel))[3:] == [row, total]
+
+
 # the profit in two decimals and its percent in one (Q44.1), row and total, signed; a
 # percent that reads 0 (an even fund, one rounding to 0, no cost) the empty mark
 @pytest.mark.parametrize(
