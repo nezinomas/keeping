@@ -11,11 +11,11 @@ from ..incomes.models import IncomeType
 from ..journals.models import Journal
 from ..savings.models import SavingType
 
+YEAR_VALIDATORS = [MinValueValidator(1974), MaxValueValidator(2050)]
+
 
 class IncomePlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     month = models.PositiveIntegerField()
     price = models.PositiveIntegerField()
     income_type = models.ForeignKey(IncomeType, on_delete=models.CASCADE)
@@ -32,9 +32,7 @@ class IncomePlan(models.Model):
 
 
 class ExpensePlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     month = models.PositiveIntegerField()
     price = models.PositiveIntegerField()
     expense_type = models.ForeignKey(ExpenseType, on_delete=models.CASCADE)
@@ -51,9 +49,7 @@ class ExpensePlan(models.Model):
 
 
 class SavingPlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     month = models.PositiveIntegerField()
     price = models.PositiveIntegerField()
     saving_type = models.ForeignKey(SavingType, on_delete=models.CASCADE)
@@ -70,9 +66,7 @@ class SavingPlan(models.Model):
 
 
 class DayPlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     month = models.PositiveIntegerField()
     price = models.PositiveIntegerField()
     journal = models.ForeignKey(
@@ -88,9 +82,7 @@ class DayPlan(models.Model):
 
 
 class NecessaryPlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     month = models.PositiveIntegerField()
     price = models.PositiveIntegerField()
     title = models.CharField(

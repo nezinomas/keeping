@@ -573,7 +573,7 @@ msgstr "Autorius"
 msgid "Remark"
 msgstr "Pastaba"
 
-#: .\project\books\forms.py:48 .\project\core\mixins\forms.py:16
+#: .\project\core\mixins\forms.py:36
 #, python-format
 msgid "Year must be between %(year1)s and %(year2)s"
 msgstr "Metai turi būti tarp %(year1)s ir %(year2)s"
@@ -986,7 +986,7 @@ msgstr "Redaguoti"
 msgid "No drink"
 msgstr "Negerta"
 
-#: .\project\core\validators.py:7 .\project\plans\tests\test_forms.py:792
+#: .\project\core\validators.py:9
 msgid ""
 "Title can only contain letters, numbers, spaces, hyphens, and underscores."
 msgstr ""
@@ -1787,9 +1787,7 @@ msgid "Full price"
 msgstr "Visa kaina"
 
 #: .\project\expenses\forms.py:160 .\project\expenses\forms.py:239
-#: .\project\expenses\views\expenses_type.py:18
-#: .\project\expenses\views\expenses_type.py:27 .\project\plans\forms.py:233
-#: .\project\plans\forms.py:295
+#: .\project\expenses\views\expenses_type.py:37 .\project\plans\forms.py:231
 msgid "Expense type"
 msgstr "Išlaidų rūšis"
 
@@ -1820,7 +1818,7 @@ msgstr "%(title)s yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimti
 msgid "Image file too large ( > 4Mb )"
 msgstr "Per didelis vaizdo failas ( > 4Mb)"
 
-#: .\project\core\mixins\forms.py:101
+#: .\project\core\mixins\forms.py:103
 #, python-format
 msgid "Year cannot be later than %(year)s"
 msgstr "Metai negali būti vėlesni nei %(year)s"
@@ -1957,16 +1955,16 @@ msgstr "Pensija"
 msgid "Delete pension"
 msgstr "Trinti pensijas"
 
-#: .\project\plans\forms.py:110
+#: .\project\plans\forms.py:155
 msgid "Years"
 msgstr "Metai"
 
-#: .\project\plans\forms.py:168 .\project\plans\tests\test_forms.py:1035
+#: .\project\plans\forms.py:193
 #, python-format
 msgid "Plan for %(year)s already exists."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\plans\forms.py:172 .\project\plans\tests\test_forms.py:814
+#: .\project\plans\forms.py:195
 msgid " and "
 msgstr " ir "
 
@@ -1974,63 +1972,56 @@ msgstr " ir "
 msgid "At least one month needs a sum."
 msgstr "Reikia įvesti bent vieno mėnesio sumą."
 
-#: .\project\plans\forms.py:176 .\project\plans\tests\test_forms.py:97
-#: .\project\plans\tests\test_forms.py:305
-#: .\project\plans\tests\test_forms.py:514
-#: .\project\plans\tests\test_forms.py:812
+#: .\project\plans\forms.py:196
 #, python-format
 msgid "A plan for %(year)s with %(values)s already exists."
 msgstr "%(year)s metai su %(values)s  jau turi tikslą."
 
-#: .\project\plans\forms.py:208
+#: .\project\plans\forms.py:221
 msgid "Income type"
 msgstr "Pajamų rūšis"
 
-#: .\project\plans\forms.py:256
+#: .\project\plans\forms.py:255
 msgid "Saving type"
 msgstr "Taupymas"
 
-#: .\project\plans\forms.py:333
+#: .\project\plans\forms.py:317
 msgid "At least one plan needs to be selected."
 msgstr "Reikia pažymėti nors vieną planą."
 
-#: .\project\plans\forms.py:371
+#: .\project\plans\forms.py:345
 msgid "Copy from"
 msgstr "Kopijuoti iš"
 
-#: .\project\plans\forms.py:372
+#: .\project\plans\forms.py:346
 msgid "Copy to"
 msgstr "Kopijuoti į"
 
-#: .\project\plans\forms.py:370 .\project\plans\views.py:75
-#: .\project\plans\views.py:84
+#: .\project\plans\forms.py:37 .\project\plans\views.py:73
 msgid "Incomes plans"
 msgstr "Pajamų planai"
 
 #: .\project\plans\forms.py:41 .\project\plans\views.py:112
-#: .\project\plans\views.py:125
 msgid "Expenses plans"
 msgstr "Išlaidų planai"
 
 #: .\project\plans\forms.py:45 .\project\plans\views.py:150
-#: .\project\plans\views.py:166
 msgid "Savings plans"
 msgstr "Taupymo planai"
 
-#: .\project\plans\forms.py:373 .\project\plans\views.py:198
-#: .\project\plans\views.py:205
+#: .\project\plans\forms.py:47 .\project\plans\views.py:192
 msgid "Day plans"
 msgstr "Dienos planai"
 
-#: .\project\plans\forms.py:374
+#: .\project\plans\forms.py:50
 msgid "Plans for additional necessary expenses"
 msgstr "Papildomų būtinų išlaidų planus"
 
-#: .\project\plans\forms.py:394
+#: .\project\plans\forms.py:359
 msgid "There is nothing to copy."
 msgstr "Nėra ką kopijuoti."
 
-#: .\project\plans\forms.py:395
+#: .\project\plans\forms.py:360
 #, python-format
 msgid "%(year)s year already has plans."
 msgstr "%(year)s metai jau turi planus."
@@ -2061,7 +2052,6 @@ msgstr "Nieko nerasta."
 
 #: .\project\plans\services\model_services.py:108
 #: .\project\plans\templates\plans\dayplan_list.html:3
-#: .\project\plans\tests\test_models.py:479
 msgid "Daily"
 msgstr "Dienai"
 
