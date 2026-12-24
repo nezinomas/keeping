@@ -4,6 +4,7 @@ import pytest
 from django.db import IntegrityError, connection
 
 from ...core.tests.utils import (
+    INVALID_CHOICE,
     REQUIRED,
     TITLE_CHARACTERS,
     TOO_SHORT_OF_3,
@@ -16,6 +17,7 @@ from ..forms import (
     CopyPlanForm,
     IncomePlanForm,
     NecessaryPlanForm,
+    SavingPlanForm,
 )
 from ..tests.factories import (
     PLAN_KINDS,
@@ -28,6 +30,8 @@ from ..tests.factories import (
     IncomeTypeFactory,
     NecessaryPlan,
     SavingPlan,
+    SavingPlanFactory,
+    SavingTypeFactory,
 )
 
 pytestmark = pytest.mark.django_db
@@ -331,6 +335,90 @@ def test_plan_save_leaves_another_category_alone(main_user, kind, differs_in):
             (*other_key, 3, 70000),
         ]
     )
+
+
+def test_a_saving_plan_edit_saves_on_its_own_closed_fund(main_user):
+    main_user.year = 1999
+    own = SavingTypeFactory(title="Own", closed=1998)
+    another = SavingTypeFactory(title="Another")
+    plans = {"journal": main_user.journal, "year": 1999, "saving_type": own}
+    january = SavingPlanFactory(month=1, price=10_000, **plans)
+    SavingPlanFactory(month=2, price=20_000, **plans)
+
+    form = SavingPlanForm(
+        data={
+            "year": 1999,
+            "saving_type": another.pk,
+            "january": 150.00,
+            "february": "",
+            "march": 300.00,
+        },
+        instance=january,
+        user=main_user,
+        today=TODAY,
+    )
+    assert form.is_valid(), form.errors
+    form.save()
+
+    actual = SavingPlan.objects.order_by("month").values_list(
+        "saving_type__title", "year", "month", "price", "journal"
+    )
+    assert list(actual) == [
+        ("Own", 1999, 1, 15_000, main_user.journal.pk),
+        ("Own", 1999, 3, 30_000, main_user.journal.pk),
+    ]
+
+
+def test_a_new_saving_plan_takes_only_a_fund_open_in_the_selected_year(main_user):
+    main_user.year = 1999
+    closed = SavingTypeFactory(title="Closed", closed=1998)
+    still_open = SavingTypeFactory(title="Open")
+
+    # a year the Fund was open in, so its list alone refuses it
+    form = SavingPlanForm(
+        data={"year": 1998, "saving_type": closed.pk, "january": 1.5},
+        user=main_user,
+        today=TODAY,
+    )
+
+    assert (form.errors, list(form.fields["saving_type"].queryset)) == (
+        {"saving_type": [INVALID_CHOICE]},
+        [still_open],
+    )
+
+
+@pytest.mark.parametrize(
+    "year, errors",
+    [
+        pytest.param(2001, {"saving_type": ["Fondas uždarytas 2000."]}, id="after_it"),
+        pytest.param(2000, {}, id="its_close_year"),
+    ],
+)
+def test_a_new_saving_plan_reads_its_fund_in_the_plan_year(main_user, year, errors):
+    main_user.year = 1999
+    fund = SavingTypeFactory(closed=2000)
+
+    form = SavingPlanForm(
+        data={"year": year, "saving_type": fund.pk, "january": 1.5},
+        user=main_user,
+        today=TODAY,
+    )
+
+    assert form.errors == errors
+
+
+def test_a_wrong_month_is_named_before_any_other_refusal(main_user):
+    main_user.year = 1999
+    fund = SavingTypeFactory(closed=2000)
+    SavingPlanFactory(journal=main_user.journal, year=2001, saving_type=fund)
+
+    form = SavingPlanForm(
+        data={"year": 2001, "saving_type": fund.pk, "january": 0},
+        user=main_user,
+        today=TODAY,
+    )
+
+    assert form.errors == {"january": [at_least("0.01")]}
 
 
 @pytest.mark.parametrize(
