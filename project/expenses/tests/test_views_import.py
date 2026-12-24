@@ -575,6 +575,45 @@ def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, 
     )
 
 
+@pytest.mark.parametrize(
+    "posted, year, other_year, message",
+    [
+        pytest.param({"total": ""}, 1998, 1999, REQUIRED, id="total_blank"),
+        # no date to read a year from: the user's own
+        pytest.param({"date": ""}, 1999, 1998, REQUIRED, id="date_blank"),
+        pytest.param(
+            {"date": "x"},
+            1999,
+            1998,
+            "Įveskite tinkamą datą.",
+            id="date_unreadable",
+        ),
+    ],
+)
+def test_import_save_refused_draws_the_names_of_its_year(
+    main_user, client_logged, account, posted, year, other_year, message
+):
+    main_user.year = 1999
+    main_user.save()
+    parent = ExpenseTypeFactory()
+    ExpenseNameFactory(title="Another year's", parent=parent, valid_for=other_year)
+    name = ExpenseNameFactory(title="Pieno produktai", parent=parent, valid_for=year)
+
+    response = _post_save(
+        client_logged, [_jogurt_row(name)], account, on=date(1998, 3, 5), **posted
+    )
+
+    assert _saved() == (0, 0)
+    text = response.content.decode()
+    # the refused field's error is the only one
+    assert re.findall(_hook("div", "invalid-feedback") + r"[^>]*>([^<]*)<", text) == [
+        message
+    ]
+    select = _select(text, "form-0-expense_name")
+    assert re.findall(r'<option value="(\d+)"', select) == [str(name.pk)]
+    assert _is_selected(select, name.pk)
+
+
 # its error, and the first line's radio chosen
 _LINE_OFF_THE_RECEIPT = (
     _hook("div", "invalid-feedback")

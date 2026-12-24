@@ -109,7 +109,7 @@ class ImportSave(View):
         receipt_valid = receipt_form.is_valid()
 
         year = request.user.selected_year()
-        if receipt_valid:
+        if "date" in receipt_form.cleaned_data:
             year = receipt_form.cleaned_data["date"].year
 
         shop_money = receipt_form.cleaned_data.get("shop_money", 0)
