@@ -1,6 +1,5 @@
 from datetime import date
 
-from django.db.models import F
 from django.utils.translation import gettext as _
 
 from ...expenses.services.model_services import ExpenseModelService, with_row_urls
@@ -15,13 +14,7 @@ class ExpandDayService:
 
     def _get_expenses(self) -> list[dict]:
         service = ExpenseModelService(self.user)
-        qs = (
-            service.items()
-            .filter(date=self.date)
-            .order_by("expense_type", F("expense_name").asc(), "price")
-        )
-
-        data = service.expenses_list(qs)
+        data = service.expenses_list(service.items().filter(date=self.date))
 
         return with_row_urls(data)
 
