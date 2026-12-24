@@ -12,6 +12,7 @@ from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     ANY_URL,
     FIGURE_STATE,
+    INVALID_CHOICE,
     MAIN_NAV,
     MONTH_NAMES,
     OPTIONS,
@@ -1204,6 +1205,107 @@ def test_a_posted_expense_is_stored_as_posted(
         "YYY",
         "Pastaba",
     )
+
+
+NAME_REFUSED = [("expense_name", INVALID_CHOICE)]
+BEFORE_THE_UPDATE = (date(1998, 6, 1), 555, "N-1998")
+
+
+@pytest.mark.parametrize(
+    "posted_date, posted_name, errors, stored",
+    [
+        pytest.param(
+            "1998-06-01",
+            "N-1998",
+            [],
+            (date(1998, 6, 1), 15_000, "N-1998"),
+            id="its_year",
+        ),
+        pytest.param(
+            "1998-06-01",
+            "N-1999",
+            NAME_REFUSED,
+            BEFORE_THE_UPDATE,
+            id="the_selected_year",
+        ),
+        pytest.param(
+            "1997-06-01",
+            "N-1998",
+            NAME_REFUSED,
+            BEFORE_THE_UPDATE,
+            id="the_year_it_leaves",
+        ),
+        pytest.param(
+            "1997-06-01",
+            "N-1997",
+            [],
+            (date(1997, 6, 1), 15_000, "N-1997"),
+            id="the_year_it_moves_to",
+        ),
+    ],
+)
+def test_an_update_takes_only_a_name_of_the_expense_year(
+    main_user, client_logged, posted_date, posted_name, errors, stored
+):
+    select_year(main_user, 1999)
+    parent = ExpenseTypeFactory()
+    names = {
+        f"N-{year}": ExpenseNameFactory(
+            title=f"N-{year}", parent=parent, valid_for=year
+        )
+        for year in (1997, 1998, 1999)
+    }
+    expense = ExpenseFactory(
+        date=date(1998, 6, 1),
+        price=555,
+        expense_type=parent,
+        expense_name=names["N-1998"],
+    )
+
+    response = client_logged.post(
+        _update_url(expense),
+        _update_data(expense, date=posted_date, expense_name=names[posted_name].pk),
+    )
+
+    assert (
+        field_errors(response.content.decode()),
+        models.Expense.objects.values_list(
+            "date", "price", "expense_name__title"
+        ).get(),
+    ) == (errors, stored)
+
+
+@pytest.mark.parametrize(
+    "valid_for, errors, stored",
+    [
+        pytest.param(
+            1998, [], [(date(1998, 6, 1), 15_000, "Dovanos")], id="the_posted_year"
+        ),
+        pytest.param(1999, NAME_REFUSED, [], id="the_selected_year"),
+    ],
+)
+def test_a_new_expense_takes_only_a_name_of_its_posted_year(
+    main_user, client_logged, valid_for, errors, stored
+):
+    select_year(main_user, 1999)
+    name = ExpenseNameFactory(title="Dovanos", valid_for=valid_for)
+    data = {
+        "date": "1998-06-01",
+        "price": 150,
+        "quantity": 1,
+        "account": AccountFactory().pk,
+        "expense_type": name.parent.pk,
+        "expense_name": name.pk,
+    }
+
+    response = client_logged.post(reverse("expenses:new"), data)
+
+    assert (
+        field_errors(response.content.decode()),
+        list(
+            models.Expense.objects.values_list("date", "price", "expense_name__title")
+        ),
+    ) == (errors, stored)
 
 
 def test_expenses_update_with_closed_account_date_greater_than_closed_value(

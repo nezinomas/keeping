@@ -120,6 +120,18 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self._translate_fields()
         self._set_widgets()
 
+    def names_year(self):
+        posted_date = self.data.get(self.add_prefix("date"))
+        # a posted date that is missing or unreadable fails on its own field
+        with contextlib.suppress(ValidationError):
+            if posted := self.fields["date"].to_python(posted_date):
+                return posted.year
+
+        if self.instance.pk:
+            return self.instance.date.year
+
+        return super().names_year()
+
     def _set_widgets(self):
         self.fields["price"].widget = forms.TextInput(attrs={"readonly": True})
         self.fields["remark"].widget.attrs["rows"] = 3

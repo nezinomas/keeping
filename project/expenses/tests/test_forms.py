@@ -129,8 +129,8 @@ def test_form_offers_only_the_current_users_expense_types(
 
 def test_expense_select_first_account(main_user, second_user):
     AccountFactory(title="A1", journal=second_user.journal)
-    a2 = AccountFactory(title="A2")
     AccountFactory(title="A3")
+    a2 = AccountFactory(title="A2")
 
     form = ExpenseForm(user=main_user, today=TODAY).as_p()
 
@@ -152,6 +152,69 @@ def test_expense_edit_offers_the_account_open_in_the_expense_year(
     form = ExpenseForm(user=main_user, today=TODAY, instance=expense)
 
     assert list(form.fields["account"].queryset) == [account]
+
+
+def _expense_data_dated(expense, posted_date):
+    return _expense_data(expense.account, expense.expense_name, date=posted_date)
+
+
+@pytest.mark.parametrize(
+    ("kwargs_of", "offered"),
+    [
+        pytest.param(
+            lambda expense: {"instance": expense}, (" selected", "N-1998"), id="opened"
+        ),
+        pytest.param(
+            lambda expense: {
+                "instance": expense,
+                "data": _expense_data_dated(expense, "01.06.1997"),
+            },
+            ("", "N-1997"),
+            id="date_moved",
+        ),
+        pytest.param(
+            lambda expense: {
+                "instance": expense,
+                "data": _expense_data_dated(expense, ""),
+            },
+            (" selected", "N-1998"),
+            id="date_missing",
+        ),
+        pytest.param(
+            lambda expense: {
+                "instance": expense,
+                "data": _expense_data_dated(expense, "x"),
+            },
+            (" selected", "N-1998"),
+            id="date_unreadable",
+        ),
+        pytest.param(
+            lambda expense: {"data": _expense_data_dated(expense, "1997-06-01")},
+            ("", "N-1997"),
+            id="new_dated",
+        ),
+        pytest.param(
+            lambda expense: {"data": _expense_data_dated(expense, "")},
+            ("", "N-1999"),
+            id="new_date_missing",
+        ),
+    ],
+)
+def test_expense_form_offers_only_the_names_of_its_year(main_user, kwargs_of, offered):
+    main_user.year = 1999
+    parent = ExpenseTypeFactory()
+    names = {
+        year: ExpenseNameFactory(title=f"N-{year}", parent=parent, valid_for=year)
+        for year in (1997, 1998, 1999)
+    }
+    expense = ExpenseFactory(
+        date=date(1998, 6, 1), expense_type=parent, expense_name=names[1998]
+    )
+
+    form = ExpenseForm(user=main_user, today=TODAY, **kwargs_of(expense))
+
+    options = OPTIONS.findall(str(form["expense_name"]))
+    assert [option[1:] for option in options] == [("", PICK), offered]
 
 
 def test_expense_edit_form_looks_up_no_default_account(
@@ -347,25 +410,42 @@ def test_expense_form_refuses_an_exception_only_on_a_necessary_type(
     assert (form.errors, form.cleaned_data.get("exception")) == expect
 
 
-class _YearOverrideExpenseForm(ExpenseForm):
-    def names_year(self):
-        return 2005
-
-
 @pytest.mark.parametrize(
-    ("form_class", "kwargs", "query", "target"),
+    ("kwargs_of", "query", "target"),
     [
-        (ExpenseForm, {}, "", "id_expense_name"),
-        (ExpenseForm, {"prefix": "form-3"}, "?prefix=form-3", "id_form-3-expense_name"),
-        (_YearOverrideExpenseForm, {}, "?year=2005", "id_expense_name"),
+        (dict, "", "id_expense_name"),
+        (
+            lambda: {"prefix": "form-3"},
+            "?prefix=form-3",
+            "id_form-3-expense_name",
+        ),
+        (
+            lambda: {"instance": ExpenseFactory(date=date(1998, 6, 1))},
+            "?year=1998",
+            "id_expense_name",
+        ),
+        (
+            lambda: {
+                "instance": ExpenseFactory(date=date(1999, 6, 1)),
+                "prefix": "form-3",
+                "data": {"form-3-date": "1997-06-01"},
+            },
+            "?prefix=form-3&amp;year=1997",
+            "id_form-3-expense_name",
+        ),
     ],
-    ids=["default", "prefix", "names_year"],
+    ids=[
+        "default",
+        "prefix",
+        "expense_of_another_year",
+        "date_moved_under_a_prefix",
+    ],
 )
-def test_expense_name_choices_mixin_hx_attributes(
-    main_user, form_class, kwargs, query, target
+def test_an_expense_type_asks_for_the_names_of_the_forms_year(
+    main_user, kwargs_of, query, target
 ):
     main_user.year = 1999
-    form = form_class(user=main_user, today=TODAY, **kwargs).as_p()
+    form = ExpenseForm(user=main_user, today=TODAY, **kwargs_of()).as_p()
 
     select = re.search(r'<select name="[^"]*expense_type"[^>]*>', form)[0]
     url = reverse("expenses:load_expense_name")
@@ -380,18 +460,6 @@ def test_expense_name_choices_mixin_keeps_translated_name_label(main_user):
     form = ExpenseForm(user=main_user, today=TODAY).as_p()
 
     assert '<label for="id_expense_name">Išlaidų pavadinimas:</label>' in form
-
-
-def test_expense_name_choices_mixin_names_year_filters_names(main_user):
-    t = ExpenseTypeFactory()
-    n_2005 = ExpenseNameFactory(title="N-2005", parent=t, valid_for=2005)
-    ExpenseNameFactory(title="N-1999", parent=t, valid_for=1999)
-
-    form = _YearOverrideExpenseForm(
-        user=main_user, today=TODAY, initial={"expense_type": t.pk}
-    )
-
-    assert list(form.fields["expense_name"].queryset) == [n_2005]
 
 
 @pytest.mark.parametrize(
