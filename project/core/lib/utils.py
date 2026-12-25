@@ -79,3 +79,8 @@ def int_or_zero(value) -> int:
     with contextlib.suppress(TypeError, ValueError):
         number = int(value)
     return number
+
+
+def asked_year(request) -> int:
+    """The year the address names, else the selected one."""
+    return int_or_zero(request.GET.get("year")) or request.user.selected_year()

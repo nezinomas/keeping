@@ -586,6 +586,21 @@ def test_import_save_takes_the_largest_line(client_logged, account, pieno):
     assert ExpenseKeyword.objects.get().keyword == "s" * 100
 
 
+def test_a_receipt_of_an_earlier_year_is_imported(
+    main_user, client_logged, pieno, tmp_path
+):
+    main_user.year = 2000
+    main_user.save()
+    account = AccountFactory(closed=1999)
+    on = date(1999, 3, 5)
+
+    review = _post_review(client_logged, account, _receipt(), tmp_path, on=on)
+    _post_save(client_logged, [_jogurt_row(pieno)], account, on=on)
+
+    assert '<form id="review"' in review
+    assert list(Expense.objects.values_list("date", "account")) == [(on, account.pk)]
+
+
 def _saved():
     return Expense.objects.count(), ExpenseKeyword.objects.count()
 
@@ -610,7 +625,7 @@ def _saved():
             {"date": "9000-03-05"},
             9000,
             1999,
-            ["Metai negali būti vėlesni nei 2027", ACCOUNT_CLOSED],
+            ["Metai negali būti vėlesni nei 2027"],
             id="year_too_late",
         ),
     ],

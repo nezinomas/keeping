@@ -9,7 +9,7 @@ from django.utils.translation import gettext as _
 from ..accounts.forms import AccountPriceFormMixin
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib import table_columns
-from ..core.lib.form_fields import date_field, pin
+from ..core.lib.form_fields import date_field, pin, posted_pk
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.lib.utils import int_or_zero
 from ..core.mixins.forms import UserTodayMixin, YearNotLaterMixin
@@ -21,13 +21,7 @@ from .services.model_services import (
 
 
 class ExpenseNameChoicesMixin:
-    """Needs self.user set by the form before its methods are called."""
-
-    def names_year(self):
-        return self.user.selected_year()
-
-    def _posted_pk(self, field):
-        return int_or_zero(self.data.get(self.add_prefix(field)))
+    """Needs self.user, set before its methods are called, and names_year()."""
 
     def _initial_expense_type_pk(self):
         initial = self.get_initial_for_field(
@@ -38,7 +32,7 @@ class ExpenseNameChoicesMixin:
 
     def _expense_type_pk(self):
         # a ModelForm's instance reaches here through its initial
-        return self._posted_pk("expense_type") or self._initial_expense_type_pk()
+        return posted_pk(self, "expense_type") or self._initial_expense_type_pk()
 
     def _set_expense_name_choices(self, expense_type_pk):
         service = ExpenseNameModelService(self.user)
@@ -117,16 +111,7 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self._set_widgets()
 
     def names_year(self):
-        posted_date = self.data.get(self.add_prefix("date"))
-        # a posted date that is missing or unreadable fails on its own field
-        with contextlib.suppress(ValidationError):
-            if posted := self.fields["date"].to_python(posted_date):
-                return posted.year
-
-        if self.instance.pk:
-            return self.instance.date.year
-
-        return super().names_year()
+        return self.row_year()
 
     def _set_widgets(self):
         self.fields["price"].widget = forms.TextInput(attrs={"readonly": True})
@@ -143,12 +128,9 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self.fields["price"].initial = "0.00"
 
     def _overwrite_account_query(self):
-        service = AccountModelService(self.user)
-        open_in_year = service.items_in(self.names_year())
-        # a closed account just posted stays, so its refusal names its closing year
-        posted = service.objects.filter(pk=self._posted_pk("account"))
-
-        self.fields["account"].queryset = open_in_year | posted
+        self.fields["account"].queryset = self.owners_of_row_year(
+            "account", AccountModelService(self.user)
+        )
 
     def _overwrite_expense_type_query(self):
         self.fields["expense_type"].queryset = ExpenseTypeModelService(

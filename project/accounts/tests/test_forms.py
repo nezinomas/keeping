@@ -1,27 +1,44 @@
+from collections.abc import Callable
 from datetime import UTC, date, datetime
+from functools import partial
+from typing import NamedTuple
 
 import pytest
 
 from ...bookkeeping.tests.factories import AccountWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
     CONTROL,
+    FUND_CLOSED,
+    INVALID_CHOICE,
     NO_LATIN_LETTER_OR_DIGIT,
     OPTIONS,
     PICK,
     REQUIRED,
     count_queries,
 )
-from ...debts.tests.factories import BorrowFactory, BorrowReturnFactory
+from ...debts.forms import DebtForm, DebtReturnForm
+from ...debts.tests.factories import (
+    BorrowFactory,
+    BorrowReturnFactory,
+    LendFactory,
+    LendReturnFactory,
+)
 from ...expenses.forms import ExpenseForm
-from ...expenses.tests.factories import ExpenseFactory
+from ...expenses.tests.factories import ExpenseFactory, ExpenseNameFactory
 from ...incomes.forms import IncomeForm
-from ...incomes.tests.factories import IncomeFactory
-from ...savings.forms import SavingForm
-from ...savings.tests.factories import SavingFactory
-from ...transactions.forms import SavingCloseForm, TransactionForm
-from ...transactions.tests.factories import SavingCloseFactory, TransactionFactory
+from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
+from ...savings.forms import SavingForm, SavingTypeForm
+from ...savings.tests.factories import SavingFactory, SavingTypeFactory
+from ...transactions.forms import SavingChangeForm, SavingCloseForm, TransactionForm
+from ...transactions.tests.factories import (
+    SavingChangeFactory,
+    SavingCloseFactory,
+    TransactionFactory,
+)
 from ..forms import AccountForm
+from ..services.model_services import AccountModelService
 from .factories import AccountFactory
 
 TODAY = date(1999, 2, 2)
@@ -139,6 +156,14 @@ def test_account_close_year_not_before_its_rows(main_user, row, closed, errors):
     assert _account_form(main_user, account, closed).errors == errors
 
 
+def test_an_emptied_close_year_opens_the_account(main_user):
+    account = AccountFactory(closed=1999)
+
+    _account_form(main_user, account, "").save()
+
+    assert list(AccountModelService(main_user).items_in(2000)) == [account]
+
+
 def test_account_close_year_query_count(main_user):
     def queries(account, rows):
         with quiet_syncs():
@@ -167,6 +192,35 @@ def test_account_identical_title_names_the_existing_one(main_user):
     )
 
     assert form.errors == {"title": ["„Būstas“ jau yra."]}
+
+
+OUT_OF_YEARS = {"closed": ["Metai turi būti tarp 1974 ir 2050"]}
+
+
+@pytest.mark.parametrize(
+    "closed, errors",
+    [
+        ("0", OUT_OF_YEARS),
+        ("-1", OUT_OF_YEARS),
+        ("1973", OUT_OF_YEARS),
+        ("1974", {}),
+        ("2050", {}),
+        ("2051", OUT_OF_YEARS),
+        ("99999", OUT_OF_YEARS),
+    ],
+)
+@pytest.mark.parametrize("form_class", [AccountForm, SavingTypeForm])
+def test_a_close_year_is_one_a_balance_row_takes(main_user, form_class, closed, errors):
+    # both forms' fields: each reads its own
+    data = {
+        "title": "Title",
+        "order": 1,
+        "type": "funds",
+        "fee_source": "investment",
+        "closed": closed,
+    }
+
+    assert form_class(user=main_user, today=TODAY, data=data).errors == errors
 
 
 @pytest.mark.parametrize(
@@ -243,3 +297,262 @@ def test_account_ignores_a_posted_journal(main_user, second_user, editing):
     assert form.is_valid()
 
     assert form.save().journal == main_user.journal
+
+
+MONEY_TODAY = date(2001, 6, 1)
+
+
+class OwnerForm(NamedTuple):
+    form: Callable
+    factory: type
+    # each Owner field, and what makes its Owner
+    owners: dict[str, type]
+    # the fields of its own a post needs
+    more: Callable = dict
+
+
+def _expense_fields():
+    name = ExpenseNameFactory()
+    return {"expense_type": name.parent.pk, "expense_name": name.pk, "quantity": 1}
+
+
+FORMS = {
+    "expense": OwnerForm(
+        ExpenseForm, ExpenseFactory, {"account": AccountFactory}, _expense_fields
+    ),
+    "income": OwnerForm(
+        IncomeForm,
+        IncomeFactory,
+        {"account": AccountFactory},
+        lambda: {"income_type": IncomeTypeFactory().pk},
+    ),
+    "debt": OwnerForm(
+        partial(DebtForm, debt_type="lend"),
+        LendFactory,
+        {"account": AccountFactory},
+        lambda: {"name": "Jonas"},
+    ),
+    "return": OwnerForm(
+        partial(DebtReturnForm, debt_type="lend"),
+        LendReturnFactory,
+        {"account": AccountFactory},
+        lambda: {"debt": LendFactory(date=date(1999, 1, 1), price=100000).pk},
+    ),
+    "saving": OwnerForm(
+        SavingForm,
+        SavingFactory,
+        {"account": AccountFactory, "saving_type": SavingTypeFactory},
+    ),
+    "transaction": OwnerForm(
+        TransactionForm,
+        TransactionFactory,
+        {"from_account": AccountFactory, "to_account": AccountFactory},
+    ),
+    "sale": OwnerForm(
+        SavingCloseForm,
+        SavingCloseFactory,
+        {"from_account": SavingTypeFactory, "to_account": AccountFactory},
+    ),
+    "switch": OwnerForm(
+        SavingChangeForm,
+        SavingChangeFactory,
+        {"from_account": SavingTypeFactory, "to_account": SavingTypeFactory},
+    ),
+}
+
+# the Expense form's own list is read in expenses/tests/test_forms.py
+OWNER_FIELDS = [
+    (name, field)
+    for name, owner_form in FORMS.items()
+    for field in owner_form.owners
+    if name != "expense"
+]
+by_owner_field = pytest.mark.parametrize("name, field", OWNER_FIELDS)
+
+
+def _owners(owner_form, *closed_fields):
+    return {
+        field: factory(
+            title=f"Owner {field}", closed=1999 if field in closed_fields else None
+        )
+        for field, factory in owner_form.owners.items()
+    }
+
+
+def _row(owner_form, owners):
+    return owner_form.factory(date=date(1999, 6, 1), price=500, **owners)
+
+
+def _data(owner_form, owners, day, **changed):
+    pks = {field: owner.pk for field, owner in owners.items()}
+    return {"date": day, "price": "7", **pks, **owner_form.more(), **changed}
+
+
+def _chosen(select):
+    return [title for _, selected, title in OPTIONS.findall(str(select)) if selected]
+
+
+@pytest.mark.usefixtures("quiet_syncs")
+@by_owner_field
+def test_a_saved_row_opens_on_its_owner_closed_since(main_user, name, field):
+    main_user.year = 2001
+    row = _row(FORMS[name], _owners(FORMS[name], field))
+
+    form = FORMS[name].form(user=main_user, today=MONEY_TODAY, instance=row)
+
+    assert _chosen(form[field]) == [f"Owner {field}"]
+
+
+@pytest.mark.usefixtures("quiet_syncs")
+@pytest.mark.parametrize(
+    "name, field, edited",
+    [(*owner_field, True) for owner_field in OWNER_FIELDS]
+    + [("income", "account", False), ("switch", "to_account", False)],
+)
+def test_a_row_is_stored_on_an_owner_open_in_its_posted_year(
+    main_user, name, field, edited
+):
+    main_user.year = 2001
+    owner_form = FORMS[name]
+    owners = _owners(owner_form, field)
+    # another year's row, on Owners of its own: the date and the Owner both move
+    row = {"instance": owner_form.factory(date=date(2000, 6, 1), price=500)}
+    kwargs = row if edited else {}
+
+    form = owner_form.form(
+        user=main_user,
+        today=MONEY_TODAY,
+        data=_data(owner_form, owners, "1999-07-01"),
+        **kwargs,
+    )
+
+    assert form.errors == {}
+    stored = form.save()
+    stored.refresh_from_db()
+    assert (stored.date, stored.price, getattr(stored, field)) == (
+        date(1999, 7, 1),
+        700,
+        owners[field],
+    )
+
+
+# the refusals of a closed Fund; an account's stands under the date
+FUND_REFUSALS = {
+    ("saving", "saving_type"): {"date": [FUND_CLOSED]},
+    ("sale", "from_account"): {"date": [FUND_CLOSED]},
+    ("switch", "from_account"): {"date": [FUND_CLOSED]},
+    ("switch", "to_account"): {"to_account": [FUND_CLOSED]},
+}
+
+
+@pytest.mark.usefixtures("quiet_syncs")
+@by_owner_field
+def test_a_date_after_its_owner_closed_is_refused_the_owner_still_chosen(
+    main_user, name, field
+):
+    main_user.year = 2001
+    owner_form = FORMS[name]
+    owners = _owners(owner_form, field)
+
+    form = owner_form.form(
+        user=main_user, today=MONEY_TODAY, data=_data(owner_form, owners, "2000-07-01")
+    )
+
+    assert form.errors == FUND_REFUSALS.get((name, field), {"date": [ACCOUNT_CLOSED]})
+    assert _chosen(form[field]) == [f"Owner {field}"]
+
+
+@pytest.mark.usefixtures("quiet_syncs")
+@pytest.mark.parametrize(
+    "posted_of",
+    [
+        pytest.param(lambda theirs: theirs.pk, id="another_journals"),
+        pytest.param(lambda theirs: "abc", id="unreadable"),
+    ],
+)
+@pytest.mark.parametrize(
+    "name, field",
+    {"income": "account", "debt": "account", "switch": "to_account"}.items(),
+)
+def test_an_owner_never_offered_is_refused(
+    main_user, second_user, name, field, posted_of
+):
+    main_user.year = 2001
+    owner_form = FORMS[name]
+    owners = _owners(owner_form)
+    theirs = owner_form.owners[field](title="Theirs", journal=second_user.journal)
+    data = _data(owner_form, owners, "1999-07-01", **{field: posted_of(theirs)})
+
+    form = owner_form.form(user=main_user, today=MONEY_TODAY, data=data)
+
+    assert form.errors == {field: [INVALID_CHOICE]}
+    assert "Theirs" not in [title for _, _, title in OPTIONS.findall(str(form[field]))]
+
+
+@pytest.mark.usefixtures("quiet_syncs")
+@pytest.mark.parametrize(
+    "name, message",
+    [
+        pytest.param(name, "Metai turi būti tarp 1999 ir 2002", id=name)
+        for name in ("debt", "return", "saving", "transaction", "sale", "switch")
+    ]
+    + [
+        pytest.param(name, "Metai negali būti vėlesni nei 2002", id=name)
+        for name in ("expense", "income")
+    ],
+)
+def test_a_date_refused_for_its_year_is_refused_once(main_user, name, message):
+    owner_form = FORMS[name]
+    owners = _owners(owner_form, *owner_form.owners)
+
+    form = owner_form.form(
+        user=main_user, today=MONEY_TODAY, data=_data(owner_form, owners, "2003-01-01")
+    )
+
+    assert form.errors == {"date": [message]}
+
+
+@pytest.mark.usefixtures("quiet_syncs")
+def test_a_new_moves_lists_follow_its_posted_year(main_user):
+    main_user.year = 2001
+    for title, closed in (("Past", 1998), ("From", 1999), ("To", 1999), ("Open", None)):
+        AccountFactory(title=title, closed=closed)
+    from_account = AccountFactory(title="Source")
+
+    form = TransactionForm(
+        user=main_user,
+        today=MONEY_TODAY,
+        data={"date": "1999-07-01", "from_account": from_account.pk},
+    )
+
+    listed = {
+        field: [title for _, _, title in OPTIONS.findall(str(form[field]))]
+        for field in ("from_account", "to_account")
+    }
+    assert listed == {
+        "from_account": [PICK, "From", "Open", "Source", "To"],
+        "to_account": [PICK, "From", "Open", "To"],
+    }
+
+
+# the one query is the default account's, or the Fund's close box
+@pytest.mark.usefixtures("quiet_syncs")
+@pytest.mark.parametrize(
+    "name, queries",
+    {
+        "income": 1,
+        "debt": 1,
+        "return": 1,
+        "saving": 1,
+        "transaction": 0,
+        "sale": 1,
+        "switch": 1,
+    }.items(),
+)
+def test_a_saved_rows_form_opens_without_reading_its_lists(
+    main_user, django_assert_num_queries, name, queries
+):
+    row = _row(FORMS[name], _owners(FORMS[name]))
+
+    with django_assert_num_queries(queries):
+        FORMS[name].form(user=main_user, today=MONEY_TODAY, instance=row)

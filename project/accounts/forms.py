@@ -3,8 +3,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
 from ..core.lib.convert_price import PriceToCentsFormMixin
-from ..core.lib.form_fields import MoneyField, pin
-from ..core.lib.form_widgets import YearPickerWidget
+from ..core.lib.form_fields import CloseYearField, MoneyField, pin
 from ..core.mixins.forms import (
     ClosedYearMixin,
     CloseNotBeforeRowsMixin,
@@ -30,6 +29,8 @@ class AccountPriceFormMixin(
 
 
 class AccountForm(UserTodayMixin, CloseNotBeforeRowsMixin, forms.ModelForm):
+    closed = CloseYearField(required=False)
+
     class Meta:
         model = Account
         fields = ["journal", "title", "closed", "order"]
@@ -39,12 +40,8 @@ class AccountForm(UserTodayMixin, CloseNotBeforeRowsMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self._set_widgets()
         self._overwrite_default_queries()
         self._translate_fields()
-
-    def _set_widgets(self):
-        self.fields["closed"].widget = YearPickerWidget()
 
     def _overwrite_default_queries(self):
         pin(self.fields["journal"], self.user.journal)

@@ -9,9 +9,12 @@ from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
     MONEY_TOO_LARGE,
+    OPTIONS,
+    PICK,
     RECEIPT_TOO_LARGE,
     RECEIPT_TOO_MANY,
     REQUIRED,
+    account_closed,
     at_least,
     at_most,
     too_long,
@@ -85,13 +88,25 @@ def test_a_form_refuses_another_journals_account(main_user, second_user, build):
 
 
 @_both_forms
-def test_a_form_refuses_an_account_closed_before_the_selected_year(main_user, build):
+@pytest.mark.parametrize(
+    "on, errors",
+    [
+        pytest.param("1998-06-01", {}, id="open_on_its_date"),
+        pytest.param(
+            "1999-06-01", {"date": [account_closed(1998)]}, id="closed_on_its_date"
+        ),
+    ],
+)
+def test_a_form_keeps_an_account_closed_before_the_selected_year(
+    main_user, build, on, errors
+):
     main_user.year = 1999
 
-    # open on the receipt's date, so the selected year alone refuses it
-    form = build(main_user, AccountFactory(closed=1998), "1998-06-01")
+    form = build(main_user, AccountFactory(title="Kasa", closed=1998), on)
 
-    assert form.errors == {"account": [INVALID_CHOICE]}
+    assert form.errors == errors
+    chosen = [option[1:] for option in OPTIONS.findall(str(form["account"]))]
+    assert chosen == [("", PICK), (" selected", "Kasa")]
 
 
 @_both_forms
@@ -112,7 +127,7 @@ def test_a_form_refuses_an_account_closed_before_the_selected_year(main_user, bu
         pytest.param(
             1999,
             "2002-01-01",
-            {"date": ["Metai negali būti vėlesni nei 2001", ACCOUNT_CLOSED]},
+            {"date": ["Metai negali būti vėlesni nei 2001"]},
             id="after_both",
         ),
     ],

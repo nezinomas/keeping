@@ -111,12 +111,24 @@ def test_form_labels(main_user, name, field, label, help_text):
         pytest.param("switch", "transactions:load_saving_type", id="switch"),
     ],
 )
-def test_form_from_account_loads_the_to_accounts(main_user, name, url_name):
-    form = KINDS[name].form(user=main_user, today=TODAY)
+@pytest.mark.parametrize(
+    "posted, year",
+    [
+        pytest.param({}, 1998, id="opened"),
+        pytest.param({"data": {"date": "1997-06-01"}}, 1997, id="refused"),
+    ],
+)
+def test_form_from_account_loads_the_to_accounts(
+    main_user, name, url_name, posted, year
+):
+    main_user.year = 1999
+    kind = KINDS[name]
+    row = kind.factory(date=date(1998, 6, 1))
+
+    form = kind.form(user=main_user, today=TODAY, instance=row, **posted)
 
     html = str(form["from_account"])
-
-    assert f'hx-get="{reverse(url_name)}"' in html
+    assert f'hx-get="{reverse(url_name)}?year={year}"' in html
     assert 'hx-target="#id_to_account"' in html
     assert 'hx-trigger="change"' in html
 

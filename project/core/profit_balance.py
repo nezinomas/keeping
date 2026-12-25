@@ -1,7 +1,7 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from .lib.balance_rows import LAST_ROW_YEAR
+from .lib.balance_rows import FIRST_ROW_YEAR, LAST_ROW_YEAR
 from .lib.db_sync import SAVING_FIELDS
 from .mixins.shows_profit import ShowsProfitMixin
 
@@ -24,7 +24,7 @@ class ProfitBalance(ShowsProfitMixin, models.Model):
     sync_fields = SAVING_FIELDS
 
     year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(LAST_ROW_YEAR)]
+        validators=[MinValueValidator(FIRST_ROW_YEAR), MaxValueValidator(LAST_ROW_YEAR)]
     )
     latest_check = models.DateTimeField(null=True, blank=True)
     past_amount = models.IntegerField(default=0)
