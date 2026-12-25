@@ -39,22 +39,20 @@ def _state(value, places: str) -> str:
     return state
 
 
-def _figure_text(
-    value, places: str, draw: Callable[[float, str], str], mark: str = NOTHING
-) -> str:
-    """The figure as `draw` draws it at `places`; one that reads 0 there draws
-    `mark`."""
+def _figure_text(value, places: str, draw: Callable[[float, str], str]) -> str:
+    """The figure as `draw` draws it at `places`; one that reads 0 there draws the
+    empty mark."""
     figure = _figure(value)
     if rounds_to_zero(figure, places):
-        return mark
+        return NOTHING
 
     return draw(figure, places)
 
 
 @register.filter
-def cellformat(value, mark: str = NOTHING):
-    """A figure that reads 0 draws `mark`: the empty mark, or a legacy page's "-"."""
-    return _figure_text(value, CELL_PLACES, floatformat, mark)
+def cellformat(value):
+    """A figure that reads 0 draws the empty mark."""
+    return _figure_text(value, CELL_PLACES, floatformat)
 
 
 @register.filter
