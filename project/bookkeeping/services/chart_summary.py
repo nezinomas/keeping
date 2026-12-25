@@ -9,7 +9,7 @@ from ...core.lib.year_boundary import YearBoundary
 from ...expenses.services.model_services import ExpenseModelService
 from ...incomes.services.model_services import IncomeModelService
 from ...users.models import User
-from ..lib.span import AnySpan, every_year
+from ..lib.span import AnySpan, every_year, sums_by_year
 
 
 @dataclass
@@ -19,6 +19,7 @@ class Data:
     incomes_types: list = field(init=False, default_factory=list)
     expenses: list = field(init=False, default_factory=list)
     salary: list = field(init=False, default_factory=list)
+    balance_years: list = field(init=False, default_factory=list)
 
     def __post_init__(self):
         incomes = IncomeModelService(self.user)
@@ -28,6 +29,10 @@ class Data:
         self.incomes_types = list(incomes.sum_by_year_and_type())
         self.salary = list(by_year.filter(income_type__type="salary"))
         self.expenses = list(ExpenseModelService(self.user).sum_by_year())
+        # filled before a Span cuts them, a quiet year at its start too
+        self.balance_years = every_year(
+            _years(sums_by_year(self.incomes), sums_by_year(self.expenses))
+        )
 
     def cut(self, span: AnySpan, running: int) -> "Data":
         """Each year's sums as computed, only the years `span` keeps."""
@@ -35,6 +40,7 @@ class Data:
         self.incomes_types = _cut(self.incomes_types, span, running, _date_year)
         self.salary = _cut(self.salary, span, running, _year)
         self.expenses = _cut(self.expenses, span, running, _year)
+        self.balance_years = span.cut(self.balance_years, running)
         return self
 
 
@@ -83,10 +89,6 @@ def _monthly_mean(total: int, boundary: YearBoundary) -> float | None:
     return float(total) / boundary.months_elapsed
 
 
-def _sums(rows: list) -> dict:
-    return {row["year"]: row["sum"] for row in rows}
-
-
 def _years(*sums: dict) -> list[int]:
     """The years of every series together, each series read by year."""
     return sorted(set().union(*sums))
@@ -108,10 +110,11 @@ class Charts:
         self._incomes_types = data.incomes_types
         self._salary = data.salary
         self._expenses = data.expenses
+        self._balance_years = data.balance_years
 
     def chart_balance(self) -> dict:
-        incomes, expenses = _sums(self._incomes), _sums(self._expenses)
-        years = every_year(_years(incomes, expenses))
+        incomes, expenses = sums_by_year(self._incomes), sums_by_year(self._expenses)
+        years = self._balance_years
         context = _records(years)
 
         if not years:
@@ -133,7 +136,7 @@ class Charts:
         return context
 
     def chart_incomes(self, today: date) -> dict:
-        incomes, salary = _sums(self._incomes), _sums(self._salary)
+        incomes, salary = sums_by_year(self._incomes), sums_by_year(self._salary)
         years = _years(incomes, salary)
         context = _records(years)
 

@@ -5,7 +5,8 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from ....expenses.tests.factories import ExpenseFactory
+from ....accounts.tests.factories import AccountFactory
+from ....expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...lib.span import ALL, FIVE
 from ...services.chart_summary import (
@@ -18,6 +19,32 @@ from ...services.chart_summary import (
 from ..helper import quiet_build
 
 TODAY = date(1999, 1, 1)
+
+
+@pytest.mark.django_db
+def test_data_holds_the_users_own_rows_alone(main_user, second_user):
+    IncomeFactory(price=10)
+    ExpenseFactory(price=20)
+    theirs = {
+        "price": 1000,
+        "account": AccountFactory(title="Their account", journal=second_user.journal),
+    }
+    IncomeFactory(
+        income_type=IncomeTypeFactory(
+            title="Theirs", type="salary", journal=second_user.journal
+        ),
+        **theirs,
+    )
+    ExpenseFactory(
+        expense_type=ExpenseTypeFactory(title="Theirs", journal=second_user.journal),
+        **theirs,
+    )
+    data = Data(main_user)
+
+    assert [
+        [row["sum"] for row in rows]
+        for rows in (data.incomes, data.incomes_types, data.salary, data.expenses)
+    ] == [[10], [10], [10], [20]]
 
 
 @pytest.mark.django_db
@@ -210,7 +237,7 @@ Y00 = {"sum": 12, "year": 2000}
         ),
         pytest.param(
             _balance,
-            {"incomes": [Y98]},
+            {"balance_years": [1998], "incomes": [Y98]},
             BALANCE_TITLES
             | {
                 "records": 1,
@@ -225,7 +252,7 @@ Y00 = {"sum": 12, "year": 2000}
         ),
         pytest.param(
             _balance,
-            {"incomes": [Y98, Y99]},
+            {"balance_years": [1998, 1999], "incomes": [Y98, Y99]},
             BALANCE_TITLES
             | {
                 "records": 2,
@@ -240,7 +267,7 @@ Y00 = {"sum": 12, "year": 2000}
         ),
         pytest.param(
             _balance,
-            {"expenses": [Y98, Y99]},
+            {"balance_years": [1998, 1999], "expenses": [Y98, Y99]},
             BALANCE_TITLES
             | {
                 "records": 2,
@@ -255,7 +282,11 @@ Y00 = {"sum": 12, "year": 2000}
         ),
         pytest.param(
             _balance,
-            {"incomes": [Y98, Y99], "expenses": [Y00]},
+            {
+                "balance_years": [1998, 1999, 2000],
+                "incomes": [Y98, Y99],
+                "expenses": [Y00],
+            },
             BALANCE_TITLES
             | {
                 "records": 3,
@@ -270,7 +301,7 @@ Y00 = {"sum": 12, "year": 2000}
         ),
         pytest.param(
             _balance,
-            {"incomes": [Y98], "expenses": [Y98, Y99]},
+            {"balance_years": [1998, 1999], "incomes": [Y98], "expenses": [Y98, Y99]},
             BALANCE_TITLES
             | {
                 "records": 2,
@@ -370,7 +401,13 @@ Y00 = {"sum": 12, "year": 2000}
     ],
 )
 def test_chart_context(chart, data, expect):
-    rows = {"incomes": [], "salary": [], "incomes_types": [], "expenses": []}
+    rows = {
+        "incomes": [],
+        "salary": [],
+        "incomes_types": [],
+        "expenses": [],
+        "balance_years": [],
+    }
     actual = chart(Charts(SimpleNamespace(**(rows | data))))
 
     assert actual == expect
@@ -423,6 +460,24 @@ def test_a_span_keeps_its_years_figures_as_all_years_draw_them(main_user):
             key: {year: by_year[year] for year in years}
             for key, by_year in every_year.items()
         },
+    )
+
+
+# Q05.14: 2007 and 2008 had no rows, and still stand first of the five years; 2011 had
+# expenses alone
+@pytest.mark.django_db
+def test_the_balance_keeps_a_spans_years_without_incomes(main_user):
+    with quiet_build(main_user):
+        for year in (2000, 2009, 2010):
+            IncomeFactory(date=date(year, 1, 1), price=year)
+        ExpenseFactory(date=date(2011, 1, 1), price=7)
+
+    chart = load_service(main_user, date(2011, 12, 31), FIVE)["chart_balance"]
+
+    assert (chart["categories"], chart["incomes"], chart["expenses"]) == (
+        [2007, 2008, 2009, 2010, 2011],
+        [0, 0, 2009, 2010, 0],
+        [0, 0, 0, 0, 7],
     )
 
 

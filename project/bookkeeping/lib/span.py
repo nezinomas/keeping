@@ -37,6 +37,11 @@ ALL = AllYears("all", _("All years"))
 SPANS = (FIVE, TEN, ALL)
 
 
+def sums_by_year(rows: Iterable[dict]) -> dict[int, int]:
+    """A year sum's rows as the sum of each year."""
+    return {row["year"]: row["sum"] for row in rows}
+
+
 def every_year(years: list[int]) -> list[int]:
     """Each year from the first to the last, one with no rows too (Q05.14)."""
     if not years:
