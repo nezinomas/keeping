@@ -175,7 +175,7 @@ class Expenses(Browser):
         self._add_to_the_price("5")
 
         read = []
-        for text in ("1.500,50", "-5/0", "5//3", "abc"):
+        for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€"):
             self._add_to_the_price(text)
             read.append(self._sum_read())
         self.page.locator("#id_total_sum").fill("5+")
@@ -184,7 +184,7 @@ class Expenses(Browser):
 
         assert read == [
             (text, (True, True), "5.00", ["Įveskite skaičių."])
-            for text in ("1.500,50", "-5/0", "5//3", "abc", "5+")
+            for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€", "5+")
         ]
 
     @time_machine.travel("1999-1-1 10:11:12")
@@ -242,7 +242,7 @@ class Expenses(Browser):
         expense_name = ExpenseNameFactory()
         self._open_add_expense(self._data_path())
         self._add_to_the_price("5")
-        # htmx puts a text the server drew back into a box drawn empty after it
+        # a text the server drew, which the box drawn empty after it must not take
         self.page.locator("#id_total_sum").fill("5+")
         self._press_close_submit()
         self.page.locator("#id_total_sum").fill("12,80")
@@ -629,6 +629,47 @@ class Expenses(Browser):
             self._modal_display(),
             self.page.locator("#mainModal .modal-form").count(),
         ) == expected
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_insert_stores_one_row(self):
+        self._open_insert_form_at_five()
+
+        # both clicks before the first one's answer
+        self.page.locator("#_new").evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        stored = Expense.objects.values_list("price", "quantity")
+        assert list(stored) == [(500, 1)]
+
+    @parameterized.expand(
+        [
+            ("server_error", lambda route: route.fulfill(status=500, body="error")),
+            ("no_network", lambda route: route.abort()),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_after_a_failed_one_is_stored(self, _, fail):
+        self._open_insert_form_at_five()
+        self.page.route(lambda url: reverse("expenses:new") in url, fail, times=1)
+
+        self._submit_new()
+        failed = self._stored_prices()
+        self._submit_new()
+
+        assert (failed, self._stored_prices()) == ([], [500])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_field_emptied_after_a_refused_save_stays_empty(self):
+        self._open_add_expense(self._data_path())
+        quantity = self.page.locator("#id_quantity")
+
+        read = []
+        for typed in ("7", ""):
+            quantity.fill(typed)
+            self._press_close_submit()
+            read.append(quantity.input_value())
+
+        assert read == ["7", ""]
 
     def _submit_new(self):
         self.page.locator("#_new").click()
