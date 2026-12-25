@@ -204,6 +204,17 @@ def _month_cells(table, figure):
     )
 
 
+def test_index_not_logged(client):
+    # a page let through crashes on the anonymous: its 500 is compared, not raised
+    client.raise_request_exception = False
+    url = reverse("plans:index")
+
+    response = client.get(url)
+
+    actual = (response.status_code, response.get("Location", ""))
+    assert actual == (302, f"/login/?next={url}")
+
+
 def test_index_opens_the_day_tab(client_logged):
     content = client_logged.get(reverse("plans:index")).content.decode()
 
@@ -599,6 +610,13 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
             {"income_type": "Income Type"},
             {"february": "12.34"},
             id="income_load_update_form_field_values",
+        ),
+        pytest.param(
+            SAVING,
+            {"month": 8, "price": 4575},
+            {"saving_type": "Saving Type"},
+            {"august": "45.75"},
+            id="saving_load_update_form_field_values",
         ),
         pytest.param(
             CLOSED_SAVING,
