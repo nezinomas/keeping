@@ -5,6 +5,11 @@
       hx-post="{% url 'expenses:import_save' %}"
       hx-target="#review"
       hx-swap="outerHTML"
+      hx-sync="this:drop"
+      {# saved: no second click while the next page loads #}
+      hx-on::after:request="if (event.detail.ctx.hx.redirect) this.inert = true"
+      {# the browser's Back can restore the saved review: a fresh page then #}
+      @pageshow.window="if ($el.inert) location.reload()"
       {# date and account are the upload form's, so a change there is what Save uses #}
       hx-include="#upload"
       hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'

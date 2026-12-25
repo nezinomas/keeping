@@ -27,6 +27,9 @@
          @click.outside="open = false">
         <form hx-post="{% url 'drinks:quick_add' %}"
               hx-swap="none"
+              hx-sync="this:drop"
+              {# a second click on the sheet as it fades out would add a second drink #}
+              @htmx:before:request="open || $event.preventDefault()"
               hx-on::after:request="if (event.detail.ctx.response.raw.ok) { Alpine.$data(this).open = false; Alpine.$data(this).updateQuantity(); }">
             {% csrf_token %}
             {# the open tab, from the page's Alpine scope: a submit reloads it #}
