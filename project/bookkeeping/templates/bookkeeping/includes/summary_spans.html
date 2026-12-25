@@ -1,1 +1,2 @@
-<div id="summary-spans" class="summary-subnav__after"{% if oob %} hx-swap-oob="true"{% endif %}>{% for item in spans %}<button type="button" class="span-item"{% if item.active %} aria-current="true"{% endif %} hx-get="{{ item.url }}" hx-push-url="true" hx-target="#tab_content">{{ item.label }}</button>{% endfor %}</div>
+{# an item's id lets htmx give the focus back after the swap #}
+<div id="summary-spans" class="summary-subnav__after"{% if oob %} hx-swap-oob="true"{% endif %}>{% for item in spans %}<button id="span-{{ forloop.counter }}" type="button" class="span-item"{% if item.active %} aria-current="true"{% endif %} hx-get="{{ item.url }}" hx-push-url="true" hx-target="#tab_content">{{ item.label }}</button>{% endfor %}</div>

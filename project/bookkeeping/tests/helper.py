@@ -240,7 +240,7 @@ def tab_table(client, url_name, panel_id):
 # the Summary's Tab row, up to its end: the Span sits in it, after the Tabs
 SUMMARY_SUBNAV = re.compile(r'<div id="summary-subnav"[^>]*>.*?</nav>', re.S)
 SPAN_ITEM = re.compile(
-    rf'<button type="button" {hook("span-item")}( aria-current="true")?'
+    rf'<button id="span-[0-9]" type="button" {hook("span-item")}( aria-current="true")?'
     r' hx-get="([^"]+)" hx-push-url="true" hx-target="#tab_content">([^<]+)</button>'
 )
 
