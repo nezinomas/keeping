@@ -832,6 +832,7 @@ def test_plan_form_fields(main_user, kind):
         pytest.param(IncomePlanForm, "income_type", "Pajamų rūšis", id="income"),
         pytest.param(SavingPlanForm, "saving_type", "Taupymas", id="saving"),
         pytest.param(NecessaryPlanForm, "expense_type", "Išlaidų rūšis", id="expense"),
+        pytest.param(NecessaryPlanForm, "title", "Pavadinimas", id="title"),
     ],
 )
 def test_plan_form_labels_its_category(main_user, plan_form, field, label):

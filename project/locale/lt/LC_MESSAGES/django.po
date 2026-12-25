@@ -1982,15 +1982,15 @@ msgstr "Pajamų rūšis"
 msgid "Saving type"
 msgstr "Taupymas"
 
-#: .\project\plans\forms.py:322
+#: .\project\plans\forms.py:327
 msgid "At least one plan needs to be selected."
 msgstr "Reikia pažymėti nors vieną planą."
 
-#: .\project\plans\forms.py:350
+#: .\project\plans\forms.py:355
 msgid "Copy from"
 msgstr "Kopijuoti iš"
 
-#: .\project\plans\forms.py:351
+#: .\project\plans\forms.py:356
 msgid "Copy to"
 msgstr "Kopijuoti į"
 
@@ -2014,11 +2014,11 @@ msgstr "Dienos planai"
 msgid "Plans for additional necessary expenses"
 msgstr "Papildomų būtinų išlaidų planus"
 
-#: .\project\plans\forms.py:364
+#: .\project\plans\forms.py:369
 msgid "There is nothing to copy."
 msgstr "Nėra ką kopijuoti."
 
-#: .\project\plans\forms.py:365
+#: .\project\plans\forms.py:370
 #, python-format
 msgid "%(year)s year already has plans."
 msgstr "%(year)s metai jau turi planus."

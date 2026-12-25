@@ -286,6 +286,11 @@ class NecessaryPlanForm(ExpenseTypePlanForm):
 
         fields = ["year", "expense_type", "title"]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        self.fields["title"].label = _("Title")
+
     def clean_title(self):
         if self.instance.pk:
             # the field strips it, and the plan's rows are found by the title they hold
