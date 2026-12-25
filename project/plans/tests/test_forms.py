@@ -109,24 +109,24 @@ def test_plan_year_out_of_range_is_refused(main_user, year, message):
 @pytest.mark.parametrize(
     "kind, titled, message",
     [
-        pytest.param(DAY, {}, "1999 metai jau turi tikslą.", id="DayPlan"),
+        pytest.param(DAY, {}, "1999 metai jau turi planą.", id="DayPlan"),
         pytest.param(
-            INCOME, {}, "1999 metai su 'Mine'  jau turi tikslą.", id="IncomePlan"
+            INCOME, {}, "1999 metai su 'Mine' jau turi planą.", id="IncomePlan"
         ),
         pytest.param(
-            EXPENSE, {}, "1999 metai su 'Mine'  jau turi tikslą.", id="ExpensePlan"
+            EXPENSE, {}, "1999 metai su 'Mine' jau turi planą.", id="ExpensePlan"
         ),
         # its form adds a check of its own to the one the kinds share
         pytest.param(
             KINDS[SavingPlan],
             {},
-            "1999 metai su 'Mine'  jau turi tikslą.",
+            "1999 metai su 'Mine' jau turi planą.",
             id="SavingPlan",
         ),
         pytest.param(
             NECESSARY,
             {"title": "Rent"},
-            "1999 metai su 'Mine ir Rent'  jau turi tikslą.",
+            "1999 metai su 'Mine ir Rent' jau turi planą.",
             id="NecessaryPlan",
         ),
     ],

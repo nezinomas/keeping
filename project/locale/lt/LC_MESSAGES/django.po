@@ -1959,7 +1959,7 @@ msgstr "Metai"
 #: .\project\plans\forms.py:200
 #, python-format
 msgid "Plan for %(year)s already exists."
-msgstr "%(year)s metai jau turi tikslą."
+msgstr "%(year)s metai jau turi planą."
 
 #: .\project\plans\forms.py:202
 msgid " and "
@@ -1972,7 +1972,7 @@ msgstr "Reikia įvesti bent vieno mėnesio sumą."
 #: .\project\plans\forms.py:203
 #, python-format
 msgid "A plan for %(year)s with %(values)s already exists."
-msgstr "%(year)s metai su %(values)s  jau turi tikslą."
+msgstr "%(year)s metai su %(values)s jau turi planą."
 
 #: .\project\plans\forms.py:228
 msgid "Income type"

@@ -753,7 +753,7 @@ def test_plan_new_prevents_duplicate_category_in_same_year(client_logged):
 
     content = client_logged.post(reverse(NECESSARY.new), data).content.decode()
 
-    message = "1999 metai su 'Expense Type ir XXX'  jau turi tikslą."
+    message = "1999 metai su 'Expense Type ir XXX' jau turi planą."
     stored = NecessaryPlan.objects.values_list("month", "price")
     assert (_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
 
