@@ -113,13 +113,16 @@ def test_expense_select_first_account(main_user, second_user, form_class):
     main_user.year = 1999
     AccountFactory(title="A0", closed=1998)
     AccountFactory(title="A1", journal=second_user.journal)
-    AccountFactory(title="A3")
+    a3 = AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
 
-    form = form_class(user=main_user, today=TODAY).as_p()
+    form = form_class(user=main_user, today=TODAY)
 
-    expect = f'<option value="{a2.pk}" selected>{a2}</option>'
-    assert expect in form
+    assert OPTIONS.findall(str(form["account"])) == [
+        ("", "", PICK),
+        (str(a2.pk), " selected", "A2"),
+        (str(a3.pk), "", "A3"),
+    ]
 
 
 def test_expense_edit_offers_the_account_open_in_the_expense_year(
