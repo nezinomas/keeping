@@ -4,7 +4,8 @@ import polars as pl
 
 from ...users.models import User
 
-KEYS = ["category_id", "year"]
+KEY_TYPES = {"category_id": pl.UInt16, "year": pl.UInt16}
+KEYS = [*KEY_TYPES]
 # the years a balance row's `year` accepts
 FIRST_ROW_YEAR = 1974
 LAST_ROW_YEAR = 2050
@@ -20,7 +21,7 @@ class BalanceSources:
 
     @staticmethod
     def _read(user: User, conf: dict, key: str) -> list:
-        return [row for source in conf.get(key, ()) for row in source(user)]
+        return [row for source in conf[key] for row in source(user)]
 
 
 class BalanceRows(ABC):
@@ -30,12 +31,7 @@ class BalanceRows(ABC):
 
     @property
     def schema(self) -> dict:
-        return {
-            "category_id": pl.UInt16,
-            "year": pl.UInt16,
-            "incomes": pl.Int32,
-            "expenses": pl.Int32,
-        }
+        return KEY_TYPES | {"incomes": pl.Int32, "expenses": pl.Int32}
 
     @property
     def rows(self) -> pl.LazyFrame:
@@ -66,26 +62,21 @@ class BalanceRows(ABC):
         return (
             pl.from_dicts(arr, schema=self.schema)
             .lazy()
-            .with_columns(
-                [pl.col("incomes").fill_null(0), pl.col("expenses").fill_null(0)]
-            )
             .group_by(KEYS)
             .agg(pl.all().sum())
         )
 
     @staticmethod
     def _make_have(have: list[dict]) -> pl.LazyFrame:
-        schema = {
-            "category_id": pl.UInt16,
-            "year": pl.UInt16,
-            "have": pl.UInt32,
-            "latest_check": pl.Datetime,
-        }
+        schema = KEY_TYPES | {"have": pl.UInt32, "latest_check": pl.Datetime}
         return pl.LazyFrame(have, schema=schema)
 
     @staticmethod
     def _make_closed_years(types: list) -> pl.LazyFrame:
-        schema = {"category_id": pl.UInt16, "closed": pl.UInt16}
+        schema = {
+            "category_id": KEY_TYPES["category_id"],
+            "closed": KEY_TYPES["year"],
+        }
         return pl.LazyFrame(
             [{"category_id": x.pk, "closed": x.closed} for x in types], schema=schema
         )
@@ -93,7 +84,7 @@ class BalanceRows(ABC):
     @staticmethod
     def _full_join(left: pl.LazyFrame, right: pl.LazyFrame) -> pl.LazyFrame:
         # a full join keeps a year that only one side has
-        return left.join(right, on=KEYS, how="full", coalesce=True, nulls_equal=True)
+        return left.join(right, on=KEYS, how="full", coalesce=True)
 
     def _fill_missing_past_future_rows(self, df: pl.LazyFrame) -> pl.LazyFrame:
         return (

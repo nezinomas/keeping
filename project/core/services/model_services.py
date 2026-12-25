@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 from django.db.models import Aggregate, F, Max, Model, Q, QuerySet, Sum
 from django.db.models.expressions import Combinable
-from django.db.models.functions import Coalesce, ExtractYear
+from django.db.models.functions import ExtractYear
 from django.db.models.functions.datetime import TruncBase
 
 from ...users.models import User
@@ -28,9 +28,6 @@ class BaseModelService(ABC):
 
     def items(self) -> QuerySet:
         return self.objects
-
-    def all(self) -> QuerySet:
-        return self.objects.all()
 
     def none(self) -> QuerySet:
         return self.objects.none()
@@ -111,7 +108,7 @@ def of_month(rows: QuerySet, year: int, month: int) -> QuerySet:
 def max_year(*rows: tuple[QuerySet, Combinable]) -> int:
     """The latest year of (queryset, year expression) pairs, one query each; 0 when
     none has a row."""
-    return max(qs.aggregate(year=Coalesce(Max(year), 0))["year"] for qs, year in rows)
+    return max(qs.aggregate(year=Max(year, default=0))["year"] for qs, year in rows)
 
 
 def yearly_sums(objects: QuerySet, owner: str, **sums: Aggregate) -> QuerySet:
