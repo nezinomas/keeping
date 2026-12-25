@@ -89,24 +89,26 @@ def test_a_form_refuses_another_journals_account(main_user, second_user, build):
 
 @_both_forms
 @pytest.mark.parametrize(
-    "on, errors",
+    "on, errors, beside",
     [
-        pytest.param("1998-06-01", {}, id="open_on_its_date"),
+        pytest.param("1998-06-01", {}, [("", "Iki 1998")], id="open_on_its_date"),
         pytest.param(
-            "1999-06-01", {"date": [account_closed(1998)]}, id="closed_on_its_date"
+            "1999-06-01", {"date": [account_closed(1998)]}, [], id="closed_on_its_date"
         ),
     ],
 )
 def test_a_form_keeps_an_account_closed_before_the_selected_year(
-    main_user, build, on, errors
+    main_user, build, on, errors, beside
 ):
     main_user.year = 1999
+    for year in (1997, 1998):
+        AccountFactory(title=f"Iki {year}", closed=year)
 
     form = build(main_user, AccountFactory(title="Kasa", closed=1998), on)
 
     assert form.errors == errors
     chosen = [option[1:] for option in OPTIONS.findall(str(form["account"]))]
-    assert chosen == [("", PICK), (" selected", "Kasa")]
+    assert chosen == [("", PICK), *beside, (" selected", "Kasa")]
 
 
 @_both_forms
