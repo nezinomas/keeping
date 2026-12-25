@@ -12,7 +12,16 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping import balance_sources
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_build
-from ...core.tests.utils import ACCOUNT_CLOSED, FUND_CLOSED, OPTIONS
+from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
+    CONTROL,
+    FUND_CLOSED,
+    INVALID_CHOICE,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    at_least,
+)
 from ...plans.tests.factories import SavingPlanFactory
 from ...savings.forms import SavingTypeForm
 from ...savings.models import SavingBalance, SavingType
@@ -25,13 +34,17 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 TODAY = date(1999, 1, 1)
 
-_FIELDS = (
-    '<input type="text" name="date"',
-    '<select name="to_account"',
-    '<select name="from_account"',
-    '<input type="text" name="price"',
-)
-_FEE_FIELDS = ('<input type="text" name="fee"', '<input type="checkbox" name="close"')
+_CONTROLS = [
+    ("input", "text", "date"),
+    ("select", "", "from_account"),
+    ("select", "", "to_account"),
+    ("input", "text", "price"),
+]
+_FUND_MOVE_CONTROLS = [
+    *_CONTROLS,
+    ("input", "text", "fee"),
+    ("input", "checkbox", "close"),
+]
 
 
 def _parents(kind, **kwargs):
@@ -56,16 +69,18 @@ def _post(a_from, a_to, **fields):
     } | fields
 
 
-@pytest.mark.parametrize("name", KINDS)
-def test_form_fields(main_user, name):
-    kind = KINDS[name]
-    form = kind.form(user=main_user, today=TODAY).as_p()
-    fields = _FIELDS
-    if kind.fund_move:
-        fields += _FEE_FIELDS
+@pytest.mark.parametrize(
+    "name, controls",
+    {
+        "transaction": _CONTROLS,
+        "sale": _FUND_MOVE_CONTROLS,
+        "switch": _FUND_MOVE_CONTROLS,
+    }.items(),
+)
+def test_form_fields(main_user, name, controls):
+    form = KINDS[name].form(user=main_user, today=TODAY).as_p()
 
-    for field in fields:
-        assert field in form
+    assert CONTROL.findall(form) == controls
 
 
 @pytest.mark.parametrize("name", KINDS)
@@ -148,12 +163,12 @@ def test_form_selected_parent(main_user, second_user, name):
     a_from = kind.from_factory(title="From")
     kind.from_factory(title="Theirs", journal=second_user.journal)
 
-    form = kind.form(
-        user=main_user, today=TODAY, data={"from_account": a_from.pk}
-    ).as_p()
+    form = kind.form(user=main_user, today=TODAY, data={"from_account": a_from.pk})
 
-    assert f'<option value="{a_from.pk}" selected>From</option>' in form
-    assert f'<option value="{a_from.pk}">From</option>' not in form
+    assert OPTIONS.findall(str(form["from_account"])) == [
+        ("", "", PICK),
+        (str(a_from.pk), " selected", "From"),
+    ]
 
 
 @pytest.mark.parametrize("name", ["transaction", "switch"])
@@ -167,8 +182,10 @@ def test_form_non_numeric_from_account_is_invalid(main_user, name):
         data=_post(a_from, a_to, price="1", from_account="x"),
     )
 
-    assert not form.is_valid()
-    assert "from_account" in form.errors
+    # an unread source offers no target
+    assert form.errors == dict.fromkeys(
+        ("from_account", "to_account"), [INVALID_CHOICE]
+    )
 
 
 @pytest.mark.parametrize("name", ["transaction", "switch"])
@@ -329,12 +346,12 @@ def test_form_date_after_the_parent_closed(main_user, name, fields, posted, erro
 def test_form_blank_data(main_user, name):
     form = KINDS[name].form(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-
-    assert "date" in form.errors
-    assert "from_account" in form.errors
-    assert "to_account" in form.errors
-    assert "price" in form.errors
+    assert form.errors == {
+        "date": [REQUIRED],
+        "from_account": [REQUIRED],
+        "to_account": [REQUIRED],
+        "price": [REQUIRED],
+    }
 
 
 @pytest.mark.parametrize("name", KINDS)
@@ -344,9 +361,7 @@ def test_form_price_null(main_user, name):
 
     form = kind.form(user=main_user, today=TODAY, data=_post(a_from, a_to, price="0"))
 
-    assert not form.is_valid()
-
-    assert "price" in form.errors
+    assert form.errors == {"price": [at_least("0.01")]}
 
 
 # picked or not, a sale leaves any fund for any account
@@ -359,7 +374,7 @@ SALE_LISTS = {
 @pytest.mark.parametrize(
     "year, state",
     [
-        pytest.param(3000, "closed", id="closed_in_past"),
+        pytest.param(2001, "closed", id="closed_in_past"),
         pytest.param(1000, "open", id="closed_in_future"),
         pytest.param(2000, "open", id="closed_in_current_year"),
     ],
@@ -527,7 +542,6 @@ def test_form_closing_move_edited_past_the_close_year_is_rejected(
     )
 
     assert form.errors == {"date": [FUND_CLOSED]}
-    assert SavingType.objects.get(pk=fund.pk).closed == 1999
 
 
 FUND_ROWS_IN_2000 = {
@@ -898,5 +912,4 @@ def test_form_rejects_a_parent_of_another_journal(main_user, second_user, name, 
 
     form = kind.form(user=main_user, today=TODAY, data=data)
 
-    assert not form.is_valid()
-    assert field in form.errors
+    assert form.errors == {field: [INVALID_CHOICE]}

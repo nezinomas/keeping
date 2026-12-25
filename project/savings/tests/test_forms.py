@@ -210,13 +210,15 @@ def test_saving_type_title_max_symbols(main_user):
 @pytest.mark.parametrize(
     "user_year, expect",
     [
-        (3000, [PICK, "S1"]),
+        (2001, [PICK, "S1"]),
         (1000, [PICK, "S1", "S2"]),
         (2000, [PICK, "S1", "S2"]),
     ],
     ids=["after_closed", "before_closed", "closed_year"],
 )
-def test_saving_type_closed(main_user, user_year, expect):
+def test_saving_form_lists_a_closed_fund_only_up_to_its_year(
+    main_user, user_year, expect
+):
     main_user.year = user_year
     main_user.save()
 
@@ -331,8 +333,10 @@ def test_saving_form_labels(main_user, field, label):
 
 
 def test_saving_select_first_account(main_user, second_user):
+    main_user.year = 1999
+    AccountFactory(title="S0", closed=1998)
     AccountFactory(title="S1", journal=second_user.journal)
-    # the first by title is neither the oldest nor the newest
+    # the first open one by title is neither the oldest nor the newest
     s3, s2, s4 = (AccountFactory(title=title) for title in ("S3", "S2", "S4"))
 
     form = SavingForm(user=main_user, today=TODAY)

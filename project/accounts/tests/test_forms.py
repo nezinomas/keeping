@@ -237,7 +237,7 @@ def test_a_close_year_is_one_a_balance_row_takes(main_user, form_class, closed, 
 @pytest.mark.parametrize(
     "year, titles",
     [
-        (3000, ["S1"]),
+        (2001, ["S1"]),
         (1000, ["S1", "S2"]),
         (2000, ["S1", "S2"]),
     ],
@@ -371,8 +371,9 @@ by_owner_field = pytest.mark.parametrize("name, field", OWNER_FIELDS)
 
 
 def _owners(owner_form, *closed_fields):
-    # first, so no Fund and account below share a pk: a lookup of the other's is seen
-    AccountFactory(title="Spare")
+    # first, so no Fund and account below share a pk: a lookup of the other's is seen;
+    # and first by title, so a row opened on the list's first account is seen
+    AccountFactory(title="A spare")
     return {
         field: factory(
             title=f"Owner {field}", closed=1999 if field in closed_fields else None

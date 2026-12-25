@@ -45,7 +45,7 @@ def test_float_to_int_cents_drops_the_digits_past_the_cent(case):
 
 @pytest.mark.parametrize("convert", [float_to_int_cents, int_cents_to_float])
 def test_conversions_take_a_number_only(convert):
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="NoneType"):
         convert(None)
 
 
@@ -141,7 +141,7 @@ def test_view_mixin_converts_only_the_declared_fields(mocker, obj, fields, expec
 def test_view_mixin_raises_for_a_declared_field_the_object_lacks(mocker):
     view = _view(mocker, SimpleNamespace(price=1000), ("price", "fee"))
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="'fee'"):
         view.get_object()
 
 
@@ -154,7 +154,7 @@ def test_view_mixin_without_price_fields_on_the_form_raises(mocker):
     class DummyView(PriceToFloatViewMixin, DummyBase):
         form_class = DummyForm
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="'price_fields'"):
         DummyView().get_object()
 
 
@@ -205,7 +205,7 @@ def test_form_mixin_without_price_fields_raises():
     class DummyForm(PriceToCentsFormMixin, Cleaned):
         pass
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="'price_fields'"):
         DummyForm({"price": 1}).clean()
 
 

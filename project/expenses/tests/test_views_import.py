@@ -500,7 +500,9 @@ def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pi
         client_logged,
         [
             _jogurt_row(pieno, amount="3"),
-            _jogurt_row(duona, title="Juoda duona", price="3,00", keyword="duon"),
+            _jogurt_row(
+                duona, title="Juoda duona", amount="2", price="3,00", keyword="duon"
+            ),
         ],
         account,
         total="700",
@@ -516,7 +518,7 @@ def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pi
         for e in Expense.objects.order_by("pk")
     ] == [
         (date(1998, 3, 5), account, pieno.parent, pieno, 500, 3),
-        (date(1998, 3, 5), account, duona.parent, duona, 200, 1),
+        (date(1998, 3, 5), account, duona.parent, duona, 200, 2),
     ]
     assert dict(ExpenseKeyword.objects.values_list("keyword", "expense_name")) == {
         "jogurt": pieno.pk,

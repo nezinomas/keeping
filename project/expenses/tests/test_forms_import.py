@@ -485,25 +485,38 @@ def test_formset_reviewed_lines(main_user, shop_money_line, carries):
 
     data = management_data(3)
     data |= row_data(
-        0, title="Užstatas", price="2,00", keyword="užstat", is_deposit="on", **named
+        0,
+        title="Užstatas",
+        amount="4",
+        price="2,00",
+        keyword="užstat",
+        is_deposit="on",
+        **named,
     )
     # a skipped row's keyword conflicts with none
     data |= row_data(1, skip="on", keyword="jogurt")
-    data |= row_data(2, amount="3", price="5,00", keyword="jogurt", **named)
+    data |= row_data(
+        2,
+        title="Graikiškas jogurtas",
+        amount="3",
+        price="7,00",
+        keyword="jogurt",
+        **named,
+    )
 
     formset = _formset(data, main_user, shop_money=100, shop_money_line=shop_money_line)
 
     assert formset.is_valid(), formset.errors
     assert formset.reviewed_lines() == (
         ReviewedLine(
-            line=ReceiptLine(title="Užstatas", amount=1, price=200, is_deposit=True),
+            line=ReceiptLine(title="Užstatas", amount=4, price=200, is_deposit=True),
             expense_name=n,
             keyword="užstat",
             carries_shop_money=carries[0],
         ),
         ReviewedLine(
             line=ReceiptLine(
-                title="Naturalus jogurtas VILVI", amount=3, price=500, is_deposit=False
+                title="Graikiškas jogurtas", amount=3, price=700, is_deposit=False
             ),
             expense_name=n,
             keyword="jogurt",

@@ -110,6 +110,8 @@ def test_form_offers_only_the_current_users_expense_types(
     "form_class", [ExpenseForm, ReceiptUploadForm], ids=["expense", "upload"]
 )
 def test_expense_select_first_account(main_user, second_user, form_class):
+    main_user.year = 1999
+    AccountFactory(title="A0", closed=1998)
     AccountFactory(title="A1", journal=second_user.journal)
     AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
