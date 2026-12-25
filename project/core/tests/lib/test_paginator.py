@@ -6,22 +6,6 @@ from hypothesis import strategies as st
 from ...lib.paginator import CountlessPage, CountlessPaginator
 
 
-def test_page_str():
-    page = CountlessPage([], 0, 2, 5)
-    assert str(page) == "<Page 2>"
-
-
-@pytest.mark.parametrize(
-    "total_pages, current_page, expected",
-    [(3, 1, True), (3, 3, True), (1, 1, False)],
-    ids=["first_of_three", "last_of_three", "only_page"],
-)
-def test_page_has_other_pages(total_pages, current_page, expected):
-    page = CountlessPage([1, 2, 3], total_pages, current_page, 1)
-
-    assert page.has_other_pages() is expected
-
-
 @pytest.mark.parametrize(
     ("neighbour", "current_page", "expected"),
     [

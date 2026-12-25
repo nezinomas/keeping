@@ -1,0 +1,31 @@
+{% load i18n %}
+{% translate 'Data are missing. At least two years of data is required.' as missing_years %}
+
+{% if not chart_balance.records %}
+<c-notice>{% translate 'No records' %}</c-notice>
+{% else %}
+<c-panel title="{% translate 'Incomes and expenses' %}">
+    {% if chart_balance.drawn %}
+    <div id="chart-balance-container"></div>
+    {{ chart_balance|json_script:"chart-balance-data" }}
+    {% else %}
+    <c-notice>{{ missing_years }}</c-notice>
+    {% endif %}
+</c-panel>
+
+<div class="chart-pair">
+    <c-panel title="{% translate 'Average incomes per month' %}">
+        {% if chart_incomes.drawn %}
+        <div id="chart-incomes-container"></div>
+        {{ chart_incomes|json_script:"chart-incomes-data" }}
+        {% else %}
+        <c-notice>{{ missing_years }}</c-notice>
+        {% endif %}
+    </c-panel>
+
+    <c-panel title="{% translate 'Income types' %}">
+        <div id="chart-incomes-types-container"></div>
+        {{ chart_incomes_types|json_script:"chart-incomes-types-data" }}
+    </c-panel>
+</div>
+{% endif %}

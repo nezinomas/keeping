@@ -439,10 +439,17 @@ def test_str_names_the_day_both_ends_and_the_grouped_amount():
     assert str(move) == "2001-02-03 Ex. Fund -> Ex. Bank: 1.234,56"
 
 
-def test_saving_close_month_sums(main_user):
-    SavingCloseFactory(date=IN_1999, price=25)
+def test_saving_close_month_sums(main_user, second_user):
+    SavingCloseFactory(date=date(1999, 1, 5), price=20)
+    SavingCloseFactory(date=date(1999, 1, 20), price=5)
     SavingCloseFactory(date=date(1999, 2, 1), price=1)
     SavingCloseFactory(date=date(1970, 2, 1), price=7)
+    SavingCloseFactory(
+        date=date(1999, 1, 5),
+        price=40,
+        from_account=SavingTypeFactory(title="Theirs", journal=second_user.journal),
+        to_account=AccountFactory(title="Theirs", journal=second_user.journal),
+    )
 
     actual = SavingCloseModelService(main_user).sum_by_month(1999)
 

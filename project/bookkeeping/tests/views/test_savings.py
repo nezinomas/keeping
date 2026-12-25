@@ -44,14 +44,15 @@ from ..helper import (
     total_tags,
     view_queries,
 )
-from ..signals.helpers import buy, sell, worth
+from ..signals.helpers import buy, sell, worth, worth_date
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
-def _the_year(main_user):
-    select_year(main_user, 1999)
+def _the_year(request):
+    if "no_main_user" not in request.keywords:
+        select_year(request.getfixturevalue("main_user"), 1999)
 
 
 def _fondai(client):
@@ -87,6 +88,11 @@ SHARES = {
     "0-of-small-incomes": ((1999, 10), [], ("&mdash;", "", "empty")),
     "5": (INCOME, [(500, 0, "account", "funds")], ("5", "5,0%", "neutral")),
     "20": (INCOME, A_FUND_OF_20, ("20", "20,5%", "neutral")),
+    "a-half-up": (
+        (1999, 2000),
+        [(9, 0, "account", "funds")],
+        ("0", "0,5%", "neutral"),
+    ),
     "over-the-incomes": (
         (1999, 10),
         [(20, 0, "account", "funds")],
@@ -128,13 +134,8 @@ def _share_seed(income, savings):
     buy(SavingTypeFactory(title="Earlier"), 9800, when=date(1998, 1, 1))
     buy(SavingTypeFactory(title="Later"), 9900, when=date(2000, 1, 1))
     for saved, fee, fee_source, kind in savings:
-        SavingFactory(
-            price=saved,
-            fee=fee,
-            saving_type=SavingTypeFactory(
-                title=f"Fund {kind}", fee_source=fee_source, type=kind
-            ),
-        )
+        fund = SavingTypeFactory(title=f"Fund {kind}", fee_source=fee_source, type=kind)
+        buy(fund, saved, fee=fee, when=date(1999, 1, 1))
 
 
 def _share_card(content):
@@ -163,8 +164,8 @@ _gaining_fund = _fund(100000, 130060)
 def _gaining_pension():
     """Bought 600,00, worth 700,00: 100,00 of profit, 16,67 %."""
     pension = PensionTypeFactory(title="Pension")
-    PensionFactory(pension_type=pension, price=60000, fee=0)
-    PensionWorthFactory(pension_type=pension, price=70000)
+    PensionFactory(pension_type=pension, date=date(1999, 1, 1), price=60000, fee=0)
+    PensionWorthFactory(pension_type=pension, date=worth_date(year=1999), price=70000)
 
 
 FUND_PROFIT = ("Fondų pelnas", "301", "30,1%", "neutral")
@@ -269,6 +270,7 @@ def _tables(content):
         ),
     ],
 )
+@pytest.mark.no_main_user
 def test_a_case_s_fondai_tab_draws(fondai_tabs, tab, read, expected):
     assert read(fondai_tabs[tab]) == expected
 
@@ -277,14 +279,14 @@ def _a_checked_fund():
     fund = SavingTypeFactory(title="Fondas A")
     buy(fund, 500)
     worth(fund, 5, month=1, day=3)
-    worth(fund, 2, month=1, day=1, year=1111)
+    worth(fund, 2, month=1, day=2)
 
 
 def _a_checked_pension():
     fund = PensionTypeFactory(title="Pensija A")
     PensionFactory(pension_type=fund)
     PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 3, tzinfo=UTC))
-    PensionWorthFactory(pension_type=fund, date=datetime(1111, 1, 1, tzinfo=UTC))
+    PensionWorthFactory(pension_type=fund, date=datetime(1999, 1, 2, tzinfo=UTC))
 
 
 @pytest.mark.parametrize(
@@ -432,6 +434,7 @@ HEAD = [
 EMPTY = cell("main__figure", rest=' data-cell="empty"')
 SHOWN = cell("main__figure", rest=' data-cell=""')
 GAIN = cell("main__figure", rest=' data-sign="gain" data-cell=""')
+LOSS = cell("main__figure", rest=' data-sign="loss" data-cell=""')
 EMPTY_START = cell("main__figure", START, rest=' data-cell="empty"')
 SHOWN_START = cell("main__figure", START, rest=' data-cell=""')
 GAIN_START = cell("main__figure", START, rest=' data-sign="gain" data-cell=""')
@@ -499,6 +502,73 @@ def test_funds_and_pensions_tables_draw_each_column(
     ]
 
 
+def _a_fund_beside_one_closed():
+    """The closed one's Close year is the last year with rows."""
+    _bought_sold_and_worth()
+    closed_fund_with_a_sell("Shut", 70000, 80000, 2000)
+
+
+def _a_pension_with_a_worth():
+    fund = PensionTypeFactory(title="Pensija A")
+    PensionFactory(date=date(1999, 1, 1), price=500, fee=10, pension_type=fund)
+    PensionWorthFactory(pension_type=fund, price=610, date=worth_date(11, 30))
+
+
+@pytest.mark.parametrize(
+    "panel, seed, row, total",
+    [
+        pytest.param(
+            "savings",
+            _a_fund_beside_one_closed,
+            [
+                *["Fund", "1.200,00", "3,00", NOTHING, NOTHING, *PAID[4:]],
+                *["1999-11-30", *PROFIT],
+            ],
+            [
+                *["Viso", "1.200,00", "3,00", NOTHING, NOTHING, "1.200,00", "3,00"],
+                *["300,00", "4,00", *PROFIT],
+            ],
+            id="funds",
+        ),
+        pytest.param(
+            "pensions",
+            _a_pension_with_a_worth,
+            [
+                *["Pensija A", "5,00", "0,10", NOTHING, NOTHING, "5,00", "0,10"],
+                *[NOTHING, NOTHING, "1999-11-30", "6,10", "1,00", "20,0%"],
+            ],
+            [
+                *["Viso", "5,00", "0,10", NOTHING, NOTHING, "5,00", "0,10"],
+                *[NOTHING, NOTHING, "6,10", "1,00", "20,0%"],
+            ],
+            id="pensions",
+        ),
+        # its profit shows in its Close year, itself a quiet one
+        pytest.param(
+            "savings",
+            partial(closed_fund_with_a_sell, "Late", 100000, 110000, 2002),
+            [
+                *["Late", "1.000,00", NOTHING, NOTHING, NOTHING, "1.000,00", NOTHING],
+                *["1.100,00", NOTHING, NOTHING, NOTHING, "100,00", "10,0%"],
+            ],
+            [
+                *["Viso", "1.000,00", NOTHING, NOTHING, NOTHING, "1.000,00", NOTHING],
+                *["1.100,00", NOTHING, NOTHING, "100,00", "10,0%"],
+            ],
+            id="closed-in-a-quiet-year",
+        ),
+    ],
+)
+def test_a_table_after_quiet_years_draws_each_funds_money(
+    client_logged, main_user, panel, seed, row, total
+):
+    with quiet_build(main_user):
+        seed()
+    select_year(main_user, 2002)
+
+    assert cell_texts(funds_table(client_logged, panel))[3:] == [row, total]
+
+
 # the profit in two decimals and its percent in one (Q44.1), row and total, signed; a
 # percent that reads 0 (an even fund, one rounding to 0, no cost) the empty mark
 @pytest.mark.parametrize(
@@ -510,6 +580,20 @@ def test_funds_and_pensions_tables_draw_each_column(
         ),
         pytest.param(
             1000000, 999960, [(LOSS_START, "-0,40"), (EMPTY, NOTHING)], id="rounded"
+        ),
+        # rounded once: two decimals first would draw 2,5%, -2,5% and 0,1%
+        pytest.param(
+            1000000, 1024460, [(GAIN_START, "244,60"), (GAIN, "2,4%")], id="2.446"
+        ),
+        pytest.param(
+            1000000, 975540, [(LOSS_START, "-244,60"), (LOSS, "-2,4%")], id="-2.446"
+        ),
+        pytest.param(
+            1000000, 1000460, [(GAIN_START, "4,60"), (EMPTY, NOTHING)], id="0.046"
+        ),
+        # an exact half, away from zero: divided first it is -1.8499999999999999
+        pytest.param(
+            1000000, 981500, [(LOSS_START, "-185,00"), (LOSS, "-1,9%")], id="-1.85"
         ),
         pytest.param(
             0, 50000, [(GAIN_START, "500,00"), (EMPTY, NOTHING)], id="no-cost"

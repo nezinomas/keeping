@@ -59,7 +59,6 @@ class FrequencyStats:
         self._current_daily_records = current_daily
         self._past_daily_records = past_daily
         self._year = YearBoundary(year=year, today=today)
-        self.current_year = self._year.year
 
     @property
     def is_current_year(self) -> bool:
@@ -67,57 +66,32 @@ class FrequencyStats:
         is a share of the days elapsed and not of all 365."""
         return self._year.is_current
 
-    @property
-    def days_elapsed(self) -> int:
-        return self._year.days_elapsed
-
     @staticmethod
     def _count_drinking_days(records: Iterable[DataRow]) -> int:
         """Calendar days carrying a Drink, not rows: a day can hold several."""
         return len({row.date for row in records})
 
-    def _point(self, records: Sequence[DataRow]) -> ProfilePoint:
-        return ProfilePoint(
-            calendar_days=self.days_elapsed,
-            drinking_days=self._count_drinking_days(records),
-            stdav=sum(row.stdav for row in records),
-        )
-
     @cached_property
     def _year_point(self) -> ProfilePoint:
-        return self._point(self._current_daily_records)
+        return ProfilePoint(
+            calendar_days=self._year.days_elapsed,
+            drinking_days=self._count_drinking_days(self._current_daily_records),
+            stdav=sum(row.stdav for row in self._current_daily_records),
+        )
 
-    @cached_property
-    def _past_point(self) -> ProfilePoint:
+    @property
+    def _past_drinking_days(self) -> int:
         """Previous-year rows up to the same month and day as the year end: the
         same days a year back."""
-        return self._point(self._year.clip(self._past_daily_records))
+        return self._count_drinking_days(self._year.clip(self._past_daily_records))
 
     @property
     def drinking_days(self) -> int:
         return self._year_point.drinking_days
 
-    @cached_property
-    def dry_days(self) -> int:
-        """Days of the year reached with no Drink on them — so today for the
-        year running, Dec 31 for one already over."""
-        return max(self.days_elapsed - self.drinking_days, 0)
-
-    @cached_property
+    @property
     def drinking_day_share(self) -> float:
-        return self._share(self.drinking_days)
-
-    @cached_property
-    def dry_share(self) -> float:
-        return self._share(self.dry_days)
-
-    def _share(self, days: int) -> float:
-        """A count of days as a fraction of the year reached. A year with no
-        Drinks scores 0.0: nobody logged it, which is not a year spent dry."""
-        if not self._current_daily_records:
-            return 0.0
-
-        return self._year_point.share_of(days)
+        return self._year_point.drinking_day_share
 
     @property
     def intensity(self) -> float:
@@ -125,17 +99,11 @@ class FrequencyStats:
         actually drunk on, not over the days in the year."""
         return self._year_point.intensity
 
-    def _compare(self, current: float, previous: float) -> YearOverYearReading:
-        if not self._past_daily_records or self._year.is_coming:
-            return EmptyYearOverYear(current)
-
-        return YearOverYear(current, previous)
-
     def compare_frequency(self) -> YearOverYearReading:
-        return self._compare(self.drinking_days, self._past_point.drinking_days)
+        if not self._past_daily_records:
+            return EmptyYearOverYear(self.drinking_days)
 
-    def compare_intensity(self) -> YearOverYearReading:
-        return self._compare(self.intensity, self._past_point.intensity)
+        return YearOverYear(self.drinking_days, self._past_drinking_days)
 
     def weekday_profile(self) -> list[WeekdayPoint]:
         """Always seven points, Monday first: a weekday nobody drank on is a finding."""

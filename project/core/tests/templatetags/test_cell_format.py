@@ -7,7 +7,6 @@ from ...templatetags.cell_format import (
     cell_state,
     cellformat,
     empty_mark_state,
-    legacy_cell_state,
     number_state,
     numberformat,
     percentformat,
@@ -86,14 +85,6 @@ def cellformat_cases(draw):
     return number, NOTHING if cents == 0 else lt_money(cents)
 
 
-# a legacy page passes its own "-" for the empty mark
-@pytest.mark.parametrize(
-    "mark, draw",
-    [
-        pytest.param(NOTHING, cellformat, id="default"),
-        pytest.param("-", lambda value: cellformat(value, "-"), id="legacy"),
-    ],
-)
 @given(cellformat_cases())
 @example((0, NOTHING))
 @example((0.0, NOTHING))
@@ -119,10 +110,10 @@ def cellformat_cases(draw):
 @example(("", NOTHING))
 @example((1000, "1.000,00"))
 @example(("1000", "1.000,00"))
-def test_cellformat(mark, draw, case):
+def test_cellformat(case):
     value, expect = case
 
-    assert draw(value) == expect.replace(NOTHING, mark)
+    assert cellformat(value) == expect
 
 
 @pytest.mark.parametrize("read", [cellformat, cell_state, sign])
@@ -181,15 +172,6 @@ def test_a_number_draws_at_its_places_and_its_state(value, places, cell):
 )
 def test_empty_mark_state_reads_the_empty_mark(text, state):
     assert empty_mark_state(text) == state
-
-
-# the legacy pages' state reads a value's truth, not the cents it draws
-@pytest.mark.parametrize(
-    "value, state",
-    [(None, "empty"), (0, "empty"), ("", "empty"), (0.004, ""), (-1, "")],
-)
-def test_legacy_cell_state_reads_a_values_truth(value, state):
-    assert legacy_cell_state(value) == state
 
 
 # one decimal, a tie away from zero, read from the figure's text: 0.35 is stored just

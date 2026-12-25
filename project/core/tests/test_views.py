@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 import pytest
 import time_machine
@@ -25,7 +26,6 @@ from .utils import (
     field_errors,
     hook,
     render_cotton,
-    select_year,
     switches,
 )
 
@@ -96,6 +96,16 @@ def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
     ) == (times, times)
 
 
+@pytest.fixture(name="base_page", scope="module")
+def fixture_base_page(django_db_setup, draw_once):
+    with (
+        draw_once(date(1999, 1, 1), year=1999) as (_, client),
+        # the day the day_of_year row reads as 34 / 365
+        time_machine.travel("1999-02-03"),
+    ):
+        return client.get(reverse("bookkeeping:tab_overview")).content.decode()
+
+
 @pytest.mark.parametrize(
     "pattern, times",
     [
@@ -108,6 +118,11 @@ def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
             HTMX_CONFIG + re.escape('"noSwap": [204, 304, "4xx", "5xx"]'),
             1,
             id="no_swap",
+        ),
+        pytest.param(
+            HTMX_CONFIG + re.escape('"morphIgnore": ["data-htmx-powered", "value"]'),
+            1,
+            id="morph_ignore",
         ),
         pytest.param(
             HTMX_CONFIG + re.escape('"history": "reload"'),
@@ -136,14 +151,9 @@ def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
         pytest.param('href="/logout/"', 0, id="no_log_out_link"),
     ],
 )
-@time_machine.travel("1999-02-03")
-def test_base_draws_each_shared_part_on_a_page(
-    main_user, client_logged, pattern, times
-):
-    select_year(main_user, 1999)
-    content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
-
-    assert len(re.findall(pattern, content)) == times
+@pytest.mark.no_main_user
+def test_base_draws_each_shared_part_on_a_page(base_page, pattern, times):
+    assert len(re.findall(pattern, base_page)) == times
 
 
 @pytest.mark.parametrize(
@@ -673,9 +683,6 @@ HIGHCHARTS = ["highcharts/highcharts.js", "highcharts/themes/theme.js"]
     [
         pytest.param("none", [], id="none"),
         pytest.param("bullet", ["highcharts/modules/bullet.js"], id="bullet"),
-        pytest.param(
-            "annotations", ["highcharts/modules/annotations.js"], id="annotations"
-        ),
         pytest.param("heatmap", ["highcharts/modules/heatmap.js"], id="heatmap"),
         pytest.param(
             "lollipop",

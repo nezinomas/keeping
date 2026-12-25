@@ -7,6 +7,15 @@
 $tab-under: 0.5rem;
 $tab-underline: 2px;
 
+// a row with a column each side of the Tabs, so the Tabs keep their place whatever
+// the sides hold
+@mixin side-columns {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: end;
+    column-gap: 1rem;
+}
+
 .paper-skin {
     .subnav {
         display: flex;
@@ -57,13 +66,36 @@ $tab-underline: 2px;
         }
     }
 
-    // Month's row: a step each side of the Tabs, each in a column of its own, so
-    // the Tabs keep their place where the year's edge leaves a step out
+    // Month's row: a step each side of the Tabs, even where the year's edge leaves
+    // one out
     .month-subnav .subnav {
-        display: grid;
-        grid-template-columns: 1fr auto 1fr;
-        align-items: end;
-        column-gap: 1rem;
+        @include side-columns;
+    }
+
+    // the Summary's: its Span in the right column, or on a line of its own where
+    // the Tabs and the Span do not fit
+    .summary-subnav .subnav {
+        @include side-columns;
+
+        .tabs {
+            grid-column: 2;
+        }
+
+        @media only screen and (max-width: 839px) {
+            grid-template-columns: minmax(0, 1fr);
+
+            // centred, yet no wider than the row, so they scroll inside it
+            .tabs {
+                grid-column: 1;
+                justify-self: center;
+                max-width: 100%;
+            }
+        }
+    }
+
+    .summary-subnav__after {
+        display: flex;
+        justify-self: end;
     }
 
     .month-subnav__before {
@@ -74,7 +106,8 @@ $tab-underline: 2px;
         justify-self: start;
     }
 
-    .month-step {
+    .month-step,
+    .span-item {
         display: inline-flex;
         align-items: flex-end;
         gap: 0.3em;
@@ -91,13 +124,18 @@ $tab-underline: 2px;
         touch-action: manipulation;
         transition: $transition;
 
-        .bi {
-            font-size: 0.625rem;
-        }
-
         &:hover,
         &:focus {
             color: $ink;
         }
+    }
+
+    .month-step .bi {
+        font-size: 0.625rem;
+    }
+
+    .span-item[aria-current] {
+        color: $ink;
+        font-weight: 600;
     }
 }

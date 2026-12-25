@@ -9,7 +9,7 @@ from ....expenses.tests.factories import (
     ExpenseTypeFactory,
 )
 from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
-from ....savings.tests.factories import SavingFactory, SavingTypeFactory
+from ....savings.tests.factories import SavingTypeFactory
 from ...services.detailed.builders import DetailedTableBuilder
 from ...services.detailed.dtos import DetailedDto
 from ...services.detailed.presenters import SortControl, build_context, load_service
@@ -40,7 +40,6 @@ TWO_TITLES = DetailedDto(
         {"date": date(1999, 2, 1), "sum": 2, "title": "X"},
     ]
 )
-FEBRUARY_ONLY = DetailedDto(data=[{"date": date(1999, 2, 1), "sum": 2, "title": "X"}])
 EMPTY = DetailedDto(data=[])
 
 
@@ -52,12 +51,6 @@ EMPTY = DetailedDto(data=[])
             TWO_TITLES,
             [_row("X", {"1": 1, "2": 2}, 3), _row("Y", {"1": 4, "2": 8}, 12)],
             id="table",
-        ),
-        pytest.param(
-            lambda builder: builder.table,
-            FEBRUARY_ONLY,
-            [_row("X", {"2": 2}, 2)],
-            id="table_of_february_only",
         ),
         pytest.param(lambda builder: builder.table, EMPTY, [], id="table_no_data"),
         pytest.param(
@@ -75,6 +68,13 @@ def test_builder_draws_the_table_and_its_total_row(read, dto, expect):
     assert read(DetailedTableBuilder(dto, 1999)) == expect
 
 
+@pytest.mark.parametrize("month", [2, 11])
+def test_a_lone_month_draws_the_whole_year(month):
+    dto = DetailedDto(data=[{"date": date(1999, month, 1), "sum": 2, "title": "X"}])
+
+    assert DetailedTableBuilder(dto, 1999).table == [_row("X", {str(month): 2}, 2)]
+
+
 def _incomes(*rows):
     for title, day, price in rows:
         IncomeFactory(income_type=IncomeTypeFactory(title=title), date=day, price=price)
@@ -85,7 +85,6 @@ def _incomes(*rows):
     "order, expected_titles, expected_active",
     [
         ("title", ["Alpha", "Bravo", "Charlie"], "title"),
-        ("1", ["Bravo", "Charlie", "Alpha"], "1"),
         ("2", ["Alpha", "Charlie", "Bravo"], "2"),
         ("total_col", ["Bravo", "Charlie", "Alpha"], "total_col"),
         ("", ["Bravo", "Charlie", "Alpha"], "total_col"),
@@ -131,7 +130,7 @@ def test_build_context_empty_data():
         pytest.param(
             "income",
             "Pajamos",
-            [_row("Salary", {"3": 700}, 700)],
+            [_row("Salary", {"12": 700}, 700)],
             id="income",
         ),
         pytest.param(
@@ -149,7 +148,7 @@ def test_load_service_reads_the_categorys_own_rows_of_the_year(
     with quiet_build(main_user):
         IncomeFactory(
             income_type=IncomeTypeFactory(title="Salary"),
-            date=date(1999, 3, 1),
+            date=date(1999, 12, 1),
             price=700,
         )
         IncomeFactory(
@@ -172,18 +171,20 @@ def test_load_service_reads_the_categorys_own_rows_of_the_year(
     ],
 )
 def test_load_service_unknown_input_is_empty(main_user, category, type_slug):
-    IncomeFactory()
+    main_user.year = 1999
+    IncomeFactory(date=date(1999, 1, 1))
     _expense("Beta", "Alpha")
 
     assert load_service(main_user, category, type_slug=type_slug) == []
 
 
-def _expense(type_title, name_title, **fields):
+def _expense(type_title, name_title, price=1000):
     expense_type = ExpenseTypeFactory(title=type_title)
     ExpenseFactory(
         expense_type=expense_type,
         expense_name=ExpenseNameFactory(title=name_title, parent=expense_type),
-        **fields,
+        date=date(1999, 1, 1),
+        price=price,
     )
 
 
@@ -195,7 +196,6 @@ def _titles(user):
 @pytest.mark.parametrize(
     "first, second, expect",
     [
-        pytest.param(("Zeta", 1000), ("Beta", 1000), ["Beta", "Zeta"], id="by_title"),
         pytest.param(
             ("Šildymas", 1000), ("Zeta", 1000), ["Zeta", "Šildymas"], id="code_point"
         ),
@@ -203,6 +203,7 @@ def _titles(user):
     ],
 )
 def test_load_service_orders_the_expense_types(main_user, first, second, expect):
+    main_user.year = 1999
     _expense(first[0], "Alpha", price=first[1])
     _expense(second[0], "Omega", price=second[1])
 
@@ -220,22 +221,25 @@ def test_load_service_orders_the_expense_types(main_user, first, second, expect)
             id="by_total_below_a_bigger_type",
         ),
         pytest.param(
-            (("Zulu", 5000), ("Alpha", 5000)),
+            [(title, 5000) for title in ("Zulu", "Kilo", "Bravo", "Alpha", "Mike")],
             lambda: (),
-            ["Alpha", "Zulu"],
+            ["Alpha", "Bravo", "Kilo", "Mike", "Zulu"],
             id="equal_totals_by_title",
         ),
     ],
 )
 def test_load_service_orders_a_types_rows(main_user, names, other, expect):
+    main_user.year = 1999
     expense_type = ExpenseTypeFactory(title="A")
-    for title, price in names:
-        ExpenseFactory(
-            price=price,
-            expense_type=expense_type,
-            expense_name=ExpenseNameFactory(title=title, parent=expense_type),
-        )
-    other()
+    with quiet_build(main_user):
+        for title, price in names:
+            ExpenseFactory(
+                date=date(1999, 1, 1),
+                price=price,
+                expense_type=expense_type,
+                expense_name=ExpenseNameFactory(title=title, parent=expense_type),
+            )
+        other()
 
     tables = {table["title"]: table for table in load_service(main_user, "expenses")}
 
@@ -243,75 +247,29 @@ def test_load_service_orders_a_types_rows(main_user, names, other, expect):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "other",
-    [
-        pytest.param(lambda: (IncomeFactory(), SavingFactory()), id="not_incomes"),
-        pytest.param(lambda: ExpenseTypeFactory(title="Empty"), id="not_empty_types"),
-    ],
-)
-def test_load_service_expenses_are_the_types_with_rows_alone(main_user, other):
-    _expense("Beta", "Alpha")
-    other()
-
-    assert _titles(main_user) == ["Beta"]
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(
-    "store, url, table_id",
-    [
-        pytest.param(
-            lambda: 0,
-            "/detailed/expenses/zeta-type/",
-            "detailed-zeta-type-table",
-            id="own",
-        ),
-        pytest.param(
-            lambda: ExpenseType.objects.update(slug="stored"),
-            "/detailed/expenses/stored/",
-            "detailed-stored-table",
-            id="stored",
-        ),
-    ],
-)
-def test_load_service_expense_type_table_is_named_by_its_slug(
-    main_user, store, url, table_id
-):
+def test_load_service_expense_type_table_is_named_by_its_slug(main_user):
+    main_user.year = 1999
     _expense("Zeta Type", "Alpha")
-    store()
+    # apart from the title's own slug
+    ExpenseType.objects.update(slug="stored")
 
     (table,) = load_service(main_user, "expenses")
 
-    assert (table["url"], table["table_id"]) == (url, table_id)
+    named = ("/detailed/expenses/stored/", "detailed-stored-table")
+    assert (table["url"], table["table_id"]) == named
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "seed, slug, title, rows",
-    [
-        pytest.param(
-            lambda: (_expense("Income", "Alpha"), IncomeFactory()),
-            "income",
-            "Income",
-            ["Alpha"],
-            id="not_the_incomes",
-        ),
-        pytest.param(
-            lambda: (_expense("Beta", "Alpha"), _expense("Zeta", "Omega")),
-            "zeta",
-            "Zeta",
-            ["Omega"],
-            id="not_another_type",
-        ),
-    ],
-)
-def test_load_service_type_slug_reads_its_own_type(main_user, seed, slug, title, rows):
-    seed()
+def test_load_service_type_slug_reads_its_own_type(main_user):
+    main_user.year = 1999
+    _expense("Beta", "Alpha")
+    _expense("Zeta", "Omega")
 
-    (table,) = load_service(main_user, "expenses", type_slug=slug)
+    tables = load_service(main_user, "expenses", type_slug="zeta")
 
-    assert (table["title"], [row["title"] for row in table["data"]]) == (title, rows)
+    assert [
+        (table["title"], [row["title"] for row in table["data"]]) for table in tables
+    ] == [("Zeta", ["Omega"])]
 
 
 # a pick sorts as its header does: one column list, the control's own labels aside

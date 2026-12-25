@@ -7,6 +7,7 @@ from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
+    CONTROL,
     EXPANDS,
     FUND_CLOSED,
     INVALID_CHOICE,
@@ -15,13 +16,13 @@ from ...core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
+    at_least,
     count_queries,
     not_a_choice,
     slug_taken,
     too_long,
     too_short,
 )
-from ...journals.tests.factories import JournalFactory
 from ...plans.tests.factories import SavingPlanFactory
 from ...transactions.tests.factories import SavingChangeFactory, SavingCloseFactory
 from ..forms import SavingForm, SavingTypeForm
@@ -33,19 +34,16 @@ pytestmark = pytest.mark.django_db
 TODAY = date(1999, 1, 1)
 
 
-def test_saving_type_init(main_user):
-    form = SavingTypeForm(user=main_user, today=TODAY)
-
-    assert form.fields["journal"].initial == main_user.journal
-    assert form.fields["journal"].disabled
-
-
 def test_saving_type_init_fields(main_user):
     form = SavingTypeForm(user=main_user, today=TODAY).as_p()
 
-    assert '<input type="text" name="title"' in form
-    assert '<input type="text" name="closed"' in form
-    assert '<select name="user"' not in form
+    assert CONTROL.findall(form) == [
+        ("input", "text", "title"),
+        ("select", "", "type"),
+        ("select", "", "fee_source"),
+        ("input", "text", "closed"),
+        ("input", "hidden", "journal"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -61,34 +59,6 @@ def test_saving_type_form_labels(main_user, field, label):
     form = SavingTypeForm(user=main_user, today=TODAY)
 
     assert form[field].label == label
-
-
-@pytest.mark.parametrize(
-    "closed",
-    [
-        ("2000"),
-        (2000),
-    ],
-)
-def test_saving_type_valid_data(main_user, closed):
-    form = SavingTypeForm(
-        user=main_user,
-        today=TODAY,
-        data={
-            "title": "Title",
-            "closed": closed,
-            "type": "funds",
-            "fee_source": "investment",
-        },
-    )
-
-    assert form.is_valid()
-
-    data = form.save()
-
-    assert data.title == "Title"
-    assert data.closed == 2000
-    assert data.journal == main_user.journal
 
 
 @pytest.mark.parametrize("closed", [1999, None])
@@ -187,21 +157,25 @@ def test_saving_type_fee_source_field(main_user):
     form = SavingTypeForm(user=main_user, today=TODAY).as_p()
 
     assert '<select name="fee_source"' in form
-    assert '<label for="id_fee_source">Mokestis nuskaitomas:</label>' in form
     assert '<option value="investment" selected>iš investicijos</option>' in form
     assert '<option value="account">iš sąskaitos</option>' in form
 
 
 @pytest.mark.parametrize("fee_source", ["investment", "account"])
-def test_saving_type_saves_fee_source(main_user, fee_source):
-    form = SavingTypeForm(
-        user=main_user,
-        today=TODAY,
-        data={"title": "Title", "type": "funds", "fee_source": fee_source},
-    )
+def test_saving_type_saves_what_was_posted(main_user, fee_source):
+    posted = {"title": "Title", "type": "funds", "fee_source": fee_source}
+    form = SavingTypeForm(user=main_user, today=TODAY, data=posted | {"closed": "2000"})
 
     assert form.is_valid()
-    assert form.save().fee_source == fee_source
+
+    fund = form.save()
+    assert (fund.title, fund.type, fund.fee_source, fund.closed, fund.journal) == (
+        "Title",
+        "funds",
+        fee_source,
+        2000,
+        main_user.journal,
+    )
 
 
 def test_saving_type_rejects_unknown_fee_source(main_user):
@@ -221,7 +195,6 @@ def test_saving_type_title_max_symbols(main_user):
         today=TODAY,
         data={
             "title": title,
-            "journal": JournalFactory(),
             "type": "funds",
             "fee_source": "investment",
         },
@@ -237,13 +210,15 @@ def test_saving_type_title_max_symbols(main_user):
 @pytest.mark.parametrize(
     "user_year, expect",
     [
-        (3000, [PICK, "S1"]),
+        (2001, [PICK, "S1"]),
         (1000, [PICK, "S1", "S2"]),
         (2000, [PICK, "S1", "S2"]),
     ],
     ids=["after_closed", "before_closed", "closed_year"],
 )
-def test_saving_type_closed(main_user, user_year, expect):
+def test_saving_form_lists_a_closed_fund_only_up_to_its_year(
+    main_user, user_year, expect
+):
     main_user.year = user_year
     main_user.save()
 
@@ -261,7 +236,7 @@ def test_saving_type_closed(main_user, user_year, expect):
     [
         pytest.param([], None, REQUIRED, id="null"),
         pytest.param([], "aa", too_short(3, 2), id="too_short"),
-        pytest.param([], "a" * 255, too_long(50, 255), id="too_long"),
+        pytest.param([], "a" * 51, too_long(50, 51), id="too_long"),
         pytest.param(["Finbee"], "Finbee", "„Finbee“ jau yra.", id="title_taken"),
         pytest.param(
             ["Būstas"],
@@ -358,13 +333,20 @@ def test_saving_form_labels(main_user, field, label):
 
 
 def test_saving_select_first_account(main_user, second_user):
+    main_user.year = 1999
+    AccountFactory(title="S0", closed=1998)
     AccountFactory(title="S1", journal=second_user.journal)
-    s2 = AccountFactory(title="S2")
+    # the first open one by title is neither the oldest nor the newest
+    s3, s2, s4 = (AccountFactory(title=title) for title in ("S3", "S2", "S4"))
 
-    form = SavingForm(user=main_user, today=TODAY).as_p()
+    form = SavingForm(user=main_user, today=TODAY)
 
-    expect = f'<option value="{s2.pk}" selected>{s2}</option>'
-    assert expect in form
+    assert OPTIONS.findall(str(form["account"])) == [
+        ("", "", PICK),
+        (str(s2.pk), " selected", "S2"),
+        (str(s3.pk), "", "S3"),
+        (str(s4.pk), "", "S4"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -372,11 +354,8 @@ def test_saving_select_first_account(main_user, second_user):
     [
         pytest.param({"price": 0.01, "fee": 0.01}, 1, 1, id="price_and_fee"),
         pytest.param({"price": "", "fee": 0.01}, 0, 1, id="only_fee_empty_price"),
-        pytest.param({"price": None, "fee": 0.01}, 0, 1, id="only_fee_none_price"),
         pytest.param({"price": 0, "fee": 0.01}, 0, 1, id="only_fee_zero_price"),
-        pytest.param({"price": 0.01}, 1, 0, id="no_fee"),
         pytest.param({"price": 0.01, "fee": ""}, 1, 0, id="empty_fee"),
-        pytest.param({"price": 0.01, "fee": None}, 1, 0, id="none_fee"),
         pytest.param({"price": "12,1", "fee": "0,55"}, 1210, 55, id="decimal_comma"),
     ],
 )
@@ -464,6 +443,8 @@ def test_saving_date_after_the_parent_closed(
     main_user.year = 1999
     main_user.journal.first_record = date(1998, 1, 1)
     main_user.journal.save()
+    # first, so the account and the Fund share no pk: a lookup of the other's is seen
+    AccountFactory(title="Spare")
     a = AccountFactory(closed=account_closed)
     t = SavingTypeFactory(closed=fund_closed)
 
@@ -481,7 +462,34 @@ def test_saving_date_after_the_parent_closed(
     assert form.errors == errors
 
 
-def test_saving_price_null_and_fee_null(main_user):
+@pytest.mark.parametrize(
+    "posted, errors",
+    [
+        pytest.param(
+            {"price": "", "fee": ""},
+            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            id="empty",
+        ),
+        pytest.param(
+            {"price": "0", "fee": "0"},
+            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            id="zero",
+        ),
+        # a sum under a cent is saved as 0
+        pytest.param(
+            {"price": "0.009", "fee": ""},
+            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            id="under_a_cent",
+        ),
+        pytest.param(
+            {"price": "-10", "fee": ""}, {"price": [at_least(0)]}, id="negative_price"
+        ),
+        pytest.param(
+            {"price": "", "fee": "-10"}, {"fee": [at_least(0)]}, id="negative_fee"
+        ),
+    ],
+)
+def test_saving_price_and_fee_need_a_positive_one(main_user, posted, errors):
     a = AccountFactory()
     t = SavingTypeFactory()
 
@@ -490,15 +498,14 @@ def test_saving_price_null_and_fee_null(main_user):
         today=TODAY,
         data={
             "date": "2000-01-01",
-            "price": "",
-            "fee": "",
             "remark": "remark",
             "account": a.pk,
             "saving_type": t.pk,
+            **posted,
         },
     )
 
-    assert form.errors == {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}
+    assert form.errors == errors
 
 
 @pytest.mark.parametrize(

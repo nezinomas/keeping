@@ -90,7 +90,6 @@ def _expense_types(type_slug: str, provider: DetailedDataProvider) -> list[tuple
         return [
             _expense_type(title, slug, dto)
             for (title, slug), dto in provider.get_expenses().items()
-            if dto.data
         ]
 
     expense_type = provider.get_expense_type(type_slug)

@@ -60,6 +60,9 @@ SORT_TH_BUTTON = (
 )
 
 
+# the notice of a search that finds no row
+NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
+
 # (url, the element its answer swaps, its search box's name) of each search form
 SEARCH_FORM = re.compile(
     r'id="search-form"\s+hx-get="([^"]*)"\s+hx-target="([^"]*)"[^>]*>\s*'
@@ -342,6 +345,17 @@ def field_errors(content):
     ]
 
 
+# each form control's tag, type (a select has none) and name
+CONTROL = re.compile(
+    r'<(input|select|textarea)\b(?:[^>]*?\btype="(\w+)")?[^>]*?\bname="(\w+)"'
+)
+
+# the text of a form's save-and-close button
+SAVE_AND_CLOSE = re.compile(
+    r'<button type="submit" id="_close"[^>]*>\s*([^<]*?)\s*</button>'
+)
+
+
 def field_value(content, name):
     """The value the rendered `<input>` named `name` holds, "" when it holds none."""
     field = re.search(rf'<input\b[^>]*\sname="{name}"[^>]*>', content)
@@ -481,6 +495,11 @@ TITLE_CHARACTERS = (
 EXPANDS = "Pavadinime negali būti „½“."
 # a saving's or pension's refusal of an empty Amount beside an empty Fee
 NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
+# a money field's refusal of an amount past core's MONEY_MAX
+MONEY_TOO_LARGE = "Suma negali būti didesnė nei 10.000.000."
+# the receipt import's refusals of what its lines add up to
+RECEIPT_TOO_LARGE = "Čekio suma negali būti didesnė nei 10.000.000."
+RECEIPT_TOO_MANY = "Čekio kiekis negali būti didesnis nei 2.147.483.647."
 
 
 def account_closed(year: int) -> str:
@@ -575,7 +594,7 @@ PANEL_HEAD = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)</h2>"
     rf"(?:\s*<p {hook('panel__subtitle')}>([^<]*)</p>)?"
 )
-CARD = re.compile(CARD_TO_NOTE + r"(?:<br><span[^>]*>[^<]*</span>)?</div>", re.S)
+CARD = re.compile(CARD_TO_NOTE + r"</div>", re.S)
 # a zero delta draws no sign at all, so `data-sign=""` matches nothing
 DELTA_CARD = re.compile(
     CARD_TO_NOTE + r'<br><span(?: data-sign="([^"]+)")?>([^<]*)</span></div>', re.S
@@ -594,7 +613,7 @@ CARD_VALUE = re.compile(
 
 
 def stat_cards(content):
-    """(label, figure, note) of each Card."""
+    """(label, figure, note) of each Card with no delta (`delta_stat_cards` reads those)."""
     return CARD.findall(content)
 
 

@@ -12,16 +12,19 @@ from ...lib.convert_price import (
     float_to_int_cents,
     int_cents_to_float,
 )
+from ..utils import NO_AMOUNT
 
 
 @st.composite
 def prices_and_cents(draw):
-    """A price written with a third decimal digit, and the cents it truncates to."""
+    """A price written with a third decimal digit, and the cents it truncates to,
+    toward zero on either side of it."""
+    sign = draw(st.sampled_from([1, -1]))
     cents = draw(st.integers(0, 10**9))
     past_the_cent = draw(st.sampled_from("0123456789"))
     whole, part = divmod(cents, 100)
 
-    return float(f"{whole}.{part:02d}{past_the_cent}"), cents
+    return sign * float(f"{whole}.{part:02d}{past_the_cent}"), sign * cents
 
 
 @given(prices_and_cents())
@@ -31,6 +34,9 @@ def prices_and_cents(draw):
 @example((466.73, 46673))
 @example((0.0, 0))
 @example((0.019, 1))
+@example((-5.0, -500))
+@example((-4669.73, -466973))
+@example((-0.019, -1))
 def test_float_to_int_cents_drops_the_digits_past_the_cent(case):
     price, cents = case
 
@@ -39,7 +45,7 @@ def test_float_to_int_cents_drops_the_digits_past_the_cent(case):
 
 @pytest.mark.parametrize("convert", [float_to_int_cents, int_cents_to_float])
 def test_conversions_take_a_number_only(convert):
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="NoneType"):
         convert(None)
 
 
@@ -135,7 +141,7 @@ def test_view_mixin_converts_only_the_declared_fields(mocker, obj, fields, expec
 def test_view_mixin_raises_for_a_declared_field_the_object_lacks(mocker):
     view = _view(mocker, SimpleNamespace(price=1000), ("price", "fee"))
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="'fee'"):
         view.get_object()
 
 
@@ -148,7 +154,7 @@ def test_view_mixin_without_price_fields_on_the_form_raises(mocker):
     class DummyView(PriceToFloatViewMixin, DummyBase):
         form_class = DummyForm
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="'price_fields'"):
         DummyView().get_object()
 
 
@@ -199,7 +205,7 @@ def test_form_mixin_without_price_fields_raises():
     class DummyForm(PriceToCentsFormMixin, Cleaned):
         pass
 
-    with pytest.raises(AttributeError):
+    with pytest.raises(AttributeError, match="'price_fields'"):
         DummyForm({"price": 1}).clean()
 
 
@@ -234,8 +240,7 @@ def test_price_never_empty_shows_a_missing_value_as_empty():
 def test_price_never_empty_rejects_both_empty(price, fee):
     form = _PriceForm(data={"price": price, "fee": fee})
 
-    assert not form.is_valid()
-    assert set(form.errors) == {"price", "fee"}
+    assert form.errors == {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}
 
 
 def test_price_never_empty_accepts_one_of_the_two():

@@ -1,6 +1,6 @@
 import pytest
 
-from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
+from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
 
 
 @pytest.mark.parametrize(
@@ -62,6 +62,36 @@ from ..tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS
                 ("plan", "Planas", "/month/plan/", "bookkeeping/tab_plan.html"),
             ],
             id="month",
+        ),
+        pytest.param(
+            SUMMARY_TABS,
+            [
+                (
+                    "balance",
+                    "Pajamos ir išlaidos",
+                    "/summary/balance/5/",
+                    "bookkeeping/summary/tab_balance.html",
+                ),
+                (
+                    "saved",
+                    "Pajamos ir taupymas",
+                    "/summary/saved/5/",
+                    "bookkeeping/summary/tab_saved.html",
+                ),
+                (
+                    "funds",
+                    "Taupymas",
+                    "/summary/funds/5/",
+                    "bookkeeping/summary/tab_funds.html",
+                ),
+                (
+                    "expenses",
+                    "Išlaidos",
+                    "/summary/expenses/5/",
+                    "bookkeeping/summary/tab_expenses.html",
+                ),
+            ],
+            id="summary",
         ),
     ],
 )

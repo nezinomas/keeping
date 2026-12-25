@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 
 from django.db.models import Aggregate, F, Max, Model, Q, QuerySet, Sum
 from django.db.models.expressions import Combinable
-from django.db.models.functions import Coalesce, ExtractYear
+from django.db.models.functions import ExtractYear
 from django.db.models.functions.datetime import TruncBase
 
 from ...users.models import User
@@ -29,9 +29,6 @@ class BaseModelService(ABC):
     def items(self) -> QuerySet:
         return self.objects
 
-    def all(self) -> QuerySet:
-        return self.objects.all()
-
     def none(self) -> QuerySet:
         return self.objects.none()
 
@@ -57,7 +54,7 @@ class ClosableOwnerModelService(JournalTypeModelService):
         return self.items_in(self.user.selected_year())
 
     def items_in(self, year: int) -> QuerySet:
-        return self.objects.filter(Q(closed__isnull=True) | Q(closed__gte=year))
+        return self.objects.filter(open_in("closed", year))
 
     def closed_before(self, year: int) -> QuerySet:
         return self.objects.filter(closed__lt=year).order_by(*self.order)
@@ -72,10 +69,30 @@ class DatedModelService(BaseModelService):
 
 
 class YearRowModelService(DatedModelService):
-    """Rows keyed by a `year` column (balances, targets, plans)."""
+    """Rows keyed by a `year` column (targets, plans)."""
 
     def year(self, year: int) -> QuerySet:
         return self.objects.filter(year=year)
+
+
+class BalanceModelService(DatedModelService):
+    """The Owners' balance rows, a row a year up to the last one the sync laid."""
+
+    def year(self, year: int) -> QuerySet:
+        """The rows of `year`; past the last laid year, the last row of each Owner open
+        in it."""
+        # an open Owner's last laid year holds no entry (the sync ends past them), so
+        # its row reads the same in every year after it
+        rows = self.objects
+        last = rows.filter(year__lte=year).order_by("-year").values("year")[:1]
+        still_open = open_in(f"{rows.model.owner_field}__closed", year)
+        return rows.filter(still_open, year=last)
+
+
+def open_in(closed: str, year: int) -> Q:
+    """An Owner with no Close year (`closed`, the path to it), or not closed before
+    `year`."""
+    return Q(**{f"{closed}__isnull": True}) | Q(**{f"{closed}__gte": year})
 
 
 def of_year(rows: QuerySet, year: int) -> QuerySet:
@@ -91,7 +108,7 @@ def of_month(rows: QuerySet, year: int, month: int) -> QuerySet:
 def max_year(*rows: tuple[QuerySet, Combinable]) -> int:
     """The latest year of (queryset, year expression) pairs, one query each; 0 when
     none has a row."""
-    return max(qs.aggregate(year=Coalesce(Max(year), 0))["year"] for qs, year in rows)
+    return max(qs.aggregate(year=Max(year, default=0))["year"] for qs, year in rows)
 
 
 def yearly_sums(objects: QuerySet, owner: str, **sums: Aggregate) -> QuerySet:

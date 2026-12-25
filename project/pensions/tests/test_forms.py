@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from ...core.tests.utils import (
+    CONTROL,
     INVALID_CHOICE,
     NO_AMOUNT,
     NO_LATIN_LETTER_OR_DIGIT,
@@ -20,10 +21,13 @@ pytestmark = pytest.mark.django_db
 
 
 def test_pension_type_init_fields(main_user):
-    form = PensionTypeForm(user=main_user, today=TODAY).as_p()
+    form = PensionTypeForm(user=main_user, today=TODAY)
 
-    assert '<input type="text" name="title"' in form
-    assert '<select name="user"' not in form
+    assert form["title"].label == "Fondo pavadinimas"
+    assert CONTROL.findall(form.as_p()) == [
+        ("input", "text", "title"),
+        ("input", "hidden", "journal"),
+    ]
 
 
 def test_pension_type_valid_data(main_user):
@@ -49,11 +53,10 @@ def test_pension_type_valid_data(main_user):
         ({"title": "Būstas"}, ["Būstas"], "„Būstas“ jau yra."),
         ({"title": "..."}, [], NO_LATIN_LETTER_OR_DIGIT),
         ({}, [], REQUIRED),
-        ({"title": None}, [], REQUIRED),
-        ({"title": "a" * 255}, [], too_long(100, 255)),
+        ({"title": "a" * 101}, [], too_long(100, 101)),
         ({"title": "aa"}, [], too_short(3, 2)),
     ],
-    ids=["identical_title", "empty_slug", "blank", "null", "too_long", "too_short"],
+    ids=["identical_title", "empty_slug", "blank", "too_long", "too_short"],
 )
 def test_pension_type_title_error(main_user, data, existing, message):
     for existing_title in existing:
@@ -67,27 +70,43 @@ def test_pension_type_title_error(main_user, data, existing, message):
 def test_pension_init_fields(main_user):
     form = PensionForm(user=main_user, today=TODAY).as_p()
 
-    assert '<input type="text" name="date"' in form
-    assert '<select name="pension_type"' in form
-    assert '<input type="text" name="price"' in form
-    assert '<input type="text" name="fee"' in form
-    assert '<textarea name="remark"' in form
+    assert CONTROL.findall(form) == [
+        ("input", "text", "date"),
+        ("select", "", "pension_type"),
+        ("input", "text", "price"),
+        ("input", "text", "fee"),
+        ("textarea", "", "remark"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "label"),
+    [
+        ("date", "Data"),
+        ("pension_type", "Fondas"),
+        ("price", "Suma"),
+        ("fee", "Mokestis"),
+        ("remark", "Pastaba"),
+    ],
+)
+def test_pension_form_labels(main_user, field, label):
+    form = PensionForm(user=main_user, today=TODAY)
+
+    assert form[field].label == label
 
 
 @pytest.mark.parametrize(
     "posted, price, fee",
     [
-        ({"price": 0.01}, 1, 0),
-        ({"fee": 0.01}, 0, 1),
         ({"price": "0.01", "fee": ""}, 1, 0),
         ({"price": "", "fee": "0.01"}, 0, 1),
         ({"price": 0.01, "fee": 0.01}, 1, 1),
         ({"price": "12,1", "fee": "0,55"}, 1210, 55),
     ],
-    ids=["no_fee", "no_price", "empty_fee", "empty_price", "both", "decimal_comma"],
+    ids=["empty_fee", "empty_price", "both", "decimal_comma"],
 )
 def test_pension_saves_price_and_fee_in_cents(main_user, posted, price, fee):
-    t = PensionTypeFactory()
+    t = PensionTypeFactory(title="Fondas A")
 
     form = PensionForm(
         user=main_user,
@@ -108,7 +127,7 @@ def test_pension_saves_price_and_fee_in_cents(main_user, posted, price, fee):
     assert data.price == price
     assert data.fee == fee
     assert data.remark == "remark"
-    assert data.pension_type.title == t.title
+    assert data.pension_type.title == "Fondas A"
 
 
 @pytest.mark.parametrize("year", [1996, 2001])
@@ -164,10 +183,12 @@ NOT_NEGATIVE = at_least(0)
     "posted, errors",
     [
         ({"price": "0", "fee": "0"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
-        ({"price": "-10"}, {"price": [NOT_NEGATIVE, NO_AMOUNT], "fee": [NO_AMOUNT]}),
-        ({"fee": "-10"}, {"price": [NO_AMOUNT], "fee": [NOT_NEGATIVE, NO_AMOUNT]}),
+        # a sum under a cent is saved as 0
+        ({"price": "0.009"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
+        ({"price": "-10"}, {"price": [NOT_NEGATIVE]}),
+        ({"fee": "-10"}, {"fee": [NOT_NEGATIVE]}),
     ],
-    ids=["zero", "negative_price", "negative_fee"],
+    ids=["zero", "under_a_cent", "negative_price", "negative_fee"],
 )
 def test_pension_price_and_fee_need_a_positive_one(main_user, posted, errors):
     t = PensionTypeFactory()

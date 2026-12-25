@@ -3,25 +3,11 @@ from datetime import date
 import pytest
 
 from ...lib.drinks_frequency import FrequencyStats
-from ...lib.drinks_options import DrinkConverter
 from ...lib.drinks_stats import DataRow
 
 
 def _row(dt: date, stdav: float, qty: float = 0.0) -> DataRow:
     return DataRow(date=dt, stdav=stdav, qty=qty)
-
-
-@pytest.mark.parametrize(
-    "rows",
-    [
-        pytest.param([], id="an_empty_year"),
-        pytest.param([_row(date(1998, 3, 1), 5)], id="a_year_with_drinks"),
-    ],
-)
-def test_current_year_is_the_year_the_caller_views(rows):
-    stats = FrequencyStats(current_daily=rows, year=1998, today=date(1999, 6, 1))
-
-    assert (stats.current_year, stats.dry_days) == (1998, 365 - len(rows))
 
 
 @pytest.mark.parametrize(
@@ -70,63 +56,22 @@ def test_drinking_days(rows, year, today, expected):
 
 
 @pytest.mark.parametrize(
-    "rows, year, today, expected",
+    "year, today, expected",
     [
-        pytest.param(
-            [_row(date(2025, 1, 5), 3), _row(date(2025, 1, 6), 3)],
-            2025,
-            date(2026, 6, 15),
-            365 - 2,
-            id="dry_days_past_year_uses_the_whole_year",
-        ),
-        pytest.param(
-            [_row(date(2026, 1, 5), 3), _row(date(2026, 2, 6), 3)],
-            2026,
-            date(2026, 1, 10),
-            10 - 2,
-            id="dry_days_current_year_uses_day_of_year",
-        ),
-        pytest.param(
-            [_row(date(2024, 1, 5), 3)],
-            2024,
-            date(2026, 6, 15),
-            366 - 1,
-            id="past_leap_year",
-        ),
-        pytest.param(
-            [_row(date(2026, 1, i), 3) for i in range(1, 11)],
-            2026,
-            date(2026, 1, 5),
-            0,
-            id="never_negative",
-        ),
-        pytest.param(
-            [_row(date(2027, 1, 2), 3)],
-            2027,
-            date(2026, 11, 3),
-            0,
-            id="a_coming_year_has_no_days_to_be_dry",
-        ),
+        pytest.param(2026, date(2026, 1, 10), 0.4, id="while_the_year_runs"),
+        pytest.param(2024, date(2026, 1, 10), 4 / 366, id="a_leap_year_over"),
     ],
 )
-def test_dry_days_count_the_days_elapsed(rows, year, today, expected):
+def test_drinking_day_share_is_of_the_days_elapsed(year, today, expected):
+    rows = [_row(date(year, 1, i), 3) for i in range(1, 5)]
     stats = FrequencyStats(current_daily=rows, year=year, today=today)
 
-    assert stats.dry_days == expected
+    assert stats.drinking_day_share == expected
 
 
-def test_shares_split_the_days_elapsed():
-    rows = [_row(date(2026, 1, i), 3) for i in range(1, 5)]
-    stats = FrequencyStats(current_daily=rows, year=2026, today=date(2026, 1, 10))
-
-    assert stats.drinking_day_share == 0.4
-    assert stats.dry_share == 0.6
-
-
-def test_shares_on_an_empty_year_are_zero():
+def test_drinking_day_share_of_an_empty_year_is_zero():
     stats = FrequencyStats(year=2026, today=date(2026, 6, 15))
 
-    assert stats.dry_share == 0.0
     assert stats.drinking_day_share == 0.0
 
 
@@ -134,7 +79,8 @@ def test_shares_on_an_empty_year_are_zero():
     "rows, expected",
     [
         pytest.param(
-            [_row(date(2026, 1, 5), 7), _row(date(2026, 1, 8), 3)],
+            # a qty is never read
+            [_row(date(2026, 1, 5), 7, qty=2.8), _row(date(2026, 1, 8), 3, qty=1.2)],
             5.0,
             id="total_over_drinking_days",
         ),
@@ -156,47 +102,12 @@ def test_intensity(rows, expected):
     assert stats.intensity == expected
 
 
-def test_intensity_is_unchanged_by_the_order_of_the_days():
-    days = [date(2026, 1, 5), date(2026, 2, 9), date(2026, 3, 14)]
-    amounts = [2.0, 5.5, 8.0]
-    forward = [_row(d, a) for d, a in zip(days, amounts)]
-    shuffled = [
-        _row(days[2], amounts[1]),
-        _row(days[0], amounts[2]),
-        _row(days[1], amounts[0]),
-    ]
-
-    today = date(2026, 6, 15)
-    assert (
-        FrequencyStats(current_daily=forward, year=today.year, today=today).intensity
-        == FrequencyStats(
-            current_daily=shuffled, year=today.year, today=today
-        ).intensity
-    )
-
-
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_intensity_is_the_same_figure_under_every_drink_type(drink_type):
-    # qty is the drink-type reading of the same Std Av; intensity is a harm
-    # metric and must never be computed from it
-    converter = DrinkConverter(drink_type)
-    rows = [
-        _row(date(2026, 1, 5), 7, qty=converter.stdav_to_servings(7)),
-        _row(date(2026, 1, 8), 3, qty=converter.stdav_to_servings(3)),
-    ]
-
-    stats = FrequencyStats(current_daily=rows, year=2026, today=date(2026, 6, 15))
-
-    assert stats.intensity == 5.0
-
-
 @pytest.mark.parametrize(
     "year, current_days, past_days, expect",
     [
         pytest.param(2026, [5, 6], [5], (2, 1, True, False), id="counts_both_years"),
         pytest.param(2026, [5], [5, 6], (1, 2, True, True), id="fewer_days_improving"),
         pytest.param(2026, [5], [], (1, 0, False, False), id="no_prior_year_empty"),
-        pytest.param(2027, [5], [5], (1, 0, False, False), id="coming_year_empty"),
     ],
 )
 def test_compare_frequency(year, current_days, past_days, expect):
@@ -249,6 +160,20 @@ def test_compare_frequency(year, current_days, past_days, expect):
             1,
             id="prior_year_of_a_leap_year",
         ),
+        pytest.param(
+            [_row(date(2026, 1, 5), 3)],
+            [_row(date(2025, 6, 20), 3)],
+            date(2026, 3, 1),
+            0,
+            id="all_after_the_cutoff_is_still_a_past",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 5), 3)],
+            [_row(date(2025, 1, 5), 3), _row(date(2025, 1, 5), 4)],
+            date(2026, 3, 1),
+            1,
+            id="days_not_rows",
+        ),
     ],
 )
 def test_compare_frequency_clips_the_prior_year(current, past, today, expected):
@@ -256,78 +181,7 @@ def test_compare_frequency_clips_the_prior_year(current, past, today, expected):
         current, past, year=today.year, today=today
     ).compare_frequency()
 
-    assert actual.previous == expected
-
-
-def test_compare_intensity_reads_both_years_per_drinking_day():
-    current = [_row(date(2026, 1, 5), 8), _row(date(2026, 1, 6), 4)]
-    past = [_row(date(2025, 1, 5), 4), _row(date(2025, 1, 6), 4)]
-
-    actual = FrequencyStats(
-        current, past, year=2026, today=date(2026, 6, 15)
-    ).compare_intensity()
-
-    assert actual.current == 6.0
-    assert actual.previous == 4.0
-    assert actual.improving is False
-
-
-def test_compare_intensity_less_per_day_is_improving():
-    current = [_row(date(2026, 1, 5), 2)]
-    past = [_row(date(2025, 1, 5), 9)]
-
-    actual = FrequencyStats(
-        current, past, year=2026, today=date(2026, 6, 15)
-    ).compare_intensity()
-
-    assert actual.improving is True
-
-
-def test_compare_intensity_clips_the_prior_year_on_month_and_day():
-    current = [_row(date(2026, 1, 5), 5)]
-    past = [
-        _row(date(2025, 1, 5), 3),
-        _row(date(2025, 9, 9), 99),  # after the cutoff, must not raise the average
-    ]
-
-    actual = FrequencyStats(
-        current, past, year=2026, today=date(2026, 3, 1)
-    ).compare_intensity()
-
-    assert actual.previous == 3.0
-
-
-def test_compare_intensity_without_a_prior_year_is_empty():
-    current = [_row(date(2026, 1, 5), 5)]
-
-    actual = FrequencyStats(
-        current, year=2026, today=date(2026, 6, 15)
-    ).compare_intensity()
-
-    assert actual.current == 5.0
-    assert actual.previous == 0.0
-    assert actual.has_past is False
-
-
-def test_compare_intensity_on_no_data_is_empty_and_does_not_raise():
-    actual = FrequencyStats(year=2026, today=date(2026, 6, 15)).compare_intensity()
-
-    assert actual.current == 0.0
-    assert actual.has_past is False
-
-
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_compare_intensity_is_the_same_figure_under_every_drink_type(drink_type):
-    converter = DrinkConverter(drink_type)
-    current = [_row(date(2026, 1, 5), 6, qty=converter.stdav_to_servings(6))]
-    past = [_row(date(2025, 1, 5), 4, qty=converter.stdav_to_servings(4))]
-
-    actual = FrequencyStats(
-        current, past, year=2026, today=date(2026, 6, 15)
-    ).compare_intensity()
-
-    assert actual.current == 6.0
-    assert actual.previous == 4.0
+    assert (actual.previous, actual.has_past) == (expected, True)
 
 
 def test_weekday_profile_is_always_seven_points_monday_first():
@@ -417,11 +271,11 @@ def test_weekday_profile_counts_distinct_dates_not_rows():
 
 def test_weekday_profile_rates_are_per_weekday_not_off_the_year_total():
     # by Monday 2026-01-19 three Mondays have passed but only two Tuesdays, so
-    # the weekdays differ in denominator as well as total
+    # the weekdays differ in denominator as well as total; a qty is never read
     rows = [
-        _row(date(2026, 1, 5), 4),  # Monday
-        _row(date(2026, 1, 12), 8),  # Monday
-        _row(date(2026, 1, 6), 3),  # Tuesday
+        _row(date(2026, 1, 5), 4, qty=1.6),  # Monday
+        _row(date(2026, 1, 12), 8, qty=3.2),  # Monday
+        _row(date(2026, 1, 6), 3, qty=1.2),  # Tuesday
     ]
 
     actual = FrequencyStats(rows, year=2026, today=date(2026, 1, 19)).weekday_profile()
@@ -442,20 +296,6 @@ def test_weekday_profile_on_no_records_is_seven_zeroed_points():
     assert all(point.stdav == 0.0 for point in actual)
     assert all(point.drinking_day_share == 0.0 for point in actual)
     assert all(point.intensity == 0.0 for point in actual)
-
-
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_weekday_profile_is_the_same_figure_under_every_drink_type(drink_type):
-    # the rate is a ratio and the intensity is a harm metric, so neither follows
-    # the drink-type dropdown — this pins both against a later "conversion fix"
-    converter = DrinkConverter(drink_type)
-    rows = [_row(date(2026, 1, 5), 6, qty=converter.stdav_to_servings(6))]
-
-    actual = FrequencyStats(rows, year=2026, today=date(2026, 1, 19)).weekday_profile()
-
-    assert actual[0].intensity == 6.0
-    assert actual[0].stdav == 6.0
-    assert actual[0].drinking_day_share == pytest.approx(1 / 3)
 
 
 def test_empty_comparison_exposes_the_same_fields_as_the_populated_one():

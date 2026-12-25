@@ -1,17 +1,29 @@
+from collections.abc import Sequence
 from datetime import date
 
 from django import forms
 from django.core.exceptions import ValidationError
 from django.forms.models import ModelChoiceIterator
+from django.template.defaultfilters import floatformat
+from django.utils.translation import gettext as _
 
 from ...users.models import User
+from .balance_rows import FIRST_ROW_YEAR, LAST_ROW_YEAR
 from .date import set_date_with_user_year
-from .form_widgets import DatePickerWidget, DecimalCommaWidget
+from .form_widgets import DatePickerWidget, DecimalCommaWidget, YearPickerWidget
+from .utils import int_or_zero
+
+# in euros; a balance's column holds 21 474 836,47, so the limit leaves room beside it
+MONEY_MAX = 10_000_000
 
 
 def date_field(field, user: User, today: date):
     field.widget = DatePickerWidget()
     field.initial = set_date_with_user_year(user, today)
+
+
+def posted_pk(form, field: str) -> int:
+    return int_or_zero(form.data.get(form.add_prefix(field)))
 
 
 def pin(field, value):
@@ -27,9 +39,41 @@ class CommaFloatField(forms.FloatField):
 
     def to_python(self, value):
         if isinstance(value, str):
+            # float() reads "1_000", the page's own scripts do not
+            if "_" in value:
+                raise ValidationError(self.error_messages["invalid"], code="invalid")
             value = value.strip().replace(",", ".")
 
         return super().to_python(value)
+
+
+def validate_money(value):
+    if value > MONEY_MAX:
+        raise ValidationError(
+            _("The amount cannot be more than %(limit)s."),
+            params={"limit": floatformat(MONEY_MAX, "0g")},
+        )
+
+
+class MoneyField(CommaFloatField):
+    default_validators = [validate_money]
+
+
+def validate_year_between(year: int, years: Sequence[int]):
+    if year not in years:
+        raise ValidationError(
+            _("Year must be between %(year1)s and %(year2)s"),
+            params={"year1": years[0], "year2": years[-1]},
+        )
+
+
+def validate_close_year(year: int):
+    validate_year_between(year, range(FIRST_ROW_YEAR, LAST_ROW_YEAR + 1))
+
+
+class CloseYearField(forms.IntegerField):
+    widget = YearPickerWidget
+    default_validators = [validate_close_year]
 
 
 class PreloadedModelChoiceIterator(ModelChoiceIterator):

@@ -1,10 +1,16 @@
 from abc import ABC, abstractmethod
 
 import polars as pl
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 from ...users.models import User
 
-KEYS = ["category_id", "year"]
+KEY_TYPES = {"category_id": pl.UInt16, "year": pl.UInt16}
+KEYS = [*KEY_TYPES]
+# the years a balance row's or a plan's `year` accepts
+FIRST_ROW_YEAR = 1974
+LAST_ROW_YEAR = 2050
+YEAR_VALIDATORS = [MinValueValidator(FIRST_ROW_YEAR), MaxValueValidator(LAST_ROW_YEAR)]
 
 
 class BalanceSources:
@@ -17,7 +23,7 @@ class BalanceSources:
 
     @staticmethod
     def _read(user: User, conf: dict, key: str) -> list:
-        return [row for source in conf.get(key, ()) for row in source(user)]
+        return [row for source in conf[key] for row in source(user)]
 
 
 class BalanceRows(ABC):
@@ -27,12 +33,7 @@ class BalanceRows(ABC):
 
     @property
     def schema(self) -> dict:
-        return {
-            "category_id": pl.UInt16,
-            "year": pl.UInt16,
-            "incomes": pl.Int32,
-            "expenses": pl.Int32,
-        }
+        return KEY_TYPES | {"incomes": pl.Int32, "expenses": pl.Int32}
 
     @property
     def rows(self) -> pl.LazyFrame:
@@ -63,26 +64,21 @@ class BalanceRows(ABC):
         return (
             pl.from_dicts(arr, schema=self.schema)
             .lazy()
-            .with_columns(
-                [pl.col("incomes").fill_null(0), pl.col("expenses").fill_null(0)]
-            )
             .group_by(KEYS)
             .agg(pl.all().sum())
         )
 
     @staticmethod
     def _make_have(have: list[dict]) -> pl.LazyFrame:
-        schema = {
-            "category_id": pl.UInt16,
-            "year": pl.UInt16,
-            "have": pl.UInt32,
-            "latest_check": pl.Datetime,
-        }
+        schema = KEY_TYPES | {"have": pl.UInt32, "latest_check": pl.Datetime}
         return pl.LazyFrame(have, schema=schema)
 
     @staticmethod
     def _make_closed_years(types: list) -> pl.LazyFrame:
-        schema = {"category_id": pl.UInt16, "closed": pl.UInt16}
+        schema = {
+            "category_id": KEY_TYPES["category_id"],
+            "closed": KEY_TYPES["year"],
+        }
         return pl.LazyFrame(
             [{"category_id": x.pk, "closed": x.closed} for x in types], schema=schema
         )
@@ -90,7 +86,7 @@ class BalanceRows(ABC):
     @staticmethod
     def _full_join(left: pl.LazyFrame, right: pl.LazyFrame) -> pl.LazyFrame:
         # a full join keeps a year that only one side has
-        return left.join(right, on=KEYS, how="full", coalesce=True, nulls_equal=True)
+        return left.join(right, on=KEYS, how="full", coalesce=True)
 
     def _fill_missing_past_future_rows(self, df: pl.LazyFrame) -> pl.LazyFrame:
         return (
@@ -121,14 +117,22 @@ class BalanceRows(ABC):
             .select(KEYS)
         )
 
-    @staticmethod
-    def _journal_years(df: pl.LazyFrame) -> pl.LazyFrame:
+    def _journal_years(self, df: pl.LazyFrame) -> pl.LazyFrame:
+        # to a Close year past them, so that an owner closed there has a row in it; a
+        # mistyped one (20026) lays no row past the last year a row accepts
         first_year, last_year = (
-            df.select(first=pl.col("year").min(), last=pl.col("year").max())
+            df.join(self._closed_years, on="category_id", how="left")
+            .select(
+                first=pl.col("year").min(),
+                last=pl.max_horizontal(
+                    pl.col("year").max() + 1,
+                    pl.col("closed").max().clip(upper_bound=LAST_ROW_YEAR),
+                ),
+            )
             .collect()
             .row(0)
         )
-        return pl.LazyFrame({"year": range(first_year, last_year + 2)})
+        return pl.LazyFrame({"year": range(first_year, last_year + 1)})
 
     def _drop_closed_years(self, df: pl.LazyFrame) -> pl.LazyFrame:
         return df.join(self._closed_years, on="category_id", how="inner").filter(

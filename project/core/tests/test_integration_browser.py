@@ -223,6 +223,40 @@ class BrowserCleanup(browser.Browser):
         return trace
 
 
+@pytest.mark.webtest
+class WatchPageErrors(browser.Browser):
+    def test_only_a_throw_after_the_watch_began_is_read(self):
+        self.page.set_content("<script>throw new Error('before')</script>")
+        errors = self.watch_page_errors()
+
+        self.page.set_content("<script>throw new Error('after')</script>")
+
+        assert errors == ["after"]
+
+
+@pytest.mark.webtest
+class ReflowTo(browser.Browser):
+    # a chart drawn before the scrollbar showed is narrowed by it as the page resizes,
+    # and takes its box's own width only 200 ms later, as Highcharts' reflow does
+    LATE_CHART = """<div id="box"></div><script>
+        const chart = { renderTo: document.getElementById("box"), chartWidth: 1264 };
+        window.Highcharts = { charts: [chart] };
+        addEventListener("resize", () => {
+            chart.chartWidth -= 15;
+            setTimeout(() => { chart.chartWidth = chart.renderTo.clientWidth; }, 200);
+        });
+    </script>"""
+
+    def test_the_wait_outlasts_a_redraw_at_another_width(self):
+        self.page.set_viewport_size({"width": 1280, "height": 900})
+        self.page.set_content(self.LATE_CHART)
+
+        self.reflow_to(360, "box")
+
+        # the page less its body's 8 px margins
+        assert self.read_chart("box", "return c.chartWidth;") == 344
+
+
 # a script of keeping's own whose top level runs and skips one block
 PROBE_JS = "if (window.never) {\n  never();\n}\n"
 

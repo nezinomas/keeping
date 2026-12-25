@@ -69,7 +69,7 @@ NAV_RULES = (
     ("drinks", _exact("/drinks/")),
     ("counts", _within("/counts/")),
     ("plans", _within("/plans/")),
-    ("charts", _within("summary")),
+    ("charts", _within("/summary/")),
     ("settings", _within("settings")),
 )
 

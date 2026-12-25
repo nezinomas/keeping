@@ -1,0 +1,6 @@
+{% load i18n %}
+{% if chart.categories %}
+<div id="chart-funds-{{ chart.id }}-container"></div>
+{% else %}
+<c-notice>{% translate 'No records' %}</c-notice>
+{% endif %}

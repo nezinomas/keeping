@@ -2,6 +2,7 @@ from datetime import date
 
 import pytest
 
+from ....accounts.tests.factories import AccountFactory
 from ... import models
 from ...services.model_services import (
     ExpenseKeywordModelService,
@@ -48,36 +49,66 @@ class TestExpenseService:
         ]
 
     def test_expenses_list_pdf_detection_vs_image(self, service):
-        factories.ExpenseFactory(attachment="contract.pdf", price=100)
-        factories.ExpenseFactory(attachment="photo.jpg", price=100)
+        factories.ExpenseFactory(
+            date=date(2025, 1, 2), attachment="contract.pdf", price=100
+        )
+        factories.ExpenseFactory(
+            date=date(2025, 1, 1), attachment="photo.pdf.jpg", price=100
+        )
 
-        qs = models.Expense.objects.order_by("id")
+        actual = service.expenses_list(models.Expense.objects.all())
 
-        actual = service.expenses_list(qs)
-
-        assert [a["is_pdf"] for a in actual] == [False, True]
+        assert {a["attachment"]: a["is_pdf"] for a in actual} == {
+            "contract.pdf": True,
+            "photo.pdf.jpg": False,
+        }
 
     def test_expenses_list_ordering(self, service):
-        e1 = factories.ExpenseFactory(
-            date=date(2000, 1, 1), expense_name__title="Z_Name"
-        )
-        e2 = factories.ExpenseFactory(
-            date=date(2025, 1, 1), expense_name__title="B_Name"
-        )
-        e3 = factories.ExpenseFactory(
-            date=date(2025, 1, 1), expense_name__title="A_Name"
-        )
+        # titles follow the ids, prices, accounts and `valid_for` neither up nor down;
+        # a slug drops the "&", which sorts first in a title
+        rows = [
+            (date(2025, 1, 1), "Type B", "Name 0"),
+            (date(2025, 1, 1), "Type &Z", "Name 2"),
+            (date(2025, 1, 1), "Type &Z", "Name &9"),
+            (date(2025, 1, 1), "Type &Z", "Name 3"),
+            (date(2025, 1, 1), "Type C", "Name 0"),
+            (date(2000, 1, 1), "Type &Z", "Name &9"),
+        ]
+        for number, (when, type_title, name) in enumerate(rows, start=1):
+            expense_type = factories.ExpenseTypeFactory(title=type_title)
+            factories.ExpenseFactory(
+                date=when,
+                price=number,
+                account=AccountFactory(title=f"Account{number}"),
+                expense_type=expense_type,
+                expense_name=factories.ExpenseNameFactory(
+                    title=name, parent=expense_type, valid_for=number
+                ),
+            )
 
-        qs = models.Expense.objects.all()
+        actual = service.expenses_list(models.Expense.objects.all())
 
-        actual = service.expenses_list(qs)
+        assert [
+            (a["date"].year, a["expense_type__title"], a["expense_name__title"])
+            for a in actual
+        ] == [
+            (2025, "Type &Z", "Name &9"),
+            (2025, "Type &Z", "Name 2"),
+            (2025, "Type &Z", "Name 3"),
+            (2025, "Type B", "Name 0"),
+            (2025, "Type C", "Name 0"),
+            (2000, "Type &Z", "Name &9"),
+        ]
 
-        assert [a["id"] for a in actual] == [e3.pk, e2.pk, e1.pk]
+    def test_expenses_list_ties_run_newest_first(self, service):
+        # `items()` filters by journal, and SQLite lists its ties oldest first by itself
+        older = factories.ExpenseFactory(price=1)
+        middle = factories.ExpenseFactory(price=3)
+        newest = factories.ExpenseFactory(price=2)
 
-    def test_expenses_list_empty_queryset(self, service):
-        qs = models.Expense.objects.none()
-        results = service.expenses_list(qs)
-        assert not list(results)
+        actual = service.expenses_list(service.items())
+
+        assert [a["id"] for a in actual] == [newest.pk, middle.pk, older.pk]
 
 
 @pytest.mark.django_db

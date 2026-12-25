@@ -9,6 +9,7 @@ from django.urls import reverse, reverse_lazy
 from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
     MAIN_NAV,
+    NOTHING_FOUND,
     OPEN_TAB,
     PAGE_TITLE,
     PAPER_PARTS,
@@ -67,7 +68,8 @@ def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
     reload_url = reverse(url_name, kwargs=reloaded_kwargs)
     listener = (
         f'<div hx-get="{reload_url}" hx-target="#tab_content" '
-        'hx-trigger="reload from:body" hx-sync="#tab_content:replace"></div>'
+        'hx-trigger="reload from:body" hx-sync="#tab_content:replace" id="tab-reload">'
+        "</div>"
     )
     assert re.findall(r"<[^>]*reload from:body[^>]*>(?:</div>)?", content) == [listener]
 
@@ -243,13 +245,11 @@ def _update_goal_url():
     return reverse("books:target_update", kwargs={"pk": target.pk})
 
 
-GOAL_URL = pytest.mark.parametrize(
+@pytest.mark.parametrize(
     "make_url", [_new_goal_url, _update_goal_url], ids=["new", "update"]
 )
-
-
-@GOAL_URL
-def test_overview_goal_pencil_opens_the_goal_form(client_logged, make_url):
+def test_overview_goal_pencil_opens_the_goal_form(client_logged, main_user, make_url):
+    select_year(main_user, 1999)
     link = make_url()
 
     content = client_logged.get(reverse("books:index")).content.decode("utf-8")
@@ -370,9 +370,6 @@ def test_page_links_keep_their_query(
     ] == [(f"{link_url}?{query}", "#data", title, text) for title, text in links]
 
 
-NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
-
-
 @pytest.mark.parametrize(
     ("url_name", "kwargs", "params", "rows", "notices"),
     [
@@ -382,8 +379,22 @@ NOTHING_FOUND = rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"
         ("books:search", {}, {"search": "Old Book"}, [OLD_BOOK], 0),
         ("books:search", {}, {"search": "1999 year"}, [THIS_YEAR], 0),
         ("books:search", {}, {"search": "xxx"}, [], 1),
+        ("books:search", {}, {"search": "-y -5"}, [], 1),
+        ("books:search", {}, {"search": "-y 10000"}, [], 1),
+        # flags combine by and: the word alone would find a Book
+        ("books:search", {}, {"search": "-y 99999 -c Ona"}, [], 1),
     ],
-    ids=["list", "list_all", "list_junk", "search", "search_year", "search_none"],
+    ids=[
+        "list",
+        "list_all",
+        "list_junk",
+        "search",
+        "search_year",
+        "search_none",
+        "search_below_the_first_year",
+        "search_above_the_last_year",
+        "search_impossible_year_and_a_word",
+    ],
 )
 def test_a_listing_shows_the_books_of_its_scope(
     client_logged, url_name, kwargs, params, rows, notices
@@ -406,6 +417,40 @@ def test_a_listing_shows_the_books_of_its_scope(
         rows,
         notices,
     )
+
+
+def test_the_reading_shelf_lists_alike_books_newest_first(main_user, client_logged):
+    select_year(main_user, 1999)
+    for title in ("Title 1", "Title 3", "Title 2"):
+        BookFactory(started=date(1999, 1, 1), author="Ona", title=title)
+
+    url = reverse("books:tab_data", kwargs={"scope": "year"})
+    content = client_logged.get(url).content.decode("utf-8")
+
+    actual = [spine["title"] for spine in SHELF_SPINE.finditer(content)]
+    assert actual == ["Title 2", "Title 3", "Title 1"]
+
+
+@pytest.mark.parametrize("scope", ["year", "all"])
+def test_the_book_table_lists_alike_books_newest_first(main_user, client_logged, scope):
+    select_year(main_user, 1999)
+    day = date(1999, 1, 1)
+    BookFactory(started=day, author="Ada", title="Another Author")
+    BookFactory(started=date(1999, 1, 2), author="Zita", title="Next Day")
+    BookFactory(started=day, author="Ona", title="Title 1")
+    BookFactory(started=day, author="Ona", title="Title 3", ended=day)
+    BookFactory(started=day, author="Ona", title="Title 2")
+
+    url = reverse("books:list", kwargs={"scope": scope})
+    actual = client_logged.get(url).content.decode("utf-8")
+
+    assert [row[1] for row in ROW.findall(actual)] == [
+        "Next Day",
+        "Another Author",
+        "Title 2",
+        "Title 3",
+        "Title 1",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -878,13 +923,20 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
         call(rf, main_user)
 
 
-@GOAL_URL
-def test_a_saved_goal_triggers_reload(client_logged, make_url):
-    response = client_logged.post(
-        make_url(), {"year": 1999, "quantity": 66}, headers={"HX-Request": "true"}
-    )
+@pytest.mark.parametrize(
+    ("make_url", "data"),
+    [
+        (_new_goal_url, {"year": 1999, "quantity": 66}),
+        (_update_goal_url, {"year": 1999, "quantity": 67}),
+        (_new_book_url, {"started": "1999-01-01", "author": "AAA", "title": "TTT"}),
+        (_update_book_url, {"started": "1999-03-03", "author": "BBB", "title": "UUU"}),
+    ],
+    ids=["goal_new", "goal_update", "book_new", "book_update"],
+)
+def test_a_saved_book_or_goal_triggers_reload(client_logged, make_url, data):
+    response = client_logged.post(make_url(), data, headers={"HX-Request": "true"})
 
-    assert response.headers["HX-Trigger"] == '{"reload": {}}'
+    assert response.headers.get("HX-Trigger") == '{"reload": {}}'
 
 
 RESET_BUTTON = re.compile(

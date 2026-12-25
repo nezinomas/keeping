@@ -130,8 +130,8 @@
     --skin-data: #{$data};
     --skin-data-wash: #{$data-wash};
     --skin-data-tint: #{$data-tint};
-    --skin-data-faint: #{$data-faint};
     --skin-data-edge: #{$data-edge};
+    --skin-data-heavy: #{$data-heavy};
 
     --skin-second: #{$second};
     --skin-second-ink: #{$second-ink};
@@ -148,7 +148,11 @@
 
     @each $step in $ramp {
         --skin-year-#{list.index($ramp, $step) - 1}: #{$step};
-        --skin-year-#{list.index($ramp, $step) - 1}-tint: #{rgba($step, $year-tint-alpha)};
+    }
+
+    @each $hue in $types {
+        --skin-type-#{list.index($types, $hue) - 1}: #{$hue};
+        --skin-type-#{list.index($types, $hue) - 1}-tint: #{rgba($hue, $bar-alpha)};
     }
 
     --skin-display: #{$display};

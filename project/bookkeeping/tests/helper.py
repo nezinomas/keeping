@@ -2,6 +2,7 @@ import json
 import re
 from contextlib import contextmanager
 from datetime import date
+from html import unescape
 from html.parser import HTMLParser
 from unittest.mock import DEFAULT, patch
 
@@ -145,8 +146,8 @@ def inside_div(content, hook_name):
 
 
 def tab_cards(content):
-    """(label, figure with its unit, note, state) of each Card in the Cards row
-    that opens the tab, read inside the row's own element."""
+    """(label, figure with its unit, note, state) of each Card with no delta in
+    the Cards row that opens the tab, read inside the row's own element."""
     row = inside_div(content, "stat-cards")
     return [
         (
@@ -205,6 +206,8 @@ PANEL_TITLE = (
     rf"<h2 {hook('panel__title')}>([^<]*?)\s*"
     rf"(?:<span {hook('panel__control')}>[\s\S]*?</button>\s*</span>\s*)?</h2>\s*"
 )
+# a `<c-notice>`'s text
+NOTICE = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
 BOXED_TABLE = rf'<div {hook("table-responsive")}>\s*<table class="([^"]*)"'
 
 
@@ -232,6 +235,27 @@ def tab_table(client, url_name, panel_id):
     return panel_table(
         flat_figure_cells(tab_fragment(client, reverse(url_name))), panel_id
     )
+
+
+# the Summary's Tab row, up to its end: the Span sits in it, after the Tabs
+SUMMARY_SUBNAV = re.compile(r'<div id="summary-subnav"[^>]*>.*?</nav>', re.S)
+SPAN_ITEM = re.compile(
+    rf'<button id="span-[0-9]" type="button" {hook("span-item")}( aria-current="true")?'
+    r' hx-get="([^"]+)" hx-push-url="true" hx-target="#tab_content">([^<]+)</button>'
+)
+
+
+def span_items(markup):
+    """Each Span item in `markup`: its label, its url, whether it is the open one."""
+    return [
+        (label, unescape(url), bool(current))
+        for current, url, label in SPAN_ITEM.findall(markup)
+    ]
+
+
+def span_line(content):
+    """Each Span item in the Tab row."""
+    return span_items("".join(SUMMARY_SUBNAV.findall(content)))
 
 
 def words(markup):
@@ -413,9 +437,9 @@ VOID = {"area", "br", "col", "embed", "hr", "img", "input", "link", "meta", "sou
 
 class _TabContentRequests(HTMLParser):
     """(name, method, synced) of each GET into `#tab_content` and of each write, in
-    page order: named by its id, or by its tag and url; synced when its own `hx-sync`,
-    or else the nearest `hx-sync:inherited` around it, names the Tab content's
-    queue."""
+    page order: named by its id, or by its tag and url, a reload listener by its id
+    and url; synced when its own `hx-sync`, or else the nearest `hx-sync:inherited`
+    around it, names the Tab content's queue."""
 
     def __init__(self):
         super().__init__()
@@ -436,6 +460,8 @@ class _TabContentRequests(HTMLParser):
             ):
                 continue
             name = values.get("id") or f"{tag} {values[attribute]}"
+            if "from:body" in values.get("hx-trigger", ""):
+                name = f"{name} {values[attribute]}"
             self.requests.append((name, method, synced))
         if tag not in VOID:
             self.open.append((tag, queue, target))
@@ -455,4 +481,4 @@ def tab_content_requests(content):
 
 def tab_reload(url):
     """The Tabs' reload of `url`, as `tab_content_requests` reads it: synced."""
-    return (f"div {url}", "get", True)
+    return (f"tab-reload {url}", "get", True)

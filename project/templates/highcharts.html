@@ -10,11 +10,6 @@
 {% endif %}
 
 
-{% if annotations %}
-    <script nonce="{{ csp_nonce }}" src="{% static 'highcharts/modules/annotations.js' %}"></script>
-{% endif %}
-
-
 {% if heatmap %}
     <script nonce="{{ csp_nonce }}" src="{% static 'highcharts/modules/heatmap.js' %}"></script>
 {% endif %}

@@ -16,9 +16,9 @@ from ...core.tests.utils import (
     FOLD_SWITCH,
     FOLDED,
     INVALID_CHOICE,
-    NO_AMOUNT,
     PAPER_PARTS,
     REQUIRED,
+    SAVE_AND_CLOSE,
     acts_both_ways,
     both_ways,
     closed_fold,
@@ -326,9 +326,7 @@ def test_saving_save(client_logged):
                 ("account", INVALID_CHOICE),
                 ("saving_type", INVALID_CHOICE),
                 ("price", "Įveskite skaičių."),
-                ("price", NO_AMOUNT),
                 ("fee", "Įveskite skaičių."),
-                ("fee", NO_AMOUNT),
             ],
             models.Saving,
             id="saving",
@@ -365,9 +363,7 @@ def test_savings_load_update_form(client_logged):
     form = response.content.decode("utf-8")
 
     assert form_posts_to(form, "generic-form") == url
-    assert re.findall(
-        r'<button type="submit" id="_close"[^>]*>\s*([^<]*?)\s*</button>', form
-    ) == ["Atnaujinti ir uždaryti"]
+    assert SAVE_AND_CLOSE.findall(form) == ["Atnaujinti ir uždaryti"]
 
 
 # a stored zero shows as an empty field
@@ -404,9 +400,6 @@ def test_savings_load_update_form_field_values(
 @pytest.mark.parametrize(
     "today, posted, fee, stored_fee, listed, notices",
     [
-        pytest.param(
-            "1999-12-31", "1999-12-31", "0.01", 1, ["1999-12-31"], [], id="fee_001"
-        ),
         pytest.param(
             "1999-12-31", "1999-12-31", "4.89", 489, ["1999-12-31"], [], id="fee_489"
         ),
@@ -732,16 +725,16 @@ def test_the_pension_funds_tab_lists_every_fund_by_title(
     assert _funds_tab(content) == parts
 
 
-def test_type_new_and_update_with_the_receiver_connected(client_logged):
+def test_a_fund_update_takes_its_fees_from_the_account(client_logged):
     account = AccountFactory(title="IB")
-    data = {"title": "VALL", "type": "funds", "fee_source": "investment"}
+    fund = SavingTypeFactory(title="VALL", fee_source="investment")
+    SavingFactory(
+        date=date(1999, 1, 1), account=account, saving_type=fund, price=200, fee=3
+    )
 
-    client_logged.post(reverse("savings:type_new"), data, follow=True)
-    saving_type = models.SavingType.objects.get(title="VALL")
-    SavingFactory(account=account, saving_type=saving_type, price=200, fee=3)
-
-    url = reverse("savings:type_update", kwargs={"pk": saving_type.pk})
-    client_logged.post(url, data | {"fee_source": "account"}, follow=True)
+    url = reverse("savings:type_update", kwargs={"pk": fund.pk})
+    data = {"title": "VALL", "type": "funds", "fee_source": "account"}
+    client_logged.post(url, data, follow=True)
 
     assert account.accounts_balance.get(year=1999).expenses == 203
 

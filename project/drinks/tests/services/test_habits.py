@@ -5,12 +5,19 @@ from django.utils.translation import gettext as _
 
 from ....core.lib.stat_card import Card
 from ...lib.drinks_frequency import FrequencyStats
-from ...lib.drinks_risk import HEAVY_DAY_STDAV
 from ...lib.drinks_stats import DataRow
 from ...services.habits_tab import HabitsBuilder, HabitsTab, WeekdayChartViewModel
 from ..factories import DrinkFactory
 
-pytestmark = pytest.mark.django_db
+WEEKDAYS = [
+    "Pirmadienis",
+    "Antradienis",
+    "Trečiadienis",
+    "Ketvirtadienis",
+    "Penktadienis",
+    "Šeštadienis",
+    "Sekmadienis",
+]
 
 
 def _row(dt: date, stdav: float, qty: float = 0.0) -> DataRow:
@@ -43,60 +50,37 @@ def test_chart_weekday_is_one_unlabelled_layer():
     assert actual.layers[0].intensity == actual.intensity
 
 
-def test_chart_weekday_as_dict_carries_its_layer():
+def test_chart_weekday_as_dict_is_what_the_chart_draws():
+    # 1999-01-04 is a Monday, one of the three reached: 33.3 %, not 0.33
     actual = _builder([_row(date(1999, 1, 4), 5)]).chart_weekday().as_dict
 
-    assert sorted(actual) == ["categories", "heavy_threshold", "layers", "text"]
-    assert len(actual["layers"]) == 1
-
-
-def test_chart_weekday_categories_are_the_weekday_names_monday_first():
-    actual = _builder().chart_weekday()
-
-    assert actual.categories == [
-        _("Monday"),
-        _("Tuesday"),
-        _("Wednesday"),
-        _("Thursday"),
-        _("Friday"),
-        _("Saturday"),
-        _("Sunday"),
-    ]
-
-
-def test_chart_weekday_series_are_index_aligned_with_the_categories():
-    # 1999-01-04 is a Monday, so its figures belong to index 0 — the categories
-    # and the series are read off the same index by the chart
-    monday = date(1999, 1, 4)
-    assert monday.weekday() == 0
-
-    actual = _builder([_row(monday, 5)]).chart_weekday()
-
-    assert actual.categories[0] == _("Monday")
-    assert actual.intensity[0] == 5.0
-    assert actual.intensity[1:] == [0.0] * 6
-
-
-def test_chart_weekday_rate_is_a_percentage():
-    # one of the three Mondays reached by 1999-01-19, so 33.3%, not 0.33
-    actual = _builder([_row(date(1999, 1, 4), 5)]).chart_weekday()
-
-    assert actual.drinking_day_share[0] == 33.3
+    assert actual == {
+        "categories": WEEKDAYS,
+        "heavy_threshold": 6.0,
+        "text": {
+            "share": "Vartojimo dienų dalis",
+            "share_unit": "%",
+            "intensity": "Vienai vartojimo dienai",
+            "intensity_unit": "Std Av",
+            "threshold_label": "Rizikingo vartojimo diena",
+        },
+        "layers": [
+            {
+                "drinking_day_share": [33.3] + [0.0] * 6,
+                "intensity": [5.0] + [0.0] * 6,
+                "label": "",
+            }
+        ],
+    }
 
 
 def test_chart_weekday_rate_never_exceeds_one_hundred():
-    rows = [_row(date(1999, 1, day), 5) for day in (4, 11, 18)]
+    # two Drinks on the 4th are one day of the three
+    rows = [_row(date(1999, 1, day), 5) for day in (4, 4, 11, 18)]
 
     actual = _builder(rows).chart_weekday()
 
     assert actual.drinking_day_share[0] == 100.0
-
-
-def test_chart_weekday_carries_the_heavy_day_threshold():
-    # the plot line the intensity series is read against
-    actual = _builder([_row(date(1999, 1, 4), 5)]).chart_weekday()
-
-    assert actual.heavy_threshold == HEAVY_DAY_STDAV
 
 
 def test_chart_weekday_names_both_units_and_neither_claims_the_others():
@@ -109,16 +93,6 @@ def test_chart_weekday_names_both_units_and_neither_claims_the_others():
     assert actual.text["threshold_label"] == _("Heavy day")
 
 
-def test_chart_weekday_text_is_translated():
-    # the literals, not _() against _(): that comparison holds even when the
-    # msgid has no entry and the catalogue is handing back the English
-    actual = _builder().chart_weekday()
-
-    assert actual.text["share"] == "Vartojimo dienų dalis"
-    assert actual.text["intensity"] == "Vienai vartojimo dienai"
-    assert actual.categories[0] == "Pirmadienis"
-
-
 def test_chart_weekday_on_no_records_is_seven_zeroed_points():
     actual = _builder().chart_weekday()
 
@@ -129,32 +103,34 @@ def test_chart_weekday_on_no_records_is_seven_zeroed_points():
 def test_get_cards_carries_the_per_drinking_day_card():
     cards = _builder([_row(date(1999, 1, 4), 7.9)]).get_cards()
 
-    assert [card.title for card in cards] == [_("Per drinking day")]
+    assert [card.title for card in cards] == ["Vienai vartojimo dienai"]
     assert all(isinstance(card, Card) for card in cards)
 
 
-def test_card_per_drinking_day_above_the_heavy_threshold():
-    card = _builder([_row(date(1999, 1, 4), 7.9)]).get_cards()[0]
+@pytest.mark.parametrize(
+    "stdav, value, state",
+    [
+        pytest.param(7.9, "7.9", "high", id="above_the_heavy_threshold"),
+        pytest.param(4.0, "4.0", "low", id="below_it"),
+        # the Heavy day rule is a strict `>`, and this card must not disagree with it
+        pytest.param(6.0, "6.0", "low", id="at_it_is_not_heavy"),
+        # vodka of 30, 110 and 10 ml, 6.000000000000001 in floats
+        pytest.param(1.2 + 4.4 + 0.4, "6.0", "low", id="at_it_split_over_drinks"),
+        # 415 ml of beer and 368 ml of wine, 6.00033
+        pytest.param(
+            2.075 + 368 * 8 / 750, "6.0", "high", id="a_rise_too_small_to_show"
+        ),
+    ],
+)
+def test_card_per_drinking_day_reads_against_the_heavy_threshold(stdav, value, state):
+    card = _builder([_row(date(1999, 1, 4), stdav)]).get_cards()[0]
 
-    assert card.value == "7.9"
-    assert card.unit == "Std Av"
-    assert card.note == f"{_('Heavy day')}: > {HEAVY_DAY_STDAV:.0f} Std Av"
-    assert card.state == "high"
-
-
-def test_card_per_drinking_day_below_the_heavy_threshold():
-    card = _builder([_row(date(1999, 1, 4), 4.0)]).get_cards()[0]
-
-    assert card.value == "4.0"
-    assert card.unit == "Std Av"
-    assert card.state == "low"
-
-
-def test_card_per_drinking_day_at_the_threshold_is_not_heavy():
-    # the Heavy day rule is a strict `>`, and this card must not disagree with it
-    card = _builder([_row(date(1999, 1, 4), HEAVY_DAY_STDAV)]).get_cards()[0]
-
-    assert card.state == "low"
+    assert (card.value, card.unit, card.note, card.state) == (
+        value,
+        "Std Av",
+        "Rizikingo vartojimo diena: > 6 Std Av",
+        state,
+    )
 
 
 def test_card_per_drinking_day_explains_its_denominator_and_its_unit():
@@ -163,11 +139,9 @@ def test_card_per_drinking_day_explains_its_denominator_and_its_unit():
     card = _builder([_row(date(1999, 1, 4), 7.9)]).get_cards()[0]
 
     assert card.explanation == (
-        _(
-            "The year's Std Av divided by the days a Drink was recorded on, "
-            "not by every day of the year."
-        ),
-        _("Always in Std Av, because the Heavy day threshold is defined there."),
+        "Metų Std Av, padalyti iš dienų, kuriomis užfiksuotas vartojimas, "
+        "o ne iš visų metų dienų.",
+        "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av.",
     )
 
 
@@ -176,42 +150,25 @@ def test_card_per_drinking_day_empty():
 
     assert card.state == "empty"
     assert card.value == ""
-    assert card.note == _("No data")
+    assert card.note == "Nėra duomenų"
     assert card.explanation == ()
 
 
-def test_build_returns_the_chart_and_the_cards(main_user):
-    DrinkFactory(date=date(1999, 1, 4), stdav=7.9)
+@pytest.mark.django_db
+def test_build_makes_one_query(main_user, django_assert_num_queries):
+    # tests/test_views.py guards the growth with the Drinks, this one the count
+    DrinkFactory(date=date(1998, 1, 5), stdav=5)
+    DrinkFactory(date=date(1999, 1, 4), stdav=5)
 
-    actual = HabitsTab.build(main_user, 1999, date(1999, 6, 1))
-
-    assert isinstance(actual["chart_weekday"], WeekdayChartViewModel)
-    assert len(actual["chart_weekday"].categories) == 7
-    assert [card.title for card in actual["cards"]] == [_("Per drinking day")]
-
-
-def test_build_on_a_year_with_no_drinks_does_not_raise(main_user):
-    actual = HabitsTab.build(main_user, 1999, date(1999, 6, 1))
-
-    assert actual["chart_weekday"].intensity == [0.0] * 7
-    assert actual["cards"][0].state == "empty"
+    with django_assert_num_queries(1):
+        HabitsTab.build(main_user, 1999, date(1999, 6, 1))
 
 
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_build_is_the_same_tab_under_every_drink_type(drink_type, main_user):
-    """Nothing on this tab follows the drink-type dropdown.
-
-    The rate is a ratio and the intensity is read against ``HEAVY_DAY_STDAV``, a
-    threshold defined in Std Av — so converting either would leave the plot line
-    marking a level the columns no longer measure.
-
-    This has to be asserted here rather than against ``HabitsBuilder``: the
-    builder is handed a ``FrequencyStats`` and never sees a drink type at all,
-    so a test that parametrizes one at that layer cannot fail. ``build`` is
-    where the drink type genuinely arrives — ``ConsumptionYear`` annotates
-    ``DataRow.qty`` off ``user.drink_type`` — so this is where the pin bites.
-    """
-    main_user.drink_type = drink_type
+@pytest.mark.django_db
+def test_build_reads_std_av_whatever_the_drink_type(main_user):
+    """Asserted on ``build``, where the drink type arrives: the builder is handed a
+    ``FrequencyStats`` and never sees one."""
+    main_user.drink_type = "wine"
     DrinkFactory(date=date(1999, 1, 4), stdav=7.9)  # a Monday
 
     actual = HabitsTab.build(main_user, 1999, date(1999, 6, 1))
@@ -221,16 +178,30 @@ def test_build_is_the_same_tab_under_every_drink_type(drink_type, main_user):
     assert chart.drinking_day_share[0] == 4.5
     assert chart.intensity[0] == 7.9
     assert chart.text["intensity_unit"] == "Std Av"
-    assert chart.heavy_threshold == HEAVY_DAY_STDAV
+    assert chart.heavy_threshold == 6.0
     assert actual["cards"][0].value == "7.9"
     assert actual["cards"][0].unit == "Std Av"
 
 
-def test_habits_tab_build_per_drinking_day_of_a_coming_year_reads_its_drinks(
+@pytest.mark.django_db
+def test_habits_tab_build_per_drinking_day_of_a_coming_year_waits_for_its_drinks(
     main_user,
 ):
     DrinkFactory(date=date(2027, 1, 2), stdav=12)
 
     cards = HabitsTab.build(main_user, 2027, date(2026, 11, 3))["cards"]
 
-    assert cards[0].value == "12.0"
+    assert (cards[0].value, cards[0].note) == ("", "Nėra duomenų")
+
+
+@pytest.mark.django_db
+def test_habits_tab_build_reads_no_drink_dated_after_today(main_user):
+    # the three Mondays reached by Tuesday the 19th, and the one after
+    for day in (4, 11, 18):
+        DrinkFactory(date=date(1999, 1, day), stdav=5)
+    DrinkFactory(date=date(1999, 1, 25), stdav=9)
+
+    actual = HabitsTab.build(main_user, 1999, date(1999, 1, 19))
+
+    assert actual["chart_weekday"].drinking_day_share[0] == 100.0
+    assert actual["cards"][0].value == "5.0"

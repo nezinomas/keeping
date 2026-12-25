@@ -1,9 +1,17 @@
 from datetime import date
 
 import pytest
+import time_machine
+from django.urls import reverse
 from parameterized import parameterized
 
-from ...core.tests.browser import TOOLTIP_ON_THE_FIRST, TOOLTIP_SPAN, Browser
+from ...core.tests.browser import (
+    FAILED_POSTS,
+    TOOLTIP_ON_THE_FIRST,
+    TOOLTIP_SPAN,
+    Browser,
+)
+from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -12,8 +20,23 @@ HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
 DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
-# a `read_chart` script's start: the tooltip opened on the first day, its text `t`
-TOOLTIP_HEAD = f"{TOOLTIP_ON_THE_FIRST} const t = {TOOLTIP_SPAN};"
+# the open tooltip's lines, none while it is hidden
+TOOLTIP_LINES = (
+    "(tip => tip.checkVisibility() ? tip.innerText.trim().split('\\n') : [])"
+    f"({TOOLTIP_SPAN})"
+)
+# a chart read at its first category: its label, each series' name and figure in the
+# legend's order, the axes' titles, the rules' labels, the shown series' tooltip lines
+FIRST_READING = f"""
+c.tooltip.refresh(c.series.filter(s => s.visible).map(s => s.points[0]));
+return {{
+  category: c.container.querySelector('.highcharts-xaxis-labels text').textContent,
+  series: c.legend.allItems.map(s => [s.name, s.options.data[0]]),
+  axes: c.yAxis.map(axis => axis.options.title.text),
+  rules: [...c.container.querySelectorAll('.highcharts-plot-line-label span')]
+    .map(s => s.textContent),
+  tooltip: {TOOLTIP_LINES},
+}};"""
 
 
 # what `_rule_labels` reads where no chart is drawn, apart from a chart with no labels
@@ -48,6 +71,57 @@ class DrinksQuickAdd(Browser):
             " document.querySelectorAll('#mainModal .modal-form').length]"
         ) == [1, 1]
 
+    def _open_the_sheet(self):
+        self.open("/drinks/")
+        self.page.locator(".quick-add__pill").click()
+        self.add = self.page.locator(".quick-add__sheet button[type=submit]")
+
+    def _click_twice_before_the_answer(self):
+        self.add.evaluate("b => { b.click(); b.click(); }")
+
+    def _click_again_after_the_answer(self):
+        self.add.click()
+        self.wait_until_idle()
+        # by script: the sheet is still in sight for a moment, too short to aim at
+        self.add.evaluate("b => b.click()")
+
+    def _add_one_after_the_other(self):
+        self.add.click()
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+        self.page.locator(".quick-add__pill").click()
+        self.add.click()
+
+    @parameterized.expand(
+        [
+            ("a_double_click", _click_twice_before_the_answer, 1),
+            ("a_click_after_the_answer", _click_again_after_the_answer, 1),
+            ("two_on_purpose", _add_one_after_the_other, 2),
+        ]
+    )
+    def test_drinks_added_by(self, _, act, drinks):
+        self._open_the_sheet()
+
+        act(self)
+        self.wait_until_idle()
+
+        assert Drink.objects.count() == drinks
+
+    # the sheet stays open then, so only the dropped second post keeps a drink out
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_drink_after_a_failed_double_click_is_added(self, _, fail):
+        self._open_the_sheet()
+        self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
+
+        self._click_twice_before_the_answer()
+        self.wait_until_idle()
+        failed = Drink.objects.count()
+        # by script: a sheet closed by a stored drink would be waited for, not told
+        self.add.evaluate("b => b.click()")
+        self.wait_until_idle()
+
+        assert (failed, Drink.objects.count()) == (0, 1)
+
 
 @pytest.mark.webtest
 class DrinksChartRuleLabel(Browser):
@@ -55,14 +129,17 @@ class DrinksChartRuleLabel(Browser):
         [
             ("habits", "#tab_content", 1280, [HEAVY_DAY, HEAVY_DAY]),
             ("habits", "#tab_content", 360, ["> 6 Std Av", "> 6 Std Av"]),
-            ("risk", "#chart-heavy-container", 1280, ["Mažos rizikos riba: 3"]),
-            ("risk", "#chart-heavy-container", 360, ["3"]),
+            (
+                "risk",
+                "#chart-heavy-container",
+                1280,
+                ["Mažos rizikos riba: 3", "Aukštos rizikos riba: 6"],
+            ),
+            ("risk", "#chart-heavy-container", 360, ["3", "6"]),
         ]
     )
-    def test_heavy_day_label_reads_at_each_width(self, tab, scope, width, texts):
-        # three heavy days in a month, or the Risk chart's axis stops below its rule
-        for day in (1, 2, 3):
-            DrinkFactory(date=date(1999, 1, day), stdav=8)
+    def test_rule_labels_read_at_each_width(self, tab, scope, width, texts):
+        DrinkFactory(stdav=1)
         self.open_at("/drinks/", width)
         self.click_tab(tab)
 
@@ -70,39 +147,81 @@ class DrinksChartRuleLabel(Browser):
         assert labels == texts
 
     def test_each_risk_rule_is_labelled_in_its_state(self):
-        # a week past the high-risk threshold, or Highcharts drops both rules off
-        # the axis
-        DrinkFactory(stdav=30)
+        DrinkFactory(stdav=1)
         self.open("/drinks/")
         self.click_tab("risk")
 
-        labels = _rule_labels(
-            self.page,
-            "#chart-weekly-container",
-            "s => [s.textContent.split(':')[0],"
-            " [...s.classList].find(c => c.startsWith('chart-rule-label--'))]",
+        # a rule's level, its label and the label's state
+        rules = self.read_chart(
+            "chart-weekly-container",
+            "return c && c.yAxis[0].plotLinesAndBands.filter(line => line.label)"
+            "  .map(line => {"
+            "    const label = line.label.element.querySelector('.chart-rule-label');"
+            "    return [line.options.value, label.textContent, [...label.classList]"
+            "      .find(name => name.startsWith('chart-rule-label--'))];"
+            "  });",
         )
 
-        assert labels == [
-            ["Mažos rizikos riba", "chart-rule-label--muted"],
-            ["Aukštos rizikos riba", "chart-rule-label--harm"],
+        assert rules == [
+            [11.2, "Mažos rizikos riba: 11.2", "chart-rule-label--muted"],
+            [28, "Aukštos rizikos riba: 28.0", "chart-rule-label--harm"],
         ]
+
+    # a week of 200 Std Av leaves a label room between Weekly's rules, one of 400 does
+    # not; in 1998, 1999 is a Coming year: Weekly holds no week, Heavy days still draws
+    @parameterized.expand(
+        [
+            ("midway", "2000-06-15", 200, "weekly", ["11.2", "28.0"]),
+            ("over_both", "2000-06-15", 400, "weekly", ["11.2", "28.0"]),
+            ("coming_year", "1998-06-15", 1, "heavy", ["3", "6"]),
+        ]
+    )
+    def test_risk_rules_keep_their_labels(self, _, today, stdav, chart, levels):
+        DrinkFactory(date=date(1998, 1, 1))
+        DrinkFactory(date=date(1999, 1, 4), stdav=stdav)
+        errors = self.watch_page_errors()
+        with time_machine.travel(today):
+            self.open("/drinks/")
+            self.click_tab("risk")
+
+        labels = _rule_labels(
+            self.page, f"#chart-{chart}-container", "s => s.textContent"
+        )
+        low, high = levels
+        texts = [f"Mažos rizikos riba: {low}", f"Aukštos rizikos riba: {high}"]
+        assert (labels, errors) == (texts, [])
+
+
+def _as_opened(test):
+    """No redraw: History's chart as its tab drew it."""
+
+
+def _reflowed_to(width: int):
+    """The page resized to `width`, once History's chart has redrawn at it."""
+    return lambda test: test.reflow_to(width, "chart-summary-container")
 
 
 @pytest.mark.webtest
 class DrinksHistoryDataLabels(Browser):
-    # the forecast's hollow bar prints no figure at any width
+    # the forecast's hollow bar prints no figure at any width; a resize checks again
     @parameterized.expand(
-        [(1280, [True, True, False], True), (360, [False] * 3, False)]
+        [
+            (1280, _as_opened, [True, True, False], True),
+            (360, _as_opened, [False] * 3, False),
+            (1280, _reflowed_to(360), [False] * 3, False),
+            (360, _reflowed_to(1280), [True, True, False], True),
+        ]
     )
+    @time_machine.travel("1999-06-15")
     def test_data_labels_drop_where_a_year_is_too_narrow_for_them(
-        self, width, enabled, drawn
+        self, width, redraw, enabled, drawn
     ):
         # ten years: about 23 px a year at 360, five times that at 1280
         for year in range(1990, 2000):
             DrinkFactory(date=date(year, 1, 1))
         self.open_at("/drinks/", width)
         self.click_tab("history")
+        redraw(self)
 
         shown = self.read_chart(
             "chart-summary-container",
@@ -114,49 +233,320 @@ class DrinksHistoryDataLabels(Browser):
 
 
 @pytest.mark.webtest
+class DrinksHistoryFewYears(Browser):
+    # whole: no page error, every year drawn, the highest figure inside the value axis.
+    # Under seven years the edges never settled; at two the last year fell off the axis
+    @parameterized.expand([(5, 1500), (5, 360), (2, 1500)])
+    @time_machine.travel("1999-06-15")
+    def test_a_few_years_draw_whole(self, count, width):
+        # History runs from the first drink's year to this one
+        years_drunk = list(range(1999 - count + 1, 2000))
+        # the last year drinks the most
+        for step, year in enumerate(years_drunk, start=1):
+            DrinkFactory(date=date(year, 1, 1), stdav=10 * step)
+        errors = self.watch_page_errors()
+        self.open_at("/drinks/", width)
+        self.click_tab("history")
+
+        drawn = self.read_chart(
+            "chart-summary-container",
+            "return c && [c.xAxis[0].categories,"
+            "  c.yAxis[0].max >= Math.max(...c.series[0].points.map(p => p.y))];",
+        )
+        assert (errors, drawn) == ([], [years_drunk, True])
+
+
+@pytest.mark.webtest
 class DrinksLimitRule(Browser):
     # 365 Std Av of beer (200 ml) on 1 January: January's 73 000 ml over 31 days lift
     # the Overview's axis over the Limit of 150, and over 1999's 365 days its Avg is 200
     @parameterized.expand(
         [
-            ("trends", "#chart-trend-container", 1, False, []),
-            ("trends", "#chart-trend-container", 1, True, ["Riba: 150"]),
-            ("index", "#chart-overview-container", 365, False, ["Avg: 200"]),
+            ("trends", "chart-trend-container", "beer", 1, False, []),
+            (
+                "trends",
+                "chart-trend-container",
+                "beer",
+                1,
+                True,
+                [[0, 150, "Riba: 150"]],
+            ),
             (
                 "index",
-                "#chart-overview-container",
+                "chart-overview-container",
+                "beer",
+                365,
+                False,
+                [[0, 200, "Avg: 200"]],
+            ),
+            (
+                "index",
+                "chart-overview-container",
+                "beer",
                 365,
                 True,
-                ["Riba: 150", "Avg: 200"],
+                [[0, 150, "Riba: 150"], [0, 200, "Avg: 200"]],
+            ),
+            # Std Av keeps its decimal: 150 ml of beer is 0.75, 365 over 365 days 1
+            (
+                "index",
+                "chart-overview-container",
+                "stdav",
+                365,
+                True,
+                [[0, 0.75, "Riba: 0.8"], [0, 1, "Avg: 1.0"]],
             ),
         ]
     )
     def test_a_chart_draws_its_rules_the_limit_only_with_a_drink_target(
-        self, tab, container, stdav, has_target, expected
+        self, tab, container, drink_type, stdav, has_target, expected
     ):
         DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
         if has_target:
             DrinkTargetFactory(year=1999, quantity=150)
+        self.open(f"/drinks/drink_type/{drink_type}/")
+        self.click_tab(tab)
+
+        # a rule's axis, level and label; a chart its script never drew reads
+        # undefined, not a chart with no rules
+        drawn = self.read_chart(
+            container,
+            "return c && c.yAxis.flatMap((axis, i) => axis.plotLinesAndBands"
+            "  .filter(line => line.label)"
+            "  .map(line => [i, line.options.value, line.label.element.textContent]));",
+        )
+        assert drawn == expected
+
+
+@pytest.mark.webtest
+class DrinksRuleRoom(Browser):
+    # a chart's rows: figures under its rule, where the axis ended below the rule or on
+    # it, then one past it, where the axis ends as the figure asks
+    @parameterized.expand(
+        [
+            ("habits", "chart-weekday-container", 1, 1, 3, 8),
+            ("habits", "chart-weekday-container", 1, 1, 5, 8),
+            ("habits", "chart-weekday-container", 1, 1, 8, 10),
+            ("trends", "chart-trend-container", 0, 1, 1, 165),
+            # 8000 ml over 30 days, 267, and the axis' 2 % of padding over it
+            ("trends", "chart-trend-container", 0, 1, 40, 272.3),
+            ("risk", "chart-weekly-container", 0, 1, 5, 30),
+            ("risk", "chart-weekly-container", 0, 1, 45, 50),
+            ("risk", "chart-heavy-container", 0, 1, 5, 8),
+            ("risk", "chart-heavy-container", 0, 5, 7, 8),
+            ("risk", "chart-heavy-container", 0, 10, 7, 12),
+        ]
+    )
+    def test_an_axis_ends_over_its_rule(self, tab, container, axis, days, stdav, end):
+        for day in range(4, 4 + days):
+            DrinkFactory(date=date(1999, 1, day), option="beer", stdav=stdav)
+        DrinkTargetFactory(year=1999, quantity=150)
         self.open("/drinks/")
         self.click_tab(tab)
 
-        labels = _rule_labels(self.page, container, "s => s.textContent")
-        assert labels == expected
+        drawn = self.read_chart(container, "return c.yAxis[args[0]].max;", axis)
+        assert round(drawn, 1) == end
 
 
 @pytest.mark.webtest
 class DrinksChartTooltip(Browser):
-    def test_profile_tooltip_heads_with_the_day(self):
-        DrinkFactory()
+    # Monday 4 January 1999: 4 Std Av; 5 and 6 January 1998: 7 each. 1 of 1999's 52
+    # Mondays, 1 of January's 31 days; pooled, 3 of 62 days, 18 Std Av over those 3
+    @parameterized.expand(
+        [
+            (
+                "one_layer",
+                "chart-weekday-container",
+                {
+                    "category": "Pirmadienis",
+                    "series": [
+                        ["Vartojimo dienų dalis", 1.9],
+                        ["Vienai vartojimo dienai", 4],
+                    ],
+                    "axes": ["%", "Std Av"],
+                    "rules": [HEAVY_DAY],
+                    "tooltip": [
+                        "Pirmadienis",
+                        "● Vartojimo dienų dalis: 1.9 %",
+                        "● Vienai vartojimo dienai: 4 Std Av",
+                    ],
+                },
+            ),
+            (
+                "two_layers",
+                "chart-typical-year-container",
+                {
+                    "category": "Sausis",
+                    "series": [
+                        ["Vartojimo dienų dalis · 1999", 3.2],
+                        ["Vartojimo dienų dalis · Apjungti 1998–1999 m.", 4.8],
+                        ["Vienai vartojimo dienai · 1999", 4],
+                        ["Vienai vartojimo dienai · Apjungti 1998–1999 m.", 6],
+                    ],
+                    "axes": ["%", "Std Av"],
+                    "rules": [HEAVY_DAY],
+                    "tooltip": [
+                        "Sausis",
+                        "1999",
+                        "● Vartojimo dienų dalis: 3.2 %",
+                        "● Vienai vartojimo dienai: 4 Std Av",
+                        "Apjungti 1998–1999 m.",
+                        "● Vartojimo dienų dalis: 4.8 %",
+                        "● Vienai vartojimo dienai: 6 Std Av",
+                    ],
+                },
+            ),
+        ]
+    )
+    def test_a_profile_reads_each_layer(self, _, container, expected):
+        for day, stdav in (
+            (date(1999, 1, 4), 4),
+            (date(1998, 1, 5), 7),
+            (date(1998, 1, 6), 7),
+        ):
+            DrinkFactory(date=day, stdav=stdav)
         self.open("/drinks/")
         self.click_tab("habits")
+        self.page.locator("[hx-get='/drinks/typical_year/all/']").click()
+        self.wait_until_idle()
 
-        head = self.read_chart(
-            "chart-weekday-container",
-            TOOLTIP_HEAD + "return t.innerHTML.split('<br>')[0];",
+        assert self.read_chart(container, FIRST_READING) == expected
+
+    # over January's 31 days: 186 Std Av of beer is 37 200 ml, 1200 a day and 74.4
+    # bottles of 500 ml; 46.5 Std Av is 1.5 a day
+    @parameterized.expand(
+        [
+            (
+                "beer",
+                186,
+                ["Alkoholio kiekis per dieną, ml: 1.200 ml", "Kiekis: 74,4"],
+            ),
+            (
+                "stdav",
+                46.5,
+                ["Alkoholio kiekis per dieną, Std Av: 1,5 Std Av", "Kiekis: 46,5"],
+            ),
+        ]
+    )
+    def test_the_overview_reads_its_month(self, drink_type, stdav, figures):
+        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
+        self.open(f"/drinks/drink_type/{drink_type}/")
+
+        tooltip = self.read_chart(
+            "chart-overview-container",
+            f"{TOOLTIP_ON_THE_FIRST} return {TOOLTIP_LINES};",
         )
 
-        assert head == "Pirmadienis"
+        assert tooltip == ["Sausis", *figures]
+
+    # 6 Std Av on the first day, 1200 ml of beer, a 30th and a 7th of it its averages; a
+    # Limit of 0,8 Std Av. The 7-day average starts hidden, so the tooltip leaves it out
+    @parameterized.expand(
+        [
+            (
+                "beer",
+                {
+                    "category": "01-01",
+                    "series": [
+                        ["30 dienų vidurkis", 40],
+                        ["7 dienų vidurkis", 171],
+                        ["Per dieną", 1200],
+                    ],
+                    "axes": ["ml", "Per dieną, ml"],
+                    "rules": ["Riba: 160"],
+                    "tooltip": [
+                        "1999-01-01",
+                        "Per dieną: 1.200 ml",
+                        "30 dienų vidurkis: 40 ml",
+                    ],
+                },
+            ),
+            (
+                "stdav",
+                {
+                    "category": "01-01",
+                    "series": [
+                        ["30 dienų vidurkis", 0.2],
+                        ["7 dienų vidurkis", 0.9],
+                        ["Per dieną", 6],
+                    ],
+                    "axes": ["Std Av", "Per dieną, Std Av"],
+                    "rules": ["Riba: 0.8"],
+                    "tooltip": [
+                        "1999-01-01",
+                        "Per dieną: 6,0 Std Av",
+                        "30 dienų vidurkis: 0,2 Std Av",
+                    ],
+                },
+            ),
+        ]
+    )
+    def test_trend_reads_each_series(self, drink_type, expected):
+        DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=6)
+        DrinkTargetFactory(year=1999, quantity=160, drink_type="beer")
+        self.open(f"/drinks/drink_type/{drink_type}/")
+        self.click_tab("trends")
+
+        assert self.read_chart("chart-trend-container", FIRST_READING) == expected
+
+    @parameterized.expand(
+        [
+            # the weeks of 4 January, 1 February and 1 March
+            (
+                "chart-weekly-container",
+                [1, 5, 9],
+                [
+                    [
+                        "1999-01-04 – 1999-01-10",
+                        "Savaitės vartojimas: 7,0 Std Av",
+                        "chart-tip--data",
+                    ],
+                    [
+                        "1999-02-01 – 1999-02-07",
+                        "Savaitės vartojimas: 14,0 Std Av",
+                        "",
+                    ],
+                    [
+                        "1999-03-01 – 1999-03-07",
+                        "Savaitės vartojimas: 49,0 Std Av",
+                        "chart-tip--harm",
+                    ],
+                ],
+            ),
+            # January, February and March
+            (
+                "chart-heavy-container",
+                [0, 1, 2],
+                [
+                    ["Sausis", "Rizikingo vartojimo dienos: 3", "chart-tip--data"],
+                    ["Vasaris", "Rizikingo vartojimo dienos: 4", ""],
+                    ["Kovas", "Rizikingo vartojimo dienos: 7", "chart-tip--harm"],
+                ],
+            ),
+        ]
+    )
+    def test_each_risk_bar_takes_its_bands_tooltip_class(self, chart, bars, expected):
+        # 3, 4 and 7 heavy days a month; a week holds one, then two, then seven
+        heavy_days = {1: (4, 11, 18), 2: (1, 2, 8, 9), 3: range(1, 8)}
+        for month, days in heavy_days.items():
+            for day in days:
+                DrinkFactory(date=date(1999, month, day), stdav=7)
+        self.open("/drinks/")
+        self.click_tab("risk")
+
+        drawn = self.read_chart(
+            chart,
+            # the open tooltip's lines, and the band's class around its figure
+            "return c && args[0].map(i => {"
+            "  c.tooltip.refresh(c.series[0].points[i]);"
+            f" const figure = {TOOLTIP_SPAN}.querySelector('b');"
+            "  const classes = [...figure.parentElement.classList];"
+            f" return [...{TOOLTIP_LINES},"
+            "    classes.find(name => name.startsWith('chart-tip--')) || ''];"
+            "});",
+            bars,
+        )
+        assert drawn == expected
 
 
 @pytest.mark.webtest

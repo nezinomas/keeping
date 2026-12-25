@@ -1,78 +1,88 @@
-Highcharts.setOptions({
-    colors: [
-        "var(--chart-color-0)",
-        "var(--chart-color-1)",
-        "var(--chart-color-2)",
-        "var(--chart-color-3)",
-        "var(--chart-color-4)",
-        "var(--chart-color-5)",
-        "var(--chart-color-6)",
-        "var(--chart-color-7)",
-        "var(--chart-color-8)",
-        "var(--chart-color-9)",
-    ]
-});
+// The Summary's Išlaidos: a Small chart per chosen item, every one on the y top the
+// service gives, so their heights compare.
 
+// one bottom margin for every Small chart, so the zero lines in a row sit level
+var SMALL_CHART_MARGIN_BOTTOM = 30;
 
-function chartExpenses(idData, idContainer) {
-    const chartData = JSON.parse(
-        document.getElementById(idData).textContent
-    );
+// the room a year's label takes on the x axis
+var SMALL_CHART_YEAR_PX = 40;
 
-    // convert data
-    for(i = 0; i < chartData.data.length; i++) {
-        for(y = 0; y < chartData.data[i]["data"].length; y++) {
-            chartData.data[i]["data"][y] /= 100
-        }
+// on the Tab's load and each swap of its results; a notice in their place has no data
+function drawSummaryExpenses() {
+    const data = document.getElementById("chart-small-data");
+    if (!data) {
+        return;
     }
+    const charts = JSON.parse(data.textContent);
+    charts.charts.forEach((chart) => drawSmallChart(chart, charts));
+}
 
-    Highcharts.chart(idContainer, {
+function drawSmallChart(chart, charts) {
+    document.getElementById(`chart-small-${chart.id}-total`).textContent =
+        paperMoney(summaryEuros(chart.total));
+    // read off the box before the draw: Highcharts measures every label it makes, and
+    // 14 charts of 23 years made and dropped theirs for 5 s
+    const container = `chart-small-${chart.id}-container`;
+    const room = document.getElementById(container).clientWidth / charts.years.length;
+
+    const drawn = Highcharts.chart(container, {
         chart: {
             type: "column",
-            zoomType: "x",
-            panning: {
-                enabled: true,
-                type: "x"
-            },
-            panKey: "shift"
+            height: PAPER_CHART_HEIGHT.small,
+            marginBottom: SMALL_CHART_MARGIN_BOTTOM,
+            events: { render: paperFixEdgesAndDropCrowdedLabels },
         },
-        title: {
-            text: "",
-        },
-        xAxis: {
-            categories: chartData.categories,
-            crosshair: true,
-            gridLineWidth: 0,
-        },
-        yAxis: {
-            title: {
-                text: ""
-            },
-            labels: {
-                formatter: function () {
-                    if (this.value > 500) {
-                        return Highcharts.numberFormat(this.value / 1000, 1) + "k";
-                    }
-                    return Highcharts.numberFormat(this.value, 0);
-                },
-            }
-        },
+        legend: { enabled: false },
+        xAxis: Highcharts.merge(paperCategoryAxis(charts.years), {
+            tickPositioner: smallChartYears,
+            labels: { autoRotation: false, style: { textOverflow: "none" } },
+        }),
+        yAxis: Highcharts.merge(paperMoneyAxis(), {
+            min: 0,
+            max: summaryEuros(charts.y_max),
+            // a tick each 60 px of a short plot: at the theme's 120 the top tick
+            // doubled a 5,6k top to 10k
+            tickPixelInterval: 60,
+            plotLines: [paperZeroRule()],
+        }),
         tooltip: {
-            headerFormat: '<div class="">{point.key}</div>',
-            pointFormat:
-                '<div class=""><span style="color:{series.color};">{series.name}:</span> ' +
-                '<span> <b>{point.y:,.1f}€</b></span></div>',
-            footerFormat: "",
-            shared: true,
+            formatter() {
+                return `<b>${this.key}</b><br><b>${paperEuros(this.y)}</b>`;
+            },
         },
-        plotOptions: {
-            column: {
-                pointPadding: 0.2,
-                borderWidth: 0,
-                borderRadius: 0,
-                opacity: 0.85,
-            }
-        },
-        series: chartData.data,
+        series: [
+            {
+                data: chart.series.map((cents, at) => ({
+                    y: summaryEuros(cents),
+                    spent: chart.spent[at],
+                })),
+                ...PAPER_MARK_COLOURS.data,
+                borderWidth: 1,
+                maxPointWidth: PAPER_MAX_POINT_WIDTH,
+                dataLabels: {
+                    enabled: room >= PAPER_LABEL_ROOM_PX,
+                    crop: false,
+                    overflow: "allow",
+                    // a year with nothing spent prints no figure
+                    filter: { property: "spent", operator: "==", value: true },
+                    formatter() {
+                        return paperMoney(this.y);
+                    },
+                },
+            },
+        ],
     });
-};
+    paperLabelsFollowRoom(drawn);
+}
+
+// A year labelled every few as the plot's width allows, counted back from the newest,
+// so the running year keeps its label; on each render, so a resize steps again.
+function smallChartYears() {
+    const last = this.categories.length - 1;
+    const step = Math.ceil((SMALL_CHART_YEAR_PX * this.categories.length) / this.len);
+    const years = [];
+    for (let at = last; at >= 0; at -= step) {
+        years.unshift(at);
+    }
+    return years;
+}

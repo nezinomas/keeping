@@ -1,28 +1,21 @@
 from functools import partial
 
-from django import forms
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 
-from ..accounts.forms import ACCOUNT_CLOSED
+from ..accounts.forms import AccountPriceFormMixin
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.convert_price import PriceToCentsFormMixin, float_to_int_cents
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
-from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearBetweenMixin
+from ..core.lib.convert_price import float_to_int_cents
+from ..core.lib.form_fields import date_field, pin
+from ..core.mixins.forms import YearBetweenMixin
 from . import models
 from .services.model_services import DebtModelService, DebtReturnModelService
 
 CANT_CLOSE = gettext_lazy("You can't close a debt that hasn't been returned.")
 
 
-class DebtFormMixin(
-    UserTodayMixin, ClosedYearMixin, PriceToCentsFormMixin, YearBetweenMixin
-):
-    """The date, account and remark every debt form sets up and checks the same way."""
-
-    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
-
+class DebtFormMixin(YearBetweenMixin, AccountPriceFormMixin):
     def __init__(self, *args, **kwargs):
         self.debt_type = kwargs.pop("debt_type")
 
@@ -31,6 +24,7 @@ class DebtFormMixin(
         self.remark_field_settings()
         self.date_field_settings()
         self.account_field_settings()
+        self.translations()
 
     def remark_field_settings(self):
         self.fields["remark"].widget.attrs["rows"] = 3
@@ -39,17 +33,19 @@ class DebtFormMixin(
         date_field(self.fields["date"], self.user, self.today)
 
     def account_field_settings(self):
-        accounts = AccountModelService(self.user).items()
+        accounts = self.owners_of_row_year("account", AccountModelService(self.user))
 
-        if account := accounts.first():
-            self.fields["account"].initial = account
         self.fields["account"].queryset = accounts
+        self.fields["account"].initial = accounts.first()
+
+    def translations(self):
+        self.fields["date"].label = _("Date")
+        self.fields["account"].label = _("Account")
+        self.fields["price"].label = _("Sum")
+        self.fields["remark"].label = _("Remark")
 
 
-class DebtForm(DebtFormMixin, forms.ModelForm):
-    price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
-
+class DebtForm(DebtFormMixin):
     class Meta:
         model = models.Debt
         fields = ["journal", "date", "name", "price", "closed", "account", "remark"]
@@ -64,33 +60,46 @@ class DebtForm(DebtFormMixin, forms.ModelForm):
 
         pin(self.fields["journal"], self.user.journal)
 
-        self.translations()
-
     def translations(self):
-        self.fields["date"].label = _("Date")
+        super().translations()
+
         self.fields["name"].label = models.OTHER_PARTY[self.debt_type]
-        self.fields["account"].label = _("Account")
-        self.fields["price"].label = _("Sum")
-        self.fields["remark"].label = _("Remark")
         self.fields["closed"].label = _("Returned")
 
     def clean(self):
         cleaned_data = super().clean()
 
+        self._check_date(cleaned_data)
         self._check_name_unique(cleaned_data)
         self._check_close(cleaned_data)
         self._check_price(cleaned_data)
 
         return cleaned_data
 
-    def _check_name_unique(self, cleaned_data):
-        name = cleaned_data.get("name")
+    def _check_date(self, cleaned_data):
+        if self.instance.pk is None:
+            return
 
-        if cleaned_data.get("closed") or name == self.instance.name:
+        if "date" not in cleaned_data:
+            return
+
+        returns = DebtReturnModelService(self.user, self.debt_type).items()
+        earlier = returns.filter(debt=self.instance, date__lt=cleaned_data["date"])
+        if earlier.exists():
+            self.add_error("date", _("The date is later than the debt's first return."))
+
+    def _check_name_unique(self, cleaned_data):
+        if "name" not in cleaned_data or cleaned_data.get("closed"):
+            return
+
+        name = cleaned_data["name"]
+
+        # an open Debt keeps a name it already shares; a Closed one reopening does not
+        if name == self.instance.name and not self.instance.closed:
             return
 
         taken = DebtModelService(self.user, self.debt_type).items().filter(name=name)
-        if taken.exists():
+        if taken.exclude(pk=self.instance.pk).exists():
             self.add_error("name", _("The name must be unique."))
 
     def _check_close(self, cleaned_data):
@@ -118,10 +127,7 @@ class DebtForm(DebtFormMixin, forms.ModelForm):
             )
 
 
-class DebtReturnForm(DebtFormMixin, forms.ModelForm):
-    price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
-
+class DebtReturnForm(DebtFormMixin):
     class Meta:
         model = models.DebtReturn
         fields = ["date", "price", "remark", "account", "debt"]
@@ -133,19 +139,15 @@ class DebtReturnForm(DebtFormMixin, forms.ModelForm):
 
         self.debt_field_settings()
 
-        self.translations()
-
     def debt_field_settings(self):
         self.fields["debt"].queryset = DebtModelService(
             self.user, self.debt_type
         ).open_items()
 
     def translations(self):
-        self.fields["date"].label = _("Date")
-        self.fields["account"].label = _("Account")
+        super().translations()
+
         self.fields["debt"].label = models.OTHER_PARTY[self.debt_type]
-        self.fields["price"].label = _("Sum")
-        self.fields["remark"].label = _("Remark")
 
     def clean_price(self):
         price = self.cleaned_data["price"]

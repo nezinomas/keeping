@@ -7,7 +7,7 @@ from ...core.lib import stat_card
 from ...core.lib.stat_card import Card, EmptyStatCard, LevelStatCard
 from ...core.lib.translation import weekday_names
 from ..lib.drinks_frequency import FrequencyStats
-from ..lib.drinks_risk import HEAVY_DAY_STDAV
+from ..lib.drinks_risk import HEAVY_DAY_STDAV, is_heavy
 from .consumption_year import ConsumptionYear
 from .profile_chart import ProfileLayer, profile_chart_dict, profile_chart_text
 
@@ -39,7 +39,6 @@ class HabitsTab:
 
         stats = FrequencyStats(
             current_daily=records.daily,
-            past_daily=records.previous.daily,
             year=year,
             today=today,
         )
@@ -89,7 +88,7 @@ class HabitsBuilder:
 
         return LevelStatCard(
             title,
-            state=stat_card.HIGH if intensity > HEAVY_DAY_STDAV else stat_card.LOW,
+            state=stat_card.HIGH if is_heavy(intensity) else stat_card.LOW,
             value=f"{intensity:.1f}",
             unit="Std Av",
             note=f"{_('Heavy day')}: > {HEAVY_DAY_STDAV:.0f} Std Av",

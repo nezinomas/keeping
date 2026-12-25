@@ -1,3 +1,10 @@
+// one decimal when there is a fraction, none for a whole figure; rounded to a
+// millionth first, as on the Cards: float noise is no fraction
+function countFigure(value) {
+    const figure = Number(value.toFixed(6));
+    return Highcharts.numberFormat(figure, Number.isInteger(figure) ? 0 : 1, ".", "");
+}
+
 // `chart_paper.js` supplies the ground, the faces, the axes and the gridlines.
 function chartPeriodicity(idData, idContainer, marginBottom) {
     const chartData = JSON.parse(
@@ -30,20 +37,22 @@ function chartPeriodicity(idData, idContainer, marginBottom) {
         },
         tooltip: {
             headerFormat: "",
-            pointFormat: "{point.category}: <b>{point.y:.0f}</b><br>",
+            pointFormatter: function () {
+                return `${this.category}: <b>${countFigure(this.y)}</b><br>`;
+            },
         },
         series: [{
             data: chartData.data,
-            color: "var(--skin-data-tint)",
-            borderColor: "var(--skin-data)",
-            borderWidth: 0.5,
+            // a one-series chart's light tint (sass.md *Default chart colours*)
+            ...PAPER_MARK_COLOURS.data,
+            borderWidth: 1,
             dataLabels: {
                 enabled: true,
                 // an empty category has no bar to hang a figure on
                 formatter: function () {
-                    return this.y != 0 ? this.y : "";
+                    return this.y !== 0 ? countFigure(this.y) : "";
                 },
             }
         }]
     });
-};
+}

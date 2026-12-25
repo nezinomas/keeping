@@ -1,6 +1,8 @@
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date as dt_date
 from functools import cached_property
+from operator import attrgetter
 
 from django.template.defaultfilters import floatformat
 from django.urls import reverse
@@ -29,8 +31,11 @@ from ..lib.drinks_risk import CALENDAR_LEVELS
 from ..lib.drinks_stats import (
     DrinkStats,
     EmptyYearOverYear,
+    YearlyStatsDTO,
     YearOverYear,
     YearOverYearReading,
+    days_dry_until,
+    no_higher,
 )
 from ..tabs import TABS
 from .consumption_year import ConsumptionYear
@@ -56,19 +61,6 @@ class ConsumptionChartViewModel(ChartViewModel):
 
 
 @dataclass(frozen=True)
-class DryDaysViewModel:
-    date: dt_date
-    delta: int
-
-    has_data = True
-
-
-@dataclass(frozen=True)
-class NoDryDaysViewModel:
-    has_data = False
-
-
-@dataclass(frozen=True)
 class ConversionRowViewModel:
     title: str
     total: float
@@ -80,7 +72,7 @@ class ConversionRowViewModel:
 
 @dataclass(frozen=True)
 class StdAvViewModel:
-    items: list[ConversionRowViewModel] = field(default_factory=list)
+    items: list[ConversionRowViewModel]
 
 
 class IndexTab:
@@ -96,7 +88,7 @@ class IndexTab:
             ),
             previous_stats=DrinkStats(
                 records.converter,
-                records.previous.daily,
+                boundary.clip(records.previous.daily),
                 year=year - 1,
                 today=boundary.previous_end_date,
             ),
@@ -106,7 +98,6 @@ class IndexTab:
                 year=year,
                 today=boundary.today,
             ),
-            limit=records.limit,
             target=records.target,
             latest=records.latest,
             today=boundary.today,
@@ -139,11 +130,10 @@ class IndexBuilder:
         today: dt_date,
         previous_stats: DrinkStats,
         frequency_stats: FrequencyStats,
-        limit: DailyLimit | NoDailyLimit = NoDailyLimit(),
         target: DrinkTargetDTO | NoDrinkTarget = NoDrinkTarget(),
         latest: PastRecord | NoPastRecord = NoPastRecord(),
     ):
-        self._limit = limit
+        self._limit = target.limit
         self._target = target
         self._latest = latest
         self._today = today
@@ -175,12 +165,6 @@ class IndexBuilder:
             },
         )
 
-    def tbl_dry_days(self) -> DryDaysViewModel | NoDryDaysViewModel:
-        if not self._latest.has_record:
-            return NoDryDaysViewModel()
-
-        return DryDaysViewModel(self._latest.date, self._latest.days_to(self._today))
-
     def get_cards(self) -> list[Card]:
         return [
             self._card_dry_days(),
@@ -202,7 +186,7 @@ class IndexBuilder:
     def _against_last_year(
         self, current: float, previous: float
     ) -> YearOverYearReading:
-        if not self._previous_stats.yearly.total_quantity:
+        if not self._frequency_stats.compare_frequency().has_past:
             return EmptyYearOverYear(current)
 
         return YearOverYear(current, previous)
@@ -217,15 +201,16 @@ class IndexBuilder:
 
     def _card_dry_days(self) -> Card:
         title = _("Days dry")
-        dry = self.tbl_dry_days()
 
-        if not dry.has_data:
+        if not self._latest.has_record:
             return self._no_data(title)
+
+        until = days_dry_until(self._drink_stats.year, self._today)
 
         return StatCard(
             title=title,
-            value=str(dry.delta),
-            note=dry.date.strftime("%Y-%m-%d"),
+            value=str(self._latest.days_to(until)),
+            note=self._latest.date.strftime("%Y-%m-%d"),
         )
 
     def _card_drinking_days(self) -> Card:
@@ -238,14 +223,14 @@ class IndexBuilder:
         value = str(frequency.drinking_days)
         definition = _("Calendar days with at least one Drink recorded.")
         share = self._share_of_year(frequency)
-        explanation = (share, definition) if share else (definition,)
+        explanation = (share, definition)
         comparison = frequency.compare_frequency()
 
         if not comparison.has_past:
             return StatCard(
                 title=title,
                 value=value,
-                note=share or definition,
+                note=share,
                 explanation=explanation,
             )
 
@@ -259,10 +244,6 @@ class IndexBuilder:
 
     @staticmethod
     def _share_of_year(frequency: FrequencyStats) -> str:
-        """Nothing for a Coming year: a share of no days gone is no share."""
-        if not frequency.days_elapsed:
-            return ""
-
         share = (
             _("%(share)s%% of the year so far")
             if frequency.is_current_year
@@ -271,34 +252,23 @@ class IndexBuilder:
         return share % {"share": f"{frequency.drinking_day_share * 100:.0f}"}
 
     def _card_std_drinks(self) -> Card:
-        title = _("Std drinks")
-
-        if self._no_drinks_this_year:
-            return self._no_data(title)
-
-        stdav = self._drink_stats.yearly.stdav
-        value = f"{stdav:.0f}"
-        comparison = self._against_last_year(stdav, self._previous_stats.yearly.stdav)
-
-        if not comparison.has_past:
-            return StatCard(title=title, value=value, note=_("Std Av this year"))
-
-        return ComparisonStatCard(
-            title,
-            improving=comparison.improving,
-            value=value,
-            note=self._last_year(f"{comparison.previous:.0f}"),
-            explanation=(self._arrow_note(),),
+        return self._card_year_total(
+            _("Std drinks"),
+            attrgetter("stdav"),
+            decimals=0,
+            alone=_("Std Av this year"),
         )
 
     def _card_avg_per_day(self) -> Card:
         title = _("Avg per day")
 
-        if self._no_drinks_this_year or not self._boundary.days_elapsed:
+        if self._no_drinks_this_year:
             return self._no_data(title)
 
-        avg = self._avg_daily(self._drink_stats)
-        comparison = self._against_last_year(avg, self._avg_daily(self._previous_stats))
+        avg = self._drink_stats.yearly.avg_daily_volume
+        comparison = self._against_last_year(
+            avg, self._previous_stats.yearly.avg_daily_volume
+        )
         figure = {
             "value": self._per_day(avg),
             "unit": self._converter.figure_unit,
@@ -345,38 +315,46 @@ class IndexBuilder:
         return explanation
 
     def _is_under_limit(self, avg: float) -> bool:
-        return avg <= self._limit.amount
+        return no_higher(avg, self._limit.amount)
 
     def _per_day(self, amount: float) -> str:
         return f"{amount:.{self._converter.display_decimals}f}"
 
-    def _avg_daily(self, stats: DrinkStats) -> float:
-        if self._converter.is_canonical:
-            return stats.yearly.avg_daily_stdav
-
-        return stats.yearly.avg_daily_volume
-
     def _card_pure_alcohol(self) -> Card:
-        title = _("Pure alcohol")
+        return self._card_year_total(
+            _("Pure alcohol"),
+            attrgetter("pure_alcohol_liters"),
+            decimals=1,
+            alone=_("this year"),
+            unit="L",
+        )
 
+    def _card_year_total(
+        self,
+        title: str,
+        read: Callable[[YearlyStatsDTO], float],
+        *,
+        decimals: int,
+        alone: str,
+        unit: str = "",
+    ) -> Card:
+        """A total of the year beside last year's, or with its `alone` note."""
         if self._no_drinks_this_year:
             return self._no_data(title)
 
-        liters = self._drink_stats.yearly.pure_alcohol_liters
-        value = f"{liters:.1f}"
-        comparison = self._against_last_year(
-            liters, self._previous_stats.yearly.pure_alcohol_liters
-        )
+        total = read(self._drink_stats.yearly)
+        value = f"{total:.{decimals}f}"
+        comparison = self._against_last_year(total, read(self._previous_stats.yearly))
 
         if not comparison.has_past:
-            return StatCard(title=title, value=value, unit="L", note=_("this year"))
+            return StatCard(title=title, value=value, unit=unit, note=alone)
 
         return ComparisonStatCard(
             title,
             improving=comparison.improving,
             value=value,
-            unit="L",
-            note=self._last_year(f"{comparison.previous:.1f}"),
+            unit=unit,
+            note=self._last_year(f"{comparison.previous:.{decimals}f}"),
             explanation=(self._arrow_note(),),
         )
 
@@ -388,7 +366,7 @@ class IndexBuilder:
             return EmptyStatCard(
                 title=title,
                 note=_("No limit set"),
-                edit_url=TABS["index"].form_url("drinks:target_new"),
+                edit_url=self._target_url,
                 edit_label=label,
             )
 
@@ -399,11 +377,18 @@ class IndexBuilder:
             value=f"{self._limit.amount:.{decimals}f}",
             unit=self._converter.figure_unit,
             note=_("%(amount)s per year") % {"amount": self._target_a_year()},
-            edit_url=reverse(
-                "drinks:target_update", kwargs={"pk": self._target.target_id}
-            ),
+            edit_url=self._target_url,
             edit_label=label,
         )
+
+    @property
+    def _target_url(self) -> str:
+        """The year's stored target, or a new one: a stored 0 is no Limit, yet the
+        year has its target and the form refuses a second."""
+        if not self._target.has_data:
+            return TABS["index"].form_url("drinks:target_new")
+
+        return reverse("drinks:target_update", kwargs={"pk": self._target.target_id})
 
     def _target_a_year(self) -> str:
         """A daily limit as the year it adds up to, in the unit a total takes."""
@@ -418,7 +403,7 @@ class IndexBuilder:
         )
 
     def _build_conversion_rows(self, qty: float) -> list[ConversionRowViewModel]:
-        if not qty or not self._boundary.days_elapsed:
+        if not qty:
             return []
 
         day, week, month = self._get_period_counts()

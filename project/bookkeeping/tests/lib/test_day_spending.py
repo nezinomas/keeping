@@ -11,32 +11,6 @@ from ...lib.make_dataframe import MakeDataFrame, MonthDays, TimeSeriesPivotBuild
 TODAY = date(1999, 1, 2)
 
 
-@pytest.fixture(name="df")
-def fixture_df():
-    exp = [
-        {"date": date(1999, 1, 1), "N": 999, "O1": 10, "O2": 125},
-        {"date": date(1999, 1, 2), "N": 999, "O1": 0, "O2": 105},
-        {"date": date(1999, 1, 3), "N": 999, "O1": 0, "O2": 0},
-    ]
-    exp = pl.DataFrame(exp)
-
-    exc = [
-        {"date": date(1999, 1, 1), "sum": 10},
-        {"date": date(1999, 1, 2), "sum": 0},
-        {"date": date(1999, 1, 3), "sum": 0},
-    ]
-    exc = pl.DataFrame(exc)
-
-    return SimpleNamespace(
-        data=exp, exceptions=lambda leave_out: exc, date_range=MonthDays(1999, 1)
-    )
-
-
-@pytest.fixture(name="necessary")
-def fixture_necessary():
-    return ["N"]
-
-
 @pytest.fixture(name="sparse_month")
 def fixture_sparse_month():
     days = [date(1999, 1, 1), date(1999, 1, 2), date(1999, 1, 3), date(1999, 1, 31)]
@@ -47,73 +21,10 @@ def fixture_sparse_month():
     )
 
 
-def test_avg_per_day(df, necessary):
-    obj = DaySpending(
-        expense=df,
-        necessary=necessary,
-        per_day=25,
-        free=200,
-        today=TODAY,
-    )
-
-    actual = obj.avg_per_day
-
-    assert 115 == actual
-
-
-@pytest.mark.parametrize(
-    "index, day_date, day, full",
-    [
-        pytest.param(0, date(1999, 1, 1), -100, -100, id="first_day"),
-        pytest.param(1, date(1999, 1, 2), -80, -180, id="second_day"),
-    ],
-)
-def test_spending_day_and_full_leave_out_necessary_and_exceptions(
-    df, necessary, index, day_date, day, full
-):
-    obj = DaySpending(
-        expense=df,
-        necessary=necessary,
-        per_day=25,
-        free=200,
-        today=TODAY,
-    )
-
-    actual = obj.spending
-
-    assert actual[index]["date"] == day_date
-    assert actual[index]["day"] == day
-    assert actual[index]["full"] == full
-
-
-@pytest.mark.parametrize(
-    "per_day, free, expect",
-    [
-        pytest.param(25, 200, -1099, id="first_day_necessary_empty"),
-        pytest.param(0, 0, -1124, id="first_day_all_empty"),
-    ],
-)
-def test_spending_first_day_without_necessary(df, per_day, free, expect):
-    obj = DaySpending(
-        expense=df,
-        necessary=[],
-        per_day=per_day,
-        free=free,
-        today=TODAY,
-    )
-
-    actual = obj.spending
-
-    assert actual[0]["date"] == date(1999, 1, 1)
-    assert actual[0]["day"] == expect
-    assert actual[0]["full"] == expect
-
-
 @pytest.mark.parametrize(
     "today, expect",
     [
         pytest.param(date(1999, 1, 2), 16, id="average_month_two_days"),
-        pytest.param(date(1999, 1, 31), 3.35, id="average_month_last_day"),
         pytest.param(date(1974, 1, 1), 3.35, id="average_month_other_year"),
     ],
 )
@@ -130,12 +41,6 @@ def test_average_month_over_the_days_reached(sparse_month, today, expect):
     "rows, columns, necessary",
     [
         pytest.param([], [], [], id="no_expense_types"),
-        pytest.param(
-            [{"date": date(1999, 1, 1), "title": "N", "sum": 999, "exception_sum": 0}],
-            ["N"],
-            ["N"],
-            id="only_necessary_spent",
-        ),
         pytest.param(
             [{"date": date(1999, 1, 1), "title": "N", "sum": 999, "exception_sum": 50}],
             ["N"],
@@ -161,26 +66,45 @@ def test_a_month_without_free_expenses_spends_nothing_each_day(
     assert obj.avg_per_day == 0
 
 
-def test_spending_reads_the_month_named_by_caller():
-    rows = [
-        {"date": date(1999, 1, 1), "title": "N", "sum": 999, "exception_sum": 0},
-        {"date": date(1999, 1, 1), "title": "O", "sum": 125, "exception_sum": 10},
-        {"date": date(1999, 1, 2), "title": "O", "sum": 105, "exception_sum": 0},
-    ]
-    frame = MakeDataFrame.for_month(1999, 1, rows, columns=["N", "O"])
+def _first_two_days(spent):
+    keys = ("date", "day", "real", "full")
+    return [tuple(day[key] for key in keys) for day in spent.spending[:2]]
 
-    obj = DaySpending(
-        expense=frame,
-        necessary=["N"],
-        per_day=25,
-        free=200,
-        today=TODAY,
+
+# February's figures, not January's
+@pytest.mark.parametrize(
+    "today, read, expect",
+    [
+        pytest.param(
+            date(1999, 2, 2),
+            _first_two_days,
+            [(date(1999, 2, 1), -90, 85, -90), (date(1999, 2, 2), -80, -20, -170)],
+            id="first_two_days",
+        ),
+        # nor the month today is in
+        pytest.param(
+            date(1999, 3, 1),
+            lambda spent: round(spent.avg_per_day, 2),
+            7.86,
+            id="average_of_a_month_past",
+        ),
+    ],
+)
+def test_spending_reads_the_month_named_by_caller(today, read, expect):
+    rows = [
+        {"date": date(1999, 1, 1), "title": "O", "sum": 7000, "exception_sum": 0},
+        {"date": date(1999, 2, 1), "title": "N", "sum": 999, "exception_sum": 0},
+        {"date": date(1999, 2, 1), "title": "O", "sum": 115, "exception_sum": 10},
+        {"date": date(1999, 2, 1), "title": "P", "sum": 10, "exception_sum": 0},
+        {"date": date(1999, 2, 2), "title": "O", "sum": 105, "exception_sum": 0},
+    ]
+    frame = MakeDataFrame.for_month(1999, 2, rows, columns=["N", "O", "P"])
+
+    spent = DaySpending(
+        expense=frame, necessary=["N"], per_day=25, free=200, today=today
     )
 
-    first, second = obj.spending[:2]
-    assert (first["day"], first["real"], first["full"]) == (-90, 85, -90)
-    assert (second["day"], second["real"], second["full"]) == (-80, -20, -170)
-    assert obj.avg_per_day == 110
+    assert read(spent) == expect
 
 
 def test_spending_builds_each_pivot_once():

@@ -19,11 +19,12 @@ def _accounts(client):
 
 def _two_checks():
     kasa = AccountFactory(title="Kasa")
-    AccountWorthFactory(
-        account=kasa, date=datetime(1111, 1, 1, tzinfo=ZoneInfo("UTC")), price=2
-    )
+    # the latest by its date, not by its place among the rows
     AccountWorthFactory(
         account=kasa, date=datetime(1999, 2, 2, tzinfo=ZoneInfo("UTC")), price=555
+    )
+    AccountWorthFactory(
+        account=kasa, date=datetime(1999, 1, 1, tzinfo=ZoneInfo("UTC")), price=2
     )
 
 

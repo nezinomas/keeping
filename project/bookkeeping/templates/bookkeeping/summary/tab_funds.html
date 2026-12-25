@@ -1,0 +1,25 @@
+{% load i18n %}
+
+<div class="stat-cards">
+    <c-stat-cards :cards="cards" />
+</div>
+
+{% if not records %}
+<c-notice>{% translate 'No records' %}</c-notice>
+{% else %}
+{% for chart in charts|slice:":2" %}
+<c-panel title="{{ chart.title }}">
+    {% include 'bookkeeping/summary/funds_chart.html' %}
+</c-panel>
+{% endfor %}
+
+{% if paired %}<div class="chart-pair">{% endif %}
+    {% for chart in charts|slice:"2:" %}
+    <c-panel title="{{ chart.title }}">
+        {% include 'bookkeeping/summary/funds_chart.html' %}
+    </c-panel>
+    {% endfor %}
+{% if paired %}</div>{% endif %}
+
+{{ chart_funds|json_script:"chart-funds-data" }}
+{% endif %}

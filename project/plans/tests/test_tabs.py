@@ -1,4 +1,3 @@
-from .. import views
 from ..tabs import TABS
 
 
@@ -11,4 +10,3 @@ def test_the_tabs_are_incomes_expenses_savings_and_day_in_nav_order():
         ("savings", "/plans/savings/", "plans/tab_savings.html"),
         ("day", "/plans/day/", "plans/tab_day.html"),
     ]
-    assert views.TabViewMixin.default_tab is TABS["day"]

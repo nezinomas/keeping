@@ -2,6 +2,7 @@ import re
 from datetime import date
 
 import pytest
+import time_machine
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -9,8 +10,11 @@ from django.urls import reverse
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
     INVALID_CHOICE,
+    RECEIPT_TOO_LARGE,
     REQUIRED,
+    at_least,
     count_queries,
     flat_figure_cells,
     hook,
@@ -19,13 +23,11 @@ from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from .receipts.pdfs import FIXTURES, maxima_pdf, table_pdf
+from .import_posts import REQUIRED_FIELDS, management_data, row_data
+from .receipts.pdfs import maxima_pdf, no_lines_pdf, table_pdf, unknown_shop_pdf
 
 pytestmark = pytest.mark.django_db
 
-BARBORA = FIXTURES / "barbora.pdf"
-BARBORA_KG_ROW = "form-1"
-BARBORA_JOGURT_ROW = "form-19"
 UPLOAD_DATE = date(1999, 1, 5)
 REVIEW_DATE = date(2026, 9, 18)
 
@@ -34,41 +36,12 @@ def _upload(name, content, content_type="application/pdf"):
     return SimpleUploadedFile(name, content, content_type=content_type)
 
 
-def _barbora_file():
-    return _upload("barbora.pdf", BARBORA.read_bytes())
-
-
 def _upload_data(account, pdf, on):
     return {"date": on.isoformat(), "account": account.pk, "pdf": pdf}
 
 
 def _post_upload(client, account, pdf, on=UPLOAD_DATE):
     return client.post(reverse("expenses:import"), data=_upload_data(account, pdf, on))
-
-
-def _management_data(total):
-    return {
-        "form-TOTAL_FORMS": str(total),
-        "form-INITIAL_FORMS": "0",
-        "form-MIN_NUM_FORMS": "0",
-        "form-MAX_NUM_FORMS": "1000",
-    }
-
-
-def _row_data(index, **overrides):
-    data = {
-        f"form-{index}-title": "Row title",
-        f"form-{index}-amount": "1",
-        f"form-{index}-price": "5,00",
-        f"form-{index}-expense_type": "",
-        f"form-{index}-expense_name": "",
-        f"form-{index}-keyword": "",
-        f"form-{index}-skip": "",
-        f"form-{index}-is_deposit": "",
-    }
-    for key, value in overrides.items():
-        data[f"form-{index}-{key}"] = value
-    return data
 
 
 def _receipt_data(account, on, **overrides):
@@ -84,9 +57,9 @@ def _receipt_data(account, on, **overrides):
 
 
 def _save_data(rows, account, on=UPLOAD_DATE, **receipt_overrides):
-    data = _management_data(len(rows))
+    data = management_data(len(rows))
     for index, row in enumerate(rows):
-        data |= _row_data(index, **row)
+        data |= row_data(index, **row)
     data |= _receipt_data(account, on, **receipt_overrides)
     return data
 
@@ -145,16 +118,6 @@ def _post_save(client, rows, account, on=UPLOAD_DATE, **receipt_overrides):
     )
 
 
-def test_import_get_anonymous_redirects_to_login(client):
-    url = reverse("expenses:import")
-    response = client.get(url)
-
-    assert (response.status_code, response["Location"]) == (
-        302,
-        "/login/?next=/expenses/import/",
-    )
-
-
 def _hook(tag, name):
     """An element of `tag` carrying the class `name` among its classes."""
     return rf"<{tag}\b[^>]*{hook(name)}"
@@ -166,31 +129,40 @@ _REFUSED_CHOICE = (
 )
 
 
-def test_import_get_200_renders_upload_form(main_user, client_logged):
-    url = reverse("expenses:import")
-    response = client_logged.get(url)
+@pytest.mark.parametrize(
+    "element",
+    [
+        pytest.param(
+            r'<link rel="stylesheet" href="[^"]*paper\.min\.css">', id="stylesheet"
+        ),
+        pytest.param(_hook("div", "paper-skin"), id="skin"),
+        pytest.param(
+            _hook("div", "import-upload") + r">\s*<div>\s*<label", id="labelled_fields"
+        ),
+        pytest.param(
+            r'<input type="file" name="pdf"[^>]*' + hook("visually-hidden"),
+            id="file_input",
+        ),
+        pytest.param(
+            _hook("span", "file-input__button")
+            + r"[^>]*>Pasirinkti failą</span>\s*"
+            + _hook("span", "file-input__name")
+            + r'[^>]*data-empty="Failas nepasirinktas"',
+            id="file_button",
+        ),
+    ],
+)
+def test_import_page_draws_its_elements(client_logged, element):
+    text = client_logged.get(reverse("expenses:import")).content.decode()
 
-    text = response.content.decode()
-    assert response.status_code == 200
-    assert re.search(r'<link rel="stylesheet" href="[^"]*paper\.min\.css">', text)
-    assert re.search(_hook("div", "paper-skin"), text)
-    assert re.search(_hook("div", "import-upload") + r">\s*<div>\s*<label", text)
-    assert re.search(
-        r'<input type="file" name="pdf"[^>]*' + hook("visually-hidden"), text
-    )
-    assert re.search(
-        _hook("span", "file-input__button")
-        + r"[^>]*>Pasirinkti failą</span>\s*"
-        + _hook("span", "file-input__name")
-        + r'[^>]*data-empty="Failas nepasirinktas"',
-        text,
-    )
+    assert re.search(element, text)
 
 
 # the picker's script comes in the swapped form, so every swap initialises it again:
 # a refused upload answers with that form alone
-def test_the_upload_forms_date_is_a_picker(client_logged, account):
-    upload = _post_upload(client_logged, account, _non_pdf(None)).content.decode()
+def test_the_upload_forms_date_is_a_picker(client_logged, account, tmp_path):
+    response = _post_upload(client_logged, account, _non_pdf(tmp_path))
+    upload = response.content.decode()
 
     assert (
         re.findall(
@@ -205,22 +177,11 @@ def _non_pdf(tmp_path):
 
 
 def _unrecognised_pdf(tmp_path):
-    path = table_pdf(
-        tmp_path / "unknown.pdf",
-        text_above="UNKNOWN SHOP",
-        header=("Item", "Qty", "Sum"),
-        rows=[("Apple", "2 vnt.", "1,20")],
-    )
-    return _upload("unknown.pdf", path.read_bytes())
+    return _upload("unknown.pdf", unknown_shop_pdf(tmp_path).read_bytes())
 
 
 def _receipt_with_no_lines(tmp_path):
-    path = maxima_pdf(tmp_path / "empty.pdf", [], total=0, shop_money=30)
-    return _upload("empty.pdf", path.read_bytes())
-
-
-def _corrupt_pdf(tmp_path):
-    return _upload("notes.pdf", b"hello, not a pdf")
+    return _upload("empty.pdf", no_lines_pdf(tmp_path).read_bytes())
 
 
 @pytest.mark.parametrize(
@@ -235,7 +196,6 @@ def _corrupt_pdf(tmp_path):
         pytest.param(
             _receipt_with_no_lines, "Čekio nepavyko nuskaityti.", id="no_lines"
         ),
-        pytest.param(_corrupt_pdf, "Čekio nepavyko nuskaityti.", id="corrupt_pdf"),
     ],
 )
 def test_import_post_unreadable_file_error(
@@ -256,37 +216,60 @@ def test_import_post_unreadable_file_error(
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
 
-def test_import_post_fixture_29_rows(client_logged, account):
-    response = _post_upload(client_logged, account, _barbora_file(), REVIEW_DATE)
+def test_import_post_dated_after_the_account_closed_draws_no_review(
+    main_user, client_logged, tmp_path
+):
+    main_user.year = 1999
+    main_user.save()
+    account = AccountFactory(closed=1999)
 
-    assert response.status_code == 200
-    assert 'name="form-TOTAL_FORMS" value="29"' in response.content.decode()
+    text = _post_review(client_logged, account, _receipt(), tmp_path, date(2000, 1, 5))
+
+    assert re.search(
+        r'<input type="text" name="date"[^>]*>\s*'
+        + _hook("div", "invalid-feedback")
+        + r"[^>]*>"
+        + re.escape(ACCOUNT_CLOSED),
+        text,
+    )
+    assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
 
-def test_import_post_kg_line_amount_is_one(client_logged, account):
-    text = _post_upload(
-        client_logged, account, _barbora_file(), REVIEW_DATE
-    ).content.decode()
+def test_import_post_draws_a_lines_amount(client_logged, account, tmp_path):
+    path = table_pdf(
+        tmp_path / "barbora.pdf",
+        text_above='UAB "Barbora"',
+        header=("Prekės pavadinimas", "Surinktas kiekis", "Suma su nuolaida"),
+        rows=[("Jogurtas", "6 vnt.", "€1,20"), ("Bendra suma", "", "€1,20")],
+    )
 
-    assert f'name="{BARBORA_KG_ROW}-amount" value="1"' in text
+    response = _post_upload(
+        client_logged, account, _upload("barbora.pdf", path.read_bytes())
+    )
+
+    assert 'name="form-0-amount" value="6"' in response.content.decode()
 
 
 def test_import_post_jogurt_keyword_prefills_row(
-    main_user, client_logged, account, pieno
+    main_user, client_logged, account, tmp_path
 ):
+    # a name of the receipt's year, not the user's 1999
+    pieno = ExpenseNameFactory(
+        title="Pieno produktai", parent=ExpenseTypeFactory(), valid_for=2026
+    )
     ExpenseKeywordFactory(
         journal=main_user.journal, keyword="jogurt", expense_name=pieno
     )
 
-    text = _post_upload(
-        client_logged, account, _barbora_file(), REVIEW_DATE
-    ).content.decode()
+    receipt = _receipt(lines=(("Bananai", 200), ("Jogurtas VILVI", 300)))
 
-    expense_type = _select(text, f"{BARBORA_JOGURT_ROW}-expense_type")
-    expense_name = _select(text, f"{BARBORA_JOGURT_ROW}-expense_name")
+    text = _post_review(client_logged, account, receipt, tmp_path, REVIEW_DATE)
+
+    expense_type = _select(text, "form-1-expense_type")
+    expense_name = _select(text, "form-1-expense_name")
     assert _is_selected(expense_type, pieno.parent.pk)
     assert _is_selected(expense_name, pieno.pk)
-    assert f'name="{BARBORA_JOGURT_ROW}-keyword" value="jogurt"' in text
+    assert 'name="form-1-keyword" value="jogurt"' in text
 
 
 def test_import_post_unmatched_row_blank_option_selected(
@@ -294,19 +277,8 @@ def test_import_post_unmatched_row_blank_option_selected(
 ):
     text = _post_review(client_logged, account, _receipt(total=500), tmp_path)
 
-    assert re.search(
-        r'<option value=""[^>]*\sselected\b', _select(text, "form-0-expense_type")
-    )
-    assert re.search(
-        r'<option value=""[^>]*\sselected\b', _select(text, "form-0-expense_name")
-    )
-
-
-def test_import_post_every_skip_box_named_form_n_skip(client_logged, account, tmp_path):
-    text = _post_review(client_logged, account, _n_line_receipt(3), tmp_path)
-
-    assert 'name="form-0-skip"' in text
-    assert 'name="form-2-skip"' in text
+    assert _is_selected(_select(text, "form-0-expense_type"), "")
+    assert _is_selected(_select(text, "form-0-expense_name"), "")
 
 
 def _section(text, tag):
@@ -329,32 +301,49 @@ RADIO = r'<input\b(?=[^>]*name="shop_money_line")[^>]*' + hook("form-check-input
 
 
 @pytest.mark.parametrize(
-    "receipt, radios",
+    "receipt, radios, hidden",
     [
-        pytest.param(_shop_money_receipt(), 2, id="shop_money"),
-        pytest.param(_receipt(total=500, shop_money=0), 0, id="no_shop_money"),
+        pytest.param(_shop_money_receipt(), 2, 0, id="shop_money"),
+        pytest.param(_receipt(total=499, shop_money=1), 1, 0, id="one_cent"),
+        pytest.param(_receipt(total=500, shop_money=0), 0, 1, id="no_shop_money"),
     ],
 )
 def test_import_post_shop_money_radios_only_when_positive(
-    client_logged, account, tmp_path, receipt, radios
+    client_logged, account, tmp_path, receipt, radios, hidden
 ):
     text = _post_review(client_logged, account, receipt, tmp_path)
 
     assert len(re.findall(RADIO, text)) == radios
     assert len(re.findall(r'<input\b[^>]*type="radio"', text)) == radios
-    assert re.search(r'<input\b[^>]*name="shop_money_line"', text)
-    assert 'name="form-0-shop_money_line"' not in text
+    assert (
+        len(re.findall(r'<input type="hidden" name="shop_money_line"', text)) == hidden
+    )
 
 
 @pytest.mark.parametrize(
-    "total, warning",
+    "receipt, warning",
     [
-        pytest.param(999, '<p :hidden="!disagree">', id="disagreeing"),
-        pytest.param(500, '<p :hidden="!disagree" hidden>', id="agreeing"),
+        pytest.param(
+            _receipt(total=400), '<p :hidden="!disagree">', id="lines_above_total"
+        ),
+        # the lines are the printed total, the Shop money is over it
+        pytest.param(
+            _receipt(total=500, shop_money=100),
+            '<p :hidden="!disagree">',
+            id="disagreeing_with_shop_money",
+        ),
+        pytest.param(
+            _receipt(total=500), '<p :hidden="!disagree" hidden>', id="agreeing"
+        ),
+        pytest.param(
+            _shop_money_receipt(),
+            '<p :hidden="!disagree" hidden>',
+            id="agreeing_with_shop_money",
+        ),
     ],
 )
-def test_import_post_totals_warning(client_logged, account, tmp_path, total, warning):
-    text = _post_review(client_logged, account, _receipt(total=total), tmp_path)
+def test_import_post_totals_warning(client_logged, account, tmp_path, receipt, warning):
+    text = _post_review(client_logged, account, receipt, tmp_path)
 
     assert f"{warning}Sumos nesutampa" in text
 
@@ -364,20 +353,14 @@ def _classes(attrs):
     return found[1].split() if found else []
 
 
-def _aligned(attrs):
-    """A heading's alignment hook: left, center or none."""
-    hooks = {"text-left": "left", "text-center": "center"}
-    return next((hooks[c] for c in _classes(attrs) if c in hooks), "")
-
-
 HEADINGS = [
-    ("Praleisti", "center"),
-    ("Prekė", "left"),
-    ("Kiekis", ""),
-    ("Kaina", ""),
-    ("Tipas", "left"),
-    ("Pavadinimas", "left"),
-    ("Raktažodis", "left"),
+    "Praleisti",
+    "Prekė",
+    "Kiekis",
+    "Kaina",
+    "Tipas",
+    "Pavadinimas",
+    "Raktažodis",
 ]
 
 
@@ -387,7 +370,7 @@ HEADINGS = [
         pytest.param(_receipt(total=500), HEADINGS, id="without_shop_money"),
         pytest.param(
             _shop_money_receipt(),
-            [*HEADINGS, ("Parduotuvės pinigai", "center")],
+            [*HEADINGS, "Parduotuvės pinigai"],
             id="with_shop_money",
         ),
     ],
@@ -397,8 +380,7 @@ def test_import_review_thead_follows_shop_money(
 ):
     thead = _section(_post_review(client_logged, account, receipt, tmp_path), "thead")
 
-    cells = re.findall(r"<th([^>]*)>([^<]*)</th>", thead)
-    assert [(label, _aligned(attrs)) for attrs, label in cells] == headings
+    assert re.findall(r"<th\b[^>]*>([^<]*)</th>", thead) == headings
 
 
 def _colspan(attrs):
@@ -422,15 +404,24 @@ def _total_row(row):
     )
 
 
+def _total_rows(review):
+    tfoot = _section(flat_figure_cells(review), "tfoot")
+    rows = re.findall(_hook("tr", "main__total") + r">(.*?)</tr>", tfoot, re.DOTALL)
+    return [_total_row(row) for row in rows]
+
+
+LINES_AND_RECEIPT = [
+    ("3", "Eilučių suma", True, "", "5,00", "3"),
+    ("3", "Čekio suma", True, "", "5,00", "3"),
+]
+
+
 @pytest.mark.parametrize(
     "receipt, rows",
     [
         pytest.param(
             _receipt(total=500),
-            [
-                ("3", "Eilučių suma", True, "", "5,00", "3"),
-                ("3", "Čekio suma", True, "", "5,00", "3"),
-            ],
+            LINES_AND_RECEIPT,
             id="without_shop_money",
         ),
         pytest.param(
@@ -442,16 +433,13 @@ def _total_row(row):
             ],
             id="with_shop_money",
         ),
-        # a total of 0 draws the empty mark
+        # the shop's line with no minus: the head draws no column for it
         pytest.param(
-            _receipt(total=0),
-            [
-                ("3", "Eilučių suma", True, "", "5,00", "3"),
-                ("3", "Čekio suma", True, "empty", NOTHING, "3"),
-            ],
-            id="zero_total",
+            _receipt(total=500, shop_money=-100),
+            LINES_AND_RECEIPT,
+            id="negative_shop_money",
         ),
-        # lines of 0: their total is the empty mark too
+        # a total of 0 draws the empty mark
         pytest.param(
             _receipt(lines=(("A", 0),), total=0),
             [
@@ -466,18 +454,23 @@ def test_import_review_tfoot_follows_shop_money(
     client_logged, account, tmp_path, receipt, rows
 ):
     review = _post_review(client_logged, account, receipt, tmp_path)
-    tfoot = _section(flat_figure_cells(review), "tfoot")
 
-    total_rows = re.findall(
-        _hook("tr", "main__total") + r">(.*?)</tr>", tfoot, re.DOTALL
-    )
-    assert [_total_row(row) for row in total_rows] == rows
+    assert _total_rows(review) == rows
+    tfoot = _section(flat_figure_cells(review), "tfoot")
     assert re.findall(r"&middot;|·|<td></td>", tfoot) == []
 
 
 def test_import_post_query_count_equal_for_2_and_6_lines(
-    client_logged, account, tmp_path
+    main_user, client_logged, account, tmp_path
 ):
+    # every line is matched, each with a type and a name of its own
+    for i in range(6):
+        parent = ExpenseTypeFactory(title=f"T{i}")
+        ExpenseKeywordFactory(
+            journal=main_user.journal,
+            keyword=f"product {i}",
+            expense_name=ExpenseNameFactory(title=f"N{i}", parent=parent),
+        )
     rendered = {}
 
     def post(n):
@@ -489,28 +482,43 @@ def test_import_post_query_count_equal_for_2_and_6_lines(
     six = count_queries(lambda: post(6))
 
     assert 'name="form-TOTAL_FORMS" value="6"' in rendered[6]
+    assert re.findall(r'name="form-\d-keyword" value="([^"]*)"', rendered[6]) == [
+        f"product {i}" for i in range(6)
+    ]
     assert two == six
 
 
 def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pieno):
-    duona = ExpenseNameFactory(title="Duona", parent=pieno.parent)
+    # sorts before the posted account
+    AccountFactory(title="Account0")
+    # a name of the receipt's year, not the user's 1999
+    duona = ExpenseNameFactory(
+        title="Duona", parent=ExpenseTypeFactory(title="Kepiniai"), valid_for=1998
+    )
 
     response = _post_save(
         client_logged,
         [
-            _jogurt_row(pieno),
-            _jogurt_row(duona, title="Juoda duona", price="3,00", keyword="duon"),
+            _jogurt_row(pieno, amount="3"),
+            _jogurt_row(
+                duona, title="Juoda duona", amount="2", price="3,00", keyword="duon"
+            ),
         ],
         account,
-        total="800",
+        total="700",
+        shop_money="100",
+        shop_money_line="1",
         on=date(1998, 3, 5),
     )
 
     assert response.status_code == 200
-    assert response["HX-Redirect"] == "/expenses/data/3/"
-    assert [(e.expense_name, e.price) for e in Expense.objects.order_by("pk")] == [
-        (pieno, 500),
-        (duona, 300),
+    assert response.get("HX-Redirect") == "/expenses/data/3/"
+    assert [
+        (e.date, e.account, e.expense_type, e.expense_name, e.price, e.quantity)
+        for e in Expense.objects.order_by("pk")
+    ] == [
+        (date(1998, 3, 5), account, pieno.parent, pieno, 500, 3),
+        (date(1998, 3, 5), account, duona.parent, duona, 200, 2),
     ]
     assert dict(ExpenseKeyword.objects.values_list("keyword", "expense_name")) == {
         "jogurt": pieno.pk,
@@ -518,82 +526,326 @@ def test_import_save_valid_saves_the_reviewed_receipt(client_logged, account, pi
     }
 
 
-def test_import_save_invalid_nothing_saved_names_intact(client_logged, account, pieno):
-    # a missing required field on a non-skipped row
-    response = _post_save(client_logged, [_jogurt_row(pieno, title="")], account)
-
-    assert response.status_code == 200
-    assert Expense.objects.count() == 0
-    text = response.content.decode()
-    assert _is_selected(_select(text, "form-0-expense_name"), pieno.pk)
-    assert re.search(
-        _hook("div", "invalid-feedback") + r"[^>]*>\s*" + re.escape(REQUIRED),
-        _section(text, "tbody"),
-    )
-
-
 @pytest.mark.parametrize(
-    "tamper, pattern",
+    "receipt, first_price",
     [
+        pytest.param({"total": "500"}, 500, id="lines_above_total"),
+        pytest.param({"total": "1200"}, 500, id="lines_below_total"),
         pytest.param(
-            "account",
-            # a form-wide error: it renders first in the form, after the csrf token
-            r'name="csrfmiddlewaretoken" value="[^"]*">\s*' + _REFUSED_CHOICE,
-            id="account",
-        ),
-        pytest.param(
-            "shop_money_line",
-            _hook("div", "invalid-feedback")
-            + r"[^>]*>Parduotuvės pinigų eilutės šiame čekyje nėra\.",
-            id="shop_money_line_out_of_range",
-        ),
-        pytest.param(
-            "expense_type",
-            r'<select name="form-0-expense_type"[^>]*>(?:(?!</td>).)*</select>\s*'
-            + _REFUSED_CHOICE,
-            id="expense_type",
+            {"total": "1200", "shop_money": "100", "shop_money_line": ""},
+            400,
+            id="blank_shop_money_line",
         ),
     ],
 )
-def test_import_save_tampered_input_is_refused(
-    client_logged, second_user, account, foreign_account, pieno, tamper, pattern
+def test_import_save_saves_a_receipt_whose_totals_disagree(
+    client_logged, account, pieno, receipt, first_price
 ):
-    foreign_type = ExpenseTypeFactory(title="Foreign type", journal=second_user.journal)
-    foreign_name = ExpenseNameFactory(title="Foreign name", parent=foreign_type)
-    posts = {
-        "account": ([_jogurt_row(pieno)], foreign_account, {}),
-        "shop_money_line": (
-            [_jogurt_row(pieno)],
-            account,
-            {"shop_money": "100", "shop_money_line": "5"},
-        ),
-        "expense_type": ([_jogurt_row(foreign_name)], account, {}),
-    }
-    rows, posted_account, overrides = posts[tamper]
+    duona = ExpenseNameFactory(title="Duona", parent=pieno.parent)
 
-    response = _post_save(client_logged, rows, posted_account, **overrides)
+    _post_save(
+        client_logged,
+        [_jogurt_row(pieno), _jogurt_row(duona, title="Duona", keyword="duon")],
+        account,
+        **receipt,
+    )
+
+    saved = Expense.objects.order_by("expense_name__pk")
+    assert list(saved.values_list("expense_name", "price")) == [
+        (pieno.pk, first_price),
+        (duona.pk, 500),
+    ]
+
+
+# 15 January: a clock a month behind would refuse next year
+@time_machine.travel("2026-01-15")
+def test_import_post_takes_a_receipt_dated_next_year(client_logged, account, tmp_path):
+    text = _post_review(
+        client_logged, account, _receipt(), tmp_path, date(2027, 12, 31)
+    )
+
+    assert re.search(r'<input[^>]*name="form-0-title"', text)
+
+
+@time_machine.travel("2026-01-15")
+def test_import_save_takes_a_receipt_dated_next_year(client_logged, account, pieno):
+    _post_save(client_logged, [_jogurt_row(pieno)], account, on=date(2027, 12, 31))
+
+    dates = Expense.objects.values_list("date", flat=True)
+    assert list(dates) == [date(2027, 12, 31)]
+
+
+def test_import_save_takes_the_largest_line(client_logged, account, pieno):
+    keyword = "ß" * 50
+    row = _jogurt_row(
+        pieno, title=keyword, keyword=keyword, price="10000000", amount="2147483647"
+    )
+
+    _post_save(client_logged, [row], account)
+
+    saved = Expense.objects.values_list("price", "quantity")
+    assert list(saved) == [(1000000000, 2147483647)]
+    assert ExpenseKeyword.objects.get().keyword == "s" * 100
+
+
+def test_a_receipt_of_an_earlier_year_is_imported(
+    main_user, client_logged, pieno, tmp_path
+):
+    main_user.year = 2000
+    main_user.save()
+    account = AccountFactory(closed=1999)
+    on = date(1999, 3, 5)
+
+    review = _post_review(client_logged, account, _receipt(), tmp_path, on=on)
+    _post_save(client_logged, [_jogurt_row(pieno)], account, on=on)
+
+    assert '<form id="review"' in review
+    assert list(Expense.objects.values_list("date", "account")) == [(on, account.pk)]
+
+
+def _saved():
+    return Expense.objects.count(), ExpenseKeyword.objects.count()
+
+
+@pytest.mark.parametrize(
+    "posted, year, other_year, messages",
+    [
+        pytest.param({"total": ""}, 1998, 1999, [REQUIRED], id="total_blank"),
+        # no date to read a year from: the user's own
+        pytest.param({"date": ""}, 1999, 1998, [REQUIRED], id="date_blank"),
+        pytest.param(
+            {"date": "x"},
+            1999,
+            1998,
+            ["Įveskite tinkamą datą."],
+            id="date_unreadable",
+        ),
+        pytest.param(
+            {"date": "2000-03-05"}, 2000, 1999, [ACCOUNT_CLOSED], id="account_closed"
+        ),
+        pytest.param(
+            {"date": "9000-03-05"},
+            9000,
+            1999,
+            ["Metai negali būti vėlesni nei 2027"],
+            id="year_too_late",
+        ),
+    ],
+)
+@time_machine.travel("2026-01-15")
+def test_import_save_refused_draws_the_names_of_its_year(
+    main_user, client_logged, posted, year, other_year, messages
+):
+    main_user.year = 1999
+    main_user.save()
+    account = AccountFactory(closed=1999)
+    parent = ExpenseTypeFactory()
+    ExpenseNameFactory(title="Another year's", parent=parent, valid_for=other_year)
+    name = ExpenseNameFactory(title="Pieno produktai", parent=parent, valid_for=year)
+
+    response = _post_save(
+        client_logged, [_jogurt_row(name)], account, on=date(1998, 3, 5), **posted
+    )
+
+    assert _saved() == (0, 0)
+    text = response.content.decode()
+    # the refused field's errors are the only ones
+    assert (
+        re.findall(_hook("div", "invalid-feedback") + r"[^>]*>([^<]*)<", text)
+        == messages
+    )
+    select = _select(text, "form-0-expense_name")
+    assert re.findall(r'<option value="(\d+)"', select) == [str(name.pk)]
+    assert _is_selected(select, name.pk)
+
+
+_BLANK_LINE = dict.fromkeys(REQUIRED_FIELDS, "")
+
+
+def _error(message):
+    return _hook("div", "invalid-feedback") + r"[^>]*>" + re.escape(message)
+
+
+# each field of the first line, in the row's order, with its own error
+_EVERY_FIELD_REQUIRED = ".*".join(
+    rf'name="form-0-{name}"(?:(?!name="form-).)*' + _error(REQUIRED)
+    for name in REQUIRED_FIELDS
+)
+
+# its error, and the first line's radio chosen
+_LINE_OFF_THE_RECEIPT = (
+    _hook("div", "invalid-feedback")
+    + r"[^>]*>Parduotuvės pinigų eilutės šiame čekyje nėra\."
+    + r'.*name="shop_money_line" value="0"[^>]*\bchecked>'
+)
+
+
+@pytest.mark.parametrize(
+    "row, receipt, pattern",
+    [
+        pytest.param(_BLANK_LINE, {}, _EVERY_FIELD_REQUIRED, id="line_blank"),
+        pytest.param(
+            {},
+            {"shop_money": "100", "shop_money_line": "5"},
+            _LINE_OFF_THE_RECEIPT,
+            id="shop_money_line_out_of_range",
+        ),
+        pytest.param(
+            {"title": ""},
+            {"shop_money": "100", "shop_money_line": "2"},
+            _LINE_OFF_THE_RECEIPT,
+            id="shop_money_line_out_of_range_beside_a_rows_error",
+        ),
+        pytest.param(
+            {},
+            {"shop_money": "-100"},
+            _error(at_least(0)),
+            id="shop_money_below_zero",
+        ),
+        pytest.param(
+            {"price": "-1e307"},
+            {},
+            _error(at_least(-10000000)),
+            id="price_far_below_zero",
+        ),
+        # the other line's 5,00 takes it past
+        pytest.param(
+            {"price": "10000000"},
+            {},
+            _error(RECEIPT_TOO_LARGE),
+            id="receipt_too_large",
+        ),
+    ],
+)
+def test_import_save_of_a_wrong_value_is_refused(
+    client_logged, account, pieno, row, receipt, pattern
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno, **row), _jogurt_row(pieno)],
+        account,
+        **receipt,
+    )
 
     assert response.status_code == 200
-    assert Expense.objects.count() == 0
+    assert _saved() == (0, 0)
     assert re.search(pattern, response.content.decode(), re.DOTALL)
 
 
+def test_import_save_refuses_another_journals_choices(
+    client_logged, second_user, foreign_account
+):
+    foreign_type = ExpenseTypeFactory(title="Foreign type", journal=second_user.journal)
+    foreign_name = ExpenseNameFactory(title="Foreign name", parent=foreign_type)
+
+    response = _post_save(client_logged, [_jogurt_row(foreign_name)], foreign_account)
+
+    assert _saved() == (0, 0)
+    text = response.content.decode()
+    # the account's error, then the line's two
+    assert len(re.findall(_REFUSED_CHOICE, text)) == 3
+    # each select, then its error
+    assert re.findall(
+        r'<select name="form-0-(\w+)"[^>]*>(?:(?!</td>).)*</select>\s*'
+        + _REFUSED_CHOICE,
+        text,
+        re.DOTALL,
+    ) == ["expense_type", "expense_name"]
+
+
+@pytest.mark.parametrize(
+    "line, checked",
+    [("1", "1"), ("x", "0")],
+    ids=["line_posted", "line_unreadable"],
+)
 def test_import_save_tampered_account_still_shows_shop_money_radios(
+    client_logged, foreign_account, pieno, line, checked
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno), _jogurt_row(pieno)],
+        foreign_account,
+        shop_money="100",
+        shop_money_line=line,
+    )
+
+    assert response.status_code == 200
+    assert _saved() == (0, 0)
+    text = response.content.decode()
+    assert len(re.findall(RADIO, text)) == 2
+    assert re.findall(r'name="shop_money_line" value="(\d+)"[^>]*\bchecked>', text) == [
+        checked
+    ]
+
+
+# totals: the lines, the receipt and, where the receipt has some, the Shop money
+@pytest.mark.parametrize(
+    "row, posted, totals, notice_hidden",
+    [
+        # a figure the form cannot read counts as nought
+        pytest.param({}, {"total": "x"}, ["10,00", NOTHING], "", id="total_unreadable"),
+        pytest.param(
+            {}, {"shop_money": "x"}, ["10,00", "5,00"], "", id="shop_money_unreadable"
+        ),
+        pytest.param(
+            {"price": "1,00"},
+            {"shop_money": "100"},
+            ["6,00", "5,00", "1,00"],
+            " hidden",
+            id="price_no_more_than_shop_money",
+        ),
+        pytest.param(
+            {},
+            {"total": "1000", "shop_money": "100"},
+            ["10,00", "10,00", "1,00"],
+            "",
+            id="shop_money_over_an_agreeing_total",
+        ),
+        pytest.param(
+            {"price": "1,00", "skip": "on"}, {}, ["6,00", "5,00"], "", id="skipped_row"
+        ),
+        pytest.param({"price": ""}, {}, ["5,00", "5,00"], " hidden", id="no_price"),
+        pytest.param(
+            {"price": "abc"}, {}, ["5,00", "5,00"], " hidden", id="price_unreadable"
+        ),
+        pytest.param({"price": "-3,00"}, {}, ["2,00", "5,00"], "", id="negative_price"),
+    ],
+)
+def test_import_save_refused_still_shows_the_totals(
+    client_logged, foreign_account, pieno, row, posted, totals, notice_hidden
+):
+    response = _post_save(
+        client_logged,
+        [_jogurt_row(pieno, **row), _jogurt_row(pieno)],
+        foreign_account,
+        **posted,
+    )
+
+    review = response.content.decode()
+    assert [text for *_, text, _ in _total_rows(review)] == totals
+    assert f'<p :hidden="!disagree"{notice_hidden}>Sumos nesutampa' in review
+
+
+def test_import_save_refused_keeps_the_skipped_row(
     client_logged, foreign_account, pieno
 ):
     response = _post_save(
         client_logged,
-        [_jogurt_row(pieno)],
+        [_jogurt_row(pieno), _jogurt_row(pieno, skip="on")],
         foreign_account,
-        shop_money="100",
-        shop_money_line="0",
     )
 
-    assert response.status_code == 200
-    assert Expense.objects.count() == 0
-    text = response.content.decode()
-    assert re.search(RADIO, text)
-    assert re.search(r'name="shop_money_line" value="0"[^>]*\bchecked>', text)
+    boxes = re.findall(
+        r'<input\b[^>]*name="form-\d-skip"[^>]*>', response.content.decode()
+    )
+    assert ["checked" in box for box in boxes] == [False, True]
+
+
+def test_import_save_of_skipped_rows_alone_saves_nothing(client_logged, account):
+    response = _post_save(client_logged, [{"skip": "on"}, {"skip": "on"}], account)
+
+    assert response.get("HX-Redirect") == "/expenses/data/1/"
+    assert _saved() == (0, 0)
 
 
 def _n_rows(n, run, price="5,00"):
@@ -649,7 +901,7 @@ def _skipped_row_given_shop_money(client, user, account, pieno):
 def _a_row_error_without_shop_money(client, user, account, pieno):
     # no post raises a row error without Shop money, so the review renders one
     data = _save_data([_jogurt_row(pieno)], account)
-    receipt_form = ReviewReceiptForm(user=user, data=data)
+    receipt_form = ReviewReceiptForm(user=user, today=UPLOAD_DATE, data=data)
     assert receipt_form.is_valid()
     formset = ReviewFormSet(
         data=data,

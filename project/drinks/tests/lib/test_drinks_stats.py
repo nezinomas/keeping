@@ -10,8 +10,6 @@ from ...lib.drinks_stats import (
     YearOverYear,
 )
 
-pytestmark = pytest.mark.django_db
-
 
 @pytest.fixture(name="drink_converter")
 def fixture_drink_converter():
@@ -19,7 +17,7 @@ def fixture_drink_converter():
 
 
 @pytest.mark.parametrize(
-    "drink_type, stdav, qty, expect_qty, expect_vol",
+    "drink_type, stdav, qty, expect_qty, expect_vol, expect_avg",
     [
         (
             "beer",
@@ -27,6 +25,7 @@ def fixture_drink_converter():
             1,
             [1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             [500.0, 1000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [16.129, 35.714, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ),
         (
             "wine",
@@ -34,10 +33,11 @@ def fixture_drink_converter():
             1,
             [1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             [750.0, 1500.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+            [24.194, 53.571, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         ),
     ],
 )
-def test_monthly_stats(drink_type, stdav, qty, expect_qty, expect_vol):
+def test_monthly_stats(drink_type, stdav, qty, expect_qty, expect_vol, expect_avg):
     data = [
         DataRow(date=date(1999, 1, 1), qty=qty, stdav=stdav),
         DataRow(date=date(1999, 2, 1), qty=qty * 2, stdav=stdav * 2),
@@ -49,7 +49,21 @@ def test_monthly_stats(drink_type, stdav, qty, expect_qty, expect_vol):
 
     assert stats.total_quantity == expect_qty
     assert stats.total_volume == expect_vol
-    assert len(stats.avg_daily_volume) == 12
+    assert stats.avg_daily_volume == pytest.approx(expect_avg, abs=0.001)
+
+
+def test_monthly_stats_add_up_the_drinks_of_one_month(drink_converter):
+    data = [
+        DataRow(date=date(1999, 1, 1), qty=1, stdav=2.5),
+        DataRow(date=date(1999, 1, 2), qty=3, stdav=7.5),
+    ]
+
+    stats = DrinkStats(
+        drink_converter, data, year=1999, today=date(1999, 1, 31)
+    ).monthly
+
+    assert stats.total_quantity == [4.0]
+    assert stats.total_stdav == [10.0]
 
 
 @pytest.mark.parametrize(
@@ -173,7 +187,6 @@ def test_yearly_stats_no_data(drink_converter):
     stats = obj.yearly
 
     assert stats.avg_daily_volume == 0.0
-    assert stats.avg_daily_stdav == 0.0
     assert stats.total_quantity == 0.0
     assert stats.stdav == 0.0
     assert stats.pure_alcohol_liters == 0.0
@@ -198,7 +211,13 @@ def test_year_is_the_year_asked_for_when_empty(drink_converter):
 
 @pytest.mark.parametrize(
     "current, previous, expect",
-    [(1.0, 2.0, True), (2.0, 1.0, False), (2.0, 2.0, True)],
+    [
+        (1.0, 2.0, True),
+        (2.0, 1.0, False),
+        (2.0, 2.0, True),
+        (0.1 + 0.2, 0.3, True),  # one total, split over other days
+        (0.0045260, 0.0045251, False),  # a real rise of a year's average per day
+    ],
 )
 def test_a_year_equal_to_the_last_one_crosses_nothing(current, previous, expect):
     """Harm means a threshold was crossed, and last year's own figure is not
@@ -231,9 +250,3 @@ def test_a_comparison_cannot_be_given_a_direction_it_did_not_derive(field):
 def test_an_empty_comparison_cannot_be_given_a_past_year(field):
     with pytest.raises(TypeError):
         EmptyYearOverYear(3.0, **{field: 1.0})
-
-
-@pytest.mark.parametrize("reading", [YearOverYear(1.0, 2.0), EmptyYearOverYear(3.0)])
-def test_every_comparison_answers_what_a_card_reads(reading):
-    for name in ("current", "previous", "improving", "has_past"):
-        assert hasattr(reading, name), name

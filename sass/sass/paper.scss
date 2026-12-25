@@ -45,6 +45,7 @@
 @use 'skin/overview_grid';
 @use 'skin/funds_table';
 @use 'skin/search';
+@use 'skin/picker';
 @use 'skin/pagination';
 // as *: its default namespace would clash with components/quick_add's
 @use 'skin/quick_add' as *;

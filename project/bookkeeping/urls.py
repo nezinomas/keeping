@@ -1,12 +1,15 @@
 from django.urls import path, register_converter
 
-from ..core import converters
+from ..core.converters import DateConverter
 from . import views
 from .apps import APP_NAME
+from .converters import SpanConverter
+from .lib.span import FIVE
 
 app_name = APP_NAME
 
-register_converter(converters.DateConverter, "date")
+register_converter(DateConverter, "date")
+register_converter(SpanConverter, "span")
 
 urlpatterns = [
     path("", views.TabOverview.as_view(), name="tab_overview"),
@@ -41,14 +44,27 @@ urlpatterns = [
         {"category": "expenses"},
         name="detailed_type",
     ),
-    path("summary/", views.Summary.as_view(), name="summary"),
-    path("summary/savings/", views.SummarySavings.as_view(), name="summary_savings"),
+    path("summary/", views.SummaryBalance.as_view(), {"span": FIVE}, name="summary"),
     path(
-        "summary/savings_and_incomes/",
-        views.SummarySavingsAndIncomes.as_view(),
-        name="summary_savings_and_incomes",
+        "summary/balance/<span:span>/",
+        views.SummaryBalance.as_view(),
+        name="summary_balance",
     ),
-    path("summary/expenses/", views.SummaryExpenses.as_view(), name="summary_expenses"),
+    path(
+        "summary/saved/<span:span>/",
+        views.SummarySaved.as_view(),
+        name="summary_saved",
+    ),
+    path(
+        "summary/funds/<span:span>/",
+        views.SummaryFunds.as_view(),
+        name="summary_funds",
+    ),
+    path(
+        "summary/expenses/<span:span>/",
+        views.SummaryExpenses.as_view(),
+        name="summary_expenses",
+    ),
     path("month/", views.TabDays.as_view(), name="tab_days"),
     path("month/days/<int:month>/", views.TabDays.as_view(), name="month_days"),
     path("month/plan/", views.TabPlan.as_view(), name="tab_plan"),

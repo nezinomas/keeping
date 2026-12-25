@@ -45,8 +45,9 @@ var PAPER_LABEL_GAP_PX = 6;
 // A series' line, and a rule drawn as its line: 2px reads as drawn, not printed heavy.
 var PAPER_LINE_WIDTH = 2;
 
-// The two chart heights. Standard is the theme's; a chart with two panes asks for large.
-var PAPER_CHART_HEIGHT = { standard: 350, large: 420 };
+// The chart heights. Standard is the theme's; a chart with two panes asks for large; one
+// of a grid of small charts, small.
+var PAPER_CHART_HEIGHT = { standard: 350, large: 420, small: 200 };
 
 // Read once, at the table headers' breakpoint: below it a chart's text is cut to fit.
 var PAPER_WIDE = window.matchMedia("(min-width: 768px)").matches;
@@ -72,14 +73,78 @@ function paperFigure(decimals) {
     };
 }
 
-// A mark's fill and edge: the data tint, the harm pair over its threshold, a year's
-// tint inside its own step's edge, last year the palest (Q359).
+// A category narrower than this cannot hold its figures apart (PH-4); the tooltip
+// still names them.
+var PAPER_LABEL_ROOM_PX = 30;
+
+// On each render (load, resize, legend click): the first-printing series' figures off
+// while a category is too narrow, on once roomy; only a change redraws, so it stops.
+function paperDropCrowdedLabels() {
+    const axis = this.xAxis[0];
+    const roomy = axis.len / axis.categories.length >= PAPER_LABEL_ROOM_PX;
+    this.paperLabelled = this.paperLabelled
+        || this.series.filter((s) => s.options.dataLabels && s.options.dataLabels.enabled);
+    const changing = this.paperLabelled.filter((s) => s.options.dataLabels.enabled !== roomy);
+    if (!changing.length) {
+        return;
+    }
+    changing.forEach((s) => s.update({ dataLabels: { enabled: roomy } }, false));
+    this.redraw();
+}
+
+// A chart whose figures started off, its box guessed too narrow: from here each render
+// sets them by the plot, as it would had they started on.
+function paperLabelsFollowRoom(chart) {
+    chart.paperLabelled = chart.series.filter((s) => s.options.dataLabels);
+    paperDropCrowdedLabels.call(chart);
+}
+
+// A swap leaves the charts it took out in `Highcharts.charts`: each swap would keep
+// one more set.
+function paperDropDetachedCharts() {
+    Highcharts.charts
+        .filter((chart) => chart && !chart.renderTo.isConnected)
+        .forEach((chart) => chart.destroy());
+}
+
+// The `render` event of a chart that prints figures: a chart takes one, and it replaces
+// a two-pane base's own `paperFixEdges`, so it runs both.
+function paperFixEdgesAndDropCrowdedLabels() {
+    paperFixEdges.call(this);
+    paperDropCrowdedLabels.call(this);
+}
+
+// On each render, a column's legend swatch inside its bars' edge: Highcharts paints the
+// fill alone. A hidden series' edge greys with its fill.
+function paperLegendEdges() {
+    this.series.filter((s) => s.type === "column").forEach((series) => {
+        const symbol = series.legendItem?.symbol;
+        if (!symbol) {
+            return;
+        }
+        symbol.attr({
+            stroke: series.visible ? series.options.borderColor : symbol.attr("fill"),
+            "stroke-width": series.options.borderWidth,
+        });
+    });
+}
+
+// The `render` event of a chart that prints figures and names its columns in a legend.
+function paperFixEdgesLabelsAndLegend() {
+    paperFixEdgesAndDropCrowdedLabels.call(this);
+    paperLegendEdges.call(this);
+}
+
+// A mark's fill and edge by role (sass.md *Default chart colours*); `lastYear` and
+// `thisYear` are readers' names for light and heavy, not colours of their own.
 var PAPER_MARK_COLOURS = {
     data: { color: "var(--skin-data-tint)", borderColor: "var(--skin-year-0)" },
+    heavy: { color: "var(--skin-data-heavy)", borderColor: "var(--skin-data)" },
+    near: { color: "var(--skin-harm-pale)", borderColor: "var(--skin-harm-soft)" },
     harm: { color: "var(--skin-harm-soft)", borderColor: "var(--skin-harm)" },
-    lastYear: { color: "var(--skin-year-0-tint)", borderColor: "var(--skin-year-0)" },
-    thisYear: { color: "var(--skin-year-5-tint)", borderColor: "var(--skin-year-5)" },
 };
+PAPER_MARK_COLOURS.lastYear = PAPER_MARK_COLOURS.data;
+PAPER_MARK_COLOURS.thisYear = PAPER_MARK_COLOURS.heavy;
 
 // A figure in whole euros, as a chart's own reading prints it.
 function paperWhole(value) {
@@ -89,6 +154,11 @@ function paperWhole(value) {
 // Whole euros, as a tooltip prints a sum.
 function paperEuros(value) {
     return paperWhole(value) + "€";
+}
+
+// A share, one decimal and a bare "%" ("25,9%", Q36)
+function paperPercent(value) {
+    return Highcharts.numberFormat(value, 1) + "%";
 }
 
 // A money figure: from 100 either way in thousands ("0,1k", "-2,5k"), below it whole.
@@ -155,6 +225,9 @@ function paperCategoryAxis(categories) {
         type: "category",
         tickmarkPlacement: "on",
         labels: { formatter() { return categories[this.pos] ?? ""; } },
+        // the default (five categories) stretched back what `paperFixEdges` asks under
+        // seven, so it asked again each render; a 0 reads as unset, so the least above
+        minRange: Number.MIN_VALUE,
     };
 }
 
@@ -169,7 +242,7 @@ function paperFixEdges() {
         return;
     }
 
-    // a column series widens the range by half a category on each side itself
+    // a category axis widens the range by half a category on each side itself
     const pad = PAPER_EDGE_PX * last / (axis.len - 2 * PAPER_EDGE_PX);
     const offset = axis.minPointOffset || 0;
     const min = offset - pad;
@@ -233,7 +306,8 @@ function paperTwoPanes() {
         bottomBars: {
             type: "column",
             yAxis: 1,
-            color: dataHue,
+            ...PAPER_MARK_COLOURS.data,
+            borderWidth: 1,
             grouping: false,
             maxPointWidth: PAPER_MAX_POINT_WIDTH,
             showInLegend: false,
@@ -302,10 +376,10 @@ Highcharts.setOptions({
             },
         },
     },
-    // Highcharts' own border colour, the hovered series'; only its width is set, as
-    // `themes/theme.js` turns the border off (`borderWidth: 0`). The text is ink.
+    // the frame is ink, as chrome is: Highcharts' own takes the hovered mark's fill, and a
+    // light tint is near invisible
     tooltip: {
-        borderWidth: 1,
+        borderColor: "var(--skin-ink-muted)",
         borderRadius: 3,
         shadow: false,
         style: { color: "var(--skin-ink)" },
@@ -329,6 +403,9 @@ Highcharts.setOptions({
     },
     plotOptions: {
         series: {
+            // `paperFixEdges` cuts the range inside the first and last category: a
+            // column's edge points, or a line's at two categories, would fall out
+            getExtremesFromAll: true,
             lineWidth: PAPER_LINE_WIDTH,
             states: {
                 hover: {
@@ -353,9 +430,6 @@ Highcharts.setOptions({
             borderColor: "var(--skin-paper)",
             // Highcharts rounds column corners from v11; the paper skin's are square
             borderRadius: 0,
-            // `paperFixEdges` cuts the range inside the first and last category, which
-            // would leave their columns out of the value axis' extremes
-            getExtremesFromAll: true,
         },
     },
 });

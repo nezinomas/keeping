@@ -4,7 +4,7 @@ import pytest
 from django.template.loader import render_to_string
 
 from ...lib.stat_card import DeltaStatCard, EmptyStatCard, StatCard
-from ..utils import delta_stat_cards, hook, stat_cards
+from ..utils import delta_stat_cards, hook
 
 FIGURE = re.compile(
     rf'<span {hook("trend-card__figure")} title="([^"]*)">([^<]*)</span>'
@@ -38,12 +38,3 @@ def test_a_delta_card_draws_its_delta_after_its_note_wearing_its_sign(delta, sig
     assert delta_stat_cards(content) == [
         ("Išlaidos", "2.227", "planas 2.425", sign, delta)
     ]
-
-
-@pytest.mark.parametrize(
-    "delta, sign", [("+198", "gain"), ("0", "")], ids=["signed", "zero"]
-)
-def test_a_delta_card_reads_as_a_card_too(delta, sign):
-    content = _render(DeltaStatCard("Išlaidos", "2.227", "planas 2.425", delta, sign))
-
-    assert stat_cards(content) == [("Išlaidos", "2.227", "planas 2.425")]

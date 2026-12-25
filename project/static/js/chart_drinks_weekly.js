@@ -4,6 +4,7 @@ function chartDrinksWeekly(idData, idContainer) {
     Highcharts.chart(idContainer, {
         chart: {
             type: "column",
+            events: { render: drinksClearRuleLabels },
         },
         legend: {
             enabled: false,
@@ -25,67 +26,32 @@ function chartDrinksWeekly(idData, idContainer) {
                 text: chartData.text.unit
             },
             min: 0,
+            softMax: drinksRuleSoftMax(chartData.high_risk),
             // a week inside the guideline is no achievement to shade. Above it one
             // tint: the two rules and the bars' colours tell guideline from threshold
             plotBands: [
                 { from: chartData.low_risk, to: Number.MAX_VALUE, color: "var(--skin-harm-tint)" }
             ],
-            plotLines: [
-                {
-                    color: "var(--skin-harm-soft)",
-                    width: 1.5,
-                    dashStyle: "Dash",
-                    value: chartData.low_risk,
-                    zIndex: 5,
-                    // the rule keeps the soft harm step; its label does not,
-                    // because that step is a mark colour and fails AA as text
-                    label: paperRuleLabel(
-                        `${chartData.text.guideline}: ${chartData.low_risk.toFixed(1)}`
-                    )
-                },
-                {
-                    color: "var(--skin-harm)",
-                    width: 1.5,
-                    dashStyle: "Dash",
-                    value: chartData.high_risk,
-                    zIndex: 5,
-                    label: paperRuleLabel(
-                        `${chartData.text.high_risk_guideline}: ${chartData.high_risk.toFixed(1)}`,
-                        "harm"
-                    )
-                }
-            ]
+            plotLines: drinksRiskRules(
+                chartData,
+                (name, value) => `${name}: ${value.toFixed(1)}`
+            ),
         },
         tooltip: {
             useHTML: true,
             formatter: function () {
                 const end = chartData.week_ends[this.point.index];
-                // the bar's own colour, not the series': each week is coloured
-                // by the band it lands in, and the tooltip says which
+                // the week's band as a text class (`tipClass`): the bars' fills and
+                // edges are mark colours and fail AA as text
                 return `<span class="tooltip-header">${this.point.category} &ndash; ${end}</span><br/>`
-                    + `${this.series.name}: <span style="color: ${this.point.color}">`
+                    + `${this.series.name}: <span class="${this.point.options.tipClass}">`
                     + `<b>${Highcharts.numberFormat(this.y, 1)} Std Av</b></span>`;
             }
         },
         series: [{
             name: chartData.text.weekly,
-            // the bar says what the week was, and only a week past the guideline
-            // is coloured for it — the rest of the year stays the data hue
-            data: chartData.data.map(function (stdav) {
-                if (stdav === null) {
-                    return null;
-                }
-
-                let color = "var(--skin-data)";
-                if (stdav > chartData.high_risk) {
-                    color = "var(--skin-harm)";
-                } else if (stdav > chartData.low_risk) {
-                    color = "var(--skin-harm-soft)";
-                }
-
-                return { y: stdav, color: color };
-            }),
-            borderWidth: 0,
+            data: drinksRiskBars(chartData),
+            borderWidth: 1,
         }]
     });
 };

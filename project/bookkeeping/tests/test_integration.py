@@ -1,3 +1,4 @@
+import time
 from datetime import date
 from unittest.mock import patch
 
@@ -12,8 +13,10 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import (
     FIND_TIP,
     PINNED,
+    RACE_WAIT,
     SCROLL_PAST_THE_TOP_OF,
     Browser,
+    PlaywrightTimeoutError,
 )
 from ...core.tests.utils import MONTH_NAMES, select_year
 from ...expenses.tests.factories import (
@@ -23,7 +26,7 @@ from ...expenses.tests.factories import (
 )
 from ...incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
-from ...pensions.tests.factories import PensionTypeFactory
+from ...pensions.tests.factories import PensionFactory, PensionTypeFactory
 from ...plans.tests.factories import (
     DayPlanFactory,
     ExpensePlanFactory,
@@ -34,8 +37,9 @@ from ...savings.tests.factories import SavingTypeFactory
 from ...users.tests.factories import UserFactory
 from .. import balance_sources
 from ..tabs import INDEX_TABS, MONTH_TABS
-from .factories import AccountWorthFactory
+from .factories import AccountWorthFactory, PensionWorthFactory
 from .helper import FAILED_REFRESH, REFRESH_URL
+from .signals.helpers import buy, worth, worth_date
 
 pytestmark = pytest.mark.django_db
 
@@ -44,6 +48,43 @@ CHART_ROOTS = (
     " #chart-expenses-container .highcharts-root,"
     " #chart-incomes-expenses-container .highcharts-root"
 )
+SUMMARY_CHART_ROOTS = (
+    "#chart-balance-container .highcharts-root,"
+    " #chart-incomes-container .highcharts-root,"
+    " #chart-incomes-types-container .highcharts-root"
+)
+SAVED_CHART_ROOT = "#chart-saved-container .highcharts-root"
+FUNDS_CHART_ROOTS = '[id^="chart-funds-"] .highcharts-root'
+SMALL_CHART_ROOTS = '[id^="chart-small-"] .highcharts-root'
+# a Small chart's `read_chart` reads: the years labelled, the figures printed
+SMALL_CHART_YEARS = (
+    "return c.xAxis[0].tickPositions.map(p => c.xAxis[0].categories[p]);"
+)
+SMALL_CHART_TOTAL = (
+    "return c.container.closest('.panel').querySelector('.panel__aside').textContent;"
+)
+SMALL_CHART_FIGURES = (
+    "return c.series[0].points.filter(p => p.dataLabel)"
+    ".map(p => p.dataLabel.element.textContent);"
+)
+FUNDS_CHART = "chart-funds-funds-container"
+FUNDS_SUM_CHART = "chart-funds-funds_shares_pensions-container"
+# a Summary chart's `read_chart` script: each series' name, points and printed
+# figures
+SUMMARY_FIGURES = (
+    "return c && c.series.map(s => [s.name, s.points.map(p => p.y),"
+    " s.points.filter(p => p.dataLabel)"
+    ".map(p => p.dataLabel.element.textContent)]);"
+)
+# the Summary Tab each chart is on, opened at a Span by its path
+SUMMARY_TAB_PATHS = {
+    "chart-balance-container": "/summary/balance/",
+    "chart-incomes-container": "/summary/balance/",
+    "chart-incomes-types-container": "/summary/balance/",
+    "chart-saved-container": "/summary/saved/",
+    FUNDS_CHART: "/summary/funds/",
+    FUNDS_SUM_CHART: "/summary/funds/",
+}
 PLAN_CHART = "chart-plan-container"
 FREE_MONEY_CHART = "chart-free-money-container"
 LAST_YEAR_CHART = "chart-last-year-container"
@@ -56,9 +97,10 @@ FREE_MONEY_FIGURE_TEXTS = (
     f"return {FREE_MONEY_FIGURES}.map(p => [p.x, p.dataLabel.textStr]);"
 )
 # the open tooltip's lines as `tip`, none while Highcharts hides it by `visibility`
+# or before it first opens
 TIP_LINES = (
     " const label = c.tooltip.label;"
-    " const tip = label.element.checkVisibility({visibilityProperty: true})"
+    " const tip = label && label.element.checkVisibility({visibilityProperty: true})"
     "  ? label.text.element.innerText.split('\\n').filter(Boolean) : [];"
 )
 # the tooltip's lines on the 3rd, the fact's and the plan's
@@ -105,8 +147,8 @@ def tip_on_the_first_bar(row: int) -> str:
 
 # a type at its plan, one at exactly 110 % of it and one a cent past that
 PLAN_STATES = (("Within", 1000, 1000), ("Near", 1000, 1100), ("Over", 1000, 1101))
-# (type, plan, spent): a fact over 110 %, up to it, at its plan, short of it, with no plan,
-# too short for its bar to hold, held by less than the plot's left margin, and none
+# (type, plan, spent): over 110 %, up to it, at plan, short, no plan, a bar too short
+# to hold its figure, one held by less than the plot's left margin, and none
 PLAN_PLACES = (
     ("Over", 30000, 40000),
     ("Near", 30000, 31000),
@@ -178,8 +220,26 @@ def _zero_part(key: str) -> str:
     return f"c.yAxis[0].plotLinesAndBands.find(part => part.options.{key} === 0)"
 
 
+def tooltip_on_mark(series: str, x: int) -> str:
+    """A `read_chart` script's start: a pointer moved onto the centre of point `x` of
+    the series `series` names, as a user's would, the tooltip's lines `tip`. The chart
+    is scrolled into view first: a point below the fold hits no element. The event's
+    `view` makes its `pageY` count the scroll, which Highcharts reads."""
+    return (
+        "c.renderTo.scrollIntoView({block: 'center', behavior: 'instant'});"
+        f" const mark = c.series.find(s => s.options.id === '{series}')"
+        f".points[{x}].graphic.element.getBoundingClientRect();"
+        " const at = {clientX: mark.left + mark.width / 2,"
+        " clientY: mark.top + mark.height / 2, bubbles: true, view: window};"
+        " const hit = document.elementFromPoint(at.clientX, at.clientY);"
+        " ['mouseover', 'mousemove'].forEach("
+        "  type => hit.dispatchEvent(new MouseEvent(type, at)));"
+        f"{TIP_LINES}"
+    )
+
+
 def tooltip_at(x: int) -> str:
-    """A `read_chart` script's start: the tooltip opened on month `x`, its lines `tip`,
+    """A `read_chart` script's start: the tooltip opened on point `x`, its lines `tip`,
     none while it is hidden."""
     return (
         f"const at = c.series.map(s => s.points[{x}]);"
@@ -217,6 +277,163 @@ def _three_tips():
     AccountWorthFactory()
 
 
+def _no_rows():
+    """Seeds nothing: the tab draws with no rows."""
+
+
+def _summary_years():
+    """Incomes and expenses in each of the 12 years up to today's, so each Span draws
+    its own years."""
+    salary = IncomeTypeFactory(title="Salary", type="salary")
+    for year in range(date.today().year - 11, date.today().year + 1):
+        IncomeFactory(date=date(year, 1, 1), price=100000 + year, income_type=salary)
+        ExpenseFactory(date=date(year, 1, 1), price=50000 + year)
+
+
+def _monthly_incomes():
+    """1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
+    all incomes are 200; 1999 over its 6 months reached: 720,00 of salary is 120, with
+    360,00 other all incomes 180; 2000 is Coming and draws a gap."""
+    salary = IncomeTypeFactory(title="Salary", type="salary")
+    other = IncomeTypeFactory(title="Other", type="other")
+    for year, salary_price, other_price in (
+        (1998, 120000, 120000),
+        (1999, 72000, 36000),
+    ):
+        IncomeFactory(date=date(year, 1, 1), price=salary_price, income_type=salary)
+        IncomeFactory(date=date(year, 1, 1), price=other_price, income_type=other)
+    IncomeFactory(date=date(2000, 1, 1), price=120000, income_type=salary)
+
+
+def _incomes_and_expenses(expenses):
+    """1.000,00 of incomes in 1998 and 2.000,00 in 1999, and `expenses`."""
+
+    def seed():
+        for year, price in ((1998, 100000), (1999, 200000)):
+            IncomeFactory(date=date(year, 1, 1), price=price)
+        for year, price in expenses:
+            ExpenseFactory(date=date(year, 1, 1), price=price)
+
+    return seed
+
+
+def _income_types():
+    """Alga, the biggest over 1997-1999, earned 900,00 and 800,00 and nothing in 1999;
+    Kita 100,00, 200,00 and 300,00."""
+    alga = IncomeTypeFactory(title="Alga")
+    kita = IncomeTypeFactory(title="Kita")
+    for year, price in ((1997, 90000), (1998, 80000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=alga)
+    for year, price in ((1997, 10000), (1998, 20000), (1999, 30000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
+
+
+def _saved_years():
+    """1996: an expense alone, neither incomes nor savings; 1997: 1.000,00 of incomes
+    and no savings; 1998: 2.000,00 of incomes and 500,00 of savings; 1999: 300,00 of
+    savings and no incomes."""
+    ExpenseFactory(date=date(1996, 1, 1))
+    fund = SavingTypeFactory(title="Fondas A")
+    for year, price in ((1997, 100000), (1998, 200000)):
+        IncomeFactory(date=date(year, 1, 1), price=price)
+    for year, price in ((1998, 50000), (1999, 30000)):
+        buy(fund, price, when=date(year, 1, 1))
+
+
+def _a_fund_down_30_cents():
+    """1.000,00 paid in in 1997, worth 999,70 at its end: a loss of 0,03 %."""
+    fund = SavingTypeFactory(title="Fund")
+    buy(fund, 100000, when=date(1997, 1, 1))
+    worth(fund, 99970, year=1997)
+
+
+def _funds_years(first=1997):
+    """Fondai: `first` 1.000,00 paid in, worth 1.200,00 at its end; the next year
+    1.500,00, worth 1.300,00, a loss; one fund in each other group, so each of the
+    six charts draws."""
+    fund = SavingTypeFactory(title="Fondas A", type="funds")
+    for year, paid, worth_of in ((first, 100000, 120000), (first + 1, 50000, 130000)):
+        buy(fund, paid, when=date(year, 1, 1))
+        worth(fund, worth_of, year=year)
+    for kind in ("shares", "pensions"):
+        other = SavingTypeFactory(title=f"Kitas {kind}", type=kind)
+        buy(other, 10000, when=date(first + 1, 1, 1))
+        worth(other, 10000, year=first + 1)
+    pension = PensionFactory(date=date(first + 1, 1, 1))
+    PensionWorthFactory(
+        pension_type=pension.pension_type, date=worth_date(year=first + 1)
+    )
+
+
+def _funds_last_years():
+    """`_funds_years` in the two years before today's, inside every Span."""
+    _funds_years(date.today().year - 2)
+
+
+def _picked_items():
+    """Three types this year, Kava with two names, so a search can match a type, a name
+    or neither: Duona the biggest, then Kava, then Žaislai."""
+    on = date(date.today().year, 1, 1)
+    items = {}
+    for type_title, names, price in (
+        ("Duona", ("Batonas",), 30000),
+        ("Kava", ("Pupelės", "Malta"), 20000),
+        ("Žaislai", ("Lėlės",), 10000),
+    ):
+        expense_type = ExpenseTypeFactory(title=type_title)
+        spent_on = [
+            ExpenseNameFactory(title=name, parent=expense_type) for name in names
+        ]
+        ExpenseFactory(
+            date=on, expense_type=expense_type, expense_name=spent_on[0], price=price
+        )
+        items[type_title] = expense_type.pk
+    return items
+
+
+def _a_short_bar():
+    """Alga, the biggest over 1997-1999, earned 900,00, 800,00 and 30,00, the last 3 %
+    of 1999; Kita 100,00, 200,00 and 970,00."""
+    alga = IncomeTypeFactory(title="Alga")
+    kita = IncomeTypeFactory(title="Kita")
+    for year, price in ((1997, 90000), (1998, 80000), (1999, 3000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=alga)
+    for year, price in ((1997, 10000), (1998, 20000), (1999, 97000)):
+        IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
+
+
+def _one_narrow_share():
+    """Alga earned 1.000,00 in each of 1994-1999, all of five years' incomes; in 1999
+    Kita, Nuoma and Dovanos 3.333,00 each beside it, so its 1999 share is 9,1 %, a
+    label narrower than 1994-1998's 100,0 %."""
+    alga = IncomeTypeFactory(title="Alga")
+    for year in range(1994, 2000):
+        IncomeFactory(date=date(year, 1, 1), price=100000, income_type=alga)
+    for title in ("Kita", "Nuoma", "Dovanos"):
+        kind = IncomeTypeFactory(title=title)
+        IncomeFactory(date=date(1999, 1, 1), price=333300, income_type=kind)
+
+
+def _as_opened(test, container: str):
+    """No redraw: the chart as its page drew it."""
+
+
+def _toggle_the_second_series(test, container: str):
+    """What a legend click runs: the second series hidden, then shown again."""
+    test.read_chart(
+        container, "c.series[1].setVisible(false); c.series[1].setVisible(true);"
+    )
+    test.wait_two_frames()
+
+
+def _narrow_to_360(test, container: str):
+    test.reflow_to(360, container)
+
+
+def _widen_to_1500(test, container: str):
+    test.reflow_to(1500, container)
+
+
 def _draws(reload):
     """A reload's charts: those drawn on load, each root's state, the draws."""
     return [reload["drawn_on_load"], reload["roots"], reload["draws"]]
@@ -236,6 +453,46 @@ def _is(value):
     return lambda _: value
 
 
+def _still(_):
+    """A row's act: none."""
+
+
+def _last_year(read: str):
+    """A row's read: `read` run on the Last year chart."""
+    return lambda test: test.read_chart(LAST_YEAR_CHART, read)
+
+
+def _last_year_rows(test):
+    """The Plan chart's rows, then the Last year chart's rows and its points a series."""
+    return [
+        test._read_plan("return chart.xAxis[0].categories;"),
+        *test.read_chart(
+            LAST_YEAR_CHART,
+            "return [c.xAxis[0].categories, c.series.map(s => s.points.length)];",
+        ),
+    ]
+
+
+# Kuras and Maistas on 2 January of 1999 and of 1998
+TWO_YEARS_OF_TWO_TYPES = [
+    (date(year, 1, 2), title, cents)
+    for title, cents in (("Kuras", 1000), ("Maistas", 3000))
+    for year in (1999, 1998)
+]
+BAR_FIGURES = "return c.series.map(s => s.points.map(p => p.dataLabel?.textStr));"
+# the Free money chart's day labels a reader sees
+SHOWN_DAYS = (
+    "const shown = [...c.container.querySelectorAll("
+    "'.highcharts-xaxis-labels text')]"
+    ".filter(t => getComputedStyle(t).visibility !== 'hidden'"
+    " && t.getBBox().width > 0);"
+    " return shown.map(t => t.textContent);"
+)
+POINTS_AND_RULES = (
+    "return [c.series.map(s => s.points.length), c.xAxis[0].plotLinesAndBands.length];"
+)
+
+
 def _press_the_first_day(test):
     test.page.locator("#row-1 > td").first.click()
     test.wait_until_idle()
@@ -245,6 +502,36 @@ def _press_the_first_day(test):
 TWO_TYPES = [("Transportas remontas", 60000), ("Transportas kuras", 180000)]
 
 
+def _expense_names(test):
+    """The Expenses chart's bar names a reader sees."""
+    return test._each(
+        "#chart-expenses-container .highcharts-xaxis-labels text",
+        "e.checkVisibility({visibilityProperty: true}) && e.textContent",
+    )
+
+
+def _line_rules(test):
+    """The lines chart's average rules: the values they are drawn at, then each one's
+    label with its state."""
+    values = test.read_chart(
+        "chart-incomes-expenses-container",
+        "return c.yAxis[0].plotLinesAndBands.map(rule => rule.options.value);",
+    )
+    labels = test._each(
+        "#chart-incomes-expenses-container .chart-rule-label",
+        "[e.textContent,"
+        " [...e.classList].find(c => c.startsWith('chart-rule-label--'))]",
+    )
+    return [values, labels]
+
+
+DEBTS_PRESSES = (
+    ("click", lambda test: test._click_the_debts_switch()),
+    ("enter", lambda test: test._key_on_the_debts_switch("Enter")),
+    ("space", lambda test: test._key_on_the_debts_switch("Space")),
+)
+
+
 class _Webtest(TestCase, Browser):
     def setUp(self):
         super().setUp()
@@ -252,8 +539,103 @@ class _Webtest(TestCase, Browser):
         select_year(UserFactory(), 1999)
 
 
+# a failed `race`'s `second`s: one doing nothing, one clicking what is not there
+def _no_step(test):
+    pass
+
+
+def _click_nowhere(test):
+    test.page.locator("#nowhere").click()
+
+
+# (name, `second`, `drawn`, the step its error names)
+FAILED_RACES = (
+    ("drawn_never_true", _no_step, "() => false", "`drawn` (() => false)"),
+    ("second_never_done", _click_nowhere, "() => true", "`second`"),
+)
+
+
 @pytest.mark.webtest
 class BookkeepingIndex(_Webtest):
+    # `race`, Browser's: a `second` sent late lands (a pause stands in for the busy
+    # CPU its scrim comment names), and the page's animations and waits run as before
+    @parameterized.expand(
+        [
+            (
+                "landing",
+                lambda test: test.page.locator("#tab-balance").get_attribute(
+                    "aria-selected"
+                ),
+                "true",
+            ),
+            (
+                "leaving_the_animations_running",
+                lambda test: test._timeline_runs(),
+                True,
+            ),
+            (
+                "leaving_waits_past_the_race_cut",
+                lambda test: test._waits_past_the_race_cut(),
+                True,
+            ),
+        ]
+    )
+    def test_a_races_second_sent_late(self, _, read, expected):
+        self.open("/")
+        self.race(
+            INDEX_TABS["funds"].url,
+            lambda: self.page.locator("#tab-funds").click(),
+            self._click_balance_late,
+            "() => !!document.querySelector('#tab_content :not([data-old])')",
+        )
+
+        assert read(self) == expected
+
+    # `race`, Browser's: a step that never ends fails in seconds, not after a 30 s
+    # timeout, and lets its held answer through
+    @parameterized.expand(
+        [
+            row
+            for name, second, drawn, step in FAILED_RACES
+            for row in (
+                (
+                    f"{name}_naming_the_step",
+                    second,
+                    drawn,
+                    lambda test, raised, took: (str(raised.value), took < 10),
+                    (
+                        f"race on {INDEX_TABS['funds'].url}: {step} not done in 5 s",
+                        True,
+                    ),
+                ),
+                (
+                    f"{name}_releasing_its_held_answer",
+                    second,
+                    drawn,
+                    lambda test, raised, took: test.page.evaluate(
+                        "() => !!document.querySelector("
+                        "'#tab_content .stat-cards:not([data-old])')"
+                    ),
+                    True,
+                ),
+            )
+        ]
+    )
+    def test_a_failed_race(self, _, second, drawn, read, expected):
+        self.open("/")
+        started = time.monotonic()
+        with pytest.raises(AssertionError) as raised:
+            self.race(
+                INDEX_TABS["funds"].url,
+                lambda: self.page.locator("#tab-funds").click(),
+                lambda: second(self),
+                drawn,
+            )
+        took = time.monotonic() - started
+        self.wait_until_idle()
+
+        assert read(self, raised, took) == expected
+
     @parameterized.expand(
         [
             ("opens_its_form", "forms", 1),
@@ -276,61 +658,95 @@ class BookkeepingIndex(_Webtest):
 
         assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
 
+    # its bars named biggest first; a year with no expenses draws no figure
     @parameterized.expand(
         [
             (
                 "named_biggest_first",
+                1500,
                 TWO_TYPES,
+                _expense_names,
                 ["Transportas kuras", "Transportas remontas"],
             ),
-            ("named_with_no_expenses", [], NO_EXPENSES_TYPES),
+            ("named_with_no_expenses", 1500, [], _expense_names, NO_EXPENSES_TYPES),
+            (
+                "figures_1500",
+                1500,
+                TWO_BIG_TYPES,
+                lambda test: test._texts(EXPENSE_PARTS),
+                ["123.450€ · 75,0%", "41.150€ · 25,0%"],
+            ),
+            (
+                "figures_360",
+                360,
+                TWO_BIG_TYPES,
+                lambda test: test._texts(EXPENSE_PARTS),
+                ["123.450€ · 75,0%", "41.150€ · 25,0%"],
+            ),
+            (
+                "figures_no_expenses",
+                1500,
+                [],
+                lambda test: test._texts(EXPENSE_PARTS),
+                [],
+            ),
         ]
     )
-    def test_the_expenses_chart_names_its_bars_biggest_first(self, _, spent, types):
+    def test_the_expenses_chart_draws_each_bar(self, _, width, spent, read, expected):
         _spend(spent)
-        self.open_at(INDEX_TABS["charts"].url, 1500)
+        self.open_at(INDEX_TABS["charts"].url, width)
 
-        assert (
-            self._each(
-                "#chart-expenses-container .highcharts-xaxis-labels text",
-                "e.checkVisibility({visibilityProperty: true}) && e.textContent",
-            )
-            == types
-        )
+        assert read(self) == expected
 
-    def test_the_lines_chart_names_its_two_lines(self):
-        self._open_the_lines_chart([240000])
-
-        assert self._texts(
-            "#chart-incomes-expenses-container .highcharts-legend-item text"
-        ) == ["Pajamos", "Išlaidos"]
-
-    # a past year: 1.200€ and 2.400€ over twelve, nought ruled by nothing (Q122), each
-    # rule named in its line's state
+    # its two lines named; a past year: 1.200€ and 2.400€ over twelve, nought ruled by
+    # nothing (Q122), each rule named in its line's state
     @parameterized.expand(
         [
             (
-                "both",
+                "names",
                 [240000],
+                lambda test: test._texts(
+                    "#chart-incomes-expenses-container .highcharts-legend-item text"
+                ),
+                ["Pajamos", "Išlaidos"],
+            ),
+            (
+                "rules_both",
+                [240000],
+                _line_rules,
                 [
-                    ["Vidurkis: 100€", "chart-rule-label--data"],
-                    ["Vidurkis: 200€", "chart-rule-label--harm"],
+                    [100, 200],
+                    [
+                        ["Vidurkis: 100€", "chart-rule-label--data"],
+                        ["Vidurkis: 200€", "chart-rule-label--harm"],
+                    ],
                 ],
             ),
-            ("no_expenses", [], [["Vidurkis: 100€", "chart-rule-label--data"]]),
+            (
+                # 17,94€ over twelve is 1,495€: 1€ as its Card reads, not 1,50€'s 2€
+                "rules_an_average_just_under_1_50",
+                [1794],
+                _line_rules,
+                [
+                    [100, 1.495],
+                    [
+                        ["Vidurkis: 100€", "chart-rule-label--data"],
+                        ["Vidurkis: 1€", "chart-rule-label--harm"],
+                    ],
+                ],
+            ),
+            (
+                "rules_no_expenses",
+                [],
+                _line_rules,
+                [[100], [["Vidurkis: 100€", "chart-rule-label--data"]]],
+            ),
         ]
     )
-    def test_the_lines_chart_rules_each_lines_average(self, _, spent, labels):
+    def test_the_lines_chart_draws_its_lines(self, _, spent, read, expected):
         self._open_the_lines_chart(spent)
 
-        assert (
-            self._each(
-                "#chart-incomes-expenses-container .chart-rule-label",
-                "[e.textContent,"
-                " [...e.classList].find(c => c.startsWith('chart-rule-label--'))]",
-            )
-            == labels
-        )
+        assert read(self) == expected
 
     # a column a month; figures, none at nought nor below 768px; nought ruled; one
     # series, so no legend
@@ -348,22 +764,6 @@ class BookkeepingIndex(_Webtest):
     )
     def test_the_balance_chart_draws_a_column_a_month(self, _, width, role, expected):
         assert self._balance_chart(width)[role] == expected(self)
-
-    # a year with no expenses draws no figure
-    @parameterized.expand(
-        [
-            ("1500", 1500, TWO_BIG_TYPES, ["123.450€ · 75,0%", "41.150€ · 25,0%"]),
-            ("360", 360, TWO_BIG_TYPES, ["123.450€ · 75,0%", "41.150€ · 25,0%"]),
-            ("no_expenses", 1500, [], []),
-        ]
-    )
-    def test_each_expense_bar_ends_in_its_whole_sum_and_share(
-        self, _, width, spent, figures
-    ):
-        _spend(spent)
-        self.open_at(INDEX_TABS["charts"].url, width)
-
-        assert self._texts(EXPENSE_PARTS) == figures
 
     # a money axis reads from 100 in thousands; the month axis names each month (a
     # phone every other one), and the tick past December prints empty
@@ -461,46 +861,32 @@ class BookkeepingIndex(_Webtest):
             ],
         }
 
-    # a press turns it on; off as the tab opens is the server's markup
-    # (test_index.py's hides_its_debt_columns_until_its_switch_asks)
+    # a press turns it on, a second press off, a Worth save's reload draws it off
+    # (Q173); off as the tab opens is the server's markup, test_index.py's
     @parameterized.expand(
         [
-            (f"{name}_{width}", width, press)
-            for width in (1500, 360)
-            for name, press in (
-                ("click", lambda test: test._click_the_debts_switch()),
-                ("enter", lambda test: test._key_on_the_debts_switch("Enter")),
-                ("space", lambda test: test._key_on_the_debts_switch("Space")),
-            )
+            *(
+                (f"on_by_{name}_{width}", width, (press,), DEBTS_ON)
+                for width in (1500, 360)
+                for name, press in DEBTS_PRESSES
+            ),
+            *(
+                (f"off_by_{name}_{width}", width, (DEBTS_PRESSES[0][1], act), DEBTS_OFF)
+                for width in (1500, 360)
+                for name, act in (
+                    *DEBTS_PRESSES,
+                    ("reload", lambda test: test.reload_the_tab()),
+                )
+            ),
         ]
     )
-    def test_the_debts_switch_shows_the_debts_once_pressed(self, _, width, press):
+    def test_each_act_on_the_debts_switch_turns_it(self, _, width, acts, expected):
         self._open_the_debts(width)
 
-        press(self)
+        for act in acts:
+            act(self)
 
-        assert self._debts_switch() == DEBTS_ON
-
-    # a Worth save's reload draws it afresh, off (Q173)
-    @parameterized.expand(
-        [
-            (f"{name}_{width}", width, act)
-            for width in (1500, 360)
-            for name, act in (
-                ("click", lambda test: test._click_the_debts_switch()),
-                ("enter", lambda test: test._key_on_the_debts_switch("Enter")),
-                ("space", lambda test: test._key_on_the_debts_switch("Space")),
-                ("reload", lambda test: test.reload_the_tab()),
-            )
-        ]
-    )
-    def test_a_second_press_or_a_reload_turns_the_debts_switch_off(self, _, width, act):
-        self._open_the_debts(width)
-        self._click_the_debts_switch()
-
-        act(self)
-
-        assert self._debts_switch() == DEBTS_OFF
+        assert self._debts_switch() == expected
 
     def test_insert_clears_each_worth_row(self):
         AccountFactory(title="Account 0")
@@ -778,6 +1164,25 @@ class BookkeepingIndex(_Webtest):
             DEBTS_SWITCH,
         )
 
+    def _click_balance_late(self):
+        self.page.wait_for_timeout(500)
+        self.page.locator("#tab-balance").click()
+
+    def _waits_past_the_race_cut(self) -> bool:
+        """Whether a wait may last a second past `race`'s cut."""
+        ends = self.page.evaluate("() => performance.now()") + (RACE_WAIT + 1) * 1000
+        try:
+            self.page.wait_for_function("(ends) => performance.now() > ends", arg=ends)
+        except PlaywrightTimeoutError:
+            return False
+        return True
+
+    def _timeline_runs(self) -> bool:
+        """Whether the page's animation clock moves over 100 ms."""
+        before = self.page.evaluate("() => document.timeline.currentTime")
+        self.page.wait_for_timeout(100)
+        return self.page.evaluate("(t) => document.timeline.currentTime > t", before)
+
     def press_the_pill(self, url_name):
         url = reverse(url_name)
         self.page.locator(f".quick-add__pill[hx-get='{url}']").first.click()
@@ -790,15 +1195,52 @@ class BookkeepingChartTabs(_Webtest):
     # opened by its URL is the reload test's row
     @parameterized.expand(
         [
-            ("index", INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
-            ("month", MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 3),
+            ("index", _no_rows, INDEX_TABS["overview"].url, "charts", CHART_ROOTS, 3),
+            ("month", _no_rows, MONTH_TABS["days"].url, "plan", MONTH_CHART_ROOTS, 3),
+            (
+                "summary",
+                _summary_years,
+                "/summary/balance/5/",
+                "balance",
+                SUMMARY_CHART_ROOTS,
+                3,
+            ),
+            (
+                "summary_saved",
+                _saved_years,
+                "/summary/balance/5/",
+                "saved",
+                SAVED_CHART_ROOT,
+                1,
+            ),
+            (
+                "summary_funds",
+                _funds_last_years,
+                "/summary/balance/5/",
+                "funds",
+                FUNDS_CHART_ROOTS,
+                6,
+            ),
+            (
+                "summary_expenses",
+                _picked_items,
+                "/summary/balance/5/",
+                "expenses",
+                SMALL_CHART_ROOTS,
+                3,
+            ),
         ]
     )
-    def test_a_charts_tab_draws_its_charts_by_click(self, _, url, tab, roots, drawn):
+    @time_machine.travel("1999-06-15")
+    def test_a_charts_tab_draws_its_charts_by_click(
+        self, _, seed, url, tab, roots, drawn
+    ):
+        seed()
+        errors = self.watch_page_errors()
         self.open(url)
         self.click_tab(tab)
 
-        assert drawn_charts(self.page, roots) == drawn
+        assert (drawn_charts(self.page, roots), errors) == (drawn, [])
 
     # opened by its URL and reloaded twice: a chart drawn by a script inside the tab
     # would draw again on every swap; a tab with no chart must find none to redraw;
@@ -807,6 +1249,7 @@ class BookkeepingChartTabs(_Webtest):
         [
             (
                 "index_overview",
+                _no_rows,
                 INDEX_TABS["overview"].url,
                 CHART_ROOTS,
                 _draws,
@@ -814,6 +1257,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "index_charts",
+                _no_rows,
                 INDEX_TABS["charts"].url,
                 CHART_ROOTS,
                 _draws,
@@ -821,6 +1265,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "month_days",
+                _no_rows,
                 MONTH_TABS["days"].url,
                 MONTH_CHART_ROOTS,
                 _draws,
@@ -828,6 +1273,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "month_plan",
+                _no_rows,
                 MONTH_TABS["plan"].url,
                 MONTH_CHART_ROOTS,
                 _draws,
@@ -835,14 +1281,23 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "index_overview_errors",
+                _no_rows,
                 INDEX_TABS["overview"].url,
                 CHART_ROOTS,
                 _errors,
                 [],
             ),
-            ("index_charts_errors", INDEX_TABS["charts"].url, CHART_ROOTS, _errors, []),
+            (
+                "index_charts_errors",
+                _no_rows,
+                INDEX_TABS["charts"].url,
+                CHART_ROOTS,
+                _errors,
+                [],
+            ),
             (
                 "month_days_errors",
+                _no_rows,
                 MONTH_TABS["days"].url,
                 MONTH_CHART_ROOTS,
                 _errors,
@@ -850,19 +1305,99 @@ class BookkeepingChartTabs(_Webtest):
             ),
             (
                 "month_plan_errors",
+                _no_rows,
                 MONTH_TABS["plan"].url,
                 MONTH_CHART_ROOTS,
                 _errors,
                 [],
             ),
+            # the Summary's Tab opened at a Span other than the root's
+            (
+                "summary_balance",
+                _summary_years,
+                "/summary/balance/10/",
+                SUMMARY_CHART_ROOTS,
+                _draws,
+                [3, ["redrawn"] * 3, 3],
+            ),
+            (
+                "summary_balance_errors",
+                _summary_years,
+                "/summary/balance/10/",
+                SUMMARY_CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            (
+                "summary_saved",
+                _saved_years,
+                "/summary/saved/10/",
+                SAVED_CHART_ROOT,
+                _draws,
+                [1, ["redrawn"], 1],
+            ),
+            (
+                "summary_saved_errors",
+                _saved_years,
+                "/summary/saved/10/",
+                SAVED_CHART_ROOT,
+                _errors,
+                [],
+            ),
+            (
+                "summary_funds",
+                _funds_last_years,
+                "/summary/funds/10/",
+                FUNDS_CHART_ROOTS,
+                _draws,
+                [6, ["redrawn"] * 6, 6],
+            ),
+            (
+                "summary_funds_errors",
+                _funds_last_years,
+                "/summary/funds/10/",
+                FUNDS_CHART_ROOTS,
+                _errors,
+                [],
+            ),
+            # opened with no `types`: the six biggest, here all three
+            (
+                "summary_expenses",
+                _picked_items,
+                "/summary/expenses/10/",
+                SMALL_CHART_ROOTS,
+                _draws,
+                [3, ["redrawn"] * 3, 3],
+            ),
+            (
+                "summary_expenses_errors",
+                _picked_items,
+                "/summary/expenses/10/",
+                SMALL_CHART_ROOTS,
+                _errors,
+                [],
+            ),
         ]
     )
-    def test_a_reloaded_tab_redraws_cleanly(self, _, url, roots, read, expected):
+    @time_machine.travel("1999-06-15")
+    def test_a_reloaded_tab_redraws_cleanly(self, _, seed, url, roots, read, expected):
+        seed()
         self.open(url)
 
         reloads = [reload_charts(self, roots) for _ in range(2)]
 
         assert [read(reload) for reload in reloads] == [expected] * 2
+
+    # Balansas' three charts go with their Tab: none is kept behind the one drawn
+    @time_machine.travel("1999-06-15")
+    def test_a_summary_tab_keeps_no_chart_of_the_one_before(self):
+        _saved_years()
+        self.open("/summary/balance/5/")
+        self.click_tab("saved")
+
+        assert self.page.evaluate(
+            "() => Highcharts.charts.filter(c => c).map(c => c.renderTo.id)"
+        ) == ["chart-saved-container"]
 
 
 @pytest.mark.webtest
@@ -1092,29 +1627,21 @@ class BookkeepingMonth(_Webtest):
 
         assert self.y_axis_labels(chart) == labels
 
-    # the plan's figure is a label, not a point: under the pointer it opens no tooltip
-    def test_the_plan_chart_opens_no_tooltip_on_a_plan_figure(self):
-        self._open_plan(PLAN_STATES)
+    def _hover_a_plan_figure(self):
         figure = self._plan_element(
             "return chart.series[1].points[0].dataLabel.element;"
         )
-
         # no actionability wait: a label under its chart's tracker is no click target
         figure.hover(force=True)
 
-        assert (
-            self._read_plan(
-                "return chart.tooltip.isHidden === false ? 'open' : 'shut';"
-            )
-            == "shut"
-        )
-
-    # each fact's and plan's figure, none for 0, and the tooltip; a plan draws no mark
-    # and the chart no legend: the Panel's HTML one names the states (Q77-Q86)
+    # each fact's and plan's figure, none for 0, the tooltip; a plan is a label with no
+    # mark or tooltip, the chart no legend: the Panel's names the states (Q77-Q86)
     @parameterized.expand(
         [
             (
                 "figures",
+                {"rows": PLAN_PLACES},
+                _still,
                 "return chart.series.map(series => Object.fromEntries(series.points"
                 ".filter(point => point.dataLabel)"
                 ".map(point => [point.category, point.dataLabel.textStr])));",
@@ -1144,6 +1671,8 @@ class BookkeepingMonth(_Webtest):
             ),
             (
                 "tooltip",
+                {"rows": PLAN_PLACES},
+                _still,
                 tooltip_at(0) + " return tip;",
                 _is(
                     ["Over", "Faktas: 400€", "Planas: 300€"],
@@ -1151,73 +1680,74 @@ class BookkeepingMonth(_Webtest):
             ),
             (
                 "plan_marks",
+                {"rows": PLAN_PLACES},
+                _still,
                 "return chart.series[1].points.some(point => point.graphic);",
                 _is(False),
             ),
             (
                 "no_chart_legend",
+                {"rows": PLAN_STATES},
+                _still,
                 "return Boolean(chart.legend.display);",
                 _is(False),
-                (PLAN_STATES,),
+            ),
+            (
+                "no_tooltip_on_a_plan_figure",
+                {"rows": PLAN_STATES},
+                lambda test: test._hover_a_plan_figure(),
+                "return chart.tooltip.isHidden === false ? 'open' : 'shut';",
+                _is("shut"),
             ),
         ]
     )
     def test_the_plan_chart_draws_its_figures_and_tooltip_alone(
-        self, _, read, expected, opened=(PLAN_PLACES,)
+        self, _, opened, act, read, expected
     ):
-        self._open_plan(*opened)
+        self._open_plan(**opened)
+
+        act(self)
 
         assert self._read_plan(read) == expected(self)
 
-    # per Plan chart row, in its order, this year's bar and last year's; today's month
-    # adds last year's whole month as a mark, a coming month draws last year's alone
+    # per row, this year's bar and last year's (today's adds last year's whole month,
+    # a coming one last year's alone); euros, a tooltip naming it; 0 draws nothing
     @parameterized.expand(
         [
-            ("todays_month", date(1999, 1, 19), [2, 2, 2]),
-            ("past_month", date(1999, 2, 10), [2, 2]),
-            ("coming_month", date(1998, 12, 10), [2]),
-        ]
-    )
-    def test_the_last_year_chart_draws_the_plan_charts_rows(self, _, today, points):
-        _spend_on(
-            [
-                (date(year, 1, 2), title, cents)
-                for title, cents in (("Kuras", 1000), ("Maistas", 3000))
-                for year in (1999, 1998)
-            ]
-        )
-
-        self._open_last_year(today)
-
-        assert [
-            self._read_plan("return chart.xAxis[0].categories;"),
-            *self.read_chart(
-                LAST_YEAR_CHART,
-                "return [c.xAxis[0].categories, c.series.map(s => s.points.length)];",
+            *(
+                (
+                    f"rows_{name}",
+                    TWO_YEARS_OF_TWO_TYPES,
+                    today,
+                    _last_year_rows,
+                    [["Maistas", "Kuras"], ["Maistas", "Kuras"], points],
+                )
+                for name, today, points in (
+                    ("todays_month", date(1999, 1, 19), [2, 2, 2]),
+                    ("past_month", date(1999, 2, 10), [2, 2]),
+                    ("coming_month", date(1998, 12, 10), [2]),
+                )
             ),
-        ] == [["Maistas", "Kuras"], ["Maistas", "Kuras"], points]
-
-    # whole euros on each bar and in the tooltip, which names the mark; a bar of 0
-    # prints no figure, and a whole month of 0 draws no mark
-    @parameterized.expand(
-        [
             (
                 "figures",
                 WHOLE_EUROS,
-                "return c.series.map(s => s.points.map(p => p.dataLabel?.textStr));",
+                date(1999, 1, 19),
+                _last_year(BAR_FIGURES),
                 [["123"], ["50"], [None]],
             ),
             # Kuras spent nothing last year: its bar of 0 prints no figure
             (
                 "no_figure_on_0",
                 MARK_PAST_A_FIGURE,
-                "return c.series.map(s => s.points.map(p => p.dataLabel?.textStr));",
+                date(1999, 1, 19),
+                _last_year(BAR_FIGURES),
                 [["113", "50"], ["98", None], [None]],
             ),
             (
                 "tooltip",
                 WHOLE_EUROS,
-                tip_on_the_first_bar(0),
+                date(1999, 1, 19),
+                _last_year(tip_on_the_first_bar(0)),
                 [
                     "Maistas",
                     "1999 iki 19 d.: 123€",
@@ -1229,23 +1759,25 @@ class BookkeepingMonth(_Webtest):
             (
                 "tooltip_of_a_row_unmarked",
                 MARK_PAST_A_FIGURE,
-                tip_on_the_first_bar(1),
+                date(1999, 1, 19),
+                _last_year(tip_on_the_first_bar(1)),
                 ["Kuras", "1999 iki 19 d.: 50€", "1998 iki 19 d.: 0€"],
             ),
             (
                 "marked_rows",
                 MARK_PAST_A_FIGURE,
-                "return c.get('whole-month').points.map(p => p.category);",
+                date(1999, 1, 19),
+                _last_year("return c.get('whole-month').points.map(p => p.category);"),
                 ["Maistas"],
             ),
         ]
     )
-    def test_the_last_year_chart_draws_its_figures(self, _, spent, read, expected):
+    def test_the_last_year_chart_draws_its_rows(self, _, spent, today, read, expected):
         _spend_on(spent)
 
-        self._open_last_year(date(1999, 1, 19))
+        self._open_last_year(today)
 
-        assert self.read_chart(LAST_YEAR_CHART, read) == expected
+        assert read(self) == expected
 
     def _open_last_year(self, today: date):
         """January 1999's Planas on `today`, once the Last year chart has drawn."""
@@ -1283,105 +1815,74 @@ class BookkeepingMonth(_Webtest):
         """The element `read` returns, run on `chart`, the Plan chart."""
         return self.chart_element(PLAN_CHART, "const chart = c;" + read)
 
-    # 26 spent on the 2nd. The 26th, 10 planned a day: the month ends 5 lower, the
-    # tooltip names the fact first. The 3rd at 10,33: -268,67, -30,99 in whole euros
+    # 26 spent on the 2nd; the 26th, 10 planned a day, ends 5 lower. Days labelled
+    # each from 768 px, each third below (Q333, Q355); months as A4, A5 draw them
     @parameterized.expand(
         [
             (
                 "figures",
-                THE_26TH,
-                1000,
+                {"today": THE_26TH, "day_plan": 1000},
                 FREE_MONEY_FIGURE_TEXTS,
                 [[26, "-26€"], [31, "-31€"]],
             ),
             (
                 "tooltip",
-                THE_26TH,
-                1000,
+                {"today": THE_26TH, "day_plan": 1000},
                 FREE_MONEY_TOOLTIP_ON_THE_3RD,
                 ["3", "Faktas: -26€", "Planas: -30€"],
             ),
             (
                 "today_chip",
-                THE_26TH,
-                1000,
+                {"today": THE_26TH, "day_plan": 1000},
                 "return c.xAxis[0].plotLinesAndBands[0].label.element.textContent;",
                 "Šiandien",
             ),
             # the projection is no point the tooltip names
             (
                 "projection_untracked",
-                THE_26TH,
-                1000,
+                {"today": THE_26TH, "day_plan": 1000},
                 "return c.series.map(s => Boolean(s.tracker));",
                 [True, True, False],
             ),
             (
                 "whole_euro_figures",
-                date(1999, 1, 3),
-                1033,
+                {"today": date(1999, 1, 3), "day_plan": 1033},
                 FREE_MONEY_FIGURE_TEXTS,
                 [[3, "-26€"], [31, "-269€"]],
             ),
             (
                 "whole_euro_tooltip",
-                date(1999, 1, 3),
-                1033,
+                {"today": date(1999, 1, 3), "day_plan": 1033},
                 FREE_MONEY_TOOLTIP_ON_THE_3RD,
                 ["3", "Faktas: -26€", "Planas: -31€"],
             ),
+            ("days_wide", {}, SHOWN_DAYS, [str(day) for day in range(1, 32)]),
+            (
+                "days_phone",
+                {"width": 360},
+                SHOWN_DAYS,
+                [str(day) for day in range(1, 32, 3)],
+            ),
+            *(
+                (
+                    f"month_{name}",
+                    {"spent": 0, "today": today, "day_plan": day_plan},
+                    POINTS_AND_RULES,
+                    expected,
+                )
+                for name, today, day_plan, expected in (
+                    ("today", date(1999, 1, 26), 1000, [[26, 31, 2], 1]),
+                    ("past", date(1999, 2, 10), 1000, [[31, 31], 0]),
+                    ("coming", date(1998, 12, 10), 1000, [[0, 31], 0]),
+                    ("no_plans_at_all", date(1999, 2, 10), 0, [[31, 31], 0]),
+                )
+            ),
         ]
     )
-    def test_the_free_money_chart_draws_todays_month(
-        self, _, today, day_plan, read, expected
-    ):
-        self._open_free_money(spent=2600, today=today, day_plan=day_plan)
+    def test_the_free_money_chart_draws_its_month(self, _, opened, read, expected):
+        self._open_free_money(**opened)
 
         assert self.read_chart(FREE_MONEY_CHART, read) == expected
-
-    # every day labelled from 768 px up, every third day below it (Q333, Q355)
-    @parameterized.expand(
-        [
-            ("wide", 1280, [str(day) for day in range(1, 32)]),
-            ("phone", 360, [str(day) for day in range(1, 32, 3)]),
-        ]
-    )
-    def test_the_free_money_chart_labels_its_days_by_width(self, _, width, labels):
-        self._open_free_money(width=width)
-
-        assert (
-            self.read_chart(
-                FREE_MONEY_CHART,
-                "const shown = [...c.container.querySelectorAll("
-                "'.highcharts-xaxis-labels text')]"
-                ".filter(t => getComputedStyle(t).visibility !== 'hidden'"
-                " && t.getBBox().width > 0);"
-                " return shown.map(t => t.textContent);",
-            )
-            == labels
-        )
-
-    # today's month draws its fact to today, a projection and a today rule; a past month
-    # its whole fact, a coming month none; with no plans it is still drawn (A4, A5)
-    @parameterized.expand(
-        [
-            ("today", date(1999, 1, 26), 1000, [[26, 31, 2], 1]),
-            ("past", date(1999, 2, 10), 1000, [[31, 31], 0]),
-            ("coming", date(1998, 12, 10), 1000, [[0, 31], 0]),
-            ("no_plans_at_all", date(1999, 2, 10), 0, [[31, 31], 0]),
-        ]
-    )
-    def test_the_free_money_chart_draws_its_month(self, _, today, day_plan, expected):
-        self._open_free_money(spent=0, today=today, day_plan=day_plan)
-
-        assert (
-            self.read_chart(
-                FREE_MONEY_CHART,
-                "return [c.series.map(s => s.points.length),"
-                " c.xAxis[0].plotLinesAndBands.length];",
-            )
-            == expected
-        )
 
     # 0 and its rule stay on the axis in a month wholly above it (A11) and far below it,
     # its savings 30.000 past no income, so no tick of its own reaches 0 (Q350)
@@ -1449,6 +1950,15 @@ def _tab_to(selector: str):
 
 @pytest.mark.webtest
 class BookkeepingMonthDetailedAndSummary(_Webtest):
+    def _printed_figures(self, container: str) -> list[list[str]]:
+        """Each series' data labels a reader sees."""
+        return self.read_chart(
+            container,
+            "return c.series.map(s => s.points.filter(p => p.dataLabel"
+            " && p.dataLabel.visibility !== 'hidden')"
+            ".map(p => p.dataLabel.element.textContent));",
+        )
+
     def _open_detailed(self):
         """Detailed, an income added."""
         IncomeFactory()
@@ -1568,38 +2078,614 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
         assert self.page.evaluate("() => document.activeElement.id") == part[1:]
 
-    # 1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
-    # all incomes are 200; 2000, Coming, is the chart's second year and draws a gap
+    # the load draws the Spans again, and the focus stays on the one pressed
     @time_machine.travel("1999-06-15")
-    def test_the_summary_draws_each_years_monthly_incomes_in_euros(self):
-        salary = IncomeTypeFactory(title="Salary", type="salary")
-        other = IncomeTypeFactory(title="Other", type="other")
-        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=salary)
-        IncomeFactory(date=date(1998, 1, 1), price=120000, income_type=other)
-        IncomeFactory(date=date(2000, 1, 1), price=120000, income_type=salary)
+    def test_a_keyed_span_keeps_the_focus(self):
+        _summary_years()
         self.open(reverse("bookkeeping:summary"))
-
-        # a chart its script never drew reads undefined
-        drawn = self.read_chart(
-            "chart-incomes-container",
-            "return c && c.series.map(s => [s.name, s.options.data]);",
-        )
-        assert drawn == [
-            ["Vidutinis atlyginimas, €", [100, None]],
-            ["Vidutinės pajamos", [200, None]],
-        ]
-
-    # the summary pins a table and loads no pin library
-    # (test_the_summary_draws_a_pinned_table_with_no_pin_library)
-    def test_a_swap_beside_a_table_with_no_pin_library_throws_nothing(self):
-        self.open(reverse("bookkeeping:summary_savings_and_incomes"))
-        self.page.evaluate(
-            "() => {"
-            + CATCH_ERRORS
-            + f" htmx.ajax('GET', '{reverse('incomes:new')}', '#mainModal'); }}"
-        )
+        _tab_to("#summary-spans .span-item:nth-child(2)")(self)
+        self.page.keyboard.press("Enter")
         self.wait_until_idle()
-        # the errors are read once the swap has landed
-        self.page.locator("#mainModal .modal-form").wait_for(state="attached")
 
-        assert self.page.evaluate("() => errors") == []
+        assert self.page.evaluate("() => document.activeElement.textContent") == (
+            "10 metų"
+        )
+
+    # the last Span clicked wins: Visi metai's twelve years are drawn, and the late
+    # answer to 10 metų, clicked before it, is not drawn over them
+    @time_machine.travel("1999-06-15")
+    def test_the_last_span_clicked_is_the_span_drawn(self):
+        _summary_years()
+        drawn = (
+            "() => document.querySelector("
+            "'#summary-subnav .span-item[aria-current]')?.textContent === 'Visi metai'"
+        )
+        self.open(reverse("bookkeeping:summary"))
+        self.click_tab("balance")
+        self.race(
+            "/summary/balance/10/",
+            lambda: self.page.locator(".span-item", has_text="10").click(),
+            lambda: self.page.locator(".span-item", has_text="Visi").click(),
+            drawn,
+        )
+
+        assert [
+            self.page.url.removeprefix(self.live_server_url),
+            self.page.locator(
+                "#summary-subnav .span-item[aria-current]"
+            ).text_content(),
+            self.read_chart(
+                "chart-balance-container", "return c.xAxis[0].categories.length;"
+            ),
+        ] == ["/summary/balance/all/", "Visi metai", 12]
+
+    # each series' euros and figures (averages 1999's: 2000 is Coming; Likutis all but
+    # an even year's; a share where earned), then a year's tooltip lines
+    @parameterized.expand(
+        [
+            (
+                "monthly_incomes",
+                _monthly_incomes,
+                "chart-incomes-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Atlyginimas", [100, 120, None], ["0,1k"]],
+                    ["Visos pajamos", [200, 180, None], ["0,2k"]],
+                ],
+            ),
+            (
+                "expenses_in_one_year",
+                _incomes_and_expenses([(1999, 50000)]),
+                "chart-balance-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Pajamos", [1000, 2000], []],
+                    ["Išlaidos", [0, 500], []],
+                    ["Likutis", [1000, 1500], ["1,0k", "1,5k"]],
+                ],
+            ),
+            (
+                "expenses_in_a_year_without_incomes",
+                _incomes_and_expenses([(1997, 30000), (1998, 40000), (1999, 50000)]),
+                "chart-balance-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Pajamos", [0, 1000, 2000], []],
+                    ["Išlaidos", [300, 400, 500], []],
+                    ["Likutis", [-300, 600, 1500], ["-0,3k", "0,6k", "1,5k"]],
+                ],
+            ),
+            (
+                "an_even_year",
+                _incomes_and_expenses([(1998, 100000), (1999, 50000)]),
+                "chart-balance-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Pajamos", [1000, 2000], []],
+                    ["Išlaidos", [1000, 500], []],
+                    ["Likutis", [0, 1500], ["1,5k"]],
+                ],
+            ),
+            (
+                "income_types",
+                _income_types,
+                "chart-incomes-types-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Alga", [900, 800, 0], ["90,0%", "80,0%"]],
+                    ["Kita", [100, 200, 300], []],
+                ],
+            ),
+            # Q39: incomes alone, savings alone, neither; Q25.1: no share
+            (
+                "saved",
+                _saved_years,
+                "chart-saved-container",
+                SUMMARY_FIGURES,
+                [
+                    ["Pajamos", [0, 1000, 2000, 0], []],
+                    ["Taupymas", [0, 0, 500, 300], []],
+                ],
+            ),
+            # A2, A9: a bar as high as its Value, a loss year's fill stopped at it and
+            # the money gone above; the Value printed over each bar
+            (
+                "funds",
+                _funds_years,
+                FUNDS_CHART,
+                SUMMARY_FIGURES,
+                [
+                    ["Investuota", [1000, 1300, 1300], []],
+                    ["Pelnas", [200, 0, 0], []],
+                    ["Nuostolis", [0, 200, 200], ["1,2k", "1,3k", "1,3k"]],
+                ],
+            ),
+            # A8: the tooltip opens over the invested fill and over the loss
+            (
+                "tooltip_funds_fill",
+                _funds_years,
+                FUNDS_SUM_CHART,
+                tooltip_on_mark("invested", 0) + " return tip;",
+                ["1997", "Vertė: 1.200€", "Investuota: 1.000€", "Pelnas: 200€, 20,0%"],
+            ),
+            (
+                "tooltip_funds_loss",
+                _funds_years,
+                FUNDS_SUM_CHART,
+                tooltip_on_mark("loss", 1) + " return tip;",
+                [
+                    "1998",
+                    "Vertė: 1.500€",
+                    "Investuota: 1.700€",
+                    "Nuostolis: -200€, -11,8%",
+                ],
+            ),
+            # a loss that reads 0 has no sign
+            (
+                "tooltip_funds_a_loss_that_reads_0",
+                _a_fund_down_30_cents,
+                FUNDS_SUM_CHART,
+                tooltip_on_mark("invested", 0) + " return tip[3];",
+                "Nuostolis: 0€, 0,0%",
+            ),
+            (
+                "tooltip_balance",
+                _incomes_and_expenses([(1999, 50000)]),
+                "chart-balance-container",
+                tooltip_at(1) + " return tip;",
+                ["1999", "Pajamos: 2.000€", "Išlaidos: 500€", "Likutis: 1.500€"],
+            ),
+            (
+                "tooltip_monthly_incomes",
+                _monthly_incomes,
+                "chart-incomes-container",
+                tooltip_at(1) + " return tip;",
+                ["1999", "Atlyginimas: 120€", "Visos pajamos: 180€"],
+            ),
+            (
+                "tooltip_income_types",
+                _income_types,
+                "chart-incomes-types-container",
+                tooltip_at(1) + " return tip;",
+                ["1998", "Alga: 80,0%, 800€", "Kita: 20,0%, 200€"],
+            ),
+            (
+                "tooltip_saved",
+                _saved_years,
+                "chart-saved-container",
+                tooltip_at(2) + " return tip;",
+                ["1998", "Pajamos: 2.000€", "Taupymas: 500€"],
+            ),
+            # Q25.1: one pane, the money axis
+            (
+                "saved_axes",
+                _saved_years,
+                "chart-saved-container",
+                "return c.yAxis.map(axis => axis.options.title.text);",
+                ["€ per metus"],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_draws_each_years_figures_and_tooltips(
+        self, _, seed, container, read, expected
+    ):
+        seed()
+        self.open(f"{SUMMARY_TAB_PATHS[container]}5/")
+
+        assert self.read_chart(container, read) == expected
+
+    # a figure shows while its mark holds it, on each redraw: Likutis' from 30 px a
+    # year (PH-4), shares none wider than a bar (Q05.9), each no taller (Q05.21)
+    @parameterized.expand(
+        [
+            (
+                "likutis_crowded",
+                _summary_years,
+                360,
+                "chart-balance-container",
+                _as_opened,
+                [[], [], []],
+            ),
+            (
+                "shares_wider_than_bars",
+                _summary_years,
+                360,
+                "chart-incomes-types-container",
+                _as_opened,
+                [[]],
+            ),
+            # at 560 px 1999's 9,1 % fits its 33 px bar, 1994-1998's 100,0 % does not
+            (
+                "one_share_wider_than_its_bar",
+                _one_narrow_share,
+                560,
+                "chart-incomes-types-container",
+                _as_opened,
+                [[], [], [], []],
+            ),
+            (
+                "a_share_taller_than_its_bar",
+                _a_short_bar,
+                1500,
+                "chart-incomes-types-container",
+                _as_opened,
+                [["90,0%", "80,0%"], []],
+            ),
+            (
+                "a_share_taller_than_its_bar_after_a_toggle",
+                _a_short_bar,
+                1500,
+                "chart-incomes-types-container",
+                _toggle_the_second_series,
+                [["90,0%", "80,0%"], []],
+            ),
+            (
+                "shares_wider_than_bars_after_narrowing",
+                _one_narrow_share,
+                1500,
+                "chart-incomes-types-container",
+                _narrow_to_360,
+                [[], [], [], []],
+            ),
+            (
+                "shares_back_after_widening",
+                _one_narrow_share,
+                360,
+                "chart-incomes-types-container",
+                _widen_to_1500,
+                [
+                    ["100,0%", "100,0%", "100,0%", "100,0%", "100,0%", "9,1%"],
+                    [],
+                    [],
+                    [],
+                ],
+            ),
+            (
+                "likutis_crowded_after_narrowing",
+                _summary_years,
+                1500,
+                "chart-balance-container",
+                _narrow_to_360,
+                [[], [], []],
+            ),
+            # each year's net is 1.000,00 + year less 500,00 + year
+            (
+                "likutis_back_after_widening",
+                _summary_years,
+                360,
+                "chart-balance-container",
+                _widen_to_1500,
+                [[], [], ["0,5k"] * 12],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_summary_prints_no_figure_its_mark_cannot_hold(
+        self, _, seed, width, container, redraw, printed
+    ):
+        seed()
+        self.open_at(f"{SUMMARY_TAB_PATHS[container]}all/", width)
+        redraw(self, container)
+
+        assert self._printed_figures(container) == printed
+
+
+PICKER_BOX = "#expense-picker input[value='{}']"
+RESULT_COLUMNS = (
+    "() => [...(document.querySelector('#expense-results thead')?.querySelectorAll('th')"
+    " ?? [])].map(th => th.textContent.trim()).slice(1, -1)"
+)
+TICKED = (
+    "() => [...document.querySelectorAll('#expense-picker .picker__box:checked')]"
+    ".map(box => box.nextElementSibling.dataset.title)"
+)
+SEARCH = "#expense-picker-search"
+SHOWN_ROWS = (
+    "() => [...document.querySelectorAll('#expense-picker [data-title]')]"
+    ".filter(row => row.checkVisibility()).map(row => row.dataset.title)"
+)
+
+
+PICKER_OPEN = "document.querySelector('details.picker').open"
+
+
+def _untick(test, items, title):
+    test.page.locator(PICKER_BOX.format(items[title])).uncheck()
+    test.wait_until_idle()
+
+
+def _untick_every_box(test, items, title):
+    for each in items:
+        _untick(test, items, each)
+
+
+def _untick_by_chip(test, items, title):
+    test.page.locator("#expense-results .chip", has_text=title).click()
+    test.wait_until_idle()
+
+
+def _back(test, items, title):
+    _untick(test, items, title)
+    test.page.go_back()
+    test.wait_until_idle()
+
+
+def _reloaded(test, items, title):
+    _untick(test, items, title)
+    test.reload_the_tab()
+
+
+def _resized_to(width: int):
+    return lambda test: test.page.set_viewport_size({"width": width, "height": 900})
+
+
+def _press_the_picker(test):
+    test.page.locator(".picker__head").focus()
+    test.page.keyboard.press("Enter")
+
+
+def _drawn_and_url(test):
+    """The table's columns, the titles of the boxes ticked, and the url."""
+    return (
+        test.page.evaluate(RESULT_COLUMNS),
+        test.page.evaluate(TICKED),
+        test.page.url.removeprefix(test.live_server_url),
+    )
+
+
+@pytest.mark.webtest
+class BookkeepingSummaryExpenses(_Webtest):
+    def _open(self):
+        items = _picked_items()
+        self.open(reverse("bookkeeping:summary"))
+        self.click_tab("expenses")
+        return items
+
+    # A8: a tick, a chip's ×, Back, a save's reload and the last box unticked (nothing
+    # ticked, not the six biggest) each draw the results of the selection the URL holds
+    @parameterized.expand(
+        [
+            (
+                "tick",
+                _untick,
+                ["Duona", "Žaislai"],
+                "?types={Duona}&types={Žaislai}",
+            ),
+            (
+                "chip",
+                _untick_by_chip,
+                ["Duona", "Žaislai"],
+                "?types={Duona}&types={Žaislai}",
+            ),
+            ("back", _back, ["Duona", "Kava", "Žaislai"], ""),
+            (
+                "reload",
+                _reloaded,
+                ["Duona", "Žaislai"],
+                "?types={Duona}&types={Žaislai}",
+            ),
+            ("every_box", _untick_every_box, [], "?types="),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_an_act_draws_the_results_of_the_selection_in_the_url(
+        self, _, act, columns, query
+    ):
+        items = self._open()
+        act(self, items, "Kava")
+
+        assert _drawn_and_url(self) == (
+            columns,
+            columns,
+            "/summary/expenses/5/" + query.format(**items),
+        )
+
+    # A8: the search box and its text stand outside what a tick swaps
+    @time_machine.travel("1999-06-15")
+    def test_a_tick_keeps_the_search_text(self):
+        items = self._open()
+        self.page.locator(SEARCH).fill("du")
+        _untick(self, items, "Duona")
+
+        assert (
+            self.page.locator(SEARCH).input_value(),
+            self.page.evaluate(RESULT_COLUMNS),
+        ) == ("du", ["Kava", "Žaislai"])
+
+    # A9: two ticks in a row draw the second's results, whichever answer lands last
+    @time_machine.travel("1999-06-15")
+    def test_the_last_tick_is_the_selection_drawn(self):
+        items = self._open()
+        self.race(
+            f"types={items['Duona']}&",
+            lambda: self.page.locator(PICKER_BOX.format(items["Kava"])).uncheck(),
+            lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
+            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+        )
+
+        assert _drawn_and_url(self) == (
+            ["Žaislai"],
+            ["Žaislai"],
+            f"/summary/expenses/5/?types={items['Žaislai']}",
+        )
+
+    # a tick cancels a clicked Tab's load: Išlaidos stays the one marked open
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_whose_load_a_tick_cancels_is_not_marked_open(self):
+        items = self._open()
+        self.race(
+            "/summary/funds/5/",
+            lambda: self.page.locator("#tab-funds").click(),
+            lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
+            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+        )
+
+        assert self.page.evaluate(
+            "() => [[...document.querySelectorAll('[role=tab].active')]"
+            ".map(tab => tab.id),"
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby')]"
+        ) == [["tab-expenses"], "tab-expenses"]
+
+    # from 992 px the Picker stands open whatever is pressed; under it, it folds
+    @parameterized.expand(
+        [
+            ("widened", 991, _resized_to(992), (False, True)),
+            ("narrowed", 992, _resized_to(991), (True, False)),
+            ("pressed_narrow", 991, _press_the_picker, (False, True)),
+            ("pressed_wide", 992, _press_the_picker, (True, True)),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_picker_folds_on_a_narrow_window_alone(self, _, width, act, opened):
+        self.page.set_viewport_size({"width": width, "height": 900})
+        self._open()
+        before = self.page.evaluate(PICKER_OPEN)
+        act(self)
+        self.wait_two_frames()
+
+        assert (before, self.page.evaluate(PICKER_OPEN)) == opened
+
+    # A10, Q22: the search folds case and accents; a name's match keeps its type's row,
+    # a type's match keeps all its names
+    @parameterized.expand(
+        [
+            ("folded", "zaislai", ["Žaislai", "Lėlės"]),
+            ("a_name", "pupel", ["Kava", "Pupelės"]),
+            ("a_type", "KAVA", ["Kava", "Malta", "Pupelės"]),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_search_shows_the_rows_it_matches(self, _, query, shown):
+        self._open()
+        self.page.locator(SEARCH).fill(query)
+        self.wait_two_frames()
+
+        assert self.page.evaluate(SHOWN_ROWS) == shown
+
+    # A1: each tick redraws a Small chart per chosen item, once, keeps none it took out
+    # (`live`), and a second swap throws nothing
+    @parameterized.expand(
+        [
+            ("one_tick", ["Kava"], {"roots": 2, "live": 2, "draws": 2, "errors": []}),
+            (
+                "two_ticks",
+                ["Kava", "Duona"],
+                {"roots": 1, "live": 1, "draws": 3, "errors": []},
+            ),
+            # the last box unticked draws the notice, no data to draw from
+            (
+                "every_box",
+                ["Kava", "Duona", "Žaislai"],
+                {"roots": 0, "live": 0, "draws": 3, "errors": []},
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_each_tick_draws_a_small_chart_per_chosen_item(self, _, unticked, drawn):
+        items = self._open()
+        self.page.evaluate(
+            "() => {" + CATCH_ERRORS + " window.draws = 0;"
+            " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++); }"
+        )
+        for title in unticked:
+            _untick(self, items, title)
+
+        assert (
+            self.page.evaluate(
+                f"() => ({{roots: document.querySelectorAll('{SMALL_CHART_ROOTS}')"
+                ".length, live: Highcharts.charts.filter(c => c).length,"
+                " draws: window.draws, errors: window.errors})"
+            )
+            == drawn
+        )
+
+    # A3, Q36: totals and figures by `paperMoney`, tooltips by `paperEuros`, one y top
+    # (2026: Duona 300,00, Kava 200,00, Žaislai 100,00; Arbata nothing, Q37's flat)
+    @parameterized.expand(
+        [
+            ("totals", SMALL_CHART_TOTAL, ["0", "0,3k", "0,2k", "0,1k"]),
+            ("figures", SMALL_CHART_FIGURES, [[], ["0,3k"], ["0,2k"], ["0,1k"]]),
+            ("y_tops", "return c.yAxis[0].max;", [300] * 4),
+            (
+                "tooltips",
+                tooltip_at(4) + " return tip;",
+                [
+                    ["2026", "0€"],
+                    ["2026", "300€"],
+                    ["2026", "200€"],
+                    ["2026", "100€"],
+                ],
+            ),
+        ]
+    )
+    @time_machine.travel("2026-06-15")
+    def test_each_small_chart_prints_its_figures_on_one_y_top(self, _, read, expected):
+        items = _picked_items() | {"Arbata": ExpenseTypeFactory(title="Arbata").pk}
+        query = "&".join(f"types={pk}" for pk in items.values())
+        self.open(f"/summary/expenses/5/?{query}")
+
+        assert [
+            self.read_chart(f"chart-small-{items[title]}-container", read)
+            for title in ("Arbata", "Duona", "Kava", "Žaislai")
+        ] == expected
+
+    # A3, PH-4: years labelled as the plot allows, the running year always, figures
+    # where a year has 30 px, again on a resize; A4: no third render drops figures
+    @parameterized.expand(
+        [
+            ("years", 360, SMALL_CHART_YEARS, [*range(2018, 2027, 2)]),
+            ("years_widened", 560, SMALL_CHART_YEARS, [*range(2017, 2027)]),
+            ("figures", 360, SMALL_CHART_FIGURES, []),
+            ("figures_widened", 560, SMALL_CHART_FIGURES, ["0,1k"] * 10),
+            (
+                "renders",
+                360,
+                "let renders = 0; const off = Highcharts.addEvent("
+                "Highcharts.Chart, 'render', () => renders++);"
+                " drawSummaryExpenses(); off(); return renders;",
+                2,
+            ),
+        ]
+    )
+    @time_machine.travel("2026-06-15")
+    def test_a_small_chart_makes_only_the_labels_that_fit(
+        self, _, width, read, expected
+    ):
+        bread = ExpenseTypeFactory(title="Duona")
+        for year in range(2017, 2027):
+            ExpenseFactory(
+                date=date(year, 1, 1),
+                expense_type=bread,
+                expense_name=ExpenseNameFactory(parent=bread),
+                price=10000,
+            )
+        self.open_at(f"/summary/expenses/10/?types={bread.pk}", 360)
+        self.page.set_viewport_size({"width": width, "height": 900})
+        self.wait_for_charts_to_fit()
+
+        assert self.read_chart(f"chart-small-{bread.pk}-container", read) == expected
+
+    # A3b: an item whose one expense in the Span is 0 draws its zero line, no error
+    @time_machine.travel("2026-06-15")
+    def test_a_small_chart_of_nothing_spent_draws_its_zero_line(self):
+        nothing = ExpenseTypeFactory(title="Arbata")
+        ExpenseFactory(
+            date=date(2026, 1, 1),
+            expense_type=nothing,
+            expense_name=ExpenseNameFactory(parent=nothing),
+            price=0,
+        )
+        errors = self.watch_page_errors()
+        self.open(f"/summary/expenses/5/?types={nothing.pk}")
+
+        container = f"chart-small-{nothing.pk}-container"
+
+        assert (
+            self.y_axis_labels(container),
+            self.read_chart(
+                container,
+                f"return !!{_zero_part('value')}?.svgElem?.element.getAttribute('d');",
+            ),
+            errors,
+        ) == (["0"], True, [])

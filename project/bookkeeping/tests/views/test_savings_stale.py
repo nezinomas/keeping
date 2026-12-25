@@ -63,9 +63,11 @@ def _stale_row(client, user, panel, kind, year, later_worths):
     return row_cells(funds_table(client, panel), "Stale")
 
 
-@pytest.mark.parametrize("panel, kind, year, later_worths, shown, _profit", STALE_ROWS)
+@pytest.mark.parametrize(
+    "panel, kind, year, later_worths, shown, _profit_figure", STALE_ROWS
+)
 def test_a_fund_shows_its_latest_worth(
-    client_logged, main_user, panel, kind, year, later_worths, shown, _profit
+    client_logged, main_user, panel, kind, year, later_worths, shown, _profit_figure
 ):
     row = _stale_row(client_logged, main_user, panel, kind, year, later_worths)
 

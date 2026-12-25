@@ -5,8 +5,11 @@ import pytest
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
+    CONTROL,
     INVALID_CHOICE,
     NO_LATIN_LETTER_OR_DIGIT,
+    OPTIONS,
+    PICK,
     REQUIRED,
     at_least,
     too_long,
@@ -18,14 +21,6 @@ from .factories import IncomeTypeFactory
 TODAY = date(2000, 2, 2)
 
 pytestmark = pytest.mark.django_db
-
-
-def test_income_type_init_fields(main_user):
-    form = IncomeTypeForm(user=main_user, today=TODAY).as_p()
-
-    assert '<input type="text" name="title"' in form
-    assert '<select name="type"' in form
-    assert '<select name="user"' not in form
 
 
 @pytest.mark.parametrize(
@@ -41,13 +36,23 @@ def test_income_type_form_labels(main_user, field, label):
     assert form[field].label == label
 
 
+def test_income_type_init_fields(main_user):
+    form = IncomeTypeForm(user=main_user, today=TODAY).as_p()
+
+    assert CONTROL.findall(form) == [
+        ("input", "text", "title"),
+        ("select", "", "type"),
+        ("input", "hidden", "journal"),
+    ]
+
+
 def test_income_type_valid_data(main_user):
     form = IncomeTypeForm(
         user=main_user,
         today=TODAY,
         data={
             "title": "Title",
-            "type": "salary",
+            "type": "other",
         },
     )
 
@@ -56,7 +61,7 @@ def test_income_type_valid_data(main_user):
     data = form.save()
 
     assert data.title == "Title"
-    assert data.type == "salary"
+    assert data.type == "other"
     assert data.journal == main_user.journal
 
 
@@ -138,13 +143,19 @@ def test_income_form_labels(main_user, field, label):
 
 
 def test_income_select_first_account(main_user, second_user):
+    main_user.year = 1999
+    AccountFactory(title="A0", closed=1998)
+    a3 = AccountFactory(title="A3")
     a2 = AccountFactory(title="A2")
     AccountFactory(title="A1", journal=second_user.journal)
 
-    form = IncomeForm(user=main_user, today=TODAY).as_p()
+    form = IncomeForm(user=main_user, today=TODAY)
 
-    expect = f'<option value="{a2.pk}" selected>{a2}</option>'
-    assert expect in form
+    assert OPTIONS.findall(str(form["account"])) == [
+        ("", "", PICK),
+        (str(a2.pk), " selected", "A2"),
+        (str(a3.pk), "", "A3"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -173,8 +184,8 @@ def test_income_valid_data(main_user, posted, cents):
     assert data.date == date(2000, 1, 1)
     assert data.price == cents
     assert data.remark == "remark"
-    assert data.account.title == a.title
-    assert data.income_type.title == t.title
+    assert data.account == a
+    assert data.income_type == t
 
 
 def test_income_price_null(main_user):

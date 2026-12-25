@@ -42,6 +42,7 @@ from ...users.tests.factories import User
 from .. import forms, models, views
 from ..services.index_tab import ConversionRowViewModel, StdAvViewModel
 from .factories import DrinkFactory, DrinkTargetFactory
+from .services.card_notes import ARROW_NOTE
 
 pytestmark = pytest.mark.django_db
 
@@ -56,10 +57,9 @@ TABS = {
 
 
 # IndexView
-def test_index_heads_the_page_where_only_a_reader_hears_it(client_logged):
-    content = client_logged.get(reverse("drinks:index")).content.decode("utf-8")
-
-    assert page_headings(content) == [(("visually-hidden",), "Gėrimai")]
+@pytest.mark.no_main_user
+def test_index_heads_the_page_where_only_a_reader_hears_it(index_page):
+    assert page_headings(index_page) == [(("visually-hidden",), "Gėrimai")]
 
 
 @pytest.mark.parametrize(
@@ -90,12 +90,17 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers):
     assert content.count(" from:body") == 1
 
 
-def test_index_takes_its_legend_position_from_the_paper_charts(client_logged):
+@pytest.mark.no_main_user
+def test_index_takes_its_legend_position_from_the_paper_charts(index_page):
     # chart_paper.js places every paper legend, so Drinks keeps no file of its own
-    content = client_logged.get(reverse("drinks:index")).content.decode()
-
-    assert re.search(r'<script[^>]* src="[^"]*js/chart_paper\.js"', content)
-    assert not re.search(r'<script[^>]* src="[^"]*js/chart_drinks_legend\.js"', content)
+    assert (
+        len(re.findall(r'<script[^>]* src="[^"]*js/chart_paper\.js"', index_page)),
+        len(
+            re.findall(
+                r'<script[^>]* src="[^"]*js/chart_drinks_legend\.js"', index_page
+            )
+        ),
+    ) == (1, 0)
 
 
 @pytest.mark.parametrize(
@@ -149,40 +154,41 @@ def test_index_takes_its_legend_position_from_the_paper_charts(client_logged):
         ),
     ],
 )
-def test_index_quick_add_carries(client_logged, pattern):
-    content = client_logged.get(reverse("drinks:index")).content.decode()
-
-    assert re.search(pattern, content, re.S)
+@pytest.mark.no_main_user
+def test_index_quick_add_carries(index_page, pattern):
+    assert len(re.findall(pattern, index_page, re.S)) == 1
 
 
 @pytest.mark.parametrize(
-    "absent, present",
+    "absent, present, times",
     [
         # the quantity field's separator is a widget attribute, not an inline script
         pytest.param(
             r"<script(?![^>]* src=)[^>]*>(?:(?!</script>).)*input\.value\.replace",
             r"<script(?![^>]* src=)[^>]*>",
+            4,
             id="inline_separator_script",
         ),
         # the page's own control is not an out-of-band copy of itself
         pytest.param(
             r'<div id="drink-type-control"[^>]*hx-swap-oob',
             r'<div id="drink-type-control"[^>]*>',
+            1,
             id="switcher_swapped_out_of_band",
         ),
     ],
 )
-def test_index_carries_no(client_logged, absent, present):
-    content = client_logged.get(reverse("drinks:index")).content.decode()
+@pytest.mark.no_main_user
+def test_index_carries_no(index_page, absent, present, times):
+    assert (
+        len(re.findall(present, index_page, re.S)),
+        len(re.findall(absent, index_page, re.S)),
+    ) == (times, 0)
 
-    assert re.search(present, content, re.S)
-    assert not re.search(absent, content, re.S)
 
-
-def test_the_nav_draws_every_tab_in_order(client_logged):
-    content = client_logged.get(reverse("drinks:index")).content.decode()
-
-    assert nav_tabs(content) == [
+@pytest.mark.no_main_user
+def test_the_nav_draws_every_tab_in_order(index_page):
+    assert nav_tabs(index_page) == [
         ("index", "/drinks/index/", "Apžvalga"),
         ("trends", "/drinks/trends/", "Tendencijos"),
         ("habits", "/drinks/habits/", "Įpročiai"),
@@ -192,45 +198,45 @@ def test_the_nav_draws_every_tab_in_order(client_logged):
     ]
 
 
-def test_index_nav_tracks_the_open_tab_in_alpine(client_logged):
+@pytest.mark.no_main_user
+def test_index_nav_tracks_the_open_tab_in_alpine(index_page):
     # rendered once on Overview, so the mark moves client-side from there
-    response = client_logged.get(reverse("drinks:index"))
-    content = response.content.decode()
-
-    habits = tab_button(content, "habits")
+    habits = tab_button(index_page, "habits")
     active = element("button", "tab", "active")
     assert (
         "@click=\"tab = 'habits'\"" in habits,
         "x-bind=\"marks('habits')\"" in habits,
-        [tab for tab in TABS if re.match(active, tab_button(content, tab))],
+        [tab for tab in TABS if re.match(active, tab_button(index_page, tab))],
     ) == (True, True, ["index"])
 
 
-def test_index_drink_type_links_carry_the_open_tab(client_logged):
+@pytest.mark.no_main_user
+def test_index_drink_type_links_carry_the_open_tab(index_page):
     # not baked into the url: htmx reads it off the input at click time
-    response = client_logged.get(reverse("drinks:index"))
-    content = response.content.decode()
-
-    assert '<input type="hidden" id="current-tab" name="tab" :value="tab">' in content
-    assert re.search(
-        r'<a\b[^>]* @click="\$el\.blur\(\)"'
-        r' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
-        r' hx-include="#current-tab"',
-        content,
-    )
-
-
-def test_index_switcher_sits_in_the_quick_add_bar(client_logged):
-    response = client_logged.get(reverse("drinks:index"))
-    content = response.content.decode()
-
-    # the nav lost it: the bar is the only place a drink type is chosen
-    nav = re.search(rf"{element('nav', 'subnav')}.*?</nav>", content, re.S).group()
     assert (
-        bool(re.search(rf"<div {hook('quick-add__bar')}>", content)),
-        content.count('id="drink-type-control"'),
+        index_page.count(
+            '<input type="hidden" id="current-tab" name="tab" :value="tab">'
+        ),
+        len(
+            re.findall(
+                r'<a\b[^>]* @click="\$el\.blur\(\)"'
+                r' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
+                r' hx-include="#current-tab"',
+                index_page,
+            )
+        ),
+    ) == (1, 1)
+
+
+@pytest.mark.no_main_user
+def test_index_switcher_sits_in_the_quick_add_bar(index_page):
+    # the nav lost it: the bar is the only place a drink type is chosen
+    nav = re.search(rf"{element('nav', 'subnav')}.*?</nav>", index_page, re.S).group()
+    assert (
+        len(re.findall(rf"<div {hook('quick-add__bar')}>", index_page)),
+        index_page.count('id="drink-type-control"'),
         re.findall(element("[a-z]+", "dropdown"), nav),
-    ) == (True, 1, [])
+    ) == (1, 1, [])
 
 
 def test_index_quick_add_preselects_the_users_drink_type(client_logged, main_user):
@@ -257,12 +263,11 @@ def test_index_select_drink_drop_down_title(main_user, client_logged):
     assert re.search(rf"<button {hook('dropdown__btn')}>Vynas</button>", content)
 
 
-def test_index_drink_type_press_closes_the_menu(client_logged):
+@pytest.mark.no_main_user
+def test_index_drink_type_press_closes_the_menu(index_page):
     # :focus-within holds the menu open, so the press has to drop the focus
-    response = client_logged.get(reverse("drinks:index"))
-    content = response.content.decode()
-
-    assert content.count('@click="$el.blur()"') == len(models.DrinkType.values)
+    # beer, wine, vodka, stdav
+    assert index_page.count('@click="$el.blur()"') == 4
 
 
 @pytest.mark.parametrize(
@@ -369,10 +374,9 @@ def test_tab_url_opens_on_its_own_tab(client_logged, tab):
         pytest.param(r'\saria-controls="tab_content"', id="controls_the_panel"),
     ],
 )
-def test_a_tab_button(client_logged, pattern):
-    content = client_logged.get(reverse("drinks:index")).content.decode()
-
-    assert re.search(pattern, tab_button(content, "risk"))
+@pytest.mark.no_main_user
+def test_a_tab_button(index_page, pattern):
+    assert len(re.findall(pattern, tab_button(index_page, "risk"))) == 1
 
 
 @pytest.mark.parametrize(
@@ -391,9 +395,8 @@ def test_a_tab_button(client_logged, pattern):
         ),
     ],
 )
-def test_the_open_tab_alone_is_marked_open(client_logged, open_attr, closed_attr):
-    content = client_logged.get(reverse("drinks:index")).content.decode()
-
+@pytest.mark.no_main_user
+def test_the_open_tab_alone_is_marked_open(index_page, open_attr, closed_attr):
     assert [
         (
             open_attr
@@ -402,11 +405,23 @@ def test_the_open_tab_alone_is_marked_open(client_logged, open_attr, closed_attr
             if closed_attr in button
             else ""
         )
-        for button in (tab_button(content, tab) for tab in TABS)
+        for button in (tab_button(index_page, tab) for tab in TABS)
     ] == [open_attr] + [closed_attr] * (len(TABS) - 1)
 
 
 PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
+
+
+@pytest.fixture(name="seeded_tabs", scope="module")
+def fixture_seeded_tabs(django_db_setup, draw_once):
+    # the Converted table draws only over the year that holds the drink
+    with draw_once(date(1999, 1, 1), year=1999) as (user, client):
+        DrinkFactory(user=user, date=date(1999, 1, 1), stdav=1, option="beer")
+
+        return {
+            tab: client.get(reverse(TABS[tab])).content.decode()
+            for tab in ("index", "habits", "history", "trends", "risk")
+        }
 
 
 @pytest.mark.parametrize(
@@ -436,11 +451,9 @@ PANEL_TITLE = re.compile(rf"<h2 {hook('panel__title')}>([^<]*)</h2>")
         ),
     ],
 )
-def test_tab_titles_its_panels(client_logged, tab, titles):
-    DrinkFactory()
-    content = client_logged.get(reverse(TABS[tab])).content.decode()
-
-    assert PANEL_TITLE.findall(content) == titles
+@pytest.mark.no_main_user
+def test_tab_titles_its_panels(seeded_tabs, tab, titles):
+    assert PANEL_TITLE.findall(seeded_tabs[tab]) == titles
 
 
 @pytest.mark.parametrize(
@@ -508,17 +521,16 @@ def test_tab_titles_its_panels(client_logged, tab, titles):
         ),
     ],
 )
-def test_tab_renders_its_charts(client_logged, tab, charts, markup):
-    DrinkFactory(date=date(1999, 1, 1), stdav=1, option="beer")
-
-    page = flat_figure_cells(client_logged.get(reverse(TABS[tab])).content.decode())
+@pytest.mark.no_main_user
+def test_tab_renders_its_charts(seeded_tabs, tab, charts, markup):
+    page = flat_figure_cells(seeded_tabs[tab])
 
     assert (
         [series(chart_data(page, chart)) for chart, series, _ in charts],
-        [bool(re.search(row, page)) for row in markup],
+        [len(re.findall(row, page)) for row in markup],
     ) == (
         [pytest.approx(expect, abs=1e-5) for *_, expect in charts],
-        [True] * len(markup),
+        [1] * len(markup),
     )
 
 
@@ -641,12 +653,9 @@ def test_data_list_divides_each_month(dates, classes):
         ),
     ],
 )
-def test_tab_renders_its_cards(client_logged, tab, cards):
-    DrinkFactory()
-
-    page = client_logged.get(reverse(TABS[tab])).content.decode()
-
-    assert [label for label, *_ in stat_cards(page)] == cards
+@pytest.mark.no_main_user
+def test_tab_renders_its_cards(seeded_tabs, tab, cards):
+    assert [label for label, *_ in stat_cards(seeded_tabs[tab])] == cards
 
 
 def test_tab_index_without_drinks_draws_each_card_empty(client_logged):
@@ -657,19 +666,24 @@ def test_tab_index_without_drinks_draws_each_card_empty(client_logged):
     ] * 5 + [("&mdash;", "Riba nenustatyta")]
 
 
-def test_back_reloads_the_page_rather_than_restoring_a_snapshot(client_logged):
+@pytest.mark.no_main_user
+def test_back_reloads_the_page_rather_than_restoring_a_snapshot(index_page):
     # htmx 4 has no ajax history restore, so Back is a plain page load
-    content = client_logged.get(reverse("drinks:index")).content.decode()
-
-    assert re.search(rf"{element('div', 'paper-skin')}[^>]*x-data=", content)
-    assert not re.search(
-        rf"{element('div', 'paper-skin')}[^>]*hx-history=\"false\"", content
-    )
-    assert not re.search(
-        r"<script[^>]*>(?:(?!</script>).)*htmx\.config\.refreshOnHistoryMiss",
-        content,
-        re.S,
-    )
+    assert (
+        len(re.findall(rf"{element('div', 'paper-skin')}[^>]*x-data=", index_page)),
+        len(
+            re.findall(
+                rf"{element('div', 'paper-skin')}[^>]*hx-history=\"false\"", index_page
+            )
+        ),
+        len(
+            re.findall(
+                r"<script[^>]*>(?:(?!</script>).)*htmx\.config\.refreshOnHistoryMiss",
+                index_page,
+                re.S,
+            )
+        ),
+    ) == (1, 0, 0)
 
 
 # TabIndex View
@@ -713,15 +727,9 @@ def test_tab_index_titles_the_converted_panel(client_logged):
         ),
     ],
 )
-def test_tab_index_panels_carry_their_markup(client_logged, main_user, markup):
-    # the Converted table draws only over the year that holds the drink
-    main_user.year = 1999
-    main_user.save()
-    DrinkFactory(date=date(1999, 1, 1))
-
-    content = client_logged.get(reverse("drinks:tab_index")).content.decode()
-
-    assert re.search(markup, content)
+@pytest.mark.no_main_user
+def test_tab_index_panels_carry_their_markup(seeded_tabs, markup):
+    assert len(re.findall(markup, seeded_tabs["index"])) == 1
 
 
 # each tab, and the history tab's comparison, which it loads on its own
@@ -933,8 +941,12 @@ def test_typical_year_opens_on_the_header_year_alone(client_logged):
     assert [layer["label"] for layer in layers] == ["1999"]
 
 
-def test_typical_year_preset_fills_the_form_with_the_pooled_span(client_logged):
-    # a year before the span, so the form's own default (the first year) differs
+def test_typical_year_preset_fills_the_form_with_the_pooled_range(
+    client_logged, main_user
+):
+    main_user.year = 1999
+    main_user.save()
+    # a year before the range, so the form's own default (the first year) differs
     DrinkFactory(date=date(1997, 1, 1))
     DrinkFactory(date=date(1998, 1, 1))
     DrinkFactory(date=date(1999, 1, 1))
@@ -1007,8 +1019,10 @@ def test_tab_risk_heavy_panel_leaves_the_threshold_to_its_chart(client_logged):
 
 
 def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
-    client_logged, mocker
+    client_logged, main_user, mocker
 ):
+    main_user.year = 1999
+    main_user.save()
     view_today(mocker, date(1999, 6, 1))
     DrinkFactory(date=date(1999, 1, 10), stdav=7)
     DrinkFactory(date=date(1998, 1, 10), stdav=7)
@@ -1028,7 +1042,7 @@ def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
     parts = (
         "1% metų dienų iki šiandien",
         "Kalendorinės dienos, kuriomis užfiksuotas bent vienas vartojimas.",
-        "Rodyklė lygina su pernai iki tos pačios datos.",
+        ARROW_NOTE,
     )
     assert card[2] == "".join(f"<p>{part}</p>" for part in parts)
     # a label cannot hold markup, so it stays the parts run together
@@ -1134,6 +1148,17 @@ def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
         "cells": [("1999-01-02", drink_type, figure)],
         "acts": both_ways(DRINK_ACTS(pk)),
     }
+
+
+def test_tab_data_lists_a_drink_dated_after_today(client_logged, main_user, mocker):
+    view_today(mocker, date(1999, 1, 1))
+    main_user.year = 1999
+    main_user.save()
+    DrinkFactory(date=date(1999, 1, 2), stdav=2.5, option="beer")
+
+    page = client_logged.get(reverse("drinks:tab_data")).content.decode()
+
+    assert DRINK_ROW.findall(page) == [("1999-01-02", "Alus", "1,0 vnt")]
 
 
 # TabHistory View

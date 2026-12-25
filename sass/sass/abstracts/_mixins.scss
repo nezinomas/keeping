@@ -36,16 +36,6 @@
 }
 
 
-@mixin gradient-alpha($base, $name) {
-    @for $i from 2 through 16 {
-        $step: $i * 5;
-        $alpha: $step * 1%;
-        $color: color.change($base, $alpha: $alpha);
-        --#{$name}-#{$step}: #{$color};
-    }
-}
-
-
 // a phone is narrower than this
 $phone-breakpoint: 768px;
 

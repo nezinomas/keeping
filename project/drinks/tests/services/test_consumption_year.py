@@ -1,4 +1,5 @@
 from datetime import date
+from operator import attrgetter
 
 import pytest
 
@@ -6,7 +7,6 @@ from ....core.lib.day_stats import NoPastRecord, PastRecord
 from ...lib.daily_limit import NoDailyLimit
 from ...lib.drinks_stats import DataRow
 from ...services.consumption_year import ConsumptionYear
-from ...services.model_services import NoDrinkTarget
 from ..factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -23,52 +23,67 @@ def fixture_records(second_user):
     DrinkFactory(date=date(1999, 3, 5), stdav=3.0, user=second_user)
 
 
+# a beer is 2.5 Std Av
 @pytest.mark.parametrize(
-    "year, rows",
+    "read, year, rows",
     [
         pytest.param(
+            attrgetter("daily"),
             1999,
-            [(DataRow, date(1999, 1, 1), 2.5), (DataRow, date(1999, 2, 10), 2.0)],
-            id="a_year_with_records",
+            [
+                DataRow(date=date(1999, 1, 1), qty=1.0, stdav=2.5),
+                DataRow(date=date(1999, 2, 10), qty=0.8, stdav=2.0),
+            ],
+            id="daily",
         ),
-        pytest.param(2000, [], id="an_empty_year"),
+        pytest.param(attrgetter("daily"), 2000, [], id="daily_of_an_empty_year"),
+        pytest.param(
+            attrgetter("monthly"),
+            1999,
+            [
+                DataRow(date=date(1999, 1, 1), qty=1.0, stdav=2.5),
+                DataRow(date=date(1999, 2, 1), qty=0.8, stdav=2.0),
+            ],
+            id="monthly",
+        ),
+        pytest.param(attrgetter("monthly"), 2000, [], id="monthly_of_an_empty_year"),
     ],
 )
-def test_daily_returns_data_rows(year, rows, main_user, _records):
-    actual = ConsumptionYear(main_user, year, TODAY).daily
-
-    assert [(type(row), row.date, row.stdav) for row in actual] == rows
+def test_a_year_is_read_as_data_rows(read, year, rows, main_user, _records):
+    assert read(ConsumptionYear(main_user, year, TODAY)) == rows
 
 
 def test_daily_rows_stay_dicts_for_core_modules(main_user, _records):
     actual = ConsumptionYear(main_user, 1999, TODAY).daily_rows
 
-    assert [type(row) for row in actual] == [dict, dict]
-    assert set(actual[0]) == {"date", "stdav", "qty"}
+    assert actual == [
+        {"date": date(1999, 1, 1), "stdav": 2.5, "qty": 1.0},
+        {"date": date(1999, 2, 10), "stdav": 2.0, "qty": 0.8},
+    ]
 
 
 @pytest.mark.parametrize(
-    "year, rows",
+    "year, today, drink, rows",
     [
-        pytest.param(1999, [(DataRow, 2.5), (DataRow, 2.0)], id="a_year_with_records"),
-        pytest.param(2000, [], id="an_empty_year"),
+        pytest.param(
+            1999, date(1999, 1, 19), date(1999, 1, 19), [date(1999, 1, 19)], id="today"
+        ),
+        pytest.param(1999, date(1999, 1, 19), date(1999, 1, 20), [], id="tomorrow"),
+        pytest.param(
+            1999,
+            date(2000, 1, 1),
+            date(1999, 12, 31),
+            [date(1999, 12, 31)],
+            id="the_last_day_of_a_finished_year",
+        ),
     ],
 )
-def test_monthly_returns_data_rows(year, rows, main_user, _records):
-    actual = ConsumptionYear(main_user, year, TODAY).monthly
+def test_a_drink_counts_from_its_day(year, today, drink, rows, main_user):
+    DrinkFactory(date=drink)
 
-    assert [(type(row), row.stdav) for row in actual] == rows
+    actual = ConsumptionYear(main_user, year, today).daily
 
-
-@pytest.mark.parametrize(
-    "year, expect",
-    [
-        pytest.param(1999, True, id="a_year_with_records"),
-        pytest.param(2000, False, id="an_empty_year"),
-    ],
-)
-def test_has_data(year, expect, main_user, _records):
-    assert ConsumptionYear(main_user, year, TODAY).has_data is expect
+    assert [row.date for row in actual] == rows
 
 
 def test_converter_follows_the_users_drink_type(main_user):
@@ -128,26 +143,8 @@ def test_previous_is_the_year_before(main_user, _records):
     records = ConsumptionYear(main_user, 1999, TODAY)
 
     assert records.previous.year == 1998
+    assert records.previous is records.previous
     assert [row.date for row in records.previous.daily] == [date(1998, 12, 20)]
-
-
-@pytest.mark.parametrize(
-    "target_years, has_data, qty",
-    [
-        pytest.param([1999], True, 500.0, id="set"),
-        pytest.param([], False, 0.0, id="none_set"),
-    ],
-)
-def test_target(target_years, has_data, qty, main_user):
-    main_user.drink_type = "beer"
-    for year in target_years:
-        DrinkTargetFactory(year=year, quantity=500, drink_type="beer")
-
-    actual = ConsumptionYear(main_user, 1999, TODAY).target
-
-    assert actual.has_data is has_data
-    assert actual.qty == qty
-    assert (actual == NoDrinkTarget()) is (not has_data)
 
 
 def test_readers_are_cached(main_user, _records, django_assert_num_queries):
@@ -159,8 +156,10 @@ def test_readers_are_cached(main_user, _records, django_assert_num_queries):
         records.daily_rows
 
 
-def test_a_target_of_zero_stored_before_the_form_refused_it_is_no_limit(main_user):
-    # Q23.11: the form refuses 0 now, but a 0 saved before must not reach DailyLimit
-    DrinkTargetFactory(year=1999, quantity=0)
+@pytest.mark.parametrize("quantity", [0, -1])
+def test_a_target_stored_before_the_form_refused_it_is_no_limit(main_user, quantity):
+    # Q23.11: the form refuses 0 and less now, but one saved before must not reach
+    # DailyLimit
+    DrinkTargetFactory(year=1999, quantity=quantity)
 
-    assert ConsumptionYear(main_user, 1999, TODAY).limit == NoDailyLimit()
+    assert ConsumptionYear(main_user, 1999, TODAY).target.limit == NoDailyLimit()

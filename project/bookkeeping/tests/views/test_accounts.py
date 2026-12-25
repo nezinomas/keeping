@@ -283,9 +283,10 @@ def _a_worth_of_each_kind():
     ],
 )
 def test_a_balance_table_s_first_head_cell_names_its_column_or_stays_blank(
-    client_logged, url_name, panel, hooks, text
+    main_user, client_logged, url_name, panel, hooks, text
 ):
-    _a_worth_of_each_kind()
+    with quiet_build(main_user):
+        _a_worth_of_each_kind()
     table = tab_table(client_logged, url_name, panel)
     attrs, head = re.search(r"<th\b([^>]*)>(.*?)</th>", table, re.S).groups()
 
@@ -295,9 +296,10 @@ def test_a_balance_table_s_first_head_cell_names_its_column_or_stays_blank(
 # the refresh left the table heads: no head cell and no Panel title holds a button
 @pytest.mark.parametrize("url_name", [OVERVIEW, FUNDS_TAB], ids=["accounts", "funds"])
 def test_no_balance_tab_head_cell_or_panel_title_holds_a_button(
-    client_logged, url_name
+    main_user, client_logged, url_name
 ):
-    _a_worth_of_each_kind()
+    with quiet_build(main_user):
+        _a_worth_of_each_kind()
     content = tab_fragment(client_logged, reverse(url_name))
 
     assert (

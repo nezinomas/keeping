@@ -196,9 +196,9 @@ def _debts_of_three_years(factory):
 
 
 def _returns_of_three_years(factory):
+    # each Debt a year before its Return: a Return is listed by its own year
     for year, name in [(1998, "Before"), (1999, "Current"), (2000, "Later")]:
-        day = date(year, 6, 1)
-        factory(date=day, debt__date=day, debt__name=name)
+        factory(date=date(year, 6, 1), debt__date=date(year - 1, 6, 1), debt__name=name)
 
 
 @pytest.mark.parametrize(
@@ -381,7 +381,8 @@ HELD = [
 def _new_form(record, debt_type):
     url_name = {"debt": "debts:new", "return": "debts:return_new"}[record]
     return reverse(url_name, kwargs={"debt_type": debt_type}), [
-        '<input type="text" name="date" value="1999-01-01"'
+        # the user's year, today's month and day
+        '<input type="text" name="date" value="1999-02-03"'
     ]
 
 
@@ -441,7 +442,7 @@ def _delete_form(record, debt_type):
     ],
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-@time_machine.travel("2000-01-01")
+@time_machine.travel("2000-02-03")
 def test_a_form_posts_to_its_own_url_under_its_title_holding_its_record(
     client_logged, main_user, debt_type, load, record, form_id, title
 ):

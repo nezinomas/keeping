@@ -37,7 +37,7 @@ class MonthPoint(ProfilePoint):
 
 @dataclass(frozen=True)
 class TypicalYearProfile:
-    """Twelve months pooled across a span of years. Pure: rows and ``today`` in."""
+    """Twelve months pooled over the Pooled range. Pure: rows and ``today`` in."""
 
     points: list[MonthPoint]
     pooled_range: "PooledRange | NoPooledRange"
@@ -53,11 +53,8 @@ class TypicalYearProfile:
 
     @classmethod
     def pool(cls, rows: Sequence[MonthTotal], today: date) -> "TypicalYearProfile":
-        """Only years carrying a Drink add days: an unlogged year is not abstinence,
-        and a Coming year has no days to add yet."""
-        years = sorted(
-            {row.year for row in rows if YearBoundary(row.year, today).days_elapsed}
-        )
+        """Only years carrying a Drink add days: an unlogged year is not abstinence."""
+        years = sorted({row.year for row in rows})
         by_month = {
             month: MonthPoint(
                 month=month,
@@ -70,7 +67,7 @@ class TypicalYearProfile:
             for month in range(1, MONTHS + 1)
         }
 
-        for row in (row for row in rows if row.year in years):
+        for row in rows:
             point = by_month[row.month]
             by_month[row.month] = replace(
                 point,
@@ -123,7 +120,7 @@ class PooledRange:
         """One query however many years are pooled: the DB groups, this pools."""
         rows = [
             MonthTotal(**row)
-            for row in service.sum_by_year_month(self.year_from, self.year_to)
+            for row in service.sum_by_year_month(self.year_from, self.year_to, today)
         ]
 
         return TypicalYearProfile.pool(rows, today)
@@ -134,7 +131,9 @@ class EveryYearPooled:
     """Every year on record pooled, the range a count of 0 asks for."""
 
     def profile(self, service: DrinkModelService, today: date) -> TypicalYearProfile:
-        rows = [MonthTotal(**row) for row in service.sum_by_year_month_of_every_year()]
+        rows = [
+            MonthTotal(**row) for row in service.sum_by_year_month_of_every_year(today)
+        ]
 
         return TypicalYearProfile.pool(rows, today)
 
@@ -223,7 +222,7 @@ class TypicalYearBuilder:
 
     @staticmethod
     def _label(profile: TypicalYearProfile) -> str:
-        """The span this layer was drawn from, so a narrowed range never reads as
+        """The range this layer was drawn from, so a narrowed range never reads as
         everything and neither of two layers reads as the other."""
         year_from, year_to = (
             profile.pooled_range.year_from,

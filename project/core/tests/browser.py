@@ -11,12 +11,18 @@ import pytest
 from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import sync_playwright
 
 from ...users.tests.factories import UserFactory
 
 # an overview chart's rows: on load, and back on its tab after another
 CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
+# how a post fails, each a handler of `page.route`: answered 500, or never sent
+FAILED_POSTS = [
+    ("server_error", lambda route: route.fulfill(status=500, body="error")),
+    ("no_network", lambda route: route.abort()),
+]
 # the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
 # the one table `selector` names, strict as a locator: a second match or none raises
@@ -46,6 +52,10 @@ IDLE = """([token, needed]) => {
     return window.idleStreak.quiet >= needed;
 }"""
 WIDTH, HEIGHT = 1280, 900
+# seconds each step of `race` may take: the held GET, `second`, its answer drawn
+RACE_WAIT = 5
+# milliseconds, Playwright's default for every wait, which it offers no getter for
+PLAYWRIGHT_TIMEOUT = 30_000
 # a fresh clone's webtests without the browser: skipped, so `uv run pytest` ends
 # green; webtests.sh counts a skip as red
 NO_BROWSER = (
@@ -83,6 +93,7 @@ def _browser():
 # the charts on the page: Highcharts keeps an empty slot for a destroyed chart, and a
 # chart whose box an htmx swap took away
 LIVE_CHARTS = "Highcharts.charts.filter(c => c && c.renderTo.isConnected)"
+FITS_ITS_BOX = "c.chartWidth === parseInt(getComputedStyle(c.renderTo).width)"
 
 # the open tooltip's text, on `c`, the chart a `read_chart` script runs on
 TOOLTIP_SPAN = "c.tooltip.container.querySelector('.highcharts-tooltip span')"
@@ -224,6 +235,18 @@ class Browser(StaticLiveServerTestCase):
             " requestAnimationFrame(() => requestAnimationFrame(done)))"
         )
 
+    def reflow_to(self, width: int, container: str):
+        """The page resized to `width`, once the chart in `container` has redrawn as
+        wide as its box: the scrollbar's own late reflow changes its width first."""
+        before = self.read_chart(container, "return c.chartWidth;")
+        self.page.set_viewport_size({"width": width, "height": HEIGHT})
+        self.page.wait_for_function(
+            "([id, before]) => Highcharts.charts.some(c => c"
+            f" && c.renderTo.id === id && c.chartWidth !== before && {FITS_ITS_BOX})",
+            arg=[container, before],
+        )
+        self.wait_two_frames()
+
     def open_at(self, path: str, width: int):
         self.page.set_viewport_size({"width": width, "height": HEIGHT})
         self.open(path)
@@ -231,6 +254,13 @@ class Browser(StaticLiveServerTestCase):
     def open(self, path: str):
         self.page.goto(f"{self.live_server_url}{path}")
         self.wait_until_idle()
+
+    def watch_page_errors(self) -> list[str]:
+        """The errors the page throws from now on: called before `open`, a throw on
+        the first draw is caught."""
+        errors = []
+        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        return errors
 
     def reload_the_tab(self):
         """What a save's `reload` event does to the open tab."""
@@ -248,6 +278,41 @@ class Browser(StaticLiveServerTestCase):
         the first answer arrives last. What `#tab_content` held before `second` is
         marked `data-old`."""
         answers = []
+        try:
+            # 340 ms into the held request the scrim takes clicks (its reveal's delay
+            # and half its run), and a busy CPU puts `second` past it
+            self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 0})
+            try:
+                self._hold(held, first, answers)
+                self._within_race_wait(held, "`second`", second)
+            finally:
+                self.cdp.send("Animation.setPlaybackRate", {"playbackRate": 1})
+            self._within_race_wait(
+                held, f"`drawn` ({drawn})", lambda: self.page.wait_for_function(drawn)
+            )
+        finally:
+            # a route left held warns from a later test, once its handler is collected
+            for route, response in answers:
+                route.fulfill(response=response)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+    def _within_race_wait(self, held: str, step: str, act):
+        """`act`, each Playwright wait in it cut to `RACE_WAIT`, a timeout naming
+        `step` of the race on `held`."""
+        self.page.set_default_timeout(RACE_WAIT * 1000)
+        try:
+            act()
+        except PlaywrightTimeoutError as error:
+            raise AssertionError(
+                f"race on {held}: {step} not done in {RACE_WAIT} s"
+            ) from error
+        finally:
+            self.page.set_default_timeout(PLAYWRIGHT_TIMEOUT)
+
+    def _hold(self, held: str, first, answers: list):
+        """Into `answers` the (route, answer) of the GET `first` sends, held;
+        `#tab_content`'s elements marked `data-old`."""
         self.page.route(
             lambda url: held in url,
             lambda route: answers.append((route, route.fetch())),
@@ -255,7 +320,7 @@ class Browser(StaticLiveServerTestCase):
         )
         first()
         # the route's handler runs only while Playwright waits
-        for _ in range(250):
+        for _ in range(RACE_WAIT * 50):
             if answers:
                 break
             self.page.wait_for_timeout(20)
@@ -264,12 +329,6 @@ class Browser(StaticLiveServerTestCase):
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
         )
-        second()
-        self.page.wait_for_function(drawn)
-        route, response = answers[0]
-        route.fulfill(response=response)
-        self.wait_until_idle()
-        self.wait_two_frames()
 
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
@@ -312,8 +371,7 @@ class Browser(StaticLiveServerTestCase):
         """Until every chart is as wide as its box: one drawn before the scrollbar
         showed reflows 100 ms later, its axes until then the wider chart's."""
         self.page.wait_for_function(
-            f"() => {LIVE_CHARTS}"
-            ".every(c => c.chartWidth === parseInt(getComputedStyle(c.renderTo).width))",
+            f"() => {LIVE_CHARTS}.every(c => {FITS_ITS_BOX})",
             timeout=5000,
         )
 

@@ -9,12 +9,14 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.browser import (
     CHART_ARRIVALS,
+    FAILED_POSTS,
     TOOLTIP_ON_THE_FIRST,
     TOOLTIP_SPAN,
     Browser,
 )
-from ...core.tests.utils import REQUIRED, at_least
+from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, at_least
 from ...journals.models import Journal
+from ..models import Expense
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
 
@@ -133,6 +135,7 @@ class Expenses(Browser):
         self.page.locator("#id_total_sum").fill(total)
         self.page.locator("#add_price").click()
 
+    @time_machine.travel("1999-1-1 10:11:12")
     def test_enter_in_the_sum_saves_it_as_the_expenses_price(self):
         self._fill_selects()
 
@@ -152,6 +155,161 @@ class Expenses(Browser):
             "Pienas",
             "123,45",
         )
+
+    def _sum_read(self):
+        """The box's text, its marks as invalid, the price, the errors a user sees."""
+        box = self.page.locator("#id_total_sum")
+        errors = self.page.locator(".item-price + .invalid-feedback").all()
+        marks = (
+            "is-invalid" in box.get_attribute("class").split(),
+            box.get_attribute("aria-invalid") == "true",
+        )
+        return (
+            box.input_value(),
+            marks,
+            self.page.locator("#id_price").input_value(),
+            [error.inner_text() for error in errors if error.is_visible()],
+        )
+
+    def test_an_unreadable_sum_stays_in_its_box(self):
+        self._open_add_expense(self._index_path())
+        self._add_to_the_price("5")
+
+        read = []
+        for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€"):
+            self._add_to_the_price(text)
+            read.append(self._sum_read())
+        self.page.locator("#id_total_sum").fill("5+")
+        self.page.locator("#id_total_sum").press("Enter")
+        read.append(self._sum_read())
+
+        assert read == [
+            (text, (True, True), "5.00", ["Įveskite skaičių."])
+            for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€", "5+")
+        ]
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_refuses_an_unreadable_sum(self):
+        self._fill_selects()
+        self._add_to_the_price("5")
+        self.page.locator("#id_total_sum").fill("1.500,50")
+
+        self._press_close_submit()
+
+        # first, as a save takes the form away
+        assert Expense.objects.count() == 0
+        assert self._sum_read() == (
+            "1.500,50",
+            (True, True),
+            "5.00",
+            ["Įveskite skaičių."],
+        )
+
+    def _stored_prices(self):
+        return list(Expense.objects.values_list("price", flat=True))
+
+    def _open_insert_form_at_five(self):
+        self._fill_selects()
+        self._add_to_the_price("5")
+
+    def _open_update_form_at_five(self):
+        ExpenseFactory(price=500)
+        self._open_update_form()
+
+    @parameterized.expand(
+        [
+            ("insert", _open_insert_form_at_five, "#_new", "click"),
+            ("insert_and_close", _open_insert_form_at_five, "#_close", "click"),
+            ("enter", _open_insert_form_at_five, "#id_quantity", "enter"),
+            ("update_and_close", _open_update_form_at_five, "#_close", "click"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_adds_the_sum_left_in_the_box(self, _, open_form, target, act):
+        open_form(self)
+        self.page.locator("#id_total_sum").fill("12,80")
+
+        if act == "click":
+            self.page.locator(target).click()
+        else:
+            self.page.locator(target).press("Enter")
+        self.wait_until_idle()
+
+        assert self._stored_prices() == [1780]
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_save_adds_the_sum_once(self):
+        account = AccountFactory()
+        expense_name = ExpenseNameFactory()
+        self._open_add_expense(self._data_path())
+        self._add_to_the_price("5")
+        # a text the server drew, which the box drawn empty after it must not take
+        self.page.locator("#id_total_sum").fill("5+")
+        self._press_close_submit()
+        self.page.locator("#id_total_sum").fill("12,80")
+
+        self._press_close_submit()
+        refused = (self._stored_prices(), self._sum_read())
+        self._select(expense_name.parent, expense_name, account)
+        self._press_close_submit()
+
+        assert refused == ([], ("", (False, False), "17.80", []))
+        assert self._stored_prices() == [1780]
+
+    @parameterized.expand(
+        [
+            ("past_the_limit", "10000000", MONEY_TOO_LARGE),
+            ("to_nought", "-5", at_least("0.01")),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_sum_that_takes_the_price_out_of_its_range_is_refused(
+        self, _, total, error
+    ):
+        self._open_insert_form_at_five()
+        self.page.locator("#id_total_sum").fill(total)
+
+        self._press_close_submit()
+
+        # first, as a save takes the form away
+        assert self._stored_prices() == []
+        price_error = self.page.locator("div:has(> #id_price) > .invalid-feedback")
+        assert (price_error.is_visible(), price_error.inner_text()) == (True, error)
+
+    def test_a_readable_sum_is_added_to_the_price(self):
+        self._open_add_expense(self._index_path())
+        # its error goes with the next sum read
+        self._add_to_the_price("5+")
+
+        read = []
+        for text in (
+            "5+3",
+            "12,80",
+            "-3",
+            "05,50",
+            "010",
+            "5*3",
+            "5/0,5",
+            "1 500 €",
+            "",
+        ):
+            self._add_to_the_price(text)
+            read.append(self._sum_read())
+
+        assert read == [
+            ("", (False, False), price, [])
+            for price in (
+                "8.00",
+                "20.80",
+                "17.80",
+                "23.30",
+                "33.30",
+                "48.30",
+                "58.30",
+                "1558.30",
+                "1558.30",
+            )
+        ]
 
     @time_machine.travel("1999-12-01 10:11:12")
     def test_add_two_expenses(self):
@@ -236,11 +394,6 @@ class Expenses(Browser):
             (True, "sausis")
         ]
 
-    def test_the_search_help_is_closed_on_load(self):
-        self.open(self._data_path())
-
-        assert self.search_help_state() == (False, "false", False)
-
     # the search re-renders the whole tab, the form with it, so the card comes back
     # closed
     @parameterized.expand(
@@ -287,8 +440,7 @@ class Expenses(Browser):
         for year in (1997, 1998):
             ExpenseFactory(date=date(year, 1, 1), remark="xxxx")
         ExpenseFactory(date=date(1998, 3, 3), remark="yyyy")
-        errors = []
-        self.page.on("pageerror", lambda error: errors.append(str(error)))
+        errors = self.watch_page_errors()
         self._search("xxxx")
         self.page.evaluate(
             "() => { document.querySelectorAll('#chart-search-container"
@@ -479,6 +631,42 @@ class Expenses(Browser):
             self.page.locator("#mainModal .modal-form").count(),
         ) == expected
 
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_insert_stores_one_row(self):
+        self._open_insert_form_at_five()
+
+        # both clicks before the first one's answer
+        self.page.locator("#_new").evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        stored = Expense.objects.values_list("price", "quantity")
+        assert list(stored) == [(500, 1)]
+
+    @parameterized.expand(FAILED_POSTS)
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_after_a_failed_one_is_stored(self, _, fail):
+        self._open_insert_form_at_five()
+        self.page.route(lambda url: reverse("expenses:new") in url, fail, times=1)
+
+        self._submit_new()
+        failed = self._stored_prices()
+        self._submit_new()
+
+        assert (failed, self._stored_prices()) == ([], [500])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_field_emptied_after_a_refused_save_stays_empty(self):
+        self._open_add_expense(self._data_path())
+        quantity = self.page.locator("#id_quantity")
+
+        read = []
+        for typed in ("7", ""):
+            quantity.fill(typed)
+            self._press_close_submit()
+            read.append(quantity.input_value())
+
+        assert read == ["7", ""]
+
     def _submit_new(self):
         self.page.locator("#_new").click()
         self.wait_until_idle()
@@ -505,41 +693,26 @@ class Expenses(Browser):
             ],
         }
 
-    @parameterized.expand(
-        [
-            (
-                "an_empty_insert_names_its_error",
-                [],
-                {
-                    "price": "0.00",
-                    "quantity": "1",
-                    "remark": "",
-                    "exception": False,
-                    "invalid": ["id_price"],
-                    "feedback": [(at_least("0.01"), True)],
-                },
-            ),
-            (
-                "a_filled_insert_clears_the_form_and_the_error",
-                [_fill_and_insert],
-                {
-                    "price": "0.0",
-                    "quantity": "1",
-                    "remark": "",
-                    "exception": False,
-                    "invalid": [],
-                    "feedback": [],
-                },
-            ),
-        ]
-    )
-    def test_an_insert_leaves_the_form_as_its_input_asks(self, _, acts, expected):
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_filled_insert_leaves_no_trace_of_a_refused_one(self):
         self._fill_selects()
         self._submit_new()
-        for act in acts:
-            act(self)
+        # a refusal never drawn would leave nothing to clear
+        self.page.wait_for_function(
+            "() => [...document.querySelectorAll('#mainModal .is-invalid')]"
+            ".map(element => element.id).join() === 'id_price'"
+        )
 
-        assert self._insert_form_state() == expected
+        self._fill_and_insert()
+
+        assert self._insert_form_state() == {
+            "price": "0.0",
+            "quantity": "1",
+            "remark": "",
+            "exception": False,
+            "invalid": [],
+            "feedback": [],
+        }
 
     def _open_the_data_tab_with_a_receipt(self):
         ExpenseFactory(attachment="receipt.jpg")
@@ -591,6 +764,13 @@ class Expenses(Browser):
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
 
+    def _open_the_review(self, shop):
+        AccountFactory()
+        self.open(reverse("expenses:import"))
+        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
+        self.page.locator("#upload button").click()
+        self.wait_until_idle()
+
     def _review_totals(self):
         lines_total = self.page.locator("#review tfoot span")
         notice = self.page.locator(
@@ -605,38 +785,197 @@ class Expenses(Browser):
             ),
         )
 
-    # line 2 reads 2,80 of the receipt's 71,35, over its 29 lines
+    # Barbora's line 2 reads 2,80 of the receipt's 71,35, over its 29 lines; Maxima's
+    # line 1 reads 3,95 of 15,57, which is the receipt's 14,51 and 1,06 of Shop money
     @parameterized.expand(
         [
-            ("off_the_receipt", [(1, "12,80")], ("81,35", "", [True])),
+            ("off_the_receipt", "barbora", [(1, "12,80")], ("81,35", "", [True])),
             (
                 "back_to_the_receipt",
+                "barbora",
                 [(1, "12,80"), (1, "2,80")],
                 ("71,35", "", [False]),
             ),
             # past a thousand, the thousands dot the server draws (Q44.7)
-            ("past_a_thousand", [(1, "1002,80")], ("1.071,35", "", [True])),
+            (
+                "past_a_thousand",
+                "barbora",
+                [(1, "1002,80")],
+                ("1.071,35", "", [True]),
+            ),
             # every line typed to 0: the total is the empty mark
             (
                 "to_nothing",
+                "barbora",
                 [(line, "0") for line in range(29)],
                 (NOTHING, "empty", [True]),
+            ),
+            (
+                "back_to_the_receipt_with_shop_money",
+                "maxima",
+                [(0, "2,89"), (0, "3,95")],
+                ("15,57", "", [False]),
+            ),
+            # the lines add up to the printed total, so the Shop money is over it
+            (
+                "off_the_receipt_by_its_shop_money",
+                "maxima",
+                [(0, "2,89")],
+                ("14,51", "", [True]),
+            ),
+            (
+                "below_zero",
+                "maxima",
+                [(0, "-5,00"), (1, "-0,019")],
+                ("5,02", "", [True]),
+            ),
+            # each text the server refuses counts nothing, and " 1,00 " it reads
+            (
+                "unread_by_the_server",
+                "maxima",
+                [
+                    (0, "5,00 €"),
+                    (1, "1,2,3"),
+                    (2, "0x10"),
+                    (3, "Infinity"),
+                    (4, " 1,00 "),
+                    (5, "0B1"),
+                    (6, "0o7"),
+                ],
+                ("1,00", "", [True]),
             ),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
-        self, _, prices, expected
+        self, _, shop, prices, expected
     ):
-        AccountFactory()
-        self.open(reverse("expenses:import"))
-        self.page.locator("#id_pdf").set_input_files(FIXTURES / "barbora.pdf")
-        self.page.locator("#upload button").click()
-        self.wait_until_idle()
+        self._open_the_review(shop)
 
         for line, price in prices:
             self._type_price(line, price)
 
         assert self._review_totals() == expected
+
+    # the field drops a stray key after the browser's `input`, and the total follows it;
+    # an amount with two marks stays whole, for the server to refuse
+    @parameterized.expand(
+        [
+            ("a_letter", "12,80a", "12.80", "81,35"),
+            ("a_thousands_dot", "1.500,50", "1.500.50", "68,55"),
+        ]
+    )
+    def test_the_import_review_lines_total_follows_what_the_field_keeps(
+        self, _, typed, kept, total
+    ):
+        self._open_the_review("barbora")
+        self._type_price(1, "")
+
+        price = self.page.locator('[name="form-1-price"]')
+        price.press_sequentially(typed)
+
+        assert (price.input_value(), self._review_totals()) == (
+            kept,
+            (total, "", [True]),
+        )
+
+    # no line has an Expense name, so the Save is refused and draws the Review again
+    def test_the_totals_follow_a_typed_price_after_a_refused_save(self):
+        self._open_the_review("maxima")
+        self._type_price(0, "2,89")
+        self.page.locator("#review button[type=submit]").click()
+        self.page.locator("#review .invalid-feedback").first.wait_for()
+        self.wait_until_idle()
+
+        self._type_price(0, "3,95")
+
+        assert self._review_totals() == ("15,57", "", [False])
+
+    def _open_a_review_of_one_line(self):
+        ExpenseNameFactory()
+        self._open_the_review("maxima")
+        lines = self.page.locator("#review [name$='-skip']")
+        for line in range(1, lines.count()):
+            lines.nth(line).check()
+        for field in ("expense_type", "expense_name"):
+            self.page.locator(f"[name='form-0-{field}']").select_option(index=1)
+            self.wait_until_idle()
+        # no skipped line may carry the Shop money
+        self.page.locator("[name='shop_money_line'][value='0']").check()
+        title = self.page.locator("[name='form-0-title']").input_value()
+        self.page.locator("[name='form-0-keyword']").fill(title.split()[0])
+        self.save = self.page.locator("#review button[type=submit]")
+
+    def test_a_double_click_saves_a_receipt_once(self):
+        self._open_a_review_of_one_line()
+
+        # both clicks before the first one's answer
+        self.save.evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        assert Expense.objects.count() == 1
+
+    def test_a_second_click_while_the_next_page_loads_saves_no_receipt(self):
+        self._open_a_review_of_one_line()
+        self.save.scroll_into_view_if_needed()
+        box = self.save.bounding_box()
+        # a 204 to the next page leaves the browser on this one, as a slow answer does
+        self.page.route(
+            lambda url: "/import/" not in url, lambda route: route.fulfill(status=204)
+        )
+
+        posts = []
+        with self.page.expect_request(lambda request: request.is_navigation_request()):
+            self.page.mouse.click(box["x"] + 5, box["y"] + 5)
+        self.page.on("request", lambda request: posts.append(request.url))
+        self.page.mouse.click(box["x"] + 5, box["y"] + 5)
+        self.wait_two_frames()
+
+        assert posts == []
+
+    # Playwright's browser restores no page: the event a restored one gets, by script
+    @parameterized.expand([("saved", True, 1), ("not_saved", False, 0)])
+    def test_back_to_a_review_reloads_one(self, _, saved, reloads):
+        self._open_a_review_of_one_line()
+        if saved:
+            self.page.route(
+                lambda url: "/import/" not in url,
+                lambda route: route.fulfill(status=204),
+            )
+            with self.page.expect_request(lambda r: r.is_navigation_request()):
+                self.save.click()
+        loads = []
+        self.page.route(
+            f"**{reverse('expenses:import')}",
+            lambda route: (loads.append(route.request.url), route.fulfill(status=204)),
+        )
+
+        self.page.evaluate("() => dispatchEvent(new PageTransitionEvent('pageshow'))")
+        self.wait_two_frames()
+
+        assert len(loads) == reloads
+
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_receipt_after_a_failed_save_is_saved(self, _, fail):
+        self._open_a_review_of_one_line()
+        self.page.route(f"**{reverse('expenses:import_save')}", fail, times=1)
+
+        stored = []
+        for _ in range(2):
+            self.save.click()
+            self.wait_until_idle()
+            stored.append(Expense.objects.count())
+
+        assert stored == [0, 1]
+
+    # the server counts it as nought, the page's own script adds it up
+    def test_a_refused_save_totals_a_price_past_its_column(self):
+        self._open_the_review("maxima")
+        self._type_price(0, "30000000")
+        self.page.locator("#review button[type=submit]").click()
+        self.page.locator("#review .invalid-feedback").first.wait_for()
+        self.wait_until_idle()
+
+        assert self._review_totals() == ("30.000.011,62", "", [True])
 
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):

@@ -1,43 +1,55 @@
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.backends.base.operations import BaseDatabaseOperations
+from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 
+from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.models import Account
 from ..accounts.services.model_services import AccountModelService
-from ..core.lib.convert_price import PriceToCentsFormMixin, int_cents_to_float
-from ..core.lib.date import set_date_with_user_year
-from ..core.lib.form_fields import CommaFloatField, PreloadedModelChoiceField
-from ..core.lib.form_widgets import DatePickerWidget
+from ..core.lib.convert_price import (
+    PriceToCentsFormMixin,
+    float_to_int_cents,
+    int_cents_to_float,
+)
+from ..core.lib.form_fields import (
+    MONEY_MAX,
+    MoneyField,
+    PreloadedModelChoiceField,
+    date_field,
+)
+from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
 from .forms import ExpenseNameChoicesMixin
-from .keywords import normalise_keyword
-from .models import ExpenseKeyword, ExpenseName, ExpenseType
-from .receipts.receipt import ReceiptLine
+from .keywords import KEYWORD_MIN_LENGTH, normalise_keyword
+from .models import Expense, ExpenseKeyword, ExpenseName, ExpenseType
+from .receipts.receipt import ReceiptLine, has_shop_money
 from .services.keyword_match import KeywordMatcher
-from .services.model_services import ExpenseTypeModelService
 from .services.receipt_import import ReviewedLine
 from .services.review_choices import ReviewChoices
 
 
-class _JournalAccountChoicesMixin:
-    def _limit_account_to_journal(self):
-        accounts = AccountModelService(self.user).items()
+class _DatedAccountMixin(UserTodayMixin, YearNotLaterMixin, ClosedYearMixin):
+    """The date and the account a Receipt is saved on."""
+
+    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
+
+    def _limit_account_to_the_dates_year(self):
+        accounts = self.owners_of_row_year("account", AccountModelService(self.user))
         self.fields["account"].queryset = accounts
         return accounts
 
 
-class ReceiptUploadForm(_JournalAccountChoicesMixin, forms.Form):
+class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
     pdf = forms.FileField()
-    date = forms.DateField(widget=DatePickerWidget())
+    date = forms.DateField()
     account = forms.ModelChoiceField(queryset=Account.objects.none())
 
-    def __init__(self, *args, user, today, **kwargs):
-        self.user = user
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        accounts = self._limit_account_to_journal()
-        self.fields["date"].initial = set_date_with_user_year(user, today)
-        if account := accounts.first():
-            self.fields["account"].initial = account
+        accounts = self._limit_account_to_the_dates_year()
+        date_field(self.fields["date"], self.user, self.today)
+        self.fields["account"].initial = accounts.first()
         self._translate_fields()
 
     def _translate_fields(self):
@@ -53,20 +65,28 @@ class ReceiptUploadForm(_JournalAccountChoicesMixin, forms.Form):
         return pdf
 
 
-class ReviewReceiptForm(_JournalAccountChoicesMixin, forms.Form):
+_CENTS_MAX = float_to_int_cents(MONEY_MAX)
+
+
+class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
     date = forms.DateField()
     account = forms.ModelChoiceField(queryset=Account.objects.none())
-    total = forms.IntegerField(widget=forms.HiddenInput())
-    shop_money = forms.IntegerField(min_value=0, widget=forms.HiddenInput())
+    # bounded, as a figure of 28 digits or more cannot be drawn
+    total = forms.IntegerField(
+        min_value=-_CENTS_MAX, max_value=_CENTS_MAX, widget=forms.HiddenInput()
+    )
+    shop_money = forms.IntegerField(
+        min_value=0, max_value=_CENTS_MAX, widget=forms.HiddenInput()
+    )
     shop_money_line = forms.IntegerField(
         min_value=0, required=False, widget=forms.HiddenInput()
     )
 
-    def __init__(self, *args, user, **kwargs):
-        self.user = user
+    def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self._limit_account_to_journal()
+        self.import_year = self.row_year()
+        self._limit_account_to_the_dates_year()
 
     def clean_shop_money_line(self):
         return self.cleaned_data.get("shop_money_line") or 0
@@ -74,7 +94,7 @@ class ReviewReceiptForm(_JournalAccountChoicesMixin, forms.Form):
     @classmethod
     def initial_from(cls, receipt, date, account) -> dict:
         shop_money_line = 0
-        if receipt.shop_money > 0:
+        if has_shop_money(receipt.shop_money):
             prices = [line.price for line in receipt.lines]
             shop_money_line = prices.index(max(prices))
 
@@ -87,11 +107,28 @@ class ReviewReceiptForm(_JournalAccountChoicesMixin, forms.Form):
         }
 
 
+# the most a quantity's column holds, the same on every database
+_QUANTITY_MAX = BaseDatabaseOperations.integer_field_ranges[
+    Expense._meta.get_field("quantity").get_internal_type()
+][1]
+
+
+class KeywordField(forms.CharField):
+    """Normalised before `max_length` is read: casefold can lengthen a text."""
+
+    def to_python(self, value):
+        return normalise_keyword(super().to_python(value))
+
+
 class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form):
     price_fields = ("price",)
+    # in cents, kept when `clean` refuses the price; one past the limit counts nought
+    # here, and the page's own script adds it up
+    typed_price = 0
     title = forms.CharField(required=False)
-    amount = forms.IntegerField(required=False)
-    price = CommaFloatField(required=False)
+    amount = forms.IntegerField(required=False, max_value=_QUANTITY_MAX)
+    # below as above: the cents of a price past 1e306 overflow, its sign no matter
+    price = MoneyField(required=False, min_value=-MONEY_MAX)
     is_deposit = forms.BooleanField(required=False, widget=forms.HiddenInput())
     skip = forms.BooleanField(required=False)
     expense_type = PreloadedModelChoiceField(
@@ -100,7 +137,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
     expense_name = PreloadedModelChoiceField(
         queryset=ExpenseName.objects.none(), required=False
     )
-    keyword = forms.CharField(
+    keyword = KeywordField(
         required=False,
         max_length=ExpenseKeyword._meta.get_field("keyword").max_length,
     )
@@ -117,14 +154,16 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
     def __init__(self, *args, user, year, **kwargs):
         self.user = user
         self.year = year
-        if "choices" not in kwargs:
-            kwargs["choices"] = ReviewChoices.load(user, year)
-        self.choices = kwargs.pop("choices")
+        if "choices" in kwargs:
+            self.choices = kwargs.pop("choices")
+        else:
+            self.choices = ReviewChoices.load(user, year)
         super().__init__(*args, **kwargs)
+        # a formset lets a blank line past the posted INITIAL_FORMS through uncleaned
+        self.empty_permitted = False
 
-        self.fields["expense_type"].queryset = ExpenseTypeModelService(user).items()
         self.fields["expense_type"].preload(self.choices.types)
-        self._overwrite_expense_name_query()
+        self._set_expense_name_choices(self._expense_type_pk())
         self._set_htmx_attributes()
         self._translate_fields()
 
@@ -132,7 +171,6 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
         return self.year
 
     def _set_expense_name_choices(self, expense_type_pk):
-        super()._set_expense_name_choices(expense_type_pk)
         self.fields["expense_name"].preload(self.choices.names_for(expense_type_pk))
 
     def _translate_fields(self):
@@ -146,6 +184,7 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
 
     def clean(self):
         cleaned_data = super().clean()
+        self.typed_price = cleaned_data.get("price") or 0
 
         if cleaned_data.get("skip"):
             return self._clean_skipped_row(cleaned_data)
@@ -203,21 +242,21 @@ class ReviewLineForm(ExpenseNameChoicesMixin, PriceToCentsFormMixin, forms.Form)
         if not keyword or "keyword" in self.errors:
             return
 
-        normalised = normalise_keyword(keyword)
-        if len(normalised) < 3:
-            self.add_error("keyword", _("Keyword must be at least 3 characters."))
+        if len(keyword) < KEYWORD_MIN_LENGTH:
+            self.add_error(
+                "keyword",
+                _("Keyword must be at least %(min)s characters.")
+                % {"min": KEYWORD_MIN_LENGTH},
+            )
             return
 
         title = cleaned_data.get("title") or ""
-        if normalised not in title.casefold():
+        if keyword not in title.casefold():
             self.add_error("keyword", _("Keyword must appear in the product title."))
-            return
-
-        cleaned_data["keyword"] = normalised
 
 
 class _ReviewFormSet(forms.BaseFormSet):
-    def __init__(self, *args, shop_money=0, shop_money_line=0, **kwargs):
+    def __init__(self, *args, shop_money, shop_money_line, **kwargs):
         self.shop_money = shop_money
         self.shop_money_line = shop_money_line
 
@@ -228,11 +267,17 @@ class _ReviewFormSet(forms.BaseFormSet):
         super().__init__(*args, **kwargs)
 
     def clean(self):
+        if has_shop_money(self.shop_money) and not self._holds_shop_money_line():
+            raise ValidationError(_("The Shop money line is not on this receipt."))
+
         if any(self.errors):
             return
 
+        # read first: a row's error below takes its value out of the row
+        lines = [reviewed.line for reviewed in self.reviewed_lines()]
         self._check_duplicate_keywords()
         self._check_shop_money()
+        self._check_sums(lines)
 
     def _check_duplicate_keywords(self):
         by_keyword: dict[str, list[tuple[forms.Form, ExpenseName]]] = {}
@@ -241,7 +286,7 @@ class _ReviewFormSet(forms.BaseFormSet):
                 continue
 
             by_keyword.setdefault(form.cleaned_data["keyword"], []).append(
-                (form, form.cleaned_data.get("expense_name"))
+                (form, form.cleaned_data["expense_name"])
             )
 
         for rows in by_keyword.values():
@@ -256,23 +301,46 @@ class _ReviewFormSet(forms.BaseFormSet):
                 )
 
     def _check_shop_money(self):
-        if self.shop_money <= 0:
+        if not has_shop_money(self.shop_money):
             return
 
-        index = self.shop_money_line
-        if not (0 <= index < len(self.forms)):
-            raise ValidationError(_("The Shop money line is not on this receipt."))
-
-        row = self.forms[index]
+        row = self.forms[self.shop_money_line]
         if row.cleaned_data.get("skip"):
             row.add_error(None, _("Shop money cannot go on a skipped line."))
             return
 
-        price = row.cleaned_data.get("price") or 0
-        if price - self.shop_money <= 0:
+        if row.cleaned_data["price"] - self.shop_money <= 0:
             row.add_error(
                 "price", _("Shop money would leave this price at zero or below.")
             )
+
+    def _check_sums(self, lines: list[ReceiptLine]):
+        # the whole receipt's, not each Expense name's: it is one amount on one account
+        errors = []
+        if sum(line.price for line in lines) > _CENTS_MAX:
+            errors.append(
+                _("The receipt's sum cannot be more than %(limit)s.")
+                % {"limit": floatformat(MONEY_MAX, "0g")}
+            )
+        if sum(line.amount for line in lines if not line.is_deposit) > _QUANTITY_MAX:
+            errors.append(
+                _("The receipt's quantity cannot be more than %(limit)s.")
+                % {"limit": floatformat(_QUANTITY_MAX, "0g")}
+            )
+        if errors:
+            raise ValidationError(errors)
+
+    def _holds_shop_money_line(self) -> bool:
+        return 0 <= self.shop_money_line < len(self.forms)
+
+    def drawn_shop_money_line(self) -> int:
+        if not self._holds_shop_money_line():
+            return 0
+
+        return self.shop_money_line
+
+    def lines_total(self) -> int:
+        return sum(form.typed_price for form in self.forms)
 
     def reviewed_lines(self) -> tuple[ReviewedLine, ...]:
         lines = []
@@ -293,7 +361,8 @@ class _ReviewFormSet(forms.BaseFormSet):
                     expense_name=data["expense_name"],
                     keyword=data["keyword"],
                     carries_shop_money=(
-                        self.shop_money > 0 and index == self.shop_money_line
+                        has_shop_money(self.shop_money)
+                        and index == self.shop_money_line
                     ),
                 )
             )

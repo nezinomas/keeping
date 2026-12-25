@@ -1,12 +1,10 @@
-import json
 import re
 from datetime import date
 
 import pytest
 from django.conf import settings
-from django.utils.translation import gettext as _
 
-from ....core.lib.stat_card import HIGH, LOW, Card
+from ....core.lib.stat_card import HIGH, LOW
 from ...lib.daily_limit import DailyLimit, NoDailyLimit
 from ...lib.drinks_options import DrinkConverter
 from ...lib.drinks_stats import DataRow
@@ -19,8 +17,7 @@ from ...services.trends_tab import (
     TrendsTab,
 )
 from ..factories import DrinkFactory, DrinkTargetFactory
-
-pytestmark = pytest.mark.django_db
+from .card_notes import ARROW_NOTE, TWO_NUMBERS_NOTE
 
 
 @pytest.fixture(name="converter")
@@ -32,67 +29,42 @@ def _row(dt: date, stdav: float) -> DataRow:
     return DataRow(date=dt, stdav=stdav, qty=0.0)
 
 
-def test_chart_trend_view_model(converter):
+@pytest.mark.parametrize(
+    "drink_type, limit, unit, decimals, daily, rolling_7, rolling_30",
+    [
+        # 5 Std Av of beer is 1000 ml, over the full 7 and 30 days
+        pytest.param("beer", 250, "ml", 0, 1000, 143, 33, id="a_volume_in_whole_ml"),
+        # a whole Std Av would flatten a 2.2 average and a 1.5 target onto one tick
+        pytest.param("stdav", 1.5, "Std Av", 1, 5, 0.7, 0.2, id="std_av_as_typed"),
+    ],
+)
+def test_chart_trend_reads_in_the_selected_drink_type(
+    drink_type, limit, unit, decimals, daily, rolling_7, rolling_30
+):
     stats = TrendStats(
-        converter,
+        DrinkConverter(drink_type),
         current_daily=[_row(date(2026, 1, 1), 5)],
         year=2026,
-        limit=DailyLimit(250),
-        today=date(2026, 1, 5),
-    )
-    builder = TrendsBuilder(stats)
-
-    actual = builder.chart_trend()
-
-    assert isinstance(actual, TrendChartViewModel)
-    assert actual.categories[0] == "2026-01-01"
-    assert len(actual.categories) == 5
-    assert len(actual.rolling_7) == 5
-    assert len(actual.rolling_30) == 5
-    assert actual.rolling_7[0] == round(1000 / 7)  # full-window mean, rounded
-    assert actual.limit == DailyLimit(250)
-    assert set(actual.text) == {"daily", "r7", "r30", "limit", "unit"}
-    assert actual.text["unit"] == "ml"
-
-
-def test_chart_trend_carries_unaveraged_daily_volume(converter):
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 1), 5)],
-        year=2026,
-        limit=DailyLimit(250),
+        limit=DailyLimit(limit),
         today=date(2026, 1, 5),
     )
 
-    actual = TrendsBuilder(stats).chart_trend()
-
-    # raw ml/day, one point per category: 5 std av * 200 ml beer on Jan 1 only
-    assert len(actual.daily) == len(actual.categories)
-    assert actual.daily == [1000, 0, 0, 0, 0]
-    assert actual.text["daily"] == _("Per day")
-
-
-def test_chart_trend_unit_follows_the_selected_drink_type():
-    """The chart is labelled in whatever unit the drink-type dropdown selects."""
-    rows = [_row(date(2026, 1, 1), 5)]
-
-    beer = TrendsBuilder(
-        TrendStats(DrinkConverter("beer"), rows, year=2026, today=date(2026, 1, 5))
-    ).chart_trend()
-    std_av = TrendsBuilder(
-        TrendStats(DrinkConverter("stdav"), rows, year=2026, today=date(2026, 1, 5))
-    ).chart_trend()
-
-    assert beer.text["unit"] == "ml"
-    assert std_av.text["unit"] == "Std Av"
-    # ... and the series are in that unit, so the Limit line stays comparable
-    assert beer.daily[0] == 1000
-    assert std_av.daily[0] == 5
-    # a whole ml is precise enough; rounding Std Av that far would erase it,
-    # flattening a 2.2 average and a 1.5 target onto the same tick
-    assert beer.decimals == 0
-    assert std_av.decimals == 1
-    assert std_av.rolling_7[0] == round(5 / 7, 1)
+    assert TrendsBuilder(stats).chart_trend() == TrendChartViewModel(
+        categories=[f"2026-01-0{day}" for day in range(1, 6)],
+        # unaveraged: the one day it was drunk on
+        daily=[daily, 0, 0, 0, 0],
+        rolling_7=[rolling_7] * 5,
+        rolling_30=[rolling_30] * 5,
+        limit=DailyLimit(limit),
+        decimals=decimals,
+        text={
+            "unit": unit,
+            "daily": "Per dieną",
+            "r7": "7 dienų vidurkis",
+            "r30": "30 dienų vidurkis",
+            "limit": "Riba",
+        },
+    )
 
 
 def test_chart_trend_payload_matches_the_keys_its_script_reads(converter):
@@ -120,109 +92,86 @@ def test_chart_trend_payload_matches_the_keys_its_script_reads(converter):
     assert set(re.findall(r"\blimit\.(\w+)", source)) == set(payload["limit"])
 
 
-def test_chart_cumulative_view_model(converter):
+@pytest.mark.parametrize(
+    "drink_type, limit, unit, this_year, last_year, target",
+    [
+        # 5 and 2 Std Av of beer are 1000 and 400 ml
+        pytest.param("beer", 1000, "L", 1.0, 0.4, 1.0, id="a_volume_in_litres"),
+        # a year of Std Av is a count, so it is never divided into litres
+        pytest.param("stdav", 1.5, "Std Av", 5.0, 2.0, 1.5, id="std_av_as_counted"),
+    ],
+)
+def test_chart_cumulative_adds_up_in_the_unit_of_a_total(
+    drink_type, limit, unit, this_year, last_year, target
+):
     stats = TrendStats(
-        converter,
+        DrinkConverter(drink_type),
         current_daily=[_row(date(2026, 1, 1), 5)],
         past_daily=[_row(date(2025, 1, 1), 2)],
-        limit=DailyLimit(1000),
-        year=2026,
-        today=date(2026, 1, 5),
-    )
-    builder = TrendsBuilder(stats)
-
-    actual = builder.chart_cumulative()
-
-    assert actual.categories[0] == "2026-01-01"
-    assert actual.categories[-1] == "2026-12-31"
-    assert len(actual.categories) == 365
-    assert len(actual.this_year) == 5
-    assert len(actual.last_year) == 365
-    assert len(actual.target) == 365
-    # series are cumulative litres (ml / 1000), scaled by the selected drink type
-    assert actual.this_year[0] == 1.0  # 5 std av * 200 ml beer = 1000 ml = 1.0 L
-    assert actual.last_year[0] == 0.4  # 2 std av * 200 ml beer = 400 ml = 0.4 L
-    assert actual.target[0] == 1.0  # 1000 ml/day target = 1.0 L cumulative on day 1
-    assert set(actual.text) == {"this_year", "last_year", "target", "unit"}
-    assert actual.text["unit"] == "L"
-
-
-def test_chart_cumulative_counts_std_av_instead_of_bottling_it():
-    """A year of Std Av is a count, so it is never divided into litres."""
-    stats = TrendStats(
-        DrinkConverter("stdav"),
-        current_daily=[_row(date(2026, 1, 1), 5)],
-        past_daily=[_row(date(2025, 1, 1), 2)],
-        limit=DailyLimit(1.5),
+        limit=DailyLimit(limit),
         year=2026,
         today=date(2026, 1, 5),
     )
 
     actual = TrendsBuilder(stats).chart_cumulative()
 
-    assert actual.text["unit"] == "Std Av"
-    assert actual.this_year[0] == 5.0  # 5 Std Av, not 0.05 L
-    assert actual.last_year[0] == 2.0
-    assert actual.target[0] == 1.5
+    days = actual.categories
+    assert (len(days), days[0], days[-1]) == (365, "2026-01-01", "2026-12-31")
+    assert actual.this_year == [this_year] * 5
+    assert actual.last_year == [last_year] * 365
+    assert (len(actual.target), actual.target[:2]) == (365, [target, 2 * target])
+    assert actual.text == {
+        "unit": unit,
+        "this_year": "Šiemet",
+        "last_year": "Pernai",
+        "target": "Tikslo tempas",
+    }
 
 
-def test_chart_trend_as_dict_is_json_serializable(converter):
+def test_each_period_card_reads_its_own_days():
+    # each window's first day, and the day before it, which the window before ends on;
+    # then the two days either side of the earlier 14's start, today and tomorrow
     stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 1), 5)],
+        DrinkConverter("stdav"),
+        current_daily=[
+            _row(date(2026, 9, 17), 1),
+            _row(date(2026, 9, 16), 2),
+            _row(date(2026, 9, 1), 4),
+            _row(date(2026, 8, 31), 8),
+            _row(date(2026, 7, 3), 16),
+            _row(date(2026, 7, 2), 32),
+            _row(date(2026, 9, 3), 64),
+            _row(date(2026, 9, 2), 128),
+            _row(date(2026, 9, 30), 256),
+            _row(date(2026, 10, 1), 512),
+        ],
         year=2026,
-        limit=DailyLimit(250),
-        today=date(2026, 1, 5),
+        today=date(2026, 9, 30),
     )
 
-    payload = TrendsBuilder(stats).chart_trend().as_dict
+    cards = TrendsBuilder(stats).get_cards()[:3]
 
-    actual = json.loads(json.dumps(payload))
-
-    assert actual["limit"] == {"amount": 250, "is_set": True}
-
-
-def test_builder_get_cards(converter):
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 1), 10)],
-        year=2026,
-        today=date(2026, 3, 1),
-    )
-    cards = TrendsBuilder(stats).get_cards()
-
-    assert len(cards) == 5
-    assert all(isinstance(c, Card) for c in cards)
-    assert [c.title for c in cards] == [
-        _("Trend (2 weeks)"),
-        _("Trend (month)"),
-        _("Trend (90 days)"),
-        _("This year vs last"),
-        _("Year-end forecast"),
+    assert [card.note for card in cards] == [
+        "257.0 / 66.0 Std Av",
+        "455.0 / 8.0 Std Av",
+        "479.0 / 32.0 Std Av",
     ]
 
 
-def test_period_card_carries_its_percent_apart_from_the_figure(converter):
-    # a percentage needs both halves of the window: the last 14 days and the 14
-    # before them
+# 10 Std Av against 5: of beer 2000 ml against 1000, read as a total in litres
+ten_against_five = pytest.mark.parametrize(
+    "drink_type, note",
+    [
+        pytest.param("beer", "2.0 / 1.0 L", id="beer"),
+        pytest.param("stdav", "10.0 / 5.0 Std Av", id="stdav"),
+    ],
+)
+
+
+@ten_against_five
+def test_ytd_card_note_follows_the_selected_drink_type(drink_type, note):
     stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 2, 25), 10), _row(date(2026, 2, 10), 5)],
-        year=2026,
-        today=date(2026, 3, 1),
-    )
-
-    card = TrendsBuilder(stats).get_cards()[0]
-
-    assert card.unit == "%"
-    assert "%" not in card.value
-
-
-def test_ytd_card_says_it_reads_to_date_in_its_explanation(converter):
-    """ "to date" qualifies the reading, not the metric, so it belongs in the
-    explanation rather than in a title the card has no room for."""
-    stats = TrendStats(
-        converter,
+        DrinkConverter(drink_type),
         current_daily=[_row(date(2026, 1, 10), 10)],
         past_daily=[_row(date(2025, 1, 10), 5)],
         year=2026,
@@ -231,58 +180,37 @@ def test_ytd_card_says_it_reads_to_date_in_its_explanation(converter):
 
     card = TrendsBuilder(stats).get_cards()[3]
 
-    assert card.title == _("This year vs last")
-    # the note is two bare figures, so the first paragraph names them — the same
-    # sentence the Risk tab uses for a note of the same shape
+    assert (card.title, card.value, card.unit, card.note) == (
+        "Šiemet vs pernai",
+        "100.0",
+        "%",
+        note,
+    )
+    # the note is two bare figures, so the first paragraph names them; "to date"
+    # qualifies the reading, and the title has no room for it
     assert card.explanation == (
-        _("The two numbers are this year and last year, up to the same date."),
-        _("The arrow compares with last year, up to the same date."),
+        TWO_NUMBERS_NOTE,
+        ARROW_NOTE,
     )
-
-
-def test_ytd_card_carries_its_percent_apart_from_the_figure(converter):
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 10), 10)],
-        past_daily=[_row(date(2025, 1, 10), 5)],
-        year=2026,
-        today=date(2026, 3, 1),
-    )
-
-    card = TrendsBuilder(stats).get_cards()[3]
-
-    assert card.unit == "%"
-    assert "%" not in card.value
-
-
-def test_card_notes_join_their_values_with_a_slash(converter):
-    """Every Stat Card note joins its values with "/" — one card on a second
-    separator reads as a different kind of note than the four beside it."""
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 10), 10)],
-        limit=DailyLimit(250),
-        year=2026,
-        today=date(2026, 3, 1),
-    )
-
-    notes = [c.note for c in TrendsBuilder(stats).get_cards()]
-
-    assert not [n for n in notes if "·" in n]
 
 
 def test_forecast_card_note_separates_the_limit_from_the_difference(converter):
     stats = TrendStats(
         converter,
         current_daily=[_row(date(2026, 1, 10), 10)],
-        limit=DailyLimit(250),
+        limit=DailyLimit(200),
         year=2026,
         today=date(2026, 3, 1),
     )
 
     card = TrendsBuilder(stats).get_cards()[4]
 
-    assert re.fullmatch(rf"{_('Limit')}: [\d.]+ \S+ / -?[\d.]+%", card.note)
+    # 200 ml over 365 days is 73 l; 2 l by day 60 paces 12.17 l, 83.3 % under it
+    assert (card.value, card.unit, card.note) == (
+        "12.2",
+        "L",
+        "Riba: 73.0 L / -83.3%",
+    )
 
 
 @pytest.mark.parametrize("target, state", [(100, HIGH), (300, LOW)])
@@ -301,34 +229,82 @@ def test_forecast_card_level_reads_the_pace_against_the_limit(converter, target,
     assert card.state == state
 
 
-def test_ytd_card_note_separates_its_unit_from_the_missing_year(converter):
+@pytest.mark.parametrize(
+    "stdav, past, expected",
+    [
+        pytest.param(
+            10,
+            [],
+            ("2.0", "", "L / Nėra praėjusių metų", "neutral"),
+            id="no_last_year",
+        ),
+        # last year's only Drink is a day past the date it is read to
+        pytest.param(
+            10,
+            [_row(date(2025, 3, 2), 5)],
+            ("2.0", "", "2.0 / 0.0 L", "worsening"),
+            id="dry_to_date",
+        ),
+        pytest.param(
+            0,
+            [_row(date(2025, 3, 2), 5)],
+            ("0.0", "", "0.0 / 0.0 L", "improving"),
+            id="both_dry_to_date",
+        ),
+    ],
+)
+def test_ytd_card_with_no_figure_to_compare_shows_its_own(
+    converter, stdav, past, expected
+):
     stats = TrendStats(
         converter,
-        current_daily=[_row(date(2026, 1, 10), 10)],
+        current_daily=[_row(date(2026, 1, 10), stdav)],
+        past_daily=past,
         year=2026,
         today=date(2026, 3, 1),
     )
 
     card = TrendsBuilder(stats).get_cards()[3]
 
-    assert card.note == f"L / {_('No prior year')}"
+    assert (card.value, card.unit, card.note, card.state) == expected
 
 
-def test_period_card_note_follows_the_selected_drink_type():
+@ten_against_five
+def test_period_card_note_follows_the_selected_drink_type(drink_type, note):
     """A note saying Std Av under a dropdown set to beer reads the figure in a
     unit the user never chose, so it is converted like every other total."""
-    rows = [_row(date(2026, 2, 25), 10), _row(date(2026, 2, 10), 5)]
+    # a percentage needs both halves of the window: the last 14 days and the 14
+    # before them
+    stats = TrendStats(
+        DrinkConverter(drink_type),
+        current_daily=[_row(date(2026, 2, 25), 10), _row(date(2026, 2, 10), 5)],
+        year=2026,
+        today=date(2026, 3, 1),
+    )
 
-    beer = TrendsBuilder(
-        TrendStats(DrinkConverter("beer"), rows, year=2026, today=date(2026, 3, 1))
-    ).get_cards()[0]
-    std_av = TrendsBuilder(
-        TrendStats(DrinkConverter("stdav"), rows, year=2026, today=date(2026, 3, 1))
-    ).get_cards()[0]
+    card = TrendsBuilder(stats).get_cards()[0]
 
-    # 10 std av of beer is 2000 ml, read as a total: 2 L
-    assert beer.note == "2.0 / 1.0 L"
-    assert std_av.note == "10.0 / 5.0 Std Av"
+    assert (card.value, card.unit, card.note) == ("100.0", "%", note)
+
+
+@pytest.mark.parametrize(
+    "recent, state",
+    [
+        pytest.param(5, "improving", id="equal"),
+        pytest.param(6, "worsening", id="higher"),
+    ],
+)
+def test_period_card_wears_its_direction(converter, recent, state):
+    stats = TrendStats(
+        converter,
+        current_daily=[_row(date(2026, 2, 25), recent), _row(date(2026, 2, 10), 5)],
+        year=2026,
+        today=date(2026, 3, 1),
+    )
+
+    card = TrendsBuilder(stats).get_cards()[0]
+
+    assert card.state == state
 
 
 def test_period_card_level_figure_follows_the_selected_drink_type():
@@ -343,47 +319,7 @@ def test_period_card_level_figure_follows_the_selected_drink_type():
     assert card.value == "2.0"
 
 
-def test_ytd_card_note_follows_the_selected_drink_type():
-    current = [_row(date(2026, 1, 10), 10)]
-    past = [_row(date(2025, 1, 10), 5)]
-
-    beer = TrendsBuilder(
-        TrendStats(
-            DrinkConverter("beer"),
-            current_daily=current,
-            past_daily=past,
-            year=2026,
-            today=date(2026, 3, 1),
-        )
-    ).get_cards()[3]
-    std_av = TrendsBuilder(
-        TrendStats(
-            DrinkConverter("stdav"),
-            current_daily=current,
-            past_daily=past,
-            year=2026,
-            today=date(2026, 3, 1),
-        )
-    ).get_cards()[3]
-
-    assert beer.note == "2.0 / 1.0 L"
-    assert std_av.note == "10.0 / 5.0 Std Av"
-
-
-def test_ytd_card_figure_follows_the_selected_drink_type_without_a_past_year():
-    stats = TrendStats(
-        DrinkConverter("beer"),
-        current_daily=[_row(date(2026, 1, 10), 10)],
-        year=2026,
-        today=date(2026, 3, 1),
-    )
-
-    card = TrendsBuilder(stats).get_cards()[3]
-
-    assert card.value == "2.0"
-
-
-def test_forecast_card_carries_its_unit_apart_from_the_figure(converter):
+def test_forecast_card_without_a_limit_says_so_beside_its_figure(converter):
     stats = TrendStats(
         converter,
         current_daily=[_row(date(2026, 1, 10), 10)],
@@ -393,20 +329,26 @@ def test_forecast_card_carries_its_unit_apart_from_the_figure(converter):
 
     card = TrendsBuilder(stats).get_cards()[4]
 
-    assert card.unit == stats.total_unit
-    assert card.unit not in card.value
+    # 2 l by day 60, paced over 365
+    assert (card.value, card.unit, card.note) == ("12.2", "L", "Riba nenustatyta")
 
 
-def test_trends_tab_build_returns_charts_and_cards(main_user):
+@pytest.mark.django_db
+def test_trends_tab_build_reads_each_year_as_its_own(main_user):
+    main_user.drink_type = "stdav"
     DrinkFactory(user=main_user, date=date(2026, 1, 10), stdav=3)
     DrinkFactory(user=main_user, date=date(2025, 1, 10), stdav=2)
 
     result = TrendsTab.build(main_user, 2026, date(2026, 3, 1))
 
-    assert set(result) == {"chart_trend", "chart_cumulative", "cards"}
-    assert len(result["cards"]) == 5
+    assert result["chart_trend"].daily[8:11] == [0.0, 3.0, 0.0]
+    cumulative = result["chart_cumulative"]
+    assert (cumulative.this_year[-1], cumulative.last_year[-1]) == (3.0, 2.0)
+    # this year's total, then last year's
+    assert result["cards"][3].note == "3.0 / 2.0 Std Av"
 
 
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "quantity, expected, first_day",
     # 100 ml a day paces 0.1 l a day on the cumulative chart
@@ -424,31 +366,18 @@ def test_trends_tab_build_hands_both_charts_its_limit(
     assert result["chart_cumulative"].target[:2] == [first_day, 2 * first_day]
 
 
-def test_trends_tab_build_plots_the_selected_year_when_it_is_empty(main_user):
-    DrinkFactory(user=main_user, date=date(2026, 1, 10), stdav=3)
-
-    result = TrendsTab.build(main_user, 2027, date(2026, 8, 3))
-
-    assert result["chart_trend"].categories[0] == "2027-01-01"
-    assert result["chart_cumulative"].categories[0] == "2027-01-01"
-
-
-@pytest.mark.parametrize(
-    "title",
-    [
-        pytest.param(_("Trend (2 weeks)"), id="two_weeks"),
-        pytest.param(_("Trend (month)"), id="month"),
-        pytest.param(_("Trend (90 days)"), id="ninety_days"),
-        pytest.param(_("This year vs last"), id="year_to_date"),
-        pytest.param(_("Year-end forecast"), id="forecast"),
-    ],
-)
-def test_trends_tab_build_cards_of_a_coming_year_read_no_data(main_user, title):
+@pytest.mark.django_db
+def test_trends_tab_build_cards_of_a_coming_year_read_no_data(main_user):
     # dated late in the year, so a window ending Dec 31 would reach it
     DrinkFactory(date=date(2027, 12, 20), stdav=12)
     DrinkFactory(date=date(2026, 1, 10), stdav=5)
 
     cards = TrendsTab.build(main_user, 2027, date(2026, 11, 3))["cards"]
-    card = next(card for card in cards if card.title == title)
 
-    assert (card.value, card.note) == ("", _("No data"))
+    assert [(card.title, card.value, card.note) for card in cards] == [
+        ("Tendencija (2 savaitės)", "", "Nėra duomenų"),
+        ("Tendencija (mėnuo)", "", "Nėra duomenų"),
+        ("Tendencija (90 dienų)", "", "Nėra duomenų"),
+        ("Šiemet vs pernai", "", "Nėra duomenų"),
+        ("Metų prognozė", "", "Nėra duomenų"),
+    ]

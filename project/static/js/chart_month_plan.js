@@ -2,7 +2,7 @@
 // service gives each bar its state, this table the state's fill and edge
 var PLAN_STATE_COLOURS = {
     within: PAPER_MARK_COLOURS.data,
-    near: { color: "var(--skin-harm-pale)", borderColor: "var(--skin-harm-soft)" },
+    near: PAPER_MARK_COLOURS.near,
     over: PAPER_MARK_COLOURS.harm,
 };
 

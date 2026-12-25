@@ -24,6 +24,7 @@ PAGE = {
     "places": "whole",
     "class": "page-class",
     "column": "total",
+    "drawn": "9.999",
 }
 
 
@@ -57,7 +58,8 @@ PAGE = {
 def test_a_figure_cell_draws_nothing_it_is_not_given(source, cell):
     content = _drawn(source, figure=1234, **PAGE)
 
-    assert _cells(content, PAGE["class"], "month-table__total") == [cell]
+    hooks = (PAGE["class"], "month-table__total", "main__group-start", "main__fold")
+    assert _cells(content, *hooks) == [cell]
 
 
 # a check's state lands on the cell; an empty one draws none (Q08.6)

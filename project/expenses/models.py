@@ -9,7 +9,7 @@ from ..core.models import TitleAbstract
 from ..core.validators import TITLE_VALIDATORS
 from ..journals.models import Journal
 from .helpers.models_helper import upload_attachment
-from .keywords import normalise_keyword
+from .keywords import KEYWORD_MIN_LENGTH, normalise_keyword
 
 
 class ExpenseType(TitleAbstract):
@@ -89,7 +89,9 @@ class ExpenseKeyword(models.Model):
     journal = models.ForeignKey(
         Journal, on_delete=models.CASCADE, related_name="expense_keywords"
     )
-    keyword = models.CharField(max_length=100, validators=[MinLengthValidator(3)])
+    keyword = models.CharField(
+        max_length=100, validators=[MinLengthValidator(KEYWORD_MIN_LENGTH)]
+    )
     expense_name = models.ForeignKey(
         ExpenseName, on_delete=models.CASCADE, related_name="expense_keywords"
     )

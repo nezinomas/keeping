@@ -2,7 +2,7 @@ from django import forms
 from django.utils.translation import gettext as _
 
 from ..core.lib.convert_price import PriceNeverEmptyFormMixin, PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import MoneyField, date_field, pin
 from ..core.mixins.forms import UserTodayMixin, YearBetweenMixin
 from .models import Pension, PensionType
 from .services.model_services import PensionTypeModelService
@@ -10,14 +10,15 @@ from .services.model_services import PensionTypeModelService
 
 class PensionForm(
     UserTodayMixin,
-    PriceToCentsFormMixin,
+    # before the cents mixin, so it reads cents: a sum under one is empty
     PriceNeverEmptyFormMixin,
+    PriceToCentsFormMixin,
     YearBetweenMixin,
     forms.ModelForm,
 ):
     price_fields = ("price", "fee")
-    price = CommaFloatField(required=False, min_value=0)
-    fee = CommaFloatField(required=False, min_value=0)
+    price = MoneyField(required=False, min_value=0)
+    fee = MoneyField(required=False, min_value=0)
 
     class Meta:
         model = Pension

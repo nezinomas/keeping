@@ -40,10 +40,10 @@ function chartFinished(idData, idContainer) {
         },
         series: [{
             data: chartData.data,
-            // a wash inside a solid edge keeps the ink Goal readable across the bar
-            color: "var(--skin-data-tint)",
-            borderColor: "var(--skin-data)",
-            borderWidth: 0.5,
+            // a one-series chart's light tint (sass.md *Default chart colours*); its
+            // pale edge leaves the ink Goal the darkest line across the bar
+            ...PAPER_MARK_COLOURS.data,
+            borderWidth: 1,
             borderRadius: 0,
             dataLabels: {
                 enabled: true
@@ -59,10 +59,11 @@ function chartFinished(idData, idContainer) {
             dataLabels: {
                 enabled: true,
                 align: "left",
+                // the figure sits beside the Goal rule's left end
                 x: -28,
                 y: -13,
                 verticalAlign: "top"
             }
         }]
     });
-};
+}

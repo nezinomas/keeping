@@ -63,4 +63,5 @@ def profit_percent(row: dict, switched_within: int = 0) -> float:
     if base <= 0:
         return NO_BASE_PERCENT
 
-    return row["profit_sum"] / base * 100
+    # times 100 first: dividing first loses an exact half
+    return row["profit_sum"] * 100 / base

@@ -19,6 +19,7 @@ from ..lib.drinks_risk import (
     WEEKLY_HIGH_RISK_STDAV,
     WEEKLY_LOW_RISK_STDAV,
     RiskStats,
+    risk_band,
 )
 from ..lib.drinks_stats import YearOverYearReading
 from .consumption_year import ConsumptionYear
@@ -29,6 +30,7 @@ class WeeklyRiskChartViewModel(ChartViewModel):
     categories: list[str]
     week_ends: list[str]
     data: list[float]
+    states: list[str]
     low_risk: float
     high_risk: float
     text: dict[str, str]
@@ -38,7 +40,7 @@ class WeeklyRiskChartViewModel(ChartViewModel):
 class MonthlyHeavyDaysChartViewModel(ChartViewModel):
     categories: list[str]
     data: list[int]
-    heavy_threshold: float
+    states: list[str]
     low_risk: float
     high_risk: float
     text: dict[str, str]
@@ -52,6 +54,8 @@ class RiskTab:
         stats = RiskStats(
             current_daily=records.daily,
             past_daily=records.previous.daily,
+            current_outside=records.outside,
+            past_outside=records.previous.outside,
             year=year,
             today=today,
         )
@@ -74,6 +78,7 @@ class RiskViewModelBuilder:
             categories=[week.label for week in series],
             week_ends=[week.end for week in series],
             data=[week.stdav for week in series],
+            states=[week.state for week in series],
             low_risk=WEEKLY_LOW_RISK_STDAV,
             high_risk=WEEKLY_HIGH_RISK_STDAV,
             text={
@@ -85,10 +90,18 @@ class RiskViewModelBuilder:
         )
 
     def chart_heavy_days(self) -> MonthlyHeavyDaysChartViewModel:
+        counts = self._stats.monthly_heavy_days()
         return MonthlyHeavyDaysChartViewModel(
             categories=list(month_names().values()),
-            data=self._stats.monthly_heavy_days(),
-            heavy_threshold=HEAVY_DAY_STDAV,
+            data=counts,
+            states=[
+                risk_band(
+                    count,
+                    low_risk=MONTHLY_HEAVY_LOW_RISK,
+                    high_risk=MONTHLY_HEAVY_HIGH_RISK,
+                )
+                for count in counts
+            ],
             low_risk=MONTHLY_HEAVY_LOW_RISK,
             high_risk=MONTHLY_HEAVY_HIGH_RISK,
             text={
@@ -157,6 +170,10 @@ class RiskViewModelBuilder:
         stats: YearOverYearReading,
         definition: str,
     ) -> Card:
+        # a Coming year has had no day to count
+        if not self._stats.days_elapsed:
+            return EmptyStatCard(title, _("No data"))
+
         if not stats.has_past:
             return StatCard(
                 title=title,

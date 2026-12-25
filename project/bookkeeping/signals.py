@@ -26,7 +26,7 @@ from . import models as bookkeeping
 @receiver(post_save, sender=debt.Debt)
 @receiver(post_delete, sender=debt.Debt)
 @receiver(post_save, sender=bookkeeping.AccountWorth)
-# closing an account drops its later years
+# an account's Close year moves the years its journal's accounts have rows in
 @receiver(post_save, sender=account.Account)
 def accounts_signal(sender: object, instance: models.Model, **kwargs):
     balance_sources.sync_accounts(journal_user(instance))
@@ -74,7 +74,8 @@ def _sync_debt_return(instance: debt.DebtReturn) -> None:
 
 @receiver(post_save, sender=saving.Saving)
 @receiver(post_delete, sender=saving.Saving)
-# A type's fee source and close year change its balances.
+# a fund's fee source changes its balances, its Close year the years its journal's
+# funds have rows in
 @receiver(post_save, sender=saving.SavingType)
 def saving_signal(sender: object, instance: models.Model, **kwargs):
     user = journal_user(instance)
@@ -129,7 +130,7 @@ def _move_deleted(instance: transaction.FundMove, user: User) -> None:
 @receiver(post_save, sender=pension.Pension)
 @receiver(post_delete, sender=pension.Pension)
 @receiver(post_save, sender=bookkeeping.PensionWorth)
-# Closing a type drops its later rows, so the sync runs on the type itself.
+# a type's Close year moves the years its journal's types have rows in
 @receiver(post_save, sender=pension.PensionType)
 def pensions_signal(sender: object, instance: models.Model, **kwargs):
     balance_sources.sync_pensions(journal_user(instance))

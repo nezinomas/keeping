@@ -133,7 +133,7 @@ def test_one_account_is_debited_each_price_and_the_fees_its_types_charge_it(
             [(20300, 300), (60128, 128)],
             80100,
             (80428, 4572),
-            (80428, 428, 80100, -756, -0.94),
+            (80428, 428, 80100, -756, pytest.approx(-0.93997, abs=0.00001)),
             id="fee-inside-the-price",
         ),
     ],
@@ -145,9 +145,15 @@ def test_a_purchase_debits_its_account_and_profits_the_worth_less_price_and_fee(
         account = AccountFactory(title="IB")
         saving_type = SavingTypeFactory(title="VALL")
         for price in incomes:
-            IncomeFactory(account=account, price=price)
+            IncomeFactory(account=account, price=price, date=date(1999, 1, 1))
     for price, fee in purchases:
-        SavingFactory(account=account, saving_type=saving_type, price=price, fee=fee)
+        SavingFactory(
+            account=account,
+            saving_type=saving_type,
+            price=price,
+            fee=fee,
+            date=date(1999, 1, 1),
+        )
     worth(saving_type, worth_price)
 
     actual_account = _account_balance(account)
@@ -185,16 +191,37 @@ def test_finbee_fee_only_rows_paid_from_two_accounts(main_user):
     assert saving.profit_proc == 0.0
 
 
-def test_switch_with_a_fee_touches_no_account():
-    SavingChangeFactory(price=100, fee=5)
+def test_switch_with_a_fee_touches_no_account(main_user):
+    day = date(1999, 1, 1)
+    # each fund shares an account's pk: a switch read as an account's lands there
+    accounts, funds = [], []
+    for title in ("From", "To"):
+        account = AccountFactory(title=title)
+        IncomeFactory(account=account, price=1000, date=day)
+        accounts.append(account)
+        funds.append(
+            SavingType.objects.create(
+                pk=account.pk, title=title, journal=main_user.journal
+            )
+        )
 
-    assert SavingBalance.objects.filter(year=1999).count() == 2
-    assert AccountBalance.objects.count() == 0
+    from_fund, to_fund = funds
+    SavingChangeFactory(
+        from_account=from_fund, to_account=to_fund, price=100, fee=5, date=day
+    )
+    balance_sources.sync_accounts(user=main_user)
+
+    left, received = balance(from_fund), balance(to_fund)
+    assert (left.sold, left.sold_fee, received.incomes) == (100, 5, 100)
+    assert [
+        (row.incomes, row.expenses, row.balance)
+        for row in map(_account_balance, accounts)
+    ] == [(1000, 0, 1000)] * 2
 
 
 def test_other_journal_purchase_does_not_reach_this_journal(main_user, second_user):
     mine = AccountFactory(title="Mine")
-    SavingFactory(account=mine, price=200, fee=3)
+    SavingFactory(account=mine, price=200, fee=3, date=date(1999, 1, 1))
 
     theirs = AccountFactory(title="Theirs", journal=second_user.journal)
     SavingFactory(
@@ -202,10 +229,17 @@ def test_other_journal_purchase_does_not_reach_this_journal(main_user, second_us
         saving_type=SavingTypeFactory(title="Theirs", journal=second_user.journal),
         price=900,
         fee=9,
+        date=date(2005, 1, 1),
     )
+    balance_sources.sync_accounts(user=main_user)
 
-    assert _account_balance(mine).expenses == 200
-    assert _account_balance(theirs).expenses == 900
+    # a row of every year from the first purchase to the last, and the year after
+    assert list(
+        AccountBalance.objects.filter(account=mine)
+        .order_by("year")
+        .values_list("year", "expenses")
+    ) == [(1999, 200), (2000, 0)]
+    assert AccountBalance.objects.get(account=theirs, year=2005).expenses == 900
 
 
 def test_saving_a_saving_type_leaves_every_balance_unchanged(main_user):

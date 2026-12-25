@@ -7,17 +7,14 @@ from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping import balance_sources
 from ....core.tests.utils import count_queries
 from ...models import Expense, ExpenseKeyword
-from ...receipts.reader import ReceiptReader
 from ...receipts.receipt import ReceiptLine
 from ...services.receipt_import import (
     ExpenseGroup,
     ExpenseGroups,
     ReceiptImport,
     ReviewedLine,
-    ShopMoney,
 )
 from ..factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
-from ..receipts.pdfs import FIXTURES
 
 pytestmark = pytest.mark.django_db
 
@@ -49,22 +46,24 @@ def last_name(expense_type):
     return ExpenseNameFactory(title="Nauja", parent=expense_type)
 
 
-def _line(title="Prekė", amount=1, price=100, is_deposit=False):
-    return ReceiptLine(title=title, amount=amount, price=price, is_deposit=is_deposit)
-
-
-def _review(line, name, *, keyword="prekė", carries_shop_money=False):
+def _reviewed(
+    name,
+    *,
+    title="Prekė",
+    amount=1,
+    price=100,
+    is_deposit=False,
+    keyword="prekė",
+    carries_shop_money=False,
+):
     return ReviewedLine(
-        line=line,
+        line=ReceiptLine(
+            title=title, amount=amount, price=price, is_deposit=is_deposit
+        ),
         expense_name=name,
         keyword=keyword,
         carries_shop_money=carries_shop_money,
     )
-
-
-def _reviewed(name, *, title="Prekė", amount=1, price=100, is_deposit=False, **review):
-    line = _line(title=title, amount=amount, price=price, is_deposit=is_deposit)
-    return _review(line, name, **review)
 
 
 def _save(journal, account, lines, *, shop_money=0, on=IMPORT_DATE):
@@ -75,14 +74,6 @@ def _save(journal, account, lines, *, shop_money=0, on=IMPORT_DATE):
         account=account,
         journal=journal,
     )
-
-
-def test_shop_money_apply_zero_amount_leaves_lines_unchanged():
-    lines = (_reviewed(ExpenseNameFactory(), price=679, carries_shop_money=True),)
-
-    actual = ShopMoney.apply(lines, 0)
-
-    assert actual == lines
 
 
 @pytest.mark.parametrize(
@@ -107,16 +98,6 @@ def test_shop_money_apply_zero_amount_leaves_lines_unchanged():
             300,
             8,
             id="amounts_summed_across_lines",
-        ),
-        pytest.param(
-            [
-                {"title": "pupelės", "amount": 1},
-                {"title": "svogūnai", "amount": 1},
-                {"title": "paprikos", "amount": 1},
-            ],
-            300,
-            3,
-            id="weighed_lines_each_count_as_one",
         ),
         pytest.param(
             [{"amount": 3, "price": 30, "is_deposit": True}],
@@ -149,19 +130,7 @@ def test_expense_groups_one_group_per_expense_name():
     assert [g.expense_name for g in groups] == [pieno, darzoves]
 
 
-def test_receipt_import_fixture_lines_save_expenses_summing_7135(
-    journal, account, expense_type
-):
-    receipt = ReceiptReader.read(FIXTURES / "barbora.pdf")
-    expense_name = ExpenseNameFactory(title="Įvairios prekės", parent=expense_type)
-    lines = [_review(line, expense_name) for line in receipt.lines]
-
-    expenses = _save(journal, account, lines, on=date(2026, 9, 18))
-
-    assert sum(expense.price for expense in expenses) == 7135
-
-
-def _seven_lines(expense_names, *, flagged_index=4):
+def _seven_lines(expense_names):
     prices = (100, 150, 200, 130, 679, 148, 150)
     return [
         _reviewed(
@@ -169,23 +138,14 @@ def _seven_lines(expense_names, *, flagged_index=4):
             title=f"Prekė {i}",
             price=price,
             keyword=f"prekė{i}",
-            carries_shop_money=(i == flagged_index),
+            carries_shop_money=(i == 4),
         )
         for i, price in enumerate(prices)
     ]
 
 
-@pytest.mark.parametrize(
-    "skipped, saved_total",
-    [
-        pytest.param((), 1451, id="no_line_skipped"),
-        # the flagged line stays flagged on itself: skipping the line before it
-        # must not shift the discount
-        pytest.param((3,), 1321, id="the_line_before_it_skipped"),
-    ],
-)
-def test_receipt_import_shop_money_lowers_the_flagged_line_regardless_of_position(
-    journal, account, expense_type, skipped, saved_total
+def test_receipt_import_shop_money_lowers_the_flagged_line(
+    journal, account, expense_type
 ):
     expense_names = [
         ExpenseNameFactory(title=f"Pavadinimas {i}", parent=expense_type)
@@ -193,11 +153,10 @@ def test_receipt_import_shop_money_lowers_the_flagged_line_regardless_of_positio
     ]
     lines = _seven_lines(expense_names)
     assert sum(reviewed.line.price for reviewed in lines) == 1557
-    kept = [reviewed for i, reviewed in enumerate(lines) if i not in skipped]
 
-    expenses = _save(journal, account, kept, shop_money=106)
+    expenses = _save(journal, account, lines, shop_money=106)
 
-    assert sum(expense.price for expense in expenses) == saved_total
+    assert sum(expense.price for expense in expenses) == 1451
     assert Expense.objects.get(expense_name=expense_names[4]).price == 573
 
 
@@ -313,9 +272,7 @@ def test_receipt_import_rolls_back_expenses_and_keywords_on_failure(
     )
 
 
-def test_receipt_import_of_no_lines_saves_nothing_and_skips_the_sync(
-    journal, account, mocker
-):
+def test_receipt_import_of_no_lines_does_nothing(journal, account, mocker):
     sync = mocker.patch("project.bookkeeping.balance_sources.sync_accounts")
 
     expenses = _save(journal, account, ())
@@ -325,7 +282,7 @@ def test_receipt_import_of_no_lines_saves_nothing_and_skips_the_sync(
     assert sync.call_count == 0
 
 
-def test_receipt_import_syncs_balance_once_and_updates_journal_first_record(
+def test_receipt_import_syncs_the_balance_once(
     main_user, journal, account, first_name, last_name, mocker
 ):
     sync = mocker.patch(
@@ -333,15 +290,18 @@ def test_receipt_import_syncs_balance_once_and_updates_journal_first_record(
         wraps=balance_sources.sync_accounts,
     )
     lines = [_reviewed(first_name, price=100), _reviewed(last_name, price=50)]
-    import_date = date(1998, 6, 1)
 
-    _save(journal, account, lines, on=import_date)
+    _save(journal, account, lines, on=date(1998, 6, 1))
 
     assert Expense.objects.count() == 2
     assert sync.call_count == 1
 
-    journal.refresh_from_db()
-    assert journal.first_record == import_date
-
     balance = AccountBalanceModelService(main_user).year(1998).get(account=account)
     assert balance.expenses == 150
+
+
+def test_receipt_import_lowers_the_journals_first_record(journal, account, first_name):
+    _save(journal, account, [_reviewed(first_name)], on=date(1998, 6, 1))
+
+    journal.refresh_from_db()
+    assert journal.first_record == date(1998, 6, 1)

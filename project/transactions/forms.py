@@ -1,3 +1,5 @@
+from urllib.parse import urlencode
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.urls import reverse
@@ -6,8 +8,7 @@ from django.utils.translation import gettext as _
 from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import NeverEmptyFormMixin, PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field
-from ..core.lib.utils import int_or_zero
+from ..core.lib.form_fields import MoneyField, date_field, posted_pk
 from ..core.mixins.forms import (
     CLOSE_BEFORE_ROWS,
     ClosedYearMixin,
@@ -22,20 +23,20 @@ from .services.close_year import FundCloseYear
 
 
 def set_to_account_choices(form, service):
-    """Every item of the service but the move's from_account."""
+    """The row's year's Owners but the move's from_account."""
     to_account = form.fields["to_account"]
     to_account.queryset = service.none()
 
-    if from_account_pk := (
-        int_or_zero(form.data.get("from_account")) or form.instance.from_account_id
-    ):
-        to_account.queryset = service.items().exclude(pk=from_account_pk)
+    if from_pk := posted_pk(form, "from_account") or form.instance.from_account_id:
+        owners = form.owners_of_row_year("to_account", service)
+        to_account.queryset = owners.exclude(pk=from_pk)
 
 
 def from_account_loads(form, url):
-    """The from_account's change reloads the to_account's options from `url`."""
+    """The from_account's change reloads the to_account's options of the row's year from
+    `url`."""
     attrs = form.fields["from_account"].widget.attrs
-    attrs["hx-get"] = url
+    attrs["hx-get"] = f"{url}?{urlencode({'year': form.row_year()})}"
     attrs["hx-target"] = "#id_to_account"
     attrs["hx-trigger"] = "change"
 
@@ -71,32 +72,29 @@ class TransactionForm(
         "to_account": (ACCOUNT_CLOSED, "date"),
     }
     price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
+    price = MoneyField(min_value=0.01)
 
     class Meta:
         model = Transaction
         fields = ["date", "from_account", "to_account", "price"]
-
-    field_order = ["date", "from_account", "to_account", "price"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self._overwrite_default_queries()
         self._set_htmx_attributes()
-        self._translate_fields()
+        set_amount_label(self)
 
     def _overwrite_default_queries(self):
         account = AccountModelService(self.user)
 
-        self.fields["from_account"].queryset = account.items()
+        self.fields["from_account"].queryset = self.owners_of_row_year(
+            "from_account", account
+        )
         set_to_account_choices(self, account)
 
     def _set_htmx_attributes(self):
         from_account_loads(self, reverse("accounts:load"))
-
-    def _translate_fields(self):
-        set_amount_label(self)
 
 
 class CloseFromAccountMixin:
@@ -164,19 +162,19 @@ class FundMoveForm(
     price_fields = ("price", "fee")
     _never_empty = ("fee",)
 
-    price = CommaFloatField(min_value=0.01)
-    fee = CommaFloatField(min_value=0.01, required=False)
+    price = MoneyField(min_value=0.01)
+    fee = MoneyField(min_value=0.01, required=False)
     close = forms.BooleanField(required=False)
 
     class Meta:
         fields = ["date", "from_account", "to_account", "price", "fee", "close"]
 
-    field_order = Meta.fields
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["from_account"].queryset = SavingTypeModelService(self.user).items()
+        self.fields["from_account"].queryset = self.owners_of_row_year(
+            "from_account", SavingTypeModelService(self.user)
+        )
         set_amount_label(self)
         self.fields["price"].help_text = _("Amount left after fee")
         self.fields["fee"].label = _("Fees")
@@ -194,7 +192,9 @@ class SavingCloseForm(FundMoveForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["to_account"].queryset = AccountModelService(self.user).items()
+        self.fields["to_account"].queryset = self.owners_of_row_year(
+            "to_account", AccountModelService(self.user)
+        )
 
 
 class SavingChangeForm(FundMoveForm):

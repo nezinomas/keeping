@@ -1,134 +1,67 @@
 import pdfplumber
+import pytest
 
 from ...receipts.layouts import MAXIMA
 from ...receipts.receipt import ReceiptLine
 from ...receipts.text_parser import TextReceiptParser
 from .pdfs import FIXTURES
 
-FIXTURE = FIXTURES / "maxima.pdf"
 
-
-def _receipt():
-    with pdfplumber.open(FIXTURE) as document:
+def _receipt(name):
+    with pdfplumber.open(FIXTURES / f"{name}.pdf") as document:
         return TextReceiptParser(MAXIMA).parse(document)
 
 
-def test_maxima_reads_seven_lines_in_order():
-    receipt = _receipt()
-
-    assert receipt.lines == (
-        ReceiptLine(
-            title="Biri VILVI varškė, 9 % rieb.",
-            amount=1,
-            price=395,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Silpnai sūdyta LIETUVIŠKA silkių filė NORVELITA",
-            amount=1,
-            price=159,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Kefyras VILVI, 2,5 % rieb.",
-            amount=1,
-            price=185,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Valgomieji KARALIŠKI šokoladiniai ledai su pyrago",
-            amount=1,
-            price=679,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Citrinos, 3-4 d. EUREKA, 1 kl.",
-            amount=1,
-            price=40,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Bulvės LINKĖJIMAI IŠ KAIMO, 50-70 mm",
-            amount=1,
-            price=98,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Vienkartinis plastikinis maišelis",
-            amount=1,
-            price=1,
-            is_deposit=False,
-        ),
-    )
+def _line(title, price, amount=1):
+    return ReceiptLine(title=title, amount=amount, price=price, is_deposit=False)
 
 
-def test_maxima_totals_agree():
-    receipt = _receipt()
-
-    assert receipt.lines_total == 1557
-    assert receipt.shop_money == 106
-    assert receipt.total == 1451
-    assert receipt.agrees
-
-
-def _markdown_receipt():
-    with pdfplumber.open(FIXTURES / "maxima_markdown.pdf") as document:
-        return TextReceiptParser(MAXIMA).parse(document)
-
-
-def test_maxima_markdown_reads_seven_lines_in_order():
-    receipt = _markdown_receipt()
-
-    assert receipt.lines == (
-        ReceiptLine(
-            title="Plombyras NYKŠTUKAS su šokoladu, sutirštinto pieno",
-            amount=1,
-            price=699,
-            is_deposit=False,
+@pytest.mark.parametrize(
+    "name, lines",
+    [
+        pytest.param(
+            "maxima",
+            (
+                _line("Biri VILVI varškė, 9 % rieb.", 395),
+                _line("Silpnai sūdyta LIETUVIŠKA silkių filė NORVELITA", 159),
+                _line("Kefyras VILVI, 2,5 % rieb.", 185),
+                _line("Valgomieji KARALIŠKI šokoladiniai ledai su pyrago", 679),
+                _line("Citrinos, 3-4 d. EUREKA, 1 kl.", 40),
+                _line("Bulvės LINKĖJIMAI IŠ KAIMO, 50-70 mm", 98),
+                _line("Vienkartinis plastikinis maišelis", 1),
+            ),
+            id="plain",
         ),
-        ReceiptLine(
-            title="Sūris salotoms GRIKIOS, 45 % rieb. s. m.",
-            amount=1,
-            price=209,
-            is_deposit=False,
+        pytest.param(
+            "maxima_markdown",
+            (
+                _line("Plombyras NYKŠTUKAS su šokoladu, sutirštinto pieno", 699),
+                _line("Sūris salotoms GRIKIOS, 45 % rieb. s. m.", 209),
+                _line("Lapinės salotos vazonėlyje", 79),
+                _line("Šviežiai raugti agurkai", 269),
+                _line("Citrinos, 3-4 d.", 41),
+                _line("Kriaušės GUYOT (60-70 mm)", 149),
+                _line("Vienkartinis plastikinis maišelis", 2, amount=2),
+            ),
+            id="markdown",
         ),
-        ReceiptLine(
-            title="Lapinės salotos vazonėlyje",
-            amount=1,
-            price=79,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Šviežiai raugti agurkai",
-            amount=1,
-            price=269,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Citrinos, 3-4 d.",
-            amount=1,
-            price=41,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Kriaušės GUYOT (60-70 mm)",
-            amount=1,
-            price=149,
-            is_deposit=False,
-        ),
-        ReceiptLine(
-            title="Vienkartinis plastikinis maišelis",
-            amount=2,
-            price=2,
-            is_deposit=False,
-        ),
-    )
+    ],
+)
+def test_maxima_reads_its_seven_lines_in_order(name, lines):
+    assert _receipt(name).lines == lines
 
 
-def test_maxima_markdown_totals_agree():
-    receipt = _markdown_receipt()
+@pytest.mark.parametrize(
+    "name, lines_total, shop_money, total",
+    [
+        pytest.param("maxima", 1557, 106, 1451, id="plain"),
+        pytest.param("maxima_markdown", 1448, 210, 1238, id="markdown"),
+    ],
+)
+def test_maxima_totals_agree(name, lines_total, shop_money, total):
+    receipt = _receipt(name)
 
-    assert receipt.lines_total == 1448
-    assert receipt.shop_money == 210
-    assert receipt.total == 1238
+    assert receipt.lines_total == lines_total
+    assert receipt.shop_money == shop_money
+    assert receipt.total == total
     assert receipt.agrees

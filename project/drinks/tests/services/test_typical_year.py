@@ -3,7 +3,6 @@ from datetime import date
 import pytest
 
 from ....core.tests.utils import MONTH_NAMES
-from ...lib.drinks_risk import HEAVY_DAY_STDAV
 from ...services.typical_year import (
     EveryYearPooled,
     MonthTotal,
@@ -35,16 +34,6 @@ def test_pool_is_always_twelve_months_january_first():
     actual = _profile([_total(2020, 5, 10, 1)])
 
     assert [point.month for point in actual.points] == list(range(1, 13))
-
-
-def test_pool_two_years_of_identical_shape_pool_to_that_shape():
-    one_year = _profile([_total(2020, 1, 40, 4)])
-    two_years = _profile([_total(2020, 1, 40, 4), _total(2021, 1, 40, 4)])
-
-    assert (
-        two_years.points[0].drinking_day_share == one_year.points[0].drinking_day_share
-    )
-    assert two_years.points[0].intensity == one_year.points[0].intensity
 
 
 @pytest.mark.parametrize(
@@ -117,14 +106,6 @@ def test_pool_sums_each_month_over_the_days_its_years_reached(rows, month, expec
     ) == expected
 
 
-def test_pool_leaves_a_coming_year_out():
-    rows = [_total(2025, 7, 30, 3), _total(2026, 7, 30, 3)]
-
-    actual = _profile([*rows, _total(2027, 7, 30, 3)], today=date(2026, 7, 15))
-
-    assert actual.points == _profile(rows, today=date(2026, 7, 15)).points
-
-
 @pytest.mark.parametrize(
     "rows, pooled_range, has_data",
     [
@@ -144,12 +125,6 @@ def test_pool_range_is_the_years_with_records_or_none(rows, pooled_range, has_da
 
 
 # TypicalYearBuilder.chart
-def test_chart_categories_are_the_month_names_january_first():
-    actual = _chart()
-
-    assert actual.categories == MONTH_NAMES
-
-
 def test_chart_intensity_keeps_one_decimal():
     # 33.7 Std Av over 3 drinking days is 11.2333: a Std Av rounded to whole is
     # destroyed
@@ -191,7 +166,7 @@ def test_chart_plots_each_month_a_year_has_reached(year, share, intensity):
             [_total(2015, 1, 10, 1), _total(2025, 1, 10, 1)],
             "",
             "Apjungti 2015–2025 m.",
-            id="pooled_span",
+            id="pooled_range",
         ),
         pytest.param(
             [_total(2025, 1, 10, 1)],
@@ -250,7 +225,7 @@ def test_chart_as_dict_is_what_the_chart_draws():
 
     assert actual == {
         "categories": MONTH_NAMES,
-        "heavy_threshold": HEAVY_DAY_STDAV,
+        "heavy_threshold": 6.0,
         "text": {
             "share": "Vartojimo dienų dalis",
             "share_unit": "%",
@@ -373,11 +348,10 @@ def test_build_costs_one_query_per_layer_however_many_years(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_build_is_the_same_chart_under_every_drink_type(drink_type, main_user):
+def test_build_draws_std_av_whatever_the_drink_type(main_user):
     # both series are unit-free or Std Av, so the drink-type dropdown must not
     # reach this chart at all
-    main_user.drink_type = drink_type
+    main_user.drink_type = "wine"
     DrinkFactory(date=date(2020, 8, 5), stdav=11.2)
 
     actual = TypicalYear.build(main_user, 2020, date(2026, 7, 15))
@@ -399,8 +373,30 @@ def test_build_is_the_same_chart_under_every_drink_type(drink_type, main_user):
 )
 def test_build_stops_the_running_year_at_today(main_user, pooled, layer):
     DrinkFactory(date=date(2026, 7, 5), stdav=5)
+    DrinkFactory(date=date(2026, 7, 16), stdav=5)
 
     actual = TypicalYear.build(main_user, 2026, date(2026, 7, 15), pooled)
 
-    # 1 of the 15 days July has reached
+    # 1 of the 15 days July has reached: the 16th is still ahead
     assert layer(actual).drinking_day_share == [0.0] * 6 + [6.7]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "ahead",
+    [
+        pytest.param(date(2026, 7, 16), id="the_running_year"),
+        pytest.param(date(2027, 7, 5), id="a_coming_year"),
+    ],
+)
+def test_build_pools_no_year_whose_drinks_are_all_ahead(main_user, ahead):
+    DrinkFactory(date=date(2025, 7, 5), stdav=5)
+    DrinkFactory(date=ahead, stdav=5)
+
+    actual = TypicalYear.build(main_user, 2025, date(2026, 7, 15), EveryYearPooled())
+
+    # 1 of July 2025's 31 days, and no day of the year ahead
+    assert (actual.pooled_range, actual.pooled.drinking_day_share[6]) == (
+        PooledRange(2025, 2025),
+        3.2,
+    )

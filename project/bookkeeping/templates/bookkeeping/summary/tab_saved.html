@@ -1,0 +1,14 @@
+{% load i18n %}
+
+<div class="stat-cards">
+    <c-stat-cards :cards="cards" />
+</div>
+
+{% if not records %}
+<c-notice>{% translate 'No records' %}</c-notice>
+{% else %}
+<c-panel title="{% translate 'Incomes and savings' %}">
+    <div id="chart-saved-container"></div>
+    {{ chart_saved|json_script:"chart-saved-data" }}
+</c-panel>
+{% endif %}

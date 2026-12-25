@@ -48,12 +48,6 @@ class YearBalance(BalanceBase):
         return self._balance[MONEY_FLOW][-1]
 
     @property
-    def amount_balance(self) -> int:
-        if self.is_empty:
-            return 0
-        return self.total_row[BALANCE]
-
-    @property
     def is_coming(self) -> bool:
         return self._boundary.is_coming
 

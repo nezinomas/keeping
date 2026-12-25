@@ -19,7 +19,9 @@ reading converts from.
 _Avoid_: option, category, beverage
 
 **Drink**:
-One amount recorded on one date.
+One amount recorded on one date. A Drink dated after today counts from its day: until
+then the Data Tab lists it, no figure reads it, and a year holding no other Drink has no
+records.
 _Avoid_: entry, record, log, counter
 
 **Drink Quantity**:
@@ -29,7 +31,8 @@ _Avoid_: stdav, ml, qty, measure
 
 **Consumption Year**:
 One user's Drinks for one calendar year, in canonical units, together with that
-year's Drink Target and its reach back into the year before.
+year's Drink Target, its reach back into the year before and the days of the years
+either side that its first and last weeks need.
 _Avoid_: period, dataset, year data
 
 **Year boundary**:
@@ -102,15 +105,24 @@ _Avoid_: binge, bad day
 
 **Low-risk guideline**:
 11.2 Std Av in a week, the UK CMO guideline restated in Std Av. Weeks above it
-are counted as over guideline.
+are counted as over guideline, read as shown, to one decimal: 11.25 is 11.2, not over.
+A week is whole, Monday to Sunday: one that crosses New Year counts in both years.
 _Avoid_: safe limit, recommended limit
 
 **High-risk threshold**:
 28.0 Std Av in a week, the upper marker a week is measured against.
 _Avoid_: danger zone, max
 
+**Risk band**:
+Where a week's Std Av, or a month's count of Heavy days, stands against its
+guideline and its threshold: low up to and at the guideline, medium past it, high past
+the threshold. A week's are the two above, its Std Av read as shown, to one decimal; a
+month's are 3 and 6 Heavy days.
+_Avoid_: level, severity
+
 **Dry days**:
-Consecutive days since the last recorded Drink.
+Consecutive days since the last recorded Drink, up to today; for a finished year up to
+its 31 December.
 _Avoid_: gap, streak, sober days
 
 ### Presentation

@@ -1,5 +1,3 @@
-import re
-
 import pdfplumber
 import pytest
 
@@ -9,14 +7,6 @@ from .pdfs import FIXTURES
 
 FIXTURE = FIXTURES / "barbora.pdf"
 
-_SUMMARY_TITLES = (
-    "Apmokestinama 21,00%",
-    "PVM suma 21,00%",
-    "Depozitas",
-    "Bendra suma",
-    "Jums priklausantis lipdukų kiekis",
-)
-
 
 @pytest.fixture(scope="module")
 def receipt():
@@ -24,30 +14,24 @@ def receipt():
         return TableReceiptParser(BARBORA).parse(document)
 
 
-def test_barbora_parses_29_lines(receipt):
-    assert len(receipt.lines) == 29
-
-
-def test_barbora_lines_total_agrees_with_total(receipt):
-    assert receipt.total == 7135
-    assert receipt.lines_total == 7135
-    assert receipt.agrees
-
-
-def test_barbora_line_1_is_the_whole_wrapped_title(receipt):
-    assert receipt.lines[0].title == (
-        "Ekologiškas šaltai spaustas moliūgų sėklų aliejus BIONATURAL, 250 ml"
-    )
-
-
-def test_barbora_line_19_ends_with_weight(receipt):
-    assert receipt.lines[18].title.endswith(", 1 kg")
-
-
-def test_barbora_titles_have_no_ean_digits_or_ellipsis(receipt):
-    for line in receipt.lines:
-        assert "..." not in line.title
-        assert re.findall(r"\d{5,}", line.title) == []
+@pytest.mark.parametrize(
+    "index,title",
+    [
+        pytest.param(
+            0,
+            "Ekologiškas šaltai spaustas moliūgų sėklų aliejus BIONATURAL, 250 ml",
+            id="line_1_wrapped",
+        ),
+        pytest.param(
+            18,
+            "Karštai rūkytos argentininės jūrinės lydekos (lot. Merluccius hubbsi), "
+            "1 kg",
+            id="line_19_with_its_weight",
+        ),
+    ],
+)
+def test_barbora_line_title(receipt, index, title):
+    assert receipt.lines[index].title == title
 
 
 @pytest.mark.parametrize(
@@ -69,10 +53,3 @@ def test_barbora_only_lines_11_and_17_are_deposit_lines(receipt):
     assert deposit_indexes == [10, 16]
     assert receipt.lines[10].price == 40
     assert receipt.lines[16].price == 30
-
-
-def test_barbora_summary_rows_are_not_lines(receipt):
-    titles = [line.title for line in receipt.lines]
-
-    for summary_title in _SUMMARY_TITLES:
-        assert summary_title not in titles

@@ -12,7 +12,16 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping import balance_sources
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_build
-from ...core.tests.utils import ACCOUNT_CLOSED, FUND_CLOSED
+from ...core.tests.utils import (
+    ACCOUNT_CLOSED,
+    CONTROL,
+    FUND_CLOSED,
+    INVALID_CHOICE,
+    OPTIONS,
+    PICK,
+    REQUIRED,
+    at_least,
+)
 from ...plans.tests.factories import SavingPlanFactory
 from ...savings.forms import SavingTypeForm
 from ...savings.models import SavingBalance, SavingType
@@ -25,20 +34,31 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 TODAY = date(1999, 1, 1)
 
-_FIELDS = (
-    '<input type="text" name="date"',
-    '<select name="to_account"',
-    '<select name="from_account"',
-    '<input type="text" name="price"',
-)
-_FEE_FIELDS = ('<input type="text" name="fee"', '<input type="checkbox" name="close"')
+_CONTROLS = [
+    ("input", "text", "date"),
+    ("select", "", "from_account"),
+    ("select", "", "to_account"),
+    ("input", "text", "price"),
+]
+_FUND_MOVE_CONTROLS = [
+    *_CONTROLS,
+    ("input", "text", "fee"),
+    ("input", "checkbox", "close"),
+]
 
 
 def _parents(kind, **kwargs):
+    # first, so no Fund and account below share a pk: a lookup of the other's is seen
+    AccountFactory(title="Spare")
     return (
         kind.from_factory(title="From", **kwargs),
         kind.to_factory(title="To", **kwargs),
     )
+
+
+def _titles(select):
+    """The owners a select offers, its empty choice left out."""
+    return [title for value, _, title in OPTIONS.findall(str(select)) if value]
 
 
 def _post(a_from, a_to, **fields):
@@ -49,16 +69,18 @@ def _post(a_from, a_to, **fields):
     } | fields
 
 
-@pytest.mark.parametrize("name", KINDS)
-def test_form_fields(main_user, name):
-    kind = KINDS[name]
-    form = kind.form(user=main_user, today=TODAY).as_p()
-    fields = _FIELDS
-    if kind.fund_move:
-        fields += _FEE_FIELDS
+@pytest.mark.parametrize(
+    "name, controls",
+    {
+        "transaction": _CONTROLS,
+        "sale": _FUND_MOVE_CONTROLS,
+        "switch": _FUND_MOVE_CONTROLS,
+    }.items(),
+)
+def test_form_fields(main_user, name, controls):
+    form = KINDS[name].form(user=main_user, today=TODAY).as_p()
 
-    for field in fields:
-        assert field in form
+    assert CONTROL.findall(form) == controls
 
 
 @pytest.mark.parametrize("name", KINDS)
@@ -106,12 +128,24 @@ def test_form_labels(main_user, name, field, label, help_text):
         pytest.param("switch", "transactions:load_saving_type", id="switch"),
     ],
 )
-def test_form_from_account_loads_the_to_accounts(main_user, name, url_name):
-    form = KINDS[name].form(user=main_user, today=TODAY)
+@pytest.mark.parametrize(
+    "posted, year",
+    [
+        pytest.param({}, 1998, id="opened"),
+        pytest.param({"data": {"date": "1997-06-01"}}, 1997, id="refused"),
+    ],
+)
+def test_form_from_account_loads_the_to_accounts(
+    main_user, name, url_name, posted, year
+):
+    main_user.year = 1999
+    kind = KINDS[name]
+    row = kind.factory(date=date(1998, 6, 1))
+
+    form = kind.form(user=main_user, today=TODAY, instance=row, **posted)
 
     html = str(form["from_account"])
-
-    assert f'hx-get="{reverse(url_name)}"' in html
+    assert f'hx-get="{reverse(url_name)}?year={year}"' in html
     assert 'hx-target="#id_to_account"' in html
     assert 'hx-trigger="change"' in html
 
@@ -129,12 +163,12 @@ def test_form_selected_parent(main_user, second_user, name):
     a_from = kind.from_factory(title="From")
     kind.from_factory(title="Theirs", journal=second_user.journal)
 
-    form = kind.form(
-        user=main_user, today=TODAY, data={"from_account": a_from.pk}
-    ).as_p()
+    form = kind.form(user=main_user, today=TODAY, data={"from_account": a_from.pk})
 
-    assert f'<option value="{a_from.pk}" selected>From</option>' in form
-    assert f'<option value="{a_from.pk}">From</option>' not in form
+    assert OPTIONS.findall(str(form["from_account"])) == [
+        ("", "", PICK),
+        (str(a_from.pk), " selected", "From"),
+    ]
 
 
 @pytest.mark.parametrize("name", ["transaction", "switch"])
@@ -148,8 +182,10 @@ def test_form_non_numeric_from_account_is_invalid(main_user, name):
         data=_post(a_from, a_to, price="1", from_account="x"),
     )
 
-    assert not form.is_valid()
-    assert "from_account" in form.errors
+    # an unread source offers no target
+    assert form.errors == dict.fromkeys(
+        ("from_account", "to_account"), [INVALID_CHOICE]
+    )
 
 
 @pytest.mark.parametrize("name", ["transaction", "switch"])
@@ -310,12 +346,12 @@ def test_form_date_after_the_parent_closed(main_user, name, fields, posted, erro
 def test_form_blank_data(main_user, name):
     form = KINDS[name].form(user=main_user, today=TODAY, data={})
 
-    assert not form.is_valid()
-
-    assert "date" in form.errors
-    assert "from_account" in form.errors
-    assert "to_account" in form.errors
-    assert "price" in form.errors
+    assert form.errors == {
+        "date": [REQUIRED],
+        "from_account": [REQUIRED],
+        "to_account": [REQUIRED],
+        "price": [REQUIRED],
+    }
 
 
 @pytest.mark.parametrize("name", KINDS)
@@ -325,35 +361,83 @@ def test_form_price_null(main_user, name):
 
     form = kind.form(user=main_user, today=TODAY, data=_post(a_from, a_to, price="0"))
 
-    assert not form.is_valid()
+    assert form.errors == {"price": [at_least("0.01")]}
 
-    assert "price" in form.errors
+
+# picked or not, a sale leaves any fund for any account
+SALE_LISTS = {
+    "open": (["F1", "F2", "F3"], ["A1", "A2", "A3"]),
+    "closed": (["F1", "F2"], ["A1", "A2"]),
+}
 
 
 @pytest.mark.parametrize(
-    "year, closed_listed",
+    "year, state",
     [
-        pytest.param(3000, False, id="closed_in_past"),
-        pytest.param(1000, True, id="closed_in_future"),
-        pytest.param(2000, True, id="closed_in_current_year"),
+        pytest.param(2001, "closed", id="closed_in_past"),
+        pytest.param(1000, "open", id="closed_in_future"),
+        pytest.param(2000, "open", id="closed_in_current_year"),
     ],
 )
-@pytest.mark.parametrize("name", FUND_MOVES)
-def test_form_lists_a_fund_closed_only_up_to_the_year(
-    main_user, name, year, closed_listed
+@pytest.mark.parametrize(
+    "name, posted, listed",
+    [
+        pytest.param(
+            "transaction",
+            ["from_account"],
+            {
+                "open": (["A1", "A2", "A3"], ["A2", "A3"]),
+                "closed": (["A1", "A2"], ["A2"]),
+            },
+            id="transaction",
+        ),
+        pytest.param(
+            "sale",
+            ["from_account"],
+            SALE_LISTS,
+            id="sale",
+        ),
+        pytest.param(
+            "switch",
+            ["from_account"],
+            {
+                "open": (["F1", "F2", "F3"], ["F2", "F3"]),
+                "closed": (["F1", "F2"], ["F2"]),
+            },
+            id="switch",
+        ),
+        pytest.param(
+            "sale",
+            [],
+            SALE_LISTS,
+            id="sale_unpicked",
+        ),
+        pytest.param(
+            "switch",
+            [],
+            {"open": (["F1", "F2", "F3"], []), "closed": (["F1", "F2"], [])},
+            id="switch_unpicked",
+        ),
+    ],
+)
+def test_form_lists_a_closed_owner_only_up_to_its_year(
+    main_user, name, posted, listed, year, state
 ):
     main_user.year = year
+    first = {}
+    for prefix, factory in (("A", AccountFactory), ("F", SavingTypeFactory)):
+        first[factory] = factory(title=f"{prefix}1")
+        factory(title=f"{prefix}2")
+        factory(title=f"{prefix}3", closed=2000)
+    kind = KINDS[name]
 
-    SavingTypeFactory(title="S1")
-    SavingTypeFactory(title="S2", closed=2000)
+    form = kind.form(
+        user=main_user,
+        today=TODAY,
+        data=dict.fromkeys(posted, first[kind.from_factory].pk),
+    )
 
-    form = KINDS[name].form(user=main_user, today=TODAY, data={})
-
-    assert "S1" in str(form["from_account"])
-    assert ("S2" in str(form["from_account"])) is closed_listed
-
-    assert "S1" not in str(form["to_account"])
-    assert "S2" not in str(form["to_account"])
+    assert (_titles(form["from_account"]), _titles(form["to_account"])) == listed[state]
 
 
 def _balances():
@@ -458,7 +542,6 @@ def test_form_closing_move_edited_past_the_close_year_is_rejected(
     )
 
     assert form.errors == {"date": [FUND_CLOSED]}
-    assert SavingType.objects.get(pk=fund.pk).closed == 1999
 
 
 FUND_ROWS_IN_2000 = {
@@ -829,5 +912,4 @@ def test_form_rejects_a_parent_of_another_journal(main_user, second_user, name, 
 
     form = kind.form(user=main_user, today=TODAY, data=data)
 
-    assert not form.is_valid()
-    assert field in form.errors
+    assert form.errors == {field: [INVALID_CHOICE]}

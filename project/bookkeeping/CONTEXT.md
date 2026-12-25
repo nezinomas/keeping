@@ -1,8 +1,8 @@
 # Bookkeeping
 
 The year's money read across apps. What a page renders today is named here, and the
-sync that writes the balance rows the pages read. The Index, Month and Detailed are on
-the paper skin; the navbar's *Grafikai* pages (`/summary/…`) are not.
+sync that writes the balance rows the pages read. The Index, Month, Detailed
+and the navbar's *Grafikai*, the one page of the *Summary*, are on the paper skin.
 
 ## Language
 
@@ -32,14 +32,35 @@ the tab, the app's loading overlay shown meanwhile. The three syncs commit toget
 not at all: a database failure changes nothing and swaps the Check line for its failed
 state, the failure's sentence and the button, with no reload. The first load of a
 balance Tab after a refresh that committed says that it ran (*Check line*).
-*Grafikai* also names a navbar item, a different page.
-_Avoid_: section, panel, page
+*Grafikai* also names a navbar item, a different page (*Summary*).
+_Avoid_: section, panel, page, Summary Tab (the Summary's four)
+
+**Charts**:
+The Index's fourth Tab, *Grafikai* (`IndexTab("charts", _("Charts"))`): the selected
+year's three charts, as *Index Tab* lists them.
+_Avoid_: Summary (the navbar's *Grafikai*, every year's charts on a page of its own),
+Grafikai alone (it names both)
 
 **Card**:
-One figure at the head of an Index Tab, the skin's `StatCard`, in ink: whole euros,
-by core's money Card rule (`CARD_PLACES`, `money_cells.py`). One figure differs: a
+One figure at the head of an Index Tab or a Summary Tab, the skin's `StatCard`, in ink: whole euros,
+by core's money Card rule (`CARD_PLACES`, `money_cells.py`), but for the Summary's two
+share Cards, one decimal. One figure differs: a
 profit under 0,50 EUR either way keeps its cents ("0,30", "-0,30"), so it never reads
-"0". No Card is a new figure: each is one the page draws today. Apžvalga: *Pinigai*
+"0". No Index Card is a new figure: each is one the Index drew before it went to paper.
+The Summary's Cards do not follow the Span. *Pajamos ir taupymas*:
+*Sutaupyta `<year>`*, the Index's Saved share Card under that title, for the running
+year (not the header's selected year); and two new
+figures, *5 metų vidurkis*, the five years ending at the running year's Savings over
+their incomes (a sum over a sum, not a mean of shares; its note the years), and
+*Didžiausia dalis*, the year to the running one with the largest Saved share (a
+year with no incomes skipped, a tie to the later year, a Coming year never: Q06.20;
+its note the year). *Taupymas*: *Vertė*,
+*Investuota* and *Pelnas* (Value, Invested, Profit) of the last year with rows of the
+*Fondai, Akcijos, Pensijos III* group (Q40), even one the Fund chart leaves out: a Value
+of 0 with rows prints 0 €; *Vertė*'s
+and *Investuota*'s notes name that year when it is not the running one, *Pelnas*' note
+is its percent, then that year in brackets ("30,0% (2009)", Q07.1). A user with no fund rows
+draws *Vertė* and *Investuota* empty. Apžvalga: *Pinigai*
 and *Turtas* (the wealth service's, its accounts part the Account balances table's total), *Vidutinės
 pajamos* and *Vidutinės išlaidos* (the year's averages, as the Month balance table's
 average row). Fondai: the Saved share
@@ -54,7 +75,9 @@ form: the Saved share in a year with no Savings, the two averages in a year not 
 started, *Fondų pelnas* and *Pensijų pelnas* when their table's total profit is zero
 (no rows, no row with a fresh worth, or gains and losses that cancel); a loss draws its
 figure with its minus. Fondai
-always draws its three Cards.
+always draws its three Cards. On the Summary a user with no rows draws empty Cards,
+*Didžiausia dalis* is empty when no year has incomes, and a base of 0 draws *5 metų
+vidurkis*' percent as `NO_BASE_PERCENT` (Q18, Q19, Q29).
 _Avoid_: banner, tile, widget, KPI
 
 **Worth check**:
@@ -126,9 +149,20 @@ The Apžvalga line *2026 pradžioje / pabaigoje / Balansas*. *Pradžioje* is the
 accounts' money carried into the year (their balance rows' past sum); *pabaigoje* is
 the year-end cash flow, that start plus the year's flow, the same figure as the
 Cash-flow check's Balansas cell, not an accounts total; *Balansas* is end less start.
-It sits in a Panel titled with the selected year (*2026 metai*). The Forecast, under
-the same three titles: its own Panel, drawn with the tab.
+It sits in a Panel titled with the selected year (*2026 metai*).
 _Avoid_: summary, header row
+
+**Forecast**:
+Apžvalga's Panel *Prognozė*, where the selected year is heading, under the Year strip's
+three titles and from its *pradžioje*. A finished year is read as it happened, so it
+equals the Year strip. While the year runs: every flow of the months before the Current
+month; the larger of its expenses and their median over those months, of its savings
+(with the fees an account pays) and theirs, and of its incomes and its Income plans; its
+Fund sales, debts and debt returns as entered; then the medians and the Income plans of
+the months left. A row dated after the Current month waits for its month, which the Year
+strip does not. A Coming year is forecast from its January. *Balansas* is rounded to
+whole cents, and *pabaigoje* is *pradžioje* plus it.
+_Avoid_: projection (the Free money chart's dashed line), estimate, plan
 
 **No-incomes table**:
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:
@@ -174,15 +208,16 @@ the Month balance table's, so the types' averages add up to its last cell. A mon
 not a Month table. How a type name too long for its column reads is the builder's
 (design §5).
 _Avoid_: year expenses (the include), Type table (Detailed's Išlaidos table, and core's
-ledger Rūšys tab), expenses-by-type chart (Grafikai's chart of the year's totals)
+ledger Rūšys tab), expenses-by-type chart (the Charts Tab's chart of the year's totals)
 
 **Current month**:
 The month of today's date when the selected year is today's year; a past or a coming
-year has none. Grafikai's two month charts draw its marks paler (the balance column,
+year has none. The Charts Tab's two month charts draw its marks paler (the balance column,
 each line's point), and its tooltip says *iki šiol*. A month after it, and every month
 of a coming year, is a gap on both charts unless it already holds incomes or expenses,
 which draw. Each line's average rule (*Vidurkis*) averages the months reached, the
-current month included: all twelve for a past year, none for a coming one. An average
+current month included: all twelve for a past year, none for a coming one, and reads the
+whole euro its Card on Apžvalga reads. An average
 of nought, a coming year's or a year with no incomes, draws no rule.
 _Avoid_: this month, open month, running month
 
@@ -269,7 +304,7 @@ _Avoid_: day balance, day residual, Viso, Remaining (Debts' *Liko*)
 the day's number less the free spending so far (`full` in the same method). Not Plans'
 *Residual*, whose label is also *Likutis*.
 _Avoid_: Residual (Plans' month leftover), running total, balance, remainder,
-Remaining (Debts' *Liko*)
+Remaining (Debts' *Liko*), Year net (the Summary's *Likutis*)
 
 **Over plan**:
 A day whose Day left is below zero: its *Diena* figure wears the attention wash.
@@ -319,7 +354,7 @@ _Avoid_: targets chart, bullet chart alone, second chart (the expenses chart, re
 **Last year chart**:
 Planas' chart beside the Plan chart, titled with the month and *ir pernai*
 (*Lapkritis ir pernai*): per Plan chart row this month's sum against the same month
-last year, over the span its state gives: today's month both years to today's day
+last year, over the days its state gives: today's month both years to today's day
 (*iki 19 d.* beside the title) and last year's whole month a mark, none for 0; a past
 month both whole months; a coming month last year's whole month alone. Whole euros; no
 threshold, no harm colour. The sums are `build_last_year_chart`'s; the drawing is
@@ -383,6 +418,168 @@ every Type table's Total column, in the table's subtitle. Read as whole percent,
 only for the whole.
 _Avoid_: percentage, weight, portion
 
+### Summary
+
+**Summary**:
+The page at `/summary/` (navbar *Grafikai*, its menu the four Summary Tabs): every
+year's money, the app's one all-years view, in four Summary Tabs, the Span beside them.
+*Summary* is the word in code and urls (the navbar's section key and its rule in
+`core/context.py` say `charts` today); *Grafikai* is its Lithuanian label alone. Core's
+*Overview* avoids "summary", core's *Type table* "summary table" and the Year strip
+"summary", so the word means this page alone.
+_Avoid_: Charts (the Index's *Grafikai* Tab), Grafikai in code, overview (core's
+Overview), summary table (core's Type table), dashboard, report
+
+**Summary Tab**:
+One of the Summary's four views, in this order: *Pajamos ir išlaidos* (`summary/balance/<span>/`,
+also opened by `/summary/` at 5 years): the Incomes and expenses chart across the width, then the
+Monthly incomes chart beside the Income types chart from 1200 px; *Pajamos ir taupymas*
+(`summary/saved/<span>/`): three Cards (*Sutaupyta `<year>`*, *5 metų vidurkis*, *Didžiausia dalis*),
+the Saved chart; *Taupymas* (`summary/funds/<span>/`): three Cards (*Vertė*,
+*Investuota*, *Pelnas*), the six Fund charts; *Išlaidos* (`summary/expenses/<span>/`): the Picker, the
+Chips, a Small chart per chosen item, the Expenses-by-year table. Each is fetched and
+reloaded whole, at the open Span. Its keys are not the Index Tabs': Balansas and Fondai
+are the Index's, whatever a Summary path spells.
+_Avoid_: Index Tab (the Index's four), page (the four legacy pages it replaces), section
+
+**Span**:
+The years a Summary Tab draws, one of three at the Tab row's right end (on a line of
+its own under the Tabs below 840 px), in this
+order: *5 metai*, *10 metų*, *Visi metai*. The first two keep the last 5 or 10 calendar
+years ending at the running year, whether a year has rows or not, so a chart with fewer
+years draws what it has, and every year after it (core's *Coming year*, Q04.6);
+*Visi metai* keeps every year, a value of its own, not an empty one or a large number.
+Read once from the path (`5`, `10`, `all`; any other value answers 404), carried from
+Tab to Tab; not saved on the user, so a fresh visit opens on 5. A service cuts its years to it after each year's figure is computed, so a year's
+figure is the same at every Span; no template or script slices. A table's total row sums
+the rows shown. The Cards do not follow it (*Card*).
+_Avoid_: period, range, filter (the line, not the value), Year boundary (core's, a year
+to today), Selected year (core's, the header's)
+
+**Incomes and expenses chart**:
+*Pajamos ir išlaidos*' Panel across the width, two panes: on top each year's incomes, a
+`$data` line, and expenses, a `$harm` line; below, the Year net bars. Its tooltip names
+all three.
+_Avoid_: balance chart, incomes-and-expenses chart alone (the Index's *Grafikai* has
+one of the selected year's months)
+
+**Year net**:
+*Likutis* on the Incomes and expenses chart (`year_net`): a year's incomes less its
+expenses, a bar per year with its figure in ink above it. A year that spent more than
+it earned is a **deficit** year (only expenses is one): its bar `$harm`, under the zero
+rule, its figure read by its minus, the state from Python. A year with neither incomes
+nor expenses between the first and last years holding them (Q05.14), or with both
+equal, draws a 0 bar with no figure and no deficit state; only incomes is a surplus.
+_Avoid_: Year balance (`lib/year_balance.py`'s `YearBalance`; the Month balance table
+avoids it), Running left (Month's *Likutis*), Residual (Plans' *Likutis*), balance,
+Loss (a fund's, not a year's spending)
+
+**Monthly incomes chart**:
+*Pajamos ir išlaidos*' Panel *Vidutinės pajamos per mėnesį*: per year, the average
+per month of the salary (incomes of type `salary`) as a pale area and of all incomes as
+a line (*Atlyginimas*, *Visos pajamos*), the running year's over its months reached;
+only the two figures of the last year holding them are printed (a Coming year draws a
+gap, so the year before it prints; Q05.4), the rest in the tooltip. A year without
+salary draws salary 0.
+_Avoid_: salary chart, Pajamos (the legacy page's title of two charts)
+
+**Income types chart**:
+*Pajamos ir išlaidos*' Panel *Pajamų rūšys*: per year a 100 % stack of the income
+types, by descending total over the shown Span (a tie by the Lithuanian key) from the
+bottom: the biggest the light tint, the second the heavy tint, the next three olive,
+ochre and violet at half strength inside their full edge, the rest greys, each paler
+(Q19.1–2, O19.3); only the biggest type's share is printed, inside its bar, when
+every such bar is wide enough, in a year it earned (Q05.15) and whose bar is tall enough
+(Q05.21). A year with no incomes draws no bar. The legend sits under the chart.
+_Avoid_: Share (Detailed's), types chart
+
+**Saved chart**:
+*Pajamos ir taupymas*' chart, one pane on the money axis: each year's incomes, the
+light tint, with its Savings inside it, the heavy tint (Q21.3). It draws no share: the
+Cards read it (Q25.1).
+_Avoid_: savings chart, Fund chart (Taupymas')
+
+**Fund chart**:
+One of *Taupymas*' six charts, each a group of Fund kinds or the Pension funds
+(*Pensijos II*), in this order: *Fondai, Akcijos*, then *Fondai, Akcijos, Pensijos
+III*, each across the width, then *Fondai* · *Akcijos* and *Pensijos III* · *Pensijos
+II*, two in a row; past 15 years in any chart drawn (after the Span's cut), all six
+one a row (bookkeeping-charts-paper-skin 20). A bar per year, its filled height the
+Value: the Invested part the light tint, the Profit above it the heavy tint; in a loss
+year the fill stops at the Value and the Loss is the harm pair above it. The Value is
+printed above each bar; the tooltip names Value, Invested, and Profit or Loss as one
+signed figure with its percent ("Nuostolis: -200€, -13,3%", Q07.3). A year whose Invested
+is below 0 (sold for more than was paid in) draws nothing under the axis: Profit fills
+the bar to the Value, and the tooltip and *Investuota* print the real figure (Q07.2). A
+group with no rows draws the skin's notice.
+_Avoid_: savings chart, Funds table (Fondai's), Pensions table
+
+**Value**:
+*Vertė*: a Fund chart's bar height and the first Taupymas Card. A year's sum of its
+group's balance rows' `market_value`, over the rows that show a profit (core's
+`profit_sums`: a fresh worth not 0, or a sale in the Close year); `total` in
+`services/summary_funds.py`. It is Invested plus Profit. A year is drawn up to the
+running year when its Value or its Profit is not 0. Derived by the sync, never entered.
+_Avoid_: Worth (the entered amount the rows read), total (the data key), market value,
+balance
+
+**Invested**:
+*Investuota*: a year's Value less its Profit (`year_sums`: `invested =
+total − profit`), that is the rows' money put in, plus their purchase fees, less what
+their sales took out (`sold`, net of the sale fee: `sold_fee` is not subtracted again;
+user, 2026-10-10), each a running total to that year (`_add_running_totals`), not that
+year's flow. The light part of a Fund chart's bar, up to the Value in a loss year.
+_Avoid_: incomes (the balance row's field, the money put in to that year alone), contributions,
+cost
+
+**Profit**:
+*Pelnas*: a year's sum of its group's balance rows' `profit_sum` (Value plus sales,
+less the money put in and its purchase fees, per row, each a running total to that
+year; a sale's fee is already out of `sold`), signed.
+Its percent is the profit over the group's money put in to that year, less the money
+switched between Funds within the group up to that year (`switched_within_years`, as
+the Funds table takes it off), one decimal; a base of 0 or less gives `NO_BASE_PERCENT`
+(0.0), drawn as a 0 percent is (granted, *Avoid None* 4). The third Taupymas Card,
+for the *Fondai, Akcijos, Pensijos III* group, is drawn as Fondai's profit Cards are
+(`lib/profit_card.py` `profit_card`, its `profit` cents rule): ink figure and percent note, a loss read by
+its minus, the empty Card at a profit of 0. Not *Fondų pelnas*, which leaves out
+*Pensijos*.
+_Avoid_: gain, return, yield
+
+**Loss**:
+*Nuostolis*: a year whose Profit is below 0: the invested money that is gone, Invested
+less Value (the Profit without its minus). Drawn in the harm pair above a Fund chart's
+fill; a year with a Profit of 0 or more has none.
+_Avoid_: negative profit, deficit (Year net's state)
+
+**Picker**:
+*Išlaidos*' checklist of what its charts and table show: a search box (*Ieškoti
+rūšies*) over each expense type with its all-years total and its expense names indented
+under it. A tick redraws the results at once; there is no submit button. The choice is
+the URL's `types` query, so Back and a shared link keep it; a URL with none opens the
+user's six biggest expense types by all-years total, and nothing ticked draws the
+skin's notice. Left of the results from 992 px; on a phone a closed *Rūšys (n)* line.
+_Avoid_: filter form, Filtruoti (the legacy button), list box, selector
+
+**Chip**:
+One chosen Picker item drawn above the results, an expense type or a name titled with
+its type (*Būstas / Kita*); its × unticks the item through the Picker.
+_Avoid_: tag, pill (the Quick-add bar's), sort chips (core's Sort control avoids them)
+
+**Small chart**:
+One chosen Picker item's chart in *Išlaidos*: a light tint column per year of the Span,
+the item's name and its total over the Span above it, every Small chart on one y scale
+so their heights compare, three a row beside the open Picker (two above a phone, one
+on it), a column kept empty when fewer are chosen; no legend.
+_Avoid_: expenses chart (the legacy page's one chart of every choice), mini chart,
+sparkline
+
+**Expenses-by-year table**:
+*Išlaidos*' Table Panel *Išlaidos pagal metus*: a row per year of the Span, newest
+first, a column per chosen item, *Viso* the last column and the last row, in its own
+scrolling box. *Viso* counts each expense once.
+_Avoid_: Expenses-by-type table (Balansas' month-by-row table), Type table
+
 ### Sync
 
 **Owner**:
@@ -391,24 +588,32 @@ _Avoid_: category (that is the frame's `category_id`, not the word), type
 
 **Balance row**:
 One owner's money for one year: `AccountBalance`, `SavingBalance` or
-`PensionBalance`, each naming its owner's key in `owner_field`. The last two share
-core's abstract `ProfitBalance`, a row that can show a profit, which returns its owner
-from `owner`. Derived, never entered: a save or delete of anything that moves
-an owner's money re-syncs the whole journal's rows of that kind. An owner's years run
-from its first row to the journal's last year plus one. A pension type's rows are built
-like a fund's, by `SavingBalanceRows` in `lib/balance_rows.py`.
+`PensionBalance`, each naming its owner's key in `owner_field`. All three share core's
+abstract `BalanceRow` (`year` and the Check); the last two its `ProfitBalance`, a row
+that can show a profit, which returns its owner from `owner`. Derived, never entered: a
+save or delete of anything that moves an owner's money re-syncs the whole journal's rows
+of that kind. An owner's years run from its first row to the journal's last entry of
+that kind plus one year, so an open owner's last row holds no entry, or to a later Close
+year of any owner with rows (none past `LAST_ROW_YEAR`); never past its own Close year.
+A year past them reads the last row of each owner open in it
+(`BalanceModelService.year`); nothing is stored for it, so the Summary, which reads the
+stored rows, draws no such year. A pension type's rows are built like a fund's, by
+`SavingBalanceRows` in `lib/balance_rows.py`.
 _Avoid_: balance table, snapshot, cache
 
 **Close year**:
-`closed` on an owner: the last year it has balance rows. Saving the owner re-syncs,
-so closing drops its later years and reopening (`closed` empty) brings them back.
-Empty means open.
+`closed` on an owner: the last year it has balance rows. Empty means open. Saving the
+owner re-syncs all its journal's rows of that kind: a close drops the owner's later
+years, and one past the years the journal would otherwise have lays rows up to it for
+every owner open in them (*Balance row*). Clearing it undoes both, but for the years
+another owner's Close year still reaches.
 _Avoid_: close date, end year, closing date
 
 **Worth**:
 A dated amount the user reads off an owner: `AccountWorth` (an account's *have*),
 `SavingWorth` (a fund's market value), `PensionWorth`. Entered, unlike a balance row.
-_Avoid_: valuation, snapshot, reading
+_Avoid_: valuation, snapshot, reading, Value (the Summary's sum of a year's balance
+rows, which the sync derives from the Worths)
 
 **Check**:
 `latest_check` on a balance row: the date of the owner's latest worth up to that

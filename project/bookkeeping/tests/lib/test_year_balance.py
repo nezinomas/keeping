@@ -106,12 +106,10 @@ AVERAGE_ROW = {
     [
         pytest.param(lambda b: b.balance, _balance_rows(), id="balance"),
         pytest.param(lambda b: b.total_row, TOTAL_ROW, id="total-row"),
-        pytest.param(lambda b: b.amount_end, 175, id="amount-end"),
-        pytest.param(lambda b: b.amount_balance, 165, id="amount-balance"),
         pytest.param(lambda b: b.average, pytest.approx(AVERAGE_ROW), id="average"),
     ],
 )
-def test_a_year_balance_reads_its_rows_total_row_and_year_end(
+def test_a_year_balance_reads_its_rows_total_row_and_average(
     data, amount_start, read, expect
 ):
     actual = YearBalance(data=data, amount_start=amount_start, today=TODAY)
@@ -123,7 +121,6 @@ def test_a_year_balance_reads_its_rows_total_row_and_year_end(
     "read, expect",
     [
         pytest.param(lambda b: b.amount_end, 0, id="amount-end"),
-        pytest.param(lambda b: b.amount_balance, 0, id="amount-balance"),
         pytest.param(lambda b: b.money_flow, [], id="money-flow"),
         pytest.param(lambda b: (b.avg_incomes, b.avg_expenses), (0, 0), id="averages"),
     ],

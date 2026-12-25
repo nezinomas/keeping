@@ -7,8 +7,8 @@
   <head>
     <meta charset="utf-8">
     {# above htmx, which reads it at load: its indicator CSS would outrank the bundle's delayed reveal #}
-    {# noSwap replaces htmx's own list, so 204 and 304 stay; history reload: a Back restore fires no DOMContentLoaded #}
-    <meta name="htmx-config" content='{"includeIndicatorCSS": false, "noSwap": [204, 304, "4xx", "5xx"], "history": "reload"}'>
+    {# noSwap and morphIgnore replace htmx's own lists, so 204, 304 and data-htmx-powered stay; value: a field drawn empty took the text of the one it replaces; history reload: a Back restore fires no DOMContentLoaded #}
+    <meta name="htmx-config" content='{"includeIndicatorCSS": false, "morphIgnore": ["data-htmx-powered", "value"], "noSwap": [204, 304, "4xx", "5xx"], "history": "reload"}'>
     <script nonce="{{ csp_nonce }}" src="{% static 'htmx/htmx.min.js' %}"></script>
     {# Alpine state survives a morph swap #}
     <script nonce="{{ csp_nonce }}" src="{% static 'htmx/ext/hx-alpine-compat.js' %}"></script>
@@ -82,10 +82,7 @@
         <c-nav-item section="plans" url="{% url 'plans:index' %}">{% translate 'Plans' %}</c-nav-item>
         <c-nav-item section="charts" url="{% url 'bookkeeping:summary' %}">{% translate 'Charts' %}
           <c-slot name="menu">
-            <a href="{% url 'bookkeeping:summary' %}">{% translate 'Incomes' %} & {% translate 'Expenses' %}</a>
-            <a href="{% url 'bookkeeping:summary_savings_and_incomes' %}">{% translate 'Incomes'%} & {% translate 'Savings' %}</a>
-            <a href="{% url 'bookkeeping:summary_savings' %}">{% translate 'Savings' %}</a>
-            <a href="{% url 'bookkeeping:summary_expenses' %}">{% translate 'Expenses' %}</a>
+            <c-tab-menu :tabs="nav_tab_menus.charts" />
           </c-slot>
         </c-nav-item>
         <c-nav-item>{% translate 'Add' %}

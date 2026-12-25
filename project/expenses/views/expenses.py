@@ -8,7 +8,7 @@ from django.utils.translation import gettext_lazy as _
 
 from ...core.lib.convert_price import PriceToFloatViewMixin
 from ...core.lib.overview_cards import Overview
-from ...core.lib.utils import int_or_zero
+from ...core.lib.utils import asked_year, int_or_zero
 from ...core.lib.year_boundary import YearBoundary
 from ...core.mixins.kwargs import TodayMixin
 from ...core.mixins.tabs import TabViewMixin as CoreTabViewMixin
@@ -176,11 +176,8 @@ class LoadExpenseName(ListViewMixin):
         expense_type_pk = int_or_zero(request.GET.get(field))
         self.object_list = []
         if expense_type_pk:
-            year = int_or_zero(request.GET.get("year")) or request.user.selected_year()
-            self.object_list = (
-                ExpenseNameModelService(request.user)
-                .year(year)
-                .filter(parent=expense_type_pk)
+            self.object_list = ExpenseNameModelService(request.user).of_type(
+                expense_type_pk, asked_year(request)
             )
 
         return self.render_to_response({"object_list": self.object_list})

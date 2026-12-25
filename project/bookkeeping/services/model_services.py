@@ -35,10 +35,9 @@ class WorthModelService(BaseModelService):
         if not items:
             return []
 
-        return (
-            # unordered: the sync reads each row by its year and Owner
+        rows = (
             self.objects.filter(reduce(or_, items))
-            .order_by()
+            .order_by("pk")
             .annotate(year=ExtractYear(F("date")))
             .values(
                 "year",
@@ -47,6 +46,8 @@ class WorthModelService(BaseModelService):
                 have=F("price"),
             )
         )
+        # two worths may share a second: the one entered last counts
+        return [*{(row["category_id"], row["year"]): row for row in rows}.values()]
 
 
 class AccountWorthModelService(WorthModelService):

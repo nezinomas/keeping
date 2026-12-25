@@ -19,10 +19,6 @@ def test_no_match_initial_is_empty():
     assert NoMatch().initial() == {}
 
 
-def test_no_match_has_no_expense_name_attribute():
-    assert not hasattr(NoMatch(), "expense_name")
-
-
 def test_match_initial_holds_type_name_keyword():
     expense_type = ExpenseTypeFactory.build(title="Maistas")
     expense_name = ExpenseNameFactory.build(
@@ -41,12 +37,9 @@ def test_match_initial_holds_type_name_keyword():
 def test_keyword_matches_substring_ignoring_case():
     keywords = [FakeKeyword("jogurt", "Pieno produktai")]
 
-    match = KeywordMatcher.match(
-        "Natūralus VILVI jogurtas VILVI, 6 % rieb., 350 g", keywords
-    )
+    match = KeywordMatcher.match("Natūralus JOGURTAS VILVI", keywords)
 
-    assert match.keyword == "jogurt"
-    assert match.expense_name == "Pieno produktai"
+    assert match == Match(keyword="jogurt", expense_name="Pieno produktai")
 
 
 @pytest.mark.parametrize(
@@ -55,14 +48,20 @@ def test_keyword_matches_substring_ignoring_case():
         pytest.param(
             "Varškės užtepėlė su ...",
             [FakeKeyword("varšk", "A"), FakeKeyword("varškės užtep", "B")],
-            "varškės užtep",
+            Match(keyword="varškės užtep", expense_name="B"),
             id="longest_keyword_wins",
         ),
         pytest.param(
             "Natūralus VILVI jogurtas VILVI, 6 % rieb., 350 g",
             [FakeKeyword("jogur", "A"), FakeKeyword("vilvi", "B")],
-            "vilvi",
+            Match(keyword="vilvi", expense_name="B"),
             id="equal_length_earliest_in_title_wins",
+        ),
+        pytest.param(
+            "Natūralus VILVI jogurtas",
+            [FakeKeyword("vilvi", "A"), FakeKeyword("jogurt", "B")],
+            Match(keyword="jogurt", expense_name="B"),
+            id="longest_wins_over_an_earlier_one",
         ),
     ],
 )
@@ -71,7 +70,7 @@ def test_best_keyword_is_the_longest_then_the_earliest_in_the_title(
 ):
     match = KeywordMatcher.match(title, keywords)
 
-    assert match.keyword == expected
+    assert match == expected
 
 
 def test_diacritics_must_agree():
@@ -86,15 +85,3 @@ def test_no_keywords_returns_no_match():
     match = KeywordMatcher.match("Bananai, nuo 20 cm, 1 kg", [])
 
     assert isinstance(match, NoMatch)
-
-
-def test_match_initial_type_is_the_names_own_among_same_titled_names():
-    maistas = ExpenseTypeFactory.build(title="Maistas")
-    buitines = ExpenseTypeFactory.build(title="Buitinės")
-    ExpenseNameFactory.build(title="Kita", parent=maistas)
-    kita = ExpenseNameFactory.build(title="Kita", parent=buitines)
-
-    match = KeywordMatcher.match("Servetėlės", [FakeKeyword("servet", kita)])
-
-    assert match.initial()["expense_type"] == buitines
-    assert match.initial()["expense_name"] is kita

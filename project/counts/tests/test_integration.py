@@ -1,7 +1,11 @@
+from datetime import date
+
 import pytest
+from parameterized import parameterized
 
 from ...core.tests.browser import Browser
-from .factories import CountTypeFactory
+from ..tabs import TABS
+from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
 
 pytestmark = pytest.mark.django_db
@@ -73,6 +77,199 @@ class CountsIntegrationTests(Browser):
         delete = self.page.locator("#_close")
         untyped = delete.is_disabled()
 
+        self.page.locator("#delete-confirm").fill("-XX")
+        wrong = delete.is_disabled()
+
         self.page.locator("#delete-confirm").fill("-XXX-")
 
-        assert (untyped, delete.is_disabled()) == (True, False)
+        assert (untyped, wrong, delete.is_disabled()) == (True, True, False)
+
+
+# each category a chart draws and the figure shown over it; a chart its script never
+# drew reads None, so the page's error is the one shown
+FIGURES = """return c && c.series[0].points.map(p => {
+    const label = p.dataLabel?.element;
+    const shown = label && getComputedStyle(label).visibility !== 'hidden';
+    return [p.category, shown ? label.textContent : ''];
+});"""
+# 1 and 8 January 1999 are Fridays, 1 February a Monday
+TWO_FRIDAYS_AND_A_MONDAY = (date(1999, 1, 1), date(1999, 1, 8), date(1999, 2, 1))
+
+
+@pytest.mark.webtest
+class CountsPeriodicityCharts(Browser):
+    @parameterized.expand(
+        [
+            ("no_gaps", (), "histogram", [["0", ""]]),
+            (
+                "weekdays",
+                TWO_FRIDAYS_AND_A_MONDAY,
+                "weekdays",
+                [
+                    ["Pr", "1"],
+                    ["A", ""],
+                    ["Tr", ""],
+                    ["K", ""],
+                    ["Pn", "2"],
+                    ["Š", ""],
+                    ["Sk", ""],
+                ],
+            ),
+            (
+                "months",
+                TWO_FRIDAYS_AND_A_MONDAY,
+                "months",
+                [
+                    ["Saus.", "2"],
+                    ["Vas.", "1"],
+                    ["Kov.", ""],
+                    ["Bal.", ""],
+                    ["Geg.", ""],
+                    ["Birž.", ""],
+                    ["Liep.", ""],
+                    ["Rugp.", ""],
+                    ["Rugs.", ""],
+                    ["Spal.", ""],
+                    ["Lapkr.", ""],
+                    ["Gruod.", ""],
+                ],
+            ),
+        ]
+    )
+    def test_an_empty_category_draws_no_figure(self, _, dates, chart, expected):
+        counter = CountTypeFactory()
+        for day in dates:
+            CountFactory(count_type=counter, date=day, quantity=1)
+        errors = self.watch_page_errors()
+        self.open(counter_url("counts:index", counter))
+        self.click_tab("periodicity")
+
+        figures = self.read_chart(f"chart-{chart}-container", FIGURES)
+
+        assert (errors, figures) == ([], expected)
+
+
+# the figure over each bar and its hover text, a bar of 0 left out
+LABEL_AND_HOVER = """return c.series[0].points.filter(p => p.y).map(p => {
+    c.tooltip.refresh(p);
+    return [p.dataLabel.element.textContent, c.tooltip.label.text.element.textContent];
+});"""
+# in floats January 1999 sums to 0.44999999999999996 and 1997, the last Record first,
+# to 0.9999999999999999; 1996's figure is what 330 Records of 500.1 sum to
+FRACTIONS_AND_WHOLES = (
+    (date(1999, 1, 1), 0.1),
+    (date(1999, 1, 8), 0.35),
+    (date(1999, 3, 2), 1200),
+    (date(1998, 2, 2), 4.75),
+    (date(1997, 4, 3), 0.1),
+    (date(1997, 4, 10), 0.2),
+    (date(1997, 4, 17), 0.7),
+    (date(1996, 5, 1), 165033.00000000102),
+    (date(1995, 6, 3), 1.000001),
+)
+
+
+@pytest.mark.webtest
+class CountsChartFigures(Browser):
+    @parameterized.expand(
+        [
+            (
+                "years",
+                "history",
+                {
+                    "1995": "1.0",
+                    "1996": "165033",
+                    "1997": "1",
+                    "1998": "4.8",
+                    "1999": "1200.5",
+                },
+            ),
+            (
+                "weekdays",
+                "periodicity",
+                {
+                    "Pr": "4.8",
+                    "A": "1200",
+                    "Tr": "165033",
+                    "K": "1",
+                    "Pn": "0.5",
+                    "Š": "1.0",
+                },
+            ),
+            (
+                "months",
+                "periodicity",
+                {
+                    "Saus.": "0.5",
+                    "Vas.": "4.8",
+                    "Kov.": "1200",
+                    "Bal.": "1",
+                    "Geg.": "165033",
+                    "Birž.": "1.0",
+                },
+            ),
+        ]
+    )
+    def test_a_bar_reads_one_decimal_only_for_a_fraction(self, chart, tab, figures):
+        counter = CountTypeFactory()
+        for day, quantity in FRACTIONS_AND_WHOLES:
+            CountFactory(count_type=counter, date=day, quantity=quantity)
+        self.open(counter_url("counts:index", counter))
+        self.click_tab(tab)
+
+        assert self.read_chart(f"chart-{chart}-container", LABEL_AND_HOVER) == [
+            [figure, f"{category}: {figure}"] for category, figure in figures.items()
+        ]
+
+
+# the charts Highcharts holds, those on the page, and the hover boxes: each box is put
+# on `body`, outside the tab a swap takes away
+HELD_DRAWN_AND_BOXES = """() => [
+    Highcharts.charts.filter(c => c).length,
+    document.querySelectorAll("#tab_content .highcharts-root").length,
+    document.querySelectorAll("body > .highcharts-tooltip-container").length,
+];"""
+
+
+@pytest.mark.webtest
+class CountsChartsLeftBySwaps(Browser):
+    def _reload(self, tab):
+        # a Counts tab reloads on its own event, never on `reload_the_tab`'s
+        self.page.evaluate(
+            "name => htmx.trigger(document.body, name)", TABS[tab].reload_trigger
+        )
+        self.wait_until_idle()
+
+    def test_a_swap_keeps_no_chart_or_hover_box_it_took_out(self):
+        counter = CountTypeFactory()
+        for day in TWO_FRIDAYS_AND_A_MONDAY:
+            CountFactory(count_type=counter, date=day, quantity=1)
+        errors = self.watch_page_errors()
+        self.open(counter_url("counts:index", counter))
+
+        left, boxes = {}, []
+        for step, swap in (
+            ("history", lambda: self.click_tab("history")),
+            ("a save's reload", lambda: self._reload("history")),
+            ("periodicity", lambda: self.click_tab("periodicity")),
+            ("data", lambda: self.click_tab("data")),
+        ):
+            swap()
+            left[step] = self.page.evaluate(HELD_DRAWN_AND_BOXES)
+            # a hover box open on the last chart drawn as the next swap comes
+            self.page.evaluate(
+                "() => Highcharts.charts.filter(c => c).slice(-1)"
+                ".forEach(c => c.tooltip.refresh(c.series[0].points[0]))"
+            )
+            boxes.append(self.page.evaluate(HELD_DRAWN_AND_BOXES)[2])
+
+        assert (errors, boxes, left) == (
+            [],
+            [1, 1, 1, 0],
+            {
+                "history": [1, 1, 0],
+                "a save's reload": [1, 1, 0],
+                "periodicity": [3, 3, 0],
+                "data": [0, 0, 0],
+            },
+        )

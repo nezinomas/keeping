@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from datetime import date
 
 from django.db.models import (
@@ -13,7 +12,6 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import (
-    Concat,
     TruncDay,
     TruncMonth,
 )
@@ -50,6 +48,9 @@ class ExpenseNameModelService(DatedModelService):
 
     def year(self, year: int):
         return self.objects.filter(Q(valid_for__isnull=True) | Q(valid_for=year))
+
+    def of_type(self, expense_type_pk: int, year: int):
+        return self.year(year).filter(parent=expense_type_pk)
 
 
 class ExpenseKeywordModelService(DatedModelService):
@@ -111,26 +112,6 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
     def sum_by_year(self):
         return self.year_sum(self.objects)
 
-    def sum_by_year_of_types(self, types: Sequence[int]):
-        """Per year, the sums of each of the Expense types `types` (their ids)."""
-        return (
-            self.year_sum(self.objects.filter(expense_type__in=types), "expense_type")
-            .annotate(title=F("expense_type__title"))
-            .values("year", "sum", "title")
-        )
-
-    def sum_by_year_of_names(self, names: Sequence[int]):
-        """Per year, the sums of each of the Expense names `names` (their ids)."""
-        return (
-            self.year_sum(self.objects.filter(expense_name__in=names), "expense_name")
-            .annotate(
-                title=Concat(
-                    "expense_name__parent__title", Value(" / "), "expense_name__title"
-                )
-            )
-            .values("year", "sum", "title")
-        )
-
     def last_months(self, today: date, months: int = 6):
         """Per expense type, the `months` whole months before `today`'s."""
         return (
@@ -165,7 +146,7 @@ class ExpenseModelService(SpanReadsMixin, SumMixin, DatedModelService):
                     output_field=BooleanField(),
                 ),
             )
-            .order_by("-date", "expense_type__title", F("expense_name__title").asc())
+            .order_by("-date", "expense_type__title", "expense_name__title", "-pk")
             .values(
                 "id",
                 "date",

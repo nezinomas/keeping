@@ -89,42 +89,68 @@ def test_rolling_average_seeds_from_previous_december(converter):
     assert stats.calculate_rolling_average(7)[0] == pytest.approx(2000 / 7)
 
 
+# last 14 days Jan 19 - Feb 1, prior 14 days Jan 5 - Jan 18
 @pytest.mark.parametrize(
-    "recent, prior, change, improving",
+    "rows, expected",
     [
-        pytest.param(3, 9, 66.7, True, id="lower"),  # abs(3 - 9) / 9 * 100
-        pytest.param(10, 2, 400.0, False, id="higher"),  # abs(10 - 2) / 2 * 100
+        pytest.param(
+            [
+                _row(date(2026, 1, 4), 50),  # before both windows
+                _row(date(2026, 1, 5), 1),
+                _row(date(2026, 1, 18), 8),
+                _row(date(2026, 1, 19), 2),
+                _row(date(2026, 2, 1), 1),
+                _row(date(2026, 2, 2), 50),  # after today
+            ],
+            (3, 9, 66.7, True),  # abs(3 - 9) / 9 * 100
+            id="lower",
+        ),
+        pytest.param(
+            [
+                _row(date(2026, 1, 4), 50),  # before both windows
+                _row(date(2026, 1, 5), 1),
+                _row(date(2026, 1, 18), 1),
+                _row(date(2026, 1, 19), 9),
+                _row(date(2026, 2, 1), 1),
+                _row(date(2026, 2, 2), 50),  # after today
+            ],
+            (10, 2, 400.0, False),  # abs(10 - 2) / 2 * 100
+            id="higher",
+        ),
+        pytest.param(
+            [
+                _row(date(2026, 1, 18), 0.3),
+                _row(date(2026, 1, 19), 0.1),
+                _row(date(2026, 1, 20), 0.2),  # 0.1 + 0.2 > 0.3 in floats
+            ],
+            (0.3, 0.3, 0.0, True),
+            id="equal_split_over_other_days",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 18), 100), _row(date(2026, 1, 19), 100.04)],
+            (100, 100, 0.0, False),
+            id="a_rise_too_small_to_show",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 27), 4)],
+            (4, 0.0, 0.0, False),
+            id="no_prior_drink_has_no_percentage",
+        ),
     ],
 )
 def test_period_compares_the_recent_window_with_the_one_before(
-    converter, recent, prior, change, improving
+    converter, rows, expected
 ):
-    # last 14 days (Jan 18 - Feb 1), prior 14 days (Jan 4 - Jan 18)
-    rows = [_row(date(2026, 1, 25), recent), _row(date(2026, 1, 10), prior)]
     stats = TrendStats(converter, current_daily=rows, year=2026, today=date(2026, 2, 1))
 
     p = stats.compare_recent_period(14)
 
-    assert (p.current_period_average, p.previous_period_average) == (recent, prior)
-    assert p.percentage_change == change
-    assert p.improving is improving
-    assert p.has_data is True
-
-
-def test_period_without_prior_baseline(converter):
-    # only recent drinking, nothing in the previous window -> no percentage
-    stats = TrendStats(
-        converter,
-        current_daily=[_row(date(2026, 1, 15), 4)],
-        year=2026,
-        today=date(2026, 1, 20),
-    )
-
-    p = stats.compare_recent_period(14)
-
-    assert p.current_period_average == 4
-    assert p.previous_period_average == 0.0
-    assert p.percentage_change == 0.0
+    assert (
+        p.current_period_average,
+        p.previous_period_average,
+        p.percentage_change,
+        p.improving,
+    ) == expected
     assert p.has_data is True
 
 
@@ -151,12 +177,45 @@ def test_period_straddles_year_boundary(converter):
     assert p.improving is True
 
 
-def test_ytd_vs_last_year(converter):
-    current = [_row(date(2026, 1, 1), 10), _row(date(2026, 2, 1), 5)]
-    past = [
-        _row(date(2025, 1, 1), 20),
-        _row(date(2025, 4, 10), 100),  # after today's month and day, left out
-    ]
+@pytest.mark.parametrize(
+    "current, past, expected",
+    [
+        pytest.param(
+            [_row(date(2026, 1, 1), 10), _row(date(2026, 2, 1), 5)],
+            [
+                _row(date(2025, 1, 1), 20),
+                _row(date(2025, 4, 10), 100),  # after today's month and day, left out
+            ],
+            (15, 20, 25.0, True),  # abs(15 - 20) / 20 * 100
+            id="lower",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 1), 10)],
+            [_row(date(2025, 2, 1), 10)],
+            (10, 10, 0.0, True),
+            id="equal",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 1), 100.04)],
+            [_row(date(2025, 2, 1), 100)],
+            (100.04, 100, 0.0, False),
+            id="a_rise_too_small_to_show",
+        ),
+        pytest.param(
+            [_row(date(2026, 1, 1), 0.1), _row(date(2026, 1, 2), 0.2)],
+            [_row(date(2025, 2, 1), 0.3)],
+            (pytest.approx(0.3), 0.3, 0.0, True),  # 0.1 + 0.2 > 0.3 in floats
+            id="equal_split_over_other_days",
+        ),
+        pytest.param(
+            [],
+            [_row(date(2025, 4, 10), 100)],  # after today's month and day, left out
+            (0, 0, 0.0, True),
+            id="both_dry_to_date",
+        ),
+    ],
+)
+def test_ytd_vs_last_year(converter, current, past, expected):
     stats = TrendStats(
         converter,
         current_daily=current,
@@ -167,12 +226,12 @@ def test_ytd_vs_last_year(converter):
 
     ytd = stats.compare_year_to_date()
 
-    assert ytd.current_year_average == 15
-    assert ytd.previous_year_average == 20
     assert (
-        ytd.percentage_change == 25.0
-    )  # magnitude; direction is carried by `improving`
-    assert ytd.improving is True
+        ytd.current_year_average,
+        ytd.previous_year_average,
+        ytd.percentage_change,
+        ytd.improving,
+    ) == expected
     assert ytd.has_past is True
 
 
@@ -191,34 +250,20 @@ def test_ytd_without_past_data(converter):
     assert ytd.percentage_change == 0.0
 
 
-@pytest.mark.parametrize(
-    "current, past, expected",
-    [
-        pytest.param(
-            [],
-            [_row(date(2024, 2, 29), 1), _row(date(2024, 3, 1), 2)],
-            (0, 3),
-            id="last_year_after_a_leap_year",
-        ),
-        pytest.param(
-            [_row(date(2025, 3, 1), 1), _row(date(2025, 3, 2), 2)],
-            [_row(date(2024, 1, 1), 4)],
-            (1, 4),
-            id="this_year_to_today",
-        ),
-    ],
-)
-def test_ytd_reads_each_year_to_the_same_month_and_day(current, past, expected):
+def test_ytd_reads_last_year_to_the_same_month_and_day():
     stats = TrendStats(
         DrinkConverter("stdav"),
-        current_daily=current,
-        past_daily=past,
+        past_daily=[
+            _row(date(2024, 2, 29), 1),
+            _row(date(2024, 3, 1), 2),
+            _row(date(2024, 3, 2), 4),
+        ],
         year=2025,
         today=date(2025, 3, 1),
     )
     ytd = stats.compare_year_to_date()
 
-    assert (ytd.current_year_average, ytd.previous_year_average) == expected
+    assert ytd.previous_year_average == 3
 
 
 def _steps(series: list[float]) -> tuple[int, dict[int, float]]:
@@ -270,6 +315,31 @@ def test_cumulative_past_year_matches_days_by_month_and_day(year, past, expected
 
 
 @pytest.mark.parametrize(
+    "year, today, last_day",
+    [
+        pytest.param(2027, "2026-03-10", 69, id="still_running"),
+        # 29 February has no day of its own in 2029, so it reads as the 28th
+        pytest.param(2029, "2028-02-29", 59, id="still_running_on_feb_29"),
+        pytest.param(2026, "2026-03-10", 365, id="over"),
+    ],
+)
+def test_cumulative_past_year_ends_at_the_last_day_it_reached(year, today, last_day):
+    stats = TrendStats(
+        DrinkConverter("stdav"),
+        past_daily=[_row(date(year - 1, 2, 5), 12)],
+        year=year,
+        today=date.fromisoformat(today),
+    )
+
+    line = _steps(stats.cumulative_past_year)
+
+    assert (line, stats.cumulative_categories[-1]) == (
+        (last_day, {0: 0.0, 35: 12.0}),
+        f"{year}-12-31",
+    )
+
+
+@pytest.mark.parametrize(
     "drink_type, daily_target, expected",
     [
         # 10 std av -> 2000 ml over 10 days = 200 ml/day, * 365 / 1000
@@ -309,6 +379,7 @@ def test_projection_without_target(converter):
 
     projection = stats.calculate_projection()
 
+    assert projection.projected_total == 73.0  # 2000 ml over 10 days, * 365 / 1000
     assert projection.has_target is False
     assert projection.percentage_difference == 0.0
 
@@ -327,18 +398,6 @@ def test_a_coming_year_draws_no_line_on_its_own_calendar(converter):
     assert len(stats.date_labels) == 365
     assert stats.calculate_rolling_average(7) == []
     assert len(stats.cumulative_categories) == 365
-
-
-def test_a_coming_year_has_no_recent_period(converter):
-    # dated late in the year, so a window ending Dec 31 would reach it
-    stats = TrendStats(
-        converter,
-        year=2027,
-        current_daily=[_row(date(2027, 12, 20), 5)],
-        today=date(2026, 11, 3),
-    )
-
-    assert stats.compare_recent_period(14).has_data is False
 
 
 def test_current_year_is_the_year_the_caller_views(converter):

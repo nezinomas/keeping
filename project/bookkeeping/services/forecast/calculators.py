@@ -1,6 +1,6 @@
 import statistics
 
-from .dtos import AveragesDTO, CurrentMonthDTO, ForecastDataDTO
+from .dtos import EMPTY_AVERAGES, AveragesDTO, CurrentMonthDTO, ForecastDataDTO
 
 
 class ForecastCalculator:
@@ -10,32 +10,29 @@ class ForecastCalculator:
         self._past_idx = self._month - 1
 
     def balance(self) -> float:
-        incomes = sum(self._data.incomes[: self._past_idx])
-        savings_close = sum(self._data.savings_close[: self._past_idx])
-        expenses = sum(self._data.expenses[: self._past_idx])
-        savings = sum(self._data.savings[: self._past_idx])
+        return self._data.happened(self._past_idx)
 
-        return incomes + savings_close - expenses - savings
-
-    def planned_incomes(self) -> float:
-        return sum(self._data.planned_incomes[self._month :])
+    def income_plans(self) -> float:
+        return sum(self._data.income_plans[self._month :])
 
     def medians(self) -> AveragesDTO:
-        past_expenses = self._data.expenses[: self._past_idx]
-        past_savings = self._data.savings[: self._past_idx]
+        if not self._past_idx:
+            return EMPTY_AVERAGES
 
         return AveragesDTO(
-            expenses=statistics.median(past_expenses) if past_expenses else 0.0,
-            savings=statistics.median(past_savings) if past_savings else 0.0,
+            expenses=statistics.median(self._data.expenses[: self._past_idx]),
+            savings=statistics.median(self._data.savings[: self._past_idx]),
         )
 
     def current_month(self) -> CurrentMonthDTO:
         idx = self._past_idx
         return CurrentMonthDTO(
-            expenses=float(self._data.expenses[idx]),
-            savings=float(self._data.savings[idx]),
-            incomes=float(self._data.incomes[idx]),
-            planned_incomes=float(self._data.planned_incomes[idx]),
+            expenses=self._data.expenses[idx],
+            savings=self._data.savings[idx],
+            incomes=self._data.incomes[idx],
+            savings_close=self._data.savings_close[idx],
+            debts=self._data.debts[idx],
+            income_plans=self._data.income_plans[idx],
         )
 
     def forecast(self) -> float:
@@ -45,12 +42,14 @@ class ForecastCalculator:
 
         expenses = max(current.expenses, avg.expenses)
         savings = max(current.savings, avg.savings)
-        incomes = max(current.incomes, current.planned_incomes)
+        incomes = max(current.incomes, current.income_plans)
 
         return (
             self.balance()
-            + self.planned_incomes()
+            + self.income_plans()
             + incomes
+            + current.savings_close
+            + current.debts
             - (expenses + avg.expenses * months_left)
             - (savings + avg.savings * months_left)
         )

@@ -1,10 +1,7 @@
-from django.core.validators import (
-    MaxValueValidator,
-    MinLengthValidator,
-    MinValueValidator,
-)
+from django.core.validators import MinLengthValidator
 from django.db import models
 
+from ..core.lib.balance_rows import YEAR_VALIDATORS
 from ..core.validators import validate_title_characters
 from ..expenses.models import ExpenseType
 from ..incomes.models import IncomeType
@@ -12,12 +9,16 @@ from ..journals.models import Journal
 from ..savings.models import SavingType
 
 
-class IncomePlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
-    )
+class Plan(models.Model):
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     month = models.PositiveIntegerField()
     price = models.PositiveIntegerField()
+
+    class Meta:
+        abstract = True
+
+
+class IncomePlan(Plan):
     income_type = models.ForeignKey(IncomeType, on_delete=models.CASCADE)
     journal = models.ForeignKey(
         Journal, on_delete=models.CASCADE, related_name="income_plans"
@@ -31,12 +32,7 @@ class IncomePlan(models.Model):
         unique_together = ("year", "month", "income_type", "journal")
 
 
-class ExpensePlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
-    )
-    month = models.PositiveIntegerField()
-    price = models.PositiveIntegerField()
+class ExpensePlan(Plan):
     expense_type = models.ForeignKey(ExpenseType, on_delete=models.CASCADE)
     journal = models.ForeignKey(
         Journal, on_delete=models.CASCADE, related_name="expense_plans"
@@ -50,12 +46,7 @@ class ExpensePlan(models.Model):
         unique_together = ("year", "month", "expense_type", "journal")
 
 
-class SavingPlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)]
-    )
-    month = models.PositiveIntegerField()
-    price = models.PositiveIntegerField()
+class SavingPlan(Plan):
     saving_type = models.ForeignKey(SavingType, on_delete=models.CASCADE)
     journal = models.ForeignKey(
         Journal, on_delete=models.CASCADE, related_name="saving_plans"
@@ -69,12 +60,7 @@ class SavingPlan(models.Model):
         unique_together = ("year", "month", "saving_type", "journal")
 
 
-class DayPlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
-    )
-    month = models.PositiveIntegerField()
-    price = models.PositiveIntegerField()
+class DayPlan(Plan):
     journal = models.ForeignKey(
         Journal, on_delete=models.CASCADE, related_name="day_plans"
     )
@@ -87,12 +73,7 @@ class DayPlan(models.Model):
         unique_together = ("year", "month", "journal")
 
 
-class NecessaryPlan(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
-    )
-    month = models.PositiveIntegerField()
-    price = models.PositiveIntegerField()
+class NecessaryPlan(Plan):
     title = models.CharField(
         max_length=100, validators=[MinLengthValidator(3), validate_title_characters]
     )
@@ -105,5 +86,5 @@ class NecessaryPlan(models.Model):
         return f"{self.year}/{self.title}"
 
     class Meta:
-        ordering = ["year", "month", "expense_type", "title"]
+        ordering = ["year", "expense_type", "title", "month"]
         unique_together = ("year", "month", "title", "expense_type", "journal")

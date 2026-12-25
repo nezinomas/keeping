@@ -3,14 +3,15 @@ from django import forms
 
 from ....accounts.models import Account
 from ....accounts.tests.factories import AccountFactory
-from ...lib.form_fields import CommaFloatField, PreloadedModelChoiceField
+from ...lib.form_fields import MoneyField, PreloadedModelChoiceField
 from ...lib.form_widgets import DecimalCommaWidget
+from ..utils import INVALID_CHOICE
 
 pytestmark = pytest.mark.django_db
 
 
 class Form(forms.Form):
-    price = CommaFloatField()
+    price = MoneyField()
 
 
 class PreloadedForm(forms.Form):
@@ -19,10 +20,6 @@ class PreloadedForm(forms.Form):
 
 def test_default_widget_is_decimal_comma():
     assert isinstance(Form().fields["price"].widget, DecimalCommaWidget)
-
-
-def test_renders_a_decimal_keypad_for_a_phone():
-    assert 'inputmode="decimal"' in str(Form()["price"])
 
 
 def test_renders_as_text_input_with_a_dot():
@@ -47,8 +44,10 @@ def test_accepts_a_decimal_comma(value, expected):
     assert form.cleaned_data["price"] == expected
 
 
-def test_rejects_a_non_number():
-    assert not Form(data={"price": "abc"}).is_valid()
+# an amount with two marks is never guessed at; float() alone would read "1_000"
+@pytest.mark.parametrize("value", ["abc", "1_000", "1.500,50"])
+def test_rejects_a_non_number(value):
+    assert Form(data={"price": value}).errors == {"price": ["Įveskite skaičių."]}
 
 
 # ----------------------------------------------------------------------------
@@ -58,10 +57,9 @@ def test_preloaded_field_refuses_unknown_pk():
     a = AccountFactory()
 
     form = PreloadedForm(data={"account": a.pk})
-    form.fields["account"].preload([])
+    form.fields["account"].preload([AccountFactory(title="Other")])
 
-    assert not form.is_valid()
-    assert "account" in form.errors
+    assert form.errors == {"account": [INVALID_CHOICE]}
 
 
 def test_preloaded_field_returns_instance_for_known_pk_zero_queries(
@@ -110,8 +108,7 @@ def test_preloaded_field_default_before_preload_refuses_every_pk():
 
     form = PreloadedForm(data={"account": a.pk})
 
-    assert not form.is_valid()
-    assert "account" in form.errors
+    assert form.errors == {"account": [INVALID_CHOICE]}
 
 
 def test_preloaded_field_counts_the_blank_among_its_choices():

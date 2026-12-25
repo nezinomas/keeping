@@ -3,11 +3,16 @@ from datetime import date
 import pytest
 
 from ....core.tests.utils import count_queries
-from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
+from ....pensions.tests.factories import (
+    PensionBalanceFactory,
+    PensionFactory,
+    PensionTypeFactory,
+)
 from ....savings.models import SavingType
-from ....savings.tests.factories import SavingTypeFactory
+from ....savings.tests.factories import SavingBalanceFactory, SavingTypeFactory
 from ....transactions.tests.factories import SavingChangeFactory
-from ...services import savings, summary_savings
+from ...lib.span import ALL
+from ...services import savings, summary_funds
 from ..factories import PensionWorthFactory
 from ..helper import quiet_build
 from ..signals.helpers import (
@@ -22,11 +27,15 @@ pytestmark = pytest.mark.django_db
 
 
 def _chart(user, pointer="funds"):
-    return summary_savings.load(user, date(YEAR, 12, 31))["charts"][pointer]
+    charts = summary_funds.load_service(user, date(YEAR, 12, 31), ALL)["charts"]
+    return next(chart for chart in charts if chart["id"] == pointer)
 
 
-def _figures(chart, year=YEAR):
-    i = chart["categories"].index(year)
+def _figures(chart):
+    """YEAR's figures, none when the chart does not draw it."""
+    if YEAR not in chart["categories"]:
+        return {}
+    i = chart["categories"].index(YEAR)
     return {
         "total": chart["total"][i],
         "profit": chart["profit"][i],
@@ -61,13 +70,42 @@ def _a_stale_and_a_fresh_fund():
 def _a_pension_with_a_worth_and_one_without():
     shown = PensionTypeFactory(title="Shown")
     hidden = PensionTypeFactory(title="Hid")
-    PensionFactory(pension_type=shown, price=10000, fee=0)
-    PensionFactory(pension_type=hidden, price=5000, fee=0)
+    PensionFactory(pension_type=shown, price=10000, fee=0, date=date(YEAR, 1, 1))
+    PensionFactory(pension_type=hidden, price=5000, fee=0, date=date(YEAR, 1, 1))
     PensionWorthFactory(
         pension_type=shown,
         price=12000,
         date=worth_date(),
     )
+
+
+def _another_journals_worths(journal):
+    """After the syncs, which would delete them."""
+    fund = SavingTypeFactory(title="Their fund", journal=journal)
+    SavingBalanceFactory(saving_type=fund, year=YEAR, sold_since_check=0)
+    pension = PensionTypeFactory(title="Their pension", journal=journal)
+    PensionBalanceFactory(pension_type=pension, year=YEAR, sold_since_check=0)
+
+
+def _money_from_another_type():
+    a, b, c = (SavingTypeFactory(title=t, type="funds") for t in "ABC")
+    shares = SavingTypeFactory(title="S", type="shares")
+    buy(a, 30000)
+    buy(shares, 10000)
+    for source, target, price, month in [
+        (a, b, 10000, 6),
+        (shares, b, 10000, 6),
+        (b, c, 20000, 7),
+    ]:
+        SavingChangeFactory(
+            from_account=source,
+            to_account=target,
+            price=price,
+            fee=0,
+            date=date(YEAR, month, 1),
+        )
+    worth(a, 20000)
+    worth(c, 22000)
 
 
 @pytest.mark.parametrize(
@@ -97,13 +135,24 @@ def _a_pension_with_a_worth_and_one_without():
             {"total": 12000, "profit": 2000, "invested": 10000, "proc": 20.0},
             id="pension_without_a_worth_left_out",
         ),
+        # money switched in from another type is outside the funds chart
+        *(
+            pytest.param(
+                _money_from_another_type,
+                pointer,
+                {"total": 42000, "profit": 2000, "invested": 40000, "proc": 5.0},
+                id=f"money_from_another_type-{pointer}",
+            )
+            for pointer in ("funds", "funds_shares")
+        ),
     ],
 )
 def test_a_chart_sums_total_profit_invested_and_proc_of_the_rows_that_show_a_profit(
-    main_user, seed, pointer, figures
+    main_user, second_user, seed, pointer, figures
 ):
     with quiet_build(main_user):
         seed()
+    _another_journals_worths(second_user.journal)
 
     assert _figures(_chart(main_user, pointer)) == figures
 
@@ -118,7 +167,7 @@ def _switch_scene():
     worth(b, 45000)
 
 
-@pytest.mark.parametrize("pointer", ["funds", "funds_shares"])
+@pytest.mark.parametrize("pointer", ["funds", "funds_shares", "funds_shares_pensions"])
 def test_the_funds_charts_take_a_switch_off_their_percent_as_the_funds_table_does(
     main_user, pointer
 ):
@@ -167,28 +216,3 @@ def test_the_chart_queries_do_not_grow_with_the_years(main_user):
     four = _queries(main_user, 4)
 
     assert two == four
-
-
-def test_money_from_another_type_is_outside_the_funds_chart(main_user):
-    with quiet_build(main_user):
-        a, b, c = (SavingTypeFactory(title=t, type="funds") for t in "ABC")
-        shares = SavingTypeFactory(title="S", type="shares")
-        buy(a, 30000)
-        buy(shares, 10000)
-        for source, target, price, month in [
-            (a, b, 10000, 6),
-            (shares, b, 10000, 6),
-            (b, c, 20000, 7),
-        ]:
-            SavingChangeFactory(
-                from_account=source,
-                to_account=target,
-                price=price,
-                fee=0,
-                date=date(YEAR, month, 1),
-            )
-        worth(a, 20000)
-        worth(c, 22000)
-
-    assert _figures(_chart(main_user))["proc"] == 5.0
-    assert _figures(_chart(main_user, "funds_shares"))["proc"] == 5.0

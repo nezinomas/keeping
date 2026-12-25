@@ -7,11 +7,6 @@ from ...lib.drink_type_control import (
 )
 
 
-@pytest.mark.parametrize("drink_type", ["beer", "wine", "vodka", "stdav"])
-def test_selected_is_the_given_drink_type(drink_type):
-    assert DrinkTypeSelector(drink_type).selected == drink_type
-
-
 @pytest.mark.parametrize(
     "drink_type, expected",
     [
@@ -21,20 +16,16 @@ def test_selected_is_the_given_drink_type(drink_type):
     ],
 )
 def test_label_names_the_drink_type(drink_type, expected):
-    assert DrinkTypeSelector(drink_type).label == expected
+    assert DrinkTypeSelector.for_type(drink_type).label == expected
 
 
 def test_options_hold_every_drink_type():
-    actual = DrinkTypeSelector("beer").options
-
-    assert [value for _label, value in actual] == ["beer", "wine", "vodka", "stdav"]
-
-
-def test_options_are_a_list_not_an_iterator():
-    """Two templates iterate this on one page; an iterator would empty itself."""
-    selector = DrinkTypeSelector("beer")
-
-    assert list(selector.options) == list(selector.options)
+    assert DrinkTypeSelector("beer").options == [
+        ("Alus", "beer"),
+        ("Vynas", "wine"),
+        ("Degtinė", "vodka"),
+        ("Std Av", "stdav"),
+    ]
 
 
 # fixed
@@ -83,10 +74,3 @@ def test_every_control_answers_what_the_template_reads(control):
     """The template asks one set of questions and never asks which class it got."""
     for name in ("selected", "label", "options", "state"):
         assert hasattr(control, name), name
-
-
-@pytest.mark.parametrize(
-    "control_class", [DrinkTypeSelector, FixedDrinkTypeSelector, NoDrinkTypeSelector]
-)
-def test_every_control_is_built_from_a_drink_type(control_class):
-    assert isinstance(control_class.for_type("beer"), control_class)

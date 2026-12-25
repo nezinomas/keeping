@@ -42,6 +42,7 @@ from ...views import TabDays
 from ..helper import (
     inside_div,
     quiet_build,
+    quiet_syncs,
     script_json,
     tab_content_requests,
     tab_reload,
@@ -116,7 +117,8 @@ PANEL_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
     rf"(?:<span {hook('panel__aside')}>([^<]*)</span>)?</h2>"
 )
-LEGACY_ADD_BUTTONS = re.compile(r'<[^>]*\bid="month-add-buttons"')
+# an element that opens the modal, by its hx-target or by a script's htmx.ajax
+MODAL_ACT = re.compile(r"<\w+\b[^>]*#mainModal[^>]*>")
 # Planas' Card grid, then the Plan chart's data
 CARDS_THEN_CHART = re.compile(
     rf'<div\b[^>]*{hook("(stat-cards)")}|id="(chart-plan-data)"'
@@ -129,6 +131,12 @@ def _last_year_labels(content):
         PANEL_TITLE.findall(panel) + CHART_LEGEND.findall(panel)
         for panel in LAST_YEAR_PANEL.findall(content)
     ]
+
+
+def _modal_acts_in_the_tab(content):
+    """The elements in a whole page's #tab_content that open the modal."""
+    _, tab = content.split('<main id="tab_content"')
+    return MODAL_ACT.findall(tab.split("</main>")[0])
 
 
 # a fragment names the month again outside #tab_content
@@ -193,7 +201,7 @@ def _fragment_on(today):
 
 
 # heading, Month steps, navbar Month item follow the month; no months line; Dienos no
-# legacy add buttons; Planas' chart titles, months, legends, Cards above the Plan chart
+# add buttons; Planas' chart titles, months, legends, Cards above the Plan chart
 @pytest.mark.parametrize(
     "url, fetch, month, read, drawn",
     [
@@ -473,9 +481,9 @@ def _fragment_on(today):
             "/month/",
             _whole_page,
             5,
-            LEGACY_ADD_BUTTONS.findall,
+            _modal_acts_in_the_tab,
             [],
-            id="dienos_no_legacy_add_buttons",
+            id="dienos_no_add_buttons",
         ),
         *NAV_TAB_ROWS,
         *OPEN_TAB_ROWS,
@@ -762,10 +770,10 @@ def _first_day_spent(day_plan, price):
     return seed
 
 
-def _spent(day, price, type_title):
+def _spent(day, price, type_title, year=1999):
     expense_type = ExpenseTypeFactory(title=type_title)
     ExpenseFactory(
-        date=date(1999, 1, day),
+        date=date(year, 1, day),
         price=price,
         expense_type=expense_type,
         expense_name=ExpenseNameFactory(parent=expense_type),
@@ -930,7 +938,9 @@ def test_the_day_table_draws_each_rows_cells(
 ):
     main_user.year, main_user.month = 1999, 1
     main_user.save()
-    seed()
+    # the Month tabs read no balance row
+    with quiet_syncs():
+        seed()
 
     assert read(_january_days(client_logged)) == cells
 
@@ -942,17 +952,19 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     main_user.year = 1999
     main_user.month = 1
     main_user.save()
-    IncomeFactory(date=date(1999, 1, 3), price=123456)
+    # the Month tabs read no balance row
+    with quiet_syncs():
+        IncomeFactory(date=date(1999, 1, 3), price=123456)
+        ExpenseFactory(
+            date=date(1999, 1, 2),
+            price=34567,
+            expense_type=ExpenseTypeFactory(necessary=False),
+            exception=False,
+        )
+        buy(SavingTypeFactory(), 5000, when=date(1999, 1, 4))
     # the expenses' plan starts from the year's median Income plan, not January's
     for month, price in zip(range(1, 13), [100000] + [90000] * 11, strict=True):
         IncomePlanFactory(year=1999, month=month, price=price)
-    ExpenseFactory(
-        date=date(1999, 1, 2),
-        price=34567,
-        expense_type=ExpenseTypeFactory(necessary=False),
-        exception=False,
-    )
-    buy(SavingTypeFactory(), 5000, when=date(1999, 1, 4))
     # 48,46 draws 48,5: the delta is 48,5 less 31,4, where the cents' difference,
     # 17,035…, reads 17,0
     DayPlanFactory(year=1999, month=1, price=4846)
@@ -970,13 +982,32 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     ]
 
 
+def _two_types_planned_and_spent():
+    for title, plan, spent in (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)):
+        ExpensePlanFactory(
+            expense_type=ExpenseTypeFactory(title=title), year=1999, month=1, price=plan
+        )
+        _spent(2, spent, title)
+
+
+def _two_types_and_last_years_one():
+    _two_types_planned_and_spent()
+    _spent(3, 700, "Kuras", year=1998)
+
+
+def _a_day_plan_and_an_expense():
+    DayPlanFactory(year=1999, month=1, price=10)
+    _spent(2, 25, "Maistas")
+
+
 # each Planas chart's data under its own id, its titles in a sentence's case
+@time_machine.travel(date(1999, 2, 1), tick=False)
 @pytest.mark.parametrize(
-    "types, script, expected",
+    "seed, script, expected",
     [
         # each type, biggest first, its fact beside its plan and the state they make
         pytest.param(
-            (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)),
+            _two_types_planned_and_spent,
             "chart-plan-data",
             {
                 "categories": ["Maistas", "Kuras"],
@@ -990,14 +1021,14 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
             },
             id="plan",
         ),
-        # the same rows against last year's January, which spent nothing
+        # the same rows against last year's January, which spent on one type alone
         pytest.param(
-            (("Maistas", 2000, 1234), ("Kuras", 1000, 1100)),
+            _two_types_and_last_years_one,
             "chart-last-year-data",
             {
                 "categories": ["Maistas", "Kuras"],
                 "thisYear": [1234, 1100],
-                "lastYear": [0, 0],
+                "lastYear": [0, 700],
                 "lastYearWhole": [],
                 "state": "past",
                 "year": 1999,
@@ -1007,13 +1038,14 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
             },
             id="last_year",
         ),
-        # January 1999, past: no plans, nothing spent, both lines at 0, no projection
+        # January 1999, past: no free money, 10 a day planned, 25 spent on the 2nd, no
+        # projection
         pytest.param(
-            (),
+            _a_day_plan_and_an_expense,
             "chart-free-money-data",
             {
-                "plan": [0] * 31,
-                "fact": [0] * 31,
+                "plan": [-10 * day for day in range(1, 32)],
+                "fact": [0] + [-25] * 30,
                 "state": "past",
                 "projection": [],
                 "factTitle": "Faktas",
@@ -1025,19 +1057,13 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     ],
 )
 def test_planas_hands_each_chart_its_data(
-    main_user, client_logged, types, script, expected
+    main_user, client_logged, seed, script, expected
 ):
     main_user.year, main_user.month = 1999, 1
     main_user.save()
-    for title, plan, spent in types:
-        expense_type = ExpenseTypeFactory(title=title)
-        ExpensePlanFactory(expense_type=expense_type, year=1999, month=1, price=plan)
-        ExpenseFactory(
-            date=date(1999, 1, 2),
-            price=spent,
-            expense_type=expense_type,
-            expense_name=ExpenseNameFactory(parent=expense_type),
-        )
+    # the Month tabs read no balance row
+    with quiet_syncs():
+        seed()
 
     content = tab_fragment(client_logged, MONTH_TABS["plan"].url)
 
@@ -1120,8 +1146,9 @@ def test_a_month_path_saves_only_a_new_month(
     assert saved == updates
 
 
-def _queries(client, user, url, count, day_of, year):
-    with quiet_build(user):
+def _queries(client, url, count, day_of, year):
+    # the Month tabs read no balance row
+    with quiet_syncs():
         while Expense.objects.count() < count:
             n = Expense.objects.count() + 1
             food = ExpenseTypeFactory(title=f"Type {n}")
@@ -1158,9 +1185,9 @@ def test_view_month_query_count_does_not_grow_with_the_expenses(
     # the tabs draw the user's January 1999, where _queries puts this year's expenses
     main_user.year, main_user.month = 1999, 1
     main_user.save()
-    two = _queries(client_logged, main_user, url, 2, day_of=day_of, year=year)
+    two = _queries(client_logged, url, 2, day_of=day_of, year=year)
 
-    assert _queries(client_logged, main_user, url, 6, day_of=day_of, year=year) == two
+    assert _queries(client_logged, url, 6, day_of=day_of, year=year) == two
 
 
 @pytest.mark.parametrize(
@@ -1174,6 +1201,8 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
     assert response.status_code == 404
 
 
+# an opened day reads no balance row
+@pytest.mark.usefixtures("quiet_syncs")
 @pytest.mark.parametrize(
     "markup, drawn",
     [
@@ -1188,7 +1217,20 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
         pytest.param(r"<[^>]*\shx-trigger=", [], id="no_listener"),
     ],
 )
-def test_an_empty_opened_day_draws_only_its_notice(client_logged, markup, drawn):
+def test_an_empty_opened_day_draws_only_its_notice(
+    client_logged, second_user, markup, drawn
+):
+    # the Expenses of the days either side, and another journal's of the day itself
+    ExpenseFactory(date=date(1998, 12, 31))
+    ExpenseFactory(date=date(1999, 1, 2))
+    theirs = ExpenseTypeFactory(title="Theirs", journal=second_user.journal)
+    ExpenseFactory(
+        date=date(1999, 1, 1),
+        account=AccountFactory(title="Their Account", journal=second_user.journal),
+        expense_type=theirs,
+        expense_name=ExpenseNameFactory(parent=theirs),
+    )
+
     actual = client_logged.get(OPENED_DAY_URL).content.decode("utf-8")
 
     assert [_text(found) for found in re.findall(markup, actual, re.S)] == drawn

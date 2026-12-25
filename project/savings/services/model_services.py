@@ -18,9 +18,9 @@ from ...core.lib.date import last_months_window
 from ...core.lib.table_columns import ACCOUNT_FEE, SAVINGS
 from ...core.mixins.sum import SumMixin
 from ...core.services.model_services import (
+    BalanceModelService,
     ClosableOwnerModelService,
     DatedModelService,
-    YearRowModelService,
     max_year,
     profit_sums,
     sums_by_type,
@@ -149,7 +149,7 @@ class SavingModelService(SumMixin, DatedModelService):
         )
 
 
-class SavingBalanceModelService(YearRowModelService):
+class SavingBalanceModelService(BalanceModelService):
     def get_queryset(self):
         return models.SavingBalance.objects.select_related("saving_type").filter(
             saving_type__journal=self.user.journal

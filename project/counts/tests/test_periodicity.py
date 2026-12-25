@@ -47,6 +47,17 @@ def _script_keys() -> set[str]:
             ],
             id="figures",
         ),
+        # two Records on one day are a Gap of none, which is a figure
+        pytest.param(
+            [date(1999, 5, 1), date(1999, 5, 1)],
+            stat_cards,
+            [
+                ("Per metus", "3,8", "šiemet: 2"),
+                ("Tipinis tarpas", "0", "šiemet: 0 d."),
+                ("Ilgiausias tarpas", "0", "1999-05-01 → 1999-05-01"),
+            ],
+            id="a_gap_of_no_days",
+        ),
         # which median, which denominator
         pytest.param(
             [date(1997, 1, 1), date(1999, 1, 1)],
@@ -151,19 +162,53 @@ def test_periodicity_chart_categories_are_lithuanian(client_logged, chart, categ
     assert chart_data(_content(client_logged), chart)["categories"] == categories
 
 
-def test_periodicity_charts_pool_every_record(client_logged):
-    CountFactory(date=date(1996, 5, 1))  # a Wednesday
-    CountFactory(date=date(1999, 1, 1))  # a Friday
+# (date, quantity) of each Record
+WEDNESDAY_AND_FRIDAY = ((date(1996, 5, 1), 1), (date(1999, 1, 1), 1))
+FRIDAYS_OF_3_AND_A_HALF = ((date(1999, 1, 1), 1), (date(1999, 1, 8), 2.5))
 
-    assert chart_data(_content(client_logged), "weekdays")["data"] == [
-        0,
-        0,
-        1,
-        0,
-        1,
-        0,
-        0,
-    ]
+
+@pytest.mark.parametrize(
+    "records, chart, expected",
+    [
+        pytest.param(
+            WEDNESDAY_AND_FRIDAY, "weekdays", [0, 0, 1, 0, 1, 0, 0], id="weekdays"
+        ),
+        pytest.param(
+            WEDNESDAY_AND_FRIDAY,
+            "months",
+            [1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+            id="months",
+        ),
+        # two Records of one date, and a Monday after the selected year
+        pytest.param(
+            ((date(1999, 1, 1), 1), (date(1999, 1, 1), 1), (date(2000, 1, 3), 1)),
+            "weekdays",
+            [1, 0, 0, 0, 2, 0, 0],
+            id="one_date_twice_and_the_year_after",
+        ),
+        # a Quantity is summed, not its Records counted
+        pytest.param(
+            FRIDAYS_OF_3_AND_A_HALF,
+            "weekdays",
+            [0, 0, 0, 0, 3.5, 0, 0],
+            id="weekdays_sum_quantities",
+        ),
+        pytest.param(
+            FRIDAYS_OF_3_AND_A_HALF,
+            "months",
+            [3.5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            id="months_sum_quantities",
+        ),
+    ],
+)
+def test_periodicity_charts_pool_every_record(
+    client_logged, main_user, records, chart, expected
+):
+    select_year(main_user, 1999)
+    for day, quantity in records:
+        CountFactory(date=day, quantity=quantity)
+
+    assert chart_data(_content(client_logged), chart)["data"] == expected
 
 
 def test_periodicity_gap_distribution_bins_rather_than_drawing_a_bar_a_length(

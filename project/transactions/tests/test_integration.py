@@ -62,12 +62,6 @@ class Transactions(Browser):
         print_styles = self.page.locator("head style[media=print]").all()
         assert len(print_styles) == 1
 
-    @parameterized.expand([(1280,), (360,)])
-    def test_the_closed_accounts_switch_starts_folded(self, width):
-        self._open_closed_accounts(width)
-
-        self._assert_folded()
-
     @parameterized.expand(
         [
             (f"{name}_{width}", width, press)

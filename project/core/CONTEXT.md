@@ -93,8 +93,7 @@ reads 0 or has no data, its `data-cell="empty"` fading it to `$hair`.
 `cellformat` and `cell_state` judge a figure by its drawn cents; `{% empty_mark %}`
 draws it where a cell already knows it has no figure; `empty_mark_state` reads it
 back from text Python drew (the Type table). Not a blank cell, which is a cell with no
-meaning (an average's Balance), `data-cell="empty"` with no text. The legacy pages
-keep their "-" (`legacy_cell_state`).
+meaning (an average's Balance), `data-cell="empty"` with no text.
 _Avoid_: dash, nothing, blank
 
 **Figure cell**:
@@ -201,8 +200,9 @@ _Avoid_: future year, next year
 **Model service**:
 An app's read gateway to one model, scoped to the user's journal:
 `get_queryset()` holds the scope, `items()` the rows a page lists, and
-`year(year)` a year's rows for a dated one (`DatedModelService`). It is
-built from a real user only: `BaseModelService.__init__`
+`year(year)` a year's rows for a dated one (`DatedModelService`); a balance
+one (`BalanceModelService`) gives a year past its last rows each open owner's
+last row. Every one is built from a real user only: `BaseModelService.__init__`
 ([`core.services.model_services`](services/model_services.py)) refuses a
 missing or anonymous one, so a subclass adds no user check of its own.
 _Avoid_: manager, repository, DAO

@@ -6,14 +6,13 @@ from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils.translation import gettext as _
 
-from ..accounts.forms import ACCOUNT_CLOSED
+from ..accounts.forms import AccountPriceFormMixin
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib import table_columns
-from ..core.lib.convert_price import PriceToCentsFormMixin
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import date_field, pin, posted_pk
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.lib.utils import int_or_zero
-from ..core.mixins.forms import ClosedYearMixin, UserTodayMixin, YearNotLaterMixin
+from ..core.mixins.forms import UserTodayMixin, YearNotLaterMixin
 from .models import DEFAULT_QUANTITY, Expense, ExpenseName, ExpenseType
 from .services.model_services import (
     ExpenseNameModelService,
@@ -22,13 +21,7 @@ from .services.model_services import (
 
 
 class ExpenseNameChoicesMixin:
-    """Needs self.user set by the form before its methods are called."""
-
-    def names_year(self):
-        return self.user.selected_year()
-
-    def _posted_expense_type_pk(self):
-        return int_or_zero(self.data.get(self.add_prefix("expense_type")))
+    """Needs self.user, set before its methods are called, and names_year()."""
 
     def _initial_expense_type_pk(self):
         initial = self.get_initial_for_field(
@@ -39,20 +32,14 @@ class ExpenseNameChoicesMixin:
 
     def _expense_type_pk(self):
         # a ModelForm's instance reaches here through its initial
-        return self._posted_expense_type_pk() or self._initial_expense_type_pk()
-
-    def _overwrite_expense_name_query(self):
-        self._set_expense_name_choices(self._expense_type_pk())
+        return posted_pk(self, "expense_type") or self._initial_expense_type_pk()
 
     def _set_expense_name_choices(self, expense_type_pk):
-        qs = ExpenseNameModelService(self.user).none()
+        service = ExpenseNameModelService(self.user)
+        qs = service.none()
 
         if expense_type_pk:
-            qs = (
-                ExpenseNameModelService(self.user)
-                .year(self.names_year())
-                .filter(parent=expense_type_pk)
-            )
+            qs = service.of_type(expense_type_pk, self.names_year())
 
         self.fields["expense_name"].queryset = qs
 
@@ -77,20 +64,12 @@ class ExpenseNameChoicesMixin:
         expense_type.widget.attrs["hx-trigger"] = "change"
 
 
-class ExpenseForm(
-    UserTodayMixin,
-    ClosedYearMixin,
-    ExpenseNameChoicesMixin,
-    PriceToCentsFormMixin,
-    YearNotLaterMixin,
-    forms.ModelForm,
-):
-    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
-    price_fields = ("price",)
-    price = CommaFloatField(min_value=0.01)
+class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMixin):
     quantity = forms.IntegerField(min_value=1, initial=DEFAULT_QUANTITY)
     total_sum = forms.CharField(
-        required=False, widget=forms.TextInput(attrs={"inputmode": "decimal"})
+        required=False,
+        widget=forms.TextInput(attrs={"inputmode": "decimal"}),
+        error_messages={"invalid": forms.FloatField.default_error_messages["invalid"]},
     )
 
     class Meta:
@@ -126,10 +105,13 @@ class ExpenseForm(
         self._initial_fields_values()
         self._overwrite_account_query()
         self._overwrite_expense_type_query()
-        self._overwrite_expense_name_query()
+        self._set_expense_name_choices(self._expense_type_pk())
         self._set_htmx_attributes()
         self._translate_fields()
         self._set_widgets()
+
+    def names_year(self):
+        return self.row_year()
 
     def _set_widgets(self):
         self.fields["price"].widget = forms.TextInput(attrs={"readonly": True})
@@ -141,18 +123,14 @@ class ExpenseForm(
         if self.instance.pk:
             return
 
-        if account := AccountModelService(self.user).items().first():
-            self.fields["account"].initial = account
+        accounts = AccountModelService(self.user).items()
+        self.fields["account"].initial = accounts.first()
         self.fields["price"].initial = "0.00"
 
     def _overwrite_account_query(self):
-        service = AccountModelService(self.user)
-        qs = service.items()
-
-        if self.instance.pk:
-            qs = service.items_in(self.instance.date.year)
-
-        self.fields["account"].queryset = qs
+        self.fields["account"].queryset = self.owners_of_row_year(
+            "account", AccountModelService(self.user)
+        )
 
     def _overwrite_expense_type_query(self):
         self.fields["expense_type"].queryset = ExpenseTypeModelService(
@@ -170,6 +148,14 @@ class ExpenseForm(
         self.fields["account"].label = _("Account")
         self.fields["total_sum"].label = _("Price")
         self.fields["attachment"].label = _("Attachment")
+
+    def clean_total_sum(self):
+        # expense_form.js adds a sum it reads to the price, and empties the box, before
+        # it posts: a text left here is not in the price
+        if self.cleaned_data["total_sum"]:
+            raise ValidationError(self.fields["total_sum"].error_messages["invalid"])
+
+        return ""
 
     def clean_exception(self):
         exception = self.cleaned_data["exception"]
@@ -231,8 +217,6 @@ class ExpenseNameForm(UserTodayMixin, forms.ModelForm):
         widgets = {
             "valid_for": YearPickerWidget(),
         }
-
-    field_order = ["parent", "title", "valid_for"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

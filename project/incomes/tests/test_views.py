@@ -12,6 +12,7 @@ from ...core.tests.utils import (
     EMPTY_FIGURE,
     FIGURE_STATE,
     FILLED_FIGURE,
+    NOTHING_FOUND,
     OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
@@ -50,13 +51,13 @@ from .factories import Income, IncomeFactory, IncomeTypeFactory
 pytestmark = pytest.mark.django_db
 
 
-def _update_data(income, on="1999-12-31"):
+def _update_data(account, income_type, on):
     return {
         "price": "150",
         "date": on,
         "remark": "Pastaba",
-        "account": income.account.pk,
-        "income_type": income.income_type.pk,
+        "account": account.pk,
+        "income_type": income_type.pk,
     }
 
 
@@ -239,15 +240,22 @@ def test_another_journals_row_is_not_found(client_logged, second_user, request_o
         ),
         (
             lambda i: reverse("incomes:type_new"),
-            {"title": "TTT", "type": "salary"},
+            {"title": "TTT", "type": "other"},
             ['{"reload": {}}'],
             lambda i: models.IncomeType.objects.exclude(
                 pk=i.income_type.pk
             ).values_list("title", "type"),
-            lambda i: [("TTT", "salary")],
+            lambda i: [("TTT", "other")],
+        ),
+        (
+            lambda i: reverse("incomes:type_update", kwargs={"pk": i.income_type.pk}),
+            {"title": "TTT", "type": "other"},
+            ['{"reload": {}}'],
+            lambda i: models.IncomeType.objects.values_list("pk", "title", "type"),
+            lambda i: [(i.income_type.pk, "TTT", "other")],
         ),
     ],
-    ids=["income_new", "income_update", "type_new"],
+    ids=["income_new", "income_update", "type_new", "type_update"],
 )
 def test_an_htmx_save_stores_its_row_with_its_views_trigger_if_any(
     client_logged, url_of, data, trigger, stored, expected_of
@@ -285,16 +293,19 @@ def test_an_htmx_save_stores_its_row_with_its_views_trigger_if_any(
 def test_income_update_stores_the_posted_row(client_logged, stored, posted, today):
     with quiet_syncs():
         income = _alga_from_kasa(date=stored)
+        data = _update_data(
+            AccountFactory(title="Bankas"), IncomeTypeFactory(title="Premija"), posted
+        )
         url = reverse("incomes:update", kwargs={"pk": income.pk})
 
         with time_machine.travel(today):
-            client_logged.post(url, _update_data(income, posted), follow=True)
+            client_logged.post(url, data, follow=True)
 
     assert list(
         models.Income.objects.filter(pk=income.pk).values_list(
             "date", "price", "account__title", "income_type__title", "remark"
         )
-    ) == [(date.fromisoformat(posted), 150 * 100, "Kasa", "Alga", "Pastaba")]
+    ) == [(date.fromisoformat(posted), 150 * 100, "Bankas", "Premija", "Pastaba")]
 
 
 # a price of 0 draws the empty mark, faint
@@ -373,7 +384,9 @@ def test_a_delete_post_takes_only_its_own_journals_income(
 @pytest.mark.parametrize(
     "search, shown",
     [
-        ("xxx", rf"<div {hook('alert')}>\s*Nieko nerasta\s*</div>"),
+        ("xxx", NOTHING_FOUND),
+        ("-y -5", NOTHING_FOUND),
+        ("-y 10000", NOTHING_FOUND),
         (
             "1999 alga",
             rf"{lead_text('main__date', '1999-01-03')}\s*"
@@ -382,7 +395,7 @@ def test_a_delete_post_takes_only_its_own_journals_income(
             r"<td\b[^>]*>Pastaba</td>",
         ),
     ],
-    ids=["not_found", "found"],
+    ids=["not_found", "below_the_first_year", "above_the_last_year", "found"],
 )
 def test_search_answers_the_matches_or_nothing_found(client_logged, search, shown):
     _alga_from_kasa(date=date(1999, 1, 3), remark="Pastaba")
@@ -760,7 +773,7 @@ def _column_heads(content):
     ]
 
 
-SUBNAV = re.compile(rf"<nav {hook('subnav')}>")
+SUBNAV = re.compile(element("nav", "subnav"))
 RELOAD_LISTENERS = re.compile(
     r'<div hx-get="([^"]*)" hx-target="([^"]*)" hx-trigger="([^"]*)"'
 )

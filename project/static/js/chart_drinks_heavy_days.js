@@ -1,16 +1,10 @@
 function chartDrinksHeavyDays(idData, idContainer) {
     const chartData = JSON.parse(document.getElementById(idData).textContent);
 
-    // a month up to the Low-risk guideline has not crossed it, so it takes the
-    // soft step; only a month over it wears full harm
-    const data = chartData.data.map((y) => ({
-        y: y,
-        color: y > chartData.low_risk ? "var(--skin-harm)" : "var(--skin-harm-soft)",
-    }));
-
     Highcharts.chart(idContainer, {
         chart: Highcharts.merge(PAPER_PANE_TITLE_SPACE, {
             type: "column",
+            events: { render: drinksClearRuleLabels },
         }),
         legend: {
             enabled: false,
@@ -24,46 +18,20 @@ function chartDrinksHeavyDays(idData, idContainer) {
                 text: chartData.text.definition,
             }),
             min: 0,
+            softMax: drinksRuleSoftMax(chartData.high_risk),
             allowDecimals: false,
-            plotLines: [
-                {
-                    color: "var(--skin-harm-soft)",
-                    width: 1.5,
-                    dashStyle: "Dash",
-                    value: chartData.low_risk,
-                    zIndex: 5,
-                    // the soft harm step is a mark colour and fails AA as text
-                    label: paperRuleLabel(
-                        paperRuleText(
-                            chartData.text.guideline,
-                            chartData.low_risk.toFixed(0)
-                        )
-                    )
-                },
-                {
-                    color: "var(--skin-harm)",
-                    width: 1.5,
-                    dashStyle: "Dash",
-                    value: chartData.high_risk,
-                    zIndex: 5,
-                    label: paperRuleLabel(
-                        paperRuleText(
-                            chartData.text.high_risk_guideline,
-                            chartData.high_risk.toFixed(0)
-                        ),
-                        "harm"
-                    )
-                }
-            ]
+            plotLines: drinksRiskRules(
+                chartData,
+                (name, value) => paperRuleText(name, value.toFixed(0))
+            ),
         },
         tooltip: {
-            // in ink: the soft harm step fails AA as text
-            pointFormat: '{series.name}: <b>{point.y}</b><br/>'
+            pointFormat: '{series.name}: <span class="{point.tipClass}"><b>{point.y}</b></span><br/>'
         },
         series: [{
             name: chartData.text.heavy,
-            data: data,
-            color: "var(--skin-harm)",
+            data: drinksRiskBars(chartData),
+            borderWidth: 1,
         }]
     });
 };

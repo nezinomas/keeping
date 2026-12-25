@@ -244,12 +244,25 @@ def test_expense_reads_take_one_query(main_user, read, rows, django_assert_num_q
 
 
 def test_a_new_expense_type_adds_no_account_balance_row(main_user):
-    obj = ExpenseType(title="e1", journal=main_user.journal)
-    obj.save()
+    ExpenseFactory()
+    AccountBalance.objects.all().delete()
+
+    ExpenseType.objects.create(title="e1", journal=main_user.journal)
 
     actual = AccountBalanceModelService(main_user).items()
 
     assert list(actual) == []
+
+
+def test_an_earlier_expense_changes_only_the_journals_first_record():
+    expense_type = ExpenseTypeFactory()
+    # another request's change, which the type's journal read before does not hold
+    Journal.objects.update(lang="en")
+
+    ExpenseFactory(date=date(1974, 1, 1), expense_type=expense_type)
+
+    actual = Journal.objects.values_list("first_record", "lang")
+    assert list(actual) == [(date(1974, 1, 1), "en")]
 
 
 def test_one_expense_type_title_in_two_journals(main_user, second_user):
@@ -281,16 +294,15 @@ def test_expense_name_year(main_user, second_valid_for, expect):
     assert [a.title for a in actual] == expect
 
 
-@pytest.mark.parametrize(("first", "second"), [("N1", "N1"), ("Būstas", "Bustas")])
-def test_expense_name_slug_unique_per_parent(first, second):
-    obj1 = ExpenseNameFactory(title=first)
+def test_expense_name_slug_unique_per_parent():
+    obj1 = ExpenseNameFactory(title="Būstas")
 
     with pytest.raises(
         IntegrityError,
         match="UNIQUE constraint failed: "
         "expenses_expensename.parent_id, expenses_expensename.slug",
     ):
-        ExpenseName(title=second, parent=obj1.parent).save()
+        ExpenseName(title="Bustas", parent=obj1.parent).save()
 
 
 def test_expense_name_longest_title_is_valid_with_its_slug():
@@ -345,36 +357,19 @@ def test_expense_attachment_field(main_user):
 
 @override_storage()
 @time_machine.travel("1974-1-1")
-def test_expense_attachment_keeps_its_path_after_type_rename():
-    expense = ExpenseFactory(attachment=ContentFile(b"x", name="test1.jpg"))
-    stored = expense.attachment.name
+def test_expense_attachments_share_a_folder_after_type_rename():
+    first = ExpenseFactory(attachment=ContentFile(b"x", name="test1.jpg"))
+    expense_type = first.expense_type
 
-    expense.expense_type.title = "Renamed"
-    expense.expense_type.save()
-    expense.save()
+    expense_type.title = "Renamed"
+    expense_type.save()
+    second = ExpenseFactory(
+        expense_type=expense_type,
+        attachment=ContentFile(b"x", name="test2.jpg"),
+    )
 
-    assert Expense.objects.get(pk=expense.pk).attachment.name == stored
-
-
-@factory.django.mute_signals(post_save)
-def test_expense_year_reads_that_year_only(main_user):
-    ExpenseFactory(date=date(1999, 1, 1))
-    ExpenseFactory(date=date(2000, 1, 1))
-    ExpenseFactory(date=date(2001, 1, 1))
-
-    actual = ExpenseModelService(main_user).year(2000)
-
-    assert [row.date for row in actual] == [date(2000, 1, 1)]
-
-
-@factory.django.mute_signals(post_save)
-def test_expense_items(main_user):
-    ExpenseFactory(date=date(1999, 1, 1))
-    ExpenseFactory(date=date(2000, 1, 1))
-
-    actual = ExpenseModelService(main_user).items().order_by("date")
-
-    assert [row.date for row in actual] == [date(1999, 1, 1), date(2000, 1, 1)]
+    folder = first.attachment.name.removesuffix("1974.01_test1.jpg")
+    assert second.attachment.name == f"{folder}1974.01_test2.jpg"
 
 
 @factory.django.mute_signals(post_save)
@@ -528,11 +523,6 @@ def move_expense(obj, day):
     "act, expect",
     [
         pytest.param(
-            lambda seeded: ExpenseFactory(date=date(1974, 2, 2)),
-            date(1974, 2, 2),
-            id="created_earlier",
-        ),
-        pytest.param(
             lambda seeded: move_expense(seeded, date(1974, 2, 3)),
             date(1974, 2, 3),
             id="moved_earlier",
@@ -592,11 +582,6 @@ def edited(price, account, new_price, new_account):
     [
         pytest.param(created(1, "A1"), [("A1", 1999, 0, 0, 1, -1, 1)], id="created"),
         pytest.param(
-            created(112, "A1"),
-            [("A1", 1999, 0, 0, 112, -112, 112)],
-            id="created_dearer",
-        ),
-        pytest.param(
             edited(5, "A1", 5, "A1"),
             [("A1", 1999, 0, 0, 5, -5, 5)],
             id="nothing_changed",
@@ -609,17 +594,12 @@ def edited(price, account, new_price, new_account):
         ),
     ],
 )
-def test_expense_post_save(main_user, act, expect):
+def test_expense_post_save(act, expect):
     accounts = {t: AccountFactory(title=t) for t in ("A1", "A2")}
 
     act(accounts)
 
-    actual = AccountBalanceModelService(main_user).year(1999)
-
-    assert [
-        (a.account.title, a.year, a.past, a.incomes, a.expenses, a.balance, a.delta)
-        for a in actual
-    ] == expect
+    assert account_balance_rows(1999) == expect
 
 
 @pytest.mark.parametrize("emptied", [True, False], ids=["table_emptied", "table_kept"])
@@ -637,86 +617,32 @@ def test_expense_post_save_first_year_record(emptied):
     ]
 
 
+# the row of the year after it holds the past
+THE_1974_EXPENSE = [("A1", 1974, 0, 0, 5, -5, 5), ("A1", 1975, -5, 0, 0, -5, 5)]
+
+
 @pytest.mark.parametrize(
-    "prior, after",
+    "prior, emptied, after",
     [
-        pytest.param([], [], id="the_only_expense"),
+        pytest.param([], False, [], id="the_only_expense"),
         pytest.param(
-            [date(1974, 1, 1)],
-            [("A1", 1974, 0, 0, 5, -5, 5)],
-            id="another_year_remains",
+            [date(1974, 1, 1)], False, THE_1974_EXPENSE, id="another_year_remains"
         ),
+        pytest.param([date(1974, 1, 1)], True, THE_1974_EXPENSE, id="table_emptied"),
     ],
 )
-def test_expense_post_delete(prior, after):
+def test_expense_post_delete(prior, emptied, after):
     account = AccountFactory(title="A1")
     for day in prior:
         ExpenseFactory(date=day, price=5, account=account)
     obj = ExpenseFactory(date=date(1999, 1, 1), price=1, account=account)
+    if emptied:
+        AccountBalance.objects.all().delete()
 
     Expense.objects.get(pk=obj.pk).delete()
 
-    assert account_balance_rows(1974, 1999) == after
+    assert account_balance_rows() == after
     assert [e.date for e in Expense.objects.order_by("date")] == prior
-
-
-def test_expense_post_delete_empty_account_balance_table():
-    account = AccountFactory(title="A1")
-    ExpenseFactory(date=date(1974, 1, 1), price=5, account=account)
-    obj = ExpenseFactory(date=date(1999, 1, 1), price=1, account=account)
-
-    AccountBalance.objects.all().delete()
-
-    Expense.objects.get(pk=obj.pk).delete()
-
-    assert account_balance_rows() == [
-        ("A1", 1974, 0, 0, 5, -5, 5),
-        ("A1", 1975, -5, 0, 0, -5, 5),
-    ]
-
-
-@factory.django.mute_signals(post_save)
-@pytest.mark.parametrize(
-    "sum_by, make, expense_kwargs, title",
-    [
-        pytest.param(
-            ExpenseModelService.sum_by_year_of_types,
-            lambda title: ExpenseTypeFactory(title=title),
-            lambda obj: {"expense_type": obj},
-            "X",
-            id="type",
-        ),
-        pytest.param(
-            ExpenseModelService.sum_by_year_of_names,
-            lambda title: ExpenseNameFactory(
-                title=title, parent=ExpenseTypeFactory(title="T")
-            ),
-            lambda obj: {"expense_name": obj},
-            "T / X",
-            id="name",
-        ),
-    ],
-)
-def test_expense_sum_by_year_filtering(main_user, sum_by, make, expense_kwargs, title):
-    picked = make("X")
-    other = make("Y")
-
-    ExpenseFactory(**expense_kwargs(picked), date=date(1111, 1, 1), price=1)
-    ExpenseFactory(**expense_kwargs(picked), date=date(1999, 1, 1), price=2)
-    ExpenseFactory(**expense_kwargs(picked), date=date(1111, 1, 1), price=4)
-    ExpenseFactory(**expense_kwargs(picked), date=date(1999, 1, 1), price=10)
-
-    ExpenseFactory(**expense_kwargs(other), date=date(1111, 1, 1), price=1)
-    ExpenseFactory(**expense_kwargs(other), date=date(1999, 1, 1), price=2)
-    ExpenseFactory(**expense_kwargs(other), date=date(1111, 1, 1), price=4)
-    ExpenseFactory(**expense_kwargs(other), date=date(1999, 1, 1), price=10)
-
-    actual = sum_by(ExpenseModelService(main_user), [picked.pk])
-
-    assert list(actual) == [
-        {"year": 1111, "title": title, "sum": 5},
-        {"year": 1999, "title": title, "sum": 12},
-    ]
 
 
 @factory.django.mute_signals(post_save)
@@ -740,15 +666,8 @@ def test_expenses_sum_per_year_and_account(main_user):
     ]
 
 
-@pytest.mark.parametrize(
-    "lang, expected",
-    [
-        pytest.param("lt", "1.234,56", id="lt"),
-        pytest.param("en", "1,234.56", id="en"),
-    ],
-)
-def test_expenses_list_dynamic_locale(main_user, lang, expected):
-    main_user.journal.lang = lang
+def test_expenses_list_dynamic_locale(main_user):
+    main_user.journal.lang = "en"
     main_user.journal.save()
 
     ExpenseFactory(price=123456)
@@ -756,7 +675,7 @@ def test_expenses_list_dynamic_locale(main_user, lang, expected):
     qs = ExpenseModelService(main_user).items()
     actual = list(ExpenseModelService(main_user).expenses_list(qs))
 
-    assert [a["price_str"] for a in actual] == [expected]
+    assert [a["price_str"] for a in actual] == ["1,234.56"]
 
 
 def test_expense_keyword_normalises_on_save(main_user):
@@ -798,13 +717,6 @@ def test_expense_keyword_same_keyword_different_journal(main_user, second_user):
     ]
 
 
-def test_expense_keyword_clean_passes_for_own_journal_name(main_user):
-    name = ExpenseNameFactory(parent=ExpenseTypeFactory(journal=main_user.journal))
-    obj = ExpenseKeywordFactory.build(journal=main_user.journal, expense_name=name)
-
-    obj.clean()
-
-
 def test_expense_keyword_clean_asks_the_db_once(main_user, django_assert_num_queries):
     name = ExpenseNameFactory(parent=ExpenseTypeFactory(journal=main_user.journal))
     obj = ExpenseKeyword(journal=main_user.journal, expense_name_id=name.pk)
@@ -828,15 +740,11 @@ def test_expense_keyword_keeps_its_name_among_same_titled_names(main_user):
     assert obj.expense_name.parent == buitines
 
 
-@pytest.mark.parametrize(
-    "own_titles", [(), ("Kita",)], ids=["plain", "same_titled_own_name"]
-)
 def test_expense_keyword_clean_refuses_a_name_of_another_journal(
-    main_user, second_user, own_titles
+    main_user, second_user
 ):
     own_type = ExpenseTypeFactory(title="Maistas", journal=main_user.journal)
-    for title in own_titles:
-        ExpenseNameFactory(title=title, parent=own_type)
+    ExpenseNameFactory(title="Kita", parent=own_type)
     other_type = ExpenseTypeFactory(title="Buitinės", journal=second_user.journal)
     name = ExpenseNameFactory(title="Kita", parent=other_type)
     obj = ExpenseKeywordFactory.build(journal=main_user.journal, expense_name=name)

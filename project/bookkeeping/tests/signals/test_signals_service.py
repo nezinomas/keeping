@@ -1,4 +1,6 @@
 import pytest
+from django.db.models.signals import post_save
+from factory.django import mute_signals
 
 from ....bookkeeping.tests.factories import (
     AccountWorthFactory,
@@ -17,14 +19,16 @@ from ....transactions.tests.factories import (
     TransactionFactory,
 )
 from ....users.tests.factories import UserFactory
+from .helpers import journal_with_users
 
 pytestmark = pytest.mark.django_db
 
 
-def test_journal_user_is_the_first_user_of_the_journal(main_user):
-    UserFactory(username="Y", email="y@y.yy", journal=main_user.journal)
+@pytest.mark.no_main_user
+def test_journal_user_is_the_first_user_of_the_journal():
+    journal, first = journal_with_users()
 
-    assert journal_user(SavingTypeFactory()) == main_user
+    assert journal_user(SavingTypeFactory(journal=journal)) == first
 
 
 @pytest.mark.parametrize(
@@ -46,5 +50,15 @@ def test_journal_user_is_the_first_user_of_the_journal(main_user):
         PensionTypeFactory,
     ],
 )
-def test_journal_user_of_every_synced_model_is_the_journals_user(main_user, factory):
-    assert journal_user(factory()) == main_user
+# no row's balance sync is read here
+@mute_signals(post_save)
+@pytest.mark.no_main_user
+def test_journal_user_of_every_synced_model_is_the_journals_user(factory):
+    # other journals' users, one before and one after: neither the earliest nor the
+    # latest user is the row's
+    UserFactory(username="before", email="before@x.xx")
+    made = factory()
+    owner = UserFactory(username="owner", email="owner@x.xx", journal=made.journal)
+    UserFactory(username="after", email="after@x.xx")
+
+    assert journal_user(made) == owner

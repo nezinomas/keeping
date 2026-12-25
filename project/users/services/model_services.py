@@ -4,6 +4,4 @@ from .. import models
 
 class UserModelService(BaseModelService):
     def get_queryset(self):
-        return models.User.objects.select_related("journal").filter(
-            journal=self.user.journal
-        )
+        return models.User.objects.filter(journal=self.user.journal)

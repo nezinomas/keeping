@@ -28,27 +28,24 @@ NAMED_COLOURS = """
 
 
 def test_chart_scripts_hold_no_colour_literal():
-    # a chart reads the skin's tokens: a literal or a legacy token is the bug; the one
-    # named colour allowed is an alpha step's `color-mix(..., N%, transparent)` (Q78)
-    scripts = (
-        "chart_index_months.js",
-        "chart_index_expenses.js",
-        "chart_month_plan.js",
-        "chart_month_last_year.js",
-        "chart_month_free_money.js",
-        "chart_paper.js",
-    )
+    # a chart reads the skin's tokens: a literal or a legacy token is the bug, but for
+    # `color-mix(..., N%, transparent)` (Q78) and a bar left unfilled
     literal = re.compile(
         r"#\w+|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\(|--chart-[\w-]+"
         rf"|\b(?:{'|'.join(NAMED_COLOURS)})\b"
     )
+    scripts = (settings.SITE_ROOT / "static" / "js").glob("chart_*.js")
     literals = {
-        script: literal.findall(
-            (settings.SITE_ROOT / "static" / "js" / script)
-            .read_text(encoding="utf-8")
-            .replace("%, transparent)", "%)")
-        )
+        script.name: found
         for script in scripts
+        if (
+            found := literal.findall(
+                script.read_text(encoding="utf-8").replace("%, transparent)", "%)")
+            )
+        )
     }
 
-    assert literals == dict.fromkeys(scripts, [])
+    assert literals == {
+        "chart_books_finished.js": ["transparent"],
+        "chart_drinks_summary.js": ["transparent", "transparent"],
+    }

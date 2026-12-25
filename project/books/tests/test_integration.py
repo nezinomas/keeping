@@ -278,13 +278,13 @@ class ReadingShelf(Browser):
                 "reopens_its_book",
                 False,
                 the_book_and_shelf,
-                (None, ["„Pirma”", "„Antra”"]),
+                (None, ["„Antra”", "„Pirma”"]),
             ),
             (
                 "reopens_its_book_on_a_page_opened_by_its_url",
                 True,
                 the_book_and_shelf,
-                (None, ["„Pirma”", "„Antra”"]),
+                (None, ["„Antra”", "„Pirma”"]),
             ),
             ("hands_focus_to_the_search", False, the_focus, "id_search"),
         ]

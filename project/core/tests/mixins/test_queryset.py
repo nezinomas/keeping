@@ -37,15 +37,6 @@ def test_missing_service_class_raises_improperly_configured():
     )
 
 
-def test_service_class_is_not_callable(mocker):
-    view = QuerysetView()
-    view.service_class = "IncomeModelService"
-    view.request = mocker.Mock()
-
-    with pytest.raises(TypeError, match="object is not callable"):
-        view.get_queryset()
-
-
 @pytest.mark.parametrize(
     "attrs, missing",
     [

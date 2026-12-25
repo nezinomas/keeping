@@ -156,13 +156,6 @@ def test_months_elapsed_counts_the_months_the_year_has_reached(year, expect):
         pytest.param(
             2025,
             date(2026, 6, 15),
-            [date(2024, 12, 31)],
-            [date(2024, 12, 31)],
-            id="dec_31_of_a_leap_year_before_a_finished_year",
-        ),
-        pytest.param(
-            2025,
-            date(2026, 6, 15),
             [date(2024, 1, 1), date(2024, 7, 15), date(2024, 12, 31)],
             [date(2024, 1, 1), date(2024, 7, 15), date(2024, 12, 31)],
             id="the_whole_year_before_a_finished_year",

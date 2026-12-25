@@ -4,12 +4,14 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import cached_property
 
+from ...core.lib.stat_card import HIGH, LOW, MEDIUM
 from ...core.lib.year_boundary import YearBoundary
 from .drinks_stats import (
     DataRow,
     EmptyYearOverYear,
     YearOverYear,
     YearOverYearReading,
+    no_higher,
 )
 
 # In std av (10 g pure alcohol). UK CMO low-risk is 14 UK units of 8 g a week,
@@ -25,11 +27,38 @@ MONTHLY_HEAVY_HIGH_RISK = 6.0
 CALENDAR_LEVELS = (2.0, 4.0, HEAVY_DAY_STDAV)
 
 
-@dataclass(frozen=True)
-class WeeklySeriesPoint:
-    label: str  # ISO date of the week-start (Monday)
-    end: str  # ISO date of the week-end (Sunday)
-    stdav: float
+def risk_band(figure: float, *, low_risk: float, high_risk: float) -> str:
+    """The Risk band of a figure as it is shown: a weekly total rounded to 1 dp."""
+    if figure > high_risk:
+        return HIGH
+    if figure > low_risk:
+        return MEDIUM
+    return LOW
+
+
+def is_heavy(stdav: float) -> bool:
+    return not no_higher(stdav, HEAVY_DAY_STDAV)
+
+
+def _week_start(day: date) -> date:
+    return day - timedelta(days=day.weekday())
+
+
+def _week_end(monday: date) -> date:
+    return monday + timedelta(days=6)
+
+
+def days_outside(year: int) -> list[date]:
+    """The days of the years either side that share a week with a day of `year`: a
+    week is read whole, so one that crosses New Year counts in both years."""
+    first, last = date(year, 1, 1), date(year, 12, 31)
+    before = (first - _week_start(first)).days
+    after = (_week_end(_week_start(last)) - last).days
+
+    return [
+        *(first - timedelta(days=i) for i in range(before, 0, -1)),
+        *(last + timedelta(days=i) for i in range(1, after + 1)),
+    ]
 
 
 @dataclass(frozen=True)
@@ -54,7 +83,8 @@ class RiskStats:
     """Alcohol harm-framing metrics derived from the daily (date, std av) series.
 
     Everything is measured in std av (medical units) so the guidelines apply
-    regardless of the drink type selected elsewhere in the app.
+    regardless of the drink type selected elsewhere in the app. A year's `outside`
+    rows are those of its `days_outside`: they count in its weeks and nowhere else.
     """
 
     def __init__(
@@ -62,42 +92,40 @@ class RiskStats:
         current_daily: Sequence[DataRow] = (),
         past_daily: Sequence[DataRow] = (),
         *,
+        current_outside: Sequence[DataRow] = (),
+        past_outside: Sequence[DataRow] = (),
         year: int,
         today: date,
     ):
         self._current_daily_records = current_daily
         self._past_daily_records = past_daily
+        self._current_outside_records = current_outside
+        self._past_outside_records = past_outside
         self._year = YearBoundary(year=year, today=today)
         self.current_year = self._year.year
 
-    @staticmethod
-    def _week_start(day: date) -> date:
-        return day - timedelta(days=day.weekday())
-
-    @staticmethod
-    def _week_end(monday: date) -> date:
-        return monday + timedelta(days=6)
+    @property
+    def days_elapsed(self) -> int:
+        return self._year.days_elapsed
 
     @staticmethod
     def _aggregate_weekly_units(records: Iterable[DataRow]) -> dict[date, float]:
         weekly_units: dict[date, float] = defaultdict(float)
         for row in records:
-            monday = RiskStats._week_start(row.date)
+            monday = _week_start(row.date)
             weekly_units[monday] += row.stdav
-        return dict(weekly_units)
-
-    @staticmethod
-    def _classify_risk_band(weekly_stdav: float) -> str:
-        """Classify an already-rounded (1 dp) weekly total into a risk band."""
-        if weekly_stdav > WEEKLY_HIGH_RISK_STDAV:
-            return "high"
-        if weekly_stdav > WEEKLY_LOW_RISK_STDAV:
-            return "medium"
-        return "low"
+        # no float noise, or one total split over other days shows another figure
+        return {monday: round(total, 9) for monday, total in weekly_units.items()}
 
     @cached_property
     def _current_weekly_units(self) -> dict[date, float]:
-        return self._aggregate_weekly_units(self._current_daily_records)
+        # last year's December is no week of a Coming year yet
+        if not self._year.days_elapsed:
+            return {}
+
+        return self._aggregate_weekly_units(
+            [*self._current_daily_records, *self._current_outside_records]
+        )
 
     @cached_property
     def _past_clipped_records(self) -> list[DataRow]:
@@ -106,7 +134,22 @@ class RiskStats:
 
     @cached_property
     def _past_clipped_weekly_units(self) -> dict[date, float]:
-        return self._aggregate_weekly_units(self._past_clipped_records)
+        return self._aggregate_weekly_units(
+            [*self._past_clipped_records, *self._past_clipped_outside]
+        )
+
+    @property
+    def _past_clipped_outside(self) -> list[DataRow]:
+        """The days after last year belong to its last week once this year is over;
+        while it runs, last year is read to the same date and stops before them."""
+        if self._year.is_current:
+            return [
+                row
+                for row in self._past_outside_records
+                if row.date <= self._year.previous_end_date
+            ]
+
+        return list(self._past_outside_records)
 
     @staticmethod
     def _week_mondays(start_monday: date, end_monday: date):
@@ -115,21 +158,17 @@ class RiskStats:
             yield current
             current += timedelta(days=7)
 
-    def weekly_series(self) -> list[WeeklySeriesPoint]:
+    def weekly_series(self) -> list[WeeklyRiskZone]:
         """Dense weekly totals from the first week of the year to the current week."""
         if not self._year.days_elapsed:
             return []
 
-        first_monday = self._week_start(date(self.current_year, 1, 1))
-        last_monday = self._week_start(self._year.end_date)
+        first_monday = _week_start(date(self.current_year, 1, 1))
+        last_monday = _week_start(self._year.end_date)
         units_by_week = self._current_weekly_units
 
         return [
-            WeeklySeriesPoint(
-                label=monday.isoformat(),
-                end=self._week_end(monday).isoformat(),
-                stdav=round(units_by_week.get(monday, 0.0), 1),
-            )
+            self._make_weekly_risk_zone(monday, units_by_week.get(monday, 0.0))
             for monday in self._week_mondays(first_monday, last_monday)
         ]
 
@@ -137,16 +176,20 @@ class RiskStats:
         stdav = round(raw_stdav, 1)
         return WeeklyRiskZone(
             stdav=stdav,
-            state=self._classify_risk_band(stdav),
+            state=risk_band(
+                stdav,
+                low_risk=WEEKLY_LOW_RISK_STDAV,
+                high_risk=WEEKLY_HIGH_RISK_STDAV,
+            ),
             label=monday.isoformat(),
-            end=self._week_end(monday).isoformat(),
+            end=_week_end(monday).isoformat(),
         )
 
     def current_week(self) -> WeeklyRiskZone | EmptyWeeklyRiskZone:
         if not self._year.days_elapsed:
             return EmptyWeeklyRiskZone()
 
-        monday = self._week_start(self._year.end_date)
+        monday = _week_start(self._year.end_date)
         return self._make_weekly_risk_zone(
             monday, self._current_weekly_units.get(monday, 0.0)
         )
@@ -156,8 +199,9 @@ class RiskStats:
         if not weekly_units:
             return EmptyWeeklyRiskZone()
 
-        monday, raw_stdav = max(weekly_units.items(), key=lambda item: item[1])
-        return self._make_weekly_risk_zone(monday, raw_stdav)
+        # by date, so the earlier of two equal weeks
+        monday = max(sorted(weekly_units), key=weekly_units.__getitem__)
+        return self._make_weekly_risk_zone(monday, weekly_units[monday])
 
     def _compare_year_over_year(
         self, current: int, previous: int
@@ -182,13 +226,13 @@ class RiskStats:
     def monthly_heavy_days(self) -> list[int]:
         counts = [0] * 12
         for row in self._current_daily_records:
-            if row.stdav > HEAVY_DAY_STDAV:
+            if is_heavy(row.stdav):
                 counts[row.date.month - 1] += 1
         return counts
 
     @staticmethod
     def _count_heavy_days(records: Iterable[DataRow]) -> int:
-        return sum(1 for row in records if row.stdav > HEAVY_DAY_STDAV)
+        return sum(1 for row in records if is_heavy(row.stdav))
 
     @staticmethod
     def _count_weeks_exceeding_guideline(weekly_units: dict[date, float]) -> int:

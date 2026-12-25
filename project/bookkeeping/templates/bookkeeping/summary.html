@@ -1,42 +1,40 @@
-{% extends 'base.html' %}
+{% extends 'core/paper_page.html' %}
 
 {% load static %}
 
 
-{% block head %}
+{% block head_scripts %}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/sticky-table-headers.js' %}"></script>
     {% include 'highcharts.html' %}
-{% endblock head %}
+    {# the paper theme after the chart theme it overrides; both before the charts #}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_paper.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_balance.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_savings_and_incomes.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_funds.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_expenses.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/expense_picker.js' %}"></script>
+{% endblock head_scripts %}
 
 
-{% block content %}
-
-<main class="grid-one-col">
-
-    {% if chart_balance.records > 1 %}
-    <div id="chart-balance-container">
-        <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_balance.js' %}" defer></script>
-        {{ chart_balance|json_script:"chart-balance-data" }}
-    </div>
-    {% else %}
-    {% include 'core/no_records.html' %}
-    {% endif %}
+{% block page_name %}{{ view.app_title }}{% endblock page_name %}
 
 
-    {% if chart_incomes.records > 1 %}
-    <div id="chart-incomes-container">
-        <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes.js' %}" defer></script>
-        {{ chart_incomes|json_script:"chart-incomes-data" }}
-    </div>
-    {% else %}
-    {% include 'core/no_records.html' %}
-    {% endif %}
+{% block subnav %}{% include 'bookkeeping/includes/summary_subnav.html' %}{% endblock subnav %}
 
 
-    <div id="chart-incomes-types-container">
-        <script nonce="{{ csp_nonce }}" src="{% static 'js/chart_summary_incomes_types.js' %}" defer></script>
-        {{ chart_incomes_types|json_script:"chart-incomes-types-data" }}
-    </div>
-
-</main>
-
-{% endblock content %}
+{% block tab_listeners %}
+<script nonce="{{ csp_nonce }}">
+    // before the listeners below draw
+    htmx.on('htmx:after:swap', paperDropDetachedCharts);
+    onTabContent('chart-balance-data', drawSummaryBalance);
+    onTabContent('chart-incomes-data', drawSummaryIncomes);
+    onTabContent('chart-incomes-types-data', drawSummaryIncomesTypes);
+    onTabContent('chart-saved-data', drawSummarySaved);
+    onTabContent('chart-funds-data', drawSummaryFunds);
+    // a tick swaps the results alone
+    onTabContent('expense-results', drawSummaryExpenses, 'tab_content', 'expense-results');
+</script>
+{% endblock tab_listeners %}

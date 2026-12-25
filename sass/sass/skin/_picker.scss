@@ -1,0 +1,183 @@
+@use "../abstracts/variables" as *;
+@use "../abstracts/mixins" as *;
+@use "tokens";
+
+// The Picker beside what it picks (*Išlaidos*): a search field over a checklist of
+// Expense types, each name indented under its type; its Chips over the results.
+
+.paper-skin {
+    .expense-picker-page {
+        display: grid;
+        gap: calc($gap * 2.5);
+        grid-template-columns: minmax(0, 1fr);
+        align-items: start;
+
+        @include wide {
+            grid-template-columns: 15rem minmax(0, 1fr);
+        }
+    }
+
+    .picker {
+        font-family: $body;
+        font-size: 0.875rem;
+    }
+
+    // on a phone a closed *Rūšys (n)* line; from 992 the list stays open
+    .picker__head {
+        @include tokens.title;
+
+        padding-bottom: calc($gap * 0.66);
+        cursor: pointer;
+        list-style: none;
+
+        &::-webkit-details-marker {
+            display: none;
+        }
+
+        &::after {
+            content: "▾";
+            float: right;
+            color: $ink-muted;
+        }
+
+        @include wide {
+            pointer-events: none;
+
+            &::after {
+                content: none;
+            }
+        }
+    }
+
+    .picker__count {
+        margin-left: 0.4em;
+        font-weight: 400;
+        color: $ink-muted;
+    }
+
+    .picker__search {
+        box-sizing: border-box;
+        width: 100%;
+        margin-bottom: calc($gap * 0.66);
+        padding: 0.3rem 0.6rem;
+        border: 1px solid $hair;
+        border-radius: 0;
+        font: inherit;
+        color: $ink;
+        background: $paper;
+
+        &:focus-visible {
+            @include tokens.focus-ring;
+        }
+    }
+
+    // the list scrolls in itself, so the results stay beside it
+    .picker__list {
+        max-height: 62vh;
+        overflow-y: auto;
+        border-top: 1px solid $ink;
+    }
+
+    .picker__type,
+    .picker__name {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        padding: 0.2rem 0.25rem;
+        border-bottom: 1px solid $hair-soft;
+        cursor: pointer;
+    }
+
+    // Q08.7: drawn in ink, as every control; the forms reset leaves a box of no size
+    .picker__box {
+        flex: none;
+        width: 0.9rem;
+        height: 0.9rem;
+        margin: 0;
+        border: 1px solid $ink-muted;
+        background: $paper;
+        cursor: pointer;
+
+        &:checked {
+            border-color: $ink;
+            background: $ink;
+            box-shadow: inset 0 0 0 2px $paper;
+        }
+
+        &:focus-visible {
+            @include tokens.focus-ring;
+        }
+    }
+
+    .picker__type {
+        font-weight: 600;
+        color: $ink;
+    }
+
+    .picker__name {
+        padding-left: 1.4rem;
+        color: $ink-muted;
+    }
+
+    .picker__total {
+        margin-left: auto;
+        font-family: $display;
+        font-size: 0.8rem;
+        font-weight: 400;
+        font-variant-numeric: tabular-nums;
+        color: $ink-muted;
+    }
+
+    // a Chip is the label of its checkbox: a press unticks it through the form
+    .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-bottom: $gap;
+    }
+
+    .chip {
+        @include tokens.button-frame;
+
+        padding: 0.15rem 0.5rem;
+        font-family: $display;
+        font-size: 0.875rem;
+        color: $ink;
+        cursor: pointer;
+
+        &:hover {
+            border-color: $ink;
+        }
+    }
+
+    .chip__x {
+        margin-left: 0.3em;
+        color: $ink-muted;
+    }
+}
+
+// three Small charts a row beside the open Picker, two above a phone, one on it; the
+// columns stay when fewer are ticked, so a chart is as wide whatever the choice
+.paper-skin .small-charts {
+    display: grid;
+    gap: 32px;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: calc($gap * 2);
+
+    @include above-phone {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @include wide {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    // each Panel's title and chart are rows of the grid's own, so a title wrapped
+    // to two lines lowers every plot in its row alike: their zero lines stay level
+    > .panel {
+        display: grid;
+        grid-row: span 2;
+        grid-template-rows: subgrid;
+        row-gap: 0;
+    }
+}

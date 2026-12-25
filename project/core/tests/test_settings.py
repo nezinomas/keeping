@@ -240,41 +240,59 @@ ENV_WITHOUT_SETTINGS_MODULE = {
 }
 
 
+ENTRY_POINT_RUNS = {
+    "wsgi_conf": (WSGI_ARGS, ENV_WITHOUT_SETTINGS_MODULE),
+    "wsgi_server": (
+        WSGI_ARGS,
+        {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
+    ),
+    "manage_conf": (MANAGE_ARGS, ENV_WITHOUT_SETTINGS_MODULE),
+    "manage_server": (
+        MANAGE_ARGS,
+        {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
+    ),
+}
+
+
+@pytest.fixture(name="entry_point_runs", scope="module")
+def fixture_entry_point_runs():
+    # the four interpreters start at once: each pays a Django start-up
+    processes = {
+        name: subprocess.Popen(
+            [sys.executable, *args],
+            cwd=base.PROJECT_ROOT,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for name, (args, env) in ENTRY_POINT_RUNS.items()
+    }
+    runs = {}
+    try:
+        for name, process in processes.items():
+            stdout, stderr = process.communicate()
+            runs[name] = (process.returncode, stderr, stdout.split())
+    finally:
+        # an interrupted read leaves no interpreter running
+        for process in processes.values():
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+    return runs
+
+
 @pytest.mark.parametrize(
-    "args, env, printed",
+    "run, printed",
     [
-        pytest.param(
-            WSGI_ARGS,
-            ENV_WITHOUT_SETTINGS_MODULE,
-            ["WSGIHandler", CONF_MODULE],
-            id="wsgi_conf",
-        ),
-        pytest.param(
-            WSGI_ARGS,
-            {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
-            ["WSGIHandler", SERVER_MODULE],
-            id="wsgi_server",
-        ),
-        pytest.param(
-            MANAGE_ARGS, ENV_WITHOUT_SETTINGS_MODULE, [CONF_MODULE], id="manage_conf"
-        ),
-        pytest.param(
-            MANAGE_ARGS,
-            {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
-            [SERVER_MODULE],
-            id="manage_server",
-        ),
+        pytest.param("wsgi_conf", ["WSGIHandler", CONF_MODULE], id="wsgi_conf"),
+        pytest.param("wsgi_server", ["WSGIHandler", SERVER_MODULE], id="wsgi_server"),
+        pytest.param("manage_conf", [CONF_MODULE], id="manage_conf"),
+        pytest.param("manage_server", [SERVER_MODULE], id="manage_server"),
     ],
 )
 def test_an_entry_point_runs_the_servers_settings_module_else_the_conf_files(
-    args, env, printed
+    entry_point_runs, run, printed
 ):
-    run = subprocess.run(
-        [sys.executable, *args],
-        cwd=base.PROJECT_ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-    )
-
-    assert (run.returncode, run.stderr, run.stdout.split()) == (0, "", printed)
+    assert entry_point_runs[run] == (0, "", printed)

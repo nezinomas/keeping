@@ -1,5 +1,8 @@
 import logging
+from dataclasses import replace
 from datetime import date
+from functools import cached_property
+from urllib.parse import urlencode
 
 from django.db import DatabaseError, transaction
 from django.http import HttpResponseBadRequest
@@ -7,8 +10,10 @@ from django.shortcuts import render
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
+from django_htmx.http import push_url
 
 from ..accounts.services.model_services import AccountModelService
+from ..core.lib.filter_line import FilterItem
 from ..core.lib.translation import MONTHS, month_name
 from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
@@ -16,19 +21,26 @@ from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
     CreateViewMixin,
-    FormViewMixin,
     TemplateViewMixin,
 )
 from ..pensions.services.model_services import PensionTypeModelService
 from ..savings.services.model_services import SavingTypeModelService
 from . import balance_sources, forms, services
+from .lib.span import SPANS, AnySpan
 from .services.detailed.shares import with_subtitles
 from .services.model_services import (
     AccountWorthModelService,
     PensionWorthModelService,
     SavingWorthModelService,
 )
-from .tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, MonthTab
+from .tabs import (
+    DETAILED_TABS,
+    INDEX_TABS,
+    MONTH_TABS,
+    SUMMARY_TABS,
+    MonthTab,
+    SummaryTab,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +60,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
         user = self.request.user
         index = services.index.load_service(user, self.year, self.today)
         debts = services.index.DebtsTable.load(user)
+        wealth = services.wealth.Wealth.load(user, self.year, index.accounts_total)
 
         return {
             **super().get_context_data(**kwargs),
@@ -55,12 +68,8 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "cash_flow_check": index.check_cash_flow(),
             "refreshed": pop_refreshed(self.request.session),
             "year_strip": index.year_strip(),
-            **services.no_incomes.load_service(
-                user, self.year, self.today, index.accounts_total
-            ),
-            "cards": index.cards(
-                services.wealth.load_service(user, self.year, index.accounts_total)
-            ),
+            **services.no_incomes.load_service(user, self.today, wealth),
+            "cards": index.cards(wealth),
             "forecast": services.forecast.load_service(user, self.year, self.today),
             "debts": debts.debts_context(),
         }
@@ -326,47 +335,110 @@ class DetailedTable(TodayMixin, TemplateViewMixin):
         return context
 
 
-class Summary(TodayMixin, TemplateViewMixin):
-    template_name = "bookkeeping/summary.html"
+class SummaryTabMixin(CoreTabViewMixin):
+    tabs = SUMMARY_TABS
+    default_tab = SUMMARY_TABS["balance"]
+    app_title = _("Charts")
+    page_template = "bookkeeping/summary.html"
+    fragment_template = "bookkeeping/summary_fragment.html"
+
+    @property
+    def span(self) -> AnySpan:
+        return self.kwargs["span"]
+
+    def tab_url_of(self, tab: SummaryTab) -> str:
+        return tab.url_at(self.span)
 
     def get_context_data(self, **kwargs):
-        context = services.chart_summary.load_service(self.request.user, self.today)
-        return super().get_context_data(**kwargs) | context
+        return {
+            **super().get_context_data(**kwargs),
+            "spans": [
+                FilterItem(span.label, self.tab.url_at(span), span == self.span)
+                for span in SPANS
+            ],
+        }
 
 
-class SummarySavings(TodayMixin, TemplateViewMixin):
-    template_name = "bookkeeping/summary_savings.html"
-
-    def get_context_data(self, **kwargs):
-        context = services.summary_savings.load(self.request.user, self.today)
-        return super().get_context_data(**kwargs) | context
-
-
-class SummarySavingsAndIncomes(TodayMixin, TemplateViewMixin):
-    template_name = "bookkeeping/summary_savings_and_incomes.html"
+class SummaryBalance(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    tab = SUMMARY_TABS["balance"]
 
     def get_context_data(self, **kwargs):
-        context = services.summary_savings_and_incomes.load_service(
-            self.request.user, self.today
-        )
-        return super().get_context_data(**kwargs) | context
-
-
-class SummaryExpenses(FormViewMixin):
-    form_class = forms.SummaryExpensesForm
-    template_name = "bookkeeping/summary_expenses.html"
-    success_url = reverse_lazy("bookkeeping:summary_expenses")
-
-    def form_valid(self, form):
-        form_data = form.cleaned_data["types"]
-        context = {
-            "form": form,
-            **services.chart_summary_expenses.load_service(
-                self.request.user, form_data
+        return {
+            **super().get_context_data(**kwargs),
+            **services.chart_summary.load_service(
+                self.request.user, self.today, self.span
             ),
         }
 
-        return render(self.request, self.template_name, context)
+
+class SummarySaved(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    tab = SUMMARY_TABS["saved"]
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            **services.summary_savings_and_incomes.load_service(
+                self.request.user, self.today, self.span
+            ),
+        }
+
+
+class SummaryFunds(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    tab = SUMMARY_TABS["funds"]
+
+    def get_context_data(self, **kwargs):
+        return {
+            **super().get_context_data(**kwargs),
+            **services.summary_funds.load_service(
+                self.request.user, self.today, self.span
+            ),
+        }
+
+
+class SummaryExpenses(SummaryTabMixin, TodayMixin, TemplateViewMixin):
+    """The Picker and its results; a tick swaps the results alone."""
+
+    tab = SUMMARY_TABS["expenses"]
+    results_target = "div#expense-results"
+
+    @cached_property
+    def picker(self) -> services.chart_summary_expenses.Picker:
+        return services.chart_summary_expenses.Picker.load(self.request.user)
+
+    @cached_property
+    def chosen(self) -> list[str]:
+        """The `types` values the Picker lists; with no `types`, the six biggest."""
+        if "types" not in self.request.GET:
+            return self.picker.biggest()
+        return self.picker.kept(self.request.GET.getlist("types"))
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        # the open selection rides on the Span items and the reload, not the tab row;
+        # none asked and none spent is the bare Tab, which a first expense fills (Q20)
+        query = ""
+        if self.chosen or "types" in self.request.GET:
+            query = "?" + urlencode({"types": self.chosen or [""]}, doseq=True)
+        return {
+            **context,
+            "tab_url": context["tab_url"] + query,
+            "spans": [replace(item, url=item.url + query) for item in context["spans"]],
+            "picker_url": context["tab_url"],
+            **services.chart_summary_expenses.load_service(
+                self.request.user, self.today, self.span, self.picker, self.chosen
+            ),
+        }
+
+    def render_to_response(self, context, **response_kwargs):
+        if self.request.htmx.target != self.results_target:
+            return super().render_to_response(context, **response_kwargs)
+
+        response = render(
+            self.request,
+            "bookkeeping/summary/expenses_results.html",
+            {**context, "oob": True},
+        )
+        return push_url(response, context["tab_url"])
 
 
 class ExpandDayExpenses(TemplateViewMixin):

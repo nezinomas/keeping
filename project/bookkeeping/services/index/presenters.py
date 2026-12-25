@@ -3,7 +3,7 @@ from datetime import date
 
 from django.utils.translation import gettext as _
 
-from ....core.lib.money_cells import CARD_PLACES, amount, percent
+from ....core.lib.money_cells import amount, percent
 from ....core.lib.stat_card import Card, EmptyStatCard, StatCard
 from ....core.lib.table_columns import (
     ACCOUNT_FEE,
@@ -25,12 +25,13 @@ from ....debts.services.model_services import DebtModelService
 from ....users.models import User
 from ...lib.balance_base import BalanceBase
 from ...lib.make_dataframe import MakeDataFrame
+from ...lib.profit_card import profit_card
 from ...lib.total_rows import FundsTotal
 from ...lib.year_balance import YearBalance
 from .. import accounts
 from ..accounts import MATCH, MISMATCH, AccountBalancesTable
 from ..savings import FundsTable
-from ..wealth.presenters import WealthPresenter
+from ..wealth import Wealth
 from .providers import IndexDataProvider
 
 INDEX_COLUMNS = (
@@ -117,7 +118,7 @@ class IndexContextBuilder:
 
         return year_strip_rows(self._balance.year, start, end, end - start)
 
-    def cards(self, wealth: WealthPresenter) -> list[Card]:
+    def cards(self, wealth: Wealth) -> list[Card]:
         averages = {
             _("Average incomes"): self._balance.avg_incomes,
             _("Average expenses"): self._balance.avg_expenses,
@@ -135,25 +136,9 @@ class IndexContextBuilder:
         ]
 
 
-def _profit_card(title: str, total: FundsTotal) -> Card:
+def _table_profit_card(title: str, total: FundsTotal) -> Card:
     """A table's total profit or loss, empty at none (no rows, or a total of zero)."""
-    if not total.profit_sum:
-        return EmptyStatCard(title)
-
-    return StatCard(
-        title,
-        value=_profit(total.profit_sum),
-        note=percent(total.profit_proc),
-    )
-
-
-def _profit(cents: int) -> str:
-    """Whole euros, but under 0,50 either way its cents, so it never reads "0": a
-    money Card's figure that departs from `CARD_PLACES`."""
-    places = CARD_PLACES
-    if abs(cents) < 50:
-        places = "2g"
-    return amount(cents, places)
+    return profit_card(title, total.profit_sum, percent(total.profit_proc))
 
 
 def funds_context(savings: FundsTable, pensions: FundsTable, saved_share: Card) -> dict:
@@ -162,8 +147,8 @@ def funds_context(savings: FundsTable, pensions: FundsTable, saved_share: Card) 
     return {
         "cards": [
             saved_share,
-            _profit_card(_("Fund profit"), savings.total_row),
-            _profit_card(_("Pension profit"), pensions.total_row),
+            _table_profit_card(_("Fund profit"), savings.total_row),
+            _table_profit_card(_("Pension profit"), pensions.total_row),
         ],
         "tables": [
             _funds_panel(savings, "savings", _("Fund")),
@@ -235,10 +220,10 @@ class MonthCharts:
             "categories": list(month_names().values()),
             "incomes": self._drawn(self.incomes),
             "incomes_title": _("Incomes"),
-            "incomes_average": round(self.incomes_average),
+            "incomes_average": self.incomes_average,  # the chart alone rounds, once
             "expenses": self._drawn(self.expenses),
             "expenses_title": _("Expenses"),
-            "expenses_average": round(self.expenses_average),
+            "expenses_average": self.expenses_average,
             "current_month": [
                 self.boundary.is_current and month == self.boundary.today.month
                 for month in MONTHS
