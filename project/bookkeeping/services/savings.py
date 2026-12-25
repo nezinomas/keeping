@@ -12,6 +12,7 @@ from ...savings.services.model_services import (
     SavingModelService,
 )
 from ...transactions.services.model_services import SavingChangeModelService
+from ..lib.balance_rows import NO_BASE_PERCENT
 from ..lib.total_rows import FundsTotal, funds_total_row
 
 FUND_TYPES = [t for t in SavingType.Types.values if t != SavingType.Types.PENSIONS]
@@ -44,6 +45,14 @@ def table_total_row(user, year: int, types, rows, saving_rows) -> FundsTotal:
     return funds_total_row(rows, switched_within)
 
 
+def saved_percent(savings: int, incomes: int) -> float:
+    """The Savings as a percent of the incomes; no incomes, no base."""
+    if not incomes:
+        return NO_BASE_PERCENT
+    # multiplied first: 9 / 2000 * 100 falls a hair short of its half
+    return savings * 100 / incomes
+
+
 def saved_share(savings_total: int, incomes_total: int, title: str) -> Card:
     """The year's savings under `title`, their share of its incomes as the note; no
     note with no incomes, and empty with no savings."""
@@ -57,7 +66,7 @@ def saved_share(savings_total: int, incomes_total: int, title: str) -> Card:
     return StatCard(
         title,
         value=value,
-        note=percent(savings_total / incomes_total * 100),
+        note=percent(saved_percent(savings_total, incomes_total)),
     )
 
 

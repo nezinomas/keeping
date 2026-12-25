@@ -86,7 +86,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
 #: .\project\bookkeeping\services\no_incomes.py:22
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:132
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:121
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
@@ -110,7 +110,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\chart_summary.py:127
 #: .\project\bookkeeping\services\detailed\presenters.py:76
 #: .\project\bookkeeping\services\index\presenters.py:222
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:131
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:120
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
@@ -211,7 +211,7 @@ msgstr "Faktas"
 msgid "Pensions"
 msgstr "Pensijos"
 
-#: .\project\bookkeeping\services\savings.py:80
+#: .\project\bookkeeping\services\savings.py:89
 #: .\project\bookkeeping\services\summary_funds.py:114
 #: .\project\bookkeeping\services\summary_funds.py:116
 #: .\project\bookkeeping\services\summary_funds.py:119
@@ -460,7 +460,7 @@ msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
 
-#: .\project\bookkeeping\services\savings.py:73
+#: .\project\bookkeeping\services\savings.py:82
 msgid "Percentage of income saved"
 msgstr "Pajamų dalis pervedama taupymui"
 

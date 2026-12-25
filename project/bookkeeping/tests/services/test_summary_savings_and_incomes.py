@@ -1,11 +1,16 @@
+from datetime import date
 from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
+from ....accounts.tests.factories import AccountFactory
 from ....core.lib.stat_card import EmptyStatCard, StatCard
+from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
+from ....savings.tests.factories import SavingTypeFactory
 from ...lib.span import ALL, FIVE, TEN
 from ...services.summary_savings_and_incomes import Data, Service
+from ..signals.helpers import buy
 
 YEARS = [1999, 2000, 2001]
 RUNNING = 2001
@@ -20,6 +25,28 @@ S99, S00, S01 = (
     {"year": 2000, "sum": 21},
     {"year": 2001, "sum": 22},
 )
+
+
+@pytest.mark.django_db
+def test_data_sums_the_users_own_incomes_and_savings_by_year(main_user, second_user):
+    day = date(1998, 1, 1)
+    theirs = {"title": "Theirs", "journal": second_user.journal}
+    account = AccountFactory(**theirs)
+    IncomeFactory(date=day, price=200)
+    IncomeFactory(
+        date=day,
+        price=1000,
+        income_type=IncomeTypeFactory(**theirs),
+        account=account,
+    )
+    buy(SavingTypeFactory(), 30, when=day)
+    buy(SavingTypeFactory(**theirs), 4000, when=day, account=account)
+    data = Data(main_user)
+
+    assert [
+        [(row["year"], row["sum"]) for row in rows]
+        for rows in (data.incomes, data.savings)
+    ] == [[(1998, 200)], [(1998, 30)]]
 
 
 def _service(incomes, savings, years=YEARS):
@@ -198,6 +225,17 @@ FIVE_YEARS = _year_sums(
                 StatCard("Didžiausia dalis", value="10,0%", note="2001"),
             ],
             id="one_year",
+        ),
+        # 0,45 % is a half up, which 9 / 2000 * 100 falls a hair short of
+        pytest.param(
+            _year_sums((2001, 2000, 9)),
+            [2001],
+            [
+                StatCard("Sutaupyta 2001", value="0", note="0,5%"),
+                StatCard("5 metų vidurkis", value="0,5%", note="2001"),
+                StatCard("Didžiausia dalis", value="0,5%", note="2001"),
+            ],
+            id="a_half_up",
         ),
         # Q19: a tie goes to the later year; 1999's savings with no incomes is no share
         pytest.param(

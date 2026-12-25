@@ -88,6 +88,11 @@ SHARES = {
     "0-of-small-incomes": ((1999, 10), [], ("&mdash;", "", "empty")),
     "5": (INCOME, [(500, 0, "account", "funds")], ("5", "5,0%", "neutral")),
     "20": (INCOME, A_FUND_OF_20, ("20", "20,5%", "neutral")),
+    "a-half-up": (
+        (1999, 2000),
+        [(9, 0, "account", "funds")],
+        ("0", "0,5%", "neutral"),
+    ),
     "over-the-incomes": (
         (1999, 10),
         [(20, 0, "account", "funds")],

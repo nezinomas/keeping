@@ -9,9 +9,8 @@ from ...core.templatetags.cell_format import percentformat
 from ...incomes.services.model_services import IncomeModelService
 from ...savings.services.model_services import SavingModelService
 from ...users.models import User
-from ..lib.balance_rows import NO_BASE_PERCENT
-from ..lib.span import FIVE, AnySpan, every_year
-from .savings import saved_share
+from ..lib.span import FIVE, AnySpan, every_year, sums_by_year
+from .savings import saved_percent, saved_share
 
 
 @dataclass
@@ -36,21 +35,11 @@ class SavedYear:
 
     @property
     def share(self) -> float:
-        return _share(self.savings, self.incomes)
+        return saved_percent(self.savings, self.incomes)
 
     @property
     def has_incomes(self) -> bool:
         return self.incomes != 0
-
-
-def _share(savings: int, incomes: int) -> float:
-    if not incomes:
-        return NO_BASE_PERCENT
-    return savings / incomes * 100
-
-
-def _sums(rows: list) -> dict:
-    return {row["year"]: row["sum"] for row in rows}
 
 
 def _years_note(years: list[int]) -> str:
@@ -63,7 +52,7 @@ class Service:
     def __init__(self, data: Data, to_date: list[int]):
         """A row for each year from the first record to the running one, widened to
         the rows: a Coming year's (Q04.6), a Saving's before the first record."""
-        incomes, savings = _sums(data.incomes), _sums(data.savings)
+        incomes, savings = sums_by_year(data.incomes), sums_by_year(data.savings)
         self.records = bool(incomes or savings)
         self._rows = [
             SavedYear(year, incomes.get(year, 0), savings.get(year, 0))
@@ -101,7 +90,7 @@ class Service:
         never a mean of shares; a year with no incomes adds its Savings."""
         kept = FIVE.cut([row.year for row in lived], running)
         rows = [row for row in lived if row.year in kept]
-        share = _share(
+        share = saved_percent(
             sum(row.savings for row in rows), sum(row.incomes for row in rows)
         )
         return StatCard(

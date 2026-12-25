@@ -39,8 +39,10 @@ def balance(saving_type, year=YEAR):
     return SavingBalance.objects.get(saving_type=saving_type, year=year)
 
 
-def buy(saving_type, price, fee=0, when=date(YEAR, 1, 1)):
-    return SavingFactory(saving_type=saving_type, price=price, fee=fee, date=when)
+def buy(saving_type, price, fee=0, when=date(YEAR, 1, 1), **saving):
+    return SavingFactory(
+        saving_type=saving_type, price=price, fee=fee, date=when, **saving
+    )
 
 
 def sell(
