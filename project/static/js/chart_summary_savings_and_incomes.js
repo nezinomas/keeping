@@ -1,5 +1,11 @@
 // The Summary's Saved chart.
 
+// it prints no figure, so its render drops none
+function savedChartEdges() {
+    paperFixEdges.call(this);
+    paperLegendEdges.call(this);
+}
+
 function drawSummarySaved() {
     const chartData = JSON.parse(
         document.getElementById("chart-saved-data").textContent
@@ -18,7 +24,7 @@ function drawSummarySaved() {
     });
 
     Highcharts.chart("chart-saved-container", Highcharts.merge(paper.base, {
-        chart: { events: { render: paperFixEdgesLabelsAndLegend } },
+        chart: { events: { render: savedChartEdges } },
         legend: { enabled: true },
         tooltip: { formatter: summaryTooltip },
         xAxis: paper.xAxis(chartData.categories),
