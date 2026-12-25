@@ -773,22 +773,30 @@ def test_edit_shows_a_stored_zero_month_as_empty_field(
     assert drawn == {"january": "150.0", "february": ""}
 
 
-def test_resave_with_the_zero_month_still_empty_deletes_its_row(
-    main_user, january_beside_a_zero_month
+@pytest.mark.parametrize(
+    "february, stored",
+    [
+        pytest.param("", [(1, 15_000)], id="still_empty"),
+        pytest.param(2.5, [(1, 15_000), (2, 250)], id="filled_in"),
+    ],
+)
+def test_resave_replaces_a_stored_zero_month(
+    main_user, january_beside_a_zero_month, february, stored
 ):
     january = january_beside_a_zero_month
     data = {
         "year": 1999,
         "income_type": january.income_type.pk,
         "january": 150.00,
-        "february": "",
+        "february": february,
     }
 
     form = IncomePlanForm(data=data, instance=january, user=main_user, today=TODAY)
     assert form.is_valid(), form.errors
     form.save()
 
-    assert list(IncomePlan.objects.values_list("month", "price")) == [(1, 15_000)]
+    actual = IncomePlan.objects.order_by("month").values_list("month", "price")
+    assert list(actual) == stored
 
 
 def _months(year, months):
