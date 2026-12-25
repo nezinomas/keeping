@@ -1,6 +1,8 @@
 {% load i18n %}
 
 {% if oob %}
+{# a click marks its Tab before the load, and a tick cancels that load #}
+<div hidden x-init="tab = '{{ tab }}'"></div>
 {% include 'bookkeeping/summary/expenses_count.html' %}
 {# the Span alone: the Tabs carry no selection, and a redraw would scroll them back #}
 {% include 'bookkeeping/includes/summary_spans.html' %}

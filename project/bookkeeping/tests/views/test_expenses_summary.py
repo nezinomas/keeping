@@ -762,6 +762,20 @@ def _small_chart(item, series, spent, total):
             id="an_expense_of_0",
         ),
         pytest.param(
+            lambda bread, beans, tea: _types(_spent("Arbata", "Kita", 1)[0].pk),
+            lambda bread, beans, tea: (
+                [("Arbata", str(tea))],
+                [
+                    {
+                        "years": [1999, 2000],
+                        "y_max": 1,
+                        "charts": [_small_chart(str(tea), [1, 0], [True, False], 1)],
+                    }
+                ],
+            ),
+            id="one_cent",
+        ),
+        pytest.param(
             lambda bread, beans, tea: "?types=",
             lambda bread, beans, tea: ([], []),
             id="nothing_ticked",

@@ -1231,6 +1231,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
         ]
     )
+    @time_machine.travel("1999-06-15")
     def test_a_charts_tab_draws_its_charts_by_click(
         self, _, seed, url, tab, roots, drawn
     ):
@@ -1378,6 +1379,7 @@ class BookkeepingChartTabs(_Webtest):
             ),
         ]
     )
+    @time_machine.travel("1999-06-15")
     def test_a_reloaded_tab_redraws_cleanly(self, _, seed, url, roots, read, expected):
         seed()
         self.open(url)
@@ -1385,6 +1387,17 @@ class BookkeepingChartTabs(_Webtest):
         reloads = [reload_charts(self, roots) for _ in range(2)]
 
         assert [read(reload) for reload in reloads] == [expected] * 2
+
+    # Balansas' three charts go with their Tab: none is kept behind the one drawn
+    @time_machine.travel("1999-06-15")
+    def test_a_summary_tab_keeps_no_chart_of_the_one_before(self):
+        _saved_years()
+        self.open("/summary/balance/5/")
+        self.click_tab("saved")
+
+        assert self.page.evaluate(
+            "() => Highcharts.charts.filter(c => c).map(c => c.renderTo.id)"
+        ) == ["chart-saved-container"]
 
 
 @pytest.mark.webtest
@@ -2065,8 +2078,22 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
         assert self.page.evaluate("() => document.activeElement.id") == part[1:]
 
+    # the load draws the Spans again, and the focus stays on the one pressed
+    @time_machine.travel("1999-06-15")
+    def test_a_keyed_span_keeps_the_focus(self):
+        _summary_years()
+        self.open(reverse("bookkeeping:summary"))
+        _tab_to("#summary-spans .span-item:nth-child(2)")(self)
+        self.page.keyboard.press("Enter")
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => document.activeElement.textContent") == (
+            "10 metų"
+        )
+
     # the last Span clicked wins: Visi metai's twelve years are drawn, and the late
     # answer to 10 metų, clicked before it, is not drawn over them
+    @time_machine.travel("1999-06-15")
     def test_the_last_span_clicked_is_the_span_drawn(self):
         _summary_years()
         drawn = (
@@ -2173,7 +2200,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                     ["Nuostolis", [0, 200, 200], ["1,2k", "1,3k", "1,3k"]],
                 ],
             ),
-            # A8: the tooltip opens over the fill and over the loss outline
+            # A8: the tooltip opens over the invested fill and over the loss
             (
                 "tooltip_funds_fill",
                 _funds_years,
@@ -2248,9 +2275,8 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
 
         assert self.read_chart(container, read) == expected
 
-    # no figure its mark cannot hold: Likutis' in years under 30 px (PH-4), every share
-    # if one is wider than its bar (Q05.9), a share taller than its bar alone (Q05.21);
-    # each redraw checks again, and a figure comes back once its mark holds it
+    # a figure shows while its mark holds it, on each redraw: Likutis' from 30 px a
+    # year (PH-4), shares none wider than a bar (Q05.9), each no taller (Q05.21)
     @parameterized.expand(
         [
             (
@@ -2350,6 +2376,10 @@ RESULT_COLUMNS = (
     "() => [...(document.querySelector('#expense-results thead')?.querySelectorAll('th')"
     " ?? [])].map(th => th.textContent.trim()).slice(1, -1)"
 )
+TICKED = (
+    "() => [...document.querySelectorAll('#expense-picker .picker__box:checked')]"
+    ".map(box => box.nextElementSibling.dataset.title)"
+)
 SEARCH = "#expense-picker-search"
 SHOWN_ROWS = (
     "() => [...document.querySelectorAll('#expense-picker [data-title]')]"
@@ -2386,9 +2416,20 @@ def _reloaded(test, items, title):
     test.reload_the_tab()
 
 
+def _resized_to(width: int):
+    return lambda test: test.page.set_viewport_size({"width": width, "height": 900})
+
+
+def _press_the_picker(test):
+    test.page.locator(".picker__head").focus()
+    test.page.keyboard.press("Enter")
+
+
 def _drawn_and_url(test):
+    """The table's columns, the titles of the boxes ticked, and the url."""
     return (
         test.page.evaluate(RESULT_COLUMNS),
+        test.page.evaluate(TICKED),
         test.page.url.removeprefix(test.live_server_url),
     )
 
@@ -2427,6 +2468,7 @@ class BookkeepingSummaryExpenses(_Webtest):
             ("every_box", _untick_every_box, [], "?types="),
         ]
     )
+    @time_machine.travel("1999-06-15")
     def test_an_act_draws_the_results_of_the_selection_in_the_url(
         self, _, act, columns, query
     ):
@@ -2435,10 +2477,12 @@ class BookkeepingSummaryExpenses(_Webtest):
 
         assert _drawn_and_url(self) == (
             columns,
+            columns,
             "/summary/expenses/5/" + query.format(**items),
         )
 
     # A8: the search box and its text stand outside what a tick swaps
+    @time_machine.travel("1999-06-15")
     def test_a_tick_keeps_the_search_text(self):
         items = self._open()
         self.page.locator(SEARCH).fill("du")
@@ -2450,6 +2494,7 @@ class BookkeepingSummaryExpenses(_Webtest):
         ) == ("du", ["Kava", "Žaislai"])
 
     # A9: two ticks in a row draw the second's results, whichever answer lands last
+    @time_machine.travel("1999-06-15")
     def test_the_last_tick_is_the_selection_drawn(self):
         items = self._open()
         self.race(
@@ -2461,18 +2506,42 @@ class BookkeepingSummaryExpenses(_Webtest):
 
         assert _drawn_and_url(self) == (
             ["Žaislai"],
+            ["Žaislai"],
             f"/summary/expenses/5/?types={items['Žaislai']}",
         )
 
-    # the picker stands open from 992 px and folds under it, as the window crosses it
+    # a tick cancels a clicked Tab's load: Išlaidos stays the one marked open
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_whose_load_a_tick_cancels_is_not_marked_open(self):
+        items = self._open()
+        self.race(
+            "/summary/funds/5/",
+            lambda: self.page.locator("#tab-funds").click(),
+            lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
+            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+        )
+
+        assert self.page.evaluate(
+            "() => [[...document.querySelectorAll('[role=tab].active')]"
+            ".map(tab => tab.id),"
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby')]"
+        ) == [["tab-expenses"], "tab-expenses"]
+
+    # from 992 px the Picker stands open whatever is pressed; under it, it folds
     @parameterized.expand(
-        [("widened", 991, 992, (False, True)), ("narrowed", 992, 991, (True, False))]
+        [
+            ("widened", 991, _resized_to(992), (False, True)),
+            ("narrowed", 992, _resized_to(991), (True, False)),
+            ("pressed_narrow", 991, _press_the_picker, (False, True)),
+            ("pressed_wide", 992, _press_the_picker, (True, True)),
+        ]
     )
-    def test_the_picker_opens_as_the_window_widens(self, _, first, then, opened):
-        self.page.set_viewport_size({"width": first, "height": 900})
+    @time_machine.travel("1999-06-15")
+    def test_the_picker_folds_on_a_narrow_window_alone(self, _, width, act, opened):
+        self.page.set_viewport_size({"width": width, "height": 900})
         self._open()
         before = self.page.evaluate(PICKER_OPEN)
-        self.page.set_viewport_size({"width": then, "height": 900})
+        act(self)
         self.wait_two_frames()
 
         assert (before, self.page.evaluate(PICKER_OPEN)) == opened
@@ -2486,6 +2555,7 @@ class BookkeepingSummaryExpenses(_Webtest):
             ("a_type", "KAVA", ["Kava", "Malta", "Pupelės"]),
         ]
     )
+    @time_machine.travel("1999-06-15")
     def test_the_search_shows_the_rows_it_matches(self, _, query, shown):
         self._open()
         self.page.locator(SEARCH).fill(query)
@@ -2511,6 +2581,7 @@ class BookkeepingSummaryExpenses(_Webtest):
             ),
         ]
     )
+    @time_machine.travel("1999-06-15")
     def test_each_tick_draws_a_small_chart_per_chosen_item(self, _, unticked, drawn):
         items = self._open()
         self.page.evaluate(

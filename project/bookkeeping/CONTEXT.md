@@ -1,9 +1,8 @@
 # Bookkeeping
 
 The year's money read across apps. What a page renders today is named here, and the
-sync that writes the balance rows the pages read. The Index, Month and Detailed are on
-the paper skin; the navbar's *Grafikai* pages (`/summary/…`) are the *Summary*, which
-plan `bookkeeping-charts-paper-skin` moves to paper as one page.
+sync that writes the balance rows the pages read. The Index, Month, Detailed
+and the navbar's *Grafikai*, the one page of the *Summary*, are on the paper skin.
 
 ## Language
 
@@ -421,9 +420,6 @@ _Avoid_: percentage, weight, portion
 
 ### Summary
 
-The all-years page plan `bookkeeping-charts-paper-skin` builds of the four legacy
-*Grafikai* pages; an entry is rewritten by the ticket that changes what it names.
-
 **Summary**:
 The page at `/summary/` (navbar *Grafikai*, its menu the four Summary Tabs): every
 year's money, the app's one all-years view, in four Summary Tabs, the Span beside them.
@@ -571,7 +567,7 @@ its type (*Būstas / Kita*); its × unticks the item through the Picker.
 _Avoid_: tag, pill (the Quick-add bar's), sort chips (core's Sort control avoids them)
 
 **Small chart**:
-One chosen Picker item's chart in *Išlaidos*: a `$data` column per year of the Span,
+One chosen Picker item's chart in *Išlaidos*: a light tint column per year of the Span,
 the item's name and its total over the Span above it, every Small chart on one y scale
 so their heights compare, three a row beside the open Picker (two above a phone, one
 on it), a column kept empty when fewer are chosen; no legend.

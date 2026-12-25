@@ -65,7 +65,7 @@ msgstr "Sąskaita"
 msgid "Account was closed in %(year)s."
 msgstr "Sąskaita uždaryta %(year)s."
 
-#: .\project\bookkeeping\templates\bookkeeping\summary\expenses_results.html:18
+#: .\project\bookkeeping\templates\bookkeeping\summary\expenses_results.html:20
 msgid "At least one category has to be selected."
 msgstr "Reikia pasirinkti bent vieną kategoriją."
 

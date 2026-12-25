@@ -2,7 +2,7 @@
 
 <div class="expense-picker-page">
     {# outside the results a tick swaps: the search text and the list's scroll stay #}
-    <details class="picker" x-data="{ query: '' }" x-init="const wide = matchMedia('(min-width: 992px)'); $el.open = wide.matches; wide.addEventListener('change', () => $el.open = wide.matches)">
+    <details class="picker" x-data="{ query: '', wide: matchMedia('(min-width: 992px)') }" @toggle="if (wide.matches) $el.open = true" x-init="$el.open = wide.matches; wide.addEventListener('change', () => $el.open = wide.matches)">
         <summary class="picker__head">{% translate 'Types' %} {% include 'bookkeeping/summary/expenses_count.html' %}</summary>
         <input type="search" id="expense-picker-search" class="picker__search" x-model="query" placeholder="{% translate 'Search for a type' %}" aria-label="{% translate 'Search for a type' %}">
         <form id="expense-picker" class="picker__list" hx-get="{{ picker_url }}" hx-trigger="change" hx-target="#expense-results" hx-sync="#tab_content:replace">
