@@ -93,6 +93,7 @@ def _browser():
 # the charts on the page: Highcharts keeps an empty slot for a destroyed chart, and a
 # chart whose box an htmx swap took away
 LIVE_CHARTS = "Highcharts.charts.filter(c => c && c.renderTo.isConnected)"
+FITS_ITS_BOX = "c.chartWidth === parseInt(getComputedStyle(c.renderTo).width)"
 
 # the open tooltip's text, on `c`, the chart a `read_chart` script runs on
 TOOLTIP_SPAN = "c.tooltip.container.querySelector('.highcharts-tooltip span')"
@@ -235,12 +236,13 @@ class Browser(StaticLiveServerTestCase):
         )
 
     def reflow_to(self, width: int, container: str):
-        """The page resized to `width`, once the chart in `container` has redrawn."""
+        """The page resized to `width`, once the chart in `container` has redrawn as
+        wide as its box: the scrollbar's own late reflow changes its width first."""
         before = self.read_chart(container, "return c.chartWidth;")
         self.page.set_viewport_size({"width": width, "height": HEIGHT})
         self.page.wait_for_function(
             "([id, before]) => Highcharts.charts.some(c => c"
-            " && c.renderTo.id === id && c.chartWidth !== before)",
+            f" && c.renderTo.id === id && c.chartWidth !== before && {FITS_ITS_BOX})",
             arg=[container, before],
         )
         self.wait_two_frames()
@@ -369,8 +371,7 @@ class Browser(StaticLiveServerTestCase):
         """Until every chart is as wide as its box: one drawn before the scrollbar
         showed reflows 100 ms later, its axes until then the wider chart's."""
         self.page.wait_for_function(
-            f"() => {LIVE_CHARTS}"
-            ".every(c => c.chartWidth === parseInt(getComputedStyle(c.renderTo).width))",
+            f"() => {LIVE_CHARTS}.every(c => {FITS_ITS_BOX})",
             timeout=5000,
         )
 
