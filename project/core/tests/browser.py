@@ -18,6 +18,11 @@ from ...users.tests.factories import UserFactory
 
 # an overview chart's rows: on load, and back on its tab after another
 CHART_ARRIVALS = [("on_load", ()), ("after_a_tab_swap", ("data", "index"))]
+# how a post fails, each a handler of `page.route`: answered 500, or never sent
+FAILED_POSTS = [
+    ("server_error", lambda route: route.fulfill(status=500, body="error")),
+    ("no_network", lambda route: route.abort()),
+]
 # the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
 # the one table `selector` names, strict as a locator: a second match or none raises

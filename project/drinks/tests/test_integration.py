@@ -2,9 +2,16 @@ from datetime import date
 
 import pytest
 import time_machine
+from django.urls import reverse
 from parameterized import parameterized
 
-from ...core.tests.browser import TOOLTIP_ON_THE_FIRST, TOOLTIP_SPAN, Browser
+from ...core.tests.browser import (
+    FAILED_POSTS,
+    TOOLTIP_ON_THE_FIRST,
+    TOOLTIP_SPAN,
+    Browser,
+)
+from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
 
 pytestmark = pytest.mark.django_db
@@ -63,6 +70,57 @@ class DrinksQuickAdd(Browser):
             "() => [document.querySelectorAll('#mainModal').length,"
             " document.querySelectorAll('#mainModal .modal-form').length]"
         ) == [1, 1]
+
+    def _open_the_sheet(self):
+        self.open("/drinks/")
+        self.page.locator(".quick-add__pill").click()
+        self.add = self.page.locator(".quick-add__sheet button[type=submit]")
+
+    def _click_twice_before_the_answer(self):
+        self.add.evaluate("b => { b.click(); b.click(); }")
+
+    def _click_again_after_the_answer(self):
+        self.add.click()
+        self.wait_until_idle()
+        # by script: the sheet is still in sight for a moment, too short to aim at
+        self.add.evaluate("b => b.click()")
+
+    def _add_one_after_the_other(self):
+        self.add.click()
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+        self.page.locator(".quick-add__pill").click()
+        self.add.click()
+
+    @parameterized.expand(
+        [
+            ("a_double_click", _click_twice_before_the_answer, 1),
+            ("a_click_after_the_answer", _click_again_after_the_answer, 1),
+            ("two_on_purpose", _add_one_after_the_other, 2),
+        ]
+    )
+    def test_drinks_added_by(self, _, act, drinks):
+        self._open_the_sheet()
+
+        act(self)
+        self.wait_until_idle()
+
+        assert Drink.objects.count() == drinks
+
+    # the sheet stays open then, so only the dropped second post keeps a drink out
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_drink_after_a_failed_double_click_is_added(self, _, fail):
+        self._open_the_sheet()
+        self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
+
+        self._click_twice_before_the_answer()
+        self.wait_until_idle()
+        failed = Drink.objects.count()
+        # by script: a sheet closed by a stored drink would be waited for, not told
+        self.add.evaluate("b => b.click()")
+        self.wait_until_idle()
+
+        assert (failed, Drink.objects.count()) == (0, 1)
 
 
 @pytest.mark.webtest

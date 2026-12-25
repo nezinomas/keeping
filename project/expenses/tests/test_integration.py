@@ -9,6 +9,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.browser import (
     CHART_ARRIVALS,
+    FAILED_POSTS,
     TOOLTIP_ON_THE_FIRST,
     TOOLTIP_SPAN,
     Browser,
@@ -641,12 +642,7 @@ class Expenses(Browser):
         stored = Expense.objects.values_list("price", "quantity")
         assert list(stored) == [(500, 1)]
 
-    @parameterized.expand(
-        [
-            ("server_error", lambda route: route.fulfill(status=500, body="error")),
-            ("no_network", lambda route: route.abort()),
-        ]
-    )
+    @parameterized.expand(FAILED_POSTS)
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_save_after_a_failed_one_is_stored(self, _, fail):
         self._open_insert_form_at_five()
@@ -893,6 +889,83 @@ class Expenses(Browser):
         self._type_price(0, "3,95")
 
         assert self._review_totals() == ("15,57", "", [False])
+
+    def _open_a_review_of_one_line(self):
+        ExpenseNameFactory()
+        self._open_the_review("maxima")
+        lines = self.page.locator("#review [name$='-skip']")
+        for line in range(1, lines.count()):
+            lines.nth(line).check()
+        for field in ("expense_type", "expense_name"):
+            self.page.locator(f"[name='form-0-{field}']").select_option(index=1)
+            self.wait_until_idle()
+        # no skipped line may carry the Shop money
+        self.page.locator("[name='shop_money_line'][value='0']").check()
+        title = self.page.locator("[name='form-0-title']").input_value()
+        self.page.locator("[name='form-0-keyword']").fill(title.split()[0])
+        self.save = self.page.locator("#review button[type=submit]")
+
+    def test_a_double_click_saves_a_receipt_once(self):
+        self._open_a_review_of_one_line()
+
+        # both clicks before the first one's answer
+        self.save.evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        assert Expense.objects.count() == 1
+
+    def test_a_second_click_while_the_next_page_loads_saves_no_receipt(self):
+        self._open_a_review_of_one_line()
+        self.save.scroll_into_view_if_needed()
+        box = self.save.bounding_box()
+        # a 204 to the next page leaves the browser on this one, as a slow answer does
+        self.page.route(
+            lambda url: "/import/" not in url, lambda route: route.fulfill(status=204)
+        )
+
+        posts = []
+        with self.page.expect_request(lambda request: request.is_navigation_request()):
+            self.page.mouse.click(box["x"] + 5, box["y"] + 5)
+        self.page.on("request", lambda request: posts.append(request.url))
+        self.page.mouse.click(box["x"] + 5, box["y"] + 5)
+        self.wait_two_frames()
+
+        assert posts == []
+
+    # Playwright's browser restores no page: the event a restored one gets, by script
+    @parameterized.expand([("saved", True, 1), ("not_saved", False, 0)])
+    def test_back_to_a_review_reloads_one(self, _, saved, reloads):
+        self._open_a_review_of_one_line()
+        if saved:
+            self.page.route(
+                lambda url: "/import/" not in url,
+                lambda route: route.fulfill(status=204),
+            )
+            with self.page.expect_request(lambda r: r.is_navigation_request()):
+                self.save.click()
+        loads = []
+        self.page.route(
+            f"**{reverse('expenses:import')}",
+            lambda route: (loads.append(route.request.url), route.fulfill(status=204)),
+        )
+
+        self.page.evaluate("() => dispatchEvent(new PageTransitionEvent('pageshow'))")
+        self.wait_two_frames()
+
+        assert len(loads) == reloads
+
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_receipt_after_a_failed_save_is_saved(self, _, fail):
+        self._open_a_review_of_one_line()
+        self.page.route(f"**{reverse('expenses:import_save')}", fail, times=1)
+
+        stored = []
+        for _ in range(2):
+            self.save.click()
+            self.wait_until_idle()
+            stored.append(Expense.objects.count())
+
+        assert stored == [0, 1]
 
     # the server counts it as nought, the page's own script adds it up
     def test_a_refused_save_totals_a_price_past_its_column(self):
