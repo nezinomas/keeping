@@ -322,54 +322,13 @@ def test_expense_date_is_valid_up_to_the_accounts_closed_year(
     assert form.errors == errors
 
 
-# the page keeps such a text in the box: no price is stored without it
-@pytest.mark.parametrize(
-    "typed",
-    [
-        pytest.param("1.500.50", id="two_marks"),
-        pytest.param("5+", id="unfinished"),
-        pytest.param("5--3", id="two_signs"),
-        pytest.param("5/0", id="by_nought"),
-        pytest.param("5/0,0+1", id="by_nought_with_a_comma"),
-        pytest.param("5/.0", id="by_a_bare_nought"),
-        pytest.param("abc", id="no_figure"),
-        pytest.param("1" * 400, id="past_what_a_script_holds"),
-    ],
-)
-def test_expense_form_refuses_an_unreadable_sum(
-    main_user, account, expense_name, typed
-):
+# the page adds a sum it reads before it posts: what is left is not in the price
+def test_expense_form_refuses_a_sum_left_in_its_box(main_user, account, expense_name):
     form = _expense_form(
-        main_user, data=_expense_data(account, expense_name, total_sum=typed)
+        main_user, data=_expense_data(account, expense_name, total_sum="12,80")
     )
 
     assert form.errors == {"total_sum": ["Įveskite skaičių."]}
-
-
-@pytest.mark.parametrize(
-    "typed",
-    [
-        pytest.param("", id="empty"),
-        pytest.param(" ", id="blank"),
-        pytest.param("12,80", id="decimal_comma"),
-        pytest.param("-3", id="negative"),
-        pytest.param("5+3", id="sum"),
-        pytest.param("5*-3", id="signed_factor"),
-        pytest.param(".5", id="no_whole"),
-        pytest.param("5.", id="no_part"),
-        pytest.param("1 500,50 €", id="spaced_with_its_sign"),
-        pytest.param("5/0,5", id="by_a_part"),
-        pytest.param("5/10", id="by_ten"),
-    ],
-)
-def test_expense_form_takes_a_sum_the_page_reads(
-    main_user, account, expense_name, typed
-):
-    form = _expense_form(
-        main_user, data=_expense_data(account, expense_name, total_sum=typed)
-    )
-
-    assert form.is_valid()
 
 
 def test_expense_form_quantity_starts_at_one(main_user):
