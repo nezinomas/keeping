@@ -183,6 +183,14 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
             self.fields[name].disabled = True
             self.fields[name].widget.attrs["readonly"] = True
 
+    def _get_validation_exclusions(self):
+        exclude = super()._get_validation_exclusions()
+        if self.instance.pk:
+            # an edit stores its months alone: a locked value may be older than a rule
+            exclude.update(self.Meta.fields)
+
+        return exclude
+
     def _offer(self, field, rows, label):
         self.fields[field].queryset = rows
         self.fields[field].label = label
@@ -278,6 +286,13 @@ class NecessaryPlanForm(ExpenseTypePlanForm):
 
         fields = ["year", "expense_type", "title"]
 
+    def clean_title(self):
+        if self.instance.pk:
+            # the field strips it, and the plan's rows are found by the title they hold
+            return self.instance.title
+
+        return self.cleaned_data["title"]
+
 
 class CopyPlanForm(UserTodayMixin, forms.Form):
     year_from = forms.IntegerField(
@@ -319,7 +334,7 @@ class CopyPlanForm(UserTodayMixin, forms.Form):
 
         for kind in self._selected_kinds():
             service = COPY_PLANS[kind]["service"](self.user)
-            source_rows = list(service.year(year_from))
+            source_rows = list(service.copyable(year_from, year_to))
 
             for obj in source_rows:
                 obj.pk = None
@@ -352,7 +367,7 @@ class CopyPlanForm(UserTodayMixin, forms.Form):
         for kind in kinds:
             service = COPY_PLANS[kind]["service"](self.user)
 
-            if not service.year(year_from).exists():
+            if not service.copyable(year_from, year_to).exists():
                 errors.setdefault(kind, []).append(msg_empty)
 
             if service.year(year_to).exists():

@@ -675,6 +675,12 @@ def test_plan_load_update_form_field_values(
         pytest.param(SAVING, {}, HTMX_SAVE, id="saving_update"),
         pytest.param(DAY, {}, HTMX_SAVE, id="day_update"),
         pytest.param(NECESSARY, {"title": "ABCD"}, HTMX_SAVE, id="necessary_update"),
+        pytest.param(
+            NECESSARY,
+            {"title": "Rent (flat)"},
+            HTMX_SAVE,
+            id="necessary_update_of_an_old_title",
+        ),
     ],
 )
 def test_plan_update(client_logged, kind, own_data, save):
@@ -686,11 +692,12 @@ def test_plan_update(client_logged, kind, own_data, save):
     headers, answer = save
     response = client_logged.post(url, data, headers=headers)
 
-    fields = ["pk", "year", "month", "price", *owned]
+    fields = ["pk", "year", "month", "price", *owned, *own_data]
     stored = list(kind.model.objects.values_list(*fields))
+    category = [*_form_values(owned).values(), *own_data.values()]
     assert (response.status_code, _trigger(response), stored) == (
         *answer,
-        [(obj.pk, 1999, 1, 999, *_form_values(owned).values())],
+        [(obj.pk, 1999, 1, 999, *category)],
     )
 
 
@@ -746,7 +753,7 @@ def test_plan_new_prevents_duplicate_category_in_same_year(client_logged):
 
     content = client_logged.post(reverse(NECESSARY.new), data).content.decode()
 
-    message = "1999 metai su 'Expense Type ir XXX'  jau turi tikslą."
+    message = "1999 metai su 'Expense Type ir XXX' jau turi planą."
     stored = NecessaryPlan.objects.values_list("month", "price")
     assert (_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
 
@@ -1012,20 +1019,51 @@ def test_copy_success(main_user, client_logged):
     )
 
 
-def test_copy_fails(client_logged):
+def test_a_copy_draws_no_plan_of_a_closed_fund(main_user, client_logged):
+    select_year(main_user, 2000)
+    for title, closed in (("Closed", 1999), ("Open", None)):
+        fund = SavingTypeFactory(title=title, closed=closed)
+        SavingPlanFactory(year=1999, saving_type=fund)
+    data = {"year_from": "1999", "year_to": "2000", "saving": True}
+
+    response = client_logged.post(reverse("plans:copy"), data)
+
+    content = client_logged.get(reverse("plans:tab_savings")).content.decode()
+    titles = _row_titles(_panel(content, "saving-plans"))
+    assert (response.status_code, _trigger(response), titles) == (
+        204,
+        {"reload": {}},
+        ["Open"],
+    )
+
+
+@pytest.mark.parametrize(
+    "empty_kind, seed, stored",
+    [
+        pytest.param("income", lambda: None, [[], [1999], []], id="no_plan"),
+        pytest.param(
+            "saving",
+            lambda: SavingPlanFactory(year=1999, **CLOSED_SAVING.owner()),
+            [[], [1999], [1999]],
+            id="closed_funds_alone",
+        ),
+    ],
+)
+def test_copy_fails(client_logged, empty_kind, seed, stored):
     # one kind has nothing to copy, so the kind that has a plan stays uncopied too
     ExpensePlanFactory(year=1999)
-    data = {"year_from": "1999", "year_to": "2000", "income": True, "expense": True}
+    seed()
+    data = {"year_from": "1999", "year_to": "2000", empty_kind: True, "expense": True}
 
     content = client_logged.post(reverse("plans:copy"), data).content.decode()
 
-    stored = [
+    actual = [
         list(model.objects.values_list("year", flat=True))
-        for model in (IncomePlan, ExpensePlan)
+        for model in (IncomePlan, ExpensePlan, SavingPlan)
     ]
-    assert (field_errors(content), stored) == (
-        [("income", "Nėra ką kopijuoti.")],
-        [[], [1999]],
+    assert (field_errors(content), actual) == (
+        [(empty_kind, "Nėra ką kopijuoti.")],
+        stored,
     )
 
 

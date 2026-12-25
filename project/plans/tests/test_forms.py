@@ -17,6 +17,7 @@ from ...core.tests.utils import (
 from ...expenses.tests.factories import ExpenseTypeFactory
 from ...incomes.tests.factories import IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
+from ...savings.forms import SavingTypeForm
 from ...savings.tests.factories import SavingTypeFactory
 from ..forms import (
     CopyPlanForm,
@@ -108,24 +109,24 @@ def test_plan_year_out_of_range_is_refused(main_user, year, message):
 @pytest.mark.parametrize(
     "kind, titled, message",
     [
-        pytest.param(DAY, {}, "1999 metai jau turi tikslą.", id="DayPlan"),
+        pytest.param(DAY, {}, "1999 metai jau turi planą.", id="DayPlan"),
         pytest.param(
-            INCOME, {}, "1999 metai su 'Mine'  jau turi tikslą.", id="IncomePlan"
+            INCOME, {}, "1999 metai su 'Mine' jau turi planą.", id="IncomePlan"
         ),
         pytest.param(
-            EXPENSE, {}, "1999 metai su 'Mine'  jau turi tikslą.", id="ExpensePlan"
+            EXPENSE, {}, "1999 metai su 'Mine' jau turi planą.", id="ExpensePlan"
         ),
         # its form adds a check of its own to the one the kinds share
         pytest.param(
             KINDS[SavingPlan],
             {},
-            "1999 metai su 'Mine'  jau turi tikslą.",
+            "1999 metai su 'Mine' jau turi planą.",
             id="SavingPlan",
         ),
         pytest.param(
             NECESSARY,
             {"title": "Rent"},
-            "1999 metai su 'Mine ir Rent'  jau turi tikslą.",
+            "1999 metai su 'Mine ir Rent' jau turi planą.",
             id="NecessaryPlan",
         ),
     ],
@@ -311,6 +312,12 @@ def test_plan_edit_rewrites_only_its_own_rows(main_user, second_user, kind):
     )
 
 
+def _save_edit(user, plan_form, plan, data):
+    form = plan_form(data=data, instance=plan, user=user, today=TODAY)
+    assert form.is_valid(), form.errors
+    form.save()
+
+
 def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
     rent, food = ExpenseTypeFactory(title="Rent"), ExpenseTypeFactory(title="Food")
     mine = {"year": 1999, "expense_type": rent, "title": "Mine"}
@@ -322,9 +329,7 @@ def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
     NecessaryPlanFactory(**{**mine, "expense_type": food}, month=1, price=600)
 
     data = {**mine, "expense_type": rent.pk, **BLANK_MONTHS}
-    form = NecessaryPlanForm(data, instance=january, user=main_user, today=TODAY)
-    assert form.is_valid(), form.errors
-    form.save()
+    _save_edit(main_user, NecessaryPlanForm, january, data)
 
     actual = NecessaryPlan.objects.order_by("price").values_list(
         "year", "expense_type__title", "title", "month", "price"
@@ -335,6 +340,30 @@ def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
         (1999, "Rent", "Other", 1, 500),
         (1999, "Food", "Mine", 1, 600),
     ]
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param({"year": 1999, "title": "TV"}, id="short_title"),
+        pytest.param({"year": 1999, "title": "Rent (flat)"}, id="title_characters"),
+        pytest.param({"year": 1999, "title": " TV "}, id="title_edge_spaces"),
+        pytest.param({"year": 1973, "title": "Rent"}, id="year"),
+    ],
+)
+def test_an_edit_keeps_a_locked_value_older_than_its_rule(main_user, stored):
+    rent, food = ExpenseTypeFactory(title="Rent"), ExpenseTypeFactory(title="Food")
+    january = NecessaryPlanFactory(**stored, expense_type=rent, month=1, price=100)
+
+    data = {"year": 2000, "title": "Posted", "expense_type": food.pk}
+    months = {"january": 2.5, "march": 3}
+    _save_edit(main_user, NecessaryPlanForm, january, {**data, **months})
+
+    actual = NecessaryPlan.objects.order_by("month").values_list(
+        "year", "title", "expense_type__title", "month", "price"
+    )
+    plan = (stored["year"], stored["title"], "Rent")
+    assert list(actual) == [(*plan, 1, 250), (*plan, 3, 300)]
 
 
 def test_a_saving_plan_edit_offers_its_own_closed_fund_alone(main_user):
@@ -356,20 +385,9 @@ def test_a_saving_plan_edit_saves_on_its_own_closed_fund(main_user):
     january = SavingPlanFactory(month=1, price=10_000, **plans)
     SavingPlanFactory(month=2, price=20_000, **plans)
 
-    form = SavingPlanForm(
-        data={
-            "year": 1999,
-            "saving_type": another.pk,
-            "january": 150.00,
-            "february": "",
-            "march": 300.00,
-        },
-        instance=january,
-        user=main_user,
-        today=TODAY,
-    )
-    assert form.is_valid(), form.errors
-    form.save()
+    data = {"year": 1999, "saving_type": another.pk}
+    months = {"january": 150.00, "february": "", "march": 300.00}
+    _save_edit(main_user, SavingPlanForm, january, {**data, **months})
 
     actual = SavingPlan.objects.order_by("month").values_list(
         "saving_type__title", "year", "month", "price", "journal"
@@ -510,10 +528,12 @@ def test_copy_form_starts_filled_in(main_user):
     }
 
 
-def test_copy_checkboxes_name_their_plans(main_user):
+def test_copy_form_names_its_years_and_plans(main_user):
     form = CopyPlanForm(user=main_user, today=TODAY)
 
-    assert {kind: str(form.fields[kind].label) for kind in COPY_CHECKBOX.values()} == {
+    assert {name: str(field.label) for name, field in form.fields.items()} == {
+        "year_from": "Kopijuoti iš",
+        "year_to": "Kopijuoti į",
         "income": "Pajamų planai",
         "expense": "Išlaidų planai",
         "saving": "Taupymo planai",
@@ -577,6 +597,17 @@ def test_copy_refuses_a_kind_it_cannot_copy(main_user, seeded_years, year_to, me
     assert form.errors == {"income": messages}
 
 
+def test_copy_refuses_a_year_holding_a_closed_funds_plan_alone(main_user):
+    SavingPlanFactory(year=1999, saving_type=SavingTypeFactory(title="Open"))
+    closed = SavingTypeFactory(title="Closed", closed=1999)
+    SavingPlanFactory(year=2000, saving_type=closed)
+
+    data = {"year_from": 1999, "year_to": 2000, "saving": True}
+    form = CopyPlanForm(user=main_user, today=TODAY, data=data)
+
+    assert form.errors == {"saving": ["2000 metai jau turi planus."]}
+
+
 COPY_CHECKBOX = {
     IncomePlan: "income",
     ExpensePlan: "expense",
@@ -595,13 +626,13 @@ def _stored_plans(user, kind, year, months):
     return plan
 
 
-def _copy_form(user, kind, year_from):
+def _copy_form(user, kind, year_from, year_to):
     form = CopyPlanForm(
         user=user,
         today=TODAY,
         data={
             "year_from": year_from,
-            "year_to": year_from + 1,
+            "year_to": year_to,
             COPY_CHECKBOX[kind.model]: True,
         },
     )
@@ -610,29 +641,103 @@ def _copy_form(user, kind, year_from):
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_copy_data(main_user, kind):
+def test_copy_data(main_user, second_user, kind):
     plan = _stored_plans(main_user, kind, 1999, [1, 3])
-    kind.factory(
-        journal=main_user.journal,
-        year=1998,
-        month=2,
-        price=200,
-        **_category_of(kind, plan),
-    )
+    owned = _category_of(kind, plan)
+    kind.factory(journal=main_user.journal, year=1998, month=2, price=200, **owned)
+    theirs = {"journal": second_user.journal, **owned}
+    kind.factory(year=1999, month=5, price=500, **theirs)
+    kind.factory(year=2000, month=6, price=600, **theirs)
 
-    _copy_form(main_user, kind, 1999).save()
+    _copy_form(main_user, kind, 1999, 2000).save()
 
     actual = kind.model.objects.order_by("year", "month").values_list(
         "year", "month", "price", "journal", *kind.grouping
     )
-    category = (main_user.journal.pk, *_posted_category_of(kind, plan).values())
+    posted = _posted_category_of(kind, plan).values()
+    category = (main_user.journal.pk, *posted)
+    their_category = (second_user.journal.pk, *posted)
     assert list(actual) == [
         (1998, 2, 200, *category),
         (1999, 1, 100, *category),
         (1999, 3, 300, *category),
+        (1999, 5, 500, *their_category),
         (2000, 1, 100, *category),
         (2000, 3, 300, *category),
+        (2000, 6, 600, *their_category),
     ]
+
+
+@pytest.mark.parametrize(
+    "year_from",
+    [
+        pytest.param(1999, id="to_a_later_year"),
+        pytest.param(2002, id="to_an_earlier_year"),
+    ],
+)
+def test_copy_leaves_out_the_funds_closed_before_its_year(main_user, year_from):
+    closes = {"Before": 1999, "Same": 2000, "After": 2001, "Open": None}
+    for price, (title, closed) in enumerate(closes.items(), start=1):
+        fund = SavingTypeFactory(title=title, closed=closed)
+        plans = {"year": year_from, "saving_type": fund}
+        SavingPlanFactory(**plans, month=1, price=price)
+        SavingPlanFactory(**plans, month=12, price=0)
+
+    _copy_form(main_user, KINDS[SavingPlan], year_from, 2000).save()
+
+    actual = SavingPlan.objects.filter(year=2000).values_list(
+        "saving_type__title", "month", "price"
+    )
+    assert sorted(actual) == [
+        ("After", 1, 3),
+        ("After", 12, 0),
+        ("Open", 1, 4),
+        ("Open", 12, 0),
+        ("Same", 1, 2),
+        ("Same", 12, 0),
+    ]
+
+
+def test_a_closed_fund_keeps_its_close_year_after_a_copy(main_user):
+    closed = SavingTypeFactory(title="Closed", closed=1999)
+    SavingPlanFactory(year=1999, saving_type=closed)
+    SavingPlanFactory(year=1999, saving_type=SavingTypeFactory(title="Open"))
+
+    _copy_form(main_user, KINDS[SavingPlan], 1999, 2000).save()
+
+    form = SavingTypeForm(
+        data={
+            "journal": main_user.journal.pk,
+            "title": "Renamed",
+            "type": "funds",
+            "fee_source": "investment",
+            "closed": 1999,
+        },
+        instance=closed,
+        user=main_user,
+        today=TODAY,
+    )
+    assert form.is_valid(), form.errors
+    form.save()
+
+    closed.refresh_from_db()
+    assert (closed.title, closed.closed) == ("Renamed", 1999)
+
+
+def _copy_funds_query_count(user, year, funds):
+    for i in range(funds):
+        fund = SavingTypeFactory(title=f"Fund {year} {i}", closed=year + 1)
+        SavingPlanFactory(year=year, saving_type=fund)
+
+    kind = KINDS[SavingPlan]
+    return count_queries(lambda: _copy_form(user, kind, year, year + 1).save())
+
+
+def test_copy_query_count_does_not_grow_with_the_funds(main_user):
+    few = _copy_funds_query_count(main_user, 2001, 2)
+    many = _copy_funds_query_count(main_user, 2004, 6)
+
+    assert many == few
 
 
 @pytest.mark.parametrize("ticked", PLAN_KINDS[:2], ids=lambda k: k.model.__name__)
@@ -640,7 +745,7 @@ def test_copy_leaves_the_unticked_kinds_as_they_are(main_user, ticked):
     for kind in PLAN_KINDS:
         kind.factory(journal=main_user.journal, year=1999)
 
-    _copy_form(main_user, ticked, 1999).save()
+    _copy_form(main_user, ticked, 1999, 2000).save()
 
     actual = {
         kind.model: sorted(kind.model.objects.values_list("year", flat=True))
@@ -735,6 +840,26 @@ def test_plan_form_labels_its_category(main_user, plan_form, field, label):
     assert form.fields[field].label == label
 
 
+def test_plan_form_labels_its_year_and_months(main_user):
+    form = DayPlanForm(user=main_user, today=TODAY)
+
+    assert {name: str(field.label) for name, field in form.fields.items()} == {
+        "year": "Metai",
+        "january": "Sausis",
+        "february": "Vasaris",
+        "march": "Kovas",
+        "april": "Balandis",
+        "may": "Gegužė",
+        "june": "Birželis",
+        "july": "Liepa",
+        "august": "Rugpjūtis",
+        "september": "Rugsėjis",
+        "october": "Spalis",
+        "november": "Lapkritis",
+        "december": "Gruodis",
+    }
+
+
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])
 def test_plan_ignores_a_posted_journal(main_user, second_user, editing):
     income_type = IncomeTypeFactory()
@@ -791,9 +916,7 @@ def test_resave_replaces_a_stored_zero_month(
         "february": february,
     }
 
-    form = IncomePlanForm(data=data, instance=january, user=main_user, today=TODAY)
-    assert form.is_valid(), form.errors
-    form.save()
+    _save_edit(main_user, IncomePlanForm, january, data)
 
     actual = IncomePlan.objects.order_by("month").values_list("month", "price")
     assert list(actual) == stored
@@ -835,7 +958,7 @@ def _empty_query_count(main_user, kind, year, months):
 
 def _copy_query_count(main_user, kind, year, months):
     _stored_plans(main_user, kind, year, range(1, months + 1))
-    return count_queries(_copy_form(main_user, kind, year).save)
+    return count_queries(_copy_form(main_user, kind, year, year + 1).save)
 
 
 @pytest.mark.parametrize(
