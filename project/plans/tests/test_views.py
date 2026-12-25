@@ -675,6 +675,12 @@ def test_plan_load_update_form_field_values(
         pytest.param(SAVING, {}, HTMX_SAVE, id="saving_update"),
         pytest.param(DAY, {}, HTMX_SAVE, id="day_update"),
         pytest.param(NECESSARY, {"title": "ABCD"}, HTMX_SAVE, id="necessary_update"),
+        pytest.param(
+            NECESSARY,
+            {"title": "Rent (flat)"},
+            HTMX_SAVE,
+            id="necessary_update_of_an_old_title",
+        ),
     ],
 )
 def test_plan_update(client_logged, kind, own_data, save):
@@ -686,11 +692,12 @@ def test_plan_update(client_logged, kind, own_data, save):
     headers, answer = save
     response = client_logged.post(url, data, headers=headers)
 
-    fields = ["pk", "year", "month", "price", *owned]
+    fields = ["pk", "year", "month", "price", *owned, *own_data]
     stored = list(kind.model.objects.values_list(*fields))
+    category = [*_form_values(owned).values(), *own_data.values()]
     assert (response.status_code, _trigger(response), stored) == (
         *answer,
-        [(obj.pk, 1999, 1, 999, *_form_values(owned).values())],
+        [(obj.pk, 1999, 1, 999, *category)],
     )
 
 

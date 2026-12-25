@@ -312,6 +312,12 @@ def test_plan_edit_rewrites_only_its_own_rows(main_user, second_user, kind):
     )
 
 
+def _save_edit(user, plan_form, plan, data):
+    form = plan_form(data=data, instance=plan, user=user, today=TODAY)
+    assert form.is_valid(), form.errors
+    form.save()
+
+
 def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
     rent, food = ExpenseTypeFactory(title="Rent"), ExpenseTypeFactory(title="Food")
     mine = {"year": 1999, "expense_type": rent, "title": "Mine"}
@@ -323,9 +329,7 @@ def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
     NecessaryPlanFactory(**{**mine, "expense_type": food}, month=1, price=600)
 
     data = {**mine, "expense_type": rent.pk, **BLANK_MONTHS}
-    form = NecessaryPlanForm(data, instance=january, user=main_user, today=TODAY)
-    assert form.is_valid(), form.errors
-    form.save()
+    _save_edit(main_user, NecessaryPlanForm, january, data)
 
     actual = NecessaryPlan.objects.order_by("price").values_list(
         "year", "expense_type__title", "title", "month", "price"
@@ -336,6 +340,30 @@ def test_an_edit_that_empties_every_month_deletes_only_its_own_plan(main_user):
         (1999, "Rent", "Other", 1, 500),
         (1999, "Food", "Mine", 1, 600),
     ]
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        pytest.param({"year": 1999, "title": "TV"}, id="short_title"),
+        pytest.param({"year": 1999, "title": "Rent (flat)"}, id="title_characters"),
+        pytest.param({"year": 1999, "title": " TV "}, id="title_edge_spaces"),
+        pytest.param({"year": 1973, "title": "Rent"}, id="year"),
+    ],
+)
+def test_an_edit_keeps_a_locked_value_older_than_its_rule(main_user, stored):
+    rent, food = ExpenseTypeFactory(title="Rent"), ExpenseTypeFactory(title="Food")
+    january = NecessaryPlanFactory(**stored, expense_type=rent, month=1, price=100)
+
+    data = {"year": 2000, "title": "Posted", "expense_type": food.pk}
+    months = {"january": 2.5, "march": 3}
+    _save_edit(main_user, NecessaryPlanForm, january, {**data, **months})
+
+    actual = NecessaryPlan.objects.order_by("month").values_list(
+        "year", "title", "expense_type__title", "month", "price"
+    )
+    plan = (stored["year"], stored["title"], "Rent")
+    assert list(actual) == [(*plan, 1, 250), (*plan, 3, 300)]
 
 
 def test_a_saving_plan_edit_offers_its_own_closed_fund_alone(main_user):
@@ -357,20 +385,9 @@ def test_a_saving_plan_edit_saves_on_its_own_closed_fund(main_user):
     january = SavingPlanFactory(month=1, price=10_000, **plans)
     SavingPlanFactory(month=2, price=20_000, **plans)
 
-    form = SavingPlanForm(
-        data={
-            "year": 1999,
-            "saving_type": another.pk,
-            "january": 150.00,
-            "february": "",
-            "march": 300.00,
-        },
-        instance=january,
-        user=main_user,
-        today=TODAY,
-    )
-    assert form.is_valid(), form.errors
-    form.save()
+    data = {"year": 1999, "saving_type": another.pk}
+    months = {"january": 150.00, "february": "", "march": 300.00}
+    _save_edit(main_user, SavingPlanForm, january, {**data, **months})
 
     actual = SavingPlan.objects.order_by("month").values_list(
         "saving_type__title", "year", "month", "price", "journal"
@@ -877,9 +894,7 @@ def test_resave_replaces_a_stored_zero_month(
         "february": february,
     }
 
-    form = IncomePlanForm(data=data, instance=january, user=main_user, today=TODAY)
-    assert form.is_valid(), form.errors
-    form.save()
+    _save_edit(main_user, IncomePlanForm, january, data)
 
     actual = IncomePlan.objects.order_by("month").values_list("month", "price")
     assert list(actual) == stored

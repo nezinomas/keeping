@@ -183,6 +183,14 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
             self.fields[name].disabled = True
             self.fields[name].widget.attrs["readonly"] = True
 
+    def _get_validation_exclusions(self):
+        exclude = super()._get_validation_exclusions()
+        if self.instance.pk:
+            # an edit stores its months alone: a locked value may be older than a rule
+            exclude.update(self.Meta.fields)
+
+        return exclude
+
     def _offer(self, field, rows, label):
         self.fields[field].queryset = rows
         self.fields[field].label = label
@@ -277,6 +285,13 @@ class NecessaryPlanForm(ExpenseTypePlanForm):
         service_class = NecessaryPlanModelService
 
         fields = ["year", "expense_type", "title"]
+
+    def clean_title(self):
+        if self.instance.pk:
+            # the field strips it, and the plan's rows are found by the title they hold
+            return self.instance.title
+
+        return self.cleaned_data["title"]
 
 
 class CopyPlanForm(UserTodayMixin, forms.Form):
