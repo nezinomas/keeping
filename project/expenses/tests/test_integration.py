@@ -15,6 +15,7 @@ from ...core.tests.browser import (
 )
 from ...core.tests.utils import REQUIRED, at_least
 from ...journals.models import Journal
+from ..models import Expense
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
 
@@ -153,6 +154,70 @@ class Expenses(Browser):
             "Pienas",
             "123,45",
         )
+
+    def _sum_read(self):
+        """The box's text, its marks as invalid, the price, the errors a user sees."""
+        box = self.page.locator("#id_total_sum")
+        errors = self.page.locator(".item-price + .invalid-feedback").all()
+        marks = (
+            "is-invalid" in box.get_attribute("class").split(),
+            box.get_attribute("aria-invalid") == "true",
+        )
+        return (
+            box.input_value(),
+            marks,
+            self.page.locator("#id_price").input_value(),
+            [error.inner_text() for error in errors if error.is_visible()],
+        )
+
+    def test_an_unreadable_sum_stays_in_its_box(self):
+        self._open_add_expense(self._index_path())
+        self._add_to_the_price("5")
+
+        read = []
+        for text in ("1.500,50", "-5/0", "5//3", "abc"):
+            self._add_to_the_price(text)
+            read.append(self._sum_read())
+        self.page.locator("#id_total_sum").fill("5+")
+        self.page.locator("#id_total_sum").press("Enter")
+        read.append(self._sum_read())
+
+        assert read == [
+            (text, (True, True), "5.00", ["Įveskite skaičių."])
+            for text in ("1.500,50", "-5/0", "5//3", "abc", "5+")
+        ]
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_refuses_an_unreadable_sum(self):
+        self._fill_selects()
+        self._add_to_the_price("5")
+        self.page.locator("#id_total_sum").fill("1.500,50")
+
+        self._press_close_submit()
+
+        # first, as a save takes the form away
+        assert Expense.objects.count() == 0
+        assert self._sum_read() == (
+            "1.500,50",
+            (True, True),
+            "5.00",
+            ["Įveskite skaičių."],
+        )
+
+    def test_a_readable_sum_is_added_to_the_price(self):
+        self._open_add_expense(self._index_path())
+        # its error goes with the next sum read
+        self._add_to_the_price("5+")
+
+        read = []
+        for text in ("5+3", "12,80", "-3", "05,50", "010", ""):
+            self._add_to_the_price(text)
+            read.append(self._sum_read())
+
+        assert read == [
+            ("", (False, False), price, [])
+            for price in ("8.00", "20.80", "17.80", "23.30", "33.30", "33.30")
+        ]
 
     @time_machine.travel("1999-12-01 10:11:12")
     def test_add_two_expenses(self):

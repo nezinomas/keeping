@@ -2,12 +2,15 @@
 {% load i18n %}
 {% load widget_tweaks %}
 
-<div class="item-price">
-    <div>
-        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-        {{ field|add_class:"form-control" }}
+<div>
+    <div class="item-price" data-invalid="{{ field.field.error_messages.invalid }}">
+        <div>
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field|add_class:"form-control"|add_error_class:"is-invalid" }}
+        </div>
+        <div id="div_sum_prices">
+            <button type="button" id="add_price" class="button-secondary">{% translate 'Add' %}</button>
+        </div>
     </div>
-    <div id="div_sum_prices">
-        <button type="button" id="add_price" class="button-secondary">{% translate 'Add' %}</button>
-    </div>
+    <c-field-errors :errors=field.errors />
 </div>
