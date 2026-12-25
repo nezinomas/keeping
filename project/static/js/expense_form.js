@@ -61,6 +61,8 @@ function sumPrices() {
 
     totalField.value = finalPrice.toFixed(2);
     priceField.value = "";
+    // htmx copies the text last drawn into a box that comes back empty
+    priceField.removeAttribute("value");
 };
 
 
@@ -108,9 +110,8 @@ document.getElementById("add_price").addEventListener("click", sumPrices);
 
 
 /*
-Enter allowed in texarea
 Enter on id_total_sum input calls sumPrices()
-Enter disabled on rest of form inputs
+Enter on the rest of form inputs saves the form
 */
 document.querySelector(".modal-form").addEventListener("keypress", (e) => {
     if (e.key === "Enter" && e.target.id === "id_total_sum") {
@@ -118,6 +119,10 @@ document.querySelector(".modal-form").addEventListener("keypress", (e) => {
         sumPrices();
     }
 });
+
+
+// a sum not added yet is part of the price; capture, to run before htmx reads the form
+document.querySelector(".modal-form").addEventListener("submit", sumPrices, { capture: true });
 
 
 htmx.on("htmx:before:swap", resetFormFields);

@@ -13,7 +13,7 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
-from ...core.tests.utils import REQUIRED, at_least
+from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, at_least
 from ...journals.models import Journal
 from ..models import Expense
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
@@ -204,19 +204,110 @@ class Expenses(Browser):
             ["Įveskite skaičių."],
         )
 
+    def _stored_prices(self):
+        return list(Expense.objects.values_list("price", flat=True))
+
+    def _open_insert_form_at_five(self):
+        self._fill_selects()
+        self._add_to_the_price("5")
+
+    def _open_update_form_at_five(self):
+        ExpenseFactory(price=500)
+        self._open_update_form()
+
+    @parameterized.expand(
+        [
+            ("insert", _open_insert_form_at_five, "#_new", "click"),
+            ("insert_and_close", _open_insert_form_at_five, "#_close", "click"),
+            ("enter", _open_insert_form_at_five, "#id_quantity", "enter"),
+            ("update_and_close", _open_update_form_at_five, "#_close", "click"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_adds_the_sum_left_in_the_box(self, _, open_form, target, act):
+        open_form(self)
+        self.page.locator("#id_total_sum").fill("12,80")
+
+        if act == "click":
+            self.page.locator(target).click()
+        else:
+            self.page.locator(target).press("Enter")
+        self.wait_until_idle()
+
+        assert self._stored_prices() == [1780]
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_save_adds_the_sum_once(self):
+        account = AccountFactory()
+        expense_name = ExpenseNameFactory()
+        self._open_add_expense(self._data_path())
+        self._add_to_the_price("5")
+        # htmx puts a text the server drew back into a box drawn empty after it
+        self.page.locator("#id_total_sum").fill("5+")
+        self._press_close_submit()
+        self.page.locator("#id_total_sum").fill("12,80")
+
+        self._press_close_submit()
+        refused = (self._stored_prices(), self._sum_read())
+        self._select(expense_name.parent, expense_name, account)
+        self._press_close_submit()
+
+        assert refused == ([], ("", (False, False), "17.80", []))
+        assert self._stored_prices() == [1780]
+
+    @parameterized.expand(
+        [
+            ("past_the_limit", "10000000", MONEY_TOO_LARGE),
+            ("to_nought", "-5", at_least("0.01")),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_sum_that_takes_the_price_out_of_its_range_is_refused(
+        self, _, total, error
+    ):
+        self._open_insert_form_at_five()
+        self.page.locator("#id_total_sum").fill(total)
+
+        self._press_close_submit()
+
+        # first, as a save takes the form away
+        assert self._stored_prices() == []
+        price_error = self.page.locator("div:has(> #id_price) > .invalid-feedback")
+        assert (price_error.is_visible(), price_error.inner_text()) == (True, error)
+
     def test_a_readable_sum_is_added_to_the_price(self):
         self._open_add_expense(self._index_path())
         # its error goes with the next sum read
         self._add_to_the_price("5+")
 
         read = []
-        for text in ("5+3", "12,80", "-3", "05,50", "010", ""):
+        for text in (
+            "5+3",
+            "12,80",
+            "-3",
+            "05,50",
+            "010",
+            "5*3",
+            "5/0,5",
+            "1 500 €",
+            "",
+        ):
             self._add_to_the_price(text)
             read.append(self._sum_read())
 
         assert read == [
             ("", (False, False), price, [])
-            for price in ("8.00", "20.80", "17.80", "23.30", "33.30", "33.30")
+            for price in (
+                "8.00",
+                "20.80",
+                "17.80",
+                "23.30",
+                "33.30",
+                "48.30",
+                "58.30",
+                "1558.30",
+                "1558.30",
+            )
         ]
 
     @time_machine.travel("1999-12-01 10:11:12")

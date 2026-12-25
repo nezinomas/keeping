@@ -1,5 +1,4 @@
 import contextlib
-import re
 from urllib.parse import urlencode
 
 from django import forms
@@ -69,12 +68,6 @@ class ExpenseNameChoicesMixin:
         name = self.fields["expense_name"].get_bound_field(self, "expense_name")
         expense_type.widget.attrs["hx-target"] = f"#{name.auto_id}"
         expense_type.widget.attrs["hx-trigger"] = "change"
-
-
-_FIGURE = r"([0-9]{1,12}(\.[0-9]*)?|\.[0-9]+)"
-_BY_NOUGHT = r"/[+-]?0*(\.0*)?([^0-9.]|$)"
-# stricter than expense_form.js: a text let through here is not in the price
-_SUM = re.compile(rf"[+-]?{_FIGURE}((?!{_BY_NOUGHT})([*/][+-]?|\+-?|-\+?){_FIGURE})*")
 
 
 class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMixin):
@@ -175,15 +168,12 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self.fields["attachment"].label = _("Attachment")
 
     def clean_total_sum(self):
-        # the page adds a sum to the price and empties the box: one left unread is not
-        # in the price
-        typed = self.cleaned_data["total_sum"]
-        figures = re.sub(r"[^0-9.+/*-]", "", typed.replace(",", "."))
-
-        if typed and not _SUM.fullmatch(figures):
+        # expense_form.js adds a sum it reads to the price, and empties the box, before
+        # it posts: a text left here is not in the price
+        if self.cleaned_data["total_sum"]:
             raise ValidationError(self.fields["total_sum"].error_messages["invalid"])
 
-        return typed
+        return ""
 
     def clean_exception(self):
         exception = self.cleaned_data["exception"]
