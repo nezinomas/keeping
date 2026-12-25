@@ -97,5 +97,5 @@ class NecessaryPlan(models.Model):
         return f"{self.year}/{self.title}"
 
     class Meta:
-        ordering = ["year", "month", "expense_type", "title"]
+        ordering = ["year", "expense_type", "title", "month"]
         unique_together = ("year", "month", "title", "expense_type", "journal")

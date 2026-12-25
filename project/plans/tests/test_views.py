@@ -396,6 +396,28 @@ def test_the_expenses_tab_splits_the_expense_plans_by_necessity(client_logged):
     assert _row_titles(everyday) == ["Maistas"]
 
 
+def test_the_extra_necessary_plans_stand_by_type_then_title(client_logged, main_user):
+    select_year(main_user, 1999)
+    zoo, auto = ExpenseTypeFactory(title="Zoo"), ExpenseTypeFactory(title="Auto")
+    # each plan's months stand among another's
+    for expense_type, title, months in (
+        (zoo, "Feed", (1, 4)),
+        (auto, "Rent", (2, 5)),
+        (auto, "Fuel", (3, 6)),
+    ):
+        plan = {"year": 1999, "expense_type": expense_type, "title": title}
+        for month in months:
+            NecessaryPlanFactory(**plan, month=month)
+
+    content = client_logged.get(reverse("plans:tab_expenses")).content.decode()
+
+    assert _row_titles(_panel(content, "necessary-plans")) == [
+        "Fuel (Auto)",
+        "Rent (Auto)",
+        "Feed (Zoo)",
+    ]
+
+
 def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_logged):
     content = client_logged.get(reverse("plans:tab_expenses")).content.decode()
 
