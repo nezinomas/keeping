@@ -15,6 +15,7 @@ from ...services.chart_summary import (
     monthly_means,
     year_net,
 )
+from ..helper import quiet_build
 
 TODAY = date(1999, 1, 1)
 
@@ -406,11 +407,12 @@ def _figures(charts):
 def test_a_span_keeps_its_years_figures_as_all_years_draw_them(main_user):
     salary = IncomeTypeFactory(title="Alga", type="salary")
     other = IncomeTypeFactory(title="Kita", type="other")
-    for step, year in enumerate(range(2000, 2012), start=1):
-        IncomeFactory(date=date(year, 1, 1), price=1200 * step, income_type=salary)
-        IncomeFactory(date=date(year, 2, 1), price=100 * step, income_type=other)
-        ExpenseFactory(date=date(year, 1, 1), price=700 * step)
-    ExpenseFactory(date=date(2009, 6, 1), price=50000)
+    with quiet_build(main_user):
+        for step, year in enumerate(range(2000, 2012), start=1):
+            IncomeFactory(date=date(year, 1, 1), price=1200 * step, income_type=salary)
+            IncomeFactory(date=date(year, 2, 1), price=100 * step, income_type=other)
+            ExpenseFactory(date=date(year, 1, 1), price=700 * step)
+        ExpenseFactory(date=date(2009, 6, 1), price=50000)
     today = date(2011, 12, 31)
     years = list(range(2007, 2012))
     _, every_year = _figures(load_service(main_user, today, ALL))
@@ -436,10 +438,11 @@ def test_a_span_keeps_its_years_figures_as_all_years_draw_them(main_user):
 def test_the_income_types_follow_their_total_over_the_span(main_user, span, order):
     alfa = IncomeTypeFactory(title="Alfa")
     beta = IncomeTypeFactory(title="Beta")
-    for year in range(2000, 2012):
-        IncomeFactory(date=date(year, 1, 1), price=300, income_type=beta)
-    IncomeFactory(date=date(2001, 1, 1), price=9000, income_type=alfa)
-    IncomeFactory(date=date(2010, 1, 1), price=100, income_type=alfa)
+    with quiet_build(main_user):
+        for year in range(2000, 2012):
+            IncomeFactory(date=date(year, 1, 1), price=300, income_type=beta)
+        IncomeFactory(date=date(2001, 1, 1), price=9000, income_type=alfa)
+        IncomeFactory(date=date(2010, 1, 1), price=100, income_type=alfa)
     charts = load_service(main_user, date(2011, 12, 31), span)
 
     assert [kind["name"] for kind in charts["chart_incomes_types"]["data"]] == order

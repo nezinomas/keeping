@@ -29,7 +29,7 @@ from ....savings.tests.factories import (
     SavingTypeFactory,
 )
 from ...tests.factories import AccountWorthFactory, SavingWorthFactory
-from ...tests.helper import quiet_syncs
+from ...tests.helper import quiet_build, quiet_syncs
 
 pytestmark = pytest.mark.django_db
 
@@ -380,11 +380,12 @@ def test_an_owners_years_follow_its_close_year(
 ):
     # past every close: a sync that read the forms' lists would leave those owners out
     select_year(main_user, 2010)
-    owner = owner_factory(title="SEB", closed=closed)
-    entry_factory(price=100, date=date(1999, 1, 1), **{owner_field: owner})
-    # another owner's row carries the journal's years on to 2002
-    other = owner_factory(title="IB")
-    entry_factory(price=50, date=date(2001, 1, 1), **{owner_field: other})
+    with quiet_build(main_user):
+        owner = owner_factory(title="SEB", closed=closed)
+        entry_factory(price=100, date=date(1999, 1, 1), **{owner_field: owner})
+        # another owner's row carries the journal's years on to 2002
+        other = owner_factory(title="IB")
+        entry_factory(price=50, date=date(2001, 1, 1), **{owner_field: other})
 
     owner.closed = saved
     owner.save()

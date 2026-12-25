@@ -15,6 +15,7 @@ from ...services.chart_summary_expenses import (
     expense_table,
     load_service,
 )
+from ..helper import quiet_build
 
 X = PickerType(1, "X", 0, ())
 Y = PickerType(2, "Y", 0, ())
@@ -168,7 +169,8 @@ def _years_and_total(user, span):
     ],
 )
 def test_a_span_keeps_its_years_each_drawn_as_at_every_span(main_user, span, expected):
-    _twelve_years()
+    with quiet_build(main_user):
+        _twelve_years()
 
     assert _years_and_total(main_user, span) == expected
 
@@ -334,6 +336,7 @@ AGURKAI_FIVE = [0, 0, 500, 200, 0]
 def test_small_charts_draw_the_spans_years_on_one_y_top(
     main_user, span, columns, expected
 ):
-    _seed_types(main_user)
+    with quiet_build(main_user):
+        _seed_types(main_user)
 
     assert _small_charts(main_user, span, columns) == expected

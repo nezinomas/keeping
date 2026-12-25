@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from functools import cache
 
 import pytest
 import time_machine
@@ -18,8 +19,33 @@ from ..signals.helpers import buy, worth
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(name="drawn", scope="module")
+def fixture_drawn(draw_once):
+    """The page at `path` on `today` over what `seed(*rows)` saves, drawn once for the
+    rows of a test that read it."""
+
+    @cache
+    def drawn(today, path, seed, *rows):
+        with (
+            time_machine.travel(today),
+            draw_once(date(1999, 1, 1)) as (user, client),
+        ):
+            with quiet_build(user):
+                seed(*rows)
+            return client.get(path).content.decode()
+
+    return drawn
+
+
 SPENT_MORE = ((1999, 1, 3), (2000, 2, 4))
 ELEVEN_YEARS = tuple((year, 1, 1) for year in range(1990, 2001))
+
+
+def _earned_and_spent(*years):
+    salary = IncomeTypeFactory(title="Alga", type="salary")
+    for year, income, expense in years:
+        IncomeFactory(date=date(year, 1, 1), price=income, income_type=salary)
+        ExpenseFactory(date=date(year, 1, 1), price=expense)
 
 
 def _balance(records, categories, incomes, expenses, year_net, states):
@@ -94,7 +120,7 @@ THIS_YEAR = ((2000, 1, 1),)
 
 # each (year, income, expense) on its 1 January; a chart is a container by its data,
 # a head script, a titled Panel; one year draws the notice instead (Q05.6, Q05.7)
-@time_machine.travel("2000-1-1")
+@pytest.mark.no_main_user
 @pytest.mark.parametrize(
     "path, years, read, expected",
     [
@@ -236,14 +262,9 @@ THIS_YEAR = ((2000, 1, 1),)
     ],
 )
 def test_the_summary_draws_each_chart_from_its_years(
-    client_logged, path, years, read, expected
+    drawn, path, years, read, expected
 ):
-    salary = IncomeTypeFactory(title="Alga", type="salary")
-    for year, income, expense in years:
-        IncomeFactory(date=date(year, 1, 1), price=income, income_type=salary)
-        ExpenseFactory(date=date(year, 1, 1), price=expense)
-
-    assert read(client_logged.get(path).content.decode()) == expected
+    assert read(drawn("2000-01-01", path, _earned_and_spent, *years)) == expected
 
 
 # the Span is spelled 5, 10 or all, any other value is no page; Q1: the legacy page's
@@ -345,10 +366,12 @@ def _span_in_body(content):
         ),
     ],
 )
+@pytest.mark.no_main_user
 def test_the_summary_at_each_span_links_its_spans_and_names_itself(
-    client_logged, path, read, expected
+    drawn, path, read, expected
 ):
-    assert read(client_logged.get(path).content.decode()) == expected
+    # no income or expense: an empty Tab
+    assert read(drawn("2000-01-01", path, _earned_and_spent)) == expected
 
 
 SUBNAV_OOB = re.compile(
@@ -475,7 +498,7 @@ SAVED_DAY = "2001-01-15"
 FUND = "Fondas A"
 
 
-def _saved(years):
+def _saved(*years):
     """Each (year, incomes, savings) as an income and a saving on its 1 January; an
     expense alone makes a year with neither a year of rows."""
     fund = SavingTypeFactory(title=FUND)
@@ -498,14 +521,16 @@ def _saved_year(content, year):
 
 # Q39, A4: savings and incomes, savings alone, incomes alone, neither; each year's
 # chart point
-FOUR_YEARS = [
+FOUR_YEARS = (
     (1998, 0, 0),
     (1999, 400_000, 0),
     (2000, 0, 100_000),
     (2001, 400_000, 100_000),
-]
+)
 # 1990–2001: each year 1.000,00 of incomes and (year − 1989) × 10,00 of savings
-TWELVE_YEARS = [(year, 100_000, (year - 1989) * 1000) for year in range(1990, 2002)]
+TWELVE_YEARS = tuple(
+    (year, 100_000, (year - 1989) * 1000) for year in range(1990, 2002)
+)
 SAVED_CARDS = [
     ("Sutaupyta 2001", "120", "12,0%", "neutral"),
     ("5 metų vidurkis", "10,0%", "1997–2001", "neutral"),
@@ -526,19 +551,19 @@ def _saving_before_first_record():
 
 def _four_years(read, expected, name):
     return pytest.param(
-        lambda: _saved(FOUR_YEARS), "/summary/saved/5/", read, expected, id=name
+        _saved, FOUR_YEARS, "/summary/saved/5/", read, expected, id=name
     )
 
 
 def _twelve_years(path, read, expected, name):
-    return pytest.param(lambda: _saved(TWELVE_YEARS), path, read, expected, id=name)
+    return pytest.param(_saved, TWELVE_YEARS, path, read, expected, id=name)
 
 
 # A2, A6, C8: Cards read every year, the chart the Span's, each year alike at every
 # Span; the years come from the rows too, a Coming year's (Q04.6) and a Saving's
-@time_machine.travel(SAVED_DAY)
+@pytest.mark.no_main_user
 @pytest.mark.parametrize(
-    "seed, path, read, expected",
+    "seed, rows, path, read, expected",
     [
         _four_years(
             lambda content: _saved_year(content, 2001),
@@ -592,9 +617,10 @@ def _twelve_years(path, read, expected, name):
         _twelve_years("/summary/saved/all/", tab_cards, SAVED_CARDS, "cards_all"),
         # the largest share before the Span's years
         pytest.param(
-            lambda: _saved(
-                [(1990, 100_000, 90_000)]
-                + [(year, 100_000, 10_000) for year in range(1997, 2002)]
+            _saved,
+            (
+                (1990, 100_000, 90_000),
+                *((year, 100_000, 10_000) for year in range(1997, 2002)),
             ),
             "/summary/saved/5/",
             tab_cards,
@@ -624,7 +650,8 @@ def _twelve_years(path, read, expected, name):
             "chart_all",
         ),
         pytest.param(
-            lambda: _saved([(2001, 400_000, 100_000), (2002, 200_000, 0)]),
+            _saved,
+            ((2001, 400_000, 100_000), (2002, 200_000, 0)),
             "/summary/saved/5/",
             lambda content: _saved_year(content, 2002),
             [200_000, 0],
@@ -632,6 +659,7 @@ def _twelve_years(path, read, expected, name):
         ),
         pytest.param(
             _saving_before_first_record,
+            (),
             "/summary/saved/all/",
             lambda content: _saved_year(content, 1997),
             [0, 100_000],
@@ -640,12 +668,9 @@ def _twelve_years(path, read, expected, name):
     ],
 )
 def test_the_saved_tab_draws_each_year_of_its_rows(
-    main_user, client_logged, seed, path, read, expected
+    drawn, seed, rows, path, read, expected
 ):
-    with quiet_build(main_user):
-        seed()
-
-    assert read(client_logged.get(path).content.decode()) == expected
+    assert read(drawn(SAVED_DAY, path, seed, *rows)) == expected
 
 
 def _cards(content):

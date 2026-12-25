@@ -1,5 +1,6 @@
 import json
 import re
+from contextlib import contextmanager
 from datetime import date
 from html import unescape
 
@@ -13,9 +14,10 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ..helper import NOTICE, span_items, span_line
+from ..helper import NOTICE, quiet_syncs, span_items, span_line
 
-pytestmark = pytest.mark.django_db
+# the Tab reads no balance
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 # the running year 2000: the first record's 1999 and 2000 are the Span's years
 TODAY = "2000-06-01"
@@ -325,6 +327,29 @@ def _labels(content):
     )
 
 
+@pytest.fixture(name="picker_tab", scope="module")
+def fixture_picker_tab(django_db_setup, draw_once):
+    """The Tab with a name and a type of nothing chosen, and its items' values."""
+    with (
+        time_machine.travel(TODAY),
+        draw_once(date(1999, 1, 1)) as (_, client),
+    ):
+        with quiet_syncs():
+            cucumbers = ExpenseTypeFactory(title="Agurkai")
+            lamb = ExpenseNameFactory(title="ėriukas", parent=cucumbers)
+            beans = ExpenseNameFactory(title="Fasolė", parent=cucumbers)
+            ExpenseFactory(expense_type=cucumbers, expense_name=lamb, price=123_456)
+            lollipops = ExpenseTypeFactory(title="čiulpinukai")
+            bread = ExpenseTypeFactory(title="Duona")
+        ids = {
+            "cucumbers": str(cucumbers.pk),
+            "names": [f"{cucumbers.pk}:{lamb.pk}", f"{cucumbers.pk}:{beans.pk}"],
+            "chosen": str(lollipops.pk),
+            "duona": str(bread.pk),
+        }
+        return _get(client, _types(ids["names"][0], lollipops.pk)), ids
+
+
 # A6: every type with its total and its names under it, by the Lithuanian key, the
 # chosen ones ticked
 @pytest.mark.parametrize(
@@ -364,22 +389,9 @@ def _labels(content):
         ),
     ],
 )
-def test_the_picker_lists_each_type_its_total_and_its_names(
-    client_logged, read, expected
-):
-    cucumbers = ExpenseTypeFactory(title="Agurkai")
-    lamb = ExpenseNameFactory(title="ėriukas", parent=cucumbers)
-    beans = ExpenseNameFactory(title="Fasolė", parent=cucumbers)
-    ExpenseFactory(expense_type=cucumbers, expense_name=lamb, price=123_456)
-    lollipops = ExpenseTypeFactory(title="čiulpinukai")
-    bread = ExpenseTypeFactory(title="Duona")
-    ids = {
-        "cucumbers": str(cucumbers.pk),
-        "names": [f"{cucumbers.pk}:{lamb.pk}", f"{cucumbers.pk}:{beans.pk}"],
-        "chosen": str(lollipops.pk),
-        "duona": str(bread.pk),
-    }
-    content = _get(client_logged, _types(ids["names"][0], lollipops.pk))
+@pytest.mark.no_main_user
+def test_the_picker_lists_each_type_its_total_and_its_names(picker_tab, read, expected):
+    content, ids = picker_tab
 
     assert read(content) == expected(ids)
 
@@ -429,8 +441,46 @@ def _other_tabs(content):
     ]
 
 
+# a selection's query, then its types as the picker keeps them: an unknown one dropped,
+# nothing ticked, or the six biggest in the picker's order
+SELECTIONS = {
+    "kept": ("?types={coffee}&types=abc", "{coffee}"),
+    "nothing_ticked": ("?types=", ""),
+    "the_six_biggest": ("", "{bread}&types={coffee}"),
+}
+
+
+@contextmanager
+def _coffee_and_more_spent(draw_once):
+    """For a module-scoped fixture: the client of a user who spent on coffee, then less
+    on bread, and the two types' pks by name."""
+    with (
+        time_machine.travel(TODAY),
+        draw_once(date(1999, 1, 1)) as (_, client),
+    ):
+        with quiet_syncs():
+            coffee, _ = _spent("Kava", "Kita", 300)
+            bread, _ = _spent("Duona", "Kita", 200)
+        yield client, {"coffee": coffee.pk, "bread": bread.pk}
+
+
+@pytest.fixture(name="selected_tabs", scope="module")
+def fixture_selected_tabs(django_db_setup, draw_once):
+    """By selection, the Tab at 10 years and the query of the selection as kept."""
+    with _coffee_and_more_spent(draw_once) as (client, pks):
+        return {
+            name: (
+                client.get(
+                    f"/summary/expenses/10/{asked.format(**pks)}"
+                ).content.decode(),
+                "?types=" + kept.format(**pks),
+            )
+            for name, (asked, kept) in SELECTIONS.items()
+        }
+
+
 # A7: the Span items and the reload listener carry the open selection, as the picker
-# kept it; the tab row's other Tabs and the picker's own form do not. The selection:
+# kept it; the tab row's other Tabs and the picker's own form do not
 @pytest.mark.parametrize(
     "read, expected",
     [
@@ -464,26 +514,22 @@ def _other_tabs(content):
         ),
     ],
 )
-# as asked and kept, nothing ticked, or the six biggest in the picker's order
-@pytest.mark.parametrize(
-    "asked, kept",
-    [
-        pytest.param(
-            lambda coffee: f"?types={coffee}&types=abc", "{coffee}", id="kept"
-        ),
-        pytest.param(lambda coffee: "?types=", "", id="nothing_ticked"),
-        pytest.param(lambda coffee: "", "{bread}&types={coffee}", id="the_six_biggest"),
-    ],
-)
+@pytest.mark.parametrize("selection", SELECTIONS)
+@pytest.mark.no_main_user
 def test_only_the_span_links_and_the_reload_carry_the_selection(
-    client_logged, read, expected, asked, kept
+    selected_tabs, read, expected, selection
 ):
-    coffee, _ = _spent("Kava", "Kita", 300)
-    bread, _ = _spent("Duona", "Kita", 200)
-    query = "?types=" + kept.format(coffee=coffee.pk, bread=bread.pk)
-    url = f"/summary/expenses/10/{asked(coffee.pk)}"
+    content, query = selected_tabs[selection]
 
-    assert read(client_logged.get(url).content.decode()) == expected(query)
+    assert read(content) == expected(query)
+
+
+@pytest.fixture(name="ticked_answer", scope="module")
+def fixture_ticked_answer(django_db_setup, draw_once):
+    """The answer to a tick of coffee, and coffee's pk."""
+    with _coffee_and_more_spent(draw_once) as (client, pks):
+        url = f"{URL}?types=&types={pks['coffee']}"
+        return client.get(url, headers=RESULTS), pks["coffee"]
 
 
 # a tick swaps the results alone: the chips and the table, the count, the reload and
@@ -552,11 +598,11 @@ def test_only_the_span_links_and_the_reload_carry_the_selection(
         ),
     ],
 )
-def test_a_tick_swaps_the_results_alone(client_logged, read, expected):
-    coffee, _ = _spent("Kava", "Kita", 300)
-    response = client_logged.get(f"{URL}?types=&types={coffee.pk}", headers=RESULTS)
+@pytest.mark.no_main_user
+def test_a_tick_swaps_the_results_alone(ticked_answer, read, expected):
+    response, coffee = ticked_answer
 
-    assert read(response) == expected(coffee.pk)
+    assert read(response) == expected(coffee)
 
 
 def _table_rows(content):

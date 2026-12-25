@@ -231,14 +231,15 @@ def test_load_service_orders_the_expense_types(main_user, first, second, expect)
 def test_load_service_orders_a_types_rows(main_user, names, other, expect):
     main_user.year = 1999
     expense_type = ExpenseTypeFactory(title="A")
-    for title, price in names:
-        ExpenseFactory(
-            date=date(1999, 1, 1),
-            price=price,
-            expense_type=expense_type,
-            expense_name=ExpenseNameFactory(title=title, parent=expense_type),
-        )
-    other()
+    with quiet_build(main_user):
+        for title, price in names:
+            ExpenseFactory(
+                date=date(1999, 1, 1),
+                price=price,
+                expense_type=expense_type,
+                expense_name=ExpenseNameFactory(title=title, parent=expense_type),
+            )
+        other()
 
     tables = {table["title"]: table for table in load_service(main_user, "expenses")}
 

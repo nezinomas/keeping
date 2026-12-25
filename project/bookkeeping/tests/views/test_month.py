@@ -952,17 +952,19 @@ def test_planas_draws_a_card_per_row_with_its_fact_plan_and_signed_delta(
     main_user.year = 1999
     main_user.month = 1
     main_user.save()
-    IncomeFactory(date=date(1999, 1, 3), price=123456)
+    # the Month tabs read no balance row
+    with quiet_syncs():
+        IncomeFactory(date=date(1999, 1, 3), price=123456)
+        ExpenseFactory(
+            date=date(1999, 1, 2),
+            price=34567,
+            expense_type=ExpenseTypeFactory(necessary=False),
+            exception=False,
+        )
+        buy(SavingTypeFactory(), 5000, when=date(1999, 1, 4))
     # the expenses' plan starts from the year's median Income plan, not January's
     for month, price in zip(range(1, 13), [100000] + [90000] * 11, strict=True):
         IncomePlanFactory(year=1999, month=month, price=price)
-    ExpenseFactory(
-        date=date(1999, 1, 2),
-        price=34567,
-        expense_type=ExpenseTypeFactory(necessary=False),
-        exception=False,
-    )
-    buy(SavingTypeFactory(), 5000, when=date(1999, 1, 4))
     # 48,46 draws 48,5: the delta is 48,5 less 31,4, where the cents' difference,
     # 17,035…, reads 17,0
     DayPlanFactory(year=1999, month=1, price=4846)
@@ -1199,6 +1201,8 @@ def test_a_month_path_nothing_serves_is_a_404(path, client_logged):
     assert response.status_code == 404
 
 
+# an opened day reads no balance row
+@pytest.mark.usefixtures("quiet_syncs")
 @pytest.mark.parametrize(
     "markup, drawn",
     [
