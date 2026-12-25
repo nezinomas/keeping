@@ -439,6 +439,8 @@ def test_saving_date_after_the_parent_closed(
     main_user.year = 1999
     main_user.journal.first_record = date(1998, 1, 1)
     main_user.journal.save()
+    # first, so the account and the Fund share no pk: a lookup of the other's is seen
+    AccountFactory(title="Spare")
     a = AccountFactory(closed=account_closed)
     t = SavingTypeFactory(closed=fund_closed)
 

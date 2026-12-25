@@ -371,6 +371,8 @@ by_owner_field = pytest.mark.parametrize("name, field", OWNER_FIELDS)
 
 
 def _owners(owner_form, *closed_fields):
+    # first, so no Fund and account below share a pk: a lookup of the other's is seen
+    AccountFactory(title="Spare")
     return {
         field: factory(
             title=f"Owner {field}", closed=1999 if field in closed_fields else None
