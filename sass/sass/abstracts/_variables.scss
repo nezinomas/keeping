@@ -87,10 +87,9 @@ $stripe: rgba($ink, 0.035);
 
 // the one data hue
 $data: #16699b;
-// its alphas: an area's wash, a bar's tint, a back Profile layer's fill and edge
+// its alphas: an area's wash, a bar's tint, an area's line
 $data-wash: rgba($data, 0.12);
 $data-tint: rgba($data, 0.22);
-$data-faint: rgba($data, 0.09);
 $data-edge: rgba($data, 0.35);
 
 // the second measure, for the one chart that carries two: the Habits profile
