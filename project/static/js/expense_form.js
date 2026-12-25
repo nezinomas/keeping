@@ -1,19 +1,57 @@
+// The figure a typed sum comes to, 0 for an empty box; NaN when it cannot be read.
+function readSum(text) {
+    if (!text.trim()) {
+        return 0;
+    }
+
+    // eval reads a figure's leading nought as octal: 010 is 8, 05.50 an error
+    const sum = text
+        .replace(/,/g, ".")
+        .replace(/[^\d\-\.\+\/\*]/g, "")
+        .replace(/(?<![\d.])0+(?=\d)/g, "");
+    // to eval a comment starts here, and the rest would go unsaid
+    if (/\/[/*]/.test(sum)) {
+        return NaN;
+    }
+    try {
+        const figure = eval(sum);
+        return Number.isFinite(figure) ? figure : NaN;
+    } catch (e) {
+        return NaN;
+    }
+}
+
+
+// The server's own error for the box, or none.
+function showSumError(box, unread) {
+    const row = box.closest(".item-price");
+
+    box.classList.toggle("is-invalid", unread);
+    box.removeAttribute("aria-invalid");
+    if (row.nextElementSibling?.matches(".invalid-feedback")) {
+        row.nextElementSibling.remove();
+    }
+    if (unread) {
+        box.setAttribute("aria-invalid", "true");
+        const error = document.createElement("div");
+        error.className = "invalid-feedback";
+        error.textContent = row.dataset.invalid;
+        row.after(error);
+    }
+}
+
+
 /* sum prices */
 function sumPrices() {
     let totalField = document.getElementById("id_price");
     let priceField = document.getElementById("id_total_sum");
 
     let totalValue = parseFloat(totalField.value) || 0;
-    let priceValue = priceField.value.replace(/,/g, ".");
+    let priceValue = readSum(priceField.value);
 
-    // Safely evaluate the expression, removing non-mathematical characters
-    try {
-        priceValue = eval(priceValue.replace(/[^\d\-\.\+\/\*]/g, ""));
-        if (!priceValue || priceValue === Infinity) {
-            priceValue = 0;
-        }
-    } catch (e) {
-        priceValue = 0;
+    showSumError(priceField, Number.isNaN(priceValue));
+    if (Number.isNaN(priceValue)) {
+        return;
     }
 
     let finalPrice = totalValue + priceValue;
