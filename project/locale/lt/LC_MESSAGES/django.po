@@ -1785,7 +1785,7 @@ msgid "Full price"
 msgstr "Visa kaina"
 
 #: .\project\expenses\forms.py:144 .\project\expenses\forms.py:231
-#: .\project\expenses\views\expenses_type.py:37 .\project\plans\forms.py:231
+#: .\project\expenses\views\expenses_type.py:37 .\project\plans\forms.py:228
 msgid "Expense type"
 msgstr "Išlaidų rūšis"
 
@@ -1956,41 +1956,41 @@ msgstr "Trinti pensijas"
 msgid "Years"
 msgstr "Metai"
 
-#: .\project\plans\forms.py:193
+#: .\project\plans\forms.py:192
 #, python-format
 msgid "Plan for %(year)s already exists."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\plans\forms.py:195
+#: .\project\plans\forms.py:194
 msgid " and "
 msgstr " ir "
 
-#: .\project\plans\forms.py:92
+#: .\project\plans\forms.py:127
 msgid "At least one month needs a sum."
 msgstr "Reikia įvesti bent vieno mėnesio sumą."
 
-#: .\project\plans\forms.py:196
+#: .\project\plans\forms.py:195
 #, python-format
 msgid "A plan for %(year)s with %(values)s already exists."
 msgstr "%(year)s metai su %(values)s  jau turi tikslą."
 
-#: .\project\plans\forms.py:221
+#: .\project\plans\forms.py:220
 msgid "Income type"
 msgstr "Pajamų rūšis"
 
-#: .\project\plans\forms.py:255
+#: .\project\plans\forms.py:251
 msgid "Saving type"
 msgstr "Taupymas"
 
-#: .\project\plans\forms.py:317
+#: .\project\plans\forms.py:307
 msgid "At least one plan needs to be selected."
 msgstr "Reikia pažymėti nors vieną planą."
 
-#: .\project\plans\forms.py:345
+#: .\project\plans\forms.py:335
 msgid "Copy from"
 msgstr "Kopijuoti iš"
 
-#: .\project\plans\forms.py:346
+#: .\project\plans\forms.py:336
 msgid "Copy to"
 msgstr "Kopijuoti į"
 
@@ -2014,11 +2014,11 @@ msgstr "Dienos planai"
 msgid "Plans for additional necessary expenses"
 msgstr "Papildomų būtinų išlaidų planus"
 
-#: .\project\plans\forms.py:359
+#: .\project\plans\forms.py:349
 msgid "There is nothing to copy."
 msgstr "Nėra ką kopijuoti."
 
-#: .\project\plans\forms.py:360
+#: .\project\plans\forms.py:350
 #, python-format
 msgid "%(year)s year already has plans."
 msgstr "%(year)s metai jau turi planus."
