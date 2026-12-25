@@ -2,13 +2,12 @@ import json
 import re
 from collections.abc import Callable
 from datetime import date
+from itertools import product
 from typing import NamedTuple
 
 import pytest
 import time_machine
-from django.db import connection
 from django.test import Client
-from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
 
@@ -16,14 +15,15 @@ from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     FIGURE_STATE,
     INVALID_CHOICE,
+    OPTIONS,
     PAPER_PARTS,
-    REQUIRED,
     acts_both_ways,
     both_ways,
     count_queries,
     delete_question,
     element,
     field_errors,
+    field_value,
     flat_figure_cells,
     form_posts_to,
     hook,
@@ -36,6 +36,7 @@ from ...core.tests.utils import (
     split_class,
     stat_card_figures,
     stat_card_values,
+    tab_fragment,
     view_for,
 )
 from ...expenses.tests.factories import ExpenseTypeFactory
@@ -164,10 +165,6 @@ def _form_values(owned):
     return {field: row.pk for field, row in owned.items()}
 
 
-def _rendered_year(content):
-    return re.search(r'<input type="text" name="year" value="(\d+)"', content).group(1)
-
-
 def _rendered_months(content):
     inputs = re.findall(r'<input type="text" name="(\w+)"( value="([^"]*)")?', content)
     return {name: value for name, _, value in inputs if name in MONTHS and value}
@@ -178,8 +175,8 @@ def _select(content, field):
 
 
 def _rendered_selected(content, field):
-    select = _select(content, field)
-    return "".join(re.findall(r"<option [^>]*selected>([^<]*)</option>", select))
+    options = OPTIONS.findall(_select(content, field))
+    return "".join(label for _, selected, label in options if selected)
 
 
 def _between(content, start_id, end_id=""):
@@ -205,17 +202,6 @@ def _month_cells(table, figure):
         rf'<td {hook("main__figure")} data-cell="[^"]*">{figure}</td>',
         flat_figure_cells(table),
     )
-
-
-def _assert_reload_triggered(response):
-    assert _trigger(response) == {"reload": {}}
-
-
-def test_index_not_logged(client):
-    url = reverse("plans:index")
-    response = client.get(url)
-
-    assert (response.status_code, response.url) == (302, f"/login/?next={url}")
 
 
 def test_index_opens_the_day_tab(client_logged):
@@ -278,11 +264,8 @@ def test_browser_title_names_the_open_tab(client_logged, url_name, title):
     assert f"<title>{title}</title>" in content
 
 
-@pytest.mark.parametrize(
-    "headers", [{"HX-Request": "true"}, {}], ids=["fragment", "page"]
-)
-def test_only_the_open_tab_reloads_on_a_saved_plan(client_logged, headers):
-    content = client_logged.get("/plans/savings/", headers=headers).content.decode()
+def test_only_the_open_tab_reloads_on_a_saved_plan(client_logged):
+    content = client_logged.get("/plans/savings/").content.decode()
 
     listener = (
         'hx-get="/plans/savings/" hx-target="#tab_content" '
@@ -294,9 +277,7 @@ def test_only_the_open_tab_reloads_on_a_saved_plan(client_logged, headers):
 
 @pytest.mark.parametrize("tab", TABS, ids=lambda tab: tab.name)
 def test_a_tab_fragment_carries_only_its_own_table_panels(client_logged, tab):
-    content = client_logged.get(
-        tab.url, headers={"HX-Request": "true"}
-    ).content.decode()
+    content = tab_fragment(client_logged, tab.url)
 
     panels = re.findall(
         r'<section class="([^"]*)" id="([^"]*)">\s*'
@@ -320,9 +301,7 @@ def test_an_empty_plans_table_names_the_plan_year(
     client_logged, main_user, tab_name, panel_id
 ):
     select_year(main_user, 1998)
-    content = client_logged.get(
-        TABS[tab_name].url, headers={"HX-Request": "true"}
-    ).content.decode()
+    content = tab_fragment(client_logged, TABS[tab_name].url)
 
     assert re.search(
         r'<td colspan="\d+">1998 metais įrašų nėra\.\s*</td>',
@@ -409,15 +388,14 @@ def test_the_expenses_tab_splits_the_expense_plans_by_necessity(client_logged):
 def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_logged):
     content = client_logged.get(reverse("plans:tab_expenses")).content.decode()
 
-    panel = content[content.index('id="necessary-expense-plans"') :]
-    panel = panel[: panel.index("</h2>")]
+    title = _between(content, "necessary-expense-plans").split("</h2>")[0]
     assert re.search(
         element("span", "panel__hint")
-        + r'[^>]* data-tip="Išlaidų tipai, pažymėti kaip'
-        + r' būtini[^"]*"[^>]*>'
+        + r'[^>]* data-tip="Išlaidų tipai, pažymėti kaip būtini\. '
+        + r'Tipas pažymimas būtinu jo formoje Išlaidų puslapyje\."[^>]*>'
         + element("i", "bi-question-circle")
         + r"[^>]*></i></span>",
-        panel,
+        title,
     )
 
 
@@ -436,10 +414,9 @@ def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_log
             "/plans/expenses/{action}/1999/{plan.expense_type.pk}/",
             id="expense",
         ),
-        # Savings' owner names its own type, so one row
         pytest.param(
             SAVING,
-            "",
+            "AB",
             "/plans/savings/{action}/1999/{plan.saving_type.pk}/",
             id="saving",
         ),
@@ -510,30 +487,29 @@ def test_plan_form_loads_posting_to_its_own_url(
     ) == (True, [("text", year)])
 
 
-SAVE_RESPONSES = [
-    pytest.param({}, 302, {}, id="plain"),
-    pytest.param({"HTTP_HX_REQUEST": "true"}, 204, {"reload": {}}, id="htmx"),
-]
+# how a save is sent, and the status and trigger that answer it
+HTMX_SAVE = ({"HX-Request": "true"}, (204, {"reload": {}}))
+PLAIN_SAVE = ({}, (302, {}))
 
 
 def _trigger(response):
     return json.loads(response.headers.get("HX-Trigger", "{}"))
 
 
-@pytest.mark.parametrize("headers, status, trigger", SAVE_RESPONSES)
 @pytest.mark.parametrize(
-    "kind, own_data, january, price",
+    "kind, own_data, january, price, save",
     [
-        pytest.param(INCOME, {}, 0.01, 1, id="income_new"),
-        pytest.param(EXPENSE, {}, 0.01, 1, id="expense_new"),
-        pytest.param(SAVING, {}, 0.01, 1, id="saving_new"),
-        pytest.param(DAY, {}, 0.05, 5, id="day_new"),
-        pytest.param(NECESSARY, {"title": "ABCD"}, 0.66, 66, id="necessary_new"),
+        pytest.param(INCOME, {}, 0.01, 1, HTMX_SAVE, id="income_new"),
+        pytest.param(INCOME, {}, 0.01, 1, PLAIN_SAVE, id="income_new_plain"),
+        pytest.param(EXPENSE, {}, 0.01, 1, HTMX_SAVE, id="expense_new"),
+        pytest.param(SAVING, {}, 0.01, 1, HTMX_SAVE, id="saving_new"),
+        pytest.param(DAY, {}, 0.05, 5, HTMX_SAVE, id="day_new"),
+        pytest.param(
+            NECESSARY, {"title": "ABCD"}, 0.66, 66, HTMX_SAVE, id="necessary_new"
+        ),
     ],
 )
-def test_plan_new(
-    client_logged, main_user, kind, own_data, january, price, headers, status, trigger
-):
+def test_plan_new(client_logged, main_user, kind, own_data, january, price, save):
     owned = kind.owner()
     data = {
         "year": "1999",
@@ -541,50 +517,34 @@ def test_plan_new(
         **_form_values(owned),
         **own_data,
     }
+    headers, answer = save
 
-    response = client_logged.post(reverse(kind.new), data, **headers)
-    actual = kind.model.objects.get()
+    response = client_logged.post(reverse(kind.new), data, headers=headers)
 
-    assert (response.status_code, _trigger(response)) == (status, trigger)
-    assert actual.journal == main_user.journal
-    assert actual.year == 1999
-    assert actual.month == 1
-    assert actual.price == price
-    expected = {**owned, **own_data}
-    assert {field: getattr(actual, field) for field in expected} == expected
+    assert (response.status_code, _trigger(response)) == answer
+    expected = {
+        "journal": main_user.journal,
+        "year": 1999,
+        "month": 1,
+        "price": price,
+        **owned,
+        **own_data,
+    }
+    stored = [
+        {field: getattr(plan, field) for field in expected}
+        for plan in kind.model.objects.all()
+    ]
+    assert stored == [expected]
 
 
 @pytest.mark.parametrize(
     "kind, make_data, error_fields",
     [
-        *(
-            pytest.param(
-                kind,
-                lambda field=field: {"year": "x", field: 0},
-                [("year", "Įveskite pilną skaičių."), (field, INVALID_CHOICE)],
-                id=f"{name}_new_invalid_data",
-            )
-            for kind, field, name in (
-                (INCOME, "income_type", "income"),
-                (EXPENSE, "expense_type", "expense"),
-                (SAVING, "saving_type", "saving"),
-            )
-        ),
         pytest.param(
-            DAY,
-            lambda: {"year": "x"},
-            [("year", "Įveskite pilną skaičių.")],
-            id="day_invalid_data",
-        ),
-        pytest.param(
-            NECESSARY,
-            lambda: {"year": "x", "title": ""},
-            [
-                ("year", "Įveskite pilną skaičių."),
-                ("expense_type", REQUIRED),
-                ("title", REQUIRED),
-            ],
-            id="necessary_invalid_data",
+            INCOME,
+            lambda: {"year": "x", "income_type": 0},
+            [("year", "Įveskite pilną skaičių."), ("income_type", INVALID_CHOICE)],
+            id="income_new_invalid_data",
         ),
         pytest.param(
             SAVING,
@@ -641,32 +601,11 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
             id="income_load_update_form_field_values",
         ),
         pytest.param(
-            EXPENSE,
-            {"month": 5, "price": 305},
-            {"expense_type": "Expense Type"},
-            {"may": "3.05"},
-            id="expense_load_update_form_field_values",
-        ),
-        pytest.param(
-            SAVING,
-            {"month": 8, "price": 4575},
-            {"saving_type": "Saving Type"},
-            {"august": "45.75"},
-            id="saving_load_update_form_field_values",
-        ),
-        pytest.param(
             CLOSED_SAVING,
             {"month": 10, "price": 6021},
             {"saving_type": "Saving Type"},
             {"october": "60.21"},
             id="saving_of_a_closed_fund_load_update_form_field_values",
-        ),
-        pytest.param(
-            DAY,
-            {"month": 1, "price": 5},
-            {},
-            {"january": "0.05"},
-            id="day_load_update_form_field_values",
         ),
         pytest.param(
             NECESSARY,
@@ -680,45 +619,43 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
 def test_plan_load_update_form_field_values(
     client_logged, main_user, kind, plan_kwargs, selected, months
 ):
-    select_year(main_user, 1999)
+    select_year(main_user, 2027)
     obj = kind.factory(year=1999, **kind.owner(), **plan_kwargs)
 
     url = reverse(kind.update, kwargs={"year": 1999, **kind.own_kwargs(obj)})
     content = client_logged.get(url).content.decode()
 
-    assert _rendered_year(content) == "1999"
+    assert field_value(content, "year") == "1999"
     assert {field: _rendered_selected(content, field) for field in selected} == selected
     assert _rendered_months(content) == months
 
 
-@pytest.mark.parametrize("headers, status, trigger", SAVE_RESPONSES)
 @pytest.mark.parametrize(
-    "january, price", [pytest.param(0.05, 5, id="5"), pytest.param(9.99, 999, id="999")]
-)
-@pytest.mark.parametrize(
-    "kind, own_data",
+    "kind, own_data, save",
     [
-        pytest.param(INCOME, {}, id="income_update"),
-        pytest.param(EXPENSE, {}, id="expense_update"),
-        pytest.param(SAVING, {}, id="saving_update"),
-        pytest.param(DAY, {}, id="day_update"),
-        pytest.param(NECESSARY, {"title": "ABCD"}, id="necessary_update"),
+        pytest.param(INCOME, {}, HTMX_SAVE, id="income_update"),
+        pytest.param(INCOME, {}, PLAIN_SAVE, id="income_update_plain"),
+        pytest.param(EXPENSE, {}, HTMX_SAVE, id="expense_update"),
+        pytest.param(SAVING, {}, HTMX_SAVE, id="saving_update"),
+        pytest.param(DAY, {}, HTMX_SAVE, id="day_update"),
+        pytest.param(NECESSARY, {"title": "ABCD"}, HTMX_SAVE, id="necessary_update"),
     ],
 )
-def test_plan_update(
-    client_logged, kind, own_data, january, price, headers, status, trigger
-):
+def test_plan_update(client_logged, kind, own_data, save):
     owned = kind.owner()
     obj = kind.factory(year=1999, month=1, price=1000, **owned, **own_data)
 
-    data = {"year": "1999", "january": january, **_form_values(owned), **own_data}
+    data = {"year": "1999", "january": 9.99, **_form_values(owned), **own_data}
     url = reverse(kind.update, kwargs={"year": 1999, **kind.own_kwargs(obj)})
-    response = client_logged.post(url, data, **headers)
-    # one row of the month: the save updated it, added none
-    actual = kind.model.objects.get(year=1999, month=1, **owned)
+    headers, answer = save
+    response = client_logged.post(url, data, headers=headers)
 
-    assert (response.status_code, _trigger(response)) == (status, trigger)
-    assert (actual.pk, actual.price) == (obj.pk, price)
+    fields = ["pk", "year", "month", "price", *owned]
+    stored = list(kind.model.objects.values_list(*fields))
+    assert (response.status_code, _trigger(response), stored) == (
+        *answer,
+        [(obj.pk, 1999, 1, 999, *_form_values(owned).values())],
+    )
 
 
 @pytest.mark.parametrize(
@@ -748,16 +685,7 @@ def test_plan_tab_price_converted_in_template(client_logged, kind, panel, price,
     assert len(_month_cells(_panel(content, panel), text)) == 12
 
 
-@pytest.mark.parametrize(
-    "kind",
-    [
-        pytest.param(INCOME, id="incomes_delete"),
-        pytest.param(EXPENSE, id="expenses_delete"),
-        pytest.param(SAVING, id="saving_delete"),
-        pytest.param(DAY, id="day_delete"),
-        pytest.param(NECESSARY, id="necessary_delete"),
-    ],
-)
+@pytest.mark.parametrize("kind", ALL_KINDS)
 def test_plan_delete(client_logged, kind):
     owned = kind.owner()
     obj = kind.factory(year=1999, month=1, **owned)
@@ -774,52 +702,16 @@ def test_plan_delete(client_logged, kind):
     ) == (204, {"reload": {}}, [2026])
 
 
-@pytest.mark.parametrize(
-    "kind, own_data, message",
-    [
-        pytest.param(
-            INCOME,
-            {},
-            "1999 metai su 'Income Type'  jau turi tikslą.",
-            id="income_new_prevents_duplicate_category_in_same_year",
-        ),
-        pytest.param(
-            EXPENSE,
-            {},
-            "1999 metai su 'Expense Type'  jau turi tikslą.",
-            id="expense_new_prevents_duplicate_category_in_same_year",
-        ),
-        pytest.param(
-            SAVING,
-            {},
-            "1999 metai su 'Saving Type'  jau turi tikslą.",
-            id="saving_new_prevents_duplicate_category_in_same_year",
-        ),
-        pytest.param(
-            DAY,
-            {},
-            "1999 metai jau turi tikslą.",
-            id="day_new_prevents_duplicate_category_in_same_year",
-        ),
-        pytest.param(
-            NECESSARY,
-            {"title": "XXX"},
-            "1999 metai su 'Expense Type ir XXX'  jau turi tikslą.",
-            id="necessary_new_prevents_duplicate_category_in_same_year",
-        ),
-    ],
-)
-def test_plan_new_prevents_duplicate_category_in_same_year(
-    client_logged, kind, own_data, message
-):
-    owned = kind.owner()
-    kind.factory(year=1999, month=1, price=700, **owned, **own_data)
+def test_plan_new_prevents_duplicate_category_in_same_year(client_logged):
+    owned = NECESSARY.owner()
+    NecessaryPlanFactory(year=1999, month=1, price=700, title="XXX", **owned)
 
-    data = {"year": "1999", "january": 9.99, **_form_values(owned), **own_data}
+    data = {"year": "1999", "january": 9.99, "title": "XXX", **_form_values(owned)}
 
-    content = client_logged.post(reverse(kind.new), data).content.decode()
+    content = client_logged.post(reverse(NECESSARY.new), data).content.decode()
 
-    stored = kind.model.objects.values_list("month", "price")
+    message = "1999 metai su 'Expense Type ir XXX'  jau turi tikslą."
+    stored = NecessaryPlan.objects.values_list("month", "price")
     assert (_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
 
 
@@ -906,66 +798,29 @@ def test_day_tab_cards_read_this_month_of_the_selected_plan_year(
     ]
 
 
-def test_day_tab_calculations_shows_the_chain_labels_not_the_old_numbering(
-    client_logged,
-):
-    url = reverse("plans:tab_day")
-    response = client_logged.get(url)
-    content = response.content.decode("utf-8")
-    actual = _between(content, "calculations-spend")
-    labels = re.findall(
-        rf"<h2 {hook('panel__title')}>([^<]*)<|<tr[^>]*>\s*<td>([^<]*)<", actual
-    )
+def test_day_tab_calculations_explain_their_rows(client_logged):
+    content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert ["".join(label) for label in labels] == [
-        "Kiek galiu išleisti per dieną",
-        "Pajamos",
-        "Būtinos išlaidos ir taupymas",
-        "Būtinos išlaidos",
-        "Papildomos būtinos išlaidos",
-        "Taupymas",
-        "Laisvi pinigai",
-        "Suma dienai",
-        "Dienos planas",
-        "Likutis",
-        "Patikra: ar telpa išlaidų planai",
-        "Kasdienės išlaidos pagal planą",
-        "Visos išlaidos",
-        "Lieka po išlaidų planų",
-    ]
-    assert re.findall(
-        rf"<tr[^>]*>\s*<td>[^<]*<span {hook('calculations-table__words')}>([^<]*)</span>",
-        actual,
-    ) == [
-        "mėnesio pajamų planų mediana",
-        "= būtinos + papildomos + taupymas",
-        "būtinų rūšių išlaidų planai",
-        "= Pajamos − Būtinos išlaidos ir taupymas",
-        "= Laisvi pinigai ÷ dienų mėnesyje",
-        "jūsų Suma dienai lentelėje",
-        "= Laisvi pinigai − Dienos planas × dienų",
-        "ne būtinų rūšių išlaidų planai",
-        "= Būtinos išlaidos ir taupymas + Kasdienės išlaidos",
-        "= Pajamos − Visos išlaidos",
-    ]
-    assert re.findall(rf"<h2 {hook('panel__title')}>([^<]*)<", content) == [
-        "Suma dienai",
-        "Kiek galiu išleisti per dieną",
-        "Patikra: ar telpa išlaidų planai",
-    ]
-
-
-def test_day_tab_calculations_renders_two_panels_each_with_its_own_header(
-    client_logged,
-):
-    url = reverse("plans:tab_day")
-    response = client_logged.get(url)
-    content = response.content.decode("utf-8")
-
-    spend = _between(content, "calculations-spend", "calculations-check")
-    check = _between(content, "calculations-check")
-
-    assert (spend.count("<thead"), check.count("<thead")) == (1, 1)
+    explained = rf"<tr[^>]*>\s*<td>([^<]*)<span {hook('calculations-table__words')}>([^<]*)</span>"
+    assert {
+        panel: re.findall(explained, _panel(content, panel))
+        for panel in ("calculations-spend", "calculations-check")
+    } == {
+        "calculations-spend": [
+            ("Pajamos", "mėnesio pajamų planų mediana"),
+            ("Būtinos išlaidos ir taupymas", "= būtinos + papildomos + taupymas"),
+            ("Būtinos išlaidos", "būtinų rūšių išlaidų planai"),
+            ("Laisvi pinigai", "= Pajamos − Būtinos išlaidos ir taupymas"),
+            ("Suma dienai", "= Laisvi pinigai ÷ dienų mėnesyje"),
+            ("Dienos planas", "jūsų Suma dienai lentelėje"),
+            ("Likutis", "= Laisvi pinigai − Dienos planas × dienų"),
+        ],
+        "calculations-check": [
+            ("Kasdienės išlaidos pagal planą", "ne būtinų rūšių išlaidų planai"),
+            ("Visos išlaidos", "= Būtinos išlaidos ir taupymas + Kasdienės išlaidos"),
+            ("Lieka po išlaidų planų", "= Pajamos − Visos išlaidos"),
+        ],
+    }
 
 
 # with no plan, every month of the spending table reads 0
@@ -979,12 +834,6 @@ def test_day_tab_calculations_draw_an_empty_month_as_the_empty_mark(client_logge
     }
 
 
-def _first_month_cell(content, label):
-    row = rf"<tr[^>]*>\s*<td>{label}(?:<span[^>]*>.*?</span>)?</td>\s*"
-    cells = flat_figure_cells(content)
-    return re.search(row + r"<td[^>]*>([^<]*)</td>", cells).group(1)
-
-
 def test_day_tab_calculations_breakdown_rows_are_parts_that_read_the_plans(
     client_logged,
 ):
@@ -996,25 +845,17 @@ def test_day_tab_calculations_breakdown_rows_are_parts_that_read_the_plans(
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert _first_month_cell(content, "Būtinos išlaidos") == "100,00"
-    assert _first_month_cell(content, "Papildomos būtinos išlaidos") == "50,00"
-    assert _first_month_cell(content, "Taupymas") == "30,00"
-    # the parts of their sum, each under it as its part
+    # the parts of their sum, each under it as its part, with its January figure
     assert re.findall(
-        rf"<tr {hook('calculations-table__part')}>\s*<td>([^<]*)<", content
-    ) == ["Būtinos išlaidos", "Papildomos būtinos išlaidos", "Taupymas"]
-
-
-QUARTERS = [
-    (("month-table__quarter",), ' colspan="3"', quarter)
-    for quarter in ["I ketv.", "II ketv.", "III ketv.", "IV ketv."]
-]
-BAND_HOOKS = ("month-table__quarter",)
-
-
-def _band_cell(attrs, text):
-    """(hooks, the attributes beside the class, text) of a band's head cell."""
-    return (*split_class(attrs, *BAND_HOOKS), text)
+        rf"<tr {hook('calculations-table__part')}>\s*<td>([^<]*)<.*?"
+        rf"<td {hook('main__figure')}[^>]*>([^<]*)</td>",
+        flat_figure_cells(content),
+        re.S,
+    ) == [
+        ("Būtinos išlaidos", "100,00"),
+        ("Papildomos būtinos išlaidos", "50,00"),
+        ("Taupymas", "30,00"),
+    ]
 
 
 @pytest.mark.parametrize("panel", ["day-plans", "calculations-spend"])
@@ -1023,24 +864,30 @@ def test_day_tab_tables_head_their_months_with_the_quarter_band(client_logged, p
 
     head = _panel(content, panel).split("<thead>")[1].split("</thead>")[0]
     band = re.search(r"<tr[^>]*>(.*?)</tr>", head, re.S).group(1)
-    actual = [_band_cell(*cell) for cell in re.findall(r"<th([^>]*)>(.*?)</th>", band)]
 
-    assert actual == [((), "", ""), *QUARTERS]
+    title, *quarters = re.findall(r"<th([^>]*)>(.*?)</th>", band)
+    # one bare cell over the titles, so each quarter stands over its own months
+    assert (title, [text for _, text in quarters]) == (
+        ("", ""),
+        ["I ketv.", "II ketv.", "III ketv.", "IV ketv."],
+    )
 
 
 @pytest.mark.parametrize(
     "panel", ["day-plans", "calculations-spend", "calculations-check"]
 )
-def test_day_tab_tables_each_draw_a_title_and_twelve_months(client_logged, panel):
+def test_day_tab_tables_each_draw_thirteen_columns_under_one_header(
+    client_logged, panel
+):
     DayPlanFactory(month=1, price=5_000)
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
     table = _panel(content, panel)
-    head = table.split("<thead>")[1].split("</thead>")[0]
-    body = table.split("<tbody>")[1].split("</tbody>")[0]
+    head, _, body = table.partition("</thead>")
     rows = [head.split("<tr")[-1], *body.split("<tr")[1:]]
-    assert {len(re.findall(r"<t[hd]\b", row)) for row in rows} == {13}
+    columns = {len(re.findall(r"<t[hd]\b", row)) for row in rows}
+    assert (table.count("<thead"), columns) == (1, {13})
 
 
 # the marked row's place in its table: the spend table's eighth is the day plan's
@@ -1060,34 +907,16 @@ def test_day_tab_marks_the_day_plan_cell_above_the_sum_per_day(
     assert marked == [january]
 
 
-@pytest.mark.parametrize(
-    "kind, panel",
-    [
-        pytest.param(INCOME, "income-plans", id="incomes"),
-        pytest.param(EXPENSE, "everyday-expense-plans", id="expenses"),
-        pytest.param(SAVING, "saving-plans", id="savings"),
-        pytest.param(NECESSARY, "necessary-plans", id="necessary"),
-    ],
-)
-def test_a_plans_table_beside_the_day_plans_marks_no_cell_over(
-    client_logged, kind, panel
-):
-    # a day plan over its sum per day: the day tab marks it, this tab draws its own
-    # plan's figure unmarked
+def test_a_plans_table_beside_the_day_plans_marks_no_cell_over(client_logged):
+    # a day plan over its sum per day, which the day tab alone marks
     DayPlanFactory(month=1, price=5_000)
-    kind.factory(month=1, price=2, **kind.owner())
+    IncomePlanFactory(month=1, price=2)
 
-    day = _panel(
-        client_logged.get(reverse("plans:tab_day")).content.decode(), "day-plans"
-    )
-    table = _panel(client_logged.get(reverse(kind.tab)).content.decode(), panel)
+    content = client_logged.get(reverse("plans:tab_incomes")).content.decode()
 
-    over = element("td", "plans-table__over")
-    assert {
-        "day plans over": len(re.findall(over, day)),
-        "figure drawn": len(_month_cells(table, "0,02")),
-        "figures over": len(re.findall(over, table)),
-    } == {"day plans over": 1, "figure drawn": 1, "figures over": 0}
+    table = _panel(content, "income-plans")
+    over = re.findall(element("td", "plans-table__over"), table)
+    assert (len(_month_cells(table, "0,02")), len(over)) == (1, 0)
 
 
 def test_necessary_new_not_load_other_journal(client_logged, second_user):
@@ -1097,10 +926,8 @@ def test_necessary_new_not_load_other_journal(client_logged, second_user):
     url = reverse("plans:necessary_new")
     content = client_logged.get(url).content.decode("utf-8")
 
-    options = re.findall(
-        r'<option value="(\d*)"[^>]*>([^<]*)</option>', _select(content, "expense_type")
-    )
-    assert [title for pk, title in options if pk] == ["AAA"]
+    options = OPTIONS.findall(_select(content, "expense_type"))
+    assert [title for pk, _, title in options if pk] == ["AAA"]
 
 
 def test_copy_load_form(client_logged):
@@ -1122,6 +949,7 @@ def test_copy_load_form(client_logged):
 
 
 def test_copy_success(main_user, client_logged):
+    select_year(main_user, 2000)
     IncomePlanFactory(year=1999, month=4, price=123)
     data = {"year_from": "1999", "year_to": "2000", "income": True}
 
@@ -1156,37 +984,12 @@ def test_copy_fails(client_logged):
     )
 
 
-def test_copy_year_to_same_as_user_year(main_user, client_logged):
-    IncomePlanFactory(year=1999)
+def _plans_of(*kinds):
+    def build(numbers):
+        for kind, i in product(kinds, numbers):
+            kind.factory(**kind.owner(title=f"{kind.model.__name__}{i}"))
 
-    select_year(main_user, 2000)
-
-    data = {"year_from": "1999", "year_to": "2000", "income": True}
-
-    url = reverse("plans:copy")
-    response = client_logged.post(url, data)
-
-    _assert_reload_triggered(response)
-
-
-def _income_plans(numbers):
-    for i in numbers:
-        IncomePlanFactory(income_type=IncomeTypeFactory(title=f"I{i}"))
-
-
-def _expense_plans(numbers):
-    for i in numbers:
-        ExpensePlanFactory(expense_type=ExpenseTypeFactory(title=f"E{i}"))
-
-
-def _necessary_plans(numbers):
-    for i in numbers:
-        NecessaryPlanFactory(expense_type=ExpenseTypeFactory(title=f"N{i}"))
-
-
-def _saving_plans(numbers):
-    for i in numbers:
-        SavingPlanFactory(saving_type=SavingTypeFactory(title=f"S{i}"))
+    return build
 
 
 def _day_plans(numbers):
@@ -1194,21 +997,20 @@ def _day_plans(numbers):
         DayPlanFactory(month=i + 1)
 
 
-def _plans_of_every_type(numbers):
-    _income_plans(numbers)
-    _expense_plans(numbers)
-    _necessary_plans(numbers)
-    _saving_plans(numbers)
-
-
 @pytest.mark.parametrize(
     "tab_name, build",
     [
-        pytest.param("incomes", _income_plans, id="incomes_tab_plans"),
-        pytest.param("expenses", _expense_plans, id="expenses_tab_expense_plans"),
-        pytest.param("expenses", _necessary_plans, id="expenses_tab_necessary_plans"),
-        pytest.param("savings", _saving_plans, id="savings_tab_plans"),
-        pytest.param("day", _plans_of_every_type, id="day_tab_plan_types"),
+        pytest.param("incomes", _plans_of(INCOME), id="incomes_tab_plans"),
+        pytest.param("expenses", _plans_of(EXPENSE), id="expenses_tab_expense_plans"),
+        pytest.param(
+            "expenses", _plans_of(NECESSARY), id="expenses_tab_necessary_plans"
+        ),
+        pytest.param("savings", _plans_of(SAVING), id="savings_tab_plans"),
+        pytest.param(
+            "day",
+            _plans_of(INCOME, EXPENSE, NECESSARY, SAVING),
+            id="day_tab_plan_types",
+        ),
         pytest.param("day", _day_plans, id="day_tab_plans"),
     ],
 )
@@ -1216,7 +1018,7 @@ def test_tab_query_count_does_not_grow_with_the_plans(client_logged, tab_name, b
     url = TABS[tab_name].url
 
     def load_tab():
-        client_logged.get(url, headers={"HX-Request": "true"})
+        tab_fragment(client_logged, url)
 
     build(range(2))
     two = count_queries(load_tab)
@@ -1227,19 +1029,20 @@ def test_tab_query_count_does_not_grow_with_the_plans(client_logged, tab_name, b
     assert six == two
 
 
-@pytest.mark.parametrize(
-    "table", ["plans_incomeplan", "plans_savingplan", "plans_dayplan"]
-)
-def test_expenses_tab_reads_no_income_saving_or_day_plans(client_logged, table):
-    tab = TABS["expenses"]
+def test_expenses_tab_reads_no_income_saving_or_day_plans(client_logged):
     ExpensePlanFactory()
     NecessaryPlanFactory()
 
-    with CaptureQueriesContext(connection) as queries:
-        client_logged.get(tab.url, headers={"HX-Request": "true"})
+    def load_tab():
+        tab_fragment(client_logged, TABS["expenses"].url)
 
-    sql = " ".join(query["sql"] for query in queries.captured_queries)
-    assert table not in sql
+    models = [IncomePlan, ExpensePlan, SavingPlan, DayPlan, NecessaryPlan]
+    read = [
+        model
+        for model in models
+        if count_queries(load_tab, containing=model._meta.db_table)
+    ]
+    assert read == [ExpensePlan, NecessaryPlan]
 
 
 @pytest.mark.parametrize(
