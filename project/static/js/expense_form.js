@@ -4,10 +4,15 @@ function readSum(text) {
         return 0;
     }
 
+    // a letter or another sign dropped would leave another sum: 3x2,50 is no 32,50
+    if (/[^\d\s.,+\-*\/€]/.test(text)) {
+        return NaN;
+    }
+
     // eval reads a figure's leading nought as octal: 010 is 8, 05.50 an error
     const sum = text
         .replace(/,/g, ".")
-        .replace(/[^\d\-\.\+\/\*]/g, "")
+        .replace(/[\s€]/g, "")
         .replace(/(?<![\d.])0+(?=\d)/g, "");
     // to eval a comment starts here, and the rest would go unsaid
     if (/\/[/*]/.test(sum)) {

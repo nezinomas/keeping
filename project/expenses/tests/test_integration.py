@@ -175,7 +175,7 @@ class Expenses(Browser):
         self._add_to_the_price("5")
 
         read = []
-        for text in ("1.500,50", "-5/0", "5//3", "abc"):
+        for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€"):
             self._add_to_the_price(text)
             read.append(self._sum_read())
         self.page.locator("#id_total_sum").fill("5+")
@@ -184,7 +184,7 @@ class Expenses(Browser):
 
         assert read == [
             (text, (True, True), "5.00", ["Įveskite skaičių."])
-            for text in ("1.500,50", "-5/0", "5//3", "abc", "5+")
+            for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€", "5+")
         ]
 
     @time_machine.travel("1999-1-1 10:11:12")
