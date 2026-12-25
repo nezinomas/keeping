@@ -528,10 +528,12 @@ def test_copy_form_starts_filled_in(main_user):
     }
 
 
-def test_copy_checkboxes_name_their_plans(main_user):
+def test_copy_form_names_its_years_and_plans(main_user):
     form = CopyPlanForm(user=main_user, today=TODAY)
 
-    assert {kind: str(form.fields[kind].label) for kind in COPY_CHECKBOX.values()} == {
+    assert {name: str(field.label) for name, field in form.fields.items()} == {
+        "year_from": "Kopijuoti iš",
+        "year_to": "Kopijuoti į",
         "income": "Pajamų planai",
         "expense": "Išlaidų planai",
         "saving": "Taupymo planai",
@@ -836,6 +838,26 @@ def test_plan_form_labels_its_category(main_user, plan_form, field, label):
     form = plan_form(user=main_user, today=TODAY)
 
     assert form.fields[field].label == label
+
+
+def test_plan_form_labels_its_year_and_months(main_user):
+    form = DayPlanForm(user=main_user, today=TODAY)
+
+    assert {name: str(field.label) for name, field in form.fields.items()} == {
+        "year": "Metai",
+        "january": "Sausis",
+        "february": "Vasaris",
+        "march": "Kovas",
+        "april": "Balandis",
+        "may": "Gegužė",
+        "june": "Birželis",
+        "july": "Liepa",
+        "august": "Rugpjūtis",
+        "september": "Rugsėjis",
+        "october": "Spalis",
+        "november": "Lapkritis",
+        "december": "Gruodis",
+    }
 
 
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])

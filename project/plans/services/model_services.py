@@ -42,8 +42,7 @@ class PlanModelService(YearRowModelService):
             self.year(year)
             .order_by("month")
             .values("month")
-            .annotate(amount=Sum("price", default=0))
-            .values("month", "amount")
+            .annotate(amount=Sum("price"))
         )
 
 
@@ -190,6 +189,6 @@ class MonthTargets:
         return (
             plans.filter(month=self.month)
             .values(type_title=F("expense_type__title"))
-            .annotate(total=Sum("price", default=0))
+            .annotate(total=Sum("price"))
             .values_list("type_title", "total")
         )
