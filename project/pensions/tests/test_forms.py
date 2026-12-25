@@ -183,10 +183,12 @@ NOT_NEGATIVE = at_least(0)
     "posted, errors",
     [
         ({"price": "0", "fee": "0"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
+        # a sum under a cent is saved as 0
+        ({"price": "0.009"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
         ({"price": "-10"}, {"price": [NOT_NEGATIVE]}),
         ({"fee": "-10"}, {"fee": [NOT_NEGATIVE]}),
     ],
-    ids=["zero", "negative_price", "negative_fee"],
+    ids=["zero", "under_a_cent", "negative_price", "negative_fee"],
 )
 def test_pension_price_and_fee_need_a_positive_one(main_user, posted, errors):
     t = PensionTypeFactory()

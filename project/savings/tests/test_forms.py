@@ -475,6 +475,12 @@ def test_saving_date_after_the_parent_closed(
             {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
             id="zero",
         ),
+        # a sum under a cent is saved as 0
+        pytest.param(
+            {"price": "0.009", "fee": ""},
+            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            id="under_a_cent",
+        ),
         pytest.param(
             {"price": "-10", "fee": ""}, {"price": [at_least(0)]}, id="negative_price"
         ),
