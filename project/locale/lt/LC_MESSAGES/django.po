@@ -1816,7 +1816,7 @@ msgstr "%(title)s yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimti
 msgid "Image file too large ( > 4Mb )"
 msgstr "Per didelis vaizdo failas ( > 4Mb)"
 
-#: .\project\core\mixins\forms.py:124
+#: .\project\core\mixins\forms.py:123
 #, python-format
 msgid "Year cannot be later than %(year)s"
 msgstr "Metai negali būti vėlesni nei %(year)s"

@@ -14,8 +14,9 @@ pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
-def test_debt_return_only_not_closed(main_user, debt_type):
+def test_debt_return_only_not_closed(main_user, second_user, debt_type):
     DEBT_FACTORIES[debt_type](name="Closed debt", closed=True)
+    DEBT_FACTORIES[debt_type](name="Their debt", journal=second_user.journal)
     opened = DEBT_FACTORIES[debt_type](name="Open debt", closed=False)
 
     form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type=debt_type)

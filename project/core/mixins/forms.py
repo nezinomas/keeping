@@ -56,12 +56,10 @@ class OneTargetAYearMixin:
 
 class ClosedYearMixin:
     # closed_fields = {field: (message with %(year)s, error field)}; core names no app.
-    # A form with a year and no date calls the check itself; the two methods of the
-    # row's year need its date field and UserTodayMixin's user.
 
     def row_year(self) -> int:
         """The posted date's year, else the date it opens with, else the selected
-        one."""
+        one; it needs a `date` field and UserTodayMixin's user."""
         # a posted date that is missing or unreadable fails on its own field
         with contextlib.suppress(ValidationError):
             posted = self.data.get(self.add_prefix("date"))
@@ -88,6 +86,7 @@ class ClosedYearMixin:
         return cleaned
 
     def add_errors_if_closed_before(self, year):
+        """`clean` calls it for a dated form; one with a year alone calls it itself."""
         for field, (message, error_field) in self.closed_fields.items():
             value = self.cleaned_data.get(field)
             if not value or not value.closed:

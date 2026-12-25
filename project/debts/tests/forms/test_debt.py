@@ -11,6 +11,7 @@ from ....core.tests.utils import (
     PICK,
     REQUIRED,
     at_least,
+    count_queries,
     too_long,
 )
 from ... import forms
@@ -169,12 +170,14 @@ def test_debt_forms_date_out_of_the_years(main_user, form_class, year):
 
 
 def test_a_debt_moved_past_the_years_and_its_return_is_refused_once(main_user):
+    main_user.journal.first_record = date(1997, 1, 1)
+    main_user.journal.save()
     debt = _saved_lend(closed=False)
     factories.LendReturnFactory(debt=debt, date=date(1999, 6, 1))
 
     form = _edit_form(main_user, debt, {"date": "2002-01-01"})
 
-    assert form.errors == {"date": ["Metai turi būti tarp 1999 ir 2001"]}
+    assert form.errors == {"date": ["Metai turi būti tarp 1997 ir 2001"]}
 
 
 @pytest.mark.parametrize(
@@ -231,6 +234,14 @@ def test_debt_name_held_elsewhere_is_free(main_user, second_user, hold_the_name)
 
 NAME_TAKEN = {"name": ["Vardas turi būti unikalus."]}
 BELOW_RETURNED = "Skola negali būti mažesnė nei grąžinta suma."
+
+
+def test_a_debt_with_no_name_looks_none_up(main_user):
+    named, nameless = (
+        count_queries(_new_form(main_user, name=name).is_valid) for name in ("XXX", "")
+    )
+
+    assert nameless == named - 1
 
 
 @pytest.mark.parametrize("closed", [False, True], ids=["by_open", "by_closed"])

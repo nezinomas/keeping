@@ -89,10 +89,10 @@ class DebtForm(DebtFormMixin):
             self.add_error("date", _("The date is later than the debt's first return."))
 
     def _check_name_unique(self, cleaned_data):
-        name = cleaned_data.get("name")
-
-        if cleaned_data.get("closed"):
+        if "name" not in cleaned_data or cleaned_data.get("closed"):
             return
+
+        name = cleaned_data["name"]
 
         # an open Debt keeps a name it already shares; a Closed one reopening does not
         if name == self.instance.name and not self.instance.closed:
