@@ -11,6 +11,7 @@ from ...core.tests.utils import (
     at_least,
     at_most,
     count_queries,
+    field_value,
     too_long,
 )
 from ..forms import (
@@ -682,7 +683,7 @@ def _posted_new_category(kind, journal):
 def test_plan_form_fields(main_user, kind):
     form = kind.form(user=main_user, today=TODAY)
 
-    assert set(form.fields) == {"year", *kind.grouping, *MONTHS}
+    assert list(form.fields) == ["year", *kind.grouping, *MONTHS]
 
 
 @pytest.mark.parametrize("editing", [False, True], ids=["create", "edit"])
@@ -719,8 +720,8 @@ def test_edit_shows_a_stored_zero_month_as_empty_field(
         instance=january_beside_a_zero_month, user=main_user, today=TODAY
     )
 
-    assert "value=" not in str(form["february"])
-    assert 'value="150.0"' in str(form["january"])
+    drawn = {month: field_value(str(form), month) for month in ("january", "february")}
+    assert drawn == {"january": "150.0", "february": ""}
 
 
 def test_resave_with_the_zero_month_still_empty_deletes_its_row(
@@ -745,13 +746,6 @@ def _months(year, months):
     return {"year": year, **{m: 2.5 for m in MONTHS[:months]}}
 
 
-def _free_grouping(main_user, kind, year):
-    owner = kind.factory(journal=main_user.journal, year=year - 1000)
-    grouping = _posted_category_of(kind, owner)
-    owner.delete()
-    return grouping
-
-
 def _posted_category_of(kind, instance):
     return {f: instance.serializable_value(f) for f in kind.grouping}
 
@@ -764,7 +758,7 @@ def _save_query_count(main_user, kind, data, **form_kwargs):
 
 
 def _create_query_count(main_user, kind, year, months):
-    data = {**_months(year, months), **_free_grouping(main_user, kind, year)}
+    data = {**_months(year, months), **_posted_new_category(kind, main_user.journal)}
     return _save_query_count(main_user, kind, data)
 
 
