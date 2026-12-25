@@ -203,6 +203,13 @@ def test_card_avg_per_day_reads_against_the_limit(
     assert card.show_icon is False
 
 
+def test_a_mean_a_float_hair_over_the_limit_keeps_to_it():
+    # 17.6 Std Av of wine over two days is 825.0000000000001 ml a day
+    card = _card_builder(DrinkConverter("wine"), stdav=17.6, limit=825.0).get_cards()[3]
+
+    assert (card.state, card.value) == ("low", "825")
+
+
 @pytest.mark.parametrize(
     "drink_type, stdav, target, past, state, value, last_year, improving, unit",
     [

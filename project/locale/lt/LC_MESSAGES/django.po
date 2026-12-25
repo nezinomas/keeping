@@ -740,7 +740,7 @@ msgstr "Įrašyti"
 #: .\project\counts\forms.py:46
 #: .\project\counts\templates\counts\tab_data.html:10
 #: .\project\drinks\forms.py:45 .\project\drinks\forms.py:123
-#: .\project\drinks\services\index_tab.py:148
+#: .\project\drinks\services\index_tab.py:149
 #: .\project\drinks\templates\drinks\includes\quick_add.html:60
 #: .\project\drinks\templates\drinks\tab_data.html:12
 msgid "Quantity"
@@ -979,7 +979,7 @@ msgstr "Redaguoti"
 #: .\project\core\tests\lib\test_calendar_grid.py:121
 #: .\project\core\tests\lib\test_calendar_grid.py:200
 #: .\project\core\tests\lib\test_calendar_grid.py:203
-#: .\project\drinks\services\index_tab.py:117
+#: .\project\drinks\services\index_tab.py:119
 #: .\project\drinks\services\index_tab.py:118
 msgid "No drink"
 msgstr "Negerta"
@@ -1256,7 +1256,7 @@ msgstr "Metai turi būti skirtingi"
 #: .\project\drinks\templates\drinks\tab_index.html:23
 #: .\project\drinks\templates\drinks\tab_index.html:24
 #: .\project\drinks\templates\drinks\tab_index.html:25
-#: .\project\drinks\tests\services\test_index.py:212
+#: .\project\drinks\tests\services\test_index.py:219
 msgid "ml"
 msgstr "ml"
 
@@ -1284,7 +1284,7 @@ msgstr "Vienai vartojimo dienai"
 
 #: .\project\drinks\services\habits_tab.py:86
 #: .\project\drinks\services\habits_tab.py:115
-#: .\project\drinks\services\index_tab.py:119
+#: .\project\drinks\services\index_tab.py:120
 #: .\project\drinks\services\risk_tab.py:108
 #: .\project\drinks\services\typical_year.py:275
 #: .\project\drinks\tests\services\test_habits.py:93
@@ -1292,7 +1292,7 @@ msgid "Heavy day"
 msgstr "Rizikingo vartojimo diena"
 
 #: .\project\drinks\services\habits_tab.py:98
-#: .\project\drinks\services\index_tab.py:199
+#: .\project\drinks\services\index_tab.py:200
 #: .\project\drinks\services\risk_tab.py:128
 #: .\project\drinks\services\trends_tab.py:134
 #: .\project\drinks\templates\drinks\includes\tbl_std_av.html:29
@@ -1329,17 +1329,17 @@ msgstr "Vidutiniškai per dieną"
 msgid "Pure alcohol per year, L"
 msgstr "Per metus gryno alkoholio, L"
 
-#: .\project\drinks\services\index_tab.py:161
+#: .\project\drinks\services\index_tab.py:162
 #: .\project\drinks\services\trends_tab.py:91
 #: .\project\drinks\services\trends_tab.py:213
 msgid "Limit"
 msgstr "Riba"
 
-#: .\project\drinks\services\index_tab.py:162
+#: .\project\drinks\services\index_tab.py:163
 msgid "Alcohol consumption per day"
 msgstr "Alkoholio kiekis per dieną"
 
-#: .\project\drinks\services\index_tab.py:179
+#: .\project\drinks\services\index_tab.py:180
 #: .\project\drinks\services\trends_tab.py:104
 #: .\project\drinks\tests\services\test_index.py:252
 #: .\project\drinks\tests\services\test_index.py:263
@@ -1352,7 +1352,7 @@ msgstr "Alkoholio kiekis per dieną"
 msgid "Last year"
 msgstr "Pernai"
 
-#: .\project\drinks\services\index_tab.py:183
+#: .\project\drinks\services\index_tab.py:184
 #: .\project\drinks\services\trends_tab.py:163
 #: .\project\drinks\tests\services\test_index.py:369
 #: .\project\drinks\tests\services\test_index.py:389
@@ -1360,17 +1360,17 @@ msgstr "Pernai"
 msgid "The arrow compares with last year, up to the same date."
 msgstr "Rodyklė lygina su pernai iki tos pačios datos."
 
-#: .\project\drinks\services\index_tab.py:202
+#: .\project\drinks\services\index_tab.py:203
 #: .\project\drinks\tests\services\test_index.py:171
 msgid "Days dry"
 msgstr "Blaivios dienos"
 
-#: .\project\drinks\services\index_tab.py:216
+#: .\project\drinks\services\index_tab.py:217
 #: .\project\drinks\tests\services\test_index.py:172
 msgid "Drinking days"
 msgstr "Vartojimo dienos"
 
-#: .\project\drinks\services\index_tab.py:247
+#: .\project\drinks\services\index_tab.py:248
 #: .\project\drinks\tests\services\test_index.py:480
 #: .\project\drinks\tests\services\test_index.py:496
 #: .\project\drinks\tests\services\test_index.py:536
@@ -1378,35 +1378,35 @@ msgstr "Vartojimo dienos"
 msgid "%(share)s%% of the year so far"
 msgstr "%(share)s%% metų dienų iki šiandien"
 
-#: .\project\drinks\services\index_tab.py:249
+#: .\project\drinks\services\index_tab.py:250
 #: .\project\drinks\tests\services\test_index.py:509
 #, python-format
 msgid "%(share)s%% of the year"
 msgstr "%(share)s%% metų dienų"
 
-#: .\project\drinks\services\index_tab.py:223
+#: .\project\drinks\services\index_tab.py:224
 #: .\project\drinks\tests\services\test_index.py:481
 #: .\project\drinks\tests\services\test_index.py:497
 msgid "Calendar days with at least one Drink recorded."
 msgstr "Kalendorinės dienos, kuriomis užfiksuotas bent vienas vartojimas."
 
-#: .\project\drinks\services\index_tab.py:255
+#: .\project\drinks\services\index_tab.py:256
 #: .\project\drinks\tests\services\test_index.py:173
 #: .\project\drinks\tests\services\test_index.py:665
 msgid "Std drinks"
 msgstr "Std vnt."
 
-#: .\project\drinks\services\index_tab.py:258
+#: .\project\drinks\services\index_tab.py:259
 #: .\project\drinks\tests\services\test_index.py:243
 msgid "Std Av this year"
 msgstr "Std Av šiais metais"
 
-#: .\project\drinks\services\index_tab.py:262
+#: .\project\drinks\services\index_tab.py:263
 #: .\project\drinks\tests\services\test_index.py:174
 msgid "Avg per day"
 msgstr "Vidutiniškai per dieną"
 
-#: .\project\drinks\services\index_tab.py:309
+#: .\project\drinks\services\index_tab.py:310
 #: .\project\drinks\tests\services\test_index.py:285
 #: .\project\drinks\tests\services\test_index.py:297
 #: .\project\drinks\tests\services\test_index.py:307
@@ -1418,8 +1418,8 @@ msgstr "Vidutiniškai per dieną"
 msgid "per calendar day"
 msgstr "per kalendorinę dieną"
 
-#: .\project\drinks\services\index_tab.py:298
-#: .\project\drinks\services\index_tab.py:367
+#: .\project\drinks\services\index_tab.py:299
+#: .\project\drinks\services\index_tab.py:368
 #: .\project\drinks\services\trends_tab.py:202
 #: .\project\drinks\tests\services\test_index.py:202
 #: .\project\drinks\tests\services\test_index.py:318
@@ -1427,30 +1427,30 @@ msgstr "per kalendorinę dieną"
 msgid "No limit set"
 msgstr "Riba nenustatyta"
 
-#: .\project\drinks\services\index_tab.py:302
+#: .\project\drinks\services\index_tab.py:303
 #: .\project\drinks\tests\services\test_index.py:296
 #: .\project\drinks\tests\services\test_index.py:306
 #: .\project\drinks\tests\services\test_index.py:344
 msgid "under the limit"
 msgstr "mažiau nei riba"
 
-#: .\project\drinks\services\index_tab.py:304
+#: .\project\drinks\services\index_tab.py:305
 #: .\project\drinks\tests\services\test_index.py:284
 #: .\project\drinks\tests\services\test_index.py:332
 msgid "over the limit"
 msgstr "daugiau nei riba"
 
-#: .\project\drinks\services\index_tab.py:324
+#: .\project\drinks\services\index_tab.py:325
 #: .\project\drinks\tests\services\test_index.py:175
 msgid "Pure alcohol"
 msgstr "Grynas alkoholis"
 
-#: .\project\drinks\services\index_tab.py:327
+#: .\project\drinks\services\index_tab.py:328
 #: .\project\drinks\tests\services\test_index.py:424
 msgid "this year"
 msgstr "šiais metais"
 
-#: .\project\drinks\services\index_tab.py:361
+#: .\project\drinks\services\index_tab.py:362
 #: .\project\drinks\tests\services\test_index.py:176
 #: .\project\drinks\tests\services\test_index.py:187
 #: .\project\drinks\tests\services\test_index.py:199
@@ -1459,11 +1459,11 @@ msgstr "šiais metais"
 msgid "Daily limit"
 msgstr "Dienos riba"
 
-#: .\project\drinks\services\index_tab.py:362
+#: .\project\drinks\services\index_tab.py:363
 msgid "Goal for the year"
 msgstr "Tikslas metams"
 
-#: .\project\drinks\services\index_tab.py:378
+#: .\project\drinks\services\index_tab.py:379
 #: .\project\drinks\tests\services\test_index.py:191
 #: .\project\drinks\tests\services\test_index.py:615
 #, python-format

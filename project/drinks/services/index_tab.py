@@ -35,6 +35,7 @@ from ..lib.drinks_stats import (
     YearOverYear,
     YearOverYearReading,
     days_dry_until,
+    no_higher,
 )
 from ..tabs import TABS
 from .consumption_year import ConsumptionYear
@@ -314,7 +315,7 @@ class IndexBuilder:
         return explanation
 
     def _is_under_limit(self, avg: float) -> bool:
-        return avg <= self._limit.amount
+        return no_higher(avg, self._limit.amount)
 
     def _per_day(self, amount: float) -> str:
         return f"{amount:.{self._converter.display_decimals}f}"

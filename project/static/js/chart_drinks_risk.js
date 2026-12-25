@@ -39,7 +39,7 @@ function drinksRiskRules(chartData, ruleText) {
     ];
 }
 
-// px between a label's chip and a rule, past the rule's own half width
+// px between a label's chip and a rule, from the rule's centre
 var DRINKS_RULE_CLEARANCE_PX = 1;
 
 // A chart's `render` hook: high bars squeeze the rules together until the threshold's
