@@ -78,14 +78,12 @@ class TransactionForm(
         model = Transaction
         fields = ["date", "from_account", "to_account", "price"]
 
-    field_order = ["date", "from_account", "to_account", "price"]
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self._overwrite_default_queries()
         self._set_htmx_attributes()
-        self._translate_fields()
+        set_amount_label(self)
 
     def _overwrite_default_queries(self):
         account = AccountModelService(self.user)
@@ -97,9 +95,6 @@ class TransactionForm(
 
     def _set_htmx_attributes(self):
         from_account_loads(self, reverse("accounts:load"))
-
-    def _translate_fields(self):
-        set_amount_label(self)
 
 
 class CloseFromAccountMixin:
@@ -173,8 +168,6 @@ class FundMoveForm(
 
     class Meta:
         fields = ["date", "from_account", "to_account", "price", "fee", "close"]
-
-    field_order = Meta.fields
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

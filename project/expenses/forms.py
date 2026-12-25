@@ -123,8 +123,8 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         if self.instance.pk:
             return
 
-        if account := AccountModelService(self.user).items().first():
-            self.fields["account"].initial = account
+        accounts = AccountModelService(self.user).items()
+        self.fields["account"].initial = accounts.first()
         self.fields["price"].initial = "0.00"
 
     def _overwrite_account_query(self):
