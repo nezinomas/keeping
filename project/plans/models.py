@@ -1,18 +1,12 @@
-from django.core.validators import (
-    MaxValueValidator,
-    MinLengthValidator,
-    MinValueValidator,
-)
+from django.core.validators import MinLengthValidator
 from django.db import models
 
-from ..core.lib.balance_rows import FIRST_ROW_YEAR, LAST_ROW_YEAR
+from ..core.lib.balance_rows import YEAR_VALIDATORS
 from ..core.validators import validate_title_characters
 from ..expenses.models import ExpenseType
 from ..incomes.models import IncomeType
 from ..journals.models import Journal
 from ..savings.models import SavingType
-
-YEAR_VALIDATORS = [MinValueValidator(FIRST_ROW_YEAR), MaxValueValidator(LAST_ROW_YEAR)]
 
 
 class Plan(models.Model):

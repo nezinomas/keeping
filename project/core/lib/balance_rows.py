@@ -1,14 +1,16 @@
 from abc import ABC, abstractmethod
 
 import polars as pl
+from django.core.validators import MaxValueValidator, MinValueValidator
 
 from ...users.models import User
 
 KEY_TYPES = {"category_id": pl.UInt16, "year": pl.UInt16}
 KEYS = [*KEY_TYPES]
-# the years a balance row's `year` accepts
+# the years a balance row's or a plan's `year` accepts
 FIRST_ROW_YEAR = 1974
 LAST_ROW_YEAR = 2050
+YEAR_VALIDATORS = [MinValueValidator(FIRST_ROW_YEAR), MaxValueValidator(LAST_ROW_YEAR)]
 
 
 class BalanceSources:
