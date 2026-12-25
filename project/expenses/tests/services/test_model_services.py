@@ -64,8 +64,7 @@ class TestExpenseService:
         }
 
     def test_expenses_list_ordering(self, service):
-        # titles follow the ids of their types, names and rows neither up nor down,
-        # and no more the price, account and `valid_for` numbered with the rows
+        # titles follow the ids, prices, accounts and `valid_for` neither up nor down;
         # a slug drops the "&", which sorts first in a title
         rows = [
             (date(2025, 1, 1), "Type B", "Name 0"),

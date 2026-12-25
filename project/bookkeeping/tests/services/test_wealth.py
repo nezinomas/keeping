@@ -40,6 +40,14 @@ def _worths_of_each_kind():
         )
 
 
+def _another_journals_worths(journal):
+    for kind in ("funds", "shares", "pensions"):
+        fund = SavingTypeFactory(title=f"Their {kind}", type=kind, journal=journal)
+        SavingBalanceFactory(saving_type=fund, sold_since_check=0)
+    pension = PensionTypeFactory(title="Their pension", journal=journal)
+    PensionBalanceFactory(pension_type=pension, sold_since_check=0)
+
+
 @pytest.mark.parametrize(
     "seed, funds, pension_kind_funds, pension_funds",
     [
@@ -49,10 +57,11 @@ def _worths_of_each_kind():
     ],
 )
 def test_wealth_sums_each_kinds_fresh_worths_of_the_year(
-    main_user, seed, funds, pension_kind_funds, pension_funds
+    main_user, second_user, seed, funds, pension_kind_funds, pension_funds
 ):
     with quiet_syncs():
         seed()
+        _another_journals_worths(second_user.journal)
 
     actual = Wealth.load(main_user, 1999, 7)
 

@@ -172,10 +172,10 @@ FUND_YEARS = _two_years(
 LATEST = [(1970, 1, 2), (2000, 1, 4)]
 
 
-# the account row's two 2000 worths share a day, so the later time is the latest
 @pytest.mark.parametrize(
     "worth, seeds, have",
     [
+        # its two 2000 worths share a day, so the later time is the latest
         pytest.param(
             ACCOUNT,
             _two_years(

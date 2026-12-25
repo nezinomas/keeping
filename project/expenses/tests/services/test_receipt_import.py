@@ -46,22 +46,24 @@ def last_name(expense_type):
     return ExpenseNameFactory(title="Nauja", parent=expense_type)
 
 
-def _line(title="Prekė", amount=1, price=100, is_deposit=False):
-    return ReceiptLine(title=title, amount=amount, price=price, is_deposit=is_deposit)
-
-
-def _review(line, name, *, keyword="prekė", carries_shop_money=False):
+def _reviewed(
+    name,
+    *,
+    title="Prekė",
+    amount=1,
+    price=100,
+    is_deposit=False,
+    keyword="prekė",
+    carries_shop_money=False,
+):
     return ReviewedLine(
-        line=line,
+        line=ReceiptLine(
+            title=title, amount=amount, price=price, is_deposit=is_deposit
+        ),
         expense_name=name,
         keyword=keyword,
         carries_shop_money=carries_shop_money,
     )
-
-
-def _reviewed(name, *, title="Prekė", amount=1, price=100, is_deposit=False, **review):
-    line = _line(title=title, amount=amount, price=price, is_deposit=is_deposit)
-    return _review(line, name, **review)
 
 
 def _save(journal, account, lines, *, shop_money=0, on=IMPORT_DATE):

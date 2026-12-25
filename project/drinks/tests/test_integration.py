@@ -212,6 +212,7 @@ class DrinksHistoryDataLabels(Browser):
             (360, _reflowed_to(1280), [True, True, False], True),
         ]
     )
+    @time_machine.travel("1999-06-15")
     def test_data_labels_drop_where_a_year_is_too_narrow_for_them(
         self, width, redraw, enabled, drawn
     ):
@@ -236,9 +237,10 @@ class DrinksHistoryFewYears(Browser):
     # whole: no page error, every year drawn, the highest figure inside the value axis.
     # Under seven years the edges never settled; at two the last year fell off the axis
     @parameterized.expand([(5, 1500), (5, 360), (2, 1500)])
+    @time_machine.travel("1999-06-15")
     def test_a_few_years_draw_whole(self, count, width):
         # History runs from the first drink's year to this one
-        years_drunk = list(range(date.today().year - count + 1, date.today().year + 1))
+        years_drunk = list(range(1999 - count + 1, 2000))
         # the last year drinks the most
         for step, year in enumerate(years_drunk, start=1):
             DrinkFactory(date=date(year, 1, 1), stdav=10 * step)

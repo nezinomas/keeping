@@ -34,7 +34,7 @@ def test_debt_return_update(client_logged, debt_type, others, price, saved, retu
         RETURN_FACTORIES[debt_type](debt=debt, price=other)
     # on another Debt and day than the posted ones: both have a change to make
     left = DEBT_FACTORIES[debt_type](price=100_00)
-    # over what the posted Debt has left, were it counted there
+    # with_returns: counted on the posted Debt, it would leave too little for 6
     RETURN_FACTORIES[debt_type](debt=left, price=50_00)
     e = RETURN_FACTORIES[debt_type](debt=left, date=date(1999, 1, 2), price=5_00)
     a = AccountFactory(title="AAA")

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import REQUIRED, too_long, too_short
+from ...core.tests.utils import CONTROL, REQUIRED, too_long, too_short
 from ..forms import BookForm, BookTargetForm
 from .factories import BookTargetFactory
 
@@ -13,30 +13,34 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize(
-    ("form_class", "inputs"),
+    ("form_class", "controls"),
     [
         (
             BookForm,
             [
-                '<input type="text" name="started"',
-                '<input type="text" name="ended"',
-                '<input type="text" name="author"',
-                '<input type="text" name="title"',
+                ("input", "text", "started"),
+                ("input", "text", "ended"),
+                ("input", "text", "author"),
+                ("input", "text", "title"),
+                ("textarea", "", "remark"),
+                ("input", "hidden", "user"),
             ],
         ),
         (
             BookTargetForm,
-            ['<input type="text" name="year"', '<input type="number" name="quantity"'],
+            [
+                ("input", "text", "year"),
+                ("input", "number", "quantity"),
+                ("input", "hidden", "user"),
+            ],
         ),
     ],
     ids=["book", "book_target"],
 )
-def test_form_init_fields(main_user, form_class, inputs):
+def test_form_init_fields(main_user, form_class, controls):
     form = form_class(user=main_user, today=TODAY).as_p()
 
-    for expected in inputs:
-        assert expected in form
-    assert '<select name="user"' not in form
+    assert CONTROL.findall(form) == controls
 
 
 @pytest.mark.parametrize(

@@ -3,9 +3,13 @@ from datetime import date
 import pytest
 
 from ....core.tests.utils import count_queries
-from ....pensions.tests.factories import PensionFactory, PensionTypeFactory
+from ....pensions.tests.factories import (
+    PensionBalanceFactory,
+    PensionFactory,
+    PensionTypeFactory,
+)
 from ....savings.models import SavingType
-from ....savings.tests.factories import SavingTypeFactory
+from ....savings.tests.factories import SavingBalanceFactory, SavingTypeFactory
 from ....transactions.tests.factories import SavingChangeFactory
 from ...lib.span import ALL
 from ...services import savings, summary_funds
@@ -75,6 +79,14 @@ def _a_pension_with_a_worth_and_one_without():
     )
 
 
+def _another_journals_worths(journal):
+    """After the syncs, which would delete them."""
+    fund = SavingTypeFactory(title="Their fund", journal=journal)
+    SavingBalanceFactory(saving_type=fund, year=YEAR, sold_since_check=0)
+    pension = PensionTypeFactory(title="Their pension", journal=journal)
+    PensionBalanceFactory(pension_type=pension, year=YEAR, sold_since_check=0)
+
+
 def _money_from_another_type():
     a, b, c = (SavingTypeFactory(title=t, type="funds") for t in "ABC")
     shares = SavingTypeFactory(title="S", type="shares")
@@ -136,10 +148,11 @@ def _money_from_another_type():
     ],
 )
 def test_a_chart_sums_total_profit_invested_and_proc_of_the_rows_that_show_a_profit(
-    main_user, seed, pointer, figures
+    main_user, second_user, seed, pointer, figures
 ):
     with quiet_build(main_user):
         seed()
+    _another_journals_worths(second_user.journal)
 
     assert _figures(_chart(main_user, pointer)) == figures
 
@@ -154,7 +167,7 @@ def _switch_scene():
     worth(b, 45000)
 
 
-@pytest.mark.parametrize("pointer", ["funds", "funds_shares"])
+@pytest.mark.parametrize("pointer", ["funds", "funds_shares", "funds_shares_pensions"])
 def test_the_funds_charts_take_a_switch_off_their_percent_as_the_funds_table_does(
     main_user, pointer
 ):

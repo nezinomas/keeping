@@ -257,9 +257,8 @@ def _legends(context):
     ]
 
 
-# Fondai, Akcijos, the sum, the four groups, an empty one in its place (Q20.1); records
-# while any group has rows, whatever the Span; the legend on the first chart drawn;
-# the first chart its two groups added up
+# each group in its place, an empty one too, the first chart two added up (Q20.1);
+# records while any group has rows, whatever the Span; one legend, the first chart's
 @pytest.mark.parametrize(
     "data, span, read, expected",
     [
@@ -315,9 +314,9 @@ def test_the_tab_context_holds_what_the_tab_draws(data, span, read, expected):
 PARTS = ("invested", "invested_shown", "profit_shown", "loss", "total", "states")
 
 
-def _parts(chart, year):
+def _parts(chart, year, keys=PARTS):
     i = chart["categories"].index(year)
-    return {key: chart[key][i] for key in PARTS}
+    return {key: chart[key][i] for key in keys}
 
 
 # A2 (Q33): a bar is its Value: Invested shown under Profit, a loss year's fill
@@ -398,11 +397,12 @@ ELEVEN_YEARS = [
 )
 def test_a_span_keeps_its_years_each_drawn_as_at_every_span(data, span, years):
     every_year = _funds_chart(data, ALL)
+    figures = (*PARTS, "profit", "proc")
 
     chart = _funds_chart(data, span)
 
-    assert [_parts(chart, year) for year in chart["categories"]] == [
-        _parts(every_year, year) for year in years
+    assert [_parts(chart, year, figures) for year in chart["categories"]] == [
+        _parts(every_year, year, figures) for year in years
     ]
 
 

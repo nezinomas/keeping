@@ -131,7 +131,7 @@ def test_plan_items(main_user, second_user, kind):
     [kind for kind in PLAN_KINDS if len(kind.grouping) == 1],
     ids=lambda k: k.model.__name__,
 )
-def test_typed_plan_pivot_table(main_user, kind):
+def test_typed_plan_pivot_table(main_user, second_user, kind):
     [(field, type_factory)] = kind.type_factories.items()
     last = type_factory(title="ZZZ")
     first = type_factory(title="AAA")
@@ -140,6 +140,9 @@ def test_typed_plan_pivot_table(main_user, kind):
     kind.factory(year=1999, month=2, price=2, **{field: last})
     kind.factory(year=1999, month=12, price=5, **{field: first})
     kind.factory(year=2027, month=1, price=9, **{field: last})
+    kind.factory(
+        year=1999, month=3, price=9, journal=second_user.journal, **{field: last}
+    )
 
     actual = kind.service(main_user).pivot_table(year=1999)
 
@@ -233,9 +236,10 @@ def test_expense_read_query_count(main_user, django_assert_num_queries, read):
     assert titles == ["AAA", "ZZZ"]
 
 
-def test_day_pivot_table(main_user):
+def test_day_pivot_table(main_user, second_user):
     DayPlanFactory(year=1999, month=2, price=22)
     DayPlanFactory(year=1999, month=12, price=222)
+    DayPlanFactory(year=1999, month=3, price=9, journal=second_user.journal)
 
     actual = DayPlanModelService(main_user).pivot_table(1999)
 
