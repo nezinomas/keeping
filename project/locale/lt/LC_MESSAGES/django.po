@@ -2047,7 +2047,7 @@ msgstr "Likutis"
 msgid "No plans found."
 msgstr "Nieko nerasta."
 
-#: .\project\plans\services\model_services.py:108
+#: .\project\plans\services\model_services.py:116
 #: .\project\plans\templates\plans\dayplan_list.html:3
 msgid "Daily"
 msgstr "Dienai"

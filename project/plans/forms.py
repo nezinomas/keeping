@@ -319,7 +319,7 @@ class CopyPlanForm(UserTodayMixin, forms.Form):
 
         for kind in self._selected_kinds():
             service = COPY_PLANS[kind]["service"](self.user)
-            source_rows = list(service.year(year_from))
+            source_rows = list(service.copyable(year_from, year_to))
 
             for obj in source_rows:
                 obj.pk = None
@@ -352,7 +352,7 @@ class CopyPlanForm(UserTodayMixin, forms.Form):
         for kind in kinds:
             service = COPY_PLANS[kind]["service"](self.user)
 
-            if not service.year(year_from).exists():
+            if not service.copyable(year_from, year_to).exists():
                 errors.setdefault(kind, []).append(msg_empty)
 
             if service.year(year_to).exists():

@@ -7,7 +7,7 @@ from django.db.models import F, QuerySet, Sum
 from django.utils.translation import gettext_lazy as _
 
 from ...core.lib.table_columns import SAVINGS
-from ...core.services.model_services import YearRowModelService
+from ...core.services.model_services import YearRowModelService, open_in
 from .. import models
 from ..lib.month_states import MONTH_NUMS
 from .plan_rows import PlanRow, PlanUrls
@@ -23,6 +23,10 @@ class PlanModelService(YearRowModelService):
             grouped[key_func(plan)][plan.month] = plan.price
 
         return dict(grouped)
+
+    def copyable(self, year_from: int, year_to: int) -> QuerySet:
+        """The plans of `year_from` a copy may store in `year_to`."""
+        return self.year(year_from)
 
     def rows(self, year: int) -> list[PlanRow]:
         return [
@@ -93,6 +97,10 @@ class SavingPlanModelService(PlanModelService):
         return models.SavingPlan.objects.select_related("saving_type").filter(
             journal=self.user.journal
         )
+
+    def copyable(self, year_from: int, year_to: int) -> QuerySet:
+        plans = super().copyable(year_from, year_to)
+        return plans.filter(open_in("saving_type__closed", year_to))
 
     def pivot_table(self, year: int):
         return self.generic_pivot_table(year, lambda plan: plan.saving_type)

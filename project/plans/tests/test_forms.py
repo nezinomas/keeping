@@ -17,6 +17,7 @@ from ...core.tests.utils import (
 from ...expenses.tests.factories import ExpenseTypeFactory
 from ...incomes.tests.factories import IncomeTypeFactory
 from ...journals.tests.factories import JournalFactory
+from ...savings.forms import SavingTypeForm
 from ...savings.tests.factories import SavingTypeFactory
 from ..forms import (
     CopyPlanForm,
@@ -577,6 +578,17 @@ def test_copy_refuses_a_kind_it_cannot_copy(main_user, seeded_years, year_to, me
     assert form.errors == {"income": messages}
 
 
+def test_copy_refuses_a_year_holding_a_closed_funds_plan_alone(main_user):
+    SavingPlanFactory(year=1999, saving_type=SavingTypeFactory(title="Open"))
+    closed = SavingTypeFactory(title="Closed", closed=1999)
+    SavingPlanFactory(year=2000, saving_type=closed)
+
+    data = {"year_from": 1999, "year_to": 2000, "saving": True}
+    form = CopyPlanForm(user=main_user, today=TODAY, data=data)
+
+    assert form.errors == {"saving": ["2000 metai jau turi planus."]}
+
+
 COPY_CHECKBOX = {
     IncomePlan: "income",
     ExpensePlan: "expense",
@@ -595,13 +607,13 @@ def _stored_plans(user, kind, year, months):
     return plan
 
 
-def _copy_form(user, kind, year_from):
+def _copy_form(user, kind, year_from, year_to):
     form = CopyPlanForm(
         user=user,
         today=TODAY,
         data={
             "year_from": year_from,
-            "year_to": year_from + 1,
+            "year_to": year_to,
             COPY_CHECKBOX[kind.model]: True,
         },
     )
@@ -610,29 +622,103 @@ def _copy_form(user, kind, year_from):
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_copy_data(main_user, kind):
+def test_copy_data(main_user, second_user, kind):
     plan = _stored_plans(main_user, kind, 1999, [1, 3])
-    kind.factory(
-        journal=main_user.journal,
-        year=1998,
-        month=2,
-        price=200,
-        **_category_of(kind, plan),
-    )
+    owned = _category_of(kind, plan)
+    kind.factory(journal=main_user.journal, year=1998, month=2, price=200, **owned)
+    theirs = {"journal": second_user.journal, **owned}
+    kind.factory(year=1999, month=5, price=500, **theirs)
+    kind.factory(year=2000, month=6, price=600, **theirs)
 
-    _copy_form(main_user, kind, 1999).save()
+    _copy_form(main_user, kind, 1999, 2000).save()
 
     actual = kind.model.objects.order_by("year", "month").values_list(
         "year", "month", "price", "journal", *kind.grouping
     )
-    category = (main_user.journal.pk, *_posted_category_of(kind, plan).values())
+    posted = _posted_category_of(kind, plan).values()
+    category = (main_user.journal.pk, *posted)
+    their_category = (second_user.journal.pk, *posted)
     assert list(actual) == [
         (1998, 2, 200, *category),
         (1999, 1, 100, *category),
         (1999, 3, 300, *category),
+        (1999, 5, 500, *their_category),
         (2000, 1, 100, *category),
         (2000, 3, 300, *category),
+        (2000, 6, 600, *their_category),
     ]
+
+
+@pytest.mark.parametrize(
+    "year_from",
+    [
+        pytest.param(1999, id="to_a_later_year"),
+        pytest.param(2002, id="to_an_earlier_year"),
+    ],
+)
+def test_copy_leaves_out_the_funds_closed_before_its_year(main_user, year_from):
+    closes = {"Before": 1999, "Same": 2000, "After": 2001, "Open": None}
+    for price, (title, closed) in enumerate(closes.items(), start=1):
+        fund = SavingTypeFactory(title=title, closed=closed)
+        plans = {"year": year_from, "saving_type": fund}
+        SavingPlanFactory(**plans, month=1, price=price)
+        SavingPlanFactory(**plans, month=12, price=0)
+
+    _copy_form(main_user, KINDS[SavingPlan], year_from, 2000).save()
+
+    actual = SavingPlan.objects.filter(year=2000).values_list(
+        "saving_type__title", "month", "price"
+    )
+    assert sorted(actual) == [
+        ("After", 1, 3),
+        ("After", 12, 0),
+        ("Open", 1, 4),
+        ("Open", 12, 0),
+        ("Same", 1, 2),
+        ("Same", 12, 0),
+    ]
+
+
+def test_a_closed_fund_keeps_its_close_year_after_a_copy(main_user):
+    closed = SavingTypeFactory(title="Closed", closed=1999)
+    SavingPlanFactory(year=1999, saving_type=closed)
+    SavingPlanFactory(year=1999, saving_type=SavingTypeFactory(title="Open"))
+
+    _copy_form(main_user, KINDS[SavingPlan], 1999, 2000).save()
+
+    form = SavingTypeForm(
+        data={
+            "journal": main_user.journal.pk,
+            "title": "Renamed",
+            "type": "funds",
+            "fee_source": "investment",
+            "closed": 1999,
+        },
+        instance=closed,
+        user=main_user,
+        today=TODAY,
+    )
+    assert form.is_valid(), form.errors
+    form.save()
+
+    closed.refresh_from_db()
+    assert (closed.title, closed.closed) == ("Renamed", 1999)
+
+
+def _copy_funds_query_count(user, year, funds):
+    for i in range(funds):
+        fund = SavingTypeFactory(title=f"Fund {year} {i}", closed=year + 1)
+        SavingPlanFactory(year=year, saving_type=fund)
+
+    kind = KINDS[SavingPlan]
+    return count_queries(lambda: _copy_form(user, kind, year, year + 1).save())
+
+
+def test_copy_query_count_does_not_grow_with_the_funds(main_user):
+    few = _copy_funds_query_count(main_user, 2001, 2)
+    many = _copy_funds_query_count(main_user, 2004, 6)
+
+    assert many == few
 
 
 @pytest.mark.parametrize("ticked", PLAN_KINDS[:2], ids=lambda k: k.model.__name__)
@@ -640,7 +726,7 @@ def test_copy_leaves_the_unticked_kinds_as_they_are(main_user, ticked):
     for kind in PLAN_KINDS:
         kind.factory(journal=main_user.journal, year=1999)
 
-    _copy_form(main_user, ticked, 1999).save()
+    _copy_form(main_user, ticked, 1999, 2000).save()
 
     actual = {
         kind.model: sorted(kind.model.objects.values_list("year", flat=True))
@@ -835,7 +921,7 @@ def _empty_query_count(main_user, kind, year, months):
 
 def _copy_query_count(main_user, kind, year, months):
     _stored_plans(main_user, kind, year, range(1, months + 1))
-    return count_queries(_copy_form(main_user, kind, year).save)
+    return count_queries(_copy_form(main_user, kind, year, year + 1).save)
 
 
 @pytest.mark.parametrize(

@@ -1012,20 +1012,51 @@ def test_copy_success(main_user, client_logged):
     )
 
 
-def test_copy_fails(client_logged):
+def test_a_copy_draws_no_plan_of_a_closed_fund(main_user, client_logged):
+    select_year(main_user, 2000)
+    for title, closed in (("Closed", 1999), ("Open", None)):
+        fund = SavingTypeFactory(title=title, closed=closed)
+        SavingPlanFactory(year=1999, saving_type=fund)
+    data = {"year_from": "1999", "year_to": "2000", "saving": True}
+
+    response = client_logged.post(reverse("plans:copy"), data)
+
+    content = client_logged.get(reverse("plans:tab_savings")).content.decode()
+    titles = _row_titles(_panel(content, "saving-plans"))
+    assert (response.status_code, _trigger(response), titles) == (
+        204,
+        {"reload": {}},
+        ["Open"],
+    )
+
+
+@pytest.mark.parametrize(
+    "empty_kind, seed, stored",
+    [
+        pytest.param("income", lambda: None, [[], [1999], []], id="no_plan"),
+        pytest.param(
+            "saving",
+            lambda: SavingPlanFactory(year=1999, **CLOSED_SAVING.owner()),
+            [[], [1999], [1999]],
+            id="closed_funds_alone",
+        ),
+    ],
+)
+def test_copy_fails(client_logged, empty_kind, seed, stored):
     # one kind has nothing to copy, so the kind that has a plan stays uncopied too
     ExpensePlanFactory(year=1999)
-    data = {"year_from": "1999", "year_to": "2000", "income": True, "expense": True}
+    seed()
+    data = {"year_from": "1999", "year_to": "2000", empty_kind: True, "expense": True}
 
     content = client_logged.post(reverse("plans:copy"), data).content.decode()
 
-    stored = [
+    actual = [
         list(model.objects.values_list("year", flat=True))
-        for model in (IncomePlan, ExpensePlan)
+        for model in (IncomePlan, ExpensePlan, SavingPlan)
     ]
-    assert (field_errors(content), stored) == (
-        [("income", "Nėra ką kopijuoti.")],
-        [[], [1999]],
+    assert (field_errors(content), actual) == (
+        [(empty_kind, "Nėra ką kopijuoti.")],
+        stored,
     )
 
 
