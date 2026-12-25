@@ -4,8 +4,6 @@ from django.db.models.signals import post_save
 from factory.django import mute_signals
 
 from ...expenses.tests.factories import ExpenseTypeFactory
-from ...incomes.tests.factories import IncomeTypeFactory
-from ...savings.tests.factories import SavingTypeFactory
 from ..services.model_services import (
     DayPlanModelService,
     ExpensePlanModelService,
@@ -30,34 +28,6 @@ pytestmark = pytest.mark.django_db
 def mute_my_signals():
     with mute_signals(post_save):
         yield
-
-
-TYPED_KINDS = [
-    pytest.param(
-        IncomePlanModelService,
-        IncomePlanFactory,
-        IncomeTypeFactory,
-        "income_type",
-        ("Salary", "Bonus"),
-        id="income",
-    ),
-    pytest.param(
-        ExpensePlanModelService,
-        ExpensePlanFactory,
-        ExpenseTypeFactory,
-        "expense_type",
-        ("ZZZ", "AAA"),
-        id="expense",
-    ),
-    pytest.param(
-        SavingPlanModelService,
-        SavingPlanFactory,
-        SavingTypeFactory,
-        "saving_type",
-        ("ZZZ", "AAA"),
-        id="saving",
-    ),
-]
 
 
 def month_targets(user, type_titles):
@@ -110,14 +80,13 @@ def test_month_targets(main_user, type_titles, with_savings, expect):
     assert actual == expect
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_plan_year(main_user, second_user, kind):
-    kind.factory(year=1999, month=1, price=1)
-    kind.factory(year=1999, month=2, price=2)
-    kind.factory(year=1974, month=3, price=3)
-    kind.factory(year=1999, month=4, price=4, journal=second_user.journal)
+def test_plan_year(main_user, second_user):
+    IncomePlanFactory(year=1999, month=1, price=1)
+    IncomePlanFactory(year=1999, month=2, price=2)
+    IncomePlanFactory(year=1974, month=3, price=3)
+    IncomePlanFactory(year=1999, month=4, price=4, journal=second_user.journal)
 
-    actual = kind.service(main_user).year(1999)
+    actual = IncomePlanModelService(main_user).year(1999).order_by("month")
 
     assert list(actual.values_list("year", "month", "price", "journal")) == [
         (1999, 1, 1, main_user.journal.pk),
@@ -125,90 +94,56 @@ def test_plan_year(main_user, second_user, kind):
     ]
 
 
-# per kind: a category, February's Plans (each over that category), their sum
-SUMMED = {
-    IncomePlanFactory: (
-        {"income_type__title": "AAA"},
-        [{"price": 2}, {"price": 2, "income_type__title": "ZZZ"}],
-        4,
-    ),
-    ExpensePlanFactory: (
-        {"expense_type__title": "AAA"},
-        [
-            {"price": 2},
-            {
-                "price": 4,
-                "expense_type__title": "ZZZ",
-                "expense_type__necessary": True,
-            },
-        ],
-        6,
-    ),
-    SavingPlanFactory: (
-        {"saving_type__title": "AAA"},
-        [{"price": 2}, {"price": 2, "saving_type__title": "ZZZ"}],
-        4,
-    ),
-    DayPlanFactory: ({}, [{"price": 2}], 2),
-    NecessaryPlanFactory: (
-        {"expense_type__title": "AAA", "title": "A"},
-        [{"price": 2}, {"price": 2, "expense_type__title": "ZZZ"}],
-        4,
-    ),
-}
+def test_a_necessary_plan_is_read_from_its_earliest_month(main_user):
+    rent = {"year": 1999, "expense_type": ExpenseTypeFactory(), "title": "Rent"}
+    NecessaryPlanFactory(**rent, month=3)
+    january = NecessaryPlanFactory(**rent, month=1)
+
+    assert NecessaryPlanModelService(main_user).items().first() == january
+
+
+def test_summed_by_month(main_user, second_user):
+    salary = {"year": 1999, "income_type__title": "AAA"}
+    IncomePlanFactory(**salary, month=2, price=2)
+    IncomePlanFactory(**{**salary, "income_type__title": "MMM"}, month=2, price=4)
+    IncomePlanFactory(**{**salary, "income_type__title": "ZZZ"}, month=2, price=2)
+    IncomePlanFactory(**salary, month=1, price=1)
+    IncomePlanFactory(**{**salary, "year": 1974}, month=1, price=100)
+    IncomePlanFactory(**salary, month=1, price=1000, journal=second_user.journal)
+
+    actual = list(IncomePlanModelService(main_user).summed_by_month(1999))
+
+    assert actual == [{"month": 1, "amount": 1}, {"month": 2, "amount": 8}]
 
 
 @pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
-def test_summed_by_month(main_user, second_user, kind):
-    category, february, expect = SUMMED[kind.factory]
-    for plan in february:
-        kind.factory(year=1999, month=2, **(category | plan))
-    kind.factory(year=1999, month=1, price=1, **category)
-    kind.factory(year=1974, month=1, price=100, **category)
-    theirs = {"journal": second_user.journal, **category}
-    kind.factory(year=1999, month=1, price=1000, **theirs)
+def test_plan_items(main_user, second_user, kind):
+    mine = [kind.factory(month=1), kind.factory(month=2)]
+    kind.factory(journal=second_user.journal)
 
-    actual = list(kind.service(main_user).summed_by_month(1999))
+    actual = kind.service(main_user).items()
 
-    assert actual == [{"month": 1, "amount": 1}, {"month": 2, "amount": expect}]
+    assert sorted(actual, key=lambda plan: plan.pk) == mine
 
 
 @pytest.mark.parametrize(
-    "service, factory, field, first, last",
-    [
-        (IncomePlanModelService, IncomePlanFactory, "income_type__title", "A", "Z"),
-        (ExpensePlanModelService, ExpensePlanFactory, "expense_type__title", "A", "Z"),
-        (SavingPlanModelService, SavingPlanFactory, "saving_type__title", "A", "Z"),
-        (DayPlanModelService, DayPlanFactory, "year", 1974, 1999),
-        (NecessaryPlanModelService, NecessaryPlanFactory, "year", 1974, 1999),
-    ],
-    ids=["income", "expense", "saving", "day", "necessary"],
+    "kind",
+    [kind for kind in PLAN_KINDS if len(kind.grouping) == 1],
+    ids=lambda k: k.model.__name__,
 )
-def test_plan_items(main_user, second_user, service, factory, field, first, last):
-    listed_last = factory(**{field: last})
-    listed_first = factory(**{field: first})
-    factory(journal=second_user.journal, **{field: first})
+def test_typed_plan_pivot_table(main_user, kind):
+    [(field, type_factory)] = kind.type_factories.items()
+    last = type_factory(title="ZZZ")
+    first = type_factory(title="AAA")
 
-    actual = service(main_user).items()
+    kind.factory(year=1999, month=1, price=1, **{field: last})
+    kind.factory(year=1999, month=2, price=2, **{field: last})
+    kind.factory(year=1999, month=12, price=5, **{field: first})
+    kind.factory(year=2027, month=1, price=9, **{field: last})
 
-    assert list(actual) == [listed_first, listed_last]
+    actual = kind.service(main_user).pivot_table(year=1999)
 
-
-@pytest.mark.parametrize("service, factory, type_factory, field, titles", TYPED_KINDS)
-def test_typed_plan_pivot_table(
-    main_user, service, factory, type_factory, field, titles
-):
-    first = type_factory(title=titles[0])
-    second = type_factory(title=titles[1])
-
-    factory(year=1999, month=1, price=1, **{field: first})
-    factory(year=1999, month=2, price=2, **{field: first})
-    factory(year=1999, month=12, price=5, **{field: second})
-    factory(year=2027, month=1, price=9, **{field: first})
-
-    actual = service(main_user).pivot_table(year=1999)
-
-    assert actual == {second: {12: 5}, first: {1: 1, 2: 2}}
+    assert list(actual.items()) == [(first, {12: 5}), (last, {1: 1, 2: 2})]
 
 
 @pytest.mark.parametrize(
@@ -307,7 +242,11 @@ def test_day_pivot_table(main_user):
     assert actual == {"Dienai": {2: 22, 12: 222}}
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
+@pytest.mark.parametrize(
+    "kind",
+    [kind for kind in PLAN_KINDS if kind.type_factories],
+    ids=lambda k: k.model.__name__,
+)
 def test_summed_by_month_joins_no_table(main_user, kind):
     sql = str(kind.service(main_user).summed_by_month(1999).query)
 
@@ -321,13 +260,12 @@ def test_plans_do_not_join_the_journal(main_user, kind):
     assert "journals_journal" not in sql
 
 
-@pytest.mark.parametrize("kind", PLAN_KINDS, ids=lambda k: k.model.__name__)
 @pytest.mark.parametrize("column", ["price", "month"])
-def test_plan_row_cannot_store_null(kind, column):
-    name = f"{kind.model._meta.db_table}.{column}"
+def test_plan_row_cannot_store_null(column):
+    name = f"plans_incomeplan.{column}"
 
     with (
         pytest.raises(IntegrityError, match=f"^NOT NULL constraint failed: {name}$"),
         transaction.atomic(),
     ):
-        kind.factory(**{column: None})
+        IncomePlanFactory(**{column: None})

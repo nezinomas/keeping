@@ -26,59 +26,48 @@ from ..services.model_services import (
 MONTHS = monthnames()
 
 
-class ExpensePlanFactory(factory.django.DjangoModelFactory):
+class PlanFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        abstract = True
+
+    journal = factory.SubFactory(JournalFactory)
+    year = 1999
+    month = 1
+    price = 1
+
+
+class ExpensePlanFactory(PlanFactory):
     class Meta:
         model = ExpensePlan
 
-    journal = factory.SubFactory(JournalFactory)
     expense_type = factory.SubFactory(ExpenseTypeFactory)
-    year = 1999
-    month = 1
-    price = 1
 
 
-class IncomePlanFactory(factory.django.DjangoModelFactory):
+class IncomePlanFactory(PlanFactory):
     class Meta:
         model = IncomePlan
 
-    journal = factory.SubFactory(JournalFactory)
     income_type = factory.SubFactory(IncomeTypeFactory)
-    year = 1999
-    month = 1
-    price = 1
 
 
-class SavingPlanFactory(factory.django.DjangoModelFactory):
+class SavingPlanFactory(PlanFactory):
     class Meta:
         model = SavingPlan
 
-    journal = factory.SubFactory(JournalFactory)
     saving_type = factory.SubFactory(SavingTypeFactory)
-    year = 1999
-    month = 1
-    price = 1
 
 
-class DayPlanFactory(factory.django.DjangoModelFactory):
+class DayPlanFactory(PlanFactory):
     class Meta:
         model = DayPlan
 
-    journal = factory.SubFactory(JournalFactory)
-    year = 1999
-    month = 1
-    price = 1
 
-
-class NecessaryPlanFactory(factory.django.DjangoModelFactory):
+class NecessaryPlanFactory(PlanFactory):
     class Meta:
         model = NecessaryPlan
 
-    journal = factory.SubFactory(JournalFactory)
     expense_type = factory.SubFactory(ExpenseTypeFactory)
-    year = 1999
     title = "other"
-    month = 1
-    price = 1
 
 
 class PlanKind(NamedTuple):
