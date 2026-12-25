@@ -5,8 +5,7 @@ from django.utils.translation import gettext_lazy
 from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib.convert_price import PriceNeverEmptyFormMixin, PriceToCentsFormMixin
-from ..core.lib.form_fields import MoneyField, date_field, pin
-from ..core.lib.form_widgets import YearPickerWidget
+from ..core.lib.form_fields import CloseYearField, MoneyField, date_field, pin
 from ..core.mixins.forms import (
     ClosedYearMixin,
     CloseNotBeforeRowsMixin,
@@ -20,6 +19,8 @@ FUND_CLOSED = gettext_lazy("Fund was closed in %(year)s.")
 
 
 class SavingTypeForm(UserTodayMixin, CloseNotBeforeRowsMixin, forms.ModelForm):
+    closed = CloseYearField(required=False)
+
     class Meta:
         model = SavingType
         fields = ["journal", "title", "type", "fee_source", "closed"]
@@ -27,12 +28,8 @@ class SavingTypeForm(UserTodayMixin, CloseNotBeforeRowsMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self._set_widgets()
         self._overwrite_default_queries()
         self._translate_fields()
-
-    def _set_widgets(self):
-        self.fields["closed"].widget = YearPickerWidget()
 
     def _overwrite_default_queries(self):
         pin(self.fields["journal"], self.user.journal)
@@ -87,8 +84,12 @@ class SavingForm(
         self.fields["remark"].widget.attrs["rows"] = 3
 
     def _overwrite_default_queries(self):
-        self.fields["saving_type"].queryset = SavingTypeModelService(self.user).items()
-        self.fields["account"].queryset = AccountModelService(self.user).items()
+        self.fields["saving_type"].queryset = self.owners_of_row_year(
+            "saving_type", SavingTypeModelService(self.user)
+        )
+        self.fields["account"].queryset = self.owners_of_row_year(
+            "account", AccountModelService(self.user)
+        )
 
     def _translate_fields(self):
         self.fields["date"].label = _("Date")

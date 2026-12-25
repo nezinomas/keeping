@@ -33,7 +33,7 @@ class DebtFormMixin(YearBetweenMixin, AccountPriceFormMixin):
         date_field(self.fields["date"], self.user, self.today)
 
     def account_field_settings(self):
-        accounts = AccountModelService(self.user).items()
+        accounts = self.owners_of_row_year("account", AccountModelService(self.user))
 
         if account := accounts.first():
             self.fields["account"].initial = account

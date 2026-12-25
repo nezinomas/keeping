@@ -154,20 +154,17 @@ OUT_OF_YEARS = "Metai turi būti tarp 1997 ir 2000"
 
 
 @pytest.mark.parametrize(
-    "form_class, year, errors",
+    "form_class, year",
     [
-        pytest.param(forms.DebtForm, 1996, [OUT_OF_YEARS], id="debt_before"),
-        pytest.param(forms.DebtForm, 2001, [OUT_OF_YEARS], id="debt_after"),
+        pytest.param(forms.DebtForm, 1996, id="debt_before"),
+        pytest.param(forms.DebtForm, 2001, id="debt_after"),
         pytest.param(
-            forms.DebtReturnForm,
-            1996,
-            [OUT_OF_YEARS, "Data yra ankstesnė nei skolos data."],
-            id="return_before_the_years_and_the_debt",
+            forms.DebtReturnForm, 1996, id="return_before_the_years_and_the_debt"
         ),
-        pytest.param(forms.DebtReturnForm, 2001, [OUT_OF_YEARS], id="return_after"),
+        pytest.param(forms.DebtReturnForm, 2001, id="return_after"),
     ],
 )
-def test_debt_forms_date_out_of_the_years(main_user, form_class, year, errors):
+def test_debt_forms_date_out_of_the_years(main_user, form_class, year):
     main_user.journal.first_record = date(1997, 1, 1)
     main_user.journal.save()
 
@@ -175,7 +172,16 @@ def test_debt_forms_date_out_of_the_years(main_user, form_class, year, errors):
         form_class, main_user, date(1999, 2, 2), f"{year}-12-02", AccountFactory()
     )
 
-    assert form.errors == {"date": errors}
+    assert form.errors == {"date": [OUT_OF_YEARS]}
+
+
+def test_a_debt_moved_past_the_years_and_its_return_is_refused_once(main_user):
+    debt = _saved_lend(closed=False)
+    factories.LendReturnFactory(debt=debt, date=date(1999, 6, 1))
+
+    form = _edit_form(main_user, debt, {"date": "2002-01-01"})
+
+    assert form.errors == {"date": ["Metai turi būti tarp 1999 ir 2001"]}
 
 
 @pytest.mark.parametrize(

@@ -9,7 +9,7 @@ from vanilla import (
     UpdateView,
 )
 
-from ..lib.utils import int_or_zero
+from ..lib.utils import asked_year, int_or_zero
 from .create_update import CreateUpdateMixin
 from .delete import DeleteMixin
 from .kwargs import FormKwargsMixin
@@ -65,7 +65,8 @@ class ListViewMixin(GetQuerysetMixin, ListView):
 
 
 class LoadToAccountViewMixin(ListViewMixin):
-    """A move form's to_account options: the service's items but the from_account."""
+    """A move form's to_account options: the service's Owners open in the
+    year asked for, but the from_account."""
 
     template_name = "core/dropdown.html"
 
@@ -74,7 +75,8 @@ class LoadToAccountViewMixin(ListViewMixin):
         if not pk:
             return self.render_to_response({"object_list": []})
 
-        items = self.service_class(request.user).items().exclude(pk=pk)
+        service = self.service_class(request.user)
+        items = service.items_in(asked_year(request)).exclude(pk=pk)
         return self.render_to_response({"object_list": items})
 
 

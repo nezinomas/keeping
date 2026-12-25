@@ -33,8 +33,8 @@ class _DatedAccountMixin(UserTodayMixin, YearNotLaterMixin, ClosedYearMixin):
 
     closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
 
-    def _limit_account_to_open_in_selected_year(self):
-        accounts = AccountModelService(self.user).items()
+    def _limit_account_to_the_dates_year(self):
+        accounts = self.owners_of_row_year("account", AccountModelService(self.user))
         self.fields["account"].queryset = accounts
         return accounts
 
@@ -47,7 +47,7 @@ class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        accounts = self._limit_account_to_open_in_selected_year()
+        accounts = self._limit_account_to_the_dates_year()
         date_field(self.fields["date"], self.user, self.today)
         if account := accounts.first():
             self.fields["account"].initial = account
@@ -86,14 +86,8 @@ class ReviewReceiptForm(_DatedAccountMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.import_year = self.user.selected_year()
-        self._limit_account_to_open_in_selected_year()
-
-    def clean_date(self):
-        dt = super().clean_date()
-        # kept when the date is refused and leaves cleaned_data
-        self.import_year = dt.year
-        return dt
+        self.import_year = self.row_year()
+        self._limit_account_to_the_dates_year()
 
     def clean_shop_money_line(self):
         return self.cleaned_data.get("shop_money_line") or 0

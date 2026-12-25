@@ -31,7 +31,9 @@ class IncomeForm(YearNotLaterMixin, AccountPriceFormMixin):
             self.fields["account"].initial = account
 
     def _overwrite_default_queries(self):
-        self.fields["account"].queryset = AccountModelService(self.user).items()
+        self.fields["account"].queryset = self.owners_of_row_year(
+            "account", AccountModelService(self.user)
+        )
         self.fields["income_type"].queryset = IncomeTypeModelService(self.user).items()
 
     def _translate_fields(self):

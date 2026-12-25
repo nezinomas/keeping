@@ -5,7 +5,8 @@ import polars as pl
 from ...users.models import User
 
 KEYS = ["category_id", "year"]
-# the last year a balance row's `year` accepts
+# the years a balance row's `year` accepts
+FIRST_ROW_YEAR = 1974
 LAST_ROW_YEAR = 2050
 
 

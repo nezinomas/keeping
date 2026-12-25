@@ -24,32 +24,49 @@ BLANK = ("", PICK)
     ],
 )
 @pytest.mark.parametrize(
-    "data_of, listed",
+    "query_of, listed",
     [
         pytest.param(
-            lambda source: {"from_account": source.pk},
-            lambda other: [BLANK, (str(other.pk), "Other")],
-            id="source",
+            lambda pks: {"from_account": pks["Source"]}, ["Other"], id="source"
         ),
-        pytest.param(lambda source: {}, lambda other: [BLANK], id="no-value"),
         pytest.param(
-            lambda source: {"from_account": "x"},
-            lambda other: [BLANK],
-            id="not-a-number",
+            lambda pks: {"from_account": pks["Source"], "year": "1998"},
+            ["Closed", "Other"],
+            id="its_rows_year",
         ),
+        *[
+            pytest.param(
+                lambda pks, year=year: {"from_account": pks["Source"], "year": year},
+                ["Other"],
+                id=name,
+            )
+            for name, year in {"year_not_a_number": "x", "year_0": "0"}.items()
+        ],
+        pytest.param(
+            lambda pks: {"from_account": pks["Foreign"], "year": "1998"},
+            ["Closed", "Other", "Source"],
+            id="another_journals_source",
+        ),
+        pytest.param(lambda pks: {}, [], id="no-value"),
+        pytest.param(lambda pks: {"from_account": "x"}, [], id="not-a-number"),
     ],
 )
 def test_a_load_view_lists_the_journals_open_items_but_the_source(
-    client_logged, second_user, url_name, factory, data_of, listed
+    main_user, client_logged, second_user, url_name, factory, query_of, listed
 ):
-    source = factory(title="Source")
-    other = factory(title="Other")
-    factory(title="Closed", closed=1000)
-    factory(title="Foreign", journal=second_user.journal)
+    main_user.year = 1999
+    main_user.save()
+    pks = {
+        "Source": factory(title="Source").pk,
+        "Other": factory(title="Other").pk,
+        "Closed": factory(title="Closed", closed=1998).pk,
+        "Foreign": factory(title="Foreign", journal=second_user.journal).pk,
+    }
 
-    actual = client_logged.get(reverse(url_name), data_of(source)).content.decode()
+    actual = client_logged.get(reverse(url_name), query_of(pks)).content.decode()
 
-    assert OPTION.findall(actual) == listed(other)
+    expected = [BLANK, *[(str(pks[title]), title) for title in listed]]
+    assert OPTION.findall(actual) == expected
 
 
 @pytest.mark.parametrize(
