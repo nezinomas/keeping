@@ -1,6 +1,6 @@
 import polars as pl
 
-from ...core.lib.balance_rows import KEYS, BalanceRows, BalanceSources
+from ...core.lib.balance_rows import KEY_TYPES, KEYS, BalanceRows, BalanceSources
 
 # a percent with nothing to read reads 0: a fund row with nothing paid in, or none held
 # or sold; a funds Total or a savings chart's year with nothing paid in net of switches
@@ -57,22 +57,26 @@ class SavingBalanceRows(BalanceRows):
 
     @staticmethod
     def _make_moves(moves: list[dict]) -> pl.LazyFrame:
-        schema = {"category_id": pl.UInt16, "date": pl.Date, "price": pl.Int32}
+        schema = {
+            "category_id": KEY_TYPES["category_id"],
+            "date": pl.Date,
+            "price": pl.Int32,
+        }
         return pl.LazyFrame(moves, schema=schema).with_columns(
-            year=pl.col("date").dt.year().cast(pl.UInt16)
+            year=pl.col("date").dt.year().cast(KEY_TYPES["year"])
         )
 
     @staticmethod
     def _add_sold_since_check(df: pl.LazyFrame, moves: pl.LazyFrame) -> pl.LazyFrame:
         # a move carries only a date, so one on the worth's own day counts as after it
         stale = (
-            df.select("category_id", "year", "latest_check")
+            df.select(*KEYS, "latest_check")
             .join(moves, on="category_id", suffix="_move")
             .filter(
                 (pl.col("year_move") <= pl.col("year"))
                 & (pl.col("date") >= pl.col("latest_check").dt.date())
             )
-            .group_by("category_id", "year")
+            .group_by(KEYS)
             .agg(sold_since_check=pl.col("price").sum())
         )
         return df.join(stale, on=KEYS, how="left", maintain_order="left").with_columns(
@@ -82,7 +86,7 @@ class SavingBalanceRows(BalanceRows):
     def _zero_worth_in_close_year_after_a_sell(self, df: pl.LazyFrame) -> pl.LazyFrame:
         # a worth after a sell is money already counted in sold
         sold_in_close_year = (pl.col("year") == pl.col("closed")) & (
-            pl.col("per_year_sold").cum_sum().over("category_id", order_by="year") > 0
+            pl.col("per_year_sold").cum_sum().over("category_id") > 0
         )
         return (
             df.join(

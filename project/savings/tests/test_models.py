@@ -181,10 +181,10 @@ def test_savings_services_read_only_their_journal(
     "funds, user_year, read, expect",
     [
         pytest.param(
-            [("T1", 1998), ("T2", 2000)],
+            [("T1", 1998), ("T3", 2000), ("T2", 2000)],
             3000,
             lambda service: service.items_in(1999),
-            ["T2"],
+            ["T2", "T3"],
             id="given_year",
         ),
         pytest.param(
@@ -194,16 +194,9 @@ def test_savings_services_read_only_their_journal(
             ["T2"],
             id="the_users_selected_year",
         ),
-        pytest.param(
-            [("S1", None), ("S2", 2000)],
-            3000,
-            lambda service: service.all(),
-            ["S1", "S2"],
-            id="all_keeps_the_closed",
-        ),
     ],
 )
-def test_saving_type_reads_list_or_leave_out_the_funds_closed_before_the_year(
+def test_saving_type_items_leave_out_the_funds_closed_before_the_year(
     main_user, funds, user_year, read, expect
 ):
     main_user.year = user_year

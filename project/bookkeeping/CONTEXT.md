@@ -592,16 +592,17 @@ _Avoid_: category (that is the frame's `category_id`, not the word), type
 
 **Balance row**:
 One owner's money for one year: `AccountBalance`, `SavingBalance` or
-`PensionBalance`, each naming its owner's key in `owner_field`. The last two share
-core's abstract `ProfitBalance`, a row that can show a profit, which returns its owner
-from `owner`. Derived, never entered: a save or delete of anything that moves
-an owner's money re-syncs the whole journal's rows of that kind. An owner's years run
-from its first row to the journal's last entry of that kind plus one year, so an open
-owner's last row holds no entry, or to a later Close year of any owner with rows (none
-past `LAST_ROW_YEAR`); never past its own Close year. A year past them reads the last
-row of each owner open in it (`BalanceModelService.year`); nothing is stored for it, so
-the Summary, which reads the stored rows, draws no such year. A pension type's rows are built
-like a fund's, by `SavingBalanceRows` in `lib/balance_rows.py`.
+`PensionBalance`, each naming its owner's key in `owner_field`. All three share core's
+abstract `BalanceRow` (`year` and the Check); the last two its `ProfitBalance`, a row
+that can show a profit, which returns its owner from `owner`. Derived, never entered: a
+save or delete of anything that moves an owner's money re-syncs the whole journal's rows
+of that kind. An owner's years run from its first row to the journal's last entry of
+that kind plus one year, so an open owner's last row holds no entry, or to a later Close
+year of any owner with rows (none past `LAST_ROW_YEAR`); never past its own Close year.
+A year past them reads the last row of each owner open in it
+(`BalanceModelService.year`); nothing is stored for it, so the Summary, which reads the
+stored rows, draws no such year. A pension type's rows are built like a fund's, by
+`SavingBalanceRows` in `lib/balance_rows.py`.
 _Avoid_: balance table, snapshot, cache
 
 **Close year**:

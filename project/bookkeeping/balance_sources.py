@@ -45,8 +45,9 @@ ACCOUNTS = {
         lambda user: TransactionModelService(user).expenses(),
         lambda user: SavingModelService(user).expenses(),
     ),
+    "moves": (),
     "have": (lambda user: AccountWorthModelService(user).have(),),
-    "types": (lambda user: AccountModelService(user).all(),),
+    "types": (lambda user: AccountModelService(user).objects,),
 }
 
 
@@ -64,14 +65,16 @@ SAVINGS = {
         lambda user: SavingChangeModelService(user).moves(),
     ),
     "have": (lambda user: SavingWorthModelService(user).have(),),
-    "types": (lambda user: SavingTypeModelService(user).all(),),
+    "types": (lambda user: SavingTypeModelService(user).objects,),
 }
 
 
 PENSIONS = {
     "incomes": (lambda user: PensionModelService(user).incomes(),),
+    "expenses": (),
+    "moves": (),
     "have": (lambda user: PensionWorthModelService(user).have(),),
-    "types": (lambda user: PensionTypeModelService(user).items(),),
+    "types": (lambda user: PensionTypeModelService(user).objects,),
 }
 
 

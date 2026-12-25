@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import factory
@@ -18,6 +19,16 @@ from ....users.tests.factories import UserFactory
 
 TZ = ZoneInfo("Europe/Vilnius")
 YEAR = 1999
+
+
+def owner(pk, closed=None):
+    return SimpleNamespace(pk=pk, closed=closed)
+
+
+def table_rows(table, types, **given):
+    """The balance rows `table` lays over the `given` sources, each other one empty."""
+    empty = dict.fromkeys(("incomes", "expenses", "moves", "have"), ())
+    return table(SimpleNamespace(types=types, **empty | given)).rows.collect()
 
 
 def worth_date(month=12, day=31, year=YEAR):

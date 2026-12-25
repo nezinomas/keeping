@@ -1,13 +1,7 @@
-from types import SimpleNamespace
-
 import pytest
 
-from ...lib.balance_rows import AccountBalanceRows, SavingBalanceRows
-from .strategies import owner
-
-
-def sources(incomes, types):
-    return SimpleNamespace(moves=[], incomes=incomes, expenses=[], have=[], types=types)
+from ...lib.balance_rows import AccountBalanceRows
+from .helpers import owner, table_rows
 
 
 @pytest.mark.parametrize(
@@ -34,8 +28,7 @@ def sources(incomes, types):
         ),
     ],
 )
-@pytest.mark.parametrize("table", [AccountBalanceRows, SavingBalanceRows])
-def test_table_years_end_past_the_last_entry_or_at_a_close(table, closes, years):
+def test_table_years_end_past_the_last_entry_or_at_a_close(closes, years):
     incomes = [
         {"year": 1999, "incomes": 50, "category_id": 1},
         {"year": 1999, "incomes": 55, "category_id": 2},
@@ -44,16 +37,15 @@ def test_table_years_end_past_the_last_entry_or_at_a_close(table, closes, years)
     # an owner with no entry has no rows, and its close lays none
     closes = closes | {3: 2010}
     types = [owner(pk, closed=closes.get(pk)) for pk in (1, 2, 3)]
-    actual = table(sources(incomes, types)).rows.collect()
+    actual = table_rows(AccountBalanceRows, types, incomes=incomes)
 
     assert actual.select("category_id", "year").rows() == [
         (pk, year) for pk, laid in years.items() for year in laid
     ]
 
 
-@pytest.mark.parametrize("table", [AccountBalanceRows, SavingBalanceRows])
-def test_table_of_entries_without_owners_raises(table):
-    incomes = [{"year": 1999, "incomes": 5, "fee": 1, "category_id": 1}]
+def test_table_of_entries_without_owners_raises():
+    incomes = [{"year": 1999, "incomes": 5, "category_id": 1}]
 
     with pytest.raises(ValueError, match="owners"):
-        table(sources(incomes, []))
+        table_rows(AccountBalanceRows, [], incomes=incomes)

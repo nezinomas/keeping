@@ -7,19 +7,13 @@ from ...expenses.services.model_services import (
     ExpenseModelService,
     ExpenseTypeModelService,
 )
-from ...savings.models import SavingType
-from ...savings.services.model_services import (
-    SavingBalanceModelService,
-    SavingModelService,
-)
+from ...savings.services.model_services import SavingModelService
 from ...users.models import User
 from ..lib.no_incomes import Data, NoIncomes
-from .wealth.providers import fresh_worth
+from .wealth import Wealth
 
 
-def load_service(
-    user: User, year: int, today: date, account_sum: int, months: int = 6
-) -> dict:
+def load_service(user: User, today: date, wealth: Wealth, months: int = 6) -> dict:
     marked_titles = _unnecessary_expense_titles(user)
 
     cuts = marked_titles
@@ -28,17 +22,10 @@ def load_service(
         cuts = [*marked_titles, str(_("Savings"))]
         savings = SavingModelService(user).spent_last_months(today, months)["sum"]
 
-    balances = SavingBalanceModelService(user)
     data = Data(
-        account_sum=account_sum,
-        fund_sum=fresh_worth(
-            balances.year_of_types(
-                year, [SavingType.Types.SHARES, SavingType.Types.FUNDS]
-            )
-        ),
-        pension_sum=fresh_worth(
-            balances.year_of_types(year, [SavingType.Types.PENSIONS])
-        ),
+        account_sum=wealth.accounts,
+        fund_sum=wealth.funds,
+        pension_sum=wealth.pension_kind_funds,
         expenses=list(ExpenseModelService(user).last_months(today, months)),
         savings=savings,
         marked_titles=marked_titles,

@@ -1,7 +1,6 @@
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from ..core.lib.balance_rows import FIRST_ROW_YEAR, LAST_ROW_YEAR
+from ..core.balance_row import BalanceRow
 from ..core.lib.db_sync import ACCOUNT_FIELDS
 from ..core.models import TitleAbstract
 from ..journals.models import Journal
@@ -27,17 +26,13 @@ class Account(TitleAbstract):
         ]
 
 
-class AccountBalance(models.Model):
+class AccountBalance(BalanceRow):
     owner_field = "account"
     sync_fields = ACCOUNT_FIELDS
 
     account = models.ForeignKey(
         Account, on_delete=models.CASCADE, related_name="accounts_balance"
     )
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(FIRST_ROW_YEAR), MaxValueValidator(LAST_ROW_YEAR)]
-    )
-    latest_check = models.DateTimeField(null=True, blank=True)
     past = models.IntegerField(default=0)
     incomes = models.IntegerField(default=0)
     expenses = models.IntegerField(default=0)
