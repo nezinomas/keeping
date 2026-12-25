@@ -43,18 +43,14 @@ from ...expenses.tests.factories import ExpenseTypeFactory
 from ...incomes.tests.factories import IncomeTypeFactory
 from ...savings.tests.factories import SavingTypeFactory
 from .. import forms, views
+from ..models import DayPlan, ExpensePlan, IncomePlan, NecessaryPlan, SavingPlan
 from ..tabs import TABS
 from .factories import (
     MONTHS,
-    DayPlan,
     DayPlanFactory,
-    ExpensePlan,
     ExpensePlanFactory,
-    IncomePlan,
     IncomePlanFactory,
-    NecessaryPlan,
     NecessaryPlanFactory,
-    SavingPlan,
     SavingPlanFactory,
 )
 
@@ -394,6 +390,28 @@ def test_the_expenses_tab_splits_the_expense_plans_by_necessity(client_logged):
     everyday = _between(content, "everyday-expense-plans")
     assert _row_titles(necessary) == ["Būstas"]
     assert _row_titles(everyday) == ["Maistas"]
+
+
+def test_the_extra_necessary_plans_stand_by_type_then_title(client_logged, main_user):
+    select_year(main_user, 1999)
+    zoo, auto = ExpenseTypeFactory(title="Zoo"), ExpenseTypeFactory(title="Auto")
+    # each plan's months stand among another's
+    for expense_type, title, months in (
+        (zoo, "Feed", (1, 4)),
+        (auto, "Rent", (2, 5)),
+        (auto, "Fuel", (3, 6)),
+    ):
+        plan = {"year": 1999, "expense_type": expense_type, "title": title}
+        for month in months:
+            NecessaryPlanFactory(**plan, month=month)
+
+    content = client_logged.get(reverse("plans:tab_expenses")).content.decode()
+
+    assert _row_titles(_panel(content, "necessary-plans")) == [
+        "Fuel (Auto)",
+        "Rent (Auto)",
+        "Feed (Zoo)",
+    ]
 
 
 def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_logged):
@@ -855,11 +873,10 @@ def test_day_tab_calculations_draw_an_empty_month_as_the_empty_mark(client_logge
 def test_day_tab_calculations_breakdown_rows_are_parts_that_read_the_plans(
     client_logged,
 ):
-    ExpensePlanFactory(
-        price=10_000, expense_type=ExpenseTypeFactory(title="N", necessary=True)
-    )
-    NecessaryPlanFactory(price=5_000)
-    SavingPlanFactory(price=3_000)
+    necessary = ExpenseTypeFactory(title="N", necessary=True)
+    ExpensePlanFactory(month=1, price=10_000, expense_type=necessary)
+    NecessaryPlanFactory(month=1, price=5_000)
+    SavingPlanFactory(month=1, price=3_000)
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
@@ -937,14 +954,24 @@ def test_a_plans_table_beside_the_day_plans_marks_no_cell_over(client_logged):
     assert (len(_month_cells(table, "0,02")), len(over)) == (1, 0)
 
 
-def test_necessary_new_not_load_other_journal(client_logged, second_user):
-    ExpenseTypeFactory(title="AAA")
-    ExpenseTypeFactory(journal=second_user.journal, title="XXX")
+@pytest.mark.parametrize(
+    "kind, field",
+    [
+        pytest.param(INCOME, "income_type", id="income"),
+        pytest.param(EXPENSE, "expense_type", id="expense"),
+        pytest.param(SAVING, "saving_type", id="saving"),
+        pytest.param(NECESSARY, "expense_type", id="necessary"),
+    ],
+)
+def test_a_new_plan_offers_no_type_of_another_journal(
+    client_logged, second_user, kind, field
+):
+    kind.owner(title="AAA")
+    kind.owner(title="XXX", journal=second_user.journal)
 
-    url = reverse("plans:necessary_new")
-    content = client_logged.get(url).content.decode("utf-8")
+    content = client_logged.get(reverse(kind.new)).content.decode()
 
-    options = OPTIONS.findall(_select(content, "expense_type"))
+    options = OPTIONS.findall(_select(content, field))
     assert [title for pk, _, title in options if pk] == ["AAA"]
 
 

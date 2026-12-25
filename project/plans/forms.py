@@ -80,22 +80,13 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
         self._translate_common_fields()
 
         self._load_month_prices()
-        self._set_grouping_fields_readonly()
+        self._lock_year_and_category()
 
     def clean(self):
         cleaned_data = super().clean()
 
-        if self.errors or self.instance.pk:
-            return cleaned_data
-
-        if not any(cleaned_data[month] for month in self.price_fields):
-            raise forms.ValidationError(_("At least one month needs a sum."))
-
-        year = cleaned_data["year"]
-        grouping = self._grouping_data()
-
-        if self._stored_rows(year, grouping).exists():
-            self._raise_duplicate_plan_error(year, grouping)
+        if not self.errors and not self.instance.pk:
+            self._check_new_plan(cleaned_data["year"])
 
         return cleaned_data
 
@@ -103,24 +94,25 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
         grouping = self._grouping_data()
         rows = self._stored_rows(self.cleaned_data["year"], grouping)
         existing = {row.month: row for row in rows}
-        created, changed, emptied = [], [], []
+        prices = {
+            month: self.cleaned_data[name]
+            for month, name in enumerate(monthnames(), start=1)
+            if self.cleaned_data[name]
+        }
 
-        for month, month_name in enumerate(monthnames(), start=1):
-            price = self.cleaned_data[month_name]
-
-            if not price:
-                if month in existing:
-                    emptied.append(existing[month].pk)
-                continue
-
-            if month not in existing:
-                created.append(self._new_row(month, price, grouping))
-                continue
-
-            row = existing[month]
-            if row.price != price:
-                row.price = price
-                changed.append(row)
+        created = [
+            self._new_row(month, price, grouping)
+            for month, price in prices.items()
+            if month not in existing
+        ]
+        emptied = [row.pk for month, row in existing.items() if month not in prices]
+        changed = [
+            row
+            for month, row in existing.items()
+            if month in prices and row.price != prices[month]
+        ]
+        for row in changed:
+            row.price = prices[row.month]
 
         model = self.Meta.model
         with transaction.atomic():
@@ -129,6 +121,14 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
             model.objects.filter(pk__in=emptied).delete()
 
         return self.instance
+
+    def _check_new_plan(self, year):
+        if not any(self.cleaned_data[month] for month in self.price_fields):
+            raise forms.ValidationError(_("At least one month needs a sum."))
+
+        grouping = self._grouping_data()
+        if self._stored_rows(year, grouping).exists():
+            self._raise_duplicate_plan_error(year, grouping)
 
     @property
     def _grouping_fields(self):
@@ -175,18 +175,17 @@ class CommonPlanFormMixin(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm
 
             self.initial[months[row.month - 1]] = int_cents_to_float(row.price)
 
-    def _set_field_readonly(self, field_name):
-        self.fields[field_name].disabled = True
-        self.fields[field_name].widget.attrs["readonly"] = True
-
-    def _set_grouping_fields_readonly(self):
+    def _lock_year_and_category(self):
         if not self.instance.pk:
             return
 
-        self._set_field_readonly("year")
+        for name in self.Meta.fields:
+            self.fields[name].disabled = True
+            self.fields[name].widget.attrs["readonly"] = True
 
-        for field_name in self._grouping_fields:
-            self._set_field_readonly(field_name)
+    def _offer(self, field, rows, label):
+        self.fields[field].queryset = rows
+        self.fields[field].label = label
 
     def _duplicate_message(self, year, grouping):
         if not grouping:
@@ -217,18 +216,16 @@ class IncomePlanForm(CommonPlanFormMixin):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["income_type"].queryset = IncomeTypeModelService(self.user).items()
-        self.fields["income_type"].label = _("Income type")
+        types = IncomeTypeModelService(self.user).items()
+        self._offer("income_type", types, _("Income type"))
 
 
 class ExpenseTypePlanForm(CommonPlanFormMixin):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["expense_type"].queryset = ExpenseTypeModelService(
-            self.user
-        ).items()
-        self.fields["expense_type"].label = _("Expense type")
+        types = ExpenseTypeModelService(self.user).items()
+        self._offer("expense_type", types, _("Expense type"))
 
 
 class ExpensePlanForm(ExpenseTypePlanForm):
@@ -251,18 +248,11 @@ class SavingPlanForm(ClosedYearMixin, CommonPlanFormMixin):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
-        self.fields["saving_type"].queryset = self._funds()
-        self.fields["saving_type"].label = _("Saving type")
+        self._offer("saving_type", self._funds(), _("Saving type"))
 
-    def clean(self):
-        cleaned_data = super().clean()
-
-        if self.errors or self.instance.pk:
-            return cleaned_data
-
-        self.add_errors_if_closed_before(cleaned_data["year"])
-
-        return cleaned_data
+    def _check_new_plan(self, year):
+        super()._check_new_plan(year)
+        self.add_errors_if_closed_before(year)
 
     def _funds(self):
         service = SavingTypeModelService(self.user)
