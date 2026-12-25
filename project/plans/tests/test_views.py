@@ -42,7 +42,6 @@ from ...expenses.tests.factories import ExpenseTypeFactory
 from ...incomes.tests.factories import IncomeTypeFactory
 from ...savings.tests.factories import SavingTypeFactory
 from .. import forms, views
-from ..services.model_services import IncomePlanModelService
 from ..tabs import TABS
 from .factories import (
     MONTHS,
@@ -155,6 +154,9 @@ NECESSARY = Kind(
     owner=lambda **kwargs: {
         "expense_type": ExpenseTypeFactory(**{"title": "Expense Type", **kwargs})
     },
+)
+RENT = NECESSARY._replace(
+    owner=lambda **kwargs: {**NECESSARY.owner(**kwargs), "title": "Rent"}
 )
 
 
@@ -340,33 +342,39 @@ def test_nav_offers_every_tab(client_logged):
 
 
 @pytest.mark.parametrize(
-    "factory, url, labels",
+    "kind, cards",
     [
-        (IncomePlanFactory, "plans:tab_incomes", ["Per metus", "Mėnesio mediana"]),
-        (
-            SavingPlanFactory,
-            "plans:tab_savings",
-            ["Per metus", "Planuotų pajamų dalis", "Per mėnesį"],
+        pytest.param(
+            INCOME, [("Per metus", "1.200"), ("Mėnesio mediana", "0")], id="incomes"
         ),
-        (
-            ExpensePlanFactory,
-            "plans:tab_expenses",
-            ["Per metus", "Būtinos", "Kasdienės", "Per mėnesį"],
+        pytest.param(
+            EXPENSE,
+            [
+                ("Per metus", "1.200"),
+                ("Būtinos", "&mdash;"),
+                ("Kasdienės", "1.200"),
+                ("Per mėnesį", "100"),
+            ],
+            id="expenses",
         ),
-        (
-            DayPlanFactory,
-            "plans:tab_day",
-            ["Suma dienai šį mėnesį", "Dienos planas šį mėnesį"],
+        pytest.param(
+            SAVING,
+            [
+                ("Per metus", "1.200"),
+                ("Planuotų pajamų dalis", "&mdash;"),
+                ("Per mėnesį", "100"),
+            ],
+            id="savings",
         ),
     ],
-    ids=["incomes", "savings", "expenses", "day"],
 )
-def test_tab_renders_its_cards_in_lithuanian(factory, url, labels, client_logged):
-    factory(price=1000)
+def test_tab_renders_its_cards_in_lithuanian(client_logged, main_user, kind, cards):
+    select_year(main_user, 1999)
+    kind.factory(year=1999, price=120_000)
 
-    content = client_logged.get(reverse(url)).content.decode()
+    content = client_logged.get(reverse(kind.tab)).content.decode()
 
-    assert list(stat_card_values(content)) == labels
+    assert list(stat_card_figures(content).items()) == cards
 
 
 def test_quick_add_offers_its_pills(client_logged):
@@ -435,16 +443,20 @@ def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_log
             "/plans/savings/{action}/1999/{plan.saving_type.pk}/",
             id="saving",
         ),
-        pytest.param(DAY, "", "/plans/day/{action}/1999/", id="day"),  # one row a year
+        # one row a year
+        pytest.param(DAY, "", "/plans/day/{action}/1999/", id="day"),
         pytest.param(
-            NECESSARY,
+            RENT,
             "AB",
-            "/plans/necessary/{action}/1999/{plan.expense_type.pk}/other/",
+            "/plans/necessary/{action}/1999/{plan.expense_type.pk}/Rent/",
             id="necessary",
         ),
     ],
 )
-def test_a_plan_rows_first_cell_opens_its_own_forms(client_logged, kind, titles, url):
+def test_a_plan_rows_first_cell_opens_its_own_forms(
+    client_logged, main_user, kind, titles, url
+):
+    select_year(main_user, 1999)
     owners = [kind.owner(title=title) for title in titles] or [kind.owner()]
     plans = [kind.factory(year=1999, **owner) for owner in owners]
 
@@ -472,20 +484,20 @@ def _new_url(kind):
 
 
 def _update_url_of_a_saved_plan(kind):
-    obj = kind.factory(year=1998)
-    return reverse(kind.update, kwargs={"year": 1998, **kind.own_kwargs(obj)})
+    obj = kind.factory(year=2001)
+    return reverse(kind.update, kwargs={"year": 2001, **kind.own_kwargs(obj)})
 
 
 @pytest.mark.parametrize(
-    "form_url",
+    "form_url, year",
     [
-        pytest.param(_new_url, id="new"),
-        pytest.param(_update_url_of_a_saved_plan, id="update"),
+        pytest.param(_new_url, "1998", id="new"),
+        pytest.param(_update_url_of_a_saved_plan, "2001", id="update"),
     ],
 )
 @pytest.mark.parametrize("kind", ALL_KINDS)
 def test_plan_form_loads_posting_to_its_own_url(
-    client_logged, main_user, kind, form_url
+    client_logged, main_user, kind, form_url, year
 ):
     select_year(main_user, 1998)
     url = form_url(kind)
@@ -495,7 +507,7 @@ def test_plan_form_loads_posting_to_its_own_url(
     assert (
         bool(re.search(element("div", "plans-form"), actual)),
         re.findall(r'<input type="(\w+)" name="year" value="([^"]*)"', actual),
-    ) == (True, [("text", "1998")])
+    ) == (True, [("text", year)])
 
 
 SAVE_RESPONSES = [
@@ -591,6 +603,14 @@ def test_plan_new_invalid_data(client_logged, main_user, kind, make_data, error_
     assert (field_errors(content), kind.model.objects.count()) == (error_fields, 0)
 
 
+def _alerts(content):
+    return re.findall(
+        element("div", "alert", "alert-danger")
+        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
+        content,
+    )
+
+
 def test_a_new_plan_without_a_month_is_refused(client_logged):
     data = {
         "year": 1999,
@@ -602,11 +622,7 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
         reverse(INCOME.new), data, headers={"HX-Request": "true"}
     )
 
-    alerts = re.findall(
-        element("div", "alert", "alert-danger")
-        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
-        response.content.decode(),
-    )
+    alerts = _alerts(response.content.decode())
     assert (_trigger(response), alerts, IncomePlan.objects.count()) == (
         {},
         ["Reikia įvesti bent vieno mėnesio sumą."],
@@ -619,30 +635,30 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
     [
         pytest.param(
             INCOME,
-            {},
+            {"month": 2, "price": 1234},
             {"income_type": "Income Type"},
-            {"january": "0.01"},
+            {"february": "12.34"},
             id="income_load_update_form_field_values",
         ),
         pytest.param(
             EXPENSE,
-            {},
+            {"month": 5, "price": 305},
             {"expense_type": "Expense Type"},
-            {"january": "0.01"},
+            {"may": "3.05"},
             id="expense_load_update_form_field_values",
         ),
         pytest.param(
             SAVING,
-            {},
+            {"month": 8, "price": 4575},
             {"saving_type": "Saving Type"},
-            {"january": "0.01"},
+            {"august": "45.75"},
             id="saving_load_update_form_field_values",
         ),
         pytest.param(
             CLOSED_SAVING,
-            {},
+            {"month": 10, "price": 6021},
             {"saving_type": "Saving Type"},
-            {"january": "0.01"},
+            {"october": "60.21"},
             id="saving_of_a_closed_fund_load_update_form_field_values",
         ),
         pytest.param(
@@ -655,7 +671,7 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
         pytest.param(
             NECESSARY,
             {"title": "ABCD", "month": 11, "price": 1001},
-            {},
+            {"expense_type": "Expense Type"},
             {"november": "10.01"},
             id="necessary_load_update_form_field_values",
         ),
@@ -797,17 +813,14 @@ def test_plan_new_prevents_duplicate_category_in_same_year(
     client_logged, kind, own_data, message
 ):
     owned = kind.owner()
-    kind.factory(year=1999, month=1, **owned, **own_data)
+    kind.factory(year=1999, month=1, price=700, **owned, **own_data)
 
     data = {"year": "1999", "january": 9.99, **_form_values(owned), **own_data}
 
     content = client_logged.post(reverse(kind.new), data).content.decode()
 
-    assert re.search(
-        element("div", "alert", "alert-danger")
-        + rf"[^>]*>\s*<strong>{re.escape(escape(message))}</strong>",
-        content,
-    )
+    stored = kind.model.objects.values_list("month", "price")
+    assert (_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
 
 
 @pytest.mark.parametrize(
@@ -839,22 +852,15 @@ def test_plan_delete_load_form(client_logged, kind, owned_by, extra, shown):
     assert delete_question(actual) == [shown]
 
 
-def _other_journal_plan(kind, second_user):
-    journal = second_user.journal
-    return kind.factory(
-        journal=journal, month=1, price=666, **kind.owner(journal=journal)
-    )
-
-
-def _other_journal_url(kind, name, second_user):
-    obj = _other_journal_plan(kind, second_user)
-    return reverse(name, kwargs={"year": 1999, **kind.own_kwargs(obj)})
+def _post_a_sum(client, url):
+    return client.post(url, {"year": "1998", "january": 9.99})
 
 
 @pytest.mark.parametrize(
     "url_name_of, send",
     [
         pytest.param(lambda kind: kind.update, Client.get, id="update"),
+        pytest.param(lambda kind: kind.update, _post_a_sum, id="update_posted"),
         pytest.param(lambda kind: kind.delete, Client.get, id="delete"),
         pytest.param(lambda kind: kind.delete, Client.post, id="delete_posted"),
     ],
@@ -863,20 +869,24 @@ def _other_journal_url(kind, name, second_user):
 def test_plan_form_of_another_journal_is_not_found(
     client_logged, second_user, kind, url_name_of, send
 ):
-    url = _other_journal_url(kind, url_name_of(kind), second_user)
+    theirs = second_user.journal
+    owned = kind.owner(journal=theirs)
+    obj = kind.factory(journal=theirs, year=1998, month=1, price=666, **owned)
+    url = reverse(url_name_of(kind), kwargs={"year": 1998, **kind.own_kwargs(obj)})
 
     response = send(client_logged, url)
 
-    assert (response.status_code, kind.model.objects.count()) == (404, 1)
+    stored = kind.model.objects.values_list("journal", "year", "month", "price")
+    assert (response.status_code, list(stored)) == (404, [(theirs.pk, 1998, 1, 666)])
 
 
 @time_machine.travel("2026-09-15")
-def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_one_decimal(
+def test_day_tab_cards_read_this_month_of_the_selected_plan_year(
     client_logged, main_user
 ):
     select_year(main_user, 2027)
     DayPlanFactory(year=2026, month=9, price=9900)
-    DayPlanFactory(year=2027, month=8, price=5000)
+    DayPlanFactory(year=2027, month=8, price=1000)
     DayPlanFactory(year=2027, month=9, price=3000)
     for month in range(1, 13):
         IncomePlanFactory(year=2027, month=month, price=90_000)
@@ -884,10 +894,16 @@ def test_day_tab_cards_read_the_current_month_in_the_selected_plan_year_in_one_d
 
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert stat_card_figures(content) == {
-        "Suma dienai šį mėnesį": "20,0",
-        "Dienos planas šį mėnesį": "30,0",
-    }
+    # September's Day plan is over its sum, August's is under, October has no plan
+    figures = stat_card_figures(content)
+    neutral, high = "trend-card__value--neutral", "trend-card__value--high"
+    assert [
+        (label, figures[label], split_class(value, neutral, high)[0])
+        for label, value in stat_card_values(content).items()
+    ] == [
+        ("Suma dienai šį mėnesį", "20,0", (neutral,)),
+        ("Dienos planas šį mėnesį", "30,0", (high,)),
+    ]
 
 
 def test_day_tab_calculations_shows_the_chain_labels_not_the_old_numbering(
@@ -1027,16 +1043,21 @@ def test_day_tab_tables_each_draw_a_title_and_twelve_months(client_logged, panel
     assert {len(re.findall(r"<t[hd]\b", row)) for row in rows} == {13}
 
 
-@pytest.mark.parametrize("panel", ["day-plans", "calculations-spend"])
-def test_day_tab_marks_the_day_plan_cell_above_the_sum_per_day(client_logged, panel):
+# the marked row's place in its table: the spend table's eighth is the day plan's
+@pytest.mark.parametrize("panel, row", [("day-plans", 0), ("calculations-spend", 7)])
+def test_day_tab_marks_the_day_plan_cell_above_the_sum_per_day(
+    client_logged, panel, row
+):
     DayPlanFactory(month=1, price=5_000)
 
-    response = client_logged.get(reverse("plans:tab_day"))
-    content = response.content.decode("utf-8")
+    content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
-    assert (
-        len(re.findall(element("td", "plans-table__over"), _panel(content, panel))) == 1
-    )
+    body = _panel(content, panel).split("<tbody>")[1]
+    figures = re.findall(element("td", "main__figure") + "[^>]*>", body)
+    over = element("td", "plans-table__over")
+    marked = [divmod(i, 12) for i, cell in enumerate(figures) if re.match(over, cell)]
+    january = (row, 0)
+    assert marked == [january]
 
 
 @pytest.mark.parametrize(
@@ -1101,26 +1122,38 @@ def test_copy_load_form(client_logged):
 
 
 def test_copy_success(main_user, client_logged):
-    IncomePlanFactory(year=1999)
+    IncomePlanFactory(year=1999, month=4, price=123)
     data = {"year_from": "1999", "year_to": "2000", "income": True}
 
-    url = reverse("plans:copy")
-    client_logged.post(url, data, follow=True)
+    response = client_logged.post(reverse("plans:copy"), data)
 
-    actual = IncomePlanModelService(main_user).year(2000)
-
-    assert [plan.year for plan in actual] == [2000]
+    stored = IncomePlan.objects.order_by("year").values_list(
+        "year", "month", "price", "journal"
+    )
+    journal = main_user.journal.pk
+    copied = [(1999, 4, 123, journal), (2000, 4, 123, journal)]
+    assert (response.status_code, _trigger(response), list(stored)) == (
+        204,
+        {"reload": {}},
+        copied,
+    )
 
 
 def test_copy_fails(client_logged):
-    data = {"year_from": "1999", "year_to": "2000", "income": True}
+    # one kind has nothing to copy, so the kind that has a plan stays uncopied too
+    ExpensePlanFactory(year=1999)
+    data = {"year_from": "1999", "year_to": "2000", "income": True, "expense": True}
 
     content = client_logged.post(reverse("plans:copy"), data).content.decode()
 
-    assert re.search(
-        rf"<div {hook('invalid-feedback')}>Nėra ką kopijuoti\.</div>", content
+    stored = [
+        list(model.objects.values_list("year", flat=True))
+        for model in (IncomePlan, ExpensePlan)
+    ]
+    assert (field_errors(content), stored) == (
+        [("income", "Nėra ką kopijuoti.")],
+        [[], [1999]],
     )
-    assert not IncomePlan.objects.exists()
 
 
 def test_copy_year_to_same_as_user_year(main_user, client_logged):
