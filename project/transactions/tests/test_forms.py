@@ -35,6 +35,8 @@ _FEE_FIELDS = ('<input type="text" name="fee"', '<input type="checkbox" name="cl
 
 
 def _parents(kind, **kwargs):
+    # first, so no Fund and account below share a pk: a lookup of the other's is seen
+    AccountFactory(title="Spare")
     return (
         kind.from_factory(title="From", **kwargs),
         kind.to_factory(title="To", **kwargs),
