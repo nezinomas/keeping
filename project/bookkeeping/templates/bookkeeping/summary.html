@@ -27,13 +27,14 @@
 
 {% block tab_listeners %}
 <script nonce="{{ csp_nonce }}">
+    // before the listeners below draw
+    htmx.on('htmx:after:swap', paperDropDetachedCharts);
     onTabContent('chart-balance-data', drawSummaryBalance);
     onTabContent('chart-incomes-data', drawSummaryIncomes);
     onTabContent('chart-incomes-types-data', drawSummaryIncomesTypes);
     onTabContent('chart-saved-data', drawSummarySaved);
     onTabContent('chart-funds-data', drawSummaryFunds);
-    // a tick swaps the results alone, and a notice in place of the charts still
-    // clears the ones it took out
+    // a tick swaps the results alone
     onTabContent('expense-results', drawSummaryExpenses, 'tab_content', 'expense-results');
 </script>
 {% endblock tab_listeners %}

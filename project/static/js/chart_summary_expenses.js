@@ -9,7 +9,6 @@ var SMALL_CHART_YEAR_PX = 40;
 
 // on the Tab's load and each swap of its results; a notice in their place has no data
 function drawSummaryExpenses() {
-    paperDropDetachedCharts();
     const data = document.getElementById("chart-small-data");
     if (!data) {
         return;
