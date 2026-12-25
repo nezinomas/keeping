@@ -85,7 +85,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\detailed\presenters.py:80
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
-#: .\project\bookkeeping\services\no_incomes.py:28
+#: .\project\bookkeeping\services\no_incomes.py:22
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:132
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
@@ -524,15 +524,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:171
+#: .\project\bookkeeping\views.py:168
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:181
+#: .\project\bookkeeping\views.py:178
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:191
+#: .\project\bookkeeping\views.py:188
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 

@@ -31,7 +31,7 @@ from ...lib.year_balance import YearBalance
 from .. import accounts
 from ..accounts import MATCH, MISMATCH, AccountBalancesTable
 from ..savings import FundsTable
-from ..wealth.presenters import WealthPresenter
+from ..wealth import Wealth
 from .providers import IndexDataProvider
 
 INDEX_COLUMNS = (
@@ -118,7 +118,7 @@ class IndexContextBuilder:
 
         return year_strip_rows(self._balance.year, start, end, end - start)
 
-    def cards(self, wealth: WealthPresenter) -> list[Card]:
+    def cards(self, wealth: Wealth) -> list[Card]:
         averages = {
             _("Average incomes"): self._balance.avg_incomes,
             _("Average expenses"): self._balance.avg_expenses,

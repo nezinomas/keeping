@@ -1,126 +1,67 @@
-from functools import partial
+from dataclasses import astuple
 
 import pytest
 
-from ....accounts.tests.factories import AccountBalanceFactory
-from ....pensions.tests.factories import PensionBalanceFactory
+from ....pensions.tests.factories import PensionBalanceFactory, PensionTypeFactory
 from ....savings.tests.factories import SavingBalanceFactory, SavingTypeFactory
-from ...services.wealth.dtos import WealthDto
-from ...services.wealth.presenters import WealthPresenter
-from ...services.wealth.providers import WealthDataProvider
-from ..helper import quiet_build, stale_fund
-from ..signals.helpers import buy, sell, worth
+from ...services.wealth import Wealth
+from ..helper import quiet_syncs
 
 pytestmark = pytest.mark.django_db
 
 
-def _wealth(user, account_balance=0):
-    return WealthDataProvider(user, 1999).get_wealth_data(account_balance)
-
-
-def _saving_balance(dto):
-    return dto.saving_balance
-
-
-def _pension_balance(dto):
-    return dto.pension_balance
+def _worths_of_each_kind():
+    """Two worths of each kind that count, a stale one and the next year's beside;
+    the first Fund of a kind is closed in 1999, the year read."""
+    rows = [(1999, 0), (1999, 0), (1999, 1), (2000, 0)]
+    prices = {
+        "funds": (1, 2, 1000, 5000),
+        "shares": (10, 20, 1000, 5000),
+        "pensions": (100, 200, 1000, 5000),
+    }
+    for kind, worths in prices.items():
+        for i, ((year, sold), price) in enumerate(zip(rows, worths, strict=True)):
+            SavingBalanceFactory(
+                saving_type=SavingTypeFactory(
+                    title=f"{kind} {i}", type=kind, closed=None if i else 1999
+                ),
+                year=year,
+                market_value=price,
+                sold_since_check=sold,
+            )
+    for i, ((year, sold), price) in enumerate(
+        zip(rows, (30000, 40000, 1000, 5000), strict=True)
+    ):
+        PensionBalanceFactory(
+            pension_type=PensionTypeFactory(title=f"Pension {i}"),
+            year=year,
+            market_value=price,
+            sold_since_check=sold,
+        )
 
 
 @pytest.mark.parametrize(
-    "builds, field, total",
+    "seed, funds, pension_kind_funds, pension_funds",
     [
         # an empty year reads the database's default, an int zero
-        pytest.param([], _saving_balance, 0, id="funds-empty"),
-        pytest.param([], _pension_balance, 0, id="pensions-empty"),
-        pytest.param(
-            [partial(SavingBalanceFactory, year=1999, market_value=25)] * 2,
-            _saving_balance,
-            50,
-            id="funds",
-        ),
-        pytest.param(
-            [partial(PensionBalanceFactory, year=1999, market_value=25)] * 2,
-            _pension_balance,
-            50,
-            id="pensions",
-        ),
-        pytest.param(
-            [
-                lambda: PensionBalanceFactory(
-                    year=1999, market_value=100, sold_since_check=40
-                ),
-                lambda: PensionBalanceFactory(year=1999, market_value=25),
-            ],
-            _pension_balance,
-            25,
-            id="pensions-a-stale-worth-as-zero",
-        ),
+        pytest.param(lambda: None, 0, 0, 0, id="nothing"),
+        pytest.param(_worths_of_each_kind, 33, 300, 70000, id="each-kind"),
     ],
 )
-def test_provider_sums_each_balance(main_user, builds, field, total):
-    for build in builds:
-        build()
+def test_wealth_sums_each_kinds_fresh_worths_of_the_year(
+    main_user, seed, funds, pension_kind_funds, pension_funds
+):
+    with quiet_syncs():
+        seed()
 
-    balance = field(_wealth(main_user))
+    actual = Wealth.load(main_user, 1999, 7)
 
-    assert (balance, type(balance)) == (total, int)
-
-
-def test_provider_counts_the_accounts_total_it_is_handed(main_user):
-    # the year's balance row is not what counts: the total handed in is
-    AccountBalanceFactory()
-
-    assert _wealth(main_user, account_balance=7).account_balance == 7
-
-
-@pytest.mark.parametrize(
-    "figure, total",
-    [
-        pytest.param(lambda wealth: wealth.money, 3, id="money"),
-        pytest.param(lambda wealth: wealth.wealth, 7, id="wealth"),
-    ],
-)
-def test_presenter_money_leaves_out_the_pensions_and_wealth_counts_them(figure, total):
-    dto = WealthDto(account_balance=1, saving_balance=2, pension_balance=4)
-
-    assert figure(WealthPresenter(dto)) == total
-
-
-def _bought_in_1999(fund):
-    buy(fund, 100000)
-    return fund
-
-
-def _open_fund_bought_in_1999():
-    return _bought_in_1999(SavingTypeFactory(title="Fund"))
-
-
-def test_provider_closed_fund_with_a_sell_counts_no_worth(main_user):
-    with quiet_build(main_user):
-        fund = _bought_in_1999(SavingTypeFactory(title="Fund", closed=1999))
-        sell(fund, 90000)
-        worth(fund, 95000)
-
-    assert _wealth(main_user).saving_balance == 0
-
-
-@pytest.mark.parametrize("kind", ["funds", "pensions"])
-def test_provider_counts_a_fund_with_a_stale_worth_as_zero(main_user, kind):
-    with quiet_build(main_user):
-        stale_fund(kind=kind)
-
-    assert _wealth(main_user).saving_balance == 0
-
-
-@pytest.mark.parametrize(
-    "seed, price",
-    [
-        pytest.param(_open_fund_bought_in_1999, 95000, id="open"),
-        pytest.param(stale_fund, 60000, id="fresh-after-the-sell"),
-    ],
-)
-def test_provider_counts_a_fund_s_fresh_worth(main_user, seed, price):
-    with quiet_build(main_user):
-        worth(seed(), price)
-
-    assert _wealth(main_user).saving_balance == price
+    assert (actual, {type(part) for part in astuple(actual)}) == (
+        Wealth(
+            accounts=7,
+            funds=funds,
+            pension_kind_funds=pension_kind_funds,
+            pension_funds=pension_funds,
+        ),
+        {int},
+    )
