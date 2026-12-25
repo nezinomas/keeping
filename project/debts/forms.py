@@ -35,9 +35,8 @@ class DebtFormMixin(YearBetweenMixin, AccountPriceFormMixin):
     def account_field_settings(self):
         accounts = self.owners_of_row_year("account", AccountModelService(self.user))
 
-        if account := accounts.first():
-            self.fields["account"].initial = account
         self.fields["account"].queryset = accounts
+        self.fields["account"].initial = accounts.first()
 
     def translations(self):
         self.fields["date"].label = _("Date")

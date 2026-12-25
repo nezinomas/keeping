@@ -77,8 +77,7 @@ class SavingForm(
     def _initial_fields_values(self):
         date_field(self.fields["date"], self.user, self.today)
 
-        if account := self.fields["account"].queryset.first():
-            self.fields["account"].initial = account
+        self.fields["account"].initial = self.fields["account"].queryset.first()
 
     def _set_remark_rows(self):
         self.fields["remark"].widget.attrs["rows"] = 3

@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 
 from ....accounts.tests.factories import AccountFactory
-from ....core.tests.utils import INVALID_CHOICE
+from ....core.tests.utils import INVALID_CHOICE, OPTIONS, PICK
 from ... import forms
 from .. import factories
 from ..helpers import DEBT_FACTORIES, DEBT_TYPES, RETURN_FACTORIES
@@ -13,27 +13,17 @@ TODAY = date(2000, 2, 2)
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 
-def test_debt_return_init_fields(main_user):
-    form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type="lend").as_p()
-
-    assert '<input type="text" name="date"' in form
-    assert '<select name="account"' in form
-    assert '<select name="debt"' in form
-    assert '<input type="text" name="price"' in form
-    assert '<textarea name="remark"' in form
-
-
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
 def test_debt_return_only_not_closed(main_user, debt_type):
-    # both named: the assertions match substrings, and Faker can draw "Tim" inside
-    # "Timothy" — a pass or fail that says nothing about what the form excluded
-    closed = DEBT_FACTORIES[debt_type](name="Closed debt", closed=True)
-    not_closed = DEBT_FACTORIES[debt_type](name="Open debt", closed=False)
+    DEBT_FACTORIES[debt_type](name="Closed debt", closed=True)
+    opened = DEBT_FACTORIES[debt_type](name="Open debt", closed=False)
 
-    form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type=debt_type).as_p()
+    form = forms.DebtReturnForm(user=main_user, today=TODAY, debt_type=debt_type)
 
-    assert closed.name not in form
-    assert not_closed.name in form
+    assert OPTIONS.findall(str(form["debt"])) == [
+        ("", " selected", PICK),
+        (str(opened.pk), "", "Open debt"),
+    ]
 
 
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)

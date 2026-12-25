@@ -6,6 +6,7 @@ from django.forms.models import model_to_dict
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
     ACCOUNT_CLOSED,
+    CONTROL,
     OPTIONS,
     PICK,
     REQUIRED,
@@ -26,20 +27,6 @@ FORMS = [
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
 
-def test_debt_init_fields(main_user):
-    form = forms.DebtForm(user=main_user, today=TODAY, debt_type="lend").as_p()
-
-    assert '<input type="text" name="date"' in form
-    assert '<select name="account"' in form
-    assert '<input type="text" name="name"' in form
-    assert '<input type="text" name="price"' in form
-    assert '<input type="checkbox" name="closed"' in form
-    assert '<textarea name="remark"' in form
-
-    assert '<input type="hidden" name="journal"' in form
-    assert '<input type="number" name="returned"' not in form
-
-
 # a Lend's label is a row of test_debt_forms_label_their_fields_in_order
 @pytest.mark.parametrize(
     "form_class, field",
@@ -55,37 +42,43 @@ def test_debt_forms_name_the_lender_of_a_borrow(main_user, form_class, field):
 
 
 @pytest.mark.parametrize(
-    "form_class, fields",
+    "form_class, controls, labels",
     [
         pytest.param(
             forms.DebtForm,
             [
-                ("date", "Data"),
-                ("account", "Sąskaita"),
-                ("name", "Paskolos gavėjas"),
-                ("price", "Suma"),
-                ("remark", "Pastaba"),
-                ("closed", "Grąžinta"),
+                ("input", "text", "date"),
+                ("select", "", "account"),
+                ("input", "text", "name"),
+                ("input", "text", "price"),
+                ("textarea", "", "remark"),
+                ("input", "checkbox", "closed"),
+                ("input", "hidden", "journal"),
             ],
+            ["Data", "Sąskaita", "Paskolos gavėjas", "Suma", "Pastaba", "Grąžinta"],
             id="debt",
         ),
         pytest.param(
             forms.DebtReturnForm,
             [
-                ("date", "Data"),
-                ("account", "Sąskaita"),
-                ("debt", "Paskolos gavėjas"),
-                ("price", "Suma"),
-                ("remark", "Pastaba"),
+                ("input", "text", "date"),
+                ("select", "", "account"),
+                ("select", "", "debt"),
+                ("input", "text", "price"),
+                ("textarea", "", "remark"),
             ],
+            ["Data", "Sąskaita", "Paskolos gavėjas", "Suma", "Pastaba"],
             id="return",
         ),
     ],
 )
-def test_debt_forms_label_their_fields_in_order(main_user, form_class, fields):
+def test_debt_forms_label_their_fields_in_order(
+    main_user, form_class, controls, labels
+):
     form = form_class(user=main_user, today=TODAY, debt_type="lend")
 
-    assert [(field.name, field.label) for field in form.visible_fields()] == fields
+    assert CONTROL.findall(form.as_p()) == controls
+    assert [field.label for field in form.visible_fields()] == labels
 
 
 @pytest.mark.parametrize("form_class", FORMS)

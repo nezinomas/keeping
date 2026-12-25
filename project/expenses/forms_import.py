@@ -49,8 +49,7 @@ class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
 
         accounts = self._limit_account_to_the_dates_year()
         date_field(self.fields["date"], self.user, self.today)
-        if account := accounts.first():
-            self.fields["account"].initial = account
+        self.fields["account"].initial = accounts.first()
         self._translate_fields()
 
     def _translate_fields(self):
