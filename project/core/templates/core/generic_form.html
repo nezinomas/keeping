@@ -3,7 +3,7 @@
 {% load form_tags %}
 
 
-<form method="POST" id="generic-form" class="modal-content modal-form" novalidate autocomplete="off" tabindex="-1" hx-post="{{ url }}" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}' hx-encoding="multipart/form-data" data-hx-trigger-form="{{hx_trigger_form}}"  :data-hx-inserted="inserted">
+<form method="POST" id="generic-form" class="modal-content modal-form" novalidate autocomplete="off" tabindex="-1" hx-sync="this:drop" hx-post="{{ url }}" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}' hx-encoding="multipart/form-data" data-hx-trigger-form="{{hx_trigger_form}}"  :data-hx-inserted="inserted">
     {% csrf_token %}
 
     <div class="modal-header">

@@ -66,8 +66,6 @@ function sumPrices() {
 
     totalField.value = finalPrice.toFixed(2);
     priceField.value = "";
-    // htmx copies the text last drawn into a box that comes back empty
-    priceField.removeAttribute("value");
 };
 
 

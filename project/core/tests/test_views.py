@@ -120,6 +120,11 @@ def fixture_base_page(django_db_setup, draw_once):
             id="no_swap",
         ),
         pytest.param(
+            HTMX_CONFIG + re.escape('"morphIgnore": ["data-htmx-powered", "value"]'),
+            1,
+            id="morph_ignore",
+        ),
+        pytest.param(
             HTMX_CONFIG + re.escape('"history": "reload"'),
             1,
             id="history_reload",
