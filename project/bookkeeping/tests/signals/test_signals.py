@@ -12,7 +12,7 @@ from ....accounts.tests.factories import (
     AccountFactory,
 )
 from ....core.lib.db_sync import ACCOUNT_FIELDS, SAVING_FIELDS, BalanceSynchronizer
-from ....core.tests.utils import count_queries
+from ....core.tests.utils import count_queries, select_year
 from ....incomes.tests.factories import IncomeFactory
 from ....pensions.models import PensionBalance
 from ....pensions.services.model_services import PensionBalanceModelService
@@ -368,6 +368,7 @@ def test_a_first_worth_equal_to_the_stored_amount_stores_its_check(
     ],
 )
 def test_an_owners_years_follow_its_close_year(
+    main_user,
     owner_factory,
     entry_factory,
     balance_model,
@@ -377,6 +378,8 @@ def test_an_owners_years_follow_its_close_year(
     last,
     journal_last,
 ):
+    # past every close: a sync that read the forms' lists would leave those owners out
+    select_year(main_user, 2010)
     owner = owner_factory(title="SEB", closed=closed)
     entry_factory(price=100, date=date(1999, 1, 1), **{owner_field: owner})
     # another owner's row carries the journal's years on to 2002

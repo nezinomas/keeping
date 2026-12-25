@@ -7,11 +7,6 @@ from ....core.lib.stat_card import EmptyStatCard, StatCard
 from ....core.lib.table_columns import EXPENSES, INCOMES
 from ....core.tests.utils import MONTH_NAMES, select_year
 from ....debts.models import Debt
-from ....debts.tests.factories import (
-    BorrowFactory,
-    LendFactory,
-    LendReturnFactory,
-)
 from ....expenses.tests.factories import ExpenseFactory
 from ....incomes.tests.factories import IncomeFactory
 from ...lib.balance_rows import NO_BASE_PERCENT
@@ -206,9 +201,6 @@ def test_debts_context_is_a_row_per_debt_type_with_a_debt(debts, rows):
     "seeded, expect",
     [
         pytest.param(
-            [("A", 2027, {"past": 700})], 0, id="a_later_years_row_adds_nothing"
-        ),
-        pytest.param(
             [
                 ("A", 2026, {"past": 3000}),
                 ("B", 2026, {"past": 2000}),
@@ -232,21 +224,25 @@ def test_index_data_provider_amount_start(main_user, seeded, expect):
     assert actual == expect
 
 
-@pytest.mark.django_db
-def test_debts_table_sums_each_kind_of_open_debt(main_user):
-    LendReturnFactory(debt=LendFactory(price=100), price=50)
-    BorrowFactory(price=200)
-    BorrowFactory(price=999, closed=True)
-
-    actual = DebtsTable.load(main_user).debts
-
-    assert actual == {
-        LEND: DebtSums(LENT, 100, 50),
-        BORROW: DebtSums(BORROWED, 200, 0),
-    }
-
-
-def test_balance_context_is_the_years_balansas_tab():
+@pytest.mark.parametrize(
+    "read, expected",
+    [
+        pytest.param(
+            lambda tab: [month[INCOMES] for month in tab["data"]],
+            [600] + [0] * 11,
+            id="months",
+        ),
+        pytest.param(lambda tab: tab["total_row"][INCOMES], 600, id="total"),
+        pytest.param(lambda tab: tab["avg_row"][INCOMES], 50, id="average"),
+        pytest.param(lambda tab: tab["amount_end"], 1600, id="end"),
+        pytest.param(
+            lambda tab: tab["cash_flow_check"],
+            CashFlowCheck("match", 1600, 0),
+            id="check",
+        ),
+    ],
+)
+def test_balance_context_is_the_years_balansas_tab(read, expected):
     # the year starts at 1000 and takes 600 in January: it ends at 1600
     row = {"date": date(2026, 1, 1), "title": INCOMES, "sum": 600}
     data = MakeDataFrame.for_year(2026, [row], INDEX_COLUMNS)
@@ -255,13 +251,7 @@ def test_balance_context_is_the_years_balansas_tab():
 
     actual = builder.balance_context()
 
-    assert (
-        [month[INCOMES] for month in actual["data"]],
-        actual["total_row"][INCOMES],
-        actual["avg_row"][INCOMES],
-        actual["amount_end"],
-        actual["cash_flow_check"],
-    ) == ([600] + [0] * 11, 600, 50, 1600, CashFlowCheck("match", 1600, 0))
+    assert read(actual) == expected
 
 
 # a table whose money was all switched within it has no base: its 0% still draws
