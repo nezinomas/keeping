@@ -165,8 +165,9 @@ def test_card_std_drinks_reads_the_year_total(
         pytest.param(
             "beer", 3.0, 400.0, "low", "300", "ml", "100 {under}", "ml", id="under"
         ),
+        # 17.6 Std Av of wine over two days is 825.0000000000001 ml a day
         pytest.param(
-            "beer", 2.5, 250.0, "low", "250", "ml", "0 {under}", "ml", id="equal"
+            "wine", 17.6, 825.0, "low", "825", "ml", "0 {under}", "ml", id="equal"
         ),
         pytest.param(
             "beer", 3.0, 0.0, "neutral", "300", "ml", "{none}", "ml", id="no_limit"
@@ -201,13 +202,6 @@ def test_card_avg_per_day_reads_against_the_limit(
     assert card.explanation == (f"{explained_in} per kalendorinę dieną",)
     # no last year, so no arrow
     assert card.show_icon is False
-
-
-def test_a_mean_a_float_hair_over_the_limit_keeps_to_it():
-    # 17.6 Std Av of wine over two days is 825.0000000000001 ml a day
-    card = _card_builder(DrinkConverter("wine"), stdav=17.6, limit=825.0).get_cards()[3]
-
-    assert (card.state, card.value) == ("low", "825")
 
 
 @pytest.mark.parametrize(

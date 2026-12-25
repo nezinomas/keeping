@@ -1256,7 +1256,7 @@ msgstr "Metai turi būti skirtingi"
 #: .\project\drinks\templates\drinks\tab_index.html:23
 #: .\project\drinks\templates\drinks\tab_index.html:24
 #: .\project\drinks\templates\drinks\tab_index.html:25
-#: .\project\drinks\tests\services\test_index.py:219
+#: .\project\drinks\tests\services\test_index.py:217
 msgid "ml"
 msgstr "ml"
 
