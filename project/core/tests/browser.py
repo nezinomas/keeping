@@ -52,7 +52,7 @@ IDLE = """([token, needed]) => {
     return window.idleStreak.quiet >= needed;
 }"""
 WIDTH, HEIGHT = 1280, 900
-# seconds each step of `race` may take: the held GET, `second`, its answer drawn
+# seconds each step of `race` may take: the held request, `second`, its answer drawn
 RACE_WAIT = 5
 # milliseconds, Playwright's default for every wait, which it offers no getter for
 PLAYWRIGHT_TIMEOUT = 30_000
@@ -311,7 +311,7 @@ class Browser(StaticLiveServerTestCase):
             self.page.set_default_timeout(PLAYWRIGHT_TIMEOUT)
 
     def _hold(self, held: str, first, answers: list):
-        """Into `answers` the (route, answer) of the GET `first` sends, held;
+        """Into `answers` the (route, answer) of the request `first` sends, held;
         `#tab_content`'s elements marked `data-old`."""
         self.page.route(
             lambda url: held in url,
@@ -324,7 +324,7 @@ class Browser(StaticLiveServerTestCase):
             if answers:
                 break
             self.page.wait_for_timeout(20)
-        assert len(answers) == 1, f"no GET to {held} reached its route"
+        assert len(answers) == 1, f"no request to {held} reached its route"
         self.page.evaluate(
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
