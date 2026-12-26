@@ -1,3 +1,5 @@
+from urllib.parse import urlparse
+
 import pytest
 from django.core import mail
 from django.urls import reverse
@@ -80,6 +82,23 @@ class SettingsForms(Browser):
         self.reload_the_tab()
 
         assert self.page.locator("#id_title").input_value() == "Half typed"
+
+
+@pytest.mark.webtest
+class BackToATab(Browser):
+    def test_back_from_another_page_draws_the_whole_page_of_the_tab(self):
+        self.open("/settings/")
+        self.click_tab("users")
+        self.page.locator(f'#main-nav a[href="{reverse("books:index")}"]').click()
+        self.wait_until_idle()
+
+        self.page.go_back()
+        self.wait_until_idle()
+
+        assert urlparse(self.page.url).path == "/settings/users/"
+        assert self.page.locator("#main-nav").count() == 1
+        assert self.page.locator(".subnav").count() == 1
+        assert self.page.locator("#tab-users").get_attribute("aria-selected") == "true"
 
 
 MODAL_FORM_DRAWN = "() => document.querySelector('#mainModal form') !== null"

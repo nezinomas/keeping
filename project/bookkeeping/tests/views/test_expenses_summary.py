@@ -596,6 +596,12 @@ def fixture_ticked_answer(django_db_setup, draw_once):
             lambda coffee: ["summary-spans"],
             id="span_alone",
         ),
+        # the address pushed is the whole page's too: Back must not draw this answer
+        pytest.param(
+            lambda response: "HX-Request" in response.headers["Vary"].split(", "),
+            lambda coffee: True,
+            id="varies",
+        ),
     ],
 )
 @pytest.mark.no_main_user

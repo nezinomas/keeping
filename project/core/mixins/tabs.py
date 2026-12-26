@@ -2,6 +2,7 @@ from functools import cached_property
 from urllib.parse import urlencode
 
 from django.shortcuts import render
+from django.utils.cache import patch_vary_headers
 from django.utils.text import format_lazy
 
 from ..lib.utils import wants_fragment
@@ -19,6 +20,12 @@ class TabViewMixin:
     app_title: str
     fragment_template = "core/tab_fragment.html"
     page_template = ""
+
+    def dispatch(self, request, *args, **kwargs):
+        response = super().dispatch(request, *args, **kwargs)
+        # one address, two bodies: unnamed, the browser's cache hands Back the fragment
+        patch_vary_headers(response, ["HX-Request"])
+        return response
 
     @cached_property
     def year(self) -> int:
