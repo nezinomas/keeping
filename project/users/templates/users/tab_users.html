@@ -1,0 +1,25 @@
+{% load i18n %}
+
+{% if object_list %}
+<div class="table-responsive">
+    <c-paper-table class="main striped hover">
+        <c-slot name="head">
+            <tr>
+                <th>{% translate 'User' %}</th>
+                <th class="text-left">{% translate 'Email' %}</th>
+                <th class="text-center">{% translate 'Admin' %}</th>
+            </tr>
+        </c-slot>
+        {% for item in object_list %}
+        {% url 'users:settings_users_delete' item.id as url_delete %}
+        <tr>
+            <c-lead-cell :delete_url="url_delete">{{ item.username }}</c-lead-cell>
+            <td class="text-left">{{ item.email }}</td>
+            <td class="text-center">{% if item.is_superuser %}<i class="bi bi-check-circle" role="img" aria-label="{% translate 'Admin' %}"></i>{% endif %}</td>
+        </tr>
+        {% endfor %}
+    </c-paper-table>
+</div>
+{% else %}
+<c-notice>{% translate 'There are no additional users.' %}</c-notice>
+{% endif %}

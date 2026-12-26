@@ -1,6 +1,6 @@
 {% load i18n %}
 
-<form method="post" id="invite-form" class="modal-content modal-form" novalidate autocomplete="off" tabindex="-1" hx-sync="this:drop" hx-post="{% url 'users:invite' %}" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'>
+<form method="post" id="invite-form" class="modal-content modal-form"{% if send %} data-done{% endif %} novalidate autocomplete="off" tabindex="-1" hx-sync="this:drop" hx-post="{% url 'users:invite' %}" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'>
     {% csrf_token %}
 
     <div class="modal-header">
@@ -10,8 +10,8 @@
 
     <div class="modal-body">
         {% if not send %}
-            <c-form-errors :errors=form.non_field_errors />
-            <c-form-body :form=form />
+            <c-form-errors :errors="form.non_field_errors" />
+            <c-form-body :form="form" />
         {% else %}
             <p>{% translate 'Email sent' %}</p>
         {% endif %}

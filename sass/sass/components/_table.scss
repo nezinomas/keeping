@@ -93,14 +93,6 @@
         width: calc(var(--title-col-width) / 2);
     }
 
-    .delete-col {
-        min-width: 25px;
-        width: 25px;
-        text-align: center;
-        border-left: 0;
-        color: $negative;
-    }
-
     &.striped {
         tr:nth-child(even)>td {
             background-color: rgba(0, 0, 0, 0.03);

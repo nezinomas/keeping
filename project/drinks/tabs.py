@@ -6,7 +6,7 @@ from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django_htmx.http import trigger_client_event
 
-from ..core.tabs import Tab, Tabs
+from ..core.tabs import NamedReloadTab, Tabs
 from .apps import APP_NAME
 from .lib.drink_type_control import (
     DrinkTypeControl,
@@ -17,17 +17,13 @@ from .lib.drink_type_control import (
 
 
 @dataclass(frozen=True)
-class DrinkTab(Tab):
+class DrinkTab(NamedReloadTab):
     app = APP_NAME
     control: Callable[[str], DrinkTypeControl]
 
     @property
     def url_name(self) -> str:
         return f"tab_{self.name}"
-
-    @property
-    def reload_trigger(self) -> str:
-        return f"reload{self.name.title()}"
 
     def form_url(self, url_name: str):
         return reverse_lazy(url_name, kwargs={"tab": self.name})

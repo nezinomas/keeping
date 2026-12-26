@@ -63,10 +63,14 @@ class DataView(View):
     tab = DATA
 
 
-def _get(rf, view=View, **headers):
+def _answer(rf, view=View, **headers):
     request = rf.get("/tab/", headers=headers)
     request.htmx = HtmxDetails(request)
-    return view.as_view()(request).content.decode().strip()
+    return view.as_view()(request)
+
+
+def _get(rf, view=View, **headers):
+    return _answer(rf, view, **headers).content.decode().strip()
 
 
 @pytest.fixture(autouse=True)
@@ -89,6 +93,13 @@ def test_an_htmx_history_restore_gets_the_whole_page(rf):
     content = _get(rf, HX_Request="true", HX_History_Restore_Request="true")
 
     assert content == "page Shop | Overview index=/index/ data=/data/ tab=index /index/"
+
+
+@pytest.mark.parametrize(
+    "headers", [{}, {"HX_Request": "true"}], ids=["page", "fragment"]
+)
+def test_a_tabs_answer_varies_on_the_htmx_header(rf, headers):
+    assert _answer(rf, **headers).get("Vary") == "HX-Request"
 
 
 @pytest.mark.parametrize(

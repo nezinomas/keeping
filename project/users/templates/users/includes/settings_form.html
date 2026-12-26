@@ -1,8 +1,8 @@
 {% load i18n %}
 
-<form method="POST" class="settings-form" novalidate autocomplete="off" tabindex="-1" hx-post="{{ view.url }}" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'>
+<form method="POST" class="settings-form" novalidate autocomplete="off" tabindex="-1" hx-post="{{ tab_url }}" hx-target="#tab_content" hx-sync="#tab_content:drop" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'>
     {% csrf_token %}
-    <c-form-errors :errors=form.non_field_errors />
-    <c-form-body :form=form />
-    <button type="submit" class="button-active">{% translate 'Update' %}</button>
+    <c-form-errors :errors="form.non_field_errors" />
+    <c-form-body :form="form" />
+    <button type="submit" id="settings-save" class="button-active">{% translate 'Update' %}</button>
 </form>

@@ -44,9 +44,14 @@ def _cell(td, acts):
             _cell("<td>", LINK),
             id="no-class",
         ),
+        pytest.param(
+            '<c-lead-cell delete_url="/delete/">Salary</c-lead-cell>',
+            _cell("<td>", rf"Salary\s*{BIN}"),
+            id="bin-alone",
+        ),
     ],
 )
-def test_a_lead_cell_draws_its_edit_link_with_any_bin(source, cell):
+def test_a_lead_cell_draws_its_acts(source, cell):
     actual = render_cotton(source, **PAGE).strip()
 
     assert re.fullmatch(cell, actual)

@@ -48,7 +48,7 @@ HARDENED_FLAGS = {
 
 
 def _save_settings(client, lang):
-    url = reverse("users:settings_journal")
+    url = reverse("users:tab_journal")
     return client.post(url, {"lang": lang, "title": "xxx"})
 
 

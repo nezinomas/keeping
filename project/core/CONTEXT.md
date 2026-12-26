@@ -75,16 +75,18 @@ the order to the address, as the *Rūšys* head does.
 _Avoid_: sort bar, sort chips, sort dropdown
 
 **Lead cell**:
-A row's first cell, whose text opens the row's edit form: `<c-lead-cell url="…"
-delete_url="…" class="…">text</c-lead-cell>`, its text a button in `$ink` on a dotted
-`$ink-faint` underline, with `title` *Redaguoti*. With a `delete_url` the bin, in
-`$harm`, sits at the cell's right end and opens the delete confirmation; a table that
-only edits (an Owner table) passes none. The row's double-click (`<c-edit-row>`, written
-out by hand in the Expenses list) still
-opens the same form, the cell's free area beside the text included; a double-click on
-the text or the bin opens that button's form once and never reaches the row. Every
-paper table whose rows open a form draws it; a row that opens none (a Closed Debt's
-Return) keeps a plain cell.
+A row's first cell, which carries the row's acts: `<c-lead-cell url="…"
+delete_url="…" class="…">text</c-lead-cell>`. With a `url` its text opens the row's edit
+form, a button in `$ink` on a dotted `$ink-faint` underline, with `title` *Redaguoti*.
+With a `delete_url` the bin, in `$harm`, sits at the cell's right end and opens the
+delete confirmation; a table that only edits (an Owner table) passes none. A row that
+can be deleted and not edited passes no `url`: its text is plain beside the bin. A cell
+with neither is refused. The double-click of a row that can be edited (`<c-edit-row>`,
+written out by hand in the Expenses list) opens the edit form too, the cell's free area
+beside the text included; a double-click on the text button or the bin opens that
+button's form once and never reaches the row. Every paper table whose rows open a form,
+edit or delete, draws it; a row that opens neither (a Closed Debt's Return) keeps a
+plain cell.
 _Avoid_: edit link, name cell, action cell, edit-col
 
 **Empty mark**:

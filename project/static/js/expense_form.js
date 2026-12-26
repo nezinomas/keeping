@@ -73,39 +73,40 @@ function sumPrices() {
  * Resets form fields after submission if triggered by the "_new" button.
  */
 function resetFormFields(event) {
-    const targetId = event.detail.ctx?.target?.id;
-    const responseText = event.detail.ctx?.text;
+    // modal.js's reading, one for both
+    const { targetId, text, failed, left, submitterId } = readSwap(event);
 
-    // Exit if the target is not mainModal or there's response content
-    if (targetId !== "mainModal" || responseText) {
+    // Exit unless mainModal's own open form was stored
+    if (targetId !== "mainModal" || text || failed || left) {
         return;
     }
 
-    const submitterId = event.detail.ctx?.request?.submitter?.id;
-
-    if (submitterId === "_new") {
-        // Exit if the active form is not an expense form
-        const isExpenseForm = document.getElementById("id_total_sum") || document.getElementById("id_expense_type");
-        if (!isExpenseForm) {
-            return;
-        }
-
-        // Define default field values
-        const defaultValues = {
-            quantity: "1",
-            price: "0.0"
-        };
-
-        // Reset form fields
-        for (const [key, value] of Object.entries(defaultValues)) {
-            const field = document.getElementById(`id_${key}`);
-            field && (field.value = value);
-        }
-
-        // Reset exception checkbox
-        const exceptionCheckbox = document.getElementById("id_exception");
-        exceptionCheckbox && (exceptionCheckbox.checked = false);
+    // Exit unless the form stays open for another row
+    if (submitterId !== "_new") {
+        return;
     }
+
+    // Exit if the active form is not an expense form
+    const isExpenseForm = document.getElementById("id_total_sum") || document.getElementById("id_expense_type");
+    if (!isExpenseForm) {
+        return;
+    }
+
+    // Define default field values
+    const defaultValues = {
+        quantity: "1",
+        price: "0.0"
+    };
+
+    // Reset form fields
+    for (const [key, value] of Object.entries(defaultValues)) {
+        const field = document.getElementById(`id_${key}`);
+        field && (field.value = value);
+    }
+
+    // Reset exception checkbox
+    const exceptionCheckbox = document.getElementById("id_exception");
+    exceptionCheckbox && (exceptionCheckbox.checked = false);
 }
 
 

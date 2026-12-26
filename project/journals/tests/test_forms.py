@@ -13,9 +13,11 @@ from ...core.tests.utils import (
     too_long,
     too_short,
 )
+from ...expenses.models import ExpenseType
 from ...expenses.tests.factories import ExpenseTypeFactory
 from ...journals.models import Journal
 from ..forms import SettingsForm, UnnecessaryForm
+from .factories import JournalFactory
 from .helpers import set_journal_lang
 
 TODAY = date(1999, 2, 2)
@@ -130,7 +132,12 @@ def test_unnecessary_form_saves_the_ticked_choices(main_user, before, posted, ex
 
 
 def test_form_refuses_more_expenses_than_the_column_holds(main_user):
-    ticked = [ExpenseTypeFactory(title=f"T{i}").pk for i in range(100)]
+    journal = JournalFactory()
+    types = ExpenseType.objects.bulk_create(
+        ExpenseTypeFactory.build(journal=journal, title=f"T{i}", slug=f"t{i}")
+        for i in range(100)
+    )
+    ticked = [expense_type.pk for expense_type in types]
 
     form = UnnecessaryForm(
         user=main_user, today=TODAY, data={"savings": True, "choices": ticked}

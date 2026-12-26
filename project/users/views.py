@@ -9,6 +9,7 @@ from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import CreateView
@@ -16,7 +17,7 @@ from django_htmx.http import HttpResponseClientRedirect
 
 from project.users import models
 
-from ..core.lib.utils import rendered_content
+from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
     DeleteViewMixin,
     FormViewMixin,
@@ -26,6 +27,7 @@ from ..core.mixins.views import (
 from ..journals.forms import SettingsForm, UnnecessaryForm
 from . import forms
 from .services.model_services import UserModelService
+from .tabs import TABS
 
 
 def _fill_empty_year_month(user):
@@ -159,10 +161,13 @@ class SuperuserOnlyMixin:
             return super().dispatch(request, *args, **kwargs)
 
         url = reverse("bookkeeping:tab_overview")
+        response = redirect(url)
         if request.htmx:
-            return HttpResponseClientRedirect(url)
+            response = HttpResponseClientRedirect(url)
 
-        return redirect(url)
+        # unnamed, the browser's cache hands Back the empty htmx answer
+        patch_vary_headers(response, ["HX-Request"])
+        return response
 
 
 class Invite(SuperuserOnlyMixin, FormViewMixin):
@@ -247,24 +252,10 @@ class InviteSignup(CreateView):
         return redirect("users:login")
 
 
-class SettingsIndex(SuperuserOnlyMixin, TemplateViewMixin):
-    template_name = "users/settings_index.html"
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        context.update(
-            {
-                "users": rendered_content(self.request, SettingsUsers, **kwargs),
-                "settings_unnecessary": rendered_content(
-                    self.request, SettingsUnnecessary, **kwargs
-                ),
-                "settings_journal": rendered_content(
-                    self.request, SettingsJournal, **kwargs
-                ),
-            }
-        )
-
-        return context
+class TabViewMixin(CoreTabViewMixin):
+    tabs = TABS
+    app_title = _("Settings")
+    page_template = "users/settings_index.html"
 
 
 class SettingsQueryMixin:
@@ -274,34 +265,33 @@ class SettingsQueryMixin:
         return UserModelService(user).objects.exclude(pk=user.pk)
 
 
-class SettingsUsers(SuperuserOnlyMixin, SettingsQueryMixin, ListViewMixin):
+class SettingsUsers(
+    SuperuserOnlyMixin, TabViewMixin, SettingsQueryMixin, ListViewMixin
+):
     model = models.User
-    template_name = "users/includes/users_lists.html"
+    tab = TABS["users"]
 
 
 class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixin):
     model = models.User
-    hx_trigger_django = "delete_user"
-    success_url = reverse_lazy("users:settings_users")
+    success_url = reverse_lazy("users:tab_users")
     modal_form_title = _("Delete user")
     url_name = "users:settings_users_delete"
 
 
-class SettingsUnnecessary(SuperuserOnlyMixin, FormViewMixin):
+class SettingsUnnecessary(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
     form_class = UnnecessaryForm
-    template_name = "users/includes/settings_form.html"
-    url = reverse_lazy("users:settings_unnecessary")
-    success_url = reverse_lazy("users:settings_unnecessary")
+    tab = TABS["unnecessary"]
+    success_url = reverse_lazy("users:tab_unnecessary")
 
     def form_valid(self, form):
         form.save()
         return super().form_valid(form)
 
 
-class SettingsJournal(SuperuserOnlyMixin, FormViewMixin):
+class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
     form_class = SettingsForm
-    template_name = "users/includes/settings_form.html"
-    url = reverse_lazy("users:settings_journal")
+    tab = TABS["journal"]
     success_url = reverse_lazy("users:settings_index")
 
     def form_valid(self, form):

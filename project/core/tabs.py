@@ -23,6 +23,14 @@ class Tab:
         return "reload"
 
 
+class NamedReloadTab(Tab):
+    """A Tab that listens for an event of its own, not for the shared `reload`."""
+
+    @property
+    def reload_trigger(self) -> str:
+        return f"reload{self.name.title()}"
+
+
 class Tabs(tuple):
     def __new__(cls, *tabs: Tab):
         return super().__new__(cls, tabs)

@@ -58,12 +58,11 @@ def _rule_labels(page, scope, read):
 @pytest.mark.webtest
 class DrinksQuickAdd(Browser):
     def test_more_button_opens_the_modal_without_replacing_it(self):
-        # htmx.ajax() has no source element, so it reads its swap off the target:
-        # an "outer" swap replaces #mainModal and the Alpine scope every modal reads
-        self.open("/drinks/")
+        # an "outer" swap would replace #mainModal and the Alpine scope
+        # every modal reads
+        self._open_the_sheet()
 
-        self.page.locator(".quick-add__pill").click()
-        self.page.locator(".quick-add__sheet form > button[type=button]").click()
+        self.more.click()
         self.wait_until_idle()
 
         assert self.page.evaluate(
@@ -71,10 +70,34 @@ class DrinksQuickAdd(Browser):
             " document.querySelectorAll('#mainModal .modal-form').length]"
         ) == [1, 1]
 
+    # *More* sits in the sheet's form: its answer is no drink added
+    def test_more_leaves_the_sheet_as_it_was(self):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        quantity.fill("3")
+
+        self.more.click()
+        self.page.wait_for_selector("#mainModal .modal-form")
+        self.wait_until_idle()
+
+        assert (quantity.is_visible(), quantity.input_value()) == (True, "3")
+
+    # the drink form stops a post from a closing sheet, *More* is none
+    def test_more_opens_the_modal_from_a_closing_sheet(self):
+        self._open_the_sheet()
+
+        # by script: the sheet is still in sight for a moment, too short to aim at
+        self.page.locator(".quick-add__pill").evaluate("b => b.click()")
+        self.more.evaluate("b => b.click()")
+        self.wait_until_idle()
+
+        assert self.page.locator("#mainModal .modal-form").count() == 1
+
     def _open_the_sheet(self):
         self.open("/drinks/")
         self.page.locator(".quick-add__pill").click()
         self.add = self.page.locator(".quick-add__sheet button[type=submit]")
+        self.more = self.page.locator(".quick-add__sheet form > button[type=button]")
 
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")

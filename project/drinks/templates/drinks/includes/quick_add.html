@@ -72,9 +72,13 @@
             </div>
 
             <button type="submit" class="button-secondary">{% translate 'Add' %}</button>
+            {# its request is no drink added: the form's own handlers must not hear it #}
             <button type="button" class="button-secondary"
                     data-url="{% url 'drinks:new' 'TAB' %}"
-                    @click.prevent="htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), '#mainModal')">
+                    @click.prevent="htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), {source: $el, target: '#mainModal'})"
+                    {# a queue per Tab: a second press is dropped, one on another Tab asks for its form #}
+                    :hx-sync="`#tab-${tab}:drop`"
+                    @htmx:before:request.stop @htmx:after:request.stop>
                 {% translate 'More' %}...
             </button>
         </form>

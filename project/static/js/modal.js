@@ -44,7 +44,12 @@ class Modal {
 
         const form = this.form;
         if (form) {
-            this.#hxTrigger(form);
+            reloadAfterAnInsert(form);
+            // the next form opened starts with nothing inserted; this one, untied first,
+            // keeps its mark for a save answered late
+            const state = Alpine.$data(form);
+            Alpine.destroyTree(form);
+            state.inserted = false;
             form.remove();
         }
     }
@@ -70,15 +75,6 @@ class Modal {
         form.querySelectorAll('.is-invalid').forEach(
             (el) => el.classList.remove('is-invalid')
         );
-    }
-
-    #hxTrigger(form) {
-        const triggerName = form.dataset.hxTriggerForm;
-        const dataInserted = form.dataset.hxInserted;
-
-        if (triggerName && dataInserted) {
-            htmx.trigger('body', triggerName, {});
-        }
     }
 
     #fieldSelectors(form) {
@@ -113,14 +109,36 @@ function hideModalIn(container) {
 }
 
 
+function reloadAfterAnInsert(form) {
+    const { hxTriggerForm, hxInserted } = form.dataset;
+    if (hxTriggerForm && hxInserted) {
+        htmx.trigger('body', hxTriggerForm, {});
+    }
+}
+
+
 function readSwap(e) {
     const ctx = e.detail.ctx;
     return {
+        // the server refused it: noSwap draws nothing, yet the swap's events fire
+        failed: ctx?.response?.status >= 400,
+        // its form was closed before the answer: an open dialog is another's
+        left: !ctx?.sourceElement?.isConnected,
         targetId: ctx?.target?.id,
         text: ctx?.text,
         url: ctx?.sourceElement?.dataset?.url,
         submitterId: ctx?.request?.submitter?.id,
     };
+}
+
+
+function opensMainModal(ctx) {
+    return ctx.request.method === 'GET' && ctx.target.id === MODALS.mainModal.id;
+}
+
+
+function drawsDone(tasks) {
+    return tasks.some(({ fragment }) => fragment.querySelector('[data-done]'));
 }
 
 
@@ -162,11 +180,43 @@ function initializeModals() {
     });
 
 
+    // the last press picks the dialog, however late an earlier one is answered; kept by
+    // its element and url, as a double click's second request may be dropped
+    let lastOpener;
+    let lastAsked;
+    htmx.on('htmx:config:request', ({ detail: { ctx } }) => {
+        if (opensMainModal(ctx)) {
+            lastOpener = ctx.sourceElement;
+            ctx.asked = ctx.request.action;
+            lastAsked = ctx.asked;
+        }
+    });
+
+
+    htmx.on('htmx:before:swap', (e) => {
+        const { ctx } = e.detail;
+        const isLast = ctx.sourceElement === lastOpener && ctx.asked === lastAsked;
+        if (opensMainModal(ctx) && !isLast) {
+            e.preventDefault();
+        }
+    });
+
+
+    // an answer marked data-done never replaces a dialog opened since; any other text,
+    // a refused save's errors or the login page, does
+    htmx.on('htmx:before:swap', (e) => {
+        const { left } = readSwap(e);
+        if (left && MODALS.mainModal.isOpen && drawsDone(e.detail.tasks)) {
+            e.preventDefault();
+        }
+    });
+
+
     htmx.on('htmx:after:swap', (e) => {
-        const { targetId, text } = readSwap(e);
+        const { targetId, text, failed } = readSwap(e);
         // an empty response closed the modal in before:swap, but htmx 4 still
         // fires this event for it and the dialog would reopen empty
-        if (!text) {
+        if (!text || failed) {
             return;
         }
 
@@ -178,8 +228,14 @@ function initializeModals() {
 
 
     htmx.on('htmx:before:swap', (e) => {
-        const { targetId, text, submitterId } = readSwap(e);
-        if (targetId !== MODALS.mainModal.id || text) {
+        const { targetId, text, failed, left, submitterId } = readSwap(e);
+        if (targetId !== MODALS.mainModal.id || text || failed) {
+            return;
+        }
+
+        if (left) {
+            // the reload at its closing may have come before the row was stored
+            reloadAfterAnInsert(e.detail.ctx.sourceElement);
             return;
         }
 
@@ -189,9 +245,6 @@ function initializeModals() {
         if (submitterId === '_close') {
             MODALS.mainModal.hide();
         }
-
-        // no preventDefault(): htmx 4 fires the HX-Trigger header only once the
-        // swap completes, so cancelling a 204's swap would swallow that trigger
     });
 }
 

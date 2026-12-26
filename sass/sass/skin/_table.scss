@@ -208,8 +208,8 @@
             border-bottom-color: $ink;
         }
 
-        // a row's first cell opens its edit form, its bin at the cell's right end
-        // (sass.md *Row actions*)
+        // a row's acts, in its first cell: the text opens the edit form, or is plain on a
+        // row only deleted; any bin at the right end (sass-tables.md *Row actions*)
         .lead-cell {
             display: flex;
             align-items: baseline;

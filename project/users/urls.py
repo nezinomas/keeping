@@ -43,8 +43,8 @@ urlpatterns = [
         login_not_required(views.InviteSignup.as_view()),
         name="invite_signup",
     ),
-    path("settings/", views.SettingsIndex.as_view(), name="settings_index"),
-    path("settings/users/", views.SettingsUsers.as_view(), name="settings_users"),
+    path("settings/", views.SettingsJournal.as_view(), name="settings_index"),
+    path("settings/users/", views.SettingsUsers.as_view(), name="tab_users"),
     path(
         "settings/users/delete/<int:pk>/",
         views.SettingsUsersDelete.as_view(),
@@ -53,7 +53,7 @@ urlpatterns = [
     path(
         "settings/unnecessary/",
         views.SettingsUnnecessary.as_view(),
-        name="settings_unnecessary",
+        name="tab_unnecessary",
     ),
-    path("settings/journal/", views.SettingsJournal.as_view(), name="settings_journal"),
+    path("settings/journal/", views.SettingsJournal.as_view(), name="tab_journal"),
 ]

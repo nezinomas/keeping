@@ -52,7 +52,7 @@ IDLE = """([token, needed]) => {
     return window.idleStreak.quiet >= needed;
 }"""
 WIDTH, HEIGHT = 1280, 900
-# seconds each step of `race` may take: the held GET, `second`, its answer drawn
+# seconds each step of `race` may take: the held request, `second`, its answer drawn
 RACE_WAIT = 5
 # milliseconds, Playwright's default for every wait, which it offers no getter for
 PLAYWRIGHT_TIMEOUT = 30_000
@@ -273,7 +273,7 @@ class Browser(StaticLiveServerTestCase):
         self.wait_until_idle()
 
     def race(self, held: str, first, second, drawn: str):
-        """`first` sends a GET whose url holds `held`: the server answers it at once,
+        """`first` sends a request whose url holds `held`: the server answers it at once,
         the page only once `second`'s answer is drawn (`drawn`, a JS predicate), so
         the first answer arrives last. What `#tab_content` held before `second` is
         marked `data-old`."""
@@ -311,8 +311,11 @@ class Browser(StaticLiveServerTestCase):
             self.page.set_default_timeout(PLAYWRIGHT_TIMEOUT)
 
     def _hold(self, held: str, first, answers: list):
-        """Into `answers` the (route, answer) of the GET `first` sends, held;
+        """Into `answers` the (route, answer) of the request `first` sends, held;
         `#tab_content`'s elements marked `data-old`."""
+        # a route left once the held one is used up: with none, Playwright stops
+        # intercepting as the answer goes out, and a request sent just then hangs
+        self.page.route("**/*", lambda route: route.fallback())
         self.page.route(
             lambda url: held in url,
             lambda route: answers.append((route, route.fetch())),
@@ -324,7 +327,7 @@ class Browser(StaticLiveServerTestCase):
             if answers:
                 break
             self.page.wait_for_timeout(20)
-        assert len(answers) == 1, f"no GET to {held} reached its route"
+        assert len(answers) == 1, f"no request to {held} reached its route"
         self.page.evaluate(
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
