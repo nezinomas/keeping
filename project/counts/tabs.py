@@ -2,18 +2,14 @@ from dataclasses import dataclass
 
 from django.utils.translation import gettext_lazy as _
 
-from ..core.tabs import Tab, Tabs
+from ..core.tabs import NamedReloadTab, Tabs
 from .apps import APP_NAME
 
 
 @dataclass(frozen=True)
-class CountTab(Tab):
+class CountTab(NamedReloadTab):
     app = APP_NAME
     url_name: str
-
-    @property
-    def reload_trigger(self) -> str:
-        return f"reload{self.name.title()}"
 
 
 TABS = Tabs(

@@ -1117,19 +1117,19 @@ msgstr "Tarpų dažnis, dienomis"
 msgid "Record"
 msgstr "Įrašas"
 
-#: .\project\counts\tabs.py:20 .\project\drinks\tabs.py:38
+#: .\project\counts\tabs.py:16 .\project\drinks\tabs.py:34
 msgid "Overview"
 msgstr "Apžvalga"
 
-#: .\project\counts\tabs.py:21
+#: .\project\counts\tabs.py:17
 msgid "Periodicity"
 msgstr "Periodiškumas"
 
-#: .\project\counts\tabs.py:22 .\project\drinks\tabs.py:42
+#: .\project\counts\tabs.py:18 .\project\drinks\tabs.py:38
 msgid "History"
 msgstr "Istorija"
 
-#: .\project\counts\tabs.py:23 .\project\drinks\tabs.py:43
+#: .\project\counts\tabs.py:19 .\project\drinks\tabs.py:39
 msgid "Data"
 msgstr "Duomenys"
 
@@ -1598,15 +1598,15 @@ msgstr "Apjungti %(year_from)s–%(year_to)s m."
 msgid "Year comparison"
 msgstr "Metų palyginimas"
 
-#: .\project\drinks\tabs.py:39
+#: .\project\drinks\tabs.py:35
 msgid "Trends"
 msgstr "Tendencijos"
 
-#: .\project\drinks\tabs.py:40
+#: .\project\drinks\tabs.py:36
 msgid "Habits"
 msgstr "Įpročiai"
 
-#: .\project\drinks\tabs.py:41
+#: .\project\drinks\tabs.py:37
 msgid "Risk"
 msgstr "Rizikos"
 
@@ -2300,11 +2300,11 @@ msgstr ""
 msgid "Request a new password reset link"
 msgstr "Prašyti naujos slaptažodžio atstatymo nuorodos"
 
-#: .\project\users\tabs.py:19
+#: .\project\users\tabs.py:17
 msgid "Journal settings"
 msgstr "Svetainės nustatymai"
 
-#: .\project\users\tabs.py:20
+#: .\project\users\tabs.py:18
 msgid "Users"
 msgstr "Vartotojai"
 
@@ -2869,7 +2869,7 @@ msgid "Borrow"
 msgstr "Pasiskolinti"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:13
-#: .\project\users\tabs.py:21
+#: .\project\users\tabs.py:19
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"
 
