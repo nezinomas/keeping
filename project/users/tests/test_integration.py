@@ -155,22 +155,24 @@ class ModalOpeners(Browser):
 
         self.race(asked_first, first, second, drawn)
 
-        assert [
+        assert self._dialog_forms() == [(asked_last, True)]
+
+    def _dialog_forms(self):
+        return [
             (form.get_attribute("hx-post"), form.is_visible())
             for form in self.page.locator("#mainModal form").all()
-        ] == [(asked_last, True)]
+        ]
+
+    def _save_and_leave(self, submit):
+        self.page.locator(submit).click()
+        self.page.keyboard.press("Escape")
 
     def _save_and_leave_then_press(self, form, submit, url):
         """`form`, open in the dialog, is saved and left by Escape, and answered only
         once the delete form at `url`, asked next, is drawn."""
-
-        def save_and_leave():
-            self.page.locator(submit).click()
-            self.page.keyboard.press("Escape")
-
         self.race(
             form,
-            save_and_leave,
+            lambda: self._save_and_leave(submit),
             lambda: self._press(url),
             "() => document.querySelector('#delete-form') !== null",
         )
@@ -184,7 +186,42 @@ class ModalOpeners(Browser):
         self._save_and_leave_then_press(invite, "#submit", ana)
 
         errors = self.page.locator("#mainModal .invalid-feedback").all()
-        assert [error.is_visible() for error in errors] == [True]
+        assert (
+            self._dialog_forms(),
+            [(error.inner_text(), error.is_visible()) for error in errors],
+        ) == ([(invite, True)], [("Šis laukas yra privalomas.", True)])
+
+    def _write_an_invitation(self):
+        self._press(reverse("users:invite"))
+        self.wait_until_idle()
+        self.page.locator("#id_email").fill("guest@example.com")
+
+    def test_an_invitation_sent_late_leaves_the_next_dialog_alone(self):
+        ana, _ = self._open_two_users()
+        self._write_an_invitation()
+
+        self._save_and_leave_then_press(reverse("users:invite"), "#submit", ana)
+
+        assert (len(mail.outbox), self._dialog_forms()) == (1, [(ana, True)])
+
+    @parameterized.expand(
+        [
+            ("dialog_kept", lambda self: self.page.locator("#submit").click()),
+            ("dialog_left", lambda self: self._save_and_leave("#submit")),
+        ]
+    )
+    def test_an_invitation_sent_with_no_newer_dialog_says_so(self, _, send):
+        self.open("/settings/users/")
+        self._write_an_invitation()
+
+        self.race(
+            reverse("users:invite"), lambda: send(self), lambda: None, "() => true"
+        )
+
+        news = self.page.locator("#mainModal .modal-body").all()
+        assert [(body.inner_text(), body.is_visible()) for body in news] == [
+            ("Laiškas išsiųstas", True)
+        ]
 
     def test_a_stored_save_answered_late_leaves_the_next_dialog_open(self):
         ana, _ = self._open_two_users()

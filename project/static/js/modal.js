@@ -117,7 +117,7 @@ function readSwap(e) {
     return {
         // the server refused it: noSwap draws nothing, yet the swap's events fire
         failed: ctx?.response?.status >= 400,
-        // its form was closed before the answer: the open dialog is another's
+        // its form was closed before the answer: an open dialog is another's
         left: !ctx?.sourceElement?.isConnected,
         targetId: ctx?.target?.id,
         text: ctx?.text,
@@ -129,6 +129,11 @@ function readSwap(e) {
 
 function opensMainModal(ctx) {
     return ctx.request.method === 'GET' && ctx.target.id === MODALS.mainModal.id;
+}
+
+
+function drawsDone(tasks) {
+    return tasks.some(({ fragment }) => fragment.querySelector('[data-done]'));
 }
 
 
@@ -183,6 +188,16 @@ function initializeModals() {
     htmx.on('htmx:before:swap', (e) => {
         const { ctx } = e.detail;
         if (opensMainModal(ctx) && ctx.sourceElement !== lastOpener) {
+            e.preventDefault();
+        }
+    });
+
+
+    // an answer marked data-done never replaces a dialog opened since; any other text,
+    // a refused save's errors or the login page, does
+    htmx.on('htmx:before:swap', (e) => {
+        const { left } = readSwap(e);
+        if (left && MODALS.mainModal.isOpen && drawsDone(e.detail.tasks)) {
             e.preventDefault();
         }
     });
