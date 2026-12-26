@@ -60,10 +60,9 @@ class DrinksQuickAdd(Browser):
     def test_more_button_opens_the_modal_without_replacing_it(self):
         # an "outer" swap would replace #mainModal and the Alpine scope
         # every modal reads
-        self.open("/drinks/")
+        self._open_the_sheet()
 
-        self.page.locator(".quick-add__pill").click()
-        self.page.locator(".quick-add__sheet form > button[type=button]").click()
+        self._press_more()
         self.wait_until_idle()
 
         assert self.page.evaluate(
@@ -77,7 +76,7 @@ class DrinksQuickAdd(Browser):
         quantity = self.page.locator("[name=quantity].quick-add__qty")
         quantity.fill("3")
 
-        self.page.locator(".quick-add__sheet form > button[type=button]").click()
+        self._press_more()
         self.page.wait_for_selector("#mainModal .modal-form")
         self.wait_until_idle()
 
@@ -87,6 +86,9 @@ class DrinksQuickAdd(Browser):
         self.open("/drinks/")
         self.page.locator(".quick-add__pill").click()
         self.add = self.page.locator(".quick-add__sheet button[type=submit]")
+
+    def _press_more(self):
+        self.page.locator(".quick-add__sheet form > button[type=button]").click()
 
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")

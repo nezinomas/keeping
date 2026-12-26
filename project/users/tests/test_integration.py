@@ -151,7 +151,7 @@ class ModalOpeners(Browser):
         fund = reverse("savings:type_new")
         return record, fund, self._press_add_record, lambda: self._press(fund)
 
-    # a second press on one button is dropped, so it draws nothing to wait for
+    # a second press on one bin is dropped, so it draws nothing to wait for
     @parameterized.expand(
         [
             ("two_bins", _two_bins, MODAL_FORM_DRAWN),
@@ -181,6 +181,7 @@ class ModalOpeners(Browser):
 
     def _drinks_more(self):
         self.open(reverse("drinks:index"))
+        self.page.locator(".quick-add__pill").click()
         return reverse("drinks:new", args=["index"]), "button[data-url]"
 
     # a second answer would draw the form anew, over what was typed in the first
