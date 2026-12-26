@@ -1,10 +1,10 @@
 @use "../abstracts/variables" as *;
 @use "../abstracts/mixins" as *;
+@use "kinds";
 @use "tokens";
 
-// paper's own #search-form: a hairline field and two hairline buttons, no fill.
-// `.form-control` and `.button-secondary` are still shared, so the skin adjusts
-// them here — the signal that both are ready to fork.
+// paper's own #search-form: a hairline field beside its two buttons. `.form-control` is
+// still shared, so the skin adjusts it here, the signal that it is ready to fork.
 
 .paper-skin {
     #search-form {
@@ -49,6 +49,8 @@
         }
 
         .search-help {
+            @include kinds.dropdown-frame;
+
             position: absolute;
             top: calc(100% + $gap / 2);
             right: 0;
@@ -56,8 +58,6 @@
             box-sizing: border-box;
             width: min(30rem, 100%);
             padding: $gap;
-            border: 1px solid $hair;
-            background: $paper;
             color: $ink;
         }
 
@@ -116,28 +116,6 @@
             &:focus {
                 border-color: $ink;
                 box-shadow: none;
-            }
-        }
-
-        // wider than a button elsewhere, because it stretches to the field beside it
-        .button-secondary {
-            @include tokens.button;
-
-            padding: 0.4rem 1.1rem;
-
-            &:active {
-                box-shadow: none;
-            }
-        }
-
-        // Search is what the row is for, so it is the one button drawn in ink;
-        // Reset only undoes it, and stays a hairline
-        button[type="submit"] {
-            border-color: $ink;
-            color: $ink;
-
-            &:hover {
-                border-color: $ink;
             }
         }
     }

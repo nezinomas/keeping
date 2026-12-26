@@ -13,7 +13,6 @@
         padding: 0;
         border: 0;
         background: transparent;
-        box-shadow: none;
         font: inherit;
         color: $ink;
         text-decoration: underline;
@@ -24,7 +23,6 @@
         &:focus {
             background: transparent;
             color: $ink;
-            box-shadow: none;
         }
     }
 }

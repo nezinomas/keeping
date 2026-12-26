@@ -25,6 +25,7 @@ from .utils import (
     at_least,
     field_errors,
     hook,
+    hooks_of,
     render_cotton,
     switches,
 )
@@ -717,3 +718,66 @@ def test_base_holds_the_main_modal_in_its_hidden_container():
         r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</div>'
     )
     assert len(re.findall(modal, content)) == 1
+
+
+# a worded button: the header's ✕ and the Search help's buttons carry none of these
+ROLES = ("button-primary", "button-danger", "button-quiet")
+FOOTER_BUTTON = re.compile(
+    r'<button\b(?=[^>]*\sclass="([^"]*\bbutton-(?:secondary|active|danger)\b[^"]*)")'
+    r"[^>]*>\s*([^<]*?)\s*</button>"
+)
+
+
+@pytest.mark.parametrize(
+    "source, context, expect",
+    [
+        pytest.param(
+            "{% include 'core/generic_form.html' %}",
+            {"form_action": "insert"},
+            [
+                ("Įrašyti", ("glyph-plus",)),
+                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
+                ("Uždaryti", ("button-quiet",)),
+            ],
+            id="insert",
+        ),
+        pytest.param(
+            "{% include 'core/generic_form.html' %}",
+            {"form_action": "update"},
+            [
+                ("Atnaujinti ir uždaryti", ("button-primary", "glyph-check")),
+                ("Uždaryti", ("button-quiet",)),
+            ],
+            id="update",
+        ),
+        pytest.param(
+            "{% include 'core/generic_form.html' %}",
+            {"form_action": "insert_close"},
+            [
+                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
+                ("Uždaryti", ("button-quiet",)),
+            ],
+            id="insert_close",
+        ),
+        pytest.param(
+            "{% include 'core/generic_delete_form.html' %}",
+            {},
+            [("Trinti", ("button-danger",)), ("Uždaryti", ("button-quiet",))],
+            id="delete",
+        ),
+        pytest.param(
+            '<c-search-form url="/search/" reset_url="/reset/" />',
+            {},
+            [("Ieškoti", ("button-primary",)), ("Išvalyti", ())],
+            id="search",
+        ),
+    ],
+)
+def test_each_footer_button_wears_its_role(source, context, expect):
+    content = render_cotton(source, **context)
+
+    actual = [
+        (label, hooks_of(classes, *ROLES, "glyph-check", "glyph-plus"))
+        for classes, label in FOOTER_BUTTON.findall(content)
+    ]
+    assert actual == expect

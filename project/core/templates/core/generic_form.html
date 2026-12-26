@@ -20,24 +20,24 @@
 
     <div class="modal-footer">
         {% if form_action == "insert" %}
-            <button type="submit" id="_new" class="button-secondary" @click="inserted = true">
+            <button type="submit" id="_new" class="button-secondary glyph-plus" @click="inserted = true">
                 {% translate 'Insert' %}
             </button>
         {% endif %}
 
         {% if form_action == 'update' %}
-            <button type="submit" id="_close" class="button-secondary">
+            <button type="submit" id="_close" class="button-secondary button-primary glyph-check">
                 {% translate 'Update and Close' %}
             </button>
         {% endif %}
 
         {% if form_action == 'insert' or form_action == 'insert_close' %}
-            <button type="submit" id="_close" class="button-secondary" @click="inserted = true">
+            <button type="submit" id="_close" class="button-secondary button-primary glyph-check" @click="inserted = true">
                 {% translate 'Insert and Close' %}
             </button>
         {% endif %}
 
-        <button type="button" class="button-active modal-close">{% translate 'Close' %}</button>
+        <button type="button" class="button-active button-quiet modal-close">{% translate 'Close' %}</button>
     </div>
 </form>
 
