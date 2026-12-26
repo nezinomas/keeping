@@ -1649,11 +1649,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:78
+#: .\project\drinks\templates\drinks\includes\quick_add.html:80
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:87
+#: .\project\drinks\templates\drinks\includes\quick_add.html:89
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 

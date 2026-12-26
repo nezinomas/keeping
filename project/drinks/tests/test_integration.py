@@ -58,8 +58,8 @@ def _rule_labels(page, scope, read):
 @pytest.mark.webtest
 class DrinksQuickAdd(Browser):
     def test_more_button_opens_the_modal_without_replacing_it(self):
-        # htmx.ajax() has no source element, so it reads its swap off the target:
-        # an "outer" swap replaces #mainModal and the Alpine scope every modal reads
+        # an "outer" swap would replace #mainModal and the Alpine scope
+        # every modal reads
         self.open("/drinks/")
 
         self.page.locator(".quick-add__pill").click()
@@ -70,6 +70,18 @@ class DrinksQuickAdd(Browser):
             "() => [document.querySelectorAll('#mainModal').length,"
             " document.querySelectorAll('#mainModal .modal-form').length]"
         ) == [1, 1]
+
+    # *More* sits in the sheet's form: its answer is no drink added
+    def test_more_leaves_the_sheet_as_it_was(self):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        quantity.fill("3")
+
+        self.page.locator(".quick-add__sheet form > button[type=button]").click()
+        self.page.wait_for_selector("#mainModal .modal-form")
+        self.wait_until_idle()
+
+        assert (quantity.is_visible(), quantity.input_value()) == (True, "3")
 
     def _open_the_sheet(self):
         self.open("/drinks/")

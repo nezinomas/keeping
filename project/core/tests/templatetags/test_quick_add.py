@@ -29,7 +29,8 @@ PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
             "pill",
             "button",
             "Naujas",
-            'type="button" {shown}hx-get="/url/" hx-target="#mainModal"',
+            'type="button" {shown}hx-get="/url/" hx-target="#mainModal" '
+            'hx-sync="this:drop"',
             id="pill",
         ),
         pytest.param("link", "a", "Eiti", '{shown}href="/url/"', id="link"),

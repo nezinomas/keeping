@@ -134,16 +134,15 @@ class ModalOpeners(Browser):
         ana, _ = self._open_two_users()
         return ana, ana, lambda: self._press(ana), lambda: self._press(ana)
 
-    # the pill's second press is sent once its first is answered, after the bin's
-    def _a_pill_twice_then_a_bin(self):
+    def _press_twice(self, url):
+        self._press(url)
+        self._press(url)
+
+    # the act's second press is sent once its first is answered, after the bin's
+    def _a_menu_act_twice_then_a_bin(self):
         ana, _ = self._open_two_users()
-        invite = reverse("users:invite")
-
-        def press_twice():
-            self._press(invite)
-            self._press(invite)
-
-        return invite, ana, press_twice, lambda: self._press(ana)
+        fund = reverse("savings:type_new")
+        return fund, ana, lambda: self._press_twice(fund), lambda: self._press(ana)
 
     def _a_script_opener_then_a_menu_act(self):
         counter = CountTypeFactory(title="Tea", user=User.objects.get())
@@ -157,7 +156,7 @@ class ModalOpeners(Browser):
         [
             ("two_bins", _two_bins, MODAL_FORM_DRAWN),
             ("one_bin_twice", _one_bin_twice, "() => true"),
-            ("pill_twice", _a_pill_twice_then_a_bin, MODAL_FORM_DRAWN),
+            ("menu_act_twice", _a_menu_act_twice_then_a_bin, MODAL_FORM_DRAWN),
             ("script_opener", _a_script_opener_then_a_menu_act, MODAL_FORM_DRAWN),
         ]
     )
@@ -169,6 +168,46 @@ class ModalOpeners(Browser):
         self.race(asked_first, first, second, drawn)
 
         assert self._dialog_forms() == [(asked_last, True)]
+
+    def _invite_pill(self):
+        self.open("/settings/users/")
+        invite = reverse("users:invite")
+        return invite, f'button[hx-get="{invite}"]'
+
+    def _counters_add_record(self):
+        counter = CountTypeFactory(title="Tea", user=User.objects.get())
+        self.open(reverse("counts:index", args=[counter.pk]))
+        return reverse("counts:new", args=[counter.pk, "index"]), "button[data-url]"
+
+    def _drinks_more(self):
+        self.open(reverse("drinks:index"))
+        return reverse("drinks:new", args=["index"]), "button[data-url]"
+
+    # a second answer would draw the form anew, over what was typed in the first
+    @parameterized.expand(
+        [
+            ("pill", _invite_pill),
+            ("counts_add_record", _counters_add_record),
+            ("drinks_more", _drinks_more),
+        ]
+    )
+    def test_a_second_press_on_an_opener_is_dropped(self, _, opener):
+        form, selector = opener(self)
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            form,
+            lambda: self.page.locator(selector).evaluate(
+                "b => { b.click(); b.click(); }"
+            ),
+            lambda: None,
+            "() => true",
+        )
+
+        assert [url for url in asked if form in url] == [
+            f"{self.live_server_url}{form}"
+        ]
 
     def _dialog_forms(self):
         return [
