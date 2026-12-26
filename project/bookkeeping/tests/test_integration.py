@@ -161,6 +161,9 @@ PLAN_PLACES = (
 )
 EXPENSE_PARTS = "#chart-expenses-container .highcharts-data-label text"
 TWO_BIG_TYPES = [("Big", 12345000), ("Small", 4115000)]
+# 51,25 % and 48,75 % of their 144,80: a float falls a hair short of both halves,
+# divided first or in euros
+HALF_SHARES = (7421, 7059)
 # the expenses chart's one bar in a year with no expenses
 NO_EXPENSES_TYPES = ["Išlaidų nėra"]
 MONTH_CHARTS = ("chart-balance-container", "chart-incomes-expenses-container")
@@ -326,6 +329,16 @@ def _income_types():
         IncomeFactory(date=date(year, 1, 1), price=price, income_type=alga)
     for year, price in ((1997, 10000), (1998, 20000), (1999, 30000)):
         IncomeFactory(date=date(year, 1, 1), price=price, income_type=kita)
+
+
+def _half_shares():
+    """Alga and Kita earned `HALF_SHARES` in 1999."""
+    for title, price in zip(("Alga", "Kita"), HALF_SHARES, strict=True):
+        IncomeFactory(
+            date=date(1999, 1, 1),
+            price=price,
+            income_type=IncomeTypeFactory(title=title),
+        )
 
 
 def _saved_years():
@@ -682,6 +695,13 @@ class BookkeepingIndex(_Webtest):
                 TWO_BIG_TYPES,
                 lambda test: test._texts(EXPENSE_PARTS),
                 ["123.450€ · 75,0%", "41.150€ · 25,0%"],
+            ),
+            (
+                "figures_at_a_half",
+                1500,
+                list(zip(("Big", "Small"), HALF_SHARES, strict=True)),
+                lambda test: test._texts(EXPENSE_PARTS),
+                ["74€ · 51,3%", "71€ · 48,8%"],
             ),
             (
                 "figures_no_expenses",
@@ -2248,6 +2268,38 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "chart-incomes-types-container",
                 tooltip_at(1) + " return tip;",
                 ["1998", "Alga: 80,0%, 800€", "Kita: 20,0%, 200€"],
+            ),
+            (
+                "income_types_at_a_half",
+                _half_shares,
+                "chart-incomes-types-container",
+                SUMMARY_FIGURES,
+                [["Alga", [74.21], ["51,3%"]], ["Kita", [70.59], []]],
+            ),
+            (
+                "tooltip_income_types_at_a_half",
+                _half_shares,
+                "chart-incomes-types-container",
+                tooltip_at(0) + " return tip;",
+                ["1999", "Alga: 51,3%, 74€", "Kita: 48,8%, 71€"],
+            ),
+            # a hidden type leaves the others' whole
+            (
+                "tooltip_income_types_one_hidden",
+                _half_shares,
+                "chart-incomes-types-container",
+                "c.series[0].setVisible(false);"
+                " c.tooltip.refresh([c.series[1].points[0]]);"
+                f"{TIP_LINES} return tip;",
+                ["1999", "Kita: 100,0%, 71€"],
+            ),
+            (
+                "income_types_one_hidden",
+                _half_shares,
+                "chart-incomes-types-container",
+                "c.series[1].setVisible(false);"
+                " return c.series[0].points[0].dataLabel.text.textStr;",
+                "100,0%",
             ),
             (
                 "tooltip_saved",

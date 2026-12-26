@@ -161,6 +161,12 @@ function paperPercent(value) {
     return Highcharts.numberFormat(value, 1) + "%";
 }
 
+// A sum's share of its total, both in euros: over whole cents and multiplied first, as
+// a float otherwise falls a hair short of a half
+function paperShare(sum, total) {
+    return paperPercent(Math.round(sum * 100) * 100 / Math.round(total * 100));
+}
+
 // A money figure: from 100 either way in thousands ("0,1k", "-2,5k"), below it whole.
 function paperMoney(value) {
     if (Math.abs(value) >= 100) {
