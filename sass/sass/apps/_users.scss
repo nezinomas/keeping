@@ -1,7 +1,28 @@
-.superuser-yes {
-    color: var(--positive);
-}
+@use "../abstracts/variables" as *;
 
-.superuser-no {
-    color: var(--negative);
+// The cap is on the fields: on the form it would cut the checkbox columns to two.
+.settings-form {
+    .form-control,
+    .select-wrapper {
+        max-width: 30rem;
+    }
+
+    .checkbox-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+        column-gap: $gap;
+        align-items: start;
+
+        // a long title breaks inside its column, beside its box, which stays whole
+        // and on the row's line of boxes
+        .form-check {
+            align-items: start;
+            flex-wrap: nowrap;
+            overflow-wrap: anywhere;
+        }
+
+        .form-check-input {
+            flex-shrink: 0;
+        }
+    }
 }

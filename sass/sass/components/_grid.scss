@@ -190,28 +190,6 @@
 }
 
 
-.settings-grid {
-    @include wide-middle-column;
-
-    .users-title {
-        @include square-card;
-
-        display: flex;
-        gap: $gap;
-        padding: 0.5rem;
-        margin-bottom: $gap;
-
-        > p {
-            font-size: 1rem;
-        }
-
-        > button {
-            margin-left: auto;
-        }
-    }
-}
-
-
 .user-grid {
     @include wide-middle-column;
 

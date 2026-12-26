@@ -1,5 +1,5 @@
 // The paper skin's bundle: the shared partials, and none of the components the
-// paper design has forked (sass/CLAUDE.md, "CSS — two bundles"), written in skin/.
+// paper design has forked (.claude/sass-bundles.md), written in skin/.
 
 // 1. Abstracts
 @use 'abstracts/variables' as *;
@@ -56,3 +56,4 @@
 @use 'apps/drinks';
 @use 'apps/expense_import';
 @use 'apps/plans';
+@use 'apps/users';
