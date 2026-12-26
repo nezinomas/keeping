@@ -45,6 +45,11 @@ class Modal {
         const form = this.form;
         if (form) {
             reloadAfterAnInsert(form);
+            // the next form opened starts with nothing inserted; this one, untied first,
+            // keeps its mark for a save answered late
+            const state = Alpine.$data(form);
+            Alpine.destroyTree(form);
+            state.inserted = false;
             form.remove();
         }
     }

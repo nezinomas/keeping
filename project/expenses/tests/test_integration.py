@@ -645,9 +645,23 @@ class Expenses(Browser):
         stored = Expense.objects.values_list("price", "quantity")
         assert list(stored) == [(500, 1)]
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_form_closed_with_nothing_stored_reloads_nothing(self):
+    def _open_an_insert_form(self):
         self._open_add_expense(self._data_path())
+
+    def _open_an_insert_form_after_a_save(self):
+        self._open_insert_form_at_five()
+        self._press_close_submit()
+        self._press_add_expense()
+
+    @parameterized.expand(
+        [
+            ("first", _open_an_insert_form),
+            ("after_a_save", _open_an_insert_form_after_a_save),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_closed_with_nothing_stored_reloads_nothing(self, _, open_form):
+        open_form(self)
         asked = []
         self.page.on("request", lambda request: asked.append(request.url))
 
@@ -678,8 +692,20 @@ class Expenses(Browser):
         quantity = self.page.locator("#id_quantity").input_value()
         assert (self._stored_prices(), quantity) == ([500], "7")
 
+    # hx-alpine-compat holds Alpine's observer back while any swap runs
+    def _press_escape_inside_a_swap(self):
+        self.page.evaluate("() => Alpine.deferMutations()")
+        self._press_escape()
+        self.page.evaluate("() => Alpine.flushAndStopDeferringMutations()")
+
+    @parameterized.expand(
+        [
+            ("alone", _press_escape),
+            ("inside_a_swap", _press_escape_inside_a_swap),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_save_stored_after_its_form_was_left_reaches_the_list(self):
+    def test_a_save_stored_after_its_form_was_left_reaches_the_list(self, _, leave):
         self._open_insert_form_at_five()
         saves = []
         new = reverse("expenses:new")
@@ -690,7 +716,7 @@ class Expenses(Browser):
         self.page.route(lambda url: new not in url, lambda route: route.continue_())
         with self.page.expect_request(lambda request: new in request.url):
             self.page.locator("#_new").click()
-        self.page.keyboard.press("Escape")
+        leave(self)
         self.wait_until_idle()
 
         with self.page.expect_response(lambda answer: new in answer.url):
