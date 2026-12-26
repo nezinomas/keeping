@@ -110,6 +110,32 @@ def test_a_share_rounds_to_nothing_or_the_whole_only_when_it_is(cents_and_total)
     assert share(cents, total) in PARTS
 
 
+# from half a percent to under 99,5 %, where a share draws its own number
+@given(
+    cents_and_total=st.integers(min_value=2, max_value=10**8).flatmap(
+        lambda total: st.tuples(
+            st.integers(min_value=-(-total // 200), max_value=(199 * total - 1) // 200),
+            st.just(total),
+        )
+    )
+)
+# halves a float falls a hair short of: divided first, by a hundredth of the total,
+# and times a hundred over it
+@example(cents_and_total=(2300, 4000))
+@example(cents_and_total=(7, 56))
+@example(cents_and_total=(145, 232))
+# a hair under a half
+@example(cents_and_total=(57_499_999, 100_000_000))
+# 14,5 %, the half over an even percent
+@example(cents_and_total=(1450, 10_000))
+def test_a_share_rounds_to_its_nearest_percent_a_half_up(cents_and_total):
+    cents, total = cents_and_total
+
+    half_steps_over = 200 * cents - 2 * int(share(cents, total)[:-1]) * total
+
+    assert -total <= half_steps_over < total
+
+
 @given(cents=DAY_FIGURE_CENTS, places=st.sampled_from([CARD_PLACES, PER_DAY_PLACES]))
 @example(cents=50, places=CARD_PLACES)
 @example(cents=-50, places=CARD_PLACES)

@@ -171,6 +171,22 @@ MIXED_EXPENSES = _data(
             ("75", "%"),
             id="share-of-planned-incomes-three-quarters",
         ),
+        # 102,5 %, a float hair under its half when divided first
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[1560] + [0] * 11, savings=[1599] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("103", "%"),
+            id="share-of-planned-incomes-at-a-half-over-the-whole",
+        ),
+        # 57,475 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[4000] + [0] * 11, savings=[2299] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("57", "%"),
+            id="share-of-planned-incomes-under-a-half",
+        ),
         pytest.param(
             ExpenseCards.build,
             MIXED_EXPENSES,

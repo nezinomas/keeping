@@ -85,7 +85,8 @@ def share(cents: int, total: int) -> str:
     if cents == total:
         return "100%"
 
-    part = cents / total * 100
+    # multiplied first: 2300 / 4000 * 100 falls a hair short of its half
+    part = cents * 100 / total
 
     if part < 0.5:
         return "< 1%"

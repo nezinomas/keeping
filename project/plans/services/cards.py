@@ -80,8 +80,9 @@ class SavingCards(PlanCards):
         if not total or not incomes:
             return EmptyStatCard(title)
 
+        # multiplied first, as `share` is
         return StatCard(
-            title=title, value=whole_percent(total / incomes * 100), unit="%"
+            title=title, value=whole_percent(total * 100 / incomes), unit="%"
         )
 
 
