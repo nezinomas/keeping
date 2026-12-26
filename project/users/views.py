@@ -9,6 +9,7 @@ from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import CreateView
@@ -160,10 +161,13 @@ class SuperuserOnlyMixin:
             return super().dispatch(request, *args, **kwargs)
 
         url = reverse("bookkeeping:tab_overview")
+        response = redirect(url)
         if request.htmx:
-            return HttpResponseClientRedirect(url)
+            response = HttpResponseClientRedirect(url)
 
-        return redirect(url)
+        # unnamed, the browser's cache hands Back the empty htmx answer
+        patch_vary_headers(response, ["HX-Request"])
+        return response
 
 
 class Invite(SuperuserOnlyMixin, FormViewMixin):

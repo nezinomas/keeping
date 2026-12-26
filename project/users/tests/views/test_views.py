@@ -372,6 +372,7 @@ def test_a_member_is_turned_back_to_the_overview(
         response.status_code,
         response.get("Location"),
         response.get("HX-Redirect"),
+        "HX-Request" in response["Vary"].split(", "),
         SESSION_KEY in client_logged.session,
         *_state_of(seed.journal),
     )
@@ -380,6 +381,7 @@ def test_a_member_is_turned_back_to_the_overview(
         status,
         location,
         hx_redirect,
+        True,
         True,
         {main_user, seed.boss, seed.cid},
         ("Mine", "lt", False, "[]"),
