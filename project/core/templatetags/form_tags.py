@@ -1,6 +1,7 @@
 from django import template
 from django.forms import (
     CheckboxInput,
+    CheckboxSelectMultiple,
     ClearableFileInput,
     FileInput,
     Select,
@@ -20,6 +21,11 @@ def is_select(field):
 @register.filter(name="is_checkbox")
 def is_checkbox(field):
     return isinstance(field.field.widget, CheckboxInput)
+
+
+@register.filter(name="is_checkbox_list")
+def is_checkbox_list(field):
+    return isinstance(field.field.widget, CheckboxSelectMultiple)
 
 
 @register.filter(name="is_file")
