@@ -146,6 +146,11 @@ def test_production_and_develop_mail_through_the_backend_and_options_they_spell(
     assert (type(default), spelled) == (backend, options)
 
 
+def test_production_hands_media_to_the_servers_internal_location(production):
+    # the `location` keeping's nginx vhost serves the files from
+    assert production.MEDIA_ACCEL_PREFIX == "/protected-media/"
+
+
 def test_production_asks_browsers_for_https_a_year_subdomains_too_preloaded(
     production, rf
 ):

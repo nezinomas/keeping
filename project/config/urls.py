@@ -1,6 +1,7 @@
 from django.urls import include, path
 from django.views.defaults import page_not_found, permission_denied, server_error
 
+from ..expenses.views.attachments import Attachment
 from .develop_urls import urls as develop_urls
 
 urlpatterns = [
@@ -18,6 +19,8 @@ urlpatterns = [
     path("drinks/", include("project.drinks.urls")),
     path("counts/", include("project.counts.urls")),
     path("plans/", include("project.plans.urls")),
+    # MEDIA_URL: what a stored file's `.url` links
+    path("media/<path:name>", Attachment.as_view()),
 ]
 
 
