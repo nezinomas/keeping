@@ -18,6 +18,6 @@
     </div>
     <div class="modal-footer">
         <button type="submit" id="_close" class="button-danger"{% if delete_confirm %} disabled :disabled="typed !== '{{ delete_confirm|escapejs }}'"{% endif %} autofocus>{% translate 'Delete' %}</button>
-        <button type="button" class="button-active modal-close">{% translate 'Close' %}</button>
+        <button type="button" class="button-active button-quiet modal-close">{% translate 'Close' %}</button>
     </div>
 </form>
