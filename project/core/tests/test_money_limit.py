@@ -4,7 +4,9 @@ from typing import NamedTuple
 
 import pytest
 import time_machine
+from django.db.models.signals import post_save
 from django.urls import reverse
+from factory.django import mute_signals
 
 from ...accounts.models import AccountBalance
 from ...accounts.tests.factories import AccountFactory
@@ -201,7 +203,11 @@ def test_an_amount_past_the_limit_is_refused_on_its_field(client_logged, money):
 @_each_form
 @time_machine.travel(DAY)
 def test_an_amount_at_the_limit_is_stored(client_logged, money):
-    _post(client_logged, money, money.others(), "10000000")
+    # the seeds' balances are not read here, so their syncs would only cost time
+    with mute_signals(post_save):
+        others = money.others()
+
+    _post(client_logged, money, others, "10000000")
 
     rows = money.model.objects.values_list(*money.columns)
     assert list(chain(*rows)) == [LIMIT_CENTS] * len(money.amounts)
