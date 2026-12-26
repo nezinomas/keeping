@@ -294,15 +294,16 @@ class ModalOpeners(Browser):
 
     @parameterized.expand(
         [
-            ("alone", lambda self, ana, ben: self._press(ben)),
-            ("after_another", _press_ben_after_ana),
+            ("alone", 500, lambda self, ana, ben: self._press(ben)),
+            ("refused", 400, lambda self, ana, ben: self._press(ben)),
+            ("after_another", 500, _press_ben_after_ana),
         ]
     )
-    def test_a_press_the_server_fails_opens_no_dialog(self, _, press):
+    def test_a_press_the_server_fails_opens_no_dialog(self, _, status, press):
         ana, ben = self._open_two_users()
         self.page.route(
             lambda url: ben in url,
-            lambda route: route.fulfill(status=500, body="error"),
+            lambda route: route.fulfill(status=status, body="error"),
         )
 
         with self.page.expect_response(lambda answer: ben in answer.url):
