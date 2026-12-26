@@ -10,8 +10,8 @@
 
     <div class="modal-body">
         {% if not send %}
-            <c-form-errors :errors=form.non_field_errors />
-            <c-form-body :form=form />
+            <c-form-errors :errors="form.non_field_errors" />
+            <c-form-body :form="form" />
         {% else %}
             <p>{% translate 'Email sent' %}</p>
         {% endif %}
