@@ -1,8 +1,14 @@
 import pytest
 from django.core import mail
 from django.urls import reverse
+from parameterized import parameterized
 
 from ...core.tests.browser import Browser
+from ...counts.tests.factories import CountTypeFactory
+from ...savings.models import SavingType
+from ..models import User
+from .factories import UserFactory
+from .views.utils import delete_url
 
 pytestmark = pytest.mark.django_db
 
@@ -74,3 +80,144 @@ class SettingsForms(Browser):
         self.reload_the_tab()
 
         assert self.page.locator("#id_title").input_value() == "Half typed"
+
+
+MODAL_FORM_DRAWN = "() => document.querySelector('#mainModal form') !== null"
+
+
+@pytest.mark.webtest
+class ModalOpeners(Browser):
+    def setUp(self):
+        super().setUp()
+        # a route left after `race`'s own: with none, Playwright stops intercepting as
+        # the held answer goes out, and a request sent just then hangs
+        self.page.route("**/*", lambda route: route.continue_())
+
+    def _press(self, url):
+        # not a pointer: a menu's act is hidden until its menu is hovered
+        self.page.locator(f'button[hx-get="{url}"]').first.evaluate("b => b.click()")
+
+    def _press_add_record(self):
+        self.page.locator(".quick-add__pill[data-url]").click()
+
+    def _open_two_users(self):
+        """The delete urls of two other users of the Journal, their list open."""
+        journal = User.objects.get().journal
+        urls = [
+            delete_url(
+                UserFactory(username=name, email=f"{name}@x.lt", journal=journal)
+            )
+            for name in ("ana", "ben")
+        ]
+        self.open("/settings/users/")
+        return urls
+
+    # each: (the form asked first, the one asked last, the two presses)
+    def _two_bins(self):
+        ana, ben = self._open_two_users()
+        return ana, ben, lambda: self._press(ana), lambda: self._press(ben)
+
+    def _one_bin_twice(self):
+        ana, _ = self._open_two_users()
+        return ana, ana, lambda: self._press(ana), lambda: self._press(ana)
+
+    # the pill's second press is sent once its first is answered, after the bin's
+    def _a_pill_twice_then_a_bin(self):
+        ana, _ = self._open_two_users()
+        invite = reverse("users:invite")
+
+        def press_twice():
+            self._press(invite)
+            self._press(invite)
+
+        return invite, ana, press_twice, lambda: self._press(ana)
+
+    def _a_script_opener_then_a_menu_act(self):
+        counter = CountTypeFactory(title="Tea", user=User.objects.get())
+        self.open(reverse("counts:index", args=[counter.pk]))
+        record = reverse("counts:new", args=[counter.pk, "index"])
+        fund = reverse("savings:type_new")
+        return record, fund, self._press_add_record, lambda: self._press(fund)
+
+    # a second press on one button is dropped, so it draws nothing to wait for
+    @parameterized.expand(
+        [
+            ("two_bins", _two_bins, MODAL_FORM_DRAWN),
+            ("one_bin_twice", _one_bin_twice, "() => true"),
+            ("pill_twice", _a_pill_twice_then_a_bin, MODAL_FORM_DRAWN),
+            ("script_opener", _a_script_opener_then_a_menu_act, MODAL_FORM_DRAWN),
+        ]
+    )
+    def test_the_last_press_picks_the_dialog_when_the_first_answers_last(
+        self, _, seed, drawn
+    ):
+        asked_first, asked_last, first, second = seed(self)
+
+        self.race(asked_first, first, second, drawn)
+
+        assert [
+            (form.get_attribute("hx-post"), form.is_visible())
+            for form in self.page.locator("#mainModal form").all()
+        ] == [(asked_last, True)]
+
+    def _save_and_leave_then_press(self, form, submit, url):
+        """`form`, open in the dialog, is saved and left by Escape, and answered only
+        once the delete form at `url`, asked next, is drawn."""
+
+        def save_and_leave():
+            self.page.locator(submit).click()
+            self.page.keyboard.press("Escape")
+
+        self.race(
+            form,
+            save_and_leave,
+            lambda: self._press(url),
+            "() => document.querySelector('#delete-form') !== null",
+        )
+
+    def test_a_refused_save_answered_late_still_shows_its_errors(self):
+        ana, _ = self._open_two_users()
+        invite = reverse("users:invite")
+        self._press(invite)
+        self.wait_until_idle()
+
+        self._save_and_leave_then_press(invite, "#submit", ana)
+
+        errors = self.page.locator("#mainModal .invalid-feedback").all()
+        assert [error.is_visible() for error in errors] == [True]
+
+    def test_a_stored_save_answered_late_leaves_the_next_dialog_open(self):
+        ana, _ = self._open_two_users()
+        fund = reverse("savings:type_new")
+        self._press(fund)
+        self.wait_until_idle()
+        self.page.locator("#id_title").fill("Gold")
+
+        self._save_and_leave_then_press(fund, "#_close", ana)
+
+        assert (
+            list(SavingType.objects.values_list("title", flat=True)),
+            self.page.locator("#delete-form").is_visible(),
+        ) == (["Gold"], True)
+
+    def _press_ben_after_ana(self, ana, ben):
+        self.race(ana, lambda: self._press(ana), lambda: self._press(ben), "() => true")
+
+    @parameterized.expand(
+        [
+            ("alone", lambda self, ana, ben: self._press(ben)),
+            ("after_another", _press_ben_after_ana),
+        ]
+    )
+    def test_a_press_the_server_fails_opens_no_dialog(self, _, press):
+        ana, ben = self._open_two_users()
+        self.page.route(
+            lambda url: ben in url,
+            lambda route: route.fulfill(status=500, body="error"),
+        )
+
+        with self.page.expect_response(lambda answer: ben in answer.url):
+            press(self, ana, ben)
+        self.wait_until_idle()
+
+        assert not self.page.locator("#mainModalContainer").is_visible()

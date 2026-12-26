@@ -73,15 +73,13 @@ function sumPrices() {
  * Resets form fields after submission if triggered by the "_new" button.
  */
 function resetFormFields(event) {
-    const targetId = event.detail.ctx?.target?.id;
-    const responseText = event.detail.ctx?.text;
+    // modal.js's reading, one for both
+    const { targetId, text, failed, left, submitterId } = readSwap(event);
 
-    // Exit if the target is not mainModal or there's response content
-    if (targetId !== "mainModal" || responseText) {
+    // Exit unless mainModal's own open form was stored
+    if (targetId !== "mainModal" || text || failed || left) {
         return;
     }
-
-    const submitterId = event.detail.ctx?.request?.submitter?.id;
 
     if (submitterId === "_new") {
         // Exit if the active form is not an expense form

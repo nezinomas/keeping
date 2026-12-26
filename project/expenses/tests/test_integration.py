@@ -95,10 +95,13 @@ class Expenses(Browser):
         self.open(path)
         self._press_add_expense()
 
-    def _press_add_expense(self):
+    def _press_the_add_pill(self):
         self.page.locator(
             f'.quick-add__pill[hx-get="{reverse("expenses:new")}"]'
         ).click()
+
+    def _press_add_expense(self):
+        self._press_the_add_pill()
         self.wait_until_idle()
 
     def _select(self, expense_type, expense_name, account):
@@ -642,7 +645,68 @@ class Expenses(Browser):
         stored = Expense.objects.values_list("price", "quantity")
         assert list(stored) == [(500, 1)]
 
-    @parameterized.expand(FAILED_POSTS)
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_closed_with_nothing_stored_reloads_nothing(self):
+        self._open_add_expense(self._data_path())
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.page.keyboard.press("Escape")
+        self.wait_until_idle()
+
+        assert asked == []
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_answered_late_leaves_the_next_form_as_typed(self):
+        self._open_insert_form_at_five()
+        # a route left after `race`'s own (users' ModalOpeners says why)
+        self.page.route("**/*", lambda route: route.continue_())
+
+        def save_and_leave():
+            self.page.locator("#_new").click()
+            self.page.keyboard.press("Escape")
+
+        def type_in_the_next_form():
+            self._press_the_add_pill()
+            self.page.locator("#id_quantity").fill("7")
+
+        self.race(
+            reverse("expenses:new"),
+            save_and_leave,
+            type_in_the_next_form,
+            "() => document.querySelector('#id_quantity').value === '7'",
+        )
+
+        quantity = self.page.locator("#id_quantity").input_value()
+        assert (self._stored_prices(), quantity) == ([500], "7")
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_stored_after_its_form_was_left_reaches_the_list(self):
+        self._open_insert_form_at_five()
+        saves = []
+        new = reverse("expenses:new")
+        self.page.route(
+            lambda url: new in url, lambda route: saves.append(route), times=1
+        )
+        # a route left after the save's own (users' ModalOpeners says why)
+        self.page.route(lambda url: new not in url, lambda route: route.continue_())
+        with self.page.expect_request(lambda request: new in request.url):
+            self.page.locator("#_new").click()
+        self.page.keyboard.press("Escape")
+        self.wait_until_idle()
+
+        with self.page.expect_response(lambda answer: new in answer.url):
+            saves[0].continue_()
+        self.wait_until_idle()
+
+        assert [row["price"] for row in self.listed_rows(COLUMNS)] == ["5,00"]
+
+    @parameterized.expand(
+        [
+            *FAILED_POSTS,
+            ("empty_error", lambda route: route.fulfill(status=502, body="")),
+        ]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_save_after_a_failed_one_is_stored(self, _, fail):
         self._open_insert_form_at_five()
