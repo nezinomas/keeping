@@ -12,7 +12,6 @@ if settings.DEBUG:
     mimetypes.add_type("application/javascript", ".js", True)
 
     urls += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
-    urls += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urls += [
         path("__debug__/", include(debug_toolbar.urls)),
     ]

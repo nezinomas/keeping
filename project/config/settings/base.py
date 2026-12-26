@@ -42,6 +42,8 @@ LOGIN_URL = "users:login"
 
 MEDIA_ROOT = ENV["MEDIA_ROOT"]
 MEDIA_URL = "/media/"
+# the server's `internal` location that sends the files; empty, Django sends them
+MEDIA_ACCEL_PREFIX = ""
 
 
 STATIC_URL = "/static/"
@@ -109,6 +111,8 @@ TEMPLATES = [
 
 
 MIDDLEWARE = [
+    # first, so it marks the answers the others make too
+    "project.core.middleware.PrivateResponsesMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
