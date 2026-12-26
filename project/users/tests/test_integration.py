@@ -210,6 +210,53 @@ class ModalOpeners(Browser):
             f"{self.live_server_url}{form}"
         ]
 
+    # an opener's url names the open Tab: a press on another asks for another form,
+    # and a double click there still asks once
+    @parameterized.expand(
+        [
+            ("counts_add_record", _counters_add_record),
+            ("drinks_more", _drinks_more),
+        ]
+    )
+    def test_a_double_click_on_another_tab_opens_that_tabs_form(self, _, opener):
+        form, selector = opener(self)
+        data_form = form.replace("index", "data")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        def double_click_on_the_data_tab():
+            self.page.locator("#tab-data").evaluate("b => b.click()")
+            self.page.locator(selector).evaluate("b => { b.click(); b.click(); }")
+
+        self.race(
+            form,
+            lambda: self.page.locator(selector).evaluate("b => b.click()"),
+            double_click_on_the_data_tab,
+            MODAL_FORM_DRAWN,
+        )
+
+        assert (
+            [url for url in asked if data_form in url],
+            self._dialog_forms(),
+        ) == ([f"{self.live_server_url}{data_form}"], [(data_form, True)])
+
+    # both openers ask for one form: the first's late answer would draw it anew
+    def test_a_second_openers_form_keeps_what_was_typed(self):
+        self._counters_add_record()
+        form = reverse("counts:type_new")
+        title = self.page.locator("#mainModal [name=title]")
+        navbar, menu = self.page.locator(f'button[hx-get="{form}"]').all()
+
+        def open_and_type():
+            menu.evaluate("b => b.click()")
+            title.fill("Coffee")
+
+        self.race(
+            form, lambda: navbar.evaluate("b => b.click()"), open_and_type, "() => true"
+        )
+
+        assert title.input_value() == "Coffee"
+
     def _dialog_forms(self):
         return [
             (form.get_attribute("hx-post"), form.is_visible())

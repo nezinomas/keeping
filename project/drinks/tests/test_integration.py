@@ -62,7 +62,7 @@ class DrinksQuickAdd(Browser):
         # every modal reads
         self._open_the_sheet()
 
-        self._press_more()
+        self.more.click()
         self.wait_until_idle()
 
         assert self.page.evaluate(
@@ -76,19 +76,28 @@ class DrinksQuickAdd(Browser):
         quantity = self.page.locator("[name=quantity].quick-add__qty")
         quantity.fill("3")
 
-        self._press_more()
+        self.more.click()
         self.page.wait_for_selector("#mainModal .modal-form")
         self.wait_until_idle()
 
         assert (quantity.is_visible(), quantity.input_value()) == (True, "3")
 
+    # the drink form stops a post from a closing sheet, *More* is none
+    def test_more_opens_the_modal_from_a_closing_sheet(self):
+        self._open_the_sheet()
+
+        # by script: the sheet is still in sight for a moment, too short to aim at
+        self.page.locator(".quick-add__pill").evaluate("b => b.click()")
+        self.more.evaluate("b => b.click()")
+        self.wait_until_idle()
+
+        assert self.page.locator("#mainModal .modal-form").count() == 1
+
     def _open_the_sheet(self):
         self.open("/drinks/")
         self.page.locator(".quick-add__pill").click()
         self.add = self.page.locator(".quick-add__sheet button[type=submit]")
-
-    def _press_more(self):
-        self.page.locator(".quick-add__sheet form > button[type=button]").click()
+        self.more = self.page.locator(".quick-add__sheet form > button[type=button]")
 
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")

@@ -181,18 +181,22 @@ function initializeModals() {
 
 
     // the last press picks the dialog, however late an earlier one is answered; kept by
-    // its element, as a double click's second request may be dropped
+    // its element and url, as a double click's second request may be dropped
     let lastOpener;
+    let lastAsked;
     htmx.on('htmx:config:request', ({ detail: { ctx } }) => {
         if (opensMainModal(ctx)) {
             lastOpener = ctx.sourceElement;
+            ctx.asked = ctx.request.action;
+            lastAsked = ctx.asked;
         }
     });
 
 
     htmx.on('htmx:before:swap', (e) => {
         const { ctx } = e.detail;
-        if (opensMainModal(ctx) && ctx.sourceElement !== lastOpener) {
+        const isLast = ctx.sourceElement === lastOpener && ctx.asked === lastAsked;
+        if (opensMainModal(ctx) && !isLast) {
             e.preventDefault();
         }
     });

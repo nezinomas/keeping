@@ -1161,7 +1161,7 @@ msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\counts\templates\counts\includes\quick_add.html:20
+#: .\project\counts\templates\counts\includes\quick_add.html:22
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
@@ -1649,11 +1649,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:80
+#: .\project\drinks\templates\drinks\includes\quick_add.html:82
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:89
+#: .\project\drinks\templates\drinks\includes\quick_add.html:91
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
