@@ -29,6 +29,11 @@ An Expense flagged `exception` — spent outside the usual run of the year. Mark
 ink rule on its date.
 _Avoid_: outlier, special, flagged row
 
+**Attachment**:
+The one file a user keeps with an Expense, a photo or a PDF. It opens for the users of
+the Expense's journal alone. A Receipt is read and not kept, so it is never one.
+_Avoid_: receipt, image, upload, media
+
 ### The page
 
 **Tab**:
