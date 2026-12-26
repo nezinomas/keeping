@@ -891,7 +891,7 @@ msgid "Are you sure you want to delete"
 msgstr "Ar tikrai norite ištrinti"
 
 #: .\project\core\templates\core\generic_delete_form.html:20
-#: .\project\core\templates\cotton\td_delete.html:5
+#: .\project\core\templates\cotton\lead_cell.html:8
 msgid "Delete"
 msgstr "Trinti"
 
@@ -2188,7 +2188,7 @@ msgid "Delete transaction"
 msgstr "Trint pervedimą"
 
 #: .\project\users\forms.py:20 .\project\users\forms.py:33
-#: .\project\users\templates\users\tab_users.html:10
+#: .\project\users\templates\users\tab_users.html:9
 msgid "Email"
 msgstr "El. paštas"
 
@@ -2204,15 +2204,15 @@ msgstr "Vartotojas su šiuo Email jau egzistuoja."
 msgid "Update"
 msgstr "Atnaujinti"
 
-#: .\project\users\templates\users\tab_users.html:9
+#: .\project\users\templates\users\tab_users.html:8
 msgid "User"
 msgstr "Vartotojas"
 
-#: .\project\users\templates\users\tab_users.html:11
+#: .\project\users\templates\users\tab_users.html:10
 msgid "Admin"
 msgstr "Administratorius"
 
-#: .\project\users\templates\users\tab_users.html:30
+#: .\project\users\templates\users\tab_users.html:24
 msgid "There are no additional users."
 msgstr "Nėra papildomų vartotojų."
 

@@ -11,14 +11,18 @@ from ....core.tests.utils import (
     OPEN_TAB,
     PAGE_TITLE,
     PAPER_PARTS,
+    PAPER_TABLE_HOOKS,
+    ROW_ACT,
     element,
     field_errors,
+    hook,
     hooks_of,
     nav_tabs,
     page_headings,
     paper_page_parts,
     quick_add_pills,
     tab_fragment,
+    table_shells,
     too_short,
 )
 from ....expenses.tests.factories import ExpenseTypeFactory
@@ -125,21 +129,28 @@ def test_the_invite_is_a_pill_of_the_users_tab(client_logged):
     ]
 
 
+# (classes, text) of each notice
+NOTICE = re.compile(rf"{element('div', 'alert')} class=\"([^\"]*)\">([^<]*)</div>")
+
+
 def test_the_users_tab_says_when_no_one_else_is_there(client_logged):
     UserFactory(username="cid", email="cid@cid.lt", journal=JournalFactory(title="C"))
 
     content = tab_fragment(client_logged, "/settings/users/")
 
-    assert re.findall(rf"{element('div', 'alert')}[^>]*>([^<]*)</div>", content) == [
-        "Nėra papildomų vartotojų."
-    ]
+    assert [
+        (hooks_of(classes, "alert", "alert-warning"), text)
+        for classes, text in NOTICE.findall(content)
+    ] == [(("alert",), "Nėra papildomų vartotojų.")]
 
 
+# (username, its cell's acts, email, the Admin cell's icon, its other attributes)
+# of each row
 USER_ROW = re.compile(
-    r"<tr>\s*<td[^>]*>([^<]*)</td>\s*<td[^>]*>([^<]*)</td>\s*"
-    r'<td[^>]*><i class="([^"]*)"></i></td>\s*'
-    rf"{element('td', 'delete-col')}[^>]*>\s*"
-    r'<a role="button" hx-get="([^"]*)" hx-target="#mainModal" title="([^"]*)">'
+    rf"<tr>\s*<td>\s*<span {hook('lead-cell')}>\s*([^<]*?)\s*"
+    r"(<button\b(?:(?!</td>)[\s\S])*)</td>\s*"
+    r"<td[^>]*>([^<]*)</td>\s*"
+    r'<td[^>]*>\s*(?:<i class="([^"]*)"([^>]*)></i>)?\s*</td>\s*</tr>'
 )
 
 
@@ -157,20 +168,49 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
 
     content = client_logged.get(reverse("users:tab_users")).content.decode()
     actual = [
-        (name, email, hooks_of(mark, "superuser-yes", "superuser-no"), (url, label))
-        for name, email, mark, url, label in USER_ROW.findall(content)
+        (
+            name,
+            ROW_ACT.findall(acts),
+            email,
+            mark.split(),
+            attrs.strip(),
+        )
+        for name, acts, email, mark, attrs in USER_ROW.findall(content)
     ]
 
     assert re.findall(r"<th\b[^>]*>([^<]*)</th>", content) == [
         "Vartotojas",
         "El. paštas",
         "Administratorius",
-        "",
     ]
     assert sorted(actual) == [
-        ("ana", "ana@ana.lt", ("superuser-yes",), (delete_url(ana), "Trinti")),
-        ("ben", "ben@ben.lt", ("superuser-no",), (delete_url(ben), "Trinti")),
+        (
+            "ana",
+            [(delete_url(ana), "Trinti")],
+            "ana@ana.lt",
+            ["bi", "bi-check-circle"],
+            'role="img" aria-label="Administratorius"',
+        ),
+        ("ben", [(delete_url(ben), "Trinti")], "ben@ben.lt", [], ""),
     ]
+
+
+# a table's start tag, right inside the box it scrolls in on a phone
+BOXED_TABLE = re.compile(
+    rf"{element('div', 'table-responsive')}[^>]*>\s*(<table\b[^>]*>)"
+)
+
+
+def test_the_users_table_is_the_shared_one_with_no_pinned_header(
+    main_user, client_logged
+):
+    UserFactory(username="ana", email="ana@ana.lt", journal=main_user.journal)
+    shells = table_shells(*PAPER_TABLE_HOOKS)
+
+    content = tab_fragment(client_logged, "/settings/users/")
+    boxed = "".join(BOXED_TABLE.findall(content))
+
+    assert shells(content) == shells(boxed) == [(("hover", "main", "striped"), "")]
 
 
 def test_users_delete_load_form(main_user, client_logged):
