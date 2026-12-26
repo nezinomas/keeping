@@ -273,7 +273,7 @@ class Browser(StaticLiveServerTestCase):
         self.wait_until_idle()
 
     def race(self, held: str, first, second, drawn: str):
-        """`first` sends a GET whose url holds `held`: the server answers it at once,
+        """`first` sends a request whose url holds `held`: the server answers it at once,
         the page only once `second`'s answer is drawn (`drawn`, a JS predicate), so
         the first answer arrives last. What `#tab_content` held before `second` is
         marked `data-old`."""

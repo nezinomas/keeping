@@ -1,36 +1,13 @@
-{% extends 'base.html' %}
+{% extends 'core/paper_page.html' %}
 
-{% load static %}
 {% load i18n %}
 
 
-{% block head %}{% endblock head %}
-
-{% block content %}
+{% block page_name %}{% translate 'Settings' %}{% endblock page_name %}
 
 
-<main class="settings-grid">
-    <div>
-        <div class="users-title">
-            <p>{% translate 'Journal settings' %}</p>
-        </div>
-        <div>{{ settings_journal|safe }}</div>
-    </div>
-
-    <div>
-        <div class="users-title">
-            <p>{% translate 'Users'%}</p>
-            <button class="button-active js-invite" hx-get="{% url 'users:invite' %}" hx-target="#mainModal">{% translate 'Send invite link' %}</button>
-        </div>
-        <div hx-get="{% url 'users:settings_users' %}" hx-trigger="delete_user from:body">{{ users|safe }}</div>
-    </div>
-
-    <div>
-        <div class="users-title">
-            <p>{% translate 'Unneccessary expenses' %}</p>
-        </div>
-        <div>{{settings_unnecessary|safe}}</div>
-    </div>
-</main>
-
-{% endblock content %}
+{% block quick_add %}
+<c-quick-add>
+    <c-quick-add.pill tab="users" url="{% url 'users:invite' %}">{% translate 'Send invite link' %}</c-quick-add.pill>
+</c-quick-add>
+{% endblock quick_add %}

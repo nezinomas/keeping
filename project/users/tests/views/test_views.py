@@ -228,96 +228,9 @@ def test_anonymous_user_is_sent_to_login(client, monkeypatch, url_name, can_sign
     assert response.resolver_match.view_name == "users:login"
 
 
-@pytest.mark.parametrize(
-    "headers, redirect_chain, hx_redirect",
-    [
-        pytest.param({}, [("/", 302)], None, id="page"),
-        pytest.param({"HX-Request": "true"}, [], "/", id="htmx"),
-    ],
-)
-@pytest.mark.parametrize(
-    "act",
-    [
-        pytest.param(
-            lambda client, seed, headers: client.get(
-                reverse("users:invite"), headers=headers, follow=True
-            ),
-            id="invite_form",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.post(
-                reverse("users:invite"),
-                {"email": "dan@d.lt"},
-                headers=headers,
-                follow=True,
-            ),
-            id="invite",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.get(
-                reverse("users:settings_index"), headers=headers, follow=True
-            ),
-            id="settings_index",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.get(
-                reverse("users:settings_users"), headers=headers, follow=True
-            ),
-            id="settings_users",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.get(
-                delete_url(seed.cid), headers=headers, follow=True
-            ),
-            id="settings_users_delete",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.get(
-                reverse("users:settings_unnecessary"), headers=headers, follow=True
-            ),
-            id="settings_unnecessary",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.get(
-                reverse("users:settings_journal"), headers=headers, follow=True
-            ),
-            id="settings_journal",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.post(
-                delete_url(seed.boss), headers=headers, follow=True
-            ),
-            id="delete_the_superuser",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.post(
-                delete_url(seed.cid), headers=headers, follow=True
-            ),
-            id="delete_a_member",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.post(
-                reverse("users:settings_unnecessary"),
-                {"savings": True, "choices": [seed.food.pk]},
-                headers=headers,
-                follow=True,
-            ),
-            id="unnecessary",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.post(
-                reverse("users:settings_journal"),
-                {"lang": "en", "title": "Theirs"},
-                headers=headers,
-                follow=True,
-            ),
-            id="journal",
-        ),
-    ],
-)
-def test_a_member_is_turned_back_to_the_overview(
-    main_user, client_logged, act, headers, redirect_chain, hx_redirect
-):
+@pytest.fixture
+def members_journal(main_user):
+    """`main_user` turned a member of a Journal with a superuser and another member."""
     journal = main_user.journal
     journal.title = "Mine"
     journal.lang = "lt"
@@ -326,7 +239,8 @@ def test_a_member_is_turned_back_to_the_overview(
     journal.save()
     main_user.is_superuser = False
     main_user.save()
-    seed = SimpleNamespace(
+    return SimpleNamespace(
+        journal=journal,
         boss=UserFactory(
             username="boss", email="boss@b.lt", is_superuser=True, journal=journal
         ),
@@ -336,13 +250,11 @@ def test_a_member_is_turned_back_to_the_overview(
         food=ExpenseTypeFactory(title="Food", journal=journal),
     )
 
-    response = act(client_logged, seed, headers)
+
+def _state_of(journal):
     journal.refresh_from_db()
-    actual = (
-        response.status_code,
-        response.redirect_chain,
-        response.get("HX-Redirect"),
-        set(User.objects.filter(journal=journal)),
+    return (
+        set(User.objects.filter(journal=journal, is_active=True)),
         (
             journal.title,
             journal.lang,
@@ -352,10 +264,144 @@ def test_a_member_is_turned_back_to_the_overview(
         mail.outbox,
     )
 
+
+@pytest.mark.parametrize(
+    "headers, status, location, hx_redirect",
+    [
+        pytest.param({}, 302, "/", None, id="page"),
+        pytest.param({"HX-Request": "true"}, 200, None, "/", id="htmx"),
+    ],
+)
+@pytest.mark.parametrize(
+    "act",
+    [
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:invite"), headers=headers
+            ),
+            id="invite_form",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:invite"), {"email": "dan@d.lt"}, headers=headers
+            ),
+            id="invite",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:settings_index"), headers=headers
+            ),
+            id="settings_index",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:tab_users"), headers=headers
+            ),
+            id="tab_users",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                delete_url(seed.cid), headers=headers
+            ),
+            id="settings_users_delete",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:tab_unnecessary"), headers=headers
+            ),
+            id="tab_unnecessary",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.get(
+                reverse("users:tab_journal"), headers=headers
+            ),
+            id="tab_journal",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                delete_url(seed.boss), headers=headers
+            ),
+            id="delete_the_superuser",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                delete_url(seed.cid), headers=headers
+            ),
+            id="delete_a_member",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:tab_unnecessary"),
+                {"savings": True, "choices": [seed.food.pk]},
+                headers=headers,
+            ),
+            id="unnecessary",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:tab_journal"),
+                {"lang": "en", "title": "Theirs"},
+                headers=headers,
+            ),
+            id="journal",
+        ),
+        pytest.param(
+            lambda client, seed, headers: client.post(
+                reverse("users:settings_index"),
+                {"lang": "en", "title": "Theirs"},
+                headers=headers,
+            ),
+            id="settings_index_save",
+        ),
+    ],
+)
+def test_a_member_is_turned_back_to_the_overview(
+    main_user,
+    client_logged,
+    members_journal,
+    act,
+    headers,
+    status,
+    location,
+    hx_redirect,
+):
+    seed = members_journal
+
+    response = act(client_logged, seed, headers)
+    actual = (
+        response.status_code,
+        response.get("Location"),
+        response.get("HX-Redirect"),
+        SESSION_KEY in client_logged.session,
+        *_state_of(seed.journal),
+    )
+
+    assert actual == (
+        status,
+        location,
+        hx_redirect,
+        True,
+        {main_user, seed.boss, seed.cid},
+        ("Mine", "lt", False, "[]"),
+        [],
+    )
+
+
+def test_a_member_turned_back_lands_on_the_overview(
+    main_user, client_logged, members_journal
+):
+    seed = members_journal
+
+    response = client_logged.get(reverse("users:invite"), follow=True)
+    actual = (
+        response.status_code,
+        response.redirect_chain,
+        *_state_of(seed.journal),
+    )
+
     assert actual == (
         200,
-        redirect_chain,
-        hx_redirect,
+        [("/", 302)],
         {main_user, seed.boss, seed.cid},
         ("Mine", "lt", False, "[]"),
         [],

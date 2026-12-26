@@ -2151,7 +2151,7 @@ msgstr "Išsiregistruoti"
 
 #: .\project\templates\base.html:108
 #: .\project\users\templates\users\password_reset_confirm.html:14
-#: .\project\users\views.py:149
+#: .\project\users\views.py:150
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
@@ -2188,7 +2188,7 @@ msgid "Delete transaction"
 msgstr "Trint pervedimą"
 
 #: .\project\users\forms.py:20 .\project\users\forms.py:33
-#: .\project\users\templates\users\includes\users_lists.html:10
+#: .\project\users\templates\users\tab_users.html:10
 msgid "Email"
 msgstr "El. paštas"
 
@@ -2204,15 +2204,15 @@ msgstr "Vartotojas su šiuo Email jau egzistuoja."
 msgid "Update"
 msgstr "Atnaujinti"
 
-#: .\project\users\templates\users\includes\users_lists.html:9
+#: .\project\users\templates\users\tab_users.html:9
 msgid "User"
 msgstr "Vartotojas"
 
-#: .\project\users\templates\users\includes\users_lists.html:11
+#: .\project\users\templates\users\tab_users.html:11
 msgid "Admin"
 msgstr "Administratorius"
 
-#: .\project\users\templates\users\includes\users_lists.html:30
+#: .\project\users\templates\users\tab_users.html:30
 msgid "There are no additional users."
 msgstr "Nėra papildomų vartotojų."
 
@@ -2236,7 +2236,7 @@ msgstr "Pamiršai slaptažodį?"
 msgid "New to this site?"
 msgstr "Pirmą kartą šioje svetainėje?"
 
-#: .\project\users\templates\users\login.html:33 .\project\users\views.py:59
+#: .\project\users\templates\users\login.html:33 .\project\users\views.py:60
 msgid "Sign up"
 msgstr "Užsiregistruoti"
 
@@ -2244,7 +2244,7 @@ msgstr "Užsiregistruoti"
 msgid "Already have an account?"
 msgstr "Jau turite paskyrą?"
 
-#: .\project\users\templates\users\login.html:38 .\project\users\views.py:65
+#: .\project\users\templates\users\login.html:38 .\project\users\views.py:66
 msgid "Log in"
 msgstr "Prisijungti"
 
@@ -2300,23 +2300,19 @@ msgstr ""
 msgid "Request a new password reset link"
 msgstr "Prašyti naujos slaptažodžio atstatymo nuorodos"
 
-#: .\project\users\templates\users\settings_index.html:15
+#: .\project\users\tabs.py:19
 msgid "Journal settings"
 msgstr "Svetainės nustatymai"
 
-#: .\project\users\templates\users\settings_index.html:22
+#: .\project\users\tabs.py:20
 msgid "Users"
 msgstr "Vartotojai"
 
-#: .\project\users\templates\users\settings_index.html:23
+#: .\project\users\templates\users\settings_index.html:11
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"
 
-#: .\project\users\templates\users\settings_index.html:30
-msgid "Unneccessary expenses"
-msgstr "Nebūtinos išlaidos"
-
-#: .\project\users\views.py:120
+#: .\project\users\views.py:121
 msgid "Send password reset email"
 msgstr "Siųsti slaptažodžio atstatymo nuorodą"
 
@@ -2328,7 +2324,7 @@ msgstr ""
 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad atstatytumėte "
 "slaptažodį."
 
-#: .\project\users\views.py:139
+#: .\project\users\views.py:137
 msgid ""
 "Check your email for a link to reset your password. If it doesn't appear "
 "within a few minutes, check your spam folder."
@@ -2337,7 +2333,7 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:286
+#: .\project\users\views.py:274
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
@@ -2873,6 +2869,7 @@ msgid "Borrow"
 msgstr "Pasiskolinti"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:13
+#: .\project\users\tabs.py:21
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"
 
