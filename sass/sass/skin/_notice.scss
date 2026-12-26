@@ -1,4 +1,5 @@
 @use "../abstracts/variables" as *;
+@use "kinds";
 
 // a notice's type, the Check line's too: sass.md's 14px notice
 @mixin notice-type {
@@ -35,20 +36,8 @@
     }
 }
 
-// An alert: a sentence, so the body face.
 .alert.alert-danger {
-    padding: calc($gap * 0.8) $gap;
-    border-left: 3px solid $harm;
-    background: $harm-tint;
-    font-family: $body;
-    font-size: 0.875rem;
-    color: $harm;
-    text-align: left;
-
-    b,
-    strong {
-        font-weight: 500;
-    }
+    @include kinds.alert;
 }
 
 // A balance Tab's Check line: quiet, it stands in for the notice; a mismatch is mockup
