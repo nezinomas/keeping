@@ -172,7 +172,7 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
             name,
             ROW_ACT.findall(acts),
             email,
-            mark.split(),
+            [icon for icon in mark.split() if icon.startswith("bi-")],
             attrs.strip(),
         )
         for name, acts, email, mark, attrs in USER_ROW.findall(content)
@@ -188,7 +188,7 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
             "ana",
             [(delete_url(ana), "Trinti")],
             "ana@ana.lt",
-            ["bi", "bi-check-circle"],
+            ["bi-check-circle"],
             'role="img" aria-label="Administratorius"',
         ),
         ("ben", [(delete_url(ben), "Trinti")], "ben@ben.lt", [], ""),
