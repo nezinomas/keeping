@@ -24,7 +24,7 @@ class Tab:
 
 
 class NamedReloadTab(Tab):
-    """A Tab redrawn by an event of its own, not by the shared `reload`."""
+    """A Tab that listens for an event of its own, not for the shared `reload`."""
 
     @property
     def reload_trigger(self) -> str:
