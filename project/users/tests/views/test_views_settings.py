@@ -5,7 +5,22 @@ import pytest
 from django.conf import settings
 from django.urls import reverse
 
-from ....core.tests.utils import element, hooks_of
+from ....core.tests.utils import (
+    ATTRIBUTE,
+    CONTROL,
+    OPEN_TAB,
+    PAGE_TITLE,
+    PAPER_PARTS,
+    element,
+    field_errors,
+    hooks_of,
+    nav_tabs,
+    page_headings,
+    paper_page_parts,
+    quick_add_pills,
+    tab_fragment,
+    too_short,
+)
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.tests.factories import JournalFactory
 from ...models import User
@@ -15,34 +30,109 @@ from .utils import delete_url
 pytestmark = pytest.mark.django_db
 
 
-def test_index_renders_its_three_sections(client_logged):
-    url = reverse("users:settings_index")
-    response = client_logged.get(url)
-    content = response.content.decode("utf-8")
-
-    assert f'hx-post="{reverse("users:settings_journal")}"' in content
-    assert f'hx-post="{reverse("users:settings_unnecessary")}"' in content
-    assert "Nėra papildomų vartotojų." in content
+SETTINGS_TABS = [
+    ("journal", "/settings/journal/", "Svetainės nustatymai"),
+    ("users", "/settings/users/", "Vartotojai"),
+    ("unnecessary", "/settings/unnecessary/", "Nebūtinos išlaidos"),
+]
+WHOLE_PAGE = {
+    "parts": dict.fromkeys(PAPER_PARTS, True) | {"sticky headers": False},
+    "headings": [(("visually-hidden",), "Nustatymai")],
+    "tabs": SETTINGS_TABS,
+}
+# (url, event) of the listener that loads the open Tab again
+TAB_RELOAD = re.compile(
+    r'<div hx-get="([^"]*)"[^>]*\shx-trigger="(\w+) from:body"[^>]*\sid="tab-reload"'
+)
+FRAGMENT = {"parts": dict.fromkeys(PAPER_PARTS, False), "headings": [], "tabs": []}
 
 
 @pytest.mark.parametrize(
-    "markup",
+    "path, headers, title, drawn, open_tab, reload",
     [
-        lambda: (
-            rf'<div hx-get="{reverse("users:settings_users")}"'
-            r' hx-trigger="delete_user from:body">'
+        pytest.param(
+            "/settings/",
+            {},
+            "Svetainės nustatymai",
+            WHOLE_PAGE,
+            ["journal"],
+            ("/settings/journal/", "reloadJournal"),
+            id="index",
         ),
-        lambda: (
-            rf'{element("button", "js-invite")}[^>]*\shx-get="{reverse("users:invite")}"'
-            r' hx-target="#mainModal">Siųsti pakvietimo nuorodą</button>'
+        pytest.param(
+            "/settings/journal/",
+            {},
+            "Svetainės nustatymai",
+            WHOLE_PAGE,
+            ["journal"],
+            ("/settings/journal/", "reloadJournal"),
+            id="journal",
+        ),
+        pytest.param(
+            "/settings/users/",
+            {},
+            "Vartotojai",
+            WHOLE_PAGE,
+            ["users"],
+            ("/settings/users/", "reload"),
+            id="users",
+        ),
+        pytest.param(
+            "/settings/unnecessary/",
+            {},
+            "Nebūtinos išlaidos",
+            WHOLE_PAGE,
+            ["unnecessary"],
+            ("/settings/unnecessary/", "reloadUnnecessary"),
+            id="unnecessary",
+        ),
+        pytest.param(
+            "/settings/users/",
+            {"HX-Request": "true"},
+            "Vartotojai",
+            FRAGMENT,
+            [],
+            ("/settings/users/", "reload"),
+            id="fragment",
         ),
     ],
-    ids=["users_reload_on_delete", "invite_opens_in_the_modal"],
 )
-def test_index_wires_its_users_section(client_logged, markup):
-    content = client_logged.get(reverse("users:settings_index")).content.decode()
+def test_a_settings_tab_is_the_whole_paper_page_unless_htmx_asks(
+    client_logged, path, headers, title, drawn, open_tab, reload
+):
+    content = client_logged.get(path, headers=headers).content.decode()
 
-    assert len(re.findall(markup(), content)) == 1
+    assert {
+        "title": PAGE_TITLE.findall(content),
+        "parts": paper_page_parts(content),
+        "headings": page_headings(content),
+        "tabs": nav_tabs(content),
+        "open": OPEN_TAB.findall(content),
+        "reload": TAB_RELOAD.findall(content),
+    } == {
+        "title": [f"Nustatymai | {title}"],
+        **drawn,
+        "open": open_tab,
+        "reload": [reload],
+    }
+
+
+def test_the_invite_is_a_pill_of_the_users_tab(client_logged):
+    content = client_logged.get("/settings/").content.decode()
+
+    assert quick_add_pills(content) == [
+        ("button", "users", 'hx-get="/invite/"', "Siųsti pakvietimo nuorodą")
+    ]
+
+
+def test_the_users_tab_says_when_no_one_else_is_there(client_logged):
+    UserFactory(username="cid", email="cid@cid.lt", journal=JournalFactory(title="C"))
+
+    content = tab_fragment(client_logged, "/settings/users/")
+
+    assert re.findall(rf"{element('div', 'alert')}[^>]*>([^<]*)</div>", content) == [
+        "Nėra papildomų vartotojų."
+    ]
 
 
 USER_ROW = re.compile(
@@ -65,7 +155,7 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
     )
     UserFactory(username="cid", email="cid@cid.lt", journal=JournalFactory(title="C"))
 
-    content = client_logged.get(reverse("users:settings_users")).content.decode()
+    content = client_logged.get(reverse("users:tab_users")).content.decode()
     actual = [
         (name, email, hooks_of(mark, "superuser-yes", "superuser-no"), (url, label))
         for name, email, mark, url, label in USER_ROW.findall(content)
@@ -107,17 +197,69 @@ def test_users_delete(main_user, client_logged):
     assert (
         set(User.objects.values_list("pk", flat=True)),
         json.loads(response.headers.get("HX-Trigger", "null")),
-    ) == ({main_user.pk, kept.pk}, {"delete_user": {}})
+    ) == ({main_user.pk, kept.pk}, {"reload": {}})
 
 
-def test_unnecessary_page_renders_its_form(client_logged):
-    url = reverse("users:settings_unnecessary")
-    response = client_logged.get(url)
-    content = response.content.decode("utf-8")
+@pytest.mark.parametrize(
+    "path, controls",
+    [
+        pytest.param(
+            "/settings/journal/",
+            [("select", "", "lang"), ("input", "text", "title")],
+            id="journal",
+        ),
+        pytest.param(
+            "/settings/unnecessary/",
+            [("input", "checkbox", "choices"), ("input", "checkbox", "savings")],
+            id="unnecessary",
+        ),
+    ],
+)
+def test_a_settings_form_posts_into_its_tab(main_user, client_logged, path, controls):
+    ExpenseTypeFactory(title="X", journal=main_user.journal)
+
+    content = tab_fragment(client_logged, path)
+    forms = [
+        dict(ATTRIBUTE.findall(attrs))
+        for attrs in re.findall(r"<form\b([^>]*)>", content)
+    ]
+
+    assert [
+        {name: form.get(name) for name in ("hx-post", "hx-target", "hx-sync")}
+        for form in forms
+    ] == [
+        {
+            "hx-post": path,
+            "hx-target": "#tab_content",
+            "hx-sync": "#tab_content:drop",
+        }
+    ]
+    assert CONTROL.findall(content) == [
+        ("input", "hidden", "csrfmiddlewaretoken"),
+        *controls,
+    ]
+
+
+def test_a_refused_save_redraws_its_tab_with_the_error(main_user, client_logged):
+    journal = main_user.journal
+    journal.title = "Mine"
+    journal.lang = "lt"
+    journal.save()
+
+    response = client_logged.post(
+        "/settings/journal/",
+        {"lang": "en", "title": "xx"},
+        headers={"HX-Request": "true"},
+    )
+    content = response.content.decode()
+    journal.refresh_from_db()
 
     assert response.status_code == 200
-    assert f'hx-post="{url}"' in content
-    assert 'name="savings"' in content
+    assert (PAGE_TITLE.findall(content), field_errors(content)) == (
+        ["Nustatymai | Svetainės nustatymai"],
+        [("title", too_short(3, 2))],
+    )
+    assert (journal.title, journal.lang) == ("Mine", "lt")
 
 
 @pytest.mark.parametrize(
@@ -126,9 +268,9 @@ def test_unnecessary_page_renders_its_form(client_logged):
         pytest.param(
             lambda types: {"savings": True, "choices": [kind.pk for kind in types]},
             lambda types: ("Mine", "en", True, f"[{types[0].pk}, {types[1].pk}]"),
-            lambda: (302, reverse("users:settings_unnecessary"), "", {}),
+            lambda: (302, reverse("users:tab_unnecessary"), "", {}),
             "en",
-            "users:settings_unnecessary",
+            "users:tab_unnecessary",
             id="unnecessary",
         ),
         pytest.param(
@@ -141,7 +283,7 @@ def test_unnecessary_page_renders_its_form(client_logged):
                 {settings.LANGUAGE_COOKIE_NAME: "lt"},
             ),
             "en",
-            "users:settings_journal",
+            "users:tab_journal",
             id="journal_lt",
         ),
         pytest.param(
@@ -154,7 +296,7 @@ def test_unnecessary_page_renders_its_form(client_logged):
                 {settings.LANGUAGE_COOKIE_NAME: "en"},
             ),
             "lt",
-            "users:settings_journal",
+            "users:tab_journal",
             id="journal_en",
         ),
     ],
@@ -190,14 +332,3 @@ def test_a_settings_form_saves_the_journal(
         response.get("HX-Redirect", ""),
         {name: cookie.value for name, cookie in response.cookies.items()},
     ) == answer()
-
-
-def test_journal_settings_status_code(client_logged):
-    url = reverse("users:settings_journal")
-    response = client_logged.get(url)
-    content = response.content.decode("utf-8")
-
-    assert response.status_code == 200
-    assert f'hx-post="{url}"' in content
-    assert 'name="title"' in content
-    assert 'name="lang"' in content
