@@ -3,7 +3,7 @@
 
 <td{% if class %} class="{{ class }}"{% endif %}>
     <span class="lead-cell">
-        <button type="button" class="lead-cell__link" hx-get="{{ url|required:"url" }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Edit' %}">{{ slot }}</button>
+        {% if url or not delete_url %}<button type="button" class="lead-cell__link" hx-get="{{ url|required:"url" }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Edit' %}">{{ slot }}</button>{% else %}{{ slot }}{% endif %}
         {% if delete_url %}
         <button type="button" class="lead-cell__bin" hx-get="{{ delete_url }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></button>
         {% endif %}
