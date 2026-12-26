@@ -6,12 +6,14 @@
         {{ field }}
     {% else %}
 
-        {# --- SPECIAL CASE --- #}
         {% if field.html_name == 'total_sum' %}
             <c-input-sum-price :field="field" />
 
         {% elif field|is_checkbox %}
             <c-input-checkbox :field="field" />
+
+        {% elif field|is_checkbox_list %}
+            <c-input-checkbox-list :field="field" />
 
         {% elif field|is_file %}
             <c-input-file :field="field" />

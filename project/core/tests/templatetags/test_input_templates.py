@@ -3,19 +3,30 @@ import re
 import pytest
 from django import forms
 
-from ..utils import hook, hooks_of, render_cotton, split_class
+from ..utils import (
+    field_errors,
+    hook,
+    hooks_of,
+    not_a_choice,
+    render_cotton,
+    split_class,
+)
 
 
 class PageForm(forms.Form):
     text = forms.CharField()
     select = forms.ChoiceField(choices=[("a", "A")])
     checkbox = forms.BooleanField()
+    checkbox_list = forms.MultipleChoiceField(
+        choices=[("a", "A")], widget=forms.CheckboxSelectMultiple
+    )
     file = forms.FileField()
     sum_price = forms.FloatField()
 
 
 @pytest.mark.parametrize(
-    "component", ["text", "select", "checkbox", "file", "sum_price"]
+    "component",
+    ["text", "select", "checkbox", "checkbox_list", "file", "sum_price"],
 )
 def test_an_input_given_no_field_draws_none_from_the_page(component):
     # a form view's page context holds a bound `field` of its own
@@ -127,6 +138,16 @@ INPUT_HOOKS = (
             id="checkbox",
         ),
         pytest.param(
+            {
+                "picks": forms.MultipleChoiceField(
+                    choices=[("a", "A"), ("b", "B")],
+                    widget=forms.CheckboxSelectMultiple,
+                )
+            },
+            [("form-check",), ("form-check-input",)] * 2,
+            id="checkbox_list",
+        ),
+        pytest.param(
             {"doc": forms.FileField()},
             [("file-input",), ("visually-hidden",)],
             id="file",
@@ -153,3 +174,97 @@ def mark(tag):
     hidden = re.search(r'\stype="hidden"[^>]*\sname="([^"]*)"', tag)
     name = (hidden[1],) if hidden else ()
     return name + hooks_of(classes[1] if classes else "", *INPUT_HOOKS)
+
+
+INVALID = 'aria-invalid="true"'
+
+
+class PicksForm(forms.Form):
+    picks = forms.MultipleChoiceField(
+        choices=[("7", "Food & drink"), ("9", "Fuel")],
+        label=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+
+def drawn_boxes(content):
+    """(type, name, value, id, class hooks, states) of each `<input>`, an attribute it
+    lacks as ""."""
+    return [
+        (
+            *(
+                "".join(re.findall(rf'\s{name}="([^"]*)"', tag))
+                for name in ("type", "name", "value", "id")
+            ),
+            split_class(tag, "form-check-input", "is-invalid")[0],
+            re.findall(r'\s(checked|aria-invalid="true")(?=[\s>])', tag),
+        )
+        for tag in re.findall(r"<input\b[^>]*>", content)
+    ]
+
+
+def test_a_checkbox_list_ticks_its_chosen_values():
+    form = PicksForm(initial={"picks": ["9"]})
+
+    content = render_cotton('<c-form-body :form="page_form" />', page_form=form)
+
+    labels = re.findall(r'<label\b[^>]*\sfor="([^"]*)"[^>]*>\s*([^<]*?)\s*<', content)
+    assert (drawn_boxes(content), labels) == (
+        [
+            ("checkbox", "picks", "7", "id_picks_0", ("form-check-input",), []),
+            (
+                "checkbox",
+                "picks",
+                "9",
+                "id_picks_1",
+                ("form-check-input",),
+                ["checked"],
+            ),
+        ],
+        [("id_picks_0", "Food &amp; drink"), ("id_picks_1", "Fuel")],
+    )
+
+
+def test_a_refused_checkbox_list_shows_its_error_alone():
+    form = PicksForm(data={"picks": ["7", "8"]})
+
+    content = render_cotton('<c-form-body :form="page_form" />', page_form=form)
+
+    assert (field_errors(content), drawn_boxes(content)) == (
+        [("picks", not_a_choice(8))],
+        [
+            (
+                "checkbox",
+                "picks",
+                "7",
+                "id_picks_0",
+                ("form-check-input",),
+                ["checked", INVALID],
+            ),
+            ("checkbox", "picks", "9", "id_picks_1", ("form-check-input",), [INVALID]),
+        ],
+    )
+
+
+def test_a_prefixed_checkbox_list_draws_its_fields_id_and_names():
+    form = PicksForm(prefix="a")
+
+    content = render_cotton(
+        '<c-input-checkbox-list :field="field" />', field=form["picks"]
+    )
+
+    lists = re.findall(rf'<div id="([^"]*)" {hook("checkbox-list")}>', content)
+    names = [name for _, name, *_ in drawn_boxes(content)]
+    assert (lists, names) == (["id_a-picks"], ["a-picks", "a-picks"])
+
+
+def test_another_fields_error_leaves_a_checkbox_list_valid():
+    class TitledForm(PicksForm):
+        title = forms.CharField()
+
+    form = TitledForm(data={"picks": ["9"], "title": ""})
+
+    content = render_cotton('<c-form-body :form="page_form" />', page_form=form)
+
+    states = [states for *_, states in drawn_boxes(content)]
+    assert states == [[], ["checked"], [INVALID]]
