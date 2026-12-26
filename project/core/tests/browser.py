@@ -313,6 +313,9 @@ class Browser(StaticLiveServerTestCase):
     def _hold(self, held: str, first, answers: list):
         """Into `answers` the (route, answer) of the request `first` sends, held;
         `#tab_content`'s elements marked `data-old`."""
+        # a route left once the held one is used up: with none, Playwright stops
+        # intercepting as the answer goes out, and a request sent just then hangs
+        self.page.route("**/*", lambda route: route.fallback())
         self.page.route(
             lambda url: held in url,
             lambda route: answers.append((route, route.fetch())),

@@ -106,12 +106,6 @@ MODAL_FORM_DRAWN = "() => document.querySelector('#mainModal form') !== null"
 
 @pytest.mark.webtest
 class ModalOpeners(Browser):
-    def setUp(self):
-        super().setUp()
-        # a route left after `race`'s own: with none, Playwright stops intercepting as
-        # the held answer goes out, and a request sent just then hangs
-        self.page.route("**/*", lambda route: route.continue_())
-
     def _press(self, url):
         # not a pointer: a menu's act is hidden until its menu is hovered
         self.page.locator(f'button[hx-get="{url}"]').first.evaluate("b => b.click()")

@@ -659,8 +659,6 @@ class Expenses(Browser):
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_save_answered_late_leaves_the_next_form_as_typed(self):
         self._open_insert_form_at_five()
-        # a route left after `race`'s own (users' ModalOpeners says why)
-        self.page.route("**/*", lambda route: route.continue_())
 
         def save_and_leave():
             self.page.locator("#_new").click()
@@ -688,7 +686,7 @@ class Expenses(Browser):
         self.page.route(
             lambda url: new in url, lambda route: saves.append(route), times=1
         )
-        # a route left after the save's own (users' ModalOpeners says why)
+        # a route left after the save's own (`Browser._hold` says why)
         self.page.route(lambda url: new not in url, lambda route: route.continue_())
         with self.page.expect_request(lambda request: new in request.url):
             self.page.locator("#_new").click()
