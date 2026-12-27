@@ -4,12 +4,12 @@
 
 <div>
     <div class="item-price" data-invalid="{{ field.field.error_messages.invalid }}">
-        <div>
+        <div class="field">
+            {{ field|attr:"placeholder: "|add_class:"form-control"|add_error_class:"is-invalid" }}
             <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field|add_class:"form-control"|add_error_class:"is-invalid" }}
         </div>
         <div id="div_sum_prices">
-            <button type="button" id="add_price" class="button-secondary">{% translate 'Add' %}</button>
+            <button type="button" id="add_price" class="button-secondary glyph-plus">{% translate 'Add' %}</button>
         </div>
     </div>
     <c-field-errors :errors="field.errors" />

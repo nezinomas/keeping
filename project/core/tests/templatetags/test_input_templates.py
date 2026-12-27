@@ -3,7 +3,10 @@ import re
 import pytest
 from django import forms
 
+from ...lib.form_widgets import DatePickerWidget, YearPickerWidget
 from ..utils import (
+    REQUIRED,
+    element,
     field_errors,
     hook,
     hooks_of,
@@ -11,6 +14,145 @@ from ..utils import (
     render_cotton,
     split_class,
 )
+
+
+class LabelledForm(forms.Form):
+    text = forms.CharField(label="Text")
+    optional = forms.CharField(label="Optional", required=False)
+    unlabelled = forms.CharField(label=False)
+    remark = forms.CharField(label="Remark", widget=forms.Textarea)
+    select = forms.ChoiceField(label="Select", choices=[("a", "A")])
+    date = forms.DateField(label="Date", widget=DatePickerWidget())
+    year = forms.IntegerField(label="Year", widget=YearPickerWidget())
+    file = forms.FileField(label="File")
+    done = forms.BooleanField(label="Done")
+    total_sum = forms.CharField(label="Sum")
+
+
+def test_a_field_draws_its_label_after_its_control():
+    content = render_cotton(
+        '<c-form-body :form="page_form" />', page_form=LabelledForm()
+    )
+
+    assert field_boxes(content) == [
+        ("field", [("input", "id_text", " "), ("form-label", "id_text", "Text*")]),
+        (
+            "field",
+            [("input", "id_optional", " "), ("form-label", "id_optional", "Optional")],
+        ),
+        ("field", [("input", "id_unlabelled", " ")]),
+        (
+            "field",
+            [("textarea", "id_remark", " "), ("form-label", "id_remark", "Remark*")],
+        ),
+        (
+            "field",
+            [("select", "id_select", ""), ("form-label", "id_select", "Select*")],
+        ),
+        ("field", [("input", "id_date", " "), ("form-label", "id_date", "Date*")]),
+        ("field", [("input", "id_year", " "), ("form-label", "id_year", "Year*")]),
+        (
+            "field",
+            [
+                ("input", "id_file", ""),
+                ("label", "id_file", "Pasirinkti failąFailas nepasirinktas"),
+                ("form-label", "id_file", "File*"),
+            ],
+        ),
+        ("form-check", [("input", "id_done", ""), ("form-label", "id_done", "Done*")]),
+        (
+            "field",
+            [("input", "id_total_sum", " "), ("form-label", "id_total_sum", "Sum")],
+        ),
+    ]
+
+
+INVALID_CONTROL = re.compile(
+    rf"<(?=[^>]*\s{hook('is-invalid')})" + r'\w+\b[^>]*\s(?:id|for)="([^"]*)"'
+)
+
+
+def test_a_refused_form_marks_its_invalid_controls_alone():
+    form = LabelledForm(data={"text": "a", "date": "1999-01-01", "unlabelled": "a"})
+
+    content = render_cotton('<c-form-body :form="page_form" />', page_form=form)
+
+    # the file's is the label drawn for it: its own input is hidden
+    marked = INVALID_CONTROL.findall(content)
+    assert marked == [
+        "id_remark",
+        "id_select",
+        "id_year",
+        "id_file",
+        "id_done",
+        "id_total_sum",
+    ]
+
+
+def test_a_field_draws_its_help_text():
+    class HelpedForm(forms.Form):
+        title = forms.CharField(help_text="<b>Ten</b> letters")
+
+    content = render_cotton('<c-form-body :form="page_form" />', page_form=HelpedForm())
+
+    assert re.findall(rf"<div {hook('form-text')}>(.*?)</div>", content) == [
+        "<b>Ten</b> letters"
+    ]
+
+
+def field_boxes(content):
+    """(hook, parts) of each `<div>` that boxes a control with its label; its parts are
+    in order each control (tag, id, placeholder) and each label (its hook or tag, for,
+    text)."""
+    return [
+        (
+            "".join(split_class(box[0], "field", "form-check")[0]),
+            box_parts(content[box.end() : closing_div(content, box.end())]),
+        )
+        for box in re.finditer(r"<div\b[^>]*>", content)
+        if split_class(box[0], "field", "form-check")[0]
+    ]
+
+
+def box_parts(inside):
+    return [
+        (
+            "".join(split_class(attrs, "form-label")[0]) or tag,
+            "".join(re.findall(r'\s(?:id|for)="([^"]*)"', attrs)),
+            re.sub(r"<[^>]*>|\s{2,}", "", text)
+            if tag == "label"
+            else "".join(re.findall(r'\splaceholder="([^"]*)"', attrs)),
+        )
+        for tag, attrs, text in re.findall(
+            r"<(input|select|textarea|label)\b([^>]*)>"
+            r"([^<]*(?:<(?!/?(?:input|select|textarea|label)\b)[^<]*)*)",
+            inside,
+        )
+    ]
+
+
+def closing_div(content, start):
+    """Where the `<div>` whose content opens at `start` closes."""
+    depth = 1
+    for tag in re.finditer(r"<(/?)div\b", content[start:]):
+        depth += -1 if tag[1] else 1
+        if not depth:
+            return start + tag.start()
+    raise ValueError("an unclosed <div>")
+
+
+def test_the_sum_field_ends_in_its_add_button():
+    content = render_cotton(
+        '<c-input-sum-price :field="field" />', field=LabelledForm()["total_sum"]
+    )
+
+    buttons = re.findall(
+        r'<button type="button" id="([^"]*)"([^>]*)>\s*([^<]*?)\s*</button>', content
+    )
+    assert [
+        (name, split_class(attrs, "button-secondary", "glyph-plus")[0], text)
+        for name, attrs, text in buttons
+    ] == [("add_price", ("button-secondary", "glyph-plus"), "Pridėti")]
 
 
 class PageForm(forms.Form):
@@ -44,7 +186,8 @@ def test_a_file_input_reads_no_file_chosen_until_one_is():
     )
     assert [(split_class(attrs)[1], text) for attrs, text in actual] == [
         (
-            ' data-empty="Failas nepasirinktas" x-text="name || $el.dataset.empty"',
+            ' data-empty="Failas nepasirinktas" :data-chosen="name !== \'\'"'
+            ' x-text="name || $el.dataset.empty"',
             "Failas nepasirinktas",
         )
     ]
@@ -96,7 +239,54 @@ def test_a_file_input_links_its_current_file(required, clear):
             content,
         ),
     )
-    assert actual == ([("Šiuo metu", "/media/1/bill.pdf", "bill.pdf")], clear)
+    assert actual == ([("Dabar", "/media/1/bill.pdf", "bill.pdf")], clear)
+
+
+@pytest.mark.parametrize(
+    "initial, required",
+    [
+        pytest.param({}, [True], id="no_file"),
+        pytest.param({"file": SavedFile()}, [False], id="a_held_file"),
+    ],
+)
+def test_a_required_file_is_asked_for_until_one_is_held(initial, required):
+    form = PageForm(initial=initial)
+
+    content = render_cotton('<c-input-file :field="field" />', field=form["file"])
+
+    boxes = re.findall(r'<input type="file"[^>]*>', content)
+    assert [" required" in box for box in boxes] == required
+
+
+# expense_form.js clears the server's error as the element after the row
+def test_a_sums_error_follows_its_row():
+    form = LabelledForm(data={})
+
+    content = render_cotton(
+        '<c-input-sum-price :field="field" />', field=form["total_sum"]
+    )
+
+    row = re.search(element("div", "item-price") + "[^>]*>", content)
+    after = content[closing_div(content, row.end()) :]
+    assert re.findall(
+        rf"\A</div>\s*<div {hook('invalid-feedback')}>([^<]*)</div>", after
+    ) == [REQUIRED]
+
+
+def test_a_current_file_stands_above_its_fields_box():
+    form = LabelledForm(initial={"file": SavedFile()})
+
+    content = render_cotton('<c-input-file :field="field" />', field=form["file"])
+
+    meant = ("input-group", "field", "file-input")
+    boxes = [
+        split_class(tag, *meant)[0] for tag in re.findall(r"<div\b[^>]*>", content)
+    ]
+    assert [box for box in boxes if box] == [
+        ("input-group",),
+        ("field",),
+        ("file-input",),
+    ]
 
 
 # the classes that tell each input component's markup apart

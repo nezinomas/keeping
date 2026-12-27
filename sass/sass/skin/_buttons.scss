@@ -100,15 +100,9 @@
     @include kinds.glyph("plus");
 }
 
-// Import's Read and Save at the height of the form-control inputs beside them
-#upload .button-secondary,
+// Import's Save, roomier than a page's button
 #review .button-secondary {
     padding: 0.35rem 0.75rem;
-}
-
-// Kaina's Add, no taller than the field beside it
-.item-price .button-secondary {
-    padding-block: 0.1rem;
 }
 
 .paper-skin {

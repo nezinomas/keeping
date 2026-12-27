@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from ....core.tests.utils import CSRF, REQUIRED, element, form_alerts
+from ....core.tests.utils import CSRF, REQUIRED, element, field_errors, form_alerts
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
@@ -444,14 +444,10 @@ def test_an_empty_form_is_refused_naming_each_field_required(
     request, url_name, client_of, saved_nothing, fields
 ):
     response = client_of(request).post(reverse(url_name), {})
-    errors = re.findall(
-        r'<input\b[^>]*\sname="(\w+)"[^>]*>\s*'
-        + element("div", "invalid-feedback")
-        + r"[^>]*>([^<]*)</div>",
-        response.content.decode(),
-    )
 
-    assert errors == [(field, REQUIRED) for field in fields]
+    assert field_errors(response.content.decode()) == [
+        (field, REQUIRED) for field in fields
+    ]
     assert saved_nothing()
 
 

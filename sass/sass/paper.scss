@@ -16,7 +16,6 @@
 // 4. Generic Components
 @use 'components/grid';
 @use 'components/navbar';
-@use 'components/forms';
 @use 'components/modal';
 @use 'components/quick_add';
 @use 'components/icons';
@@ -26,6 +25,7 @@
 @use 'skin/tokens';
 @use 'skin/fonts';
 @use 'skin/buttons';
+@use 'skin/forms';
 @use 'skin/notice';
 @use 'skin/sheet';
 @use 'skin/tooltip';

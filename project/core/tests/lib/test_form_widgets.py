@@ -6,8 +6,8 @@ from ...lib.form_widgets import (
     YearPickerWidget,
 )
 
-DATE = {"class": "date-picker", "placeholder": "Pasirinkti datą"}
-YEAR = {"class": "year-picker", "placeholder": "Pasirinkti metus"}
+DATE = {"class": "date-picker", "placeholder": " "}
+YEAR = {"class": "year-picker", "placeholder": " "}
 KEYUP = "$el.value = $el.value.replace(/,/g, '.').replace(/[^0-9.]/g, '')"
 DECIMAL = {
     "inputmode": "decimal",

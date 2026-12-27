@@ -1,12 +1,11 @@
 from django import forms
-from django.utils.translation import gettext_lazy as _
 
 
 class DatePickerWidget(forms.DateInput):
     def __init__(self, attrs=None):
         default_attrs = {
             "class": "date-picker",
-            "placeholder": _("Select a date"),
+            "placeholder": " ",
         }
         if attrs:
             default_attrs |= attrs
@@ -17,7 +16,7 @@ class YearPickerWidget(forms.TextInput):
     def __init__(self, attrs=None):
         default_attrs = {
             "class": "year-picker",
-            "placeholder": _("Select a year"),
+            "placeholder": " ",
         }
         if attrs:
             default_attrs |= attrs

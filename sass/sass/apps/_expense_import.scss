@@ -7,9 +7,22 @@
     background-color: var(--skin-attention-wash);
 }
 
-// a narrow screen squeezes every column, and the title must stay readable
+// a narrow screen squeezes every column, and what each holds must stay readable
 .main input[name$="-title"] {
     min-width: 16rem;
+}
+
+.main input[name$="-amount"] {
+    min-width: 4rem;
+}
+
+.main input[name$="-price"] {
+    min-width: 5.5rem;
+}
+
+.main input[name$="-keyword"],
+#review .form-select {
+    min-width: 9rem;
 }
 
 // every control on one line: an error grows its cell downward, as the worth
@@ -18,11 +31,11 @@
     vertical-align: baseline;
 }
 
-// PDF failas · Data · Sąskaita · Nuskaityti in one row. Label, control and
-// error are three shared rows, so an error grows the last one and moves no input
+// PDF failas · Data · Sąskaita · Nuskaityti in one row. Field and error are two
+// shared rows, so an error grows the last one and moves no input
 .import-upload {
     display: grid;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto;
     grid-auto-flow: column;
     justify-content: start;
     column-gap: $gap;
@@ -30,13 +43,12 @@
     > div {
         display: grid;
         grid-template-rows: subgrid;
-        grid-row: span 3;
+        grid-row: span 2;
         align-content: start;
     }
 
     > button {
-        grid-row: 2;
-        align-self: start;
+        grid-row: 1;
     }
 
     @include phone {

@@ -1,10 +1,12 @@
 @use "sass:map";
 @use "../abstracts/variables" as *;
+@use "tokens";
 
 // The kinds of piece a paper page draws, each written once; the skin's type, focus ring
 // and button box sit in `_tokens`.
 
 $glyphs: (
+    "calendar": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M1.5 3h11v9.5h-11zM1.5 6h11M4.5 1v3M9.5 1v3' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E",
     "check": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2 7.5l3.2 3.2L12 3.5' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E",
     "plus": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 1.5v11M1.5 7h11' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E",
     "trash": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 14'%3E%3Cpath d='M1 3h11M5 3V1h3v2M2.5 3l.7 10h6.6l.7-10' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E",
@@ -18,6 +20,39 @@ $glyphs: (
     height: 14px;
     background: currentColor;
     mask: url("data:image/svg+xml,#{map.get($glyphs, $name)}") center / contain no-repeat;
+}
+
+// A chevron in a pseudo-element, a corner turned to where its control goes: down to
+// open, left or right to step.
+$chevron-turns: (
+    "down": 45deg,
+    "left": 135deg,
+    "right": -45deg,
+);
+
+@mixin chevron($to: "down") {
+    content: "";
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    color: $ink-muted;
+    transform: rotate(map.get($chevron-turns, $to));
+}
+
+@mixin link {
+    color: $ink;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    &:hover {
+        text-decoration-thickness: 2px;
+    }
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
 }
 
 // A Dropdown's frame: its ink top rule tells the layer, as paper casts no shadow.

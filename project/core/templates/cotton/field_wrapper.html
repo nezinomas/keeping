@@ -1,27 +1,16 @@
-<c-vars field="" layout="standard" />
+<c-vars field="" layout="field" above="" />
 
 <div>
-    {# --- CHECKBOX LAYOUT (Input first, then Label) --- #}
-    {% if layout == 'checkbox' %}
-        <div class="form-check">
-            {{ slot }} {% if field.label %}
-                <label class="form-label" for="{{ field.id_for_label }}">
-                    {{ field.label }}{% if field.field.required %}<span class="asteriskField">*</span>{% endif %}
-                </label>
-            {% endif %}
-        </div>
-
-    {# --- STANDARD LAYOUT (Label first, then Input) --- #}
-    {% else %}
+    {{ above }}
+    <div class="{{ layout }}">
+        {{ slot }}
         {% if field.label %}
             <label class="form-label" for="{{ field.id_for_label }}">
                 {{ field.label }}{% if field.field.required %}<span class="asteriskField">*</span>{% endif %}
             </label>
         {% endif %}
+    </div>
 
-        {{ slot }} {% endif %}
-
-    {# --- COMMON ELEMENTS (Errors & Help Text) --- #}
     <c-field-errors :errors=field.errors />
 
     {% if field.help_text %}

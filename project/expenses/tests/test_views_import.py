@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     REQUIRED,
     at_least,
     count_queries,
+    field_errors,
     flat_figure_cells,
     hook,
 )
@@ -137,7 +138,13 @@ _REFUSED_CHOICE = (
         ),
         pytest.param(_hook("div", "paper-skin"), id="skin"),
         pytest.param(
-            _hook("div", "import-upload") + r">\s*<div>\s*<label", id="labelled_fields"
+            _hook("div", "import-upload")
+            + r">\s*<div>\s*"
+            + _hook("div", "field")
+            + r">\s*"
+            + _hook("div", "file-input")
+            + r"(?s:(?:(?!</div>).)*)</div>\s*<label\b",
+            id="labelled_fields",
         ),
         pytest.param(
             r'<input type="file" name="pdf"[^>]*' + hook("visually-hidden"),
@@ -207,7 +214,8 @@ def test_import_post_unreadable_file_error(
     assert response.status_code == 200
     assert re.search(
         _hook("div", "file-input")
-        + r"[^>]*>(?:(?!</div>).)*</div>\s*"
+        + r"[^>]*>(?:(?!</div>).)*</div>\s*<label\b[^>]*>(?:(?!</label>).)*</label>"
+        + r"\s*</div>\s*"
         + _hook("div", "invalid-feedback")
         + rf"[^>]*>{message}</div>",
         text,
@@ -225,13 +233,7 @@ def test_import_post_dated_after_the_account_closed_draws_no_review(
 
     text = _post_review(client_logged, account, _receipt(), tmp_path, date(2000, 1, 5))
 
-    assert re.search(
-        r'<input type="text" name="date"[^>]*>\s*'
-        + _hook("div", "invalid-feedback")
-        + r"[^>]*>"
-        + re.escape(ACCOUNT_CLOSED),
-        text,
-    )
+    assert field_errors(text) == [("date", ACCOUNT_CLOSED)]
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
 

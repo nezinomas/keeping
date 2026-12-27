@@ -763,19 +763,6 @@ msgstr "Tarpas"
 msgid "Gaps"
 msgstr "Tarpai"
 
-#: .\project\core\lib\form_widgets.py:9
-#: .\project\core\tests\lib\test_form_widgets.py:9
-#: .\project\core\tests\lib\test_form_widgets.py:18
-msgid "Select a date"
-msgstr "Pasirinkti datą"
-
-#: .\project\core\lib\form_widgets.py:20
-#: .\project\core\tests\lib\test_form_widgets.py:33
-#: .\project\core\tests\lib\test_form_widgets.py:41
-#: .\project\core\tests\lib\test_form_widgets.py:61
-msgid "Select a year"
-msgstr "Pasirinkti metus"
-
 #: .\project\core\lib\paginator.py:41
 msgid "Next page does not exist"
 msgstr "Kitas puslapis neegzistuoa"
@@ -934,7 +921,7 @@ msgstr "šiandien"
 
 #: .\project\core\templates\cotton\input_file.html:7
 msgid "Currently"
-msgstr "Šiuo metu"
+msgstr "Dabar"
 
 msgid "Choose file"
 msgstr "Pasirinkti failą"

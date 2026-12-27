@@ -3,8 +3,7 @@
 @use "kinds";
 @use "tokens";
 
-// paper's own #search-form: a hairline field beside its two buttons. `.form-control` is
-// still shared, so the skin adjusts it here, the signal that it is ready to fork.
+// #search-form: a filter field beside its two buttons.
 
 .paper-skin {
     #search-form {
@@ -98,25 +97,10 @@
             color: $ink-muted;
         }
 
+        // clear of the "?"
         .form-control {
             flex: 1;
-            padding: 0.4rem 2rem 0.4rem 0.7rem;
-            border: 1px solid $hair;
-            background: $paper;
-            color: $ink;
-            font-family: $body;
-            font-size: 0.8rem;
-
-            // the placeholder sits where typed prose will sit, so it is prose
-            // too, and $ink-muted because a hint carrying meaning has to pass AA
-            &::placeholder {
-                color: $ink-muted;
-            }
-
-            &:focus {
-                border-color: $ink;
-                box-shadow: none;
-            }
+            padding-right: 2rem;
         }
     }
 }

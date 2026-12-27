@@ -276,7 +276,7 @@ class Expenses(Browser):
 
         # first, as a save takes the form away
         assert self._stored_prices() == []
-        price_error = self.page.locator("div:has(> #id_price) > .invalid-feedback")
+        price_error = self.page.locator("div:has(#id_price) > .invalid-feedback")
         assert (price_error.is_visible(), price_error.inner_text()) == (True, error)
 
     def test_a_readable_sum_is_added_to_the_price(self):
