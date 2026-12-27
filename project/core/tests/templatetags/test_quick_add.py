@@ -102,14 +102,7 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
         for found_tag, found_attrs, text in re.findall(
             r"<(button|a)\b([^>]*)>(.*?)</\1>", content, re.S
         )
-    ] == [
-        (
-            tag,
-            ("quick-add__pill",),
-            f" {attrs.format(shown=shown)}",
-            label,
-        )
-    ]
+    ] == [(tag, ("quick-add__pill",), f" {attrs.format(shown=shown)}", label)]
 
 
 @pytest.mark.parametrize("component", ["pill", "link"])
@@ -120,53 +113,52 @@ def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
         render_cotton(source, **PAGE)
 
 
+def test_an_unknown_add_action_key_raises():
+    with pytest.raises(KeyError, match="^'missing'$"):
+        render_cotton('<c-quick-add.pill action="missing" />', **PAGE)
+
+
 @pytest.mark.parametrize(
-    "component, naming, error, message",
+    "component, naming, message",
     [
-        pytest.param("pill", 'action="missing"', KeyError, "^'missing'$", id="unknown"),
         pytest.param(
             "pill",
             'action="page"',
-            ValueError,
             "the add-action page opens a page: draw it as a link",
             id="page_row",
         ),
         pytest.param(
             "link",
             'action="form"',
-            ValueError,
             "the add-action form opens a form: draw it as a pill",
             id="form_row",
         ),
         pytest.param(
             "pill",
             'action="form" url="/url/"',
-            ValueError,
             "the add-action form has its own url: pass no other",
             id="both",
         ),
         pytest.param(
             "link",
             'action="page" url="/url/"',
-            ValueError,
             "the add-action page has its own url: pass no other",
             id="link_both",
+        ),
+        pytest.param(
+            "pill",
+            'action="wordy" short',
+            "the add-action wordy has no short word",
+            id="no_short",
         ),
     ],
 )
 def test_a_wrongly_named_add_action_fails_naming_it(
-    sample_actions, component, naming, error, message
+    sample_actions, component, naming, message
 ):
     source = f"<c-quick-add.{component} {naming} />"
 
-    with pytest.raises(error, match=message):
-        render_cotton(source, **PAGE)
-
-
-def test_a_pill_whose_action_has_no_short_word_refuses_short(sample_actions):
-    source = '<c-quick-add.pill action="wordy" short />'
-
-    with pytest.raises(ValueError, match="the add-action wordy has no short word"):
+    with pytest.raises(ValueError, match=message):
         render_cotton(source, **PAGE)
 
 
