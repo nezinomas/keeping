@@ -173,8 +173,8 @@ OPEN_TAB_ROWS = [
     pytest.param(url, fetch, 3, OPEN_TAB.findall, [tab], id=f"{page}_open_tab")
     for page, tab, url, fetch in MONTH_PAGES
 ]
-# a GET into the Tab content replaces the one in flight, so the last click wins; a
-# fragment draws its reload before the row it draws out of band
+# a clicked GET into the Tab content replaces the one in flight, so the last click wins;
+# a fragment draws its reload before the row it draws out of band
 TAB_CONTENT_ROWS = [
     pytest.param(
         url,

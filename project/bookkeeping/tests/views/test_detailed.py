@@ -109,7 +109,8 @@ INCOMES_SORTS = [
 ]
 
 
-# a GET into the Tab content replaces the one in flight, so the last click is drawn
+# a clicked GET into the Tab content replaces the one in flight, so the last click is
+# drawn
 @pytest.mark.parametrize(
     "headers, requests",
     [

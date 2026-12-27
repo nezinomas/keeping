@@ -11,8 +11,9 @@ One of a paper page's views, opened from the subnav: a button whose GET loads it
 `#tab_content`. The server draws the open one marked (`TabViewMixin` hands each Tab its
 open state beside its url). The subnav sits outside the swap: Alpine's `tab` marks a
 clicked Tab before its load, and the drawn Tab's fragment sets `tab` to it, taking the
-mark back when a later GET replaced that load. Every GET into `#tab_content` replaces
-one still in flight, so the last control clicked is the one drawn.
+mark back when a later GET replaced that load. A clicked GET into `#tab_content` replaces
+any still in flight, so the last control clicked is the one drawn. A save's reload waits
+for a clicked load, then asks for the Tab drawn, unless that Tab holds a form saved into it.
 _Avoid_: page, section, view, panel
 
 **Panel**:
