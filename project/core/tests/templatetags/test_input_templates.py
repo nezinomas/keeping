@@ -146,13 +146,21 @@ def test_the_sum_field_ends_in_its_add_button():
         '<c-input-sum-price :field="field" />', field=LabelledForm()["total_sum"]
     )
 
+    row = re.search(element("div", "item-price") + "[^>]*>", content)
+    inside = content[row.end() : closing_div(content, row.end())]
     buttons = re.findall(
         r'<button type="button" id="([^"]*)"([^>]*)>\s*([^<]*?)\s*</button>', content
     )
-    assert [
-        (name, split_class(attrs, "button-secondary", "glyph-plus")[0], text)
-        for name, attrs, text in buttons
-    ] == [("add_price", ("button-secondary", "glyph-plus"), "Pridėti")]
+    assert (
+        re.findall(r'<(?:input|button)\b[^>]*\sid="([^"]*)"', inside),
+        [
+            (name, split_class(attrs, "button-secondary", "glyph-plus")[0], text)
+            for name, attrs, text in buttons
+        ],
+    ) == (
+        ["id_total_sum", "add_price"],
+        [("add_price", ("button-secondary", "glyph-plus"), "Pridėti")],
+    )
 
 
 class PageForm(forms.Form):
