@@ -68,12 +68,6 @@ def test_set_year_returns_to_the_page_it_was_picked_on(client_logged):
     assert (response.status_code, response.headers.get("Location")) == (302, page)
 
 
-def test_base_reads_the_htmx_config_before_htmx(client_logged):
-    content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
-
-    assert content.index('<meta name="htmx-config"') < content.index("htmx.min.js")
-
-
 @pytest.mark.parametrize(
     "url, times",
     [
@@ -150,6 +144,22 @@ def fixture_base_page(django_db_setup, draw_once):
         ),
         pytest.param('id="logout"', 1, id="one_log_out_form"),
         pytest.param('href="/logout/"', 0, id="no_log_out_link"),
+        pytest.param(
+            r'(?s)\A(?:(?!htmx\.min\.js).)*<meta name="htmx-config".*?htmx\.min\.js',
+            1,
+            id="htmx_config_before_htmx",
+        ),
+        # closed until modal.js opens it
+        pytest.param(
+            r'<dialog\b(?=[^>]*\sid="mainModalContainer")'
+            rf"(?=[^>]*\s{hook('modal')})(?![^>]*\sopen\b)[^>]*>\s*"
+            r'<div\b(?=[^>]*\sid="mainModal")'
+            rf"(?=[^>]*\s{hook('modal-dialog')})"
+            r'(?=[^>]*\shx-target:inherited="#mainModal")'
+            r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</dialog>',
+            1,
+            id="main_modal",
+        ),
     ],
 )
 @pytest.mark.no_main_user
@@ -707,20 +717,6 @@ def test_highcharts_loads_the_modules_its_flag_asks_for(flag, modules):
         r'<script\b(?=[^>]*\snonce="([^"]*)")?(?=[^>]*\ssrc="([^"]*)")?', content
     )
     assert actual == [("n0", f"/static/{path}") for path in HIGHCHARTS + modules]
-
-
-def test_base_holds_the_main_modal_in_its_hidden_container():
-    content = render_to_string("base.html")
-
-    modal = (
-        r'<div\b(?=[^>]*\sid="mainModalContainer")'
-        rf"(?=[^>]*\s{hook('modal')})(?=[^>]*\shidden\b)[^>]*>\s*"
-        r'<div\b(?=[^>]*\sid="mainModal")'
-        rf"(?=[^>]*\s{hook('modal-dialog')})"
-        r'(?=[^>]*\shx-target:inherited="#mainModal")'
-        r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</div>'
-    )
-    assert len(re.findall(modal, content)) == 1
 
 
 # a worded button: the header's ✕ and the Search help's buttons carry none of these

@@ -1,4 +1,7 @@
+import re
+
 import pytest
+from django.utils.translation import override
 
 from ...lib.form_widgets import (
     DatePickerWidget,
@@ -49,6 +52,28 @@ def test_date_picker_widget_attrs(attrs, expect):
 )
 def test_year_picker_widget_attrs(attrs, expect):
     assert YearPickerWidget(attrs=attrs).attrs == expect
+
+
+@pytest.mark.parametrize(
+    "attribute, words",
+    [
+        pytest.param("data-clear", "Išvalyti", id="clear"),
+        pytest.param(
+            "data-clear-selection", "Išvalyti pasirinkimą", id="clear_selection"
+        ),
+        pytest.param("data-previous", "Ankstesni metai", id="previous"),
+        pytest.param("data-next", "Vėlesni metai", id="next"),
+        pytest.param("data-year", "{year} metai", id="year"),
+    ],
+)
+def test_the_year_picker_reads_its_words_in_the_pages_language(attribute, words):
+    # built before the page's language is known, as a form class is
+    with override("en"):
+        widget = YearPickerWidget()
+
+    drawn = widget.render("year", None)
+
+    assert re.findall(rf'\s{attribute}="([^"]*)"', drawn) == [words]
 
 
 @pytest.mark.parametrize(

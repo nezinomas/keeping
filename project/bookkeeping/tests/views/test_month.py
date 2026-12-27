@@ -29,6 +29,7 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
+from ....expenses.tests.markup import IMAGE_MODAL
 from ....incomes.tests.factories import IncomeFactory
 from ....plans.tests.factories import (
     DayPlanFactory,
@@ -609,9 +610,9 @@ def _head_rows(head):
             id="no_script_in_it",
         ),
         pytest.param(
-            r'<div (id="imgModalContainer")[^>]*>\s*<div (id="imgModal")',
+            IMAGE_MODAL,
             tuple,
-            [('id="imgModalContainer"', 'id="imgModal"')],
+            [("imgModalContainer", "imgModal")],
             id="one_image_modal",
         ),
     ],
@@ -1328,9 +1329,6 @@ CELL = re.compile(r"<td([^>]*)>(.*?)</td>")
 EXPENSE_ACTS = lead_cell_forms("expenses:update", "expenses:delete")
 PDF = re.compile(r'<a role="button"[^>]* href="([^"]*)" target="([^"]*)"')
 IMAGE = re.compile(r'<button type="button"([^>]*\bdata-url="([^"]*)"[^>]*)>')
-IMAGE_MODAL = re.compile(
-    r'<div (id="imgModalContainer")[^>]*><div (id="imgModal")[^>]*></div></div>'
-)
 
 
 def _opened_day(content):

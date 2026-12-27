@@ -45,6 +45,11 @@ wrapped in `.panel__control`, at the line's right end; in a Closed fold, above t
 closed table. Drawn in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
 
+**Modal**:
+The `<dialog>` a form or an image opens in, over the page, and `js/modal.js`, which opens
+and closes it.
+_Avoid_: popup, window
+
 **Dropdown**:
 The box a click opens over a page: a menu, a picker's calendar.
 _Avoid_: popover (the HTML attribute's name), popup, flyout

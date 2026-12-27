@@ -653,6 +653,7 @@ class BookkeepingIndex(_Webtest):
         [
             ("opens_its_form", "forms", 1),
             ("closes_its_menu", "menu_focused", False),
+            ("leaves_it_closed", "menu_focused_after", False),
         ]
     )
     def test_a_pressed_nav_act_opens_its_form_and_closes_its_menu(
@@ -668,8 +669,15 @@ class BookkeepingIndex(_Webtest):
         self.wait_until_idle()
         forms = self.page.locator("#mainModal .modal-form").count()
         menu_focused = menu.evaluate("(e) => e.matches(':focus-within')")
+        self.page.keyboard.press("Escape")
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
 
-        assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
+        assert {
+            "forms": forms,
+            "menu_focused": menu_focused,
+            # the browser gives the focus back as the dialog closes
+            "menu_focused_after": menu.evaluate("(e) => e.matches(':focus-within')"),
+        }[role] == expected
 
     # its bars named biggest first; a year with no expenses draws no figure
     @parameterized.expand(
@@ -950,12 +958,12 @@ class BookkeepingIndex(_Webtest):
             )
             for role, expected in (
                 ("tab_swaps", 1),
-                ("modal_hidden", True),
+                ("modal_open", False),
                 ("form", False),
             )
         ]
     )
-    def test_a_worth_saved_from_its_pill_reloads_the_tab_once_and_closes_the_modal(
+    def test_a_worth_saved_from_its_pill_leaves_only_the_reloaded_tab(
         self, _, tab, url_name, owner_factory, role, expected
     ):
         owner_factory()
@@ -972,7 +980,7 @@ class BookkeepingIndex(_Webtest):
 
         saved = self.page.evaluate(
             "() => { return {tab_swaps: tabSwaps,"
-            " modal_hidden: document.getElementById('mainModalContainer').hidden,"
+            " modal_open: document.getElementById('mainModalContainer').open,"
             " form: !!document.querySelector('#mainModal .modal-form')}; }"
         )
         assert saved[role] == expected

@@ -84,6 +84,15 @@ class CountsIntegrationTests(Browser):
 
         assert (untyped, wrong, delete.is_disabled()) == (True, True, False)
 
+    def test_a_delete_form_that_waits_for_a_title_holds_the_focus(self):
+        CountTypeFactory(title="-XXX-")
+        self.focus_dialogs_as_firefox()
+        self.open("/counts/")
+
+        _click_menu_act(self, "delete")
+
+        assert self.page.evaluate("() => document.activeElement.id") == "delete-form"
+
 
 # each category a chart draws and the figure shown over it; a chart its script never
 # drew reads None, so the page's error is the one shown

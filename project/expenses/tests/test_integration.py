@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from urllib.parse import urlparse
 
 import pytest
 import time_machine
@@ -40,6 +41,10 @@ COUNT_CHART_LOADS = (
     "window.draws = 0;"
     " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++);"
 )
+
+
+# the id of the dialog an element is drawn in
+DIALOG_AROUND = "element => element.closest('dialog')?.id"
 
 
 # what each Tab's content alone draws
@@ -95,14 +100,26 @@ class Expenses(Browser):
         self.open(path)
         self._press_add_expense()
 
-    def _press_the_add_pill(self):
-        self.page.locator(
+    def _add_pill(self):
+        return self.page.locator(
             f'.quick-add__pill[hx-get="{reverse("expenses:new")}"]'
-        ).click()
+        )
+
+    def _press_the_add_pill(self):
+        self._add_pill().click()
 
     def _press_add_expense(self):
         self._press_the_add_pill()
         self.wait_until_idle()
+
+    def _open_an_insert_form(self):
+        self._open_add_expense(self._data_path())
+
+    def _press_escape(self):
+        self.page.keyboard.press("Escape")
+
+    def _do_nothing(self):
+        pass
 
     def _select(self, expense_type, expense_name, account):
         self._select_by_pk("expense_type", expense_type)
@@ -148,12 +165,14 @@ class Expenses(Browser):
 
         self.page.locator("#id_quantity").press("Enter")
         self.wait_until_idle()
+        forms = self.page.locator("#mainModal .modal-form").count()
 
         self._press_escape()
         self.wait_until_idle()
 
         [expense] = self.listed_rows(COLUMNS)
-        assert (expense["type"], expense["name"], expense["price"]) == (
+        assert (forms, expense["type"], expense["name"], expense["price"]) == (
+            1,
             "Maistas",
             "Pienas",
             "123,45",
@@ -349,22 +368,20 @@ class Expenses(Browser):
 
         self._press_close_submit()
 
-        errors = {
-            # the field's wrapper holds its feedback
-            field: self.page.locator(
-                f"div:has(#id_{field}) > .invalid-feedback"
-            ).inner_text()
+        # the field's wrapper holds its feedback
+        feedback = {
+            field: self.page.locator(f"div:has(#id_{field}) > .invalid-feedback")
             for field in ("expense_type", "expense_name", "price")
         }
-        # a hidden modal's texts still read: the errors are read in an open one
-        assert (self._modal_display(), errors) == (
-            "block",
-            {
-                "expense_type": REQUIRED,
-                "expense_name": REQUIRED,
-                "price": at_least("0.01"),
-            },
-        )
+        errors = {
+            field: (error.is_visible(), error.inner_text())
+            for field, error in feedback.items()
+        }
+        assert errors == {
+            "expense_type": (True, REQUIRED),
+            "expense_name": (True, REQUIRED),
+            "price": (True, at_least("0.01")),
+        }
 
     @parameterized.expand([("lt", "sausis"), ("en", "January")])
     @time_machine.travel("1999-1-1 10:11:12")
@@ -390,12 +407,52 @@ class Expenses(Browser):
         self.page.locator("#id_date").click()
 
         names = [
-            picker.locator(".month-item-name")
+            (name.is_visible(), name.inner_text(), name.evaluate(DIALOG_AROUND))
             for picker in self.page.locator(".litepicker").all()
+            for name in [picker.locator(".month-item-name")]
         ]
-        assert [(name.is_visible(), name.inner_text()) for name in names] == [
-            (True, "sausis")
+        self._pick_the_15th()
+
+        assert (names, self.page.locator("#id_date").input_value()) == (
+            [(True, "sausis", "mainModalContainer")],
+            "1999-01-15",
+        )
+
+    def _pick_the_15th(self):
+        days = self.page.locator(".litepicker .day-item")
+        # the first: a second picker's day would throw before the test counts them
+        days.get_by_text("15", exact=True).first.click()
+
+    def _leave_a_form_of_the_menu(self):
+        url = reverse("expenses:new")
+        # not a pointer: the menu's act is hidden until its menu is hovered
+        self.page.locator(f'#main-nav button[hx-get="{url}"]').evaluate(
+            "b => b.click()"
+        )
+        self.wait_until_idle()
+        self._press_escape()
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+
+    # the page's own field, in no dialog; a form opened over it draws every picker anew
+    @parameterized.expand(
+        [
+            ("as_loaded", _do_nothing),
+            ("after_a_form", _leave_a_form_of_the_menu),
         ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_receipts_date_is_picked_on_its_page(self, _, before):
+        self.open(reverse("expenses:import"))
+        before(self)
+
+        self.page.locator("#id_date").click()
+        shown = [p.is_visible() for p in self.page.locator(".litepicker").all()]
+        self._pick_the_15th()
+
+        assert (shown, self.page.locator("#id_date").input_value()) == (
+            [True],
+            "1999-01-15",
+        )
 
     # the search re-renders the whole tab, the form with it, so the card comes back
     # closed
@@ -562,8 +619,8 @@ class Expenses(Browser):
             [expense["price"] for expense in self.listed_rows(COLUMNS)],
         ) == ("2", ["1,04", "1,03", "1,02", "1,01", "1,00"])
 
-    def _modal_display(self):
-        return self.style_of("#mainModalContainer", "display")
+    def _modal_is_open(self):
+        return self.page.locator("#mainModalContainer").evaluate("d => d.open")
 
     def _add_to_the_price_the_form_holds(self):
         ExpenseFactory(price=112)
@@ -604,35 +661,114 @@ class Expenses(Browser):
         # the header's, before the footer's Close
         self.page.locator("#mainModal .modal-close").first.click()
 
-    def _press_escape(self):
-        self.page.keyboard.press("Escape")
+    # the pill of the page behind, by the keyboard: the modal covers it from a pointer
+    def _press_the_add_pill_behind(self):
+        self._add_pill().evaluate("pill => pill.focus()")
+        self.page.keyboard.press("Enter")
 
-    def _take_no_way_out(self):
-        pass
-
-    # (the modal's display, its forms) once the update form is open and a way out
-    # is taken, or none
+    # (whether the modal is open, its forms, the new forms asked for) once the update
+    # form is open and a way out is taken, or none
     @parameterized.expand(
         [
-            ("backdrop", _click_the_backdrop, ("none", 0)),
-            ("button", _press_the_close_button, ("none", 0)),
-            ("escape", _press_escape, ("none", 0)),
-            ("save", _press_close_submit, ("none", 0)),
-            ("opened", _take_no_way_out, ("block", 1)),
+            ("backdrop", _click_the_backdrop, (False, 0, [])),
+            ("button", _press_the_close_button, (False, 0, [])),
+            ("escape", _press_escape, (False, 0, [])),
+            ("save", _press_close_submit, (False, 0, [])),
+            ("opened", _do_nothing, (True, 1, [])),
+            ("behind", _press_the_add_pill_behind, (True, 1, [])),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
     def test_the_modal_stays_open_until_a_way_out_closes_it(self, _, act, expected):
         ExpenseFactory()
         self._open_update_form()
+        asked = self._watch_requests(reverse("expenses:new"))
 
         act(self)
         self.wait_until_idle()
 
         assert (
-            self._modal_display(),
+            self._modal_is_open(),
             self.page.locator("#mainModal .modal-form").count(),
+            asked,
         ) == expected
+
+    def _watch_requests(self, path):
+        """The requests to `path` from now on, each by its method."""
+        asked = []
+
+        def note(request):
+            if urlparse(request.url).path == path:
+                asked.append(request.method)
+
+        self.page.on("request", note)
+        return asked
+
+    @parameterized.expand(
+        [
+            ("button", _press_the_close_button),
+            ("backdrop", _click_the_backdrop),
+            ("escape", _press_escape),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_closed_after_an_insert_refreshes_the_table(self, _, leave):
+        self._open_insert_form_at_five()
+        self._submit_new()
+        asked = self._watch_requests(self._data_path())
+
+        leave(self)
+        self.wait_until_idle()
+
+        assert (
+            asked,
+            [row["price"] for row in self.listed_rows(COLUMNS)],
+        ) == (["GET"], ["5,00"])
+
+    # `close` is heard after the call: by then the dialog may hold the next form
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_modal_opened_again_at_once_keeps_its_form(self):
+        ExpenseFactory()
+        self._open_update_form()
+
+        self.page.locator("#mainModalContainer").evaluate(
+            "modal => { modal.close(); modal.showModal(); }"
+        )
+        self.wait_two_frames()
+
+        assert (
+            self._modal_is_open(),
+            self.page.locator("#mainModal .modal-form").count(),
+        ) == (True, 1)
+
+    def _open_a_delete_form(self):
+        ExpenseFactory()
+        self.open(self._data_path())
+        self.page.locator(".lead-cell__bin").click()
+        self.wait_until_idle()
+
+    def _save_a_form_with_no_account_by_enter(self):
+        self._open_an_insert_form()
+        self.page.locator("#id_quantity").press("Enter")
+        self.wait_until_idle()
+        self.page.locator("#mainModal .invalid-feedback").first.wait_for()
+
+    # a new form's own box: a stray Enter presses nothing there, and no phone opens its
+    # keyboard
+    @parameterized.expand(
+        [
+            ("insert", _open_an_insert_form, "generic-form"),
+            ("delete", _open_a_delete_form, "_close"),
+            ("refused", _save_a_form_with_no_account_by_enter, "id_quantity"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_opened_form_holds_the_focus(self, _, open_form, focused):
+        self.focus_dialogs_as_firefox()
+
+        open_form(self)
+
+        assert self.page.evaluate("() => document.activeElement.id") == focused
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_double_click_on_insert_stores_one_row(self):
@@ -644,9 +780,6 @@ class Expenses(Browser):
 
         stored = Expense.objects.values_list("price", "quantity")
         assert list(stored) == [(500, 1)]
-
-    def _open_an_insert_form(self):
-        self._open_add_expense(self._data_path())
 
     def _open_an_insert_form_after_a_save(self):
         self._open_insert_form_at_five()
@@ -848,6 +981,31 @@ class Expenses(Browser):
             act(self)
 
         assert self._image_modal_state() == expected
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_closed_image_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self._open_the_data_tab_with_a_receipt()
+        self._press_image()
+
+        self._close_image()
+        self.wait_two_frames()
+
+        assert (self._image_modal_state()["shown"], errors) == (False, [])
+
+    # on a phone an open date picker stops the page's scroll
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_closed_over_its_date_picker_lets_the_page_scroll(self):
+        self.open_at(self._data_path(), 360)
+        self._press_add_expense()
+        self.page.locator("#id_date").click()
+        held = self.page.locator("body.litepicker-open")
+        opened = held.count()
+
+        self._press_escape()
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+
+        assert (opened, held.count()) == (1, 0)
 
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)

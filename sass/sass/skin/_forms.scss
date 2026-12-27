@@ -430,8 +430,7 @@ textarea.form-control {
     }
 }
 
-// three to a row: fourteen fields in one column leave a screen, and the modal cuts
-// what is above its top
+// three to a row: fourteen fields in one column leave a screen
 .plans-form {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;

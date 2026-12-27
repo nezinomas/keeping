@@ -59,6 +59,7 @@ from ..views import expenses_import
 from ..views.expenses import Lists, LoadExpenseName
 from ..views.expenses_type import TabTypes
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
+from .markup import IMAGE_MODAL
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
@@ -934,13 +935,6 @@ def test_a_list_row_draws_what_its_expense_holds(
     assert read(_row_cells(content)) == expected
 
 
-# the Image button's target: one hidden modal, drawn with the tab
-IMAGE_MODAL = re.compile(
-    rf'<div id="(imgModalContainer)" {hook("modal")} (hidden)>\s*'
-    rf'<div id="(imgModal)" {hook("modal-dialog")}>'
-)
-
-
 @pytest.mark.parametrize(
     "read, expected_of",
     [
@@ -951,8 +945,8 @@ IMAGE_MODAL = re.compile(
         ),
         pytest.param(
             IMAGE_MODAL.findall,
-            lambda url: [("imgModalContainer", "hidden", "imgModal")],
-            id="hidden_image_modal",
+            lambda url: [("imgModalContainer", "imgModal")],
+            id="closed_image_modal",
         ),
     ],
 )

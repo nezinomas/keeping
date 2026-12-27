@@ -1,4 +1,5 @@
 from django import forms
+from django.utils.translation import gettext as _
 
 
 class DatePickerWidget(forms.DateInput):
@@ -21,6 +22,19 @@ class YearPickerWidget(forms.TextInput):
         if attrs:
             default_attrs |= attrs
         super().__init__(attrs=default_attrs)
+
+    def build_attrs(self, base_attrs, extra_attrs=None):
+        # year-picker.js's words, read as the form is drawn: its class is built once,
+        # in whatever language loads it
+        words = {
+            "data-clear": _("Clear"),
+            "data-clear-selection": _("Clear selection"),
+            "data-previous": _("Previous years"),
+            "data-next": _("Next years"),
+            # the picker puts each year in
+            "data-year": _("%(year)s year") % {"year": "{year}"},
+        }
+        return super().build_attrs(words | base_attrs, extra_attrs)
 
 
 class DecimalCommaWidget(forms.TextInput):

@@ -124,10 +124,10 @@
     {% endblock body %}
 
     <footer>
-      <div id="mainModalContainer" class="modal" hidden>
+      <dialog id="mainModalContainer" class="modal">
         {# no hx-swap: an htmx.ajax without a source reads it off its target, and "outer" would replace this div and its x-data #}
         <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false }"></div>
-      </div>
+      </dialog>
 
       <script nonce="{{ csp_nonce }}" src="{% static 'js/modal.js' %}"></script>
       <script nonce="{{ csp_nonce }}">

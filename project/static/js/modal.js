@@ -17,41 +17,51 @@ class Modal {
     }
 
     get isOpen() {
-        return this.container?.hidden === false;
+        return this.container?.open === true;
     }
 
     show() {
-        const container = this.container;
-        if (!container) {
+        // a refused save is drawn into the open dialog, its field keeping the focus
+        if (this.isOpen) {
             return;
         }
 
-        container.hidden = false;
-
-        // a pressed menu act keeps focus, and :focus-within would hold its menu open
+        // the dialog gives the focus back as it closes, and on a menu's act
+        // :focus-within would open the menu again
         if (document.activeElement?.closest('.dropdown__menu')) {
             document.activeElement.blur();
         }
+
+        this.container.showModal();
+        this.#focusForm();
     }
 
-    hide() {
-        const container = this.container;
-        if (!container) {
+    // Firefox focuses the header's button, where Enter would close the form
+    #focusForm() {
+        const form = this.form;
+        (form?.querySelector('[autofocus]:enabled') ?? form)?.focus();
+    }
+
+    close() {
+        this.container.close();
+    }
+
+    // after every way out, Escape's too, which the browser closes by itself
+    dropForm() {
+        const form = this.form;
+        if (!form || this.isOpen) {
             return;
         }
 
-        container.hidden = true;
-
-        const form = this.form;
-        if (form) {
-            reloadAfterAnInsert(form);
-            // the next form opened starts with nothing inserted; this one, untied first,
-            // keeps its mark for a save answered late
-            const state = Alpine.$data(form);
-            Alpine.destroyTree(form);
-            state.inserted = false;
-            form.remove();
-        }
+        // a phone's page scrolls again only once its date picker hides
+        (window.datePickers ?? []).forEach((picker) => picker.hide());
+        reloadAfterAnInsert(form);
+        // the next form opened starts with nothing inserted; this one, untied first,
+        // keeps its mark for a save answered late
+        const state = Alpine.$data(form);
+        Alpine.destroyTree(form);
+        state.inserted = false;
+        form.remove();
     }
 
     resetForm() {
@@ -104,8 +114,8 @@ const MODALS = {
 };
 
 
-function hideModalIn(container) {
-    Object.values(MODALS).find((modal) => modal.container === container)?.hide();
+function modalIn(container) {
+    return Object.values(MODALS).find((modal) => modal.container === container);
 }
 
 
@@ -163,21 +173,18 @@ function initializeModals() {
     });
 
 
-    // a backdrop click lands on the container itself, outside its dialog
+    // a backdrop click lands on the container itself, which fills the screen
     document.addEventListener('click', (event) => {
         if (event.target.matches('.modal, .modal-close')) {
-            hideModalIn(event.target.closest('.modal'));
+            modalIn(event.target.closest('.modal')).close();
         }
     });
 
 
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            Object.values(MODALS).filter((modal) => modal.isOpen).forEach(
-                (modal) => modal.hide()
-            );
-        }
-    });
+    // captured: `close` does not bubble, and imgModal's container arrives with a Tab
+    document.addEventListener(
+        'close', (event) => modalIn(event.target).dropForm(), { capture: true }
+    );
 
 
     // the last press picks the dialog, however late an earlier one is answered; kept by
@@ -214,8 +221,8 @@ function initializeModals() {
 
     htmx.on('htmx:after:swap', (e) => {
         const { targetId, text, failed } = readSwap(e);
-        // an empty response closed the modal in before:swap, but htmx 4 still
-        // fires this event for it and the dialog would reopen empty
+        // htmx 4 fires this event for an empty answer too, a save's: its dialog,
+        // closed in before:swap, would reopen empty
         if (!text || failed) {
             return;
         }
@@ -243,7 +250,7 @@ function initializeModals() {
         MODALS.mainModal.resetForm();
 
         if (submitterId === '_close') {
-            MODALS.mainModal.hide();
+            MODALS.mainModal.close();
         }
     });
 }

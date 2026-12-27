@@ -65,6 +65,14 @@ TRACES = Path(__file__).resolve().parents[3] / ".pytest_cache" / "traces"
 # the folder `.plans/playbooks/mutate.py` reads the JS lines each webtest ran from
 JS_COVERAGE = "MUTATE_JS_COVERAGE"
 _waits = itertools.count()
+# Firefox focuses the header's button as a dialog opens, where Chromium takes the form
+FOCUS_AS_FIREFOX = """
+const { showModal } = HTMLDialogElement.prototype;
+HTMLDialogElement.prototype.showModal = function () {
+    showModal.call(this);
+    this.querySelector('.modal-close')?.focus();
+};
+"""
 
 
 @functools.cache
@@ -255,6 +263,10 @@ class Browser(StaticLiveServerTestCase):
         self.page.goto(f"{self.live_server_url}{path}")
         self.wait_until_idle()
 
+    def focus_dialogs_as_firefox(self):
+        """Called before `open`."""
+        self.page.add_init_script(FOCUS_AS_FIREFOX)
+
     def watch_page_errors(self) -> list[str]:
         """The errors the page throws from now on: called before `open`, a throw on
         the first draw is caught."""
@@ -343,14 +355,6 @@ class Browser(StaticLiveServerTestCase):
         self.cdp.send(
             "CSS.forcePseudoState",
             {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
-        )
-
-    def style_of(self, selector: str, prop: str) -> str:
-        """The computed `prop` of the first element `selector` finds."""
-        return self.page.evaluate(
-            "([selector, prop]) => getComputedStyle(document.querySelector(selector))"
-            "[prop]",
-            [selector, prop],
         )
 
     def read_chart(self, container: str, body: str, *args):
