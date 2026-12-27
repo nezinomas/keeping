@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from ....core.tests.utils import CSRF, REQUIRED, element
+from ....core.tests.utils import CSRF, REQUIRED, element, form_alerts
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
@@ -97,6 +97,15 @@ def test_a_login_or_signup_lands_on_the_overview_filling_an_empty_year_month(
 
 LOGIN_FOOTER = re.compile(element("div", "login-footer") + r"[^>]*>(.*?)</div>", re.S)
 LINK = re.compile(r'<a href="([^"]*)">([^<]*)</a>')
+
+
+def test_a_refused_login_says_why(client, ann):
+    response = client.post(reverse("users:login"), ANN_LOGIN | {"password": "xxx"})
+
+    assert form_alerts(response.content.decode()) == [
+        "Įveskite teisingą vartotojo vardas ir slaptažodį. Abiejuose laukuose didžiosios "
+        "mažosios raidės skiriasi."
+    ]
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})

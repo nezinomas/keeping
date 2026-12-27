@@ -25,6 +25,7 @@ from ...core.tests.utils import (
     field_errors,
     field_value,
     flat_figure_cells,
+    form_alerts,
     form_posts_to,
     hook,
     hooks_of,
@@ -592,14 +593,6 @@ def test_plan_new_invalid_data(client_logged, main_user, kind, make_data, error_
     assert (field_errors(content), kind.model.objects.count()) == (error_fields, 0)
 
 
-def _alerts(content):
-    return re.findall(
-        element("div", "alert", "alert-danger")
-        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
-        content,
-    )
-
-
 def test_a_new_plan_without_a_month_is_refused(client_logged):
     data = {
         "year": 1999,
@@ -611,7 +604,7 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
         reverse(INCOME.new), data, headers={"HX-Request": "true"}
     )
 
-    alerts = _alerts(response.content.decode())
+    alerts = form_alerts(response.content.decode())
     assert (_trigger(response), alerts, IncomePlan.objects.count()) == (
         {},
         ["Reikia įvesti bent vieno mėnesio sumą."],
@@ -755,7 +748,7 @@ def test_plan_new_prevents_duplicate_category_in_same_year(client_logged):
 
     message = "1999 metai su 'Expense Type ir XXX' jau turi planą."
     stored = NecessaryPlan.objects.values_list("month", "price")
-    assert (_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
+    assert (form_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
 
 
 @pytest.mark.parametrize(

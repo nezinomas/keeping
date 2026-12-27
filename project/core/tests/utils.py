@@ -84,6 +84,15 @@ def element(tag, *hooks):
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
 
 
+def form_alerts(content):
+    """The text of each non-field error a form draws."""
+    return re.findall(
+        element("div", "alert", "alert-danger")
+        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
+        content,
+    )
+
+
 # a figure cell: its start tag, then its text up to the whitespace before its end tag
 FIGURE_CELL = re.compile(
     "(" + element("td", "main__figure") + r"[^>]*>)(.*?)\s*</td>", re.S
