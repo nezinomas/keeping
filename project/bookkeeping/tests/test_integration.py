@@ -1546,6 +1546,22 @@ class BookkeepingMonth(_Webtest):
             "() => [document.activeElement.id, window.errors]"
         ) == [focused, []]
 
+    # the first press's end must not use up the focus the second's answer needs
+    def test_two_quick_keys_on_a_step_to_the_years_edge_keep_the_focus(self):
+        self.open(reverse("bookkeeping:month_days", args=[11]))
+        self.page.locator("#month-step-after").focus()
+
+        self.race(
+            "/month/days/12/",
+            lambda: self.page.keyboard.press("Enter"),
+            lambda: self.page.keyboard.press("Enter"),
+            "() => !document.querySelector('#month-step-after')",
+        )
+
+        assert self.page.evaluate("() => document.activeElement.id") == (
+            "month-step-before"
+        )
+
     # the last click into the row wins: a step's answer is drawn, and the late answer
     # to a step or Tab clicked before it is not drawn over it
     @parameterized.expand(
