@@ -460,6 +460,16 @@ msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
 
+#: .\project\core\add_actions.py:38
+msgctxt "drink button"
+msgid "Drinks"
+msgstr "Gėrimą"
+
+#: .\project\core\add_actions.py:110
+msgctxt "counter button"
+msgid "Counter"
+msgstr "Skaitiklį"
+
 #: .\project\bookkeeping\services\savings.py:82
 msgid "Percentage of income saved"
 msgstr "Pajamų dalis pervedama taupymui"
@@ -2638,10 +2648,6 @@ msgstr "= Pajamos − Visos išlaidos"
 
 #~ msgid "Last time before"
 #~ msgstr "Paskutinį sykį prieš"
-
-#~ msgctxt "counter button"
-#~ msgid "Counter"
-#~ msgstr "Skaitiklį"
 
 #~ msgid "Average per day, ml"
 #~ msgstr "Vidutiniškai per dieną, ml"
