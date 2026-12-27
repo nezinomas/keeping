@@ -313,7 +313,7 @@ def test_import_post_names_each_control_by_its_column(client_logged, account, tm
 def test_import_save_refused_marks_its_invalid_controls_alone(
     client_logged, account, pieno
 ):
-    rows = [_jogurt_row(pieno), _jogurt_row(pieno, amount="", price="")]
+    rows = [_jogurt_row(pieno), _jogurt_row(pieno, amount="", price=""), _BLANK_LINE]
 
     text = _post_save(client_logged, rows, account).content.decode()
 
@@ -321,6 +321,12 @@ def test_import_save_refused_marks_its_invalid_controls_alone(
     assert re.findall(r'\bname="([^"]*)"', "".join(marked)) == [
         "form-1-amount",
         "form-1-price",
+        "form-2-title",
+        "form-2-amount",
+        "form-2-price",
+        "form-2-expense_type",
+        "form-2-expense_name",
+        "form-2-keyword",
     ]
 
 
