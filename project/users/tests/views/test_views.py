@@ -518,7 +518,7 @@ def _stale_confirm_url():
     return url
 
 
-CLOSE_BUTTON = element("button", "button-active", "modal-close")
+CLOSE_BUTTON = element("button", "button-active", "button-quiet", "modal-close")
 # a control that submits its form: invite's submit (`id="submit"`), a button not
 # typed `button` or `reset` (a bare `<button>` submits), a submit or image input
 SUBMIT_CONTROL = (
@@ -541,7 +541,8 @@ def _card_text(text):
 
 
 def _submit(label):
-    return rf"{element('button', 'button-active')}[^>]*>{re.escape(label)}</button>"
+    button = element("button", "button-active", "button-primary")
+    return rf'{button}(?=[^>]*\stype="submit")[^>]*>{re.escape(label)}</button>'
 
 
 def _visitor(request):
@@ -609,6 +610,13 @@ def _member(request):
         ),
         pytest.param(
             _visitor,
+            lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
+            lambda: _submit("Keisti slaptažodį"),
+            1,
+            id="reset_confirm_submit",
+        ),
+        pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset"),
             lambda: _card_text(
                 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad "
@@ -659,6 +667,16 @@ def _member(request):
             ),
             1,
             id="stale_reset_link_offers_a_new_one",
+        ),
+        pytest.param(
+            _visitor,
+            _stale_confirm_url,
+            lambda: (
+                rf"{element('div', 'alert-danger')}[^>]*>Atrodo, kad spustelėjote "
+                r"negaliojančią slaptažodžio atstatymo nuorodą\. "
+            ),
+            1,
+            id="stale_reset_link_says_so",
         ),
         pytest.param(
             _member,
@@ -731,7 +749,8 @@ def _member(request):
             _member,
             lambda: reverse("users:invite"),
             lambda: (
-                r'<button\b[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
+                rf"{element('button', 'button-secondary', 'button-primary')}"
+                r'[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
                 r"\s*Siųsti pakvietimą\s*</button>"
             ),
             1,
@@ -754,12 +773,63 @@ def _member(request):
             0,
             id="invite_done_page_draws_no_submit",
         ),
+        pytest.param(
+            _member,
+            lambda: reverse("users:tab_journal"),
+            lambda: _submit("Atnaujinti"),
+            1,
+            id="settings_submit",
+        ),
     ],
 )
 def test_a_users_page_draws_its_parts(request, client_of, url, markup, count):
     content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
     assert len(re.findall(markup(), content)) == count
+
+
+BUNDLE = re.compile(r'<link\b[^>]*\shref="/static/css/([^"]*\.min\.css)"')
+PAPER_MAIN = re.compile(element("main", "paper-skin"))
+
+
+@override_settings(ENV={"CAN_SIGN_UP": True})
+@pytest.mark.parametrize(
+    "client_of, url",
+    [
+        pytest.param(_visitor, lambda: reverse("users:login"), id="login"),
+        pytest.param(_visitor, lambda: reverse("users:signup"), id="signup"),
+        pytest.param(
+            _visitor,
+            lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
+            id="invite_signup",
+        ),
+        pytest.param(_visitor, lambda: reverse("users:password_reset"), id="reset"),
+        pytest.param(
+            _visitor, lambda: reverse("users:password_reset_done"), id="reset_done"
+        ),
+        pytest.param(
+            _visitor,
+            lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
+            id="reset_confirm",
+        ),
+        pytest.param(
+            _visitor,
+            lambda: reverse("users:password_reset_complete"),
+            id="reset_complete",
+        ),
+        pytest.param(_member, lambda: reverse("users:password_change"), id="change"),
+        pytest.param(
+            _member, lambda: reverse("users:password_change_done"), id="change_done"
+        ),
+    ],
+)
+def test_a_login_page_wears_paper(request, client_of, url):
+    content = client_of(request).get(url(), follow=True).content.decode("utf-8")
+
+    assert (BUNDLE.findall(content), len(PAPER_MAIN.findall(content))) == (
+        ["paper.min.css"],
+        1,
+    )
 
 
 FORM = re.compile(r"<form\b.*?</form>", re.S)

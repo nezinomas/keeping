@@ -1,4 +1,6 @@
+@use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
+@use "../skin/tokens";
 
 // The cap is on the fields: on the form it would cut the checkbox columns to two.
 .settings-form {
@@ -24,5 +26,45 @@
         .form-check-input {
             flex-shrink: 0;
         }
+    }
+}
+
+// The Login pages: one framed sheet in the middle of the screen, the grid's own on a
+// wide one. A form taller than a phone grows the page, not past its foot.
+.user-grid {
+    height: auto;
+    min-height: 100vh;
+    // no quick-add dock here, so no room kept for it at the foot
+    padding-block: $gap * 1.5;
+
+    @include phone {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    > div {
+        border: 1px solid $hair;
+        border-radius: 0;
+        box-shadow: none;
+
+        @include phone {
+            grid-column: 1;
+        }
+    }
+
+    h3 {
+        @include tokens.title;
+    }
+
+    li {
+        color: $ink-muted;
+    }
+
+    a:not([class]) {
+        color: $ink;
+    }
+
+    .login-footer {
+        border-top-color: $hair;
+        background: none;
     }
 }

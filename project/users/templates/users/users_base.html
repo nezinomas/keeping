@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% load static %}
 
-{% block head%}{{ block.super }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="{% static 'css/paper.min.css' %}">{% endblock css %}
 
 {% block body %}
 
-<main class="user-grid">{% block content %}{% endblock content %}</main>
+<main class="paper-skin user-grid">{% block content %}{% endblock content %}</main>
 
 {% endblock %}
