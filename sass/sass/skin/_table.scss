@@ -90,6 +90,36 @@
             border-bottom: 1px solid $hair-soft;
         }
 
+        // rows of fields: each field draws its own rule, so no row draws one
+        > tbody:has(> tr > td > .form-control) > tr > td {
+            border-bottom-color: transparent;
+        }
+
+        // a 20px box in the middle of a 42px field; from the top, so an error grows
+        // its cell and moves no field
+        > tbody > tr:has(> :where(td) > .form-control) > td {
+            padding-block: 11px;
+            line-height: 1;
+            vertical-align: top;
+        }
+
+        // the field and its error inset their own text, as a cell does
+        > tbody > tr > td:has(> .form-control, > .form-select, > .invalid-feedback) {
+            padding: 0;
+            line-height: inherit;
+            text-align: left;
+
+            &:has(> .invalid-feedback) {
+                padding-bottom: 0.35rem;
+            }
+        }
+
+        // the foot's ink rule stands in for the last row's
+        > tbody > tr:last-child > td > .form-control:not(:focus, .is-invalid),
+        > tbody > tr:last-child > td > .form-select:not(:focus, .is-invalid) {
+            border-bottom-color: transparent;
+        }
+
         > :where(thead) > tr > th.main__group-start {
             @include group-rule($hair);
         }

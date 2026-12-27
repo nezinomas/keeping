@@ -25,12 +25,6 @@
     min-width: 9rem;
 }
 
-// every control on one line: an error grows its cell downward, as the worth
-// forms' fields align to their start, instead of pushing its control up
-#review tbody td {
-    vertical-align: baseline;
-}
-
 // PDF failas · Data · Sąskaita · Nuskaityti in one row. Field and error are two
 // shared rows, so an error grows the last one and moves no input
 .import-upload {
@@ -39,6 +33,7 @@
     grid-auto-flow: column;
     justify-content: start;
     column-gap: $gap;
+    margin-bottom: 2rem;
 
     > div {
         display: grid;
@@ -66,10 +61,6 @@
             grid-row: auto;
         }
     }
-}
-
-#upload {
-    margin-bottom: 2rem;
 }
 
 #review input[name$="-amount"],
