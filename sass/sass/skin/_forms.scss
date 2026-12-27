@@ -267,6 +267,24 @@ textarea.form-control {
         @include tokens.focus-ring;
     }
 
+    // forced colours drop the fills that tell a chosen box, so it draws its own
+    @media (forced-colors: active) {
+        &:checked {
+            forced-color-adjust: none;
+            border-color: CanvasText !important; // over a refused box's red, unseen on black
+            outline-color: CanvasText;
+            background: CanvasText;
+
+            &[type="checkbox"]::before {
+                color: Canvas;
+            }
+
+            &[type="radio"] {
+                background: radial-gradient(CanvasText 5px, Canvas 5.5px);
+            }
+        }
+    }
+
     &.is-invalid,
     .checkbox-list &[aria-invalid="true"] {
         border-color: $harm;
