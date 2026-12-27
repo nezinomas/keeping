@@ -114,10 +114,12 @@
             }
         }
 
-        // the foot's ink rule stands in for the last row's
-        > tbody > tr:last-child > td > .form-control:not(:focus, .is-invalid),
-        > tbody > tr:last-child > td > .form-select:not(:focus, .is-invalid) {
-            border-bottom-color: transparent;
+        // the foot's ink rule stands in for the last row's, unless an error parts them
+        > tbody > tr:last-child:not(:has(.invalid-feedback)) > td {
+            > .form-control:not(:focus),
+            > .form-select:not(:focus) {
+                border-bottom-color: transparent;
+            }
         }
 
         > :where(thead) > tr > th.main__group-start {
