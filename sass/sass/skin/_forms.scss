@@ -20,6 +20,17 @@ $label-room: 1.15rem;
     }
 }
 
+// a label inside its control, over the text and past the frame's own line
+@mixin label-inside {
+    position: absolute;
+    top: $label-top;
+    left: calc($field-inset + 1px);
+    color: $ink-label;
+    font-family: $display;
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
 // a plain button at its field's right end, one border between the two
 @mixin joined-button {
     @include tokens.button;
@@ -126,27 +137,19 @@ textarea.form-control {
     position: relative;
 
     > .form-label {
-        position: absolute;
-        top: $label-top;
-        // over the text, past the frame's own line
-        left: calc($field-inset + 1px);
+        @include label-inside;
         right: $field-inset;
         margin: 0;
         overflow: hidden;
-        color: $ink-muted;
-        font-family: $display;
-        font-size: 0.75rem;
-        line-height: 1.2;
         text-overflow: ellipsis;
         white-space: nowrap;
         pointer-events: none;
-        transition: top 0.12s, font-size 0.12s;
+        transition: top 0.12s;
     }
 
     // autofill: the browser's preview of a value leaves the placeholder "shown"
     > input:placeholder-shown:not(:focus, :autofill) + .form-label {
         top: calc(50% - 0.6em);
-        font-size: 0.9375rem;
     }
 
     &:focus-within > .form-label {
@@ -325,13 +328,7 @@ textarea.form-control {
     margin-bottom: $gap;
 
     .input-group-text {
-        position: absolute;
-        top: $label-top;
-        left: calc($field-inset + 1px);
-        color: $ink-muted;
-        font-family: $display;
-        font-size: 0.75rem;
-        line-height: 1.2;
+        @include label-inside;
     }
 
     > .form-control {
