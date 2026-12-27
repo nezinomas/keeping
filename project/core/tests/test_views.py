@@ -485,53 +485,56 @@ def test_the_search_help_pairs_each_example_with_what_it_finds_there(
     ) == (SEARCH_HELP_HEADS, rows, SEARCH_HELP_FOOT)
 
 
+SEARCH_EXAMPLE = r'<input type="search"[^>]*\splaceholder="([^"]*)"'
+
+
+# its loader and its example too: each is one attribute or text of the form
+@time_machine.travel("1999-06-01")
 @pytest.mark.parametrize(
-    "control, name",
+    "page, control, name",
     [
         pytest.param(
-            r'<input type="search"[^>]*\saria-label="([^"]*)"', "Ieškoti", id="box"
+            EXPENSES_DATA,
+            r'<input type="search"[^>]*\saria-label="([^"]*)"',
+            "Ieškoti",
+            id="box",
         ),
         pytest.param(
+            EXPENSES_DATA,
             r'<button type="submit"[^>]*>\s*([^<]*?)\s*</button>',
             "Ieškoti",
             id="submit",
         ),
         pytest.param(
+            EXPENSES_DATA,
             r'<button type="button"[^>]*\shx-get="[^"]*"[^>]*>\s*([^<]*?)\s*</button>',
             "Išvalyti",
             id="reset",
         ),
+        pytest.param(
+            EXPENSES_DATA,
+            r'<form\b[^>]*\shx-indicator:inherited="([^"]*)"',
+            "#indicator",
+            id="loader",
+        ),
+        pytest.param(
+            EXPENSES_DATA, SEARCH_EXAMPLE, "pvz. kuras 1999-03", id="expenses_example"
+        ),
+        pytest.param(
+            INCOMES_DATA,
+            SEARCH_EXAMPLE,
+            "pvz. atlyginimas 1999-03",
+            id="incomes_example",
+        ),
+        pytest.param(
+            BOOKS_DATA, SEARCH_EXAMPLE, "pvz. Tolkien 1999-03", id="books_example"
+        ),
     ],
 )
-def test_each_search_control_is_named(client_logged, control, name):
-    form = _search_form(client_logged, EXPENSES_DATA)
-
-    assert re.findall(control, form) == [name]
-
-
-def test_the_search_shows_the_pages_loader_while_it_runs(client_logged):
-    form = _search_form(client_logged, EXPENSES_DATA)
-
-    assert re.findall(r'<form\b[^>]*\shx-indicator:inherited="([^"]*)"', form) == [
-        "#indicator"
-    ]
-
-
-@time_machine.travel("1999-06-01")
-@pytest.mark.parametrize(
-    "page, placeholder",
-    [
-        pytest.param(EXPENSES_DATA, "pvz. kuras 1999-03", id="expenses"),
-        pytest.param(INCOMES_DATA, "pvz. atlyginimas 1999-03", id="incomes"),
-        pytest.param(BOOKS_DATA, "pvz. Tolkien 1999-03", id="books"),
-    ],
-)
-def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder):
+def test_each_search_control_is_named(client_logged, page, control, name):
     form = _search_form(client_logged, page)
 
-    assert re.findall(r'<input type="search"[^>]*\splaceholder="([^"]*)"', form) == [
-        placeholder
-    ]
+    assert re.findall(control, form) == [name]
 
 
 # each app's new form, one row each: an invalid post names each field's error and
