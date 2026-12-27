@@ -14,7 +14,7 @@
 
     <!-- the chart fetches itself, so the range pooled and the legend naming it
          are always the same reading. On load it draws the header year alone -->
-    <c-panel id="typical-year" title="{% translate 'Typical year' %}">
+    <c-panel id="typical-year" title="{% translate 'Typical year' %}" hx-sync:inherited="#chart-typical-year-container:replace">
         <div id="chart-typical-year-container" hx-get="{% url 'drinks:typical_year' %}" hx-trigger="load"></div>
 
         <div class="pool-controls">

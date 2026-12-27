@@ -309,12 +309,33 @@ class DrinksHistoryFewYears(Browser):
         assert (errors, drawn) == ([], [years_drunk, True])
 
 
+def _presses(url):
+    return lambda page: page.locator(f"[hx-get='/drinks/{url}/']").click()
+
+
+def _presses_twice(url):
+    return lambda page: page.locator(f"[hx-get='/drinks/{url}/']").dblclick()
+
+
+def _filters(form, years):
+    def act(page):
+        for field, year in years.items():
+            page.locator(f"#{form} [name={field}]").fill(str(year))
+        page.locator(f"#{form} [type=submit]").click()
+
+    return act
+
+
 def _opens(tab):
     return lambda page: page.locator(f"#tab-{tab}").click()
 
 
 def _reloads(page):
     page.evaluate("() => htmx.trigger(document.body, 'reloadIndex')")
+
+
+HISTORY = "chart-history-container"
+TYPICAL_YEAR = "chart-typical-year-container"
 
 
 @pytest.mark.webtest
@@ -333,6 +354,163 @@ class DrinksLastPress(Browser):
             lambda: self._press_in_turn(rest, last, drawn),
             drawn,
         )
+
+    def _seed_four_years(self):
+        for year in (1996, 1997, 1998, 1999):
+            DrinkFactory(date=date(year, 1, 1), stdav=5)
+
+    # a chart's layers are read back to front
+    @parameterized.expand(
+        [
+            (
+                "history_button_over_button",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/3/", _presses("compare/3"))],
+                _presses("compare/7"),
+                (["1996", "1997", "1998", "1999"], []),
+            ),
+            (
+                "history_form_over_button",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/3/", _presses("compare/3"))],
+                _filters("compare-form", {"year1": 1996, "year2": 1999}),
+                (["1996", "1999"], []),
+            ),
+            (
+                "history_button_over_form",
+                HISTORY,
+                "/drinks/history/",
+                [
+                    (
+                        "/compare/",
+                        _filters("compare-form", {"year1": 1996, "year2": 1999}),
+                    )
+                ],
+                _presses("compare/3"),
+                (["1997", "1998", "1999"], []),
+            ),
+            (
+                "history_button_over_load",
+                HISTORY,
+                "/drinks/",
+                [("/compare/2/", _opens("history"))],
+                _presses("compare/3"),
+                (["1997", "1998", "1999"], []),
+            ),
+            # htmx forgets the second once the first has ended
+            (
+                "history_third_over_two",
+                HISTORY,
+                "/drinks/history/",
+                [
+                    ("/compare/3/", _presses("compare/3")),
+                    ("/compare/7/", _presses("compare/7")),
+                ],
+                _filters("compare-form", {"year1": 1996, "year2": 1999}),
+                (["1996", "1999"], []),
+            ),
+            # a button's second press waits in no queue of its own
+            (
+                "history_button_over_a_double_press",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/7/", _presses_twice("compare/7"))],
+                _presses("compare/3"),
+                (["1997", "1998", "1999"], []),
+            ),
+            # the refused form leaves the chart it found, its error in sight
+            (
+                "history_refused_form_over_button",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/3/", _presses("compare/3"))],
+                _filters("compare-form", {"year1": 1980, "year2": 1999}),
+                (["1998", "1999"], ["1980 metais įrašų nėra."]),
+            ),
+            (
+                "typical_year_button_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                _presses("typical_year/2"),
+                (["Apjungti 1998–1999 m.", "1999"], []),
+            ),
+            (
+                "typical_year_clear_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                lambda page: page.get_by_role("button", name="Išvalyti").click(),
+                (["1999"], []),
+            ),
+            (
+                "typical_year_form_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                _filters("typical-year-form", {"year_from": 1996, "year_to": 1998}),
+                (["Apjungti 1996–1998 m.", "1999"], []),
+            ),
+            (
+                "typical_year_button_over_form",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [
+                    (
+                        "/typical_year/",
+                        _filters(
+                            "typical-year-form", {"year_from": 1996, "year_to": 1998}
+                        ),
+                    )
+                ],
+                _presses("typical_year/2"),
+                (["Apjungti 1998–1999 m.", "1999"], []),
+            ),
+            (
+                "typical_year_button_over_load",
+                TYPICAL_YEAR,
+                "/drinks/",
+                [("/typical_year/", _opens("habits"))],
+                _presses("typical_year/2"),
+                (["Apjungti 1998–1999 m.", "1999"], []),
+            ),
+            (
+                "typical_year_refused_form_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                _filters("typical-year-form", {"year_from": 1980, "year_to": 1999}),
+                (["1999"], ["1980 metais įrašų nėra."]),
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_last_press_decides_the_chart(
+        self, _, container, page, late, last, expected
+    ):
+        self._seed_four_years()
+        self.open(page)
+
+        self._press_in_turn(
+            late,
+            last,
+            f"() => !!document.querySelector('#{container} .highcharts-container"
+            ":not([data-old]), #tab_content .is-invalid')",
+        )
+
+        drawn = self.read_chart(
+            container,
+            "return [...new Set(c.series.map("
+            "s => String(s.name).split(' · ').pop()))];",
+        )
+        errors = [
+            error.inner_text()
+            for error in self.page.locator("#tab_content .invalid-feedback").all()
+            if error.is_visible()
+        ]
+        assert (drawn, errors) == expected
 
     # the first's end must not let the second go unwatched; the Tab reload carries its
     # hx-sync itself, a Tab takes it from the row
@@ -377,6 +555,41 @@ class DrinksLastPress(Browser):
             route.continue_()
 
         assert loading == 0
+
+    # a chart's queue is not the Tab's: its press leaves the Tab's load running
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_opens_over_a_chart_pressed_after_it(self):
+        self._seed_four_years()
+        self.open("/drinks/history/")
+
+        self.race(
+            "/drinks/data/",
+            lambda: _opens("data")(self.page),
+            lambda: _presses("compare/3")(self.page),
+            f"() => !!document.querySelector('#{HISTORY}"
+            " .highcharts-container:not([data-old])')",
+        )
+
+        assert self.page.locator(f"#{HISTORY}").count() == 0
+
+    # the old answer's form is swapped in by id, so it would land in the new Tab
+    @time_machine.travel("1999-06-15")
+    def test_a_reloaded_tab_keeps_its_own_years(self):
+        self._seed_four_years()
+        self.open("/drinks/habits/")
+
+        self.race(
+            "/typical_year/3/",
+            lambda: _presses("typical_year/3")(self.page),
+            lambda: _opens("habits")(self.page),
+            f"() => !!document.querySelector('#{TYPICAL_YEAR}"
+            " .highcharts-container:not([data-old])')",
+        )
+
+        assert [
+            self.page.locator(f"#typical-year-form [name={field}]").input_value()
+            for field in ("year_from", "year_to")
+        ] == ["1996", "1999"]
 
 
 @pytest.mark.webtest
