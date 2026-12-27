@@ -53,22 +53,12 @@ body:has(.paper-skin) {
         background: $paper;
         border: 1px solid $hair;
 
-        // stretch, as #search-form does: a button and the field beside it carry
-        // different type, so only the row can say how tall both are
-        form {
-            align-items: stretch;
-        }
-
         .quick-add__spin button {
             color: $ink-muted;
 
             &:hover {
                 color: $ink;
             }
-        }
-
-        .button-secondary {
-            @include tokens.button;
         }
     }
 

@@ -49,7 +49,10 @@
 .modal-footer,
 #search-form,
 .import-upload,
-.import-save {
+.import-save,
+.compare-controls,
+.pool-controls,
+.quick-add__sheet {
     .button-secondary {
         @include form-size;
     }
@@ -60,6 +63,11 @@
     @include above-phone {
         height: auto;
     }
+}
+
+// beside a filter field on a phone too
+.quick-add__sheet .button-secondary {
+    height: 40px;
 }
 
 .button-primary {

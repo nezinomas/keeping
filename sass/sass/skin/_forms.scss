@@ -41,8 +41,8 @@ fieldset {
     border: 0;
 }
 
-// The frame every control wears, at a filter field's height; `.field` makes it a
-// form's, with room for its label.
+// The frame every control wears, at a filter field's height; a labelled
+// `.field` makes it a form's.
 .form-control,
 .form-select {
     display: block;
@@ -163,8 +163,8 @@ textarea.form-control {
         color: $harm;
     }
 
-    .form-control,
-    .form-select {
+    // with no label it is a filter field
+    &:has(> .form-label) :is(.form-control, .form-select) {
         height: $field-height;
     }
 
@@ -459,6 +459,12 @@ textarea.form-control {
 .worth-form {
     grid-template-columns: 8.5rem minmax(0, 1fr) 7.5rem;
     align-items: start;
+
+    // a form's fields, though none carries a label
+    .form-control,
+    .form-select {
+        height: $field-height;
+    }
 
     @include phone {
         grid-template-columns: 6.75rem minmax(0, 1fr) 6.2rem;

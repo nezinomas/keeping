@@ -1059,18 +1059,27 @@ def test_tab_index_renders_each_explanation_part_as_its_own_paragraph(
             "1999 metais įrašų nėra.",
             id="data",
         ),
-        # History runs every year from the first Drink to today, so any Drink fills it
         pytest.param(
             "drinks:tab_history",
             [],
             "Trūksta duomenų. Reikia bent dviejų metų duomenų.",
             id="history",
         ),
+        # History runs every year from the first Drink to today: one year is too few
+        pytest.param(
+            "drinks:tab_history",
+            [date(1999, 1, 2)],
+            "Trūksta duomenų. Reikia bent dviejų metų duomenų.",
+            id="history_of_one_year",
+        ),
     ],
 )
 def test_an_empty_tab_draws_the_paper_notice(
-    client_logged, url_name, drink_dates, message
+    client_logged, main_user, mocker, url_name, drink_dates, message
 ):
+    view_today(mocker, date(1999, 6, 1))
+    main_user.year = 1999
+    main_user.save()
     for drink_date in drink_dates:
         DrinkFactory(date=drink_date)
 
@@ -1195,12 +1204,18 @@ def test_tab_history_reads_the_selected_year_and_drink_type(
     )
 
 
-def compare_form(content: str) -> str:
-    """The year-pair form, from its opening tag to its close."""
-    form = re.search(r'<form id="compare-form".*?</form>', content, re.S)
+def page_form(content: str, attribute: str) -> str:
+    """The form whose first attribute is `attribute`, from its opening tag to its
+    close."""
+    form = re.search(rf"<form {attribute}.*?</form>", content, re.S)
 
-    assert form, "no compare form rendered"
+    assert form, f"no form with {attribute} rendered"
     return form.group()
+
+
+def compare_form(content: str) -> str:
+    """The year-pair form."""
+    return page_form(content, 'id="compare-form"')
 
 
 def test_tab_history_has_unified_compare_panel(client_logged):
@@ -1286,14 +1301,37 @@ def test_comparetwo_get_renders_the_year_pair_form(client_logged):
     assert re.search(r'<input [^>]*name="year2"', form)
 
 
-def test_compare_data_includes_form_and_oob_swap(client_logged):
+# the Tab holds an empty box until this swap, so it is the form's only way in
+@pytest.mark.parametrize(
+    "answer, form, post, chart",
+    [
+        pytest.param(
+            "/drinks/compare/2/",
+            "compare-form",
+            "/drinks/compare/",
+            "chart-history-container",
+            id="compare",
+        ),
+        pytest.param(
+            "/drinks/typical_year/",
+            "typical-year-form",
+            "/drinks/typical_year/",
+            "chart-typical-year-container",
+            id="typical_year",
+        ),
+    ],
+)
+def test_a_chart_answer_carries_its_form_out_of_band(
+    client_logged, answer, form, post, chart
+):
     DrinkFactory()
 
-    url = reverse("drinks:compare", kwargs={"qty": 2})
-    content = client_logged.get(url).content.decode()
+    content = client_logged.get(answer).content.decode()
 
     assert re.match(
-        r'<form id="compare-form"[^>]* hx-swap-oob="true">', compare_form(content)
+        rf'<form id="{form}"[^>]* hx-post="{post}" hx-target="#{chart}"[^>]*'
+        ' hx-swap-oob="true">',
+        page_form(content, f'id="{form}"'),
     )
 
 
@@ -1360,6 +1398,50 @@ def test_a_chart_form_post_draws_its_chart_or_swaps_its_form(
         response.headers.get("HX-Reswap", ""),
         'aria-invalid="true"' in content,
     ) == (chart, *swap)
+
+
+# a worded button's type, classes and label
+WORDED_BUTTON = re.compile(
+    r'<button type="(\w+)"[^>]*\sclass="([^"]*\bbutton-secondary\b[^"]*)"[^>]*>'
+    r"\s*([^<]*?)\s*<"
+)
+
+
+@pytest.mark.parametrize(
+    "url_name, form, buttons",
+    [
+        pytest.param(
+            "drinks:compare_two",
+            'id="compare-form"',
+            [("submit", "Filtruoti", ("button-primary", "button-secondary"))],
+            id="compare",
+        ),
+        pytest.param(
+            "drinks:typical_year",
+            'id="typical-year-form"',
+            [("submit", "Filtruoti", ("button-primary", "button-secondary"))],
+            id="typical_year",
+        ),
+        pytest.param(
+            "drinks:index",
+            'hx-post="/drinks/quick_add/"',
+            [
+                ("submit", "Pridėti", ("button-primary", "button-secondary")),
+                ("button", "Daugiau...", ("button-secondary",)),
+            ],
+            id="quick_add",
+        ),
+    ],
+)
+def test_a_page_forms_submit_is_its_primary_button(
+    client_logged, url_name, form, buttons
+):
+    content = client_logged.get(reverse(url_name)).content.decode()
+
+    assert [
+        (kind, label, hooks_of(classes, "button-primary", "button-secondary"))
+        for kind, classes, label in WORDED_BUTTON.findall(page_form(content, form))
+    ] == buttons
 
 
 # Create/Update

@@ -28,8 +28,6 @@
 
 {% else %}
 
-    <div class="alert">
-        {% translate 'Data are missing. At least two years of data is required.' %}
-    </div>
+    <c-notice>{% translate 'Data are missing. At least two years of data is required.' %}</c-notice>
 
 {% endif %}
