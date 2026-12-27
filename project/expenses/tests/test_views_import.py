@@ -274,6 +274,56 @@ def test_import_post_jogurt_keyword_prefills_row(
     assert 'name="form-1-keyword" value="jogurt"' in text
 
 
+def test_import_post_marks_a_deposit_line(client_logged, account, tmp_path):
+    receipt = _receipt(lines=(("A", 500), ("Skardinė UŽSTATAS", 10)), total=510)
+
+    text = _post_review(client_logged, account, receipt, tmp_path)
+
+    assert re.findall(
+        r'<input type="hidden" name="form-(\d)-is_deposit" value="(\w+)"', text
+    ) == [("0", "False"), ("1", "True")]
+
+
+# a line's controls, in the row's order; the management form's names have no line
+_LINE_CONTROL = re.compile(
+    r'<(?:input|select)\b(?=[^>]*\bname="(?:form-\d-|shop_money_line"))'
+    r'(?![^>]*type="hidden")[^>]*>'
+)
+
+
+def test_import_post_names_each_control_by_its_column(client_logged, account, tmp_path):
+    receipt = _receipt(total=400, shop_money=100)
+
+    text = _post_review(client_logged, account, receipt, tmp_path)
+
+    assert re.findall(
+        r'aria-label="([^"]*)"', "".join(_LINE_CONTROL.findall(text))
+    ) == [
+        "Praleisti",
+        "Prekė",
+        "Kiekis",
+        "Kaina",
+        "Tipas",
+        "Pavadinimas",
+        "Raktažodis",
+        "Parduotuvės pinigai",
+    ]
+
+
+def test_import_save_refused_marks_its_invalid_controls_alone(
+    client_logged, account, pieno
+):
+    rows = [_jogurt_row(pieno), _jogurt_row(pieno, amount="", price="")]
+
+    text = _post_save(client_logged, rows, account).content.decode()
+
+    marked = [tag for tag in _LINE_CONTROL.findall(text) if "is-invalid" in tag]
+    assert re.findall(r'\bname="([^"]*)"', "".join(marked)) == [
+        "form-1-amount",
+        "form-1-price",
+    ]
+
+
 def test_import_post_unmatched_row_blank_option_selected(
     client_logged, account, tmp_path
 ):
