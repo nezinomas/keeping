@@ -1006,6 +1006,83 @@ class Expenses(Browser):
 
         assert (self._image_modal_state()["shown"], errors) == (False, [])
 
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_last_receipt_pressed_is_the_one_shown(self):
+        for receipt in ("milk.jpg", "beer.jpg"):
+            ExpenseFactory(attachment=receipt)
+        self.open(self._index_path())
+        self.click_tab("data")
+
+        def press(receipt):
+            return lambda: self.page.locator(f'button[data-url$="{receipt}"]').click()
+
+        self.race(
+            reverse("core:modal_image"),
+            press("milk.jpg"),
+            press("beer.jpg"),
+            "() => document.querySelector('#imgModalContainer').open",
+        )
+
+        assert self._image_modal_state() == {"image": ["beer.jpg"], "shown": True}
+
+    def _reload_the_data_tab(self):
+        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+
+    def _press_the_date(self):
+        self.page.locator(".lead-cell__link").click()
+
+    def _open_dialogs(self):
+        return self.page.locator("dialog[open]").evaluate_all(
+            "dialogs => dialogs.map(dialog => dialog.id)"
+        )
+
+    # its answer comes after another act's: the Tab, its dialog with it, drawn anew, or
+    # a form opened
+    @parameterized.expand(
+        [
+            (
+                "after_a_reload",
+                _reload_the_data_tab,
+                "() => !document.querySelector('#tab_content table[data-old]')",
+                [],
+            ),
+            (
+                "after_a_form",
+                _press_the_date,
+                "() => document.querySelector('#mainModalContainer').open",
+                ["mainModalContainer"],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_late_image_opens_nothing(self, _, act, drawn, expected):
+        self._open_the_data_tab_with_a_receipt()
+
+        self.race(
+            reverse("core:modal_image"),
+            self.page.locator('button[hx-target="#imgModal"]').click,
+            lambda: act(self),
+            drawn,
+        )
+
+        assert self._open_dialogs() == expected
+
+    # the row's own double click opens its form
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_image_opens_it_alone(self):
+        self._open_the_data_tab_with_a_receipt()
+        asked = self._watch_requests(reverse("core:modal_image"))
+
+        # both clicks before the first one's answer
+        self.race(
+            reverse("core:modal_image"),
+            self.page.locator('button[hx-target="#imgModal"]').dblclick,
+            self.wait_two_frames,
+            "() => true",
+        )
+
+        assert (asked, self._open_dialogs()) == (["GET"], ["imgModalContainer"])
+
     # on a phone an open date picker stops the page's scroll
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_form_closed_over_its_date_picker_lets_the_page_scroll(self):

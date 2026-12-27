@@ -142,8 +142,8 @@ function readSwap(e) {
 }
 
 
-function opensMainModal(ctx) {
-    return ctx.request.method === 'GET' && ctx.target.id === MODALS.mainModal.id;
+function opensModal(ctx) {
+    return ctx.request.method === 'GET' && ctx.target.id in MODALS;
 }
 
 
@@ -192,7 +192,7 @@ function initializeModals() {
     let lastOpener;
     let lastAsked;
     htmx.on('htmx:config:request', ({ detail: { ctx } }) => {
-        if (opensMainModal(ctx)) {
+        if (opensModal(ctx)) {
             lastOpener = ctx.sourceElement;
             ctx.asked = ctx.request.action;
             lastAsked = ctx.asked;
@@ -203,7 +203,8 @@ function initializeModals() {
     htmx.on('htmx:before:swap', (e) => {
         const { ctx } = e.detail;
         const isLast = ctx.sourceElement === lastOpener && ctx.asked === lastAsked;
-        if (opensMainModal(ctx) && !isLast) {
+        // imgModal goes with its Tab, and the Tab drawn since holds an empty one
+        if (opensModal(ctx) && !(isLast && ctx.target.isConnected)) {
             e.preventDefault();
         }
     });
