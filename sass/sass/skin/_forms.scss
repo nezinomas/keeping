@@ -62,14 +62,6 @@ fieldset {
         opacity: 1;
     }
 
-    &:focus,
-    .file-input:focus-within > & {
-        border-color: $ink;
-        // forced colours drop the shadow and draw this
-        outline: 2px solid transparent;
-        box-shadow: inset 0 0 0 1px $ink;
-    }
-
     &:disabled,
     &[readonly] {
         color: $ink-muted;
@@ -79,12 +71,14 @@ fieldset {
 
     &.is-invalid {
         border-color: $harm;
+    }
 
-        &:focus,
-        .file-input:focus-within > & {
-            border-color: $harm;
-            box-shadow: inset 0 0 0 1px $harm;
-        }
+    // after the refused one: its focus shows as any field's
+    &:focus,
+    .file-input:focus-within > & {
+        border-color: $ink;
+        // forced colours draw this
+        outline: 2px solid transparent;
     }
 }
 
@@ -179,10 +173,10 @@ textarea.form-control {
         padding-top: 1.7rem;
 
         + .form-label {
-            // inside the focus line
-            top: 2px;
+            // inside the frame's line
+            top: 1px;
             right: 1.5rem;
-            padding-top: $label-top - 2px;
+            padding-top: $label-top - 1px;
             background: $paper;
         }
     }
@@ -308,11 +302,6 @@ textarea.form-control {
         @include joined-button;
         flex: none;
         border-width: 0 0 0 1px;
-
-        // the label's focus line shows through
-        &:not(:hover) {
-            background: none;
-        }
     }
 
     &__name {
@@ -400,7 +389,6 @@ textarea.form-control {
         height: auto;
         padding: 0;
         border: 0;
-        box-shadow: none;
         color: $ink;
         font-family: $figures;
         font-size: 1.5rem;
