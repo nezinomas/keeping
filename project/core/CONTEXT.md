@@ -154,7 +154,7 @@ phone has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
 
 **Add-action**:
-What one add button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
+What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
 holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
 action="expense">`, and draws its short word with `short`; one that opens a page, not a
 form (*Importuoti čekį*), is a `<c-quick-add.link>`.

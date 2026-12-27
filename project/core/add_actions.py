@@ -7,7 +7,7 @@ from django.utils.translation import pgettext_lazy
 
 @dataclass(frozen=True)
 class AddAction:
-    """What one add button adds: `label` is its pill's word, `listed` the launcher's,
+    """What one button adds: `label` is its pill's word, `listed` the launcher's,
     `short` the one for a narrow place. `group` is its launcher group, "" when the
     launcher leaves it out; `page` marks a page's link, not a form."""
 
