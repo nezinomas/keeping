@@ -12,6 +12,7 @@
 {% block head %}
     {% block head_scripts %}{% endblock head_scripts %}
     <script nonce="{{ csp_nonce }}" src="{% static 'js/tab_content.js' %}"></script>
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/hx_sync_replace.js' %}"></script>
 {% endblock head %}
 
 

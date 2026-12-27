@@ -145,6 +145,36 @@ class DrinksQuickAdd(Browser):
 
         assert (failed, Drink.objects.count()) == (0, 1)
 
+    # the Tab is answered before the drink is stored, and drawn after the save's reload
+    @parameterized.expand([("shows_it", "data", 1), ("shows_none", "risk", 0)])
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_pressed_during_a_save_opens_with_the_drink(self, _, tab, drinks):
+        self._open_the_sheet()
+        save = reverse("drinks:quick_add")
+        held = []
+        self.page.route(f"**{save}", lambda route: held.append(route), times=1)
+        self.add.click()
+
+        def store():
+            with self.page.expect_response(f"**{save}"):
+                for route in held:
+                    route.continue_()
+
+        self.race(
+            f"/drinks/{tab}/",
+            lambda: self.page.locator(f"#tab-{tab}").evaluate("b => b.click()"),
+            store,
+            "() => true",
+        )
+
+        assert self.page.evaluate(
+            "() => [document.querySelector('#tab-reload').getAttribute('hx-get'),"
+            " location.pathname,"
+            " new Set([...document.querySelectorAll("
+            "'#tab_content [hx-get*=\"/drinks/update/\"]')]"
+            ".map(edit => edit.getAttribute('hx-get'))).size]"
+        ) == [f"/drinks/{tab}/", f"/drinks/{tab}/", drinks]
+
 
 @pytest.mark.webtest
 class DrinksChartRuleLabel(Browser):
@@ -277,6 +307,76 @@ class DrinksHistoryFewYears(Browser):
             "  c.yAxis[0].max >= Math.max(...c.series[0].points.map(p => p.y))];",
         )
         assert (errors, drawn) == ([], [years_drunk, True])
+
+
+def _opens(tab):
+    return lambda page: page.locator(f"#tab-{tab}").click()
+
+
+def _reloads(page):
+    page.evaluate("() => htmx.trigger(document.body, 'reloadIndex')")
+
+
+@pytest.mark.webtest
+class DrinksLastPress(Browser):
+    def _press_in_turn(self, late, last, drawn):
+        """Each (held url, act) of `late`, then `last`, whose answer is `drawn` before
+        any of theirs lands."""
+        if not late:
+            last(self.page)
+            return
+
+        (held, act), *rest = late
+        self.race(
+            held,
+            lambda: act(self.page),
+            lambda: self._press_in_turn(rest, last, drawn),
+            drawn,
+        )
+
+    # the first's end must not let the second go unwatched; the Tab reload carries its
+    # hx-sync itself, a Tab takes it from the row
+    @parameterized.expand(
+        [
+            ("tabs", ("/drinks/trends/", "trends"), ("/drinks/risk/", "risk")),
+            ("reloads", ("/drinks/index/", "reload"), ("/drinks/index/", "reload")),
+        ]
+    )
+    def test_the_last_tab_pressed_opens_over_two_late_ones(self, _, *late):
+        self.open("/drinks/")
+
+        self._press_in_turn(
+            [(url, _reloads if tab == "reload" else _opens(tab)) for url, tab in late],
+            _opens("data"),
+            "() => !!document.querySelector('#tab_content :not([data-old])')",
+        )
+
+        assert (
+            self.page.evaluate(
+                "() => document.querySelector('#tab-reload').getAttribute('hx-get')"
+            )
+            == "/drinks/data/"
+        )
+
+    # an overtaken load still out would hold the scrim over the open Tab
+    def test_the_loader_goes_with_the_last_tab_drawn(self):
+        self.open("/drinks/")
+        held = []
+        for tab in ("trends", "risk"):
+            self.page.route(f"**/drinks/{tab}/", lambda route: held.append(route))
+
+        for tab in ("trends", "risk", "data"):
+            self.page.locator(f"#tab-{tab}").evaluate("tab => tab.click()")
+            self.wait_two_frames()
+        self.page.locator('#tab-reload[hx-get="/drinks/data/"]').wait_for(
+            state="attached"
+        )
+        self.wait_two_frames()
+        loading = self.page.locator("#indicator.htmx-request").count()
+        for route in held:
+            route.continue_()
+
+        assert loading == 0
 
 
 @pytest.mark.webtest

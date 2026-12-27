@@ -1136,14 +1136,6 @@ class Expenses(Browser):
                     "#tab_content .pagination a", has_text="2"
                 ).click(),
             ),
-            (
-                "reload",
-                "data",
-                lambda test: None,
-                lambda test: test.page.evaluate(
-                    "() => htmx.trigger(document.body, 'reload')"
-                ),
-            ),
         ]
     )
     def test_a_controls_answer_is_drawn_over_a_tabs_late_one(
@@ -1173,6 +1165,44 @@ class Expenses(Browser):
             )
             is False
         )
+
+    # the form carries its hx-sync for its buttons and for itself
+    def test_a_tab_pressed_last_opens_over_a_late_search(self):
+        ExpenseFactory()
+        self.open(self._index_path())
+        self.click_tab("data")
+        types = "() => !!document.querySelector('#tab_content .sorted-table')"
+        self.race(
+            "/expenses/index/",
+            lambda: self.page.locator("#tab-index").click(),
+            lambda: self.race(
+                "search=maistas",
+                lambda: self._send_search("maistas"),
+                lambda: self.page.locator("#tab-types").click(),
+                types,
+            ),
+            types,
+        )
+
+        assert self.page.evaluate(types) is True
+
+    # a save's reload waits for the sort asked before it, then keeps its order
+    def test_a_reload_is_drawn_after_a_late_sort_in_its_order(self):
+        ExpenseFactory()
+        self.open(self._index_path())
+        self.click_tab("types")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            "order=this_year",
+            lambda: self.page.locator("#types-sort-this_year").click(),
+            lambda: self.page.evaluate("() => htmx.trigger(document.body, 'reload')"),
+            "() => true",
+        )
+
+        sorted_types = f"{self.live_server_url}/expenses/types/?order=this_year"
+        assert (asked, self.page.url) == ([sorted_types] * 2, sorted_types)
 
     # a control in the shown Tab cancels the clicked Tab's load: the shown one stays
     # marked open

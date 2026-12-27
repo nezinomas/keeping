@@ -37,14 +37,19 @@ class SettingsForms(Browser):
     def _save(self):
         self.page.locator("#tab_content form button[type=submit]").click()
 
-    # `drawn` is always true: a dropped submit draws nothing to wait for
-    def test_a_second_submit_while_a_save_is_out_is_dropped(self):
-        self.open("/settings/unnecessary/")
+    def _posts(self):
+        """The url of each POST the page sends from now on."""
         posts = []
         self.page.on(
             "request",
             lambda request: request.method == "POST" and posts.append(request.url),
         )
+        return posts
+
+    # `drawn` is always true: a dropped submit draws nothing to wait for
+    def test_a_second_submit_while_a_save_is_out_is_dropped(self):
+        self.open("/settings/unnecessary/")
+        posts = self._posts()
 
         self.race("/settings/unnecessary/", self._save, self._save, "() => true")
 
@@ -61,6 +66,43 @@ class SettingsForms(Browser):
         )
 
         assert self.page.locator("#tab_content form").count() == 0
+
+    # htmx forgets the second load once the first has ended, and would send the save
+    def test_a_save_after_two_tab_presses_is_dropped(self):
+        self.open("/settings/unnecessary/")
+        posts, held = self._posts(), []
+        for tab in ("users", "journal"):
+            self.page.route(f"**/settings/{tab}/", lambda route: held.append(route))
+
+        # by script: a held load's scrim takes a real click
+        for tab in ("users", "journal"):
+            with self.page.expect_request(f"**/settings/{tab}/"):
+                self.page.locator(f"#tab-{tab}").evaluate("tab => tab.click()")
+            self.wait_two_frames()
+        self.page.locator("#tab_content form button[type=submit]").evaluate(
+            "button => button.click()"
+        )
+        self.wait_two_frames()
+        for route in held:
+            route.continue_()
+        self.wait_until_idle()
+
+        assert posts == []
+
+    # Users hears the header's `reload`, Journal's form does not
+    def test_a_reload_sent_as_a_form_tab_loads_leaves_the_form(self):
+        self.open("/settings/users/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            "/settings/journal/",
+            self.page.locator("#tab-journal").click,
+            lambda: self.page.evaluate("() => htmx.trigger(document.body, 'reload')"),
+            "() => true",
+        )
+
+        assert asked == [f"{self.live_server_url}/settings/journal/"]
 
     def test_a_save_by_keyboard_keeps_the_focus_on_its_button(self):
         self.open("/settings/unnecessary/")
