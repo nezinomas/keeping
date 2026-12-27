@@ -2,11 +2,29 @@ import re
 
 import pytest
 
+from ...add_actions import ADD_ACTIONS, AddAction
 from ..utils import hook, render_cotton, split_class
 
-# a page's context may hold a `url`, a `tab` or a `phone`, which a pill without one
-# never reads
-PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
+# a page's context may hold each of these, which a pill without one never reads
+PAGE = {
+    "url": "/url/",
+    "tab": "data",
+    "phone": "hidden",
+    "action": "income",
+    "short": "short",
+    "row": {"url": "/row/", "label": "row", "short": "row"},
+}
+
+
+@pytest.fixture
+def sample_actions(monkeypatch):
+    rows = {
+        "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
+        "page": AddAction("core:modal_image", "Eiti", page=True),
+        "wordy": AddAction("core:modal_image", "Ilgas"),
+    }
+    for key, row in rows.items():
+        monkeypatch.setitem(ADD_ACTIONS, key, row)
 
 
 @pytest.mark.parametrize(
@@ -23,24 +41,58 @@ PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
     ids=["unmarked", "tab", "hidden-on-a-phone", "on-a-tab-and-hidden-on-a-phone"],
 )
 @pytest.mark.parametrize(
-    "component, tag, label, attrs",
+    "component, naming, tag, label, attrs",
     [
         pytest.param(
             "pill",
+            ':url="url"',
             "button",
             "Naujas",
             'type="button" {shown}hx-get="/url/" hx-target="#mainModal" '
             'hx-sync="this:drop"',
             id="pill",
         ),
-        pytest.param("link", "a", "Eiti", '{shown}href="/url/"', id="link"),
+        pytest.param(
+            "pill",
+            'action="form"',
+            "button",
+            "Pridėti",
+            'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
+            'hx-sync="this:drop"',
+            id="pill-action",
+        ),
+        pytest.param(
+            "pill",
+            'action="form" short',
+            "button",
+            "Trumpas",
+            'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
+            'hx-sync="this:drop"',
+            id="pill-short",
+        ),
+        pytest.param(
+            "link",
+            ':url="url"',
+            "a",
+            "Naujas",
+            '{shown}href="/url/"',
+            id="link",
+        ),
+        pytest.param(
+            "link",
+            'action="page"',
+            "a",
+            "Eiti",
+            '{shown}href="/modal/image/"',
+            id="link-action",
+        ),
     ],
 )
 def test_a_quick_add_pill_or_link_draws_its_one_element(
-    component, tag, label, attrs, marks, shown
+    sample_actions, component, naming, tag, label, attrs, marks, shown
 ):
     source = (
-        f'<c-quick-add.{component} :url="url"{marks}>{label}</c-quick-add.{component}>'
+        f"<c-quick-add.{component} {naming}{marks}>Naujas</c-quick-add.{component}>"
     )
 
     content = render_cotton(source, **PAGE)
@@ -50,7 +102,14 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
         for found_tag, found_attrs, text in re.findall(
             r"<(button|a)\b([^>]*)>(.*?)</\1>", content, re.S
         )
-    ] == [(tag, ("quick-add__pill",), f" {attrs.format(shown=shown)}", label)]
+    ] == [
+        (
+            tag,
+            ("quick-add__pill",),
+            f" {attrs.format(shown=shown)}",
+            label,
+        )
+    ]
 
 
 @pytest.mark.parametrize("component", ["pill", "link"])
@@ -58,6 +117,56 @@ def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
     source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
 
     with pytest.raises(ValueError, match="the template value url is empty"):
+        render_cotton(source, **PAGE)
+
+
+@pytest.mark.parametrize(
+    "component, naming, error, message",
+    [
+        pytest.param("pill", 'action="missing"', KeyError, "^'missing'$", id="unknown"),
+        pytest.param(
+            "pill",
+            'action="page"',
+            ValueError,
+            "the add-action page opens a page: draw it as a link",
+            id="page_row",
+        ),
+        pytest.param(
+            "link",
+            'action="form"',
+            ValueError,
+            "the add-action form opens a form: draw it as a pill",
+            id="form_row",
+        ),
+        pytest.param(
+            "pill",
+            'action="form" url="/url/"',
+            ValueError,
+            "the add-action form has its own url: pass no other",
+            id="both",
+        ),
+        pytest.param(
+            "link",
+            'action="page" url="/url/"',
+            ValueError,
+            "the add-action page has its own url: pass no other",
+            id="link_both",
+        ),
+    ],
+)
+def test_a_wrongly_named_add_action_fails_naming_it(
+    sample_actions, component, naming, error, message
+):
+    source = f"<c-quick-add.{component} {naming} />"
+
+    with pytest.raises(error, match=message):
+        render_cotton(source, **PAGE)
+
+
+def test_a_pill_whose_action_has_no_short_word_refuses_short(sample_actions):
+    source = '<c-quick-add.pill action="wordy" short />'
+
+    with pytest.raises(ValueError, match="the add-action wordy has no short word"):
         render_cotton(source, **PAGE)
 
 
