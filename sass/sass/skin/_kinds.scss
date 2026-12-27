@@ -8,6 +8,7 @@
 $glyphs: (
     "calendar": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M1.5 3h11v9.5h-11zM1.5 6h11M4.5 1v3M9.5 1v3' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E",
     "check": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2 7.5l3.2 3.2L12 3.5' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E",
+    "close": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M1.5 1.5l11 11M12.5 1.5l-11 11' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E",
     "plus": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 1.5v11M1.5 7h11' fill='none' stroke='black' stroke-width='1.6'/%3E%3C/svg%3E",
     "trash": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 14'%3E%3Cpath d='M1 3h11M5 3V1h3v2M2.5 3l.7 10h6.6l.7-10' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E",
 );
@@ -20,6 +21,38 @@ $glyphs: (
     height: 14px;
     background: currentColor;
     mask: url("data:image/svg+xml,#{map.get($glyphs, $name)}") center / contain no-repeat;
+}
+
+// A button that is its glyph alone, a finger wide.
+@mixin icon-button($name) {
+    @include tokens.bare-button;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: $touch;
+    height: $touch;
+    padding: 0;
+    color: $ink-muted;
+    cursor: pointer;
+
+    &::before {
+        @include glyph($name);
+
+        // forced colours paint a background as the page's, and this one is the glyph
+        @media (forced-colors: active) {
+            forced-color-adjust: none;
+            background: ButtonText;
+        }
+    }
+
+    &:hover {
+        color: $ink;
+    }
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
 }
 
 // A chevron in a pseudo-element, a corner turned to where its control goes: down to
@@ -55,7 +88,7 @@ $chevron-turns: (
     }
 }
 
-// A Dropdown's frame: its ink top rule tells the layer, as paper casts no shadow.
+// A Dropdown's and a dialog's frame: its ink top rule tells the layer, as paper casts no shadow.
 @mixin dropdown-frame {
     border: 1px solid $hair;
     border-top: 2px solid $ink;

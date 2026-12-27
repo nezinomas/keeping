@@ -1,23 +1,38 @@
+@use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
+@use "kinds";
+@use "tokens";
 
 // The dialog a form or an image opens in, and its parts; top-level, because #mainModal
 // sits outside `.paper-skin`.
 
-// it fills the screen, so a press beside its content is a press on it
+$modal-room: 1rem;
+$bar-room: 4.5rem;
+
+// as wide as the screen, so a press beside its box is a press on it; it scrolls, not the
+// body, which would cut off a date picker
 .modal {
     box-sizing: border-box;
     width: 100%;
     max-width: none;
-    height: 100%;
+    height: calc(100dvh - 2 * #{$modal-room});
     max-height: none;
-    margin: 0;
-    padding: 0;
+    margin: $modal-room 0;
+    padding: 0 $modal-room;
     overflow-x: hidden;
     overflow-y: auto;
+    // a field reached by Tab stops clear of the bars
+    scroll-padding-block: $bar-room;
     border: 0;
     outline: 0;
     background: none;
-    color: $modal-text-color;
+    color: $ink;
+
+    @include phone {
+        height: 100dvh;
+        margin: 0;
+        padding: 0;
+    }
 
     // a closed one keeps the browser's `display: none`
     &[open] {
@@ -25,8 +40,7 @@
     }
 
     &::backdrop {
-        background-color: $modal-backdrop-bg;
-        backdrop-filter: blur(0.175rem);
+        background: rgba($ink, 0.28);
     }
 }
 
@@ -34,90 +48,174 @@
 // margins centre it, and leave a tall form's top in reach
 .modal-dialog {
     width: 100%;
+    max-width: 34rem;
     margin: auto;
 
-    &#mainModal {
-        max-width: 500px;
+    &:has(.plans-form) {
+        max-width: 38rem;
     }
 
     &#imgModal {
-        max-width: 800px;
+        width: fit-content;
+        max-width: min(56rem, 100%);
+    }
 
-        .modal-footer {
-            justify-content: flex-start;
-        }
-
-        img {
-            max-width: 765px;
-            height: auto;
-            margin: auto;
+    @include phone {
+        &#mainModal {
+            max-width: none;
         }
     }
-}
-
-.modal-body {
-    padding: $gap;
 }
 
 .modal-content {
-    width: 100%;
-    border: 1px solid $modal-border-color;
-    border-radius: $modal-border-radius;
+    @include kinds.dropdown-frame;
     outline: 0;
-    background-color: $paper;
-    background-clip: padding-box;
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
 }
 
-.modal-header {
+.modal-form {
     display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: space-between;
-    padding: $gap;
-    border-bottom: 1px solid $modal-border-color;
-    border-top-left-radius: $modal-border-radius;
-    border-top-right-radius: $modal-border-radius;
-    background-color: $modal-header-bg;
+    flex-direction: column;
 
-    h5 {
-        font-size: 1.25rem;
-        font-weight: 500;
+    @include phone {
+        min-height: 100dvh;
+        box-sizing: border-box;
+        border: 0;
+    }
+
+    > .modal-header,
+    > .modal-footer {
+        position: sticky;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        background: $paper;
+
+        // always in view: a focus here scrolls nothing
+        > button {
+            scroll-margin-block: -$bar-room;
+        }
+    }
+
+    // each bar draws the frame's edge again, over it, and takes it along as it sticks
+    > .modal-header {
+        top: 0;
+        justify-content: space-between;
+        margin-top: -2px;
+        padding: 0.55rem 0.4rem 0.55rem 1.25rem;
+        border-top: 2px solid $ink;
+        border-bottom: 1px solid $hair-soft;
+
+        @include phone {
+            margin-top: 0;
+            padding-left: 1rem;
+            border-top: 0;
+        }
+    }
+
+    > .modal-footer {
+        bottom: 0;
+        flex-wrap: wrap;
+        justify-content: end;
+        gap: 0.5rem;
+        margin-bottom: -1px;
+        padding: 0.75rem 1.25rem;
+        border-top: 1px solid $hair-soft;
+        border-bottom: 1px solid $hair;
+
+        @include phone {
+            margin-bottom: 0;
+            padding: 0.6rem 1rem;
+            border-bottom: 0;
+        }
+
+        // apart from the saves, its word under the fields' edge
+        > .modal-close:first-child {
+            margin-right: auto;
+
+            @include above-phone {
+                padding-left: 0;
+            }
+        }
+
+        @include phone {
+            > button {
+                flex: 1;
+                white-space: nowrap;
+            }
+
+            > .button-primary {
+                flex: 1.4;
+            }
+
+            // the header's is the way out
+            > .modal-close:not(:only-child) {
+                display: none;
+            }
+        }
+    }
+
+    > .modal-body {
+        flex: 1;
+        align-content: start;
+        padding: 1rem 1.25rem 1.25rem;
+
+        @include phone {
+            padding: 0.9rem 1rem 1.25rem;
+        }
+
+        > p {
+            margin: 0;
+            font-family: $body;
+            font-size: 0.9375rem;
+            line-height: 1.5;
+        }
+
+        strong {
+            font-weight: 600;
+        }
     }
 }
 
-.modal-footer {
-    display: flex;
-    justify-content: end;
-    gap: calc($gap / 3);
-    padding: $gap;
-    border-top: 1px solid $modal-border-color;
-    border-bottom-left-radius: $modal-border-radius;
-    border-bottom-right-radius: $modal-border-radius;
-    background-color: $modal-header-bg;
-    text-align: right;
+.modal-title {
+    @include tokens.title;
+    margin: 0;
 }
 
 .button-close {
-    box-sizing: content-box;
-    width: 1em;
-    height: 1em;
-    padding: 0.25rem;
-    border: 0;
-    border-radius: 0.375rem;
-    background: transparent url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23000'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414z'/%3e%3c/svg%3e") center/1em auto no-repeat;
-    color: $black;
-    opacity: 0.5;
+    @include kinds.icon-button("close");
+}
 
-    &:hover {
-        color: $black;
-        opacity: 0.75;
+#imgModal {
+    .modal-content {
+        display: grid;
+        // until the image is there
+        min-width: $touch;
+        min-height: $touch;
     }
 
-    // an image opens with the focus here, unseen after a press of the mouse
-    &:focus-visible {
-        outline: 0;
-        box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
-        opacity: 1;
+    img {
+        display: block;
+        max-width: 100%;
+    }
+
+    // one cell for the image and its button, which stays in view as a tall one scrolls
+    .modal-body,
+    .modal-footer {
+        grid-area: 1 / 1;
+    }
+
+    .modal-footer {
+        position: sticky;
+        top: 0;
+        place-self: start end;
+    }
+
+    .button-close {
+        background: rgba($paper, 0.92);
+
+        // inside the plate: the screen's edge would cut a ring around it
+        &:focus-visible {
+            outline-offset: -4px;
+        }
     }
 }
