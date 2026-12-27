@@ -591,6 +591,28 @@ class DrinksLastPress(Browser):
             for field in ("year_from", "year_to")
         ] == ["1996", "1999"]
 
+    # a swap redraws the form, the focused button in it
+    @parameterized.expand(
+        [
+            ("history", "/drinks/history/", "compare-form", "compare-filter"),
+            (
+                "typical_year",
+                "/drinks/habits/",
+                "typical-year-form",
+                "typical-year-filter",
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_a_filter_keeps_the_focus(self, _, page, form, button):
+        DrinkFactory(date=date(1998, 1, 1))
+        self.open(page)
+
+        self.page.locator(f"#{form} [type=submit]").press("Enter")
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => document.activeElement.id") == button
+
 
 @pytest.mark.webtest
 class DrinksLimitRule(Browser):

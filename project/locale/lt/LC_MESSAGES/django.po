@@ -373,7 +373,7 @@ msgstr "Pensijų fondai"
 msgid "Per day"
 msgstr "Per dieną"
 
-#: .\project\drinks\templates\drinks\includes\years_form.html:6
+#: .\project\drinks\templates\drinks\includes\years_form.html:7
 msgid "Filter"
 msgstr "Filtruoti"
 

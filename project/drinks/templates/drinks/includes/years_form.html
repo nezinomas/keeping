@@ -3,5 +3,6 @@
 <form id="{{ form_id }}" novalidate method="post" hx-post="{{ url }}" hx-target="#{{ chart_id }}" hx-swap="innerHTML"{% if hx_swap_oob %} hx-swap-oob="true"{% endif %}>
     {% csrf_token %}
     <c-form-body :form="form" />
-    <button type="submit" class="button-secondary button-primary" name="search">{% translate 'Filter' %}</button>
+    {# the id: a swap gives the focus back by it #}
+    <button type="submit" id="{{ button_id }}" class="button-secondary button-primary" name="search">{% translate 'Filter' %}</button>
 </form>
