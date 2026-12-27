@@ -658,8 +658,11 @@ class Expenses(Browser):
         self.page.locator("#mainModalContainer").click(position={"x": 5, "y": 5})
 
     def _press_the_close_button(self):
-        # the header's, before the footer's Close
-        self.page.locator("#mainModal .modal-close").first.click()
+        self.page.locator("#mainModal .modal-header button").click()
+
+    def _press_the_footers_close(self):
+        footer = self.page.locator("#mainModal .modal-footer")
+        footer.get_by_role("button", name="Uždaryti", exact=True).click()
 
     # the pill of the page behind, by the keyboard: the modal covers it from a pointer
     def _press_the_add_pill_behind(self):
@@ -676,6 +679,7 @@ class Expenses(Browser):
             ("save", _press_close_submit, (False, 0, [])),
             ("opened", _do_nothing, (True, 1, [])),
             ("behind", _press_the_add_pill_behind, (True, 1, [])),
+            ("footer", _press_the_footers_close, (False, 0, [])),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
