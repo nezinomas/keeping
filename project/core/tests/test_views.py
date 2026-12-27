@@ -738,9 +738,9 @@ FOOTER_BUTTON = re.compile(
             "{% include 'core/generic_form.html' %}",
             {"form_action": "insert"},
             [
-                ("Įrašyti", ("glyph-plus",)),
-                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
                 ("Uždaryti", ("button-quiet",)),
+                ("Įrašyti ir kitą", ("glyph-plus",)),
+                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
             ],
             id="insert",
         ),
@@ -748,8 +748,8 @@ FOOTER_BUTTON = re.compile(
             "{% include 'core/generic_form.html' %}",
             {"form_action": "update"},
             [
-                ("Atnaujinti ir uždaryti", ("button-primary", "glyph-check")),
                 ("Uždaryti", ("button-quiet",)),
+                ("Atnaujinti ir uždaryti", ("button-primary", "glyph-check")),
             ],
             id="update",
         ),
@@ -757,15 +757,15 @@ FOOTER_BUTTON = re.compile(
             "{% include 'core/generic_form.html' %}",
             {"form_action": "insert_close"},
             [
-                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
                 ("Uždaryti", ("button-quiet",)),
+                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
             ],
             id="insert_close",
         ),
         pytest.param(
             "{% include 'core/generic_delete_form.html' %}",
             {},
-            [("Trinti", ("button-danger",)), ("Uždaryti", ("button-quiet",))],
+            [("Uždaryti", ("button-quiet",)), ("Trinti", ("button-danger",))],
             id="delete",
         ),
         pytest.param(

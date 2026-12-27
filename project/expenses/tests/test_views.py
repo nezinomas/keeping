@@ -1014,7 +1014,7 @@ def _update_url(expense):
     [
         pytest.param(
             _new_url,
-            [("_new", "Įrašyti"), ("_close", "Įrašyti ir uždaryti")],
+            [("_new", "Įrašyti ir kitą"), ("_close", "Įrašyti ir uždaryti")],
             id="new",
         ),
         pytest.param(

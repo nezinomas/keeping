@@ -333,7 +333,7 @@ def _type_new_form():
         (
             "",
             [("hidden", "csrfmiddlewaretoken"), ("hidden", "user"), ("text", "title")],
-            [("button", ""), ("submit", "_new"), ("submit", "_close"), ("button", "")],
+            [("button", ""), ("button", ""), ("submit", "_new"), ("submit", "_close")],
         ),
     )
 

@@ -623,7 +623,7 @@ def test_load_update_form(client_logged, kind, kwargs, fees, from_options):
     ) == (
         {"date": "1999-01-03", "price": "0.01", **fees},
         {"from_account": from_options, "to_account": [UNPICKED, ("To", True)]},
-        ["", "Atnaujinti ir uždaryti", "Uždaryti"],
+        ["", "Uždaryti", "Atnaujinti ir uždaryti"],
     )
 
 

@@ -727,7 +727,11 @@ msgstr "Kitas mėnuo"
 msgid "Previous Month"
 msgstr "Ankstesnis mėnesis"
 
-#: .\project\core\i18n.py:13 .\project\core\templates\core\generic_form.html:23
+#: .\project\core\templates\core\generic_form.html:27
+msgid "Insert and add another"
+msgstr "Įrašyti ir kitą"
+
+#: .\project\core\i18n.py:13
 msgid "Insert"
 msgstr "Įrašyti"
 
@@ -859,12 +863,11 @@ msgid "The same accounts are selected."
 msgstr "Pasirinktos vienodos sąskaitos."
 
 #: .\project\core\templates\core\generic_delete_form.html:7
-#: .\project\core\templates\core\generic_delete_form.html:21
-#: .\project\core\templates\core\generic_form.html:10
-#: .\project\core\templates\core\generic_form.html:39
+#: .\project\core\templates\core\generic_form.html:11
 #: .\project\core\templates\core\modal_image.html:8
 #: .\project\users\templates\users\invite.html:8
 #: .\project\users\templates\users\invite.html:28
+#: .\project\core\templates\cotton\modal_close.html:1
 msgid "Close"
 msgstr "Uždaryti"
 
@@ -876,16 +879,16 @@ msgstr "Uždaryti iš sąskaitos"
 msgid "Are you sure you want to delete"
 msgstr "Ar tikrai norite ištrinti"
 
-#: .\project\core\templates\core\generic_delete_form.html:20
+#: .\project\core\templates\core\generic_delete_form.html:21
 #: .\project\core\templates\cotton\lead_cell.html:8
 msgid "Delete"
 msgstr "Trinti"
 
-#: .\project\core\templates\core\generic_form.html:29
+#: .\project\core\templates\core\generic_form.html:33
 msgid "Update and Close"
 msgstr "Atnaujinti ir uždaryti"
 
-#: .\project\core\templates\core\generic_form.html:35
+#: .\project\core\templates\core\generic_form.html:33
 msgid "Insert and Close"
 msgstr "Įrašyti ir uždaryti"
 
