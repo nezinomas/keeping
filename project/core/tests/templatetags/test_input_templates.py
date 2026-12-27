@@ -131,6 +131,24 @@ def box_parts(inside):
     ]
 
 
+def test_the_delete_confirmation_is_a_field_holding_its_label():
+    content = render_cotton(
+        "{% include 'core/generic_delete_form.html' %}",
+        delete_confirm="Kava",
+        delete_confirm_label="Title to type",
+    )
+
+    assert field_boxes(content) == [
+        (
+            "field",
+            [
+                ("input", "delete-confirm", " "),
+                ("form-label", "delete-confirm", "Title to type"),
+            ],
+        )
+    ]
+
+
 def closing_div(content, start):
     """Where the `<div>` whose content opens at `start` closes."""
     depth = 1

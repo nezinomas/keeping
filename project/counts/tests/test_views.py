@@ -1334,7 +1334,7 @@ def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
 
     assert (
         re.findall(r'<input\b[^>]*\sname="(confirm)"', actual),
-        re.findall(r'<label for="delete-confirm">([^<]*)</label>', actual),
+        re.findall(r'<label\b[^>]*\sfor="delete-confirm">([^<]*)</label>', actual),
         re.findall(r'<button type="submit"[^>]*\s:disabled="([^"]*)"', actual),
         re.findall(r'<[a-z][a-z0-9]*\b[^>]*\sx-data="([^"]*)"', actual),
         # the field taking the typed title is marked as dangerous

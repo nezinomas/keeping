@@ -725,7 +725,7 @@ def _member(request):
             lambda: reverse("users:invite"),
             lambda: (
                 rf"{element('button', 'button-close', 'modal-close')}"
-                r'[^>]*\saria-label="Uždaryti"></button>'
+                r'(?=[^>]*\stype="button")[^>]*\saria-label="Uždaryti"></button>'
             ),
             1,
             id="invite_close_mark",

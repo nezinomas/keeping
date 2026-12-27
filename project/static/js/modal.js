@@ -173,7 +173,7 @@ function initializeModals() {
     });
 
 
-    // a backdrop click lands on the container itself, which fills the screen
+    // a backdrop click lands on the container itself, as wide as the screen
     document.addEventListener('click', (event) => {
         if (event.target.matches('.modal, .modal-close')) {
             modalIn(event.target.closest('.modal')).close();

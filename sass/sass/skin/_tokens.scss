@@ -18,7 +18,7 @@
     outline-offset: 2px;
 }
 
-// A Panel's or a table's title.
+// A Panel's, a table's or a dialog's title.
 @mixin title {
     font-family: $display;
     font-size: 1.15rem;
