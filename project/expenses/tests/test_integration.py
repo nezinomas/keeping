@@ -781,6 +781,19 @@ class Expenses(Browser):
         stored = Expense.objects.values_list("price", "quantity")
         assert list(stored) == [(500, 1)]
 
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_delete_asks_once(self):
+        self._open_a_delete_form()
+        asked = self._watch_requests(
+            reverse("expenses:delete", args=[Expense.objects.get().pk])
+        )
+
+        # both clicks before the first one's answer
+        self.page.locator("#_close").evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        assert (asked, Expense.objects.count()) == (["POST"], 0)
+
     def _open_an_insert_form_after_a_save(self):
         self._open_insert_form_at_five()
         self._press_close_submit()
