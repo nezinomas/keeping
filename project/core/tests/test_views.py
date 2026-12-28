@@ -26,6 +26,7 @@ from .utils import (
     field_errors,
     hook,
     hooks_of,
+    refused_form,
     render_cotton,
     switches,
 )
@@ -671,36 +672,88 @@ def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
 
 
 @pytest.mark.parametrize(
-    "template, title, message",
+    "template, title, code, line, hint",
     [
-        pytest.param("403.html", "Priėjimas negalimas", "ERROR #403", id="403"),
-        pytest.param("404.html", "Nerasta", "ERROR #404", id="404"),
-        pytest.param("500.html", "Serverio klaida", "ERROR #500", id="500"),
+        pytest.param(
+            "403.html",
+            "Priėjimas negalimas",
+            "403",
+            "Tavo jėgos dar per silpnos",
+            [],
+            id="403",
+        ),
+        pytest.param(
+            "404.html",
+            "Nerasta",
+            "404",
+            "Tai ne tie puslapiai, kurių ieškai",
+            [],
+            id="404",
+        ),
+        pytest.param(
+            "500.html",
+            "Serverio klaida",
+            "500",
+            "Serveris perėjo į tamsiąją pusę",
+            [],
+            id="500",
+        ),
+        pytest.param(
+            "403_csrf.html",
+            "Priėjimas negalimas",
+            "403",
+            "Jaučiu sutrikimą formoje",
+            ["Grįžkite atgal, perkraukite puslapį ir bandykite dar kartą"],
+            id="403_csrf",
+        ),
     ],
 )
-def test_an_error_page_names_its_error_with_a_link_home(template, title, message):
-    content = render_to_string(template)
+def test_an_error_page_names_its_error_with_a_link_home(
+    template, title, code, line, hint
+):
+    # a page reads no context: this hint is never its own
+    content = render_to_string(template, {"hint": "Ne šio puslapio"})
 
-    actual = (
-        re.findall(r"<title>([^<]*)</title>", content),
-        re.findall(r'<a id="back_button" href="([^"]*)">([^<]*)</a>', content),
-        re.findall(r'<div id="error-message">([^<]*)</div>', content),
-    )
-    assert actual == ([title], [("/", "Grįžti į pagrindinį puslapį")], [message])
+    assert {
+        "language": re.findall(r'<html lang="([^"]*)">', content),
+        "title": re.findall(r"<title>([^<]*)</title>", content),
+        "stylesheets": re.findall(r'<link rel="stylesheet" href="([^"]*)">', content),
+        "pages": len(
+            re.findall(rf'<main id="error-page" {hook(f"error-{code}")}>', content)
+        ),
+        "label": re.findall(rf"<h1 {hook('error-page__label')}>([^<]*)</h1>", content),
+        "code": re.findall(rf"<p {hook('error-page__code')}>([^<]*)</p>", content),
+        "line": re.findall(rf"<p {hook('error-page__line')}>([^<]*)</p>", content),
+        "hint": re.findall(rf"<p {hook('error-page__hint')}>([^<]*)</p>", content),
+        "home": re.findall(r'<a id="back_button" href="([^"]*)">([^<]*)</a>', content),
+    } == {
+        "language": ["lt"],
+        "title": [title],
+        "stylesheets": ["/static/css/paper.min.css"],
+        "pages": 1,
+        "label": [title],
+        "code": [code],
+        "line": [line],
+        "hint": hint,
+        "home": [("/", "Grįžti į šviesiąją pusę")],
+    }
 
 
 @pytest.mark.parametrize(
-    "url",
+    "open_page",
     [
-        pytest.param("bookkeeping:tab_overview", id="page"),
-        pytest.param("users:login", id="login"),
-        pytest.param("error403", id="403"),
-        pytest.param("error404", id="404"),
-        pytest.param("error500", id="500"),
+        pytest.param(
+            lambda client: client.get(reverse("bookkeeping:tab_overview")), id="page"
+        ),
+        pytest.param(lambda client: client.get(reverse("users:login")), id="login"),
+        pytest.param(lambda client: client.get(reverse("error403")), id="403"),
+        pytest.param(lambda client: client.get(reverse("error404")), id="404"),
+        pytest.param(lambda client: client.get(reverse("error500")), id="500"),
+        pytest.param(lambda _: refused_form(), id="403_csrf"),
     ],
 )
-def test_a_page_is_laid_out_at_the_phones_own_width(client_logged, url):
-    content = client_logged.get(reverse(url)).content.decode()
+def test_a_page_is_laid_out_at_the_phones_own_width(client_logged, open_page):
+    content = open_page(client_logged).content.decode()
 
     head = content.partition("</head>")[0]
     assert re.findall(r'<meta name="viewport" content="([^"]*)">', head) == [
