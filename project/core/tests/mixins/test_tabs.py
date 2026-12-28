@@ -6,7 +6,7 @@ from django.test import override_settings
 from django.views.generic import TemplateView
 from django_htmx.middleware import HtmxDetails
 
-from ...mixins.tabs import TabViewMixin
+from ...mixins.tabs import TabViewMixin, sorted_tab_urls
 
 TEMPLATES = [
     {
@@ -109,6 +109,14 @@ def test_a_tabs_answer_varies_on_the_htmx_header(rf, headers):
 )
 def test_a_view_without_a_tab_gets_the_default_one(rf, view, expected):
     assert _get(rf, view, HX_Request="true").endswith(expected)
+
+
+# an order typed by hand is a value of the query, never a part of it
+def test_a_sorted_tabs_reload_quotes_the_order():
+    assert sorted_tab_urls(DATA, "a b&c") == {
+        "sort_url": "/data/",
+        "tab_url": "/data/?order=a+b%26c",
+    }
 
 
 class OwnTrigger(Shop):

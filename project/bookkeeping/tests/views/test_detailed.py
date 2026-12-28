@@ -80,7 +80,12 @@ ROW_TITLE = "<td>{title}</td>"
 # what a Detailed Panel holds, in the order it holds them
 PANEL_PARTS = {
     "panel": r'id="detailed-maistas">',
-    "target": rf'<div {hook("sorted-table")} id="detailed-maistas-table">',
+    # its sorts push an address, and the last one pressed on it wins
+    "target": (
+        rf'<div {hook("sorted-table")} id="detailed-maistas-table"'
+        r' hx-push-url:inherited="true"'
+        r' hx-sync:inherited="#detailed-maistas-table:replace">'
+    ),
     "control": rf"<div {hook('sort-control')}",
     "box": rf"<div {hook('month-table')}>",
     "table": element("table", "main", "striped", "hover") + r"[^>]*>\s*<thead>",
@@ -362,7 +367,7 @@ INCOMES_TAB = (
     "detailed-income-table",
     TAB_CONTENT_SYNC_VALUE,
 )
-# a Panel's header swaps only its Panel: no queue on the Tab content
+# a Panel's header swaps only its Panel, whose own queue it takes from around it
 FOOD_TABLE = (
     "/detailed/expenses/maistas/",
     "#detailed-maistas-table",
@@ -457,10 +462,6 @@ MONTH_LIST_URL = re.compile(
             ["order-maistas"],
             id="expenses",
         ),
-        pytest.param(
-            "/detailed/incomes/", _one_income, "a b&c", "?order=a+b%26c",
-            "/detailed/incomes/", [], id="typed_by_hand",
-        ),
     ],
 )  # fmt: skip
 @factory.django.mute_signals(post_save)
@@ -541,6 +542,29 @@ def test_view_detailed_type_tables_keep_their_own_orders(
         [f"detailed-{slug}-table-sort-{key}" for slug, key in orders.items()],
         [(f"order-{slug}", key) for slug, key in orders.items()],
     )
+
+
+# a Tab of one table reads `order` alone, the one its reload keeps
+@pytest.mark.parametrize(
+    "url, add_row, table",
+    [
+        pytest.param("/detailed/incomes/", _one_income, "income", id="incomes"),
+        pytest.param("/detailed/savings/", _one_saving, "saving", id="savings"),
+    ],
+)
+@factory.django.mute_signals(post_save)
+def test_view_detailed_a_tab_of_one_table_reads_no_type_tables_order(
+    client_logged, url, add_row, table
+):
+    add_row()
+
+    content = client_logged.get(
+        url, {f"order-{table}": "title", "order": "3"}
+    ).content.decode()
+
+    assert [
+        header_id for sort, header_id, *_ in SORT_HEADER.findall(content) if sort
+    ] == [f"detailed-{table}-table-sort-3"]
 
 
 MONTH_NAMES = {

@@ -19,11 +19,18 @@
     // a save's reload asks for the Tab on the page: sent while another loads, it would
     // draw the old one back
     htmx.on('htmx:config:request', function (event) {
+        const ctx = event.detail.ctx;
         const loading = latest.get(TAB_QUEUE);
 
-        if (isTabReload(event.detail.ctx) && loading && !isTabReload(loading)) {
+        if (isTabReload(ctx) && loading && !isTabReload(loading)) {
             reloadWaits = true;
             earlyLoad = loading;
+            event.preventDefault();
+        } else if (partsHoldItsState() && aPartLoads() && asksForTheOpenTab(ctx)) {
+            // the part still loading draws the state to ask with; the open Tab's button,
+            // pressed last, wins over another Tab's load
+            loading?.request.abort();
+            reloadWaits = true;
             event.preventDefault();
         }
     });
@@ -41,6 +48,12 @@
                 // the press may fail, or draw a part of the Tab alone
                 reloadWaits ||= isTabReload(overtaken);
             }
+            // the open Tab asked for with a part's old field would draw the part back
+            const loading = latest.get(TAB_QUEUE);
+            if (loading && partsHoldItsState() && asksForTheOpenTab(loading)) {
+                loading.request.abort();
+                reloadWaits = true;
+            }
             queueOf.set(ctx, sync);
             latest.set(sync, ctx);
         }
@@ -57,14 +70,16 @@
 
         // a login page drawn into the Tab leaves none to mark or ask for
         const listener = document.getElementById('tab-reload');
-        if (queue !== TAB_QUEUE || !listener) {
+        if (!listener) {
             return;
         }
 
-        // the click marked its Tab before the load
-        Alpine.$data(listener).tab = listener.dataset.tab;
+        if (queue === TAB_QUEUE) {
+            // the click marked its Tab before the load
+            Alpine.$data(listener).tab = listener.dataset.tab;
+        }
 
-        if (reloadWaits) {
+        if (reloadWaits && !latest.has(TAB_QUEUE)) {
             reloadWaits = false;
             if (!drewTheSavedTab(ctx)) {
                 reloadTheTab();
@@ -96,6 +111,21 @@
 
     function isTabReload(ctx) {
         return ctx.sourceElement.id === 'tab-reload';
+    }
+
+    // the reload sends their fields, which each part's own load changes
+    function partsHoldItsState() {
+        return document.getElementById('tab-reload')?.hasAttribute('hx-include');
+    }
+
+    // one that a Tab drawn since took off the page changes nothing
+    function aPartLoads() {
+        return [...latest].some(([queue, part]) => queue !== TAB_QUEUE && part.target.isConnected);
+    }
+
+    function asksForTheOpenTab(ctx) {
+        const open = document.getElementById('tab-reload').dataset.tab;
+        return isTabReload(ctx) || ctx.sourceElement.id === `tab-${open}`;
     }
 
     function drewTheSavedTab(ctx) {

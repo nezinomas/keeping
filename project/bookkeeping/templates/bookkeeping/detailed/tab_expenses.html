@@ -1,6 +1,6 @@
 {% for table in tables %}
 <c-panel table id="detailed-{{ table.url_title }}" title="{{ table.title }}" subtitle="{{ table.subtitle }}">
-    <div class="sorted-table" id="{{ table.table_id }}">
+    <div class="sorted-table" id="{{ table.table_id }}" hx-push-url:inherited="true" hx-sync:inherited="#{{ table.table_id }}:replace">
         <c-detailed-table :title="table.title" :order="table.order" :order_name="table.order_name" :data="table.data" :total="table.total" :months="months" :columns="table.columns" :sort="sort" :url="table.url" :table_id="table.table_id" />
     </div>
 </c-panel>
