@@ -4,6 +4,7 @@ from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
 from ..core.lib.utils import http_htmx_response
+from ..core.mixins.create_update import CreateUpdateMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
     CreateViewMixin,
@@ -227,19 +228,12 @@ class NecessaryDelete(PlanDeleteMixin, DeleteViewMixin):
     success_url = reverse_lazy("plans:tab_expenses")
 
 
-class CopyPlans(FormViewMixin):
+class CopyPlans(CreateUpdateMixin, FormViewMixin):
     form_class = forms.CopyPlanForm
-    success_url = reverse_lazy("plans:index")
+    form_action = "insert_close"
+    url = reverse_lazy("plans:copy")
     hx_trigger_django = "reload"
     modal_form_title = _("Copy plans")
-
-    def get_context_data(self, **kwargs):
-        context = {
-            "url": reverse_lazy("plans:copy"),
-            "form_action": "insert_close",
-        }
-
-        return super().get_context_data(**kwargs) | context
 
     def form_valid(self, form):
         form.save()
