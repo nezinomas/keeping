@@ -5,6 +5,7 @@ from django.core import mail
 from django.urls import reverse
 from parameterized import parameterized
 
+from ...books.tests.factories import BookFactory
 from ...core.tests.browser import Browser
 from ...counts.tests.factories import CountTypeFactory
 from ...savings.models import SavingType
@@ -116,7 +117,7 @@ class SettingsForms(Browser):
             "() => [document.activeElement.id, 'old' in document.activeElement.dataset]"
         ) == ["settings-save", False]
 
-    # the header's Add menu saves its forms from any page, each save sending `reload`
+    # the launcher saves its forms from any page, each save sending `reload`
     def test_a_reload_leaves_a_half_typed_form_as_it_is(self):
         self.open("/settings/journal/")
         self.page.locator("#id_title").fill("Half typed")
@@ -149,7 +150,7 @@ MODAL_FORM_DRAWN = "() => document.querySelector('#mainModal form') !== null"
 @pytest.mark.webtest
 class ModalOpeners(Browser):
     def _press(self, url):
-        # not a pointer: a menu's act is hidden until its menu is hovered
+        # not a pointer: a launcher's row is hidden until the list opens
         self.page.locator(f'button[hx-get="{url}"]').first.evaluate("b => b.click()")
 
     def _press_add_record(self):
@@ -176,17 +177,29 @@ class ModalOpeners(Browser):
         ana, _ = self._open_two_users()
         return ana, ana, lambda: self._press(ana), lambda: self._press(ana)
 
-    def _press_twice(self, url):
-        self._press(url)
-        self._press(url)
+    def _press_book(self, url):
+        self.page.locator(f'.reading-shelf__edit[hx-get="{url}"]').click()
 
-    # the act's second press is sent once its first is answered, after the bin's
-    def _a_menu_act_twice_then_a_bin(self):
-        ana, _ = self._open_two_users()
-        fund = reverse("savings:type_new")
-        return fund, ana, lambda: self._press_twice(fund), lambda: self._press(ana)
+    def _press_book_twice(self, url):
+        self._press_book(url)
+        self._press_book(url)
 
-    def _a_script_opener_then_a_menu_act(self):
+    # a shelf's book queues: its second press is sent once its first is answered, after
+    # the other book's
+    def _a_book_twice_then_another(self):
+        first, last = (
+            reverse("books:update", args=[BookFactory(title=title).pk])
+            for title in ("Dune", "Solaris")
+        )
+        self.open(reverse("books:tab_data", args=["year"]))
+        return (
+            first,
+            last,
+            lambda: self._press_book_twice(first),
+            lambda: self._press_book(last),
+        )
+
+    def _a_script_opener_then_a_launcher_row(self):
         counter = CountTypeFactory(title="Tea", user=User.objects.get())
         self.open(reverse("counts:index", args=[counter.pk]))
         record = reverse("counts:new", args=[counter.pk, "index"])
@@ -198,8 +211,12 @@ class ModalOpeners(Browser):
         [
             ("two_bins", _two_bins, MODAL_FORM_DRAWN),
             ("one_bin_twice", _one_bin_twice, "() => true"),
-            ("menu_act_twice", _a_menu_act_twice_then_a_bin, MODAL_FORM_DRAWN),
-            ("script_opener", _a_script_opener_then_a_menu_act, MODAL_FORM_DRAWN),
+            ("queued_twice", _a_book_twice_then_another, MODAL_FORM_DRAWN),
+            (
+                "script_opener",
+                _a_script_opener_then_a_launcher_row,
+                MODAL_FORM_DRAWN,
+            ),
         ]
     )
     def test_the_last_press_picks_the_dialog_when_the_first_answers_last(
@@ -285,20 +302,21 @@ class ModalOpeners(Browser):
 
     # both openers ask for one form: the first's late answer would draw it anew
     def test_a_second_openers_form_keeps_what_was_typed(self):
-        self._counters_add_record()
-        form = reverse("counts:type_new")
-        title = self.page.locator("#mainModal [name=title]")
-        navbar, launcher = self.page.locator(f'button[hx-get="{form}"]').all()
+        self.open(reverse("incomes:index"))
+        form = reverse("incomes:new")
+        remark = self.page.locator("#mainModal [name=remark]")
+        pill = self.page.locator(f'.quick-add__pills button[hx-get="{form}"]')
+        row = self.page.locator(f'#launcher button[hx-get="{form}"]')
 
         def open_and_type():
-            launcher.evaluate("b => b.click()")
-            title.fill("Coffee")
+            row.evaluate("b => b.click()")
+            remark.fill("Bonus")
 
         self.race(
-            form, lambda: navbar.evaluate("b => b.click()"), open_and_type, "() => true"
+            form, lambda: pill.evaluate("b => b.click()"), open_and_type, "() => true"
         )
 
-        assert title.input_value() == "Coffee"
+        assert remark.input_value() == "Bonus"
 
     def _dialog_forms(self):
         return [

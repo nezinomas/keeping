@@ -15,10 +15,6 @@ def current_day(year: int, month: int, today: date) -> int:
     return calendar.monthrange(year, month)[1]
 
 
-def year_month_list(year: int) -> list[date]:
-    return [date(year, i, 1) for i in range(1, 13)]
-
-
 def monthnames() -> list[str]:
     return [x.lower() for x in calendar.month_name[1:]]
 

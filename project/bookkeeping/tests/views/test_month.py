@@ -93,12 +93,6 @@ MONTH_STEP = re.compile(
 STEP_PLACE = re.compile(rf"<div {hook('month-subnav__(before|after)')}>(</div>)?")
 # the row's own wrapper, a fragment's swapped in out of band
 MONTH_SUBNAV = re.compile(r'<div id="month-subnav"[^>]*?( hx-swap-oob="true")?>')
-# the navbar's Month item: a fragment's swapped in out of band, lit, its link and name
-NAV_MONTH = re.compile(
-    r'<div id="nav-month"( hx-swap-oob="true")?'
-    + rf"(?: {hook('(active)')})?>\s*"
-    + r'<a href="([^"]*)">\s*([^<]*?)\s*</a>'
-)
 # a months line's element, or a Month step's id
 NO_MONTHS_LINE = re.compile(
     rf'{element("[a-z]+", "filter-line")}|id="(month-step-\w+)"'
@@ -204,7 +198,7 @@ def _fragment_on(today):
     return fetch
 
 
-# heading, Month steps, navbar Month item follow the month; no months line; Dienos no
+# heading and Month steps follow the month; no months line; Dienos no
 # add buttons; Planas' chart titles, months, legends, Cards above the Plan chart
 @pytest.mark.parametrize(
     "url, fetch, month, read, drawn",
@@ -378,22 +372,6 @@ def _fragment_on(today):
             MONTH_SUBNAV.findall,
             [""],
             id="month_subnav_whole_page",
-        ),
-        pytest.param(
-            "/month/plan/3/",
-            tab_fragment,
-            5,
-            NAV_MONTH.findall,
-            [(SWAPPED_ROW, "active", "/month/", "Kovas")],
-            id="nav_month_a_month_picked",
-        ),
-        pytest.param(
-            "/month/plan/3/",
-            _whole_page,
-            5,
-            NAV_MONTH.findall,
-            [("", "active", "/month/", "Kovas")],
-            id="nav_month_whole_page",
         ),
         pytest.param(
             "/month/",

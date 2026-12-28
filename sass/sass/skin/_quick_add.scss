@@ -333,7 +333,7 @@ body:has(.paper-skin) {
 
         .dropdown__menu {
             // the bar sits at the screen's foot, so every menu in it opens upward,
-            // without the nav's flip about its top edge, which here is its far end
+            // without the flip about its top edge (`_navbar.scss`), which here is its far end
             top: auto;
             bottom: calc(100% + 0.15rem);
             left: auto;
@@ -357,7 +357,7 @@ body:has(.paper-skin) {
                 cursor: pointer;
             }
 
-            // the bare button's background outranks the nav's hover and focus
+            // the bare button's background outranks `.dropdown`'s hover and focus
             > button:hover,
             > button:focus {
                 background: $hair-soft;

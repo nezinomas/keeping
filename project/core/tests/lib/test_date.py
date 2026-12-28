@@ -6,26 +6,6 @@ from hypothesis import strategies as st
 
 from ...lib import date as lib_date
 
-
-def test_year_month_list():
-    actual = lib_date.year_month_list(1970)
-
-    assert actual == [
-        date(1970, 1, 1),
-        date(1970, 2, 1),
-        date(1970, 3, 1),
-        date(1970, 4, 1),
-        date(1970, 5, 1),
-        date(1970, 6, 1),
-        date(1970, 7, 1),
-        date(1970, 8, 1),
-        date(1970, 9, 1),
-        date(1970, 10, 1),
-        date(1970, 11, 1),
-        date(1970, 12, 1),
-    ]
-
-
 DATES = st.dates(min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
 
 

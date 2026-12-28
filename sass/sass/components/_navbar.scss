@@ -1,8 +1,317 @@
+@use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
+@use "../skin/kinds";
+@use "../skin/tokens";
 
 // Both bundles import this, so the nav never forked: one design on every page.
 
+// the main menu's height
+$bar: 50px;
+// a menu's row starts here, and its menu that much left of its item
+$row-side: 1rem;
+
+@mixin menu-row {
+    @include kinds.dropdown-row;
+    display: block;
+
+    // one line of it is $touch high
+    @include phone {
+        padding-block: calc(($touch - 1.2em) / 2);
+    }
+}
+
+nav#main-nav {
+    // the room between two items, so a small tablet keeps one row
+    --between: 0.6rem;
+
+    @include wide {
+        --between: 1.35rem;
+    }
+
+    display: flex;
+    flex-wrap: wrap;
+    margin-bottom: $gap;
+    padding: 0 $gap;
+    background: $paper;
+    border-bottom: 1px solid $hair;
+    font-family: $display;
+    font-size: 0.9375rem;
+    // a name too long for a phone widens no page
+    overflow-x: clip;
+
+    a,
+    a:visited {
+        color: $ink;
+        text-decoration: none;
+    }
+
+    :focus-visible {
+        @include tokens.focus-ring;
+        outline-offset: -2px;
+    }
+
+    .dropdown__btn {
+        @include tokens.bare-button;
+        display: flex;
+        align-items: center;
+        padding: 0 0.25rem;
+        font: inherit;
+        color: $ink;
+        white-space: nowrap;
+        cursor: pointer;
+
+        &::after {
+            @include kinds.chevron;
+            margin: -3px 0.15rem 0 0.4rem;
+        }
+
+        &[aria-label]::after {
+            margin-left: 0.15rem;
+        }
+
+        &:hover::after {
+            color: $ink;
+        }
+
+        // a finger's room for the chevron alone, beside its link
+        @include phone {
+            &[aria-label] {
+                padding: 0 0.6rem;
+            }
+        }
+    }
+}
+
+.nav-tier {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--between);
+
+    + .nav-tier {
+        // a phone's tier starts a line of its own
+        @include above-phone {
+            margin-left: var(--between);
+            padding-left: var(--between);
+
+            &::before {
+                content: "";
+                position: absolute;
+                inset: 16px auto 16px 0;
+                width: 1px;
+                background: $hair;
+            }
+        }
+    }
+
+    // the user's, at the screen's right edge
+    &:last-child {
+        margin-left: auto;
+
+        &::before {
+            content: none;
+        }
+    }
+
+    // an item: its name, its chevron, its menu
+    > div {
+        position: relative;
+        display: flex;
+        align-items: stretch;
+        height: $bar;
+        anchor-name: --nav-item;
+        anchor-scope: --nav-item;
+
+        > a {
+            display: flex;
+            align-items: center;
+            white-space: nowrap;
+        }
+
+        // over the bar's own rule; a border, as forced colours drop a background
+        &::after {
+            content: "";
+            position: absolute;
+            inset: auto 0 -1px;
+        }
+
+        &:hover::after {
+            border-bottom: 2px solid $hair;
+        }
+
+        &.active {
+            font-weight: 600;
+
+            &::after {
+                border-bottom: 2px solid $ink;
+            }
+        }
+    }
+}
+
+nav#main-nav .nav-tier {
+    // the year and the month
+    &:first-child > div {
+        font-size: 1rem;
+
+        &:first-child > a {
+            font-family: $figures;
+            font-weight: 600;
+        }
+    }
+
+    // what is opened seldom, and the user
+    &:nth-child(n + 3) > div > .dropdown__btn {
+        color: $ink-muted;
+    }
+
+    &:nth-child(n + 3) > .active > .dropdown__btn {
+        color: $ink;
+    }
+
+    // in the top layer no box of the bar places a menu, so it is anchored to its item;
+    // one that would pass the screen's right edge opens to its left
+    .dropdown__menu {
+        @include kinds.dropdown-frame;
+        position: absolute;
+        position-anchor: --nav-item;
+        position-try-fallbacks: flip-inline;
+        // a browser without anchors opens it under the bar, at the left
+        inset: $bar auto auto (2 * $row-side);
+        inset: anchor(bottom) auto auto anchor(left);
+        box-sizing: border-box;
+        min-width: 13rem;
+        margin: 1px 0 0 (-$row-side);
+        padding: 0.4rem 0;
+        overflow-wrap: anywhere;
+        font-family: $display;
+        font-size: 0.9375rem;
+        font-weight: 400;
+        color: $ink;
+
+        @include phone {
+            left: $gap;
+            right: $gap;
+            width: auto;
+            min-width: 0;
+            margin-left: 0;
+        }
+
+        > a,
+        > button {
+            @include menu-row;
+        }
+    }
+
+    .dropdown-divider {
+        display: block;
+        margin: 0.3rem 0;
+        border-top: 1px solid $hair-soft;
+    }
+
+    .year-grid {
+        @include kinds.choice-grid(4);
+        width: 16.8rem;
+        padding: 0 0.4rem;
+
+        @include phone {
+            width: auto;
+        }
+
+        a {
+            @include kinds.choice;
+
+            &[aria-current] {
+                @include kinds.choice-chosen;
+            }
+        }
+    }
+
+    // each section's name over its Tabs
+    .nav-more {
+        display: grid;
+        grid-template-columns: repeat(3, auto);
+        min-width: 30rem;
+
+        @include phone {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            min-width: 0;
+        }
+
+        a {
+            @include menu-row;
+
+            &.active {
+                font-weight: 600;
+            }
+
+            + a {
+                padding-left: 1.8rem;
+                color: $ink-muted;
+            }
+        }
+    }
+}
+
+// the Counter's menu and Drinks' units in the quick-add bar, opened by the focus
 .dropdown {
+    .dropdown__menu {
+        display: flex;
+        flex-direction: column;
+
+        position: absolute;
+        top: calc(100% + 0.15rem);
+        left: 0;
+        padding: 0.25rem 0;
+        margin: 0;
+        min-width: max-content;
+        text-align: left;
+        background: $paper;
+        border: 1px solid $hair;
+        border-radius: 0;
+        z-index: 999;
+
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: rotateX(-90deg) translateX(0);
+        transform-origin: top center;
+        transition: $transition;
+
+        > * {
+            display: block;
+            padding: 0.25rem 1.75rem 0.25rem 0.75rem;
+            color: $ink-muted;
+        }
+
+        > *:hover,
+        > *:focus {
+            background: $hair-soft;
+            color: $ink;
+            transition: $transition;
+        }
+
+        > *.dropdown-divider {
+            min-height: 1px;
+            padding: 0;
+            background: $hair-soft;
+        }
+    }
+
+    .dropdown__btn {
+        border: 0;
+        background: transparent;
+        color: $ink;
+        cursor: pointer;
+        touch-action: manipulation;
+
+        &::after {
+            font-family: 'Glyphicons Halflings';
+            content: " \e114";
+            font-size: 8px;
+        }
+    }
+
     &:active,
     &:focus-within {
         .dropdown__menu {
@@ -12,162 +321,15 @@
             pointer-events: auto;
         }
     }
-}
 
-.dropdown__menu {
-    display: flex;
-    flex-direction: column;
-
-    position: absolute;
-    top: calc(100% + 0.15rem);
-    left: 0;
-    padding: 0.25rem 0;
-    margin: 0;
-    min-width: max-content;
-    text-align: left;
-    background: $paper;
-    border: 1px solid $hair;
-    border-radius: 0;
-    z-index: 999;
-
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transform: rotateX(-90deg) translateX(0);
-    transform-origin: top center;
-    transition: $transition;
-
-    > * {
-        display: block;
-        padding: 0.25rem 1.75rem 0.25rem 0.75rem;
-        color: $ink-muted;
-    }
-
-    > *:hover,
-    > *:focus {
-        background: $hair-soft;
-        color: $ink;
-        transition: $transition;
-    }
-
-    > *.dropdown-divider {
-        min-height: 1px;
-        padding: 0;
-        background: $hair-soft;
-    }
-}
-
-.dropdown__btn {
-    border: 0;
-    background: transparent;
-    color: $ink;
-    cursor: pointer;
-    touch-action: manipulation;
-
-    &::after {
-        font-family: 'Glyphicons Halflings';
-        content: " \e114";
-        font-size: 8px;
-    }
-}
-
-nav#main-nav {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0 1rem;
-    margin-bottom: $gap;
-    background: $paper;
-    border-bottom: 1px solid $hair;
-
-    a {
-        text-decoration: none;
-    }
-
-    a,
-    a:visited {
-        color: $ink;
-    }
-
-    > div {
-        display: flex;
-        align-items: center;
-    }
-
-    :has(.dropdown) {
-        position: relative;
-    }
-
-    > *:first-child {
-        padding-left: 0.5rem;
-    }
-
-    > div > *:first-child {
-        padding: 0.5rem 0.25rem;
-    }
-
-    > * {
-        border-bottom: 2px solid transparent;
-
-        &:hover,
-        &:focus-within {
-            transition: $transition;
-            border-bottom-color: $hair;
+    // mobile devices: no hover to open a menu with, so a press opens it
+    @media (pointer: coarse) {
+        .dropdown__btn:hover + .dropdown__menu,
+        .dropdown__menu:hover {
+            opacity: 1;
+            transform: rotateX(0) translateX(0);
+            visibility: visible;
+            pointer-events: auto;
         }
-    }
-
-    // a count, not a destination: nothing to press and nothing to underline
-    .day-of-year {
-        color: $ink-muted;
-
-        &:hover {
-            border-bottom-color: transparent;
-        }
-    }
-
-    > :last-child {
-        margin-left: auto;
-
-        // at the screen's right edge, so its menu opens leftward to stay on screen
-        .dropdown__menu {
-            right: 0;
-            left: auto;
-        }
-    }
-
-    > .active {
-        border-bottom: 2px solid $ink;
-    }
-
-    // an act opens a form, not a page: a button, drawn as the links beside it
-    .dropdown__menu > button {
-        width: 100%;
-        border: 0;
-        background: none;
-        font: inherit;
-        text-align: left;
-        color: $ink;
-        cursor: pointer;
-
-        &:hover,
-        &:focus {
-            background: $hair-soft;
-        }
-    }
-}
-
-// a quick-add bar draws the count on its year rule, so the top bar's gives way
-body:has(.quick-add .year-rule) nav#main-nav .day-of-year {
-    display: none;
-}
-
-// mobile devices — no hover to open a menu with, so a press opens it
-@media (pointer: coarse) {
-    .dropdown__btn:hover + .dropdown__menu,
-    .dropdown__menu:hover {
-        opacity: 1;
-        transform: rotateX(0) translateX(0);
-        visibility: visible;
-        pointer-events: auto;
     }
 }

@@ -85,7 +85,7 @@ class CountsIntegrationTests(Browser):
         # gone once the page is loaded again
         self.page.evaluate("() => { window.sameLoad = true; }")
 
-        # by script: the button sits in a closed menu
+        # by script: the button sits in the launcher's closed list
         self.page.locator(
             f"button[hx-get='{reverse('counts:type_new')}']"
         ).first.evaluate("button => button.click()")
@@ -123,6 +123,19 @@ class CountsIntegrationTests(Browser):
         _open_the_delete_form(self)
 
         assert self.page.evaluate("() => document.activeElement.id") == "delete-form"
+
+    def test_a_closed_delete_form_leaves_the_counter_menu_shut(self):
+        CountTypeFactory(title="-XXX-")
+        self.open("/counts/")
+        _open_the_delete_form(self)
+
+        self.page.keyboard.press("Escape")
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+
+        # the browser gives the focus back as the dialog closes
+        assert not self.page.locator(COUNTER_MENU).evaluate(
+            "menu => menu.matches(':focus-within')"
+        )
 
     @time_machine.travel("1999-06-15")
     def test_a_tab_drawn_during_a_save_shows_the_record(self):

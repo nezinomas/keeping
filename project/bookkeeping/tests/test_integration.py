@@ -651,35 +651,127 @@ class BookkeepingIndex(_Webtest):
 
         assert read(self, raised, took) == expected
 
+    # the chevron opens the menu, the name its page, and a pointer over either nothing
     @parameterized.expand(
         [
-            ("opens_its_form", "forms", 1),
-            ("closes_its_menu", "menu_focused", False),
-            ("leaves_it_closed", "menu_focused_after", False),
+            ("chevron_pressed", lambda test: None, ("/books/", "1999", True)),
+            (
+                "chevron_pressed_again",
+                lambda test: test._year_chevron().click(),
+                ("/books/", "1999", False),
+            ),
+            (
+                "escape",
+                lambda test: test.page.keyboard.press("Escape"),
+                ("/books/", "1999", False),
+            ),
+            (
+                "pressed_outside",
+                lambda test: test.page.mouse.click(700, 600),
+                ("/books/", "1999", False),
+            ),
+            (
+                "a_row_focused",
+                lambda test: test._press_keys("Tab", "Tab"),
+                ("/books/", "1999", True),
+            ),
+            (
+                "tabbed_past_its_end",
+                lambda test: test._leave_the_last_year(),
+                ("/books/", "1999", False),
+            ),
+            (
+                "chevron_pressed_with_a_row_focused",
+                lambda test: (test._press_keys("Tab"), test._year_chevron().click()),
+                ("/books/", "1999", False),
+            ),
+            # a press between the rows, or in Safari on one, focuses no row
+            (
+                "edge_pressed_with_a_row_focused",
+                lambda test: (
+                    test._press_keys("Tab"),
+                    test._year_menu().click(position={"x": 100, "y": 3}),
+                ),
+                ("/books/", "1999", True),
+            ),
+            # the browser may keep the page whole for Back
+            (
+                "page_left",
+                lambda test: test.page.evaluate(
+                    "() => window.dispatchEvent(new PageTransitionEvent('pagehide'))"
+                ),
+                ("/books/", "1999", False),
+            ),
+            (
+                "a_year_picked",
+                lambda test: test._year_menu().get_by_text("2001").click(),
+                ("/books/", "2001", False),
+            ),
         ]
     )
-    def test_a_pressed_nav_act_opens_its_form_and_closes_its_menu(
-        self, _, role, expected
-    ):
-        url = reverse("incomes:new")
-        self.open("/")
-        act = self.page.locator(f"#main-nav button[hx-get='{url}']").first
-        menu = act.locator("xpath=ancestor::div[@class='dropdown']").first
-        menu.locator(".dropdown__btn").first.click()
-        act.wait_for(state="visible", timeout=2000)
-        act.click()
-        self.wait_until_idle()
-        forms = self.page.locator("#mainModal .modal-form").count()
-        menu_focused = menu.evaluate("(e) => e.matches(':focus-within')")
-        self.page.keyboard.press("Escape")
-        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+    @time_machine.travel("2003-06-15")
+    def test_a_press_on_its_chevron_opens_the_year_menu(self, _, then, expected):
+        self.open("/books/")
+        self._year_chevron().click()
 
-        assert {
-            "forms": forms,
-            "menu_focused": menu_focused,
-            # the browser gives the focus back as the dialog closes
-            "menu_focused_after": menu.evaluate("(e) => e.matches(':focus-within')"),
-        }[role] == expected
+        then(self)
+        self.wait_until_idle()
+
+        assert (
+            self.page.url.removeprefix(self.live_server_url),
+            self._year_name().text_content().strip(),
+            self._year_menu().is_visible(),
+        ) == expected
+
+    @parameterized.expand(
+        [
+            ("name", lambda test: test._year_name().hover(), ("/books/", False)),
+            ("chevron", lambda test: test._year_chevron().hover(), ("/books/", False)),
+            ("name_pressed", lambda test: test._year_name().click(), ("/", False)),
+        ]
+    )
+    @time_machine.travel("2003-06-15")
+    def test_the_year_menu_stays_shut(self, _, act, expected):
+        self.open("/books/")
+
+        act(self)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert (
+            self.page.url.removeprefix(self.live_server_url),
+            self._year_menu().is_visible(),
+        ) == expected
+
+    # another window takes the focus from a row, and no element of the page gets it
+    @time_machine.travel("2003-06-15")
+    def test_the_year_menu_outlasts_a_lost_focus(self):
+        errors = self.watch_page_errors()
+        self.open("/books/")
+        self._year_chevron().click()
+        self._press_keys("Tab")
+
+        self.page.evaluate("() => document.activeElement.blur()")
+        self.wait_two_frames()
+
+        assert (self._year_menu().is_visible(), errors) == (True, [])
+
+    def _press_keys(self, *keys):
+        for key in keys:
+            self.page.keyboard.press(key)
+
+    def _leave_the_last_year(self):
+        self._year_menu().locator("a").last.focus()
+        self._press_keys("Tab")
+
+    def _year_name(self):
+        return self.page.locator('#main-nav a[href="/"]')
+
+    def _year_chevron(self):
+        return self.page.locator('#main-nav [popovertarget="menu-bookkeeping"]')
+
+    def _year_menu(self):
+        return self.page.locator("#menu-bookkeeping")
 
     # its bars named biggest first; a year with no expenses draws no figure
     @parameterized.expand(

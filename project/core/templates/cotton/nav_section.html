@@ -1,0 +1,7 @@
+{% load required %}
+<c-vars section="" url="" tabs="" />
+
+<div>
+    <a href="{{ url|required:"url" }}"{% if section in nav_active %} class="active"{% endif %}>{{ slot }}</a>
+    <c-tab-menu :tabs="tabs" />
+</div>

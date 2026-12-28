@@ -47,6 +47,14 @@ wrapped in `.panel__control`, at the line's right end; in a Closed fold, above t
 closed table. Drawn in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
 
+**Main menu**:
+The row at the top of every page, `nav#main-nav`, in tiers: the Selected year and the
+remembered month; what is opened often; *Daugiau*, which holds the rest with their Tabs;
+the user at the right. A name opens its page and the chevron beside it its menu, a
+Dropdown; a name with no page (*Daugiau*, the user's) opens its menu itself. A menu with
+no row has no chevron.
+_Avoid_: toolbar
+
 **Modal**:
 The `<dialog>` a form or an image opens in, over the page, and `js/modal.js`, which opens
 and closes it.
@@ -162,7 +170,7 @@ year's length (365 or 366) at its end. *34-oji diena* ends at today, only while 
 is running: a past year is all ink, a Coming year all hair, both with the length alone.
 Early in the year it starts at the bar's left edge, over the ink; late in it, it takes
 the length's place. A phone's narrow bar does both for longer.
-_Avoid_: day count, progress bar, day of year (the navbar's)
+_Avoid_: day count, progress bar, day of year
 
 **Add-action**:
 What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))

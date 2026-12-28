@@ -87,7 +87,6 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "project.core.context.years",
                 "project.core.context.yday",
-                "project.core.context.context_months",
                 "project.core.context.context_month",
                 "project.core.context.nav_active",
                 "project.counts.context.counts_menu",

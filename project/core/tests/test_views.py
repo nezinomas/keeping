@@ -40,7 +40,9 @@ HTMX_CONFIG = "<meta name=\"htmx-config\" content='[^']*"
     "year, expect",
     [
         pytest.param(2010, 2010, id="in_range"),
-        pytest.param(1000, 2005, id="before_first_record"),
+        pytest.param(1000, 2005, id="far_before_first_record"),
+        pytest.param(2002, 2005, id="before_first_record"),
+        pytest.param(2003, 2003, id="first_record"),
         pytest.param(2021, 2021, id="coming_year"),
         pytest.param(2022, 2005, id="after_the_coming_year"),
         pytest.param(3000, 2005, id="far_ahead"),
@@ -52,6 +54,8 @@ def test_set_year_saves_only_a_year_the_year_menu_offers(
 ):
     main_user.year = 2005
     main_user.save()
+    main_user.journal.first_record = date(2003, 5, 6)
+    main_user.journal.save()
     client_logged.get(reverse("core:set_year", kwargs={"year": year}))
     main_user.refresh_from_db()
 
@@ -94,11 +98,7 @@ def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
 
 @pytest.fixture(name="base_page", scope="module")
 def fixture_base_page(django_db_setup, draw_once):
-    with (
-        draw_once(date(1999, 1, 1), year=1999) as (_, client),
-        # the day the day_of_year row reads as 34 / 365
-        time_machine.travel("1999-02-03"),
-    ):
+    with draw_once(date(1999, 1, 1), year=1999) as (_, client):
         return client.get(reverse("bookkeeping:tab_overview")).content.decode()
 
 
@@ -126,25 +126,20 @@ def fixture_base_page(django_db_setup, draw_once):
             id="history_reload",
         ),
         pytest.param(
-            rf"<div {hook('day-of-year')}><span>34 / <b>365</b></span></div>",
-            # the navbar's alone: the quick-add bar draws its year rule
-            1,
-            id="day_of_year",
-        ),
-        pytest.param(
-            rf"<div {hook('dropdown__menu')}>\s*"
+            rf"<div {hook('dropdown__menu')}[^>]*>\s*"
             rf'<button type="submit" form="logout">{LOG_OUT}</button>',
             1,
             id="log_out_button",
         ),
         pytest.param(
-            r'</nav>\s*<form id="logout" method="post" action="/logout/">\s*'
+            r'</nav>\s*<form id="logout" method="post" '
+            rf'action="{reverse("users:logout")}">\s*'
             rf'<input {re.escape(CSRF)} value="\w+">\s*</form>',
             1,
             id="log_out_form",
         ),
         pytest.param('id="logout"', 1, id="one_log_out_form"),
-        pytest.param('href="/logout/"', 0, id="no_log_out_link"),
+        pytest.param(f'href="{reverse("users:logout")}"', 0, id="no_log_out_link"),
         pytest.param(
             r'(?s)\A(?:(?!htmx\.min\.js).)*<meta name="htmx-config".*?htmx\.min\.js',
             1,

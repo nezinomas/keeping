@@ -48,28 +48,10 @@ $from-top: 12vh;
 }
 
 .launcher__row {
-    @include tokens.bare-button;
-    padding: 0.45rem $side;
-    font-family: $display;
-    font-size: 0.9375rem;
-    line-height: 1.2;
-    color: $ink;
-    text-align: left;
-    cursor: pointer;
+    @include kinds.dropdown-row;
 
     @include phone {
         min-height: $touch;
-    }
-
-    &:hover,
-    &:focus-visible {
-        background: $hair-soft;
-    }
-
-    // inside the row: the dialog's edge would cut a ring around it
-    &:focus-visible {
-        @include tokens.focus-ring;
-        outline-offset: -2px;
     }
 }
 

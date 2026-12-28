@@ -191,6 +191,32 @@ $chevron-turns: (
     background: $paper;
 }
 
+// A row of a list to press: a Dropdown's, the launcher's.
+@mixin dropdown-row {
+    @include tokens.bare-button;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.45rem 1rem;
+    font-family: $display;
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    color: $ink;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        background: $hair-soft;
+    }
+
+    // inside the row: the frame's edge would cut a ring around it
+    &:focus-visible {
+        @include tokens.focus-ring;
+        outline-offset: -2px;
+    }
+}
+
 // What a dialog lies over.
 @mixin backdrop {
     background: rgba($ink, 0.28);

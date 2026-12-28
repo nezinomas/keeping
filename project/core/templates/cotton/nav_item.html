@@ -1,15 +1,19 @@
 {# defaults, so a page's own url, id or oob in the context fills no item that passes none #}
-{# optional: url, since Pridėti and the user's menu open no page #}
-<c-vars section="" url="" menu="" id="" oob="" />
+{# optional: url, since a name with no page opens its menu itself; lit, for a menu that holds the open section #}
+<c-vars section="" url="" menu="" id="" oob="" lit="" />
 
-<div{% if id %} id="{{ id }}"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}{% if section in nav_active %} class="active"{% endif %}>
-    {% if url %}<a href="{{ url }}">{{ slot }}</a>{% else %}<span>{{ slot }}</span>{% endif %}
-    {% if menu %}
-    <div class="dropdown">
-        <button class="dropdown__btn"></button>
-        <div class="dropdown__menu">
-            {{ menu }}
-        </div>
+<div{% if id %} id="{{ id }}"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}{% if section in nav_active or lit %} class="active"{% endif %}>
+    {% if url %}<a href="{{ url }}">{{ slot }}</a>{% else %}<button class="dropdown__btn" popovertarget="menu-{{ section }}">{{ slot }}</button>{% endif %}
+    {# a menu with no row, a user's with no Counter, has nothing to open #}
+    {% if menu.strip %}
+    {% if url %}<button class="dropdown__btn" popovertarget="menu-{{ section }}" aria-label="{{ slot }}"></button>{% endif %}
+    {# shut as the page is left, or Back brings it up open; and as Tab leaves it, or it hides what is focused #}
+    {# tabindex: a press inside it keeps the focus there #}
+    <div class="dropdown__menu" tabindex="-1" x-data
+         @pagehide.window="$el.hidePopover()"
+         @focusout="const to = $event.relatedTarget; if (to && !$el.contains(to) && to.popoverTargetElement !== $el) $el.hidePopover()"
+         id="menu-{{ section }}" popover>
+        {{ menu }}
     </div>
     {% endif %}
 </div>

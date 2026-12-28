@@ -655,10 +655,10 @@ class Expenses(Browser):
         # the first: a second picker's day would throw before the test counts them
         days.get_by_text("15", exact=True).first.click()
 
-    def _leave_a_form_of_the_menu(self):
+    def _leave_a_form_of_the_launcher(self):
         url = reverse("expenses:new")
-        # not a pointer: the menu's act is hidden until its menu is hovered
-        self.page.locator(f'#main-nav button[hx-get="{url}"]').evaluate(
+        # not a pointer: the launcher's row is hidden until the list opens
+        self.page.locator(f'#launcher button[hx-get="{url}"]').evaluate(
             "b => b.click()"
         )
         self.wait_until_idle()
@@ -669,7 +669,7 @@ class Expenses(Browser):
     @parameterized.expand(
         [
             ("as_loaded", _do_nothing),
-            ("after_a_form", _leave_a_form_of_the_menu),
+            ("after_a_form", _leave_a_form_of_the_launcher),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -690,7 +690,7 @@ class Expenses(Browser):
     def test_a_receipts_date_typed_after_a_form_reaches_no_destroyed_picker(self):
         errors = self.watch_page_errors()
         self.open(reverse("expenses:import"))
-        self._leave_a_form_of_the_menu()
+        self._leave_a_form_of_the_launcher()
 
         self.page.locator("#id_date").fill("1999-05-05")
 

@@ -9,7 +9,7 @@ class SettingsTab(Tab):
 
 
 class SettingsFormTab(NamedReloadTab, SettingsTab):
-    # the header's Add menu sends `reload`, which would redraw a half-typed form
+    # the launcher's adds send `reload`, which would redraw a half-typed form
     pass
 
 
