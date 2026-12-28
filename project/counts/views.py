@@ -4,7 +4,7 @@ from django.db.models import Min
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import pgettext_lazy
+from django.utils.translation import ngettext, pgettext_lazy
 
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
@@ -232,10 +232,13 @@ class CounterDelete(HxSuccessRedirectMixin, DeleteViewMixin):
         if not first:
             return ""
 
-        return _(
-            "Deleting %(counter)s also deletes %(count)s records made since %(year)s."
+        count = records.count()
+        return ngettext(
+            "Deleting %(counter)s also deletes %(count)s record made since %(year)s.",
+            "Deleting %(counter)s also deletes %(count)s records made since %(year)s.",
+            count,
         ) % {
             "counter": self.object.title,
-            "count": records.count(),
+            "count": count,
             "year": first.year,
         }

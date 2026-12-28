@@ -1327,24 +1327,29 @@ def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
 
 
 @pytest.mark.parametrize(
-    "days, paragraphs",
+    "days, warning",
     [
         pytest.param(
             [date(1974, 1, 1), date(1999, 1, 1)],
-            [
-                "Ar tikrai norite ištrinti: <strong>Kava</strong>?",
-                "Ištrynus Kava bus ištrinta ir 2 įrašų, sukurtų nuo 1974.",
-            ],
-            id="its_records",
+            ["Ištrynus Kava bus ištrinti ir 2 įrašai, sukurti nuo 1974."],
+            id="two_records",
+        ),
+        pytest.param(
+            [date(1974, 1, 1)],
+            ["Ištrynus Kava bus ištrintas ir 1 įrašas, sukurtas nuo 1974."],
+            id="one_record",
+        ),
+        pytest.param(
+            [date(year, 1, 1) for year in range(1974, 1984)],
+            ["Ištrynus Kava bus ištrinta ir 10 įrašų, sukurtų nuo 1974."],
+            id="ten_records",
         ),
         # no records: the question alone stands above the typed title
-        pytest.param(
-            [], ["Ar tikrai norite ištrinti: <strong>Kava</strong>?"], id="none"
-        ),
+        pytest.param([], [], id="none"),
     ],
 )
 def test_a_counter_delete_names_the_records_it_takes_above_the_title_to_type(
-    client_logged, days, paragraphs
+    client_logged, days, warning
 ):
     obj = CountTypeFactory(title="Kava")
     for day in days:
@@ -1356,10 +1361,10 @@ def test_a_counter_delete_names_the_records_it_takes_above_the_title_to_type(
     actual = client_logged.get(url).content.decode("utf-8")
 
     above_the_title = re.search(r"<form\b.*?<label", actual, re.S)[0]
-    assert (
-        re.findall(r"<p>\s*((?:(?!<p>).)*?)\s*</p>", above_the_title, re.S)
-        == paragraphs
-    )
+    assert re.findall(r"<p>\s*((?:(?!<p>).)*?)\s*</p>", above_the_title, re.S) == [
+        "Ar tikrai norite ištrinti: <strong>Kava</strong>?",
+        *warning,
+    ]
 
 
 def _counter_delete_form():
