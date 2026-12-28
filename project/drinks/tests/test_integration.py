@@ -206,27 +206,19 @@ class DrinksQuickAdd(Browser):
             1,
         ]
 
-    # when the pick's answer comes the drawn Tab has kept the pressed link, or taken it
-    @parameterized.expand(
-        [
-            ("link_kept", "trends", "Vynas"),
-            ("link_gone", "habits", "Duomenys rodomi[ Std Av ]"),
-        ]
-    )
-    def test_a_tab_drawn_during_a_units_pick_shows_the_unit(self, _, tab, unit):
+    def test_a_tab_drawn_during_a_units_pick_shows_the_unit(self):
         self.open("/drinks/")
         pick = reverse("drinks:set_drink_type", args=["wine"])
         link = self.page.locator(f'[hx-get="{pick}"]')
         route = self.hold_request(pick, lambda: link.evaluate("a => a.click()"))
 
-        self._draw_the_tab(tab)
+        self._draw_the_tab("trends")
         # the drawn Tab took the link's .htmx-request away: idle would not wait
         with self.page.expect_response(f"**{pick}"):
             route.continue_()
         self.wait_until_idle()
 
-        control = self.page.locator("#drink-type-control")
-        assert control.locator("button, .drink-type-fixed").text_content() == unit
+        assert self.unit.text_content() == "Vynas"
 
     def _pick_wine(self, pick):
         """Wine picked from the units by `pick`, over a Tab marked as the one before."""

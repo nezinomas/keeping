@@ -297,6 +297,22 @@ class ReadingShelf(Browser):
 
         assert read(self, first) == expected
 
+    # the undo's answer comes once the drawn Tab has taken its button off the page
+    def test_a_tab_drawn_during_an_undo_shows_the_book_unfinished(self):
+        self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        route = self.hold_request("/undo/", self.page.locator(UNDO).click)
+        self.page.locator("#tab-data").evaluate("tab => tab.click()")
+        self.page.locator(".reading-shelf__spine", has_text="Pirma").wait_for(
+            state="detached"
+        )
+
+        with self.page.expect_response("**/undo/"):
+            route.continue_()
+        self._settle()
+
+        assert self._shelf() == ["„Antra”", "„Pirma”"]
+
     # three seconds in, a second finish takes the note and restarts the six: 8 s after
     # the first, 5 s after the second, its note stands; 1.5 s more and the Tab reloaded
     @parameterized.expand(
