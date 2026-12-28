@@ -15,7 +15,8 @@ load that fails leaves the address and the title as they were. A clicked GET int
 `#tab_content` replaces any still in flight, so the last control clicked is the one drawn.
 A save's reload waits for a clicked load, and a later click cancels one already sent.
 Either way the Tab drawn is then asked for, unless a click made after that reload was sent
-drew it whole, or it holds a form saved into it.
+drew it whole, or it holds a form saved into it. A reload that sends the Tab's fields
+(`reload_fields`, Detali's orders) also waits for a part of the Tab still loading.
 _Avoid_: page, section, view, panel
 
 **Panel**:
