@@ -15,14 +15,12 @@
     </div>
 
     <div class="modal-footer">
+        <c-modal-close />
+
         {% if not send %}
             <button type="submit" id="submit" class="button-secondary button-primary">
                 {% translate 'Send invitation' %}
             </button>
         {% endif %}
-
-        <button type="button" class="button-active button-quiet modal-close">
-            {% translate 'Close' %}
-        </button>
     </div>
 </form>

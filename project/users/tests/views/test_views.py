@@ -28,7 +28,7 @@ ANN_LOGIN = {"username": "ann", "password": "ann-pass"}
 
 
 def _as_ann(user):
-    user.username = "ann"
+    user.username = ANN_LOGIN["username"]
     user.email = "ann@ann.lt"
     user.set_password(ANN_LOGIN["password"])
     user.save()
@@ -523,7 +523,17 @@ def _stale_confirm_url():
     return url
 
 
-CLOSE_BUTTON = element("button", "button-active", "button-quiet", "modal-close")
+CLOSE_BUTTON = (
+    element("button", "button-active", "button-quiet", "modal-close")
+    + r'(?=[^>]*\stype="button")(?![^>]*\s(?:autofocus|disabled)\b)'
+    r"[^>]*>\s*Uždaryti\s*</button>"
+)
+# the invite's form from its tag to its footer's close button, no `</form>` between
+INVITE_TO_CLOSE = (
+    rf"{element('form', 'modal-form')}"
+    r'(?=[^>]*\sid="invite-form")(?=[^>]*\stabindex="-1")(?s:(?:(?!</form>).)*)'
+    rf"{element('div', 'modal-footer')}[^>]*>\s*{CLOSE_BUTTON}\s*"
+)
 # a control that submits its form: invite's submit (`id="submit"`), a button not
 # typed `button` or `reset` (a bare `<button>` submits), a submit or image input
 SUBMIT_CONTROL = (
@@ -733,10 +743,7 @@ def _member(request):
         pytest.param(
             _member,
             lambda: reverse("users:invite"),
-            lambda: (
-                rf"{CLOSE_BUTTON}"
-                r"[^>]*>\s*Uždaryti\s*</button>"
-            ),
+            lambda: CLOSE_BUTTON,
             1,
             id="invite_close_button",
         ),
@@ -754,9 +761,10 @@ def _member(request):
             _member,
             lambda: reverse("users:invite"),
             lambda: (
+                rf"{INVITE_TO_CLOSE}"
                 rf"{element('button', 'button-secondary', 'button-primary')}"
                 r'[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
-                r"\s*Siųsti pakvietimą\s*</button>"
+                r"\s*Siųsti pakvietimą\s*</button>\s*</div>\s*</form>"
             ),
             1,
             id="invite_draws_its_submit",
@@ -764,10 +772,7 @@ def _member(request):
         pytest.param(
             _member,
             lambda: reverse("users:invite_done"),
-            lambda: (
-                rf"{element('div', 'modal-footer')}[^>]*>\s*"
-                rf"{CLOSE_BUTTON}[^>]*>\s*Uždaryti\s*</button>\s*</div>"
-            ),
+            lambda: rf"{INVITE_TO_CLOSE}</div>\s*</form>",
             1,
             id="invite_done_draws_no_submit",
         ),
@@ -894,7 +899,7 @@ def _inputs(markup):
         "invite",
     ],
 )
-def test_form_inputs(client_logged, url, inputs):
+def test_a_page_draws_its_inputs_in_its_one_form(client_logged, url, inputs):
     content = client_logged.get(url(), follow=True).content.decode("utf-8")
 
     assert (

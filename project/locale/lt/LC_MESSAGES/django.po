@@ -883,7 +883,6 @@ msgid "The same accounts are selected."
 msgstr "Pasirinktos vienodos sąskaitos."
 
 #: .\project\core\templates\cotton\modal_close_mark.html:1
-#: .\project\users\templates\users\invite.html:25
 #: .\project\core\templates\cotton\modal_close.html:1
 msgid "Close"
 msgstr "Uždaryti"
@@ -2231,7 +2230,7 @@ msgstr "Pakvietimas"
 msgid "Email sent"
 msgstr "Laiškas išsiųstas"
 
-#: .\project\users\templates\users\invite.html:20
+#: .\project\users\templates\users\invite.html:22
 msgid "Send invitation"
 msgstr "Siųsti pakvietimą"
 
