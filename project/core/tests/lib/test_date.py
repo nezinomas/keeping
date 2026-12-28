@@ -105,6 +105,26 @@ def test_set_year_for_month(main_user, today, expect):
 
 
 @pytest.mark.parametrize(
+    "today, expect",
+    [
+        pytest.param(date(2000, 1, 1), (2000, range(1, 367), 1), id="leap_first_day"),
+        pytest.param(date(2000, 2, 29), (2000, range(1, 367), 60), id="leap_day"),
+        pytest.param(
+            date(2000, 12, 31), (2000, range(1, 367), 366), id="leap_last_day"
+        ),
+        pytest.param(date(1999, 1, 1), (1999, range(1, 366), 1), id="common_first_day"),
+        pytest.param(
+            date(1999, 12, 31), (1999, range(1, 366), 365), id="common_last_day"
+        ),
+    ],
+)
+def test_year_cover_counts_the_days_to_today(today, expect):
+    cover = lib_date.year_cover(today)
+
+    assert (cover.year, cover.days, cover.today) == expect
+
+
+@pytest.mark.parametrize(
     "today, months, expect",
     [
         (date(2020, 2, 15), 6, (date(2019, 8, 1), date(2020, 1, 31))),

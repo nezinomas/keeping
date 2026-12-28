@@ -5,6 +5,14 @@
 
 {% block body %}
 
-<main class="paper-skin user-grid">{% block content %}{% endblock content %}</main>
+<main class="paper-skin user-grid">
+    <section class="year-cover">
+        <p class="year-cover__year">{{ cover.year }}</p>
+        <div class="year-cover__days" aria-hidden="true">{% for day in cover.days %}<i{% if day < cover.today %} class="gone"{% elif day == cover.today %} class="today"{% endif %}></i>{% endfor %}</div>
+        <p class="year-cover__caption"><span>{{ first_month }}</span><span>{{ cover.today }} / {{ cover.days|length }}</span><span>{{ last_month }}</span></p>
+    </section>
+
+    {% block content %}{% endblock content %}
+</main>
 
 {% endblock %}
