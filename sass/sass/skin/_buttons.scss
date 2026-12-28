@@ -41,6 +41,19 @@
     }
 }
 
+@mixin quiet {
+    @include form-button;
+    border-color: transparent;
+    background: none;
+    color: $ink-muted;
+
+    &:hover {
+        color: $ink;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+}
+
 // a primary keeps the old class beside its own, and is no plain button
 .button-secondary:where(:not(.button-primary)) {
     @include tokens.button;
@@ -83,16 +96,7 @@
 }
 
 .button-quiet {
-    @include form-button;
-    border-color: transparent;
-    background: none;
-    color: $ink-muted;
-
-    &:hover {
-        color: $ink;
-        text-decoration: underline;
-        text-underline-offset: 3px;
-    }
+    @include quiet;
 }
 
 // after the roles: a button with nothing to press looks the same in each
@@ -106,6 +110,12 @@
         color: $ink-faint;
         text-decoration: none;
         cursor: not-allowed;
+
+        &::before {
+            @media (forced-colors: active) {
+                background: GrayText;
+            }
+        }
     }
 }
 

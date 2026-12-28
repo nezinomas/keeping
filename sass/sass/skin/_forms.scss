@@ -195,6 +195,10 @@ textarea.form-control {
         right: $field-inset;
         color: $ink-muted;
         pointer-events: none;
+
+        @media (forced-colors: active) {
+            background: FieldText;
+        }
     }
 }
 
@@ -273,7 +277,7 @@ textarea.form-control {
             background: CanvasText;
 
             &[type="checkbox"]::before {
-                color: Canvas;
+                background: Canvas;
             }
 
             &[type="radio"] {
@@ -491,8 +495,4 @@ textarea.form-control {
             }
         }
     }
-}
-
-.litepicker [class^="container__"] * {
-    font-size: 0.75rem !important; // over the vendored sheet's own
 }
