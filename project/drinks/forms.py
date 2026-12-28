@@ -165,10 +165,13 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        year_from = cleaned.get("year_from")
-        year_to = cleaned.get("year_to")
 
         add_no_records_errors(self, ("year_from", "year_to"), self._years)
+
+        # read after the check above: a refused year has left cleaned_data, so it
+        # keeps its own error alone
+        year_from = cleaned.get("year_from")
+        year_to = cleaned.get("year_to")
 
         # a reversed range is a mistake to report, not one to correct: swapping
         # it would caption the chart with a range the user never asked for
@@ -195,15 +198,17 @@ class DrinkCompareForm(UserTodayMixin, forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        year1 = cleaned.get("year1")
-        year2 = cleaned.get("year2")
 
         add_no_records_errors(
             self, ("year1", "year2"), DrinkModelService(self.user).years(self.today)
         )
 
+        # read after the check above, as TypicalYearForm does
+        year1 = cleaned.get("year1")
+        year2 = cleaned.get("year2")
+
         msg_different = _("Years must be different")
-        if year1 == year2:
+        if year1 and year1 == year2:
             self.add_error("year1", msg_different)
             self.add_error("year2", msg_different)
 

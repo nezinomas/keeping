@@ -86,8 +86,20 @@
     // the ids match components/_grid's, which this follows
     #historical-data .compare-controls,
     #typical-year .pool-controls {
+        // centred on the fields, not on a line an error has made taller
         .controls-divider {
+            align-self: flex-start;
+            margin-top: calc((40px - 1.75rem) / 2);
             background: $hair;
+        }
+
+        // in the flow, clear of a button on the next line; the containment wraps it at
+        // its field's width instead of widening the field
+        .invalid-feedback {
+            position: static;
+            width: auto;
+            white-space: normal;
+            contain: inline-size;
         }
 
         // as the search row: the fields fill a line, the buttons after them take the next
@@ -100,13 +112,6 @@
                 > div {
                     flex: 1 1 calc(50% - $gap / 6);
                 }
-            }
-
-            // clear of the button under it
-            .invalid-feedback {
-                position: static;
-                width: auto;
-                white-space: normal;
             }
 
             // the years' buttons end their line here
