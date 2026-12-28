@@ -56,15 +56,6 @@ def sample_actions(monkeypatch, settings):
     [
         pytest.param(
             "pill",
-            ':url="url"',
-            "button",
-            "Naujas",
-            'type="button" {shown}hx-get="/url/" hx-target="#mainModal" '
-            'hx-sync="this:drop"',
-            id="pill",
-        ),
-        pytest.param(
-            "pill",
             'action="form"',
             "button",
             "Pridėti",
@@ -95,14 +86,6 @@ def sample_actions(monkeypatch, settings):
         ),
         pytest.param(
             "link",
-            ':url="url"',
-            "a",
-            "Naujas",
-            '{shown}href="/url/"',
-            id="link",
-        ),
-        pytest.param(
-            "link",
             'action="page"',
             "a",
             "Eiti",
@@ -129,10 +112,10 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
 
 
 @pytest.mark.parametrize("component", ["pill", "link"])
-def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
-    source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
+def test_a_quick_add_pill_or_link_without_an_action_fails_loudly(component):
+    source = f'<c-quick-add.{component} url="/url/">Naujas</c-quick-add.{component}>'
 
-    with pytest.raises(ValueError, match="the template value url is empty"):
+    with pytest.raises(ValueError, match="the template value action is empty"):
         render_cotton(source, **PAGE)
 
 
