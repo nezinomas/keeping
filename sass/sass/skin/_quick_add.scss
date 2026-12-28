@@ -12,6 +12,11 @@ body:has(.paper-skin) {
     margin-bottom: 0;
 }
 
+// a field the keyboard reaches stops above the dock, not under it
+html:has(.quick-add) {
+    scroll-padding-bottom: 5rem;
+}
+
 .paper-skin:has(> .quick-add) {
     flex: 1 0 auto;
     display: flex;
@@ -255,6 +260,11 @@ body:has(.paper-skin) {
             align-items: center;
             gap: 0.5rem 1rem;
             min-width: 0;
+
+            // a page with no pill: no row, and no gap above the button
+            &:empty {
+                display: none;
+            }
 
             @include above-phone {
                 grid-column: 2;

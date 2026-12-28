@@ -432,6 +432,38 @@ def nav_tabs(content):
     )
 
 
+def bar_parts(content):
+    """How many of each part of the Quick-add bar a page draws, how many `<div>`s are
+    open where its first bar starts, from `.paper-skin` on, and how many Launcher rows
+    ask for the open Tab."""
+    counts = {
+        name: len(re.findall(rf"<(?:div|button)\b[^>]*{hook(name)}", content))
+        for name in ("quick-add", "year-rule", "quick-add__launch")
+    }
+    above = re.search(
+        rf"<div {hook('paper-skin')}.*?(?=<div {hook('quick-add')})", content, re.S
+    )
+    before = above[0] if above else ""
+    return counts | {
+        "divs open": before.count("<div") - before.count("</div"),
+        "on the open tab": len(
+            re.findall(
+                element("button", "launcher__row") + r"[^>]*\sdata-url=", content
+            )
+        ),
+    }
+
+
+# the one bar of a page that names no Tab, its `.paper-skin`'s own child
+ONE_BAR = {
+    "quick-add": 1,
+    "year-rule": 1,
+    "quick-add__launch": 1,
+    "divs open": 1,
+    "on the open tab": 0,
+}
+
+
 def pills_a_phone_hides(content):
     """(tag, label) of each quick-add pill marked for a phone to hide."""
     return re.findall(
