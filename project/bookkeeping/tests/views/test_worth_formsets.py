@@ -56,6 +56,7 @@ class Worth(NamedTuple):
     owner_factory: type
     worth_factory: type
     owner_field: str
+    owner_label: str
     model: type
     title: str
     duplicate_message: str
@@ -72,6 +73,7 @@ WORTH_FORMSETS = [
             owner_factory=AccountFactory,
             worth_factory=AccountWorthFactory,
             owner_field="account",
+            owner_label="Sąskaita*",
             model=AccountWorth,
             title="Sąskaitų vertė",
             duplicate_message="Pasirinktos vienodos sąskaitos.",
@@ -88,6 +90,7 @@ WORTH_FORMSETS = [
             owner_factory=SavingTypeFactory,
             worth_factory=SavingWorthFactory,
             owner_field="saving_type",
+            owner_label="Fondas*",
             model=SavingWorth,
             title="Fondų vertė",
             duplicate_message="Pasirinkti vienodi fondai.",
@@ -104,6 +107,7 @@ WORTH_FORMSETS = [
             owner_factory=PensionTypeFactory,
             worth_factory=PensionWorthFactory,
             owner_field="pension_type",
+            owner_label="Pensija*",
             model=PensionWorth,
             title="Pensijų vertė",
             duplicate_message="Pasirinktos vienodos pensijos.",
@@ -228,6 +232,27 @@ def test_modal_draws_its_title_over_the_worth_form(client_logged, worth):
         re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", actual),
         bool(re.search(element("div", "worth-form"), actual)),
     ) == ([worth.title], True)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("worth", WORTH_FORMSETS)
+def test_a_worth_form_labels_its_fields(client_logged, worth):
+    worth.owner_factory(title="F1")
+    worth.owner_factory(title="F2")
+
+    actual = client_logged.get(reverse(worth.url)).content.decode("utf-8")
+
+    labels = re.findall(
+        r'<label\b[^>]*\sfor="([^"]*)"[^>]*>(.*?)</label>', actual, re.S
+    )
+    assert [(name, re.sub(r"<[^>]*>|\s", "", text)) for name, text in labels] == [
+        ("id_form-0-date", "Data*"),
+        (f"id_form-0-{worth.owner_field}", worth.owner_label),
+        ("id_form-0-price", "Turiu"),
+        ("id_form-1-date", "Data*"),
+        (f"id_form-1-{worth.owner_field}", worth.owner_label),
+        ("id_form-1-price", "Turiu"),
+    ]
 
 
 @pytest.mark.django_db
