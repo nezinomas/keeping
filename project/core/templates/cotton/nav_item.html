@@ -7,10 +7,6 @@
     {# a menu with no row, a user's with no Counter, has nothing to open #}
     {% if menu.strip %}
     {% if url %}<button class="dropdown__btn" popovertarget="menu-{{ section }}" aria-label="{{ slot }}"></button>{% endif %}
-    {# tabindex: a press inside keeps the keyboard's place #}
-    <div class="dropdown__menu" tabindex="-1"{% include "core/includes/popover_shuts.html" %}
-         id="menu-{{ section }}" popover>
-        {{ menu }}
-    </div>
+    <c-dropdown id="menu-{{ section }}">{{ menu }}</c-dropdown>
     {% endif %}
 </div>

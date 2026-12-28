@@ -1677,7 +1677,7 @@ msgstr ""
 "\n"
 "%(b)svnt%(endb)s - jei gėrimo tipas yra Std Av\n"
 
-#: .\project\drinks\templates\drinks\includes\drink_type.html:11
+#: .\project\drinks\templates\drinks\includes\drink_type.html:12
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 

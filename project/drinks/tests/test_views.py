@@ -35,6 +35,8 @@ from ...core.tests.utils import (
     page_headings,
     paper_page_parts,
     phone_pair,
+    popover_menus,
+    quick_add_bar,
     stat_card_edit_urls,
     stat_card_values,
     stat_cards,
@@ -215,13 +217,20 @@ def test_index_nav_tracks_the_open_tab_in_alpine(index_page):
 @pytest.mark.no_main_user
 def test_index_drink_type_links_ask_without_leaving_the_page(index_page):
     links = re.findall(
-        r'<a\b[^>]* @click="\$el\.blur\(\)"'
-        r' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
-        r' hx-swap="none"',
+        r'<a\b[^>]* href="(/drinks/drink_type/\w+/)" hx-get="([^"]*)"'
+        r' hx-swap="none">([^<]*)</a>',
         index_page,
     )
 
-    assert len(links) == 1
+    assert links == [
+        (f"/drinks/drink_type/{unit}/", f"/drinks/drink_type/{unit}/", label)
+        for unit, label in (
+            ("beer", "Alus"),
+            ("wine", "Vynas"),
+            ("vodka", "Degtinė"),
+            ("stdav", "Std Av"),
+        )
+    ]
 
 
 @pytest.mark.no_main_user
@@ -267,20 +276,16 @@ def test_index_quick_add_preselects_the_users_drink_type(client_logged, main_use
     assert re.findall(r'<option value="(\w+)" selected>', content) == ["wine"]
 
 
-def test_index_select_drink_drop_down_title(main_user, client_logged):
+def test_index_units_open_from_a_button_naming_the_unit(main_user, client_logged):
     main_user.drink_type = "wine"
     main_user.save()
 
     content = client_logged.get(reverse("drinks:index")).content.decode()
 
-    assert re.search(rf"<button {hook('dropdown__btn')}>Vynas</button>", content)
-
-
-@pytest.mark.no_main_user
-def test_index_drink_type_press_closes_the_menu(index_page):
-    # :focus-within holds the menu open, so the press has to drop the focus
-    # beer, wine, vodka, stdav
-    assert index_page.count('@click="$el.blur()"') == 4
+    assert popover_menus(quick_add_bar(content)) == {
+        "buttons": [("drink-type-menu", "Vynas")],
+        "menus": ["drink-type-menu"],
+    }
 
 
 @pytest.mark.parametrize(
@@ -288,7 +293,9 @@ def test_index_drink_type_press_closes_the_menu(index_page):
     [
         pytest.param(
             "drinks:tab_trends",
-            rf"<div {hook('dropdown')}>\s*<button {hook('dropdown__btn')}>Vynas</button>",
+            rf"<div {hook('dropdown')}>\s*"
+            + element("button", "dropdown__btn")
+            + r'[^>]*\spopovertarget="drink-type-menu">Vynas</button>',
             id="choice",
         ),
         pytest.param(
@@ -306,7 +313,7 @@ def test_tab_reload_swaps_the_switcher_out_of_band(
 
     response = client_logged.get(reverse(url_name), HTTP_HX_REQUEST="true")
 
-    oob = r'<div id="drink-type-control" hx-swap-oob="true">'
+    oob = r'<div id="drink-type-control" hx-swap-oob="outerMorph">'
     assert re.search(oob + control, response.content.decode())
 
 
@@ -334,7 +341,7 @@ def test_tab_reading_no_amount_empties_the_control(client_logged):
     response = client_logged.get(reverse("drinks:tab_data"), HTTP_HX_REQUEST="true")
     content = response.content.decode()
 
-    assert '<div id="drink-type-control" hx-swap-oob="true"></div>' in content
+    assert '<div id="drink-type-control" hx-swap-oob="outerMorph"></div>' in content
 
 
 # Tab urls
