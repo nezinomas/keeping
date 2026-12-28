@@ -112,6 +112,8 @@ class Plans(Browser):
             ("past_the_last_year", "2099", ["Right", "Right"], "2100"),
             # a year half typed
             ("before_the_first_year", "19", ["Left", "Right"], "1901"),
+            # a digit too many
+            ("after_the_last_year", "20261", ["Right", "Left"], "2099"),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -128,6 +130,18 @@ class Plans(Browser):
             field.evaluate("field => field === document.activeElement"),
             self.page.locator(".year-picker-dropdown").is_visible(),
         ) == (expected, True, False)
+
+    # on a phone the focus would open its keyboard
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_year_picked_by_a_press_gives_the_field_no_focus(self):
+        field = self._open_a_year_picker("1999")
+
+        self.page.locator(".year-item").get_by_text("2001", exact=True).click()
+
+        assert (field.input_value(), self.page.locator("#id_year:focus").count()) == (
+            "2001",
+            0,
+        )
 
     @parameterized.expand(
         [("filled", "1998", "1998 metai"), ("empty", "", "1999 metai")]
