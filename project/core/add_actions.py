@@ -9,8 +9,8 @@ from django.utils.translation import pgettext_lazy
 class AddAction:
     """What one button adds: `label` is its pill's word, `listed` the launcher's,
     `short` the one for a narrow place. `group` is its launcher group, "" when the
-    launcher leaves it out; `page` marks a page's link, not a form. `tab` is the Tab its
-    url ends in, when the page does not name its open one."""
+    launcher leaves it out; `page` marks a page's link, not a form. `tab` is its
+    url's last arg, the Tab's name, when the page does not name its open one."""
 
     url_name: str
     label: str | Promise
