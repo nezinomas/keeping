@@ -27,18 +27,28 @@
         const address = new URL(location.href);
         address.searchParams.set(field.name, order);
         history.path = address.pathname + address.search;
+        giveTheOpenTab(history.path);
     });
 
-    document.addEventListener('DOMContentLoaded', giveTheOpenTabTheAddress);
-    htmx.on('htmx:after:swap', giveTheOpenTabTheAddress);
+    document.addEventListener('DOMContentLoaded', () => giveTheOpenTab(pageAddress()));
+    htmx.on('htmx:after:swap', function (event) {
+        // a table gone as it settled: the Tab drawn since still carries the old one's name
+        if (event.detail.ctx.target.isConnected) {
+            giveTheOpenTab(pageAddress());
+        }
+    });
 
-    function giveTheOpenTabTheAddress() {
+    function pageAddress() {
+        return location.pathname + location.search;
+    }
+
+    function giveTheOpenTab(address) {
         // a login page drawn into the Tab leaves none open
         const open = document.getElementById('tab-reload')?.dataset.tab;
         if (open) {
             // the reload too: a table a delete took away has no field to send its order
             for (const id of [`tab-${open}`, 'tab-reload']) {
-                document.getElementById(id).setAttribute('hx-get', location.pathname + location.search);
+                document.getElementById(id).setAttribute('hx-get', address);
             }
         }
     }

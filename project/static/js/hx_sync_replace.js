@@ -19,17 +19,17 @@
     // a save's reload asks for the Tab on the page: sent while another loads, it would
     // draw the old one back
     htmx.on('htmx:config:request', function (event) {
+        const ctx = event.detail.ctx;
         const loading = latest.get(TAB_QUEUE);
 
-        if (!isTabReload(event.detail.ctx)) {
-            return;
-        }
-        if (loading && !isTabReload(loading)) {
+        if (isTabReload(ctx) && loading && !isTabReload(loading)) {
             reloadWaits = true;
             earlyLoad = loading;
             event.preventDefault();
-        } else if (partsHoldItsState() && aPartLoads()) {
-            // a part still loads, and the fields it draws are the ones to send
+        } else if (partsHoldItsState() && aPartLoads() && asksForTheOpenTab(ctx)) {
+            // the part still loading draws the state to ask with; the open Tab's button,
+            // pressed last, wins over another Tab's load
+            loading?.request.abort();
             reloadWaits = true;
             event.preventDefault();
         }

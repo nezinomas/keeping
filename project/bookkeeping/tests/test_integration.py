@@ -3061,6 +3061,21 @@ def _opens_another_tab_and_back_then_saves(test):
     _saves_an_expense_of("Vaikas")(test)
 
 
+def _saves_an_expense_then(act):
+    """`act` after a new Type's expenses, which only a Tab asked for later draws."""
+
+    def save_then_act(test):
+        _three_expenses_of("Vaikas")
+        act(test)
+
+    return save_then_act
+
+
+def _opens_another_tab_slowly_then_the_open_one(test):
+    test.hold_request("/detailed/incomes/", test.page.locator("#tab-incomes").click)
+    test.page.locator("#tab-expenses").click()
+
+
 TWO_SORTS = (_sorts("maistas", "title"), _sorts("namai", "3"))
 TWO_SORTED = "/detailed/expenses/?order-maistas=title&order-namai=3"
 # (the address, the order of each table drawn)
@@ -3168,7 +3183,7 @@ class BookkeepingDetailedSorts(_Webtest):
         assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (expected, [])
 
     # `first`'s answer lands after `second`, whose own is drawn unless it waits for
-    # `first`'s; a save's reload that waited is still sent, so its type is drawn
+    # `first`'s; a Tab's load that waited is still sent, so a type saved is drawn
     @parameterized.expand(
         [
             (
@@ -3219,11 +3234,35 @@ class BookkeepingDetailedSorts(_Webtest):
                 "sort_during_the_open_tabs_own_load",
                 "/detailed/expenses/",
                 lambda test: test.page.locator("#tab-expenses").click(),
-                _sorts("maistas", "title"),
+                _saves_an_expense_then(_sorts("maistas", "title")),
                 "[aria-sort] > #detailed-maistas-table-sort-title",
                 [
                     "/detailed/expenses/?order-maistas=title",
-                    {"maistas": "title", "namai": "total_col"},
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "open_tab_during_a_sort",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _saves_an_expense_then(
+                    lambda test: test.page.locator("#tab-expenses").click()
+                ),
+                "#tab_content",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "open_tab_over_another_tabs_load_during_a_sort",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _saves_an_expense_then(_opens_another_tab_slowly_then_the_open_one),
+                "#tab_content",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
                 ],
             ),
             (
@@ -3264,9 +3303,7 @@ class BookkeepingDetailedSorts(_Webtest):
                 "/detailed/incomes/",
                 lambda test: test.page.locator("#tab-incomes").click(),
                 _sorts("maistas", "title"),
-                # the Tab still loading stays the one marked
-                ".paper-skin:has(#tab-incomes.active)"
-                " [aria-sort] > #detailed-maistas-table-sort-title",
+                "[aria-sort] > #detailed-maistas-table-sort-title",
                 ["/detailed/incomes/", {"income": "total_col"}],
             ),
         ]
@@ -3285,6 +3322,102 @@ class BookkeepingDetailedSorts(_Webtest):
         )
 
         assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (expected, [])
+
+    # the open Tab, asked for before the sort was drawn, would answer with no order
+    @time_machine.travel("1999-06-15")
+    def test_the_open_tab_answered_after_a_sort_keeps_its_order(self):
+        self._open_a_table_of_each_tab("expenses")
+        answers = []
+        self.page.route(
+            "**/detailed/expenses/",
+            lambda route: answers.append((route, route.fetch())),
+        )
+        sort = self.hold_request(
+            "/detailed/expenses/maistas/*", lambda: _sorts("maistas", "title")(self)
+        )
+
+        self.page.locator("#tab-expenses").click()
+        sort.continue_()
+        self.page.locator("[aria-sort] > #detailed-maistas-table-sort-title").wait_for()
+        for route, response in answers:
+            route.fulfill(response=response)
+        self.wait_until_idle()
+
+        assert self.page.evaluate(ADDRESS_AND_ORDERS) == [
+            "/detailed/expenses/?order-maistas=title",
+            {"maistas": "title", "namai": "total_col"},
+        ]
+
+    # htmx keeps an old element's attributes on the new one of its id until it settles
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_settling_as_another_tab_is_drawn_leaves_its_tabs_address(self):
+        errors = self._open_a_table_of_each_tab("expenses")
+        self.page.evaluate("htmx.config.defaultSettleDelay = 1000")
+        sort = self.hold_request(
+            "/detailed/expenses/maistas/*", lambda: _sorts("maistas", "title")(self)
+        )
+        other_tab = self.hold_request(
+            "/detailed/incomes/", self.page.locator("#tab-incomes").click
+        )
+        sort.continue_()
+        self.page.locator("[aria-sort] > #detailed-maistas-table-sort-title").wait_for()
+        other_tab.continue_()
+        self.page.locator("#detailed-income-table-sort-title").wait_for()
+        self.wait_until_idle()
+
+        self.click_tab("expenses")
+        self.wait_until_idle()
+
+        assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (
+            [
+                "/detailed/expenses/?order-maistas=title",
+                {"maistas": "title", "namai": "total_col"},
+            ],
+            [],
+        )
+
+    # read while the Tab's answer is held, the sort's request ended
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_stays_marked_as_a_sort_is_drawn_before_it(self):
+        self._open_a_table_of_each_tab("expenses")
+        marked = []
+
+        def sort_then_read_the_mark():
+            _sorts("maistas", "title")(self)
+            self.page.locator(
+                "[aria-sort] > #detailed-maistas-table-sort-title"
+            ).wait_for()
+            self.wait_two_frames()
+            marked.extend(
+                self.page.locator("[role=tab].active").evaluate_all(
+                    "tabs => tabs.map(tab => tab.id)"
+                )
+            )
+
+        self.race(
+            "/detailed/incomes/",
+            self.page.locator("#tab-incomes").click,
+            sort_then_read_the_mark,
+            "() => true",
+        )
+
+        assert marked == ["tab-incomes"]
+
+    # held as a press during a sort is, it would be sent by the save's reload, which
+    # shows no loader
+    @time_machine.travel("1999-06-15")
+    def test_the_open_tab_pressed_twice_shows_the_loader(self):
+        self._open_a_table_of_each_tab("expenses")
+        press = self.page.locator("#tab-expenses").click
+        first = self.hold_request("/detailed/expenses/", press)
+
+        second = self.hold_request("/detailed/expenses/*", press)
+        self.wait_two_frames()
+        loading = self.page.locator("#indicator.htmx-request").count()
+        for route in (first, second):
+            route.continue_()
+
+        assert loading == 1
 
     # the login page, answered in the table's place, names no order
     @time_machine.travel("1999-06-15")
