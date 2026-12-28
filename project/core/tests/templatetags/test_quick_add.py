@@ -302,17 +302,24 @@ def test_the_launcher_says_what_it_takes():
 
     assert (
         re.findall(
-            rf'<button type="button" {hook("quick-add__launch")}[^>]* aria-keyshortcuts="([^"]*)"'
-            r"[^>]*>([^<]*)<kbd[^>]*>([^<]*)</kbd>",
+            rf'<button type="button" {hook("quick-add__launch")}([^>]*)>([^<]*)'
+            r"<kbd([^>]*)>([^<]*)</kbd>",
             content,
         ),
         re.findall(r'<dialog id="launcher"[^>]* aria-label="([^"]*)"', content),
-        re.findall(r'<input [^>]*placeholder="([^"]*)" aria-label="([^"]*)"', content),
+        re.findall(r'<input type="text" class="[^"]*"([^>]*)>', content),
         re.findall(rf"<p {hook('launcher__foot')}>([^<]*)</p>", content),
     ) == (
-        [("Control+K Meta+K", "Pridėti", "Ctrl K")],
+        [
+            (
+                ' aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"',
+                "Pridėti",
+                ' aria-hidden="true"',
+                "Ctrl K",
+            )
+        ],
         ["Ką pridėti?"],
-        [("Ką pridėti?", "Ką pridėti?")],
+        [' autocomplete="off" placeholder="Ką pridėti?" aria-label="Ką pridėti?"'],
         ["Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"],
     )
 
