@@ -18,6 +18,24 @@
     outline-offset: 2px;
 }
 
+// A box scrolled sideways: its right edge fades while more lies past it. One that fits
+// has no scroll timeline to run on, so it draws no fade.
+@mixin edge-fade {
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self inline);
+}
+
+@keyframes edge-fade {
+    from,
+    96% {
+        mask-image: linear-gradient(to left, transparent, #000 2rem);
+    }
+
+    to {
+        mask-image: none;
+    }
+}
+
 // A Panel's, a table's or a dialog's title.
 @mixin title {
     font-family: $display;

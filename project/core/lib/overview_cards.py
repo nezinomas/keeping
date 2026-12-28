@@ -114,6 +114,7 @@ class OverviewCards:
         return StatCard(
             title=title,
             value=largest["title"],
+            is_word=True,
             note=_("%(share)s of the year's total")
             % {"share": share(largest["sum"], total)},
             explanation=(self.largest_type_explanation,),

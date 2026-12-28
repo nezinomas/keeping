@@ -82,6 +82,10 @@ def test_largest_type_names_the_type_and_its_share(year, note):
     assert card.explanation == (EXPLANATION,)
 
 
+def test_only_the_largest_type_reads_a_word():
+    assert [card.is_word for card in _cards().values()] == [False, False, True]
+
+
 def test_an_empty_year_is_three_empty_cards():
     cards = _cards(year=[]).values()
 
