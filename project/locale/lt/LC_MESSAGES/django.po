@@ -1260,11 +1260,11 @@ msgstr "Gėrimo tipas"
 msgid "%(year)s already has a goal."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\drinks\forms.py:176
+#: .\project\drinks\forms.py:179
 msgid "Years must be in order"
 msgstr "Metai turi būti didėjimo tvarka"
 
-#: .\project\drinks\forms.py:205
+#: .\project\drinks\forms.py:210
 msgid "Years must be different"
 msgstr "Metai turi būti skirtingi"
 
