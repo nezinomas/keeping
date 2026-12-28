@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.urls import include, path
 
 from ...add_actions import ADD_ACTIONS, AddAction
 from ..utils import hook, render_cotton, split_class
@@ -11,17 +12,27 @@ PAGE = {
     "tab": "data",
     "phone": "hidden",
     "action": "income",
+    "pk": 9,
+    "open_tab": "open_tab",
     "short": "short",
     "row": {"url": "/row/", "label": "row", "short": "row"},
 }
 
+# the sample actions' addresses: core's own, and one naming an object and a Tab
+urlpatterns = [
+    path("", include("project.core.urls")),
+    path("<int:pk>/new/<slug:tab>/", lambda request: None, name="sample"),
+]
+
 
 @pytest.fixture
-def sample_actions(monkeypatch):
+def sample_actions(monkeypatch, settings):
+    settings.ROOT_URLCONF = __name__
     rows = {
         "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
         "page": AddAction("core:modal_image", "Eiti", page=True),
         "wordy": AddAction("core:modal_image", "Ilgas"),
+        "tabbed": AddAction("sample", "Įrašas", tab="index"),
     }
     for key, row in rows.items():
         monkeypatch.setitem(ADD_ACTIONS, key, row)
@@ -69,6 +80,18 @@ def sample_actions(monkeypatch):
             'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
             'hx-sync="this:drop"',
             id="pill-short",
+        ),
+        # a queue per Tab: one on the pill would drop a press made on another Tab
+        pytest.param(
+            "pill",
+            'action="tabbed" :pk="7" open_tab',
+            "button",
+            "Įrašas",
+            'type="button" {shown}data-url="/7/new/TAB/" '
+            "@click=\"htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), "
+            "{{source: $el, target: '#mainModal'}})\" "
+            ':hx-sync="`#tab-${{tab}}:drop`"',
+            id="pill-on-the-open-tab",
         ),
         pytest.param(
             "link",

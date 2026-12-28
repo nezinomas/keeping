@@ -1,15 +1,16 @@
 from django.utils import translation
+from django.utils.functional import Promise
 
 from ..add_actions import ADD_ACTIONS, AddAction
 from ..templatetags.quick_add import add_action
 
-# the url args a page's object gives
-PAGE_ARGS = {"record": (7, "index")}
+# the page's object and open Tab a url names
+PAGE_ARGS = {"record": {"pk": 7, "open_tab": True}}
 
 
 def test_each_add_action_is_a_whole_row():
     drawn = {
-        key: add_action(key, *PAGE_ARGS.get(key, ()), page=action.page)
+        key: add_action(key, page=action.page, **PAGE_ARGS.get(key, {}))
         for key, action in ADD_ACTIONS.items()
     }
 
@@ -274,8 +275,17 @@ def test_each_add_action_is_a_whole_row():
         ),
         (
             "record",
-            "/counts/7/new/index/",
+            "/counts/7/new/TAB/",
             "Pridėti įrašą",
+            "",
+            "",
+            "",
+            False,
+        ),
+        (
+            "invite",
+            "/invite/",
+            "Siųsti pakvietimo nuorodą",
             "",
             "",
             "",
@@ -291,6 +301,17 @@ def test_an_actions_words_follow_the_readers_language():
         words = [str(action.label), str(action.listed), str(action.short)]
 
     assert words == ["Add expense", "Expenses", "Expenses"]
+
+
+def test_no_word_is_read_at_import():
+    words = [
+        (key, word)
+        for key, action in ADD_ACTIONS.items()
+        for word in (action.label, action.listed, action.short)
+        if word
+    ]
+
+    assert [(key, word) for key, word in words if not isinstance(word, Promise)] == []
 
 
 def test_a_pages_args_follow_the_rows_own(monkeypatch):

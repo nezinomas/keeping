@@ -460,12 +460,12 @@ msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
 
-#: .\project\core\add_actions.py:38
+#: .\project\core\add_actions.py:40
 msgctxt "drink button"
 msgid "Drinks"
 msgstr "Gėrimą"
 
-#: .\project\core\add_actions.py:110
+#: .\project\core\add_actions.py:112
 msgctxt "counter button"
 msgid "Counter"
 msgstr "Skaitiklį"
@@ -2314,6 +2314,7 @@ msgstr "Svetainės nustatymai"
 msgid "Users"
 msgstr "Vartotojai"
 
+#: .\project\core\add_actions.py:134
 #: .\project\users\templates\users\settings_index.html:11
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"

@@ -10,11 +10,18 @@ register = template.Library()
 
 @register.simple_tag
 def add_action(
-    key: str, *args, page: bool, short: bool = False, url: str = ""
+    key: str,
+    pk: int | str = "",
+    *,
+    page: bool,
+    short: bool = False,
+    open_tab: bool = False,
+    url: str = "",
 ) -> AddAction:
-    """The row `key` with its url reversed, `args` after its own; `page` is the kind the
-    caller draws (a link or a pill), `short` asks for its short word, `url` is the one
-    given beside the key."""
+    """The row `key` with its url reversed: its own args, the page's object `pk`, then
+    its Tab, `TAB` under `open_tab` for the open one's name. `page` is the kind the
+    caller draws (a link or a pill), `short` asks for its short word. A `url`
+    is refused: the row has its own."""
     action = ADD_ACTIONS[key]
     if url:
         raise ValueError(f"the add-action {key} has its own url: pass no other")
@@ -28,4 +35,6 @@ def add_action(
     if short and not action.short:
         raise ValueError(f"the add-action {key} has no short word")
 
-    return replace(action, url=reverse(action.url_name, args=(*action.args, *args)))
+    tab = "TAB" if open_tab else action.tab
+    args = [arg for arg in (*action.args, pk, tab) if arg != ""]
+    return replace(action, url=reverse(action.url_name, args=args))
