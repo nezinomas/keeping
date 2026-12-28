@@ -38,6 +38,7 @@ from ...core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
+    select_year,
     tab_fragment,
     view_for,
 )
@@ -197,7 +198,7 @@ def _head(from_header, to_header, fees=()):
 
 
 @pytest.mark.parametrize(
-    "scene, url_name, head, row, rows",
+    "scene, url_name, head, row, rows, boxed",
     [
         pytest.param(
             _transactions,
@@ -209,6 +210,7 @@ def _head(from_header, to_header, fees=()):
                 ("", "1999-03-02", "C", "Account2", "2,00"),
                 ("table-group-divider", "1999-01-05", "A", "Account2", "2,00"),
             ],
+            True,
             id="transactions",
         ),
         pytest.param(
@@ -224,6 +226,7 @@ def _head(from_header, to_header, fees=()):
                 ("table-group-divider", "1999-01-01", "Early", "Bank")
                 + ("1.000.000,00", "empty", NOTHING),
             ],
+            False,
             id="sales",
         ),
         pytest.param(
@@ -238,26 +241,27 @@ def _head(from_header, to_header, fees=()):
                 ("table-group-divider", "1999-02-01", f"Early{CLOSED}", "Other")
                 + ("0,10", "empty", NOTHING),
             ],
+            False,
             id="switches",
         ),
     ],
 )
 def test_a_move_tab_lists_the_years_moves_newest_first_marking_the_close(
-    client_logged, second_user, scene, url_name, head, row, rows
+    main_user, client_logged, second_user, scene, url_name, head, row, rows, boxed
 ):
+    select_year(main_user, 1999)
     scene(second_user)
 
     content = tab_fragment(client_logged, reverse(url_name))
 
+    table = element("table", "main", "striped", "hover", "sticky-table")
+    box = element("div", "table-responsive")
     assert (
-        bool(
-            re.search(
-                element("table", "main", "striped", "hover", "sticky-table"), content
-            )
-        ),
+        bool(re.search(table, content)),
+        bool(re.search(rf"{box}[^>]*>\s*{table}", content)),
         head_cells(content),
         move_rows(row, content),
-    ) == (True, head, rows)
+    ) == (True, boxed, head, rows)
 
 
 TAB_ACCOUNTS = "/transactions/accounts/"

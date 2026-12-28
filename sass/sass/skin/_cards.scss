@@ -132,11 +132,13 @@
             color: $ink;
             min-width: 0;
 
-            // three Cards keep one row on a phone; 4% under Bahnschrift's fit, as
-            // Barlow off Windows is that much wider, else the figure ellipsises
+            // six digits with no sign or mark fit a phone's Card, in Barlow too: off
+            // Windows it stands in for Bahnschrift, 14% wider; three Cards keep one row
             @include phone {
+                font-size: min(11.6vw, 3.1rem);
+
                 @include in-three-cards {
-                    font-size: clamp(1.55rem, 7.7vw, 3.1rem);
+                    font-size: clamp(1.55rem, 7.4vw, 3.1rem);
                 }
             }
 
@@ -149,6 +151,23 @@
             &--high,
             &--worsening {
                 color: $harm;
+            }
+
+            // a word is longer than a figure, and a phone has no hover to read its title
+            // by; the strut keeps it on the line of the figures beside it
+            &--word {
+                @include phone {
+                    &::before {
+                        content: "\200b";
+                    }
+
+                    .trend-card__figure {
+                        font-size: 0.64em;
+                        overflow: visible;
+                        white-space: normal;
+                        overflow-wrap: anywhere;
+                    }
+                }
             }
         }
 

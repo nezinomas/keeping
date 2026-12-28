@@ -21,6 +21,22 @@ def test_a_figure_carries_its_full_value_for_when_it_is_cut_short():
     assert FIGURE.findall(content) == [("Atlyginimas", "Atlyginimas")]
 
 
+@pytest.mark.parametrize(
+    ("card", "words"),
+    [
+        (StatCard(title="Largest type", value="Atlyginimas", is_word=True), 1),
+        (StatCard(title="This year", value="45.195"), 0),
+    ],
+    ids=["word", "figure"],
+)
+def test_a_word_wears_its_own_look_and_a_figure_none(card, words):
+    content = _render(card)
+
+    assert (
+        len(re.findall(rf"<div {hook('trend-card__value--word')}>", content)) == words
+    )
+
+
 def test_an_empty_card_has_no_figure_to_cut():
     content = _render(EmptyStatCard("Largest type"))
 

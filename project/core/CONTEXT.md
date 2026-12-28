@@ -153,6 +153,13 @@ for a page of its own). A pill shown on one tab only takes `tab="<name>"`; a pil
 phone has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
 
+**Add-action**:
+What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
+holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
+action="expense">`, and draws its short word with `short`; one that opens a page, not a
+form (*Importuoti čekį*), is a `<c-quick-add.link>`.
+_Avoid_: add button, shortcut
+
 **Overview**:
 A ledger app's first tab (Incomes, Expenses): three stat cards — this year, per month,
 largest type — above a Panel charting this year's months against last year's, both to

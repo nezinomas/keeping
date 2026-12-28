@@ -91,7 +91,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
 #: .\project\savings\views.py:42 .\project\savings\views.py:51
-#: .\project\templates\base.html:57
+#: .\project\templates\base.html:58
 msgid "Savings"
 msgstr "Taupymas"
 
@@ -115,7 +115,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
 #: .\project\incomes\views.py:103
-#: .\project\templates\base.html:51
+#: .\project\templates\base.html:52
 msgid "Incomes"
 msgstr "Pajamos"
 
@@ -125,7 +125,7 @@ msgstr "Pajamos"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
 #: .\project\expenses\views\expenses.py:126
-#: .\project\expenses\views\expenses.py:135 .\project\templates\base.html:42
+#: .\project\expenses\views\expenses.py:135 .\project\templates\base.html:43
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:11
 msgid "Expenses"
 msgstr "Išlaidos"
@@ -435,22 +435,22 @@ msgstr ""
 "Likučiai atnaujinami patys, kai išsaugote įrašą. Spauskite, jei skaičiai "
 "atrodo neteisingi."
 
-#: .\project\templates\base.html:91
+#: .\project\templates\base.html:92
 msgctxt "expenses button"
 msgid "Expenses"
 msgstr "Išlaidas"
 
-#: .\project\templates\base.html:90
+#: .\project\templates\base.html:91
 msgctxt "incomes button"
 msgid "Incomes"
 msgstr "Pajamas"
 
-#: .\project\templates\base.html:93
+#: .\project\templates\base.html:94
 msgctxt "savings button"
 msgid "Savings"
 msgstr "Taupymą"
 
-#: .\project\templates\base.html:92
+#: .\project\templates\base.html:93
 msgctxt "transactions button"
 msgid "Transactions"
 msgstr "Pervedimą"
@@ -459,6 +459,16 @@ msgstr "Pervedimą"
 msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
+
+#: .\project\core\add_actions.py:38
+msgctxt "drink button"
+msgid "Drinks"
+msgstr "Gėrimą"
+
+#: .\project\core\add_actions.py:110
+msgctxt "counter button"
+msgid "Counter"
+msgstr "Skaitiklį"
 
 #: .\project\bookkeeping\services\savings.py:82
 msgid "Percentage of income saved"
@@ -484,7 +494,7 @@ msgstr "Liko"
 
 #: .\project\bookkeeping\templates\bookkeeping\tab_balance.html:4
 #: .\project\bookkeeping\templates\cotton\year_balance.html:8
-#: .\project\templates\base.html:62
+#: .\project\templates\base.html:63
 msgid "Debts"
 msgstr "Skolos"
 
@@ -946,7 +956,7 @@ msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
 #: .\project\drinks\templates\drinks\includes\quick_add.html:74
-#: .\project\templates\base.html:88
+#: .\project\templates\base.html:89
 msgid "Add"
 msgstr "Pridėti"
 
@@ -1162,7 +1172,7 @@ msgstr "Ištrinti skaitiklį"
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\templates\base.html:73
+#: .\project\templates\base.html:74
 msgid "Counter"
 msgstr "Kiek"
 
@@ -1314,7 +1324,7 @@ msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
 #: .\project\drinks\views.py:224
-#: .\project\drinks\views.py:239 .\project\templates\base.html:72
+#: .\project\drinks\views.py:239 .\project\templates\base.html:73
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -1847,16 +1857,16 @@ msgstr "Paveikslėlis"
 msgid "Pdf file"
 msgstr "Pdf failas"
 
-#: .\project\templates\base.html:69 .\project\templates\base.html:48
+#: .\project\templates\base.html:70 .\project\templates\base.html:49
 msgid "All records"
 msgstr "Visi įrašai"
 
-#: .\project\templates\base.html:100
+#: .\project\templates\base.html:101
 msgctxt "expenses name button"
 msgid "Expenses name"
 msgstr "Išlaidų pavadinimą"
 
-#: .\project\templates\base.html:99
+#: .\project\templates\base.html:100
 msgctxt "expenses type button"
 msgid "Expenses type"
 msgstr "Išlaidų rūšį"
@@ -1906,7 +1916,7 @@ msgstr "Dividendai"
 msgid "Other"
 msgstr "Kita"
 
-#: .\project\templates\base.html:98
+#: .\project\templates\base.html:99
 msgctxt "income type button"
 msgid "Incomes type"
 msgstr "Pajamų rūšį"
@@ -2087,7 +2097,7 @@ msgstr "Pridėti įmoką"
 msgid "Add II stage fund"
 msgstr "Pridėti II pakopos fondą"
 
-#: .\project\templates\base.html:101
+#: .\project\templates\base.html:102
 msgctxt "fund button"
 msgid "Fund"
 msgstr "Fondą"
@@ -2100,8 +2110,8 @@ msgstr "Trinti fondus"
 msgid "Access Denied"
 msgstr "Priėjimas negalimas"
 
-#: .\project\templates\403.html:16 .\project\templates\404.html:16
-#: .\project\templates\500.html:16
+#: .\project\templates\403.html:17 .\project\templates\404.html:17
+#: .\project\templates\500.html:17
 msgid "Back to homepage"
 msgstr "Grįžti į pagrindinį puslapį"
 
@@ -2113,46 +2123,46 @@ msgstr "Nerasta"
 msgid "Server Error"
 msgstr "Serverio klaida"
 
-#: .\project\templates\base.html:41
+#: .\project\templates\base.html:42
 msgid "Detailed"
 msgstr "Detali"
 
-#: .\project\templates\base.html:52
+#: .\project\templates\base.html:53
 msgid "Transactions"
 msgstr "Pervedimai"
 
-#: .\project\templates\base.html:67
+#: .\project\templates\base.html:68
 msgid "Books"
 msgstr "Knygos"
 
-#: .\project\templates\base.html:79
+#: .\project\templates\base.html:80
 msgid "Add count type"
 msgstr "Pridėti skaitiklį"
 
-#: .\project\templates\base.html:82
+#: .\project\templates\base.html:83
 msgid "Plans"
 msgstr "Planai"
 
-#: .\project\templates\base.html:83
+#: .\project\templates\base.html:84
 msgid "Charts"
 msgstr "Grafikai"
 
-#: .\project\templates\base.html:97
+#: .\project\templates\base.html:98
 msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:107
+#: .\project\templates\base.html:108
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:108
+#: .\project\templates\base.html:109
 #: .\project\users\templates\users\password_reset_confirm.html:14
 #: .\project\users\views.py:151
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
-#: .\project\templates\base.html:111
+#: .\project\templates\base.html:112
 msgid "Settings"
 msgstr "Nustatymai"
 
@@ -2635,10 +2645,6 @@ msgstr "= Pajamos − Visos išlaidos"
 
 #~ msgid "Last time before"
 #~ msgstr "Paskutinį sykį prieš"
-
-#~ msgctxt "counter button"
-#~ msgid "Counter"
-#~ msgstr "Skaitiklį"
 
 #~ msgid "Average per day, ml"
 #~ msgstr "Vidutiniškai per dieną, ml"

@@ -157,6 +157,18 @@
                     overflow-wrap: normal;
                 }
             }
+
+            // in a box that scrolls names stay whole; the smaller inset fits two
+            // accounts' names side by side at 360
+            &:is(.table-responsive > *) {
+                .main__name {
+                    padding-inline: 0.25rem;
+                }
+
+                td.main__name {
+                    overflow-wrap: break-word;
+                }
+            }
         }
 
         .main__figure {
@@ -381,6 +393,13 @@
         border-bottom: 2px solid transparent;
     }
 
+    // under 16px iOS zooms the page to it
+    .sort-control__month {
+        @include phone {
+            font-size: 1rem;
+        }
+    }
+
     .sort-control__pick[aria-pressed="true"],
     .sort-control__month:has(option:checked:not([value=""])) {
         font-weight: 600;
@@ -409,23 +428,9 @@
         }
     }
 
-    // the right edge fades while more of the table lies past it; a box that fits
-    // has no scroll timeline to run on, so it draws no fade
     .table-responsive,
     .month-table {
         // off while a tip in the box is open: skin/_tooltip.scss
-        animation: table-edge linear both;
-        animation-timeline: scroll(self inline);
-    }
-}
-
-@keyframes table-edge {
-    from,
-    96% {
-        mask-image: linear-gradient(to left, transparent, #000 2rem);
-    }
-
-    to {
-        mask-image: none;
+        @include tokens.edge-fade;
     }
 }
