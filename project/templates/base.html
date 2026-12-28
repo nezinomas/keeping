@@ -6,6 +6,7 @@
 <html lang="{{LANGUAGE_CODE}}">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     {# above htmx, which reads it at load: its indicator CSS would outrank the bundle's delayed reveal #}
     {# noSwap and morphIgnore replace htmx's own lists, so 204, 304 and data-htmx-powered stay; value: a field drawn empty took the text of the one it replaces; history reload: a Back restore fires no DOMContentLoaded #}
     <meta name="htmx-config" content='{"includeIndicatorCSS": false, "morphIgnore": ["data-htmx-powered", "value"], "noSwap": [204, 304, "4xx", "5xx"], "history": "reload"}'>

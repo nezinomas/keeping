@@ -689,6 +689,25 @@ def test_an_error_page_names_its_error_with_a_link_home(template, title, message
     assert actual == ([title], [("/", "Grįžti į pagrindinį puslapį")], [message])
 
 
+@pytest.mark.parametrize(
+    "url",
+    [
+        pytest.param("bookkeeping:tab_overview", id="page"),
+        pytest.param("users:login", id="login"),
+        pytest.param("error403", id="403"),
+        pytest.param("error404", id="404"),
+        pytest.param("error500", id="500"),
+    ],
+)
+def test_a_page_is_laid_out_at_the_phones_own_width(client_logged, url):
+    content = client_logged.get(reverse(url)).content.decode()
+
+    head = content.partition("</head>")[0]
+    assert re.findall(r'<meta name="viewport" content="([^"]*)">', head) == [
+        "width=device-width, initial-scale=1"
+    ]
+
+
 HIGHCHARTS = ["highcharts/highcharts.js", "highcharts/themes/theme.js"]
 
 
