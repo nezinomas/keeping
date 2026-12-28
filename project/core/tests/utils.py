@@ -474,6 +474,25 @@ def pills_a_phone_hides(content):
     )
 
 
+def named_groups(content, group, heading):
+    """(whether its heading names it, the heading, what is drawn after it) of each group
+    of links or buttons, by its class and its heading's."""
+    return [
+        (labelled_by == name_id, name, rest)
+        for labelled_by, name_id, name, rest in re.findall(
+            rf'<div role="group" aria-labelledby="([\w-]+)" {hook(group)}>\s*'
+            rf'<p id="([\w-]+)" {hook(heading)}>([^<]*)</p>(.*?)</div>',
+            content,
+            re.S,
+        )
+    ]
+
+
+def ids_drawn_twice(content):
+    ids = re.findall(r'\sid="([^"]*)"', content)
+    return sorted({name for name in ids if ids.count(name) > 1})
+
+
 def quick_add_pills(content):
     """(tag, the tab it waits for or "", its url attribute, label) of each pill."""
     return re.findall(

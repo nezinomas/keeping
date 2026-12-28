@@ -55,15 +55,41 @@ class OneTable(browser.Browser):
 
 @pytest.mark.webtest
 class LogOut(browser.Browser):
-    def test_the_user_menus_log_out_lands_on_the_login_page(self):
+    @parameterized.expand(
+        [
+            ("user_menu", 1500, 900, "#main-nav", lambda: User.objects.get().username),
+            ("phone_menu", 360, 900, "#phone-menu", lambda: "Meniu"),
+            # the sheet is taller than the screen, so its foot is scrolled to
+            ("phone_on_its_side", 640, 360, "#phone-menu", lambda: "Meniu"),
+        ]
+    )
+    def test_a_menus_log_out_lands_on_the_login_page(
+        self, _, width, height, menu, opener
+    ):
         self.open("/")
-        nav = self.page.locator("#main-nav")
-        nav.get_by_role("button", name=User.objects.get().username).click()
-        nav.get_by_role("button", name=LOG_OUT).click()
+        self.page.set_viewport_size({"width": width, "height": height})
+        self.page.get_by_role("button", name=opener(), exact=True).click()
+        self.page.locator(menu).get_by_role("button", name=LOG_OUT).click()
         # a wait for the post's redirect: an AssertionError when nothing posts
         expect(self.page).not_to_have_url(f"{self.live_server_url}/")
 
         assert urlparse(self.page.url).path == reverse("users:login")
+
+
+@pytest.mark.webtest
+class PhoneMenu(browser.Browser):
+    def _open_the_menu(self):
+        self.open_at("/detailed/", 360)
+        self.page.get_by_role("button", name="Meniu", exact=True).click()
+
+    def test_a_turn_past_a_phones_width_shuts_the_menu(self):
+        self._open_the_menu()
+
+        for width in (900, 360):
+            self.page.set_viewport_size({"width": width, "height": browser.HEIGHT})
+            self.wait_two_frames()
+
+        assert not self.page.locator("#phone-menu").is_visible()
 
 
 # each launch of a process fails, the second being the next class's: a missing

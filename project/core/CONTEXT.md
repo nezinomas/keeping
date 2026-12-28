@@ -52,7 +52,9 @@ The row at the top of every page, `nav#main-nav`, in tiers: the Selected year an
 remembered month; what is opened often; *Daugiau*, which holds the rest with their Tabs;
 the user at the right. A name opens its page and the chevron beside it its menu, a
 Dropdown; a name with no page (*Daugiau*, the user's) opens its menu itself. A menu with
-no row has no chevron.
+no row has no chevron. A phone keeps the first tier and ☰, which opens the rest as a
+sheet: the sections of [`core/nav_sections.py`](nav_sections.py) under *Dažnai* and
+*Kartais*, then the user's.
 _Avoid_: toolbar
 
 **Modal**:

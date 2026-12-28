@@ -30,13 +30,14 @@ nav#main-nav {
 
     display: flex;
     flex-wrap: wrap;
+    anchor-name: --main-nav;
     margin-bottom: $gap;
     padding: 0 $gap;
     background: $paper;
     border-bottom: 1px solid $hair;
     font-family: $display;
     font-size: 0.9375rem;
-    // a name too long for a phone widens no page
+    // a name too long for the screen widens no page
     overflow-x: clip;
 
     a,
@@ -89,7 +90,11 @@ nav#main-nav {
     gap: 0 var(--between);
 
     + .nav-tier {
-        // a phone's tier starts a line of its own
+        // the phone's sheet holds what they do
+        @include phone {
+            display: none;
+        }
+
         @include above-phone {
             margin-left: var(--between);
             padding-left: var(--between);
@@ -105,7 +110,7 @@ nav#main-nav {
     }
 
     // the user's, at the screen's right edge
-    &:last-child {
+    &:last-of-type {
         margin-left: auto;
 
         &::before {
@@ -119,6 +124,11 @@ nav#main-nav {
         display: flex;
         align-items: stretch;
         height: $bar;
+
+        @include phone {
+            height: $phone-bar;
+        }
+
         anchor-name: --nav-item;
         anchor-scope: --nav-item;
 
@@ -147,6 +157,72 @@ nav#main-nav {
             }
         }
     }
+}
+
+// ☰, at a phone's right edge, ✕ while its sheet is open
+.phone-menu-open {
+    @include kinds.icon-button("menu");
+    align-self: center;
+    margin: 0 (-$gap) 0 auto;
+
+    @include above-phone {
+        display: none;
+    }
+
+    &::before {
+        width: 18px;
+        height: 18px;
+    }
+
+    body:has(.phone-menu:popover-open) &::before {
+        @include kinds.glyph("close");
+    }
+}
+
+// what ☰ opens: every section, then the user
+.phone-menu {
+    @include kinds.dropdown-frame;
+    @include kinds.phone-sheet;
+    // under the bar wherever the page is scrolled to; a browser without anchors opens it
+    // where the bar of an unscrolled page ends
+    position-anchor: --main-nav;
+    inset: $phone-bar 0 0;
+    inset: anchor(bottom) 0 0;
+    // to the inset's foot, not its content's: a short screen scrolls it
+    height: auto;
+    margin: 0;
+    color: $ink;
+
+    // a screen turned past a phone's width has the whole menu
+    @include above-phone {
+        display: none;
+    }
+}
+
+.phone-menu__group,
+.phone-menu__foot {
+    @include kinds.phone-list;
+}
+
+.phone-menu__heading {
+    @include kinds.phone-heading;
+}
+
+.phone-menu__row {
+    @include kinds.phone-row;
+
+    &[aria-current] {
+        font-weight: 600;
+    }
+}
+
+.phone-menu__user {
+    grid-column: 1 / -1;
+    padding: 1.6rem 1.1rem 0.35rem;
+    font-family: $display;
+    font-size: 0.875rem;
+    color: $ink-muted;
+    overflow-wrap: anywhere;
 }
 
 nav#main-nav .nav-tier {
@@ -232,11 +308,6 @@ nav#main-nav .nav-tier {
         display: grid;
         grid-template-columns: repeat(3, auto);
         min-width: 30rem;
-
-        @include phone {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            min-width: 0;
-        }
 
         a {
             @include menu-row;

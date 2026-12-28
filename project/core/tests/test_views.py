@@ -138,6 +138,25 @@ def fixture_base_page(django_db_setup, draw_once):
             1,
             id="log_out_form",
         ),
+        pytest.param(
+            rf"(?s)<div {hook('phone-menu__foot')}>(?:(?!</div>).)*"
+            rf'<button {hook("phone-menu__row")} type="submit" form="logout">{LOG_OUT}</button>',
+            1,
+            id="log_out_in_the_sheet",
+        ),
+        pytest.param(
+            rf'<button type="button" {hook("phone-menu-open")}'
+            r' popovertarget="phone-menu" aria-label="Meniu"></button>\s*</nav>',
+            1,
+            id="phone_menu_button",
+        ),
+        pytest.param(
+            # shut as the page is left, as Tab leaves it and on a turn
+            rf'<div id="phone-menu" {hook("phone-menu")} tabindex="-1" x-data'
+            r' @pagehide\.window="[^"]+" @focusout="[^"]+"\s+x-init="[^"]+" popover>',
+            1,
+            id="phone_menu_popover",
+        ),
         pytest.param('id="logout"', 1, id="one_log_out_form"),
         pytest.param(f'href="{reverse("users:logout")}"', 0, id="no_log_out_link"),
         pytest.param(
