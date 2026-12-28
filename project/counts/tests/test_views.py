@@ -1424,9 +1424,9 @@ def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
 @pytest.mark.parametrize(
     "data, left",
     [
-        pytest.param({}, (1, 1), id="no_title"),
-        pytest.param({"confirm": "Not It"}, (1, 1), id="wrong"),
-        pytest.param({"confirm": TITLE}, (0, 0), id="its_title"),
+        pytest.param({}, ["Arbata", TITLE], id="no_title"),
+        pytest.param({"confirm": "Not It"}, ["Arbata", TITLE], id="wrong"),
+        pytest.param({"confirm": TITLE}, ["Arbata"], id="its_title"),
     ],
 )
 def test_a_counter_delete_takes_its_records_on_its_typed_title_alone(
@@ -1434,11 +1434,16 @@ def test_a_counter_delete_takes_its_records_on_its_typed_title_alone(
 ):
     counter = CountTypeFactory(title=TITLE)
     CountFactory(count_type=counter)
+    # the user's other Counter keeps its Record
+    CountFactory(count_type=CountTypeFactory(title="Arbata"))
 
     url = counter_url("counts:type_delete", counter)
     client_logged.post(url, data)
 
-    assert (CountType.objects.count(), Count.objects.count()) == left
+    assert (
+        sorted(CountType.objects.values_list("title", flat=True)),
+        sorted(Count.objects.values_list("count_type__title", flat=True)),
+    ) == (left, left)
 
 
 def test_data_draws_its_table_shell(client_logged):
