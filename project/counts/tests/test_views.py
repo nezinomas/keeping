@@ -1229,33 +1229,89 @@ def _type_delete():
     return counter_url("counts:type_delete", count_type), {"confirm": "Kava"}
 
 
+# another app's page, as htmx names it
+ELSEWHERE = {"HX-Current-URL": "http://testserver/expenses/import/"}
+
+
+def _new_counter_page():
+    return counter_url("counts:index", CountType.objects.get(title="XXX"))
+
+
 # a renamed counter keeps its pk, so its address; a deleted one has none left, so
-# htmx is sent to counts:redirect
+# htmx is sent to counts:redirect; both whatever page they are sent from
 @pytest.mark.parametrize(
-    "act, landing",
+    "act, page, landing",
     [
         # the act makes or renames the Counter, so the row finds it by its title
         pytest.param(
             _type_new,
-            lambda: counter_url("counts:index", CountType.objects.get(title="XXX")),
+            {},
+            _new_counter_page,
             id="new",
         ),
         pytest.param(
             _type_update,
+            ELSEWHERE,
             lambda: counter_url("counts:index", CountType.objects.get(title="YYY")),
             id="update",
         ),
-        pytest.param(_type_delete, lambda: reverse("counts:redirect"), id="delete"),
+        pytest.param(
+            _type_delete, ELSEWHERE, lambda: reverse("counts:redirect"), id="delete"
+        ),
     ],
 )
 def test_a_counter_form_redirects_htmx_to_its_counter_or_after_a_delete_to_the_first(
-    client_logged, act, landing
+    client_logged, act, page, landing
 ):
     url, data = act()
 
-    response = client_logged.post(url, data, headers={"HX-Request": "true"})
+    response = client_logged.post(url, data, headers={"HX-Request": "true", **page})
 
     assert response.headers.get("HX-Redirect", "") == landing()
+
+
+@pytest.mark.parametrize(
+    "page, status, landing",
+    [
+        pytest.param(
+            "http://testserver/expenses/import/", 204, lambda: "", id="import"
+        ),
+        pytest.param("http://testserver/", 204, lambda: "", id="overview"),
+        pytest.param(
+            "http://testserver/counts/{pk}/", 200, _new_counter_page, id="counter"
+        ),
+        pytest.param(
+            "http://testserver/counts/{pk}/data/", 200, _new_counter_page, id="tab"
+        ),
+        pytest.param(
+            "http://testserver/counts/none/", 200, _new_counter_page, id="empty"
+        ),
+        # its path is not read, so the save lands as with no page named
+        pytest.param(
+            "http://elsewhere.lt/expenses/import/",
+            200,
+            _new_counter_page,
+            id="another_origin",
+        ),
+    ],
+)
+def test_a_new_counter_opens_only_from_a_counters_page(
+    client_logged, page, status, landing
+):
+    kept = CountTypeFactory(title="Kava")
+    url, data = _type_new()
+
+    response = client_logged.post(
+        url,
+        data,
+        headers={"HX-Request": "true", "HX-Current-URL": page.format(pk=kept.pk)},
+    )
+
+    assert (
+        response.status_code,
+        response.headers.get("HX-Redirect", ""),
+        sorted(CountType.objects.values_list("title", flat=True)),
+    ) == (status, landing(), ["Kava", "XXX"])
 
 
 def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):

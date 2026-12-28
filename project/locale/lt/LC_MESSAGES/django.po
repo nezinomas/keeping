@@ -1164,7 +1164,7 @@ msgctxt "counter form"
 msgid "Counter"
 msgstr "Skaitiklis"
 
-#: .\project\counts\views.py:187
+#: .\project\counts\views.py:199
 msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
@@ -1181,11 +1181,11 @@ msgstr "Kiek"
 msgid "Delete record"
 msgstr "Trinti įrašą"
 
-#: .\project\counts\views.py:196
+#: .\project\counts\views.py:208
 msgid "Type the counter's title to confirm"
 msgstr "Įrašykite skaitiklio pavadinimą"
 
-#: .\project\counts\views.py:239
+#: .\project\counts\views.py:236
 #, python-format
 msgid ""
 "Deleting %(counter)s also deletes %(count)s records made since %(year)s."

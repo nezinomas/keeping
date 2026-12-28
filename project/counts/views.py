@@ -174,6 +174,18 @@ class CounterFormMixin(HxSuccessRedirectMixin):
 class CounterNew(CounterFormMixin, CreateViewMixin):
     url_name = "counts:type_new"
 
+    # added from another app's page, a Counter leaves it open: it may hold a receipt
+    # under review
+    def get_hx_redirect(self):
+        counts_root = reverse("counts:redirect")
+        # None with no header or from another origin: the new Counter opens
+        page = self.request.htmx.current_url_abs_path or counts_root
+
+        if not page.startswith(counts_root):
+            return ""
+
+        return super().get_hx_redirect()
+
 
 class CounterUpdate(CounterFormMixin, UpdateViewMixin):
     service_class = CountTypeModelService

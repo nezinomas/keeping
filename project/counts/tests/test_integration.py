@@ -1,9 +1,12 @@
 from datetime import date
+from urllib.parse import urlparse
 
 import pytest
+from django.urls import reverse
 from parameterized import parameterized
 
 from ...core.tests.browser import Browser
+from ..models import CountType
 from ..tabs import TABS
 from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
@@ -69,6 +72,27 @@ class CountsIntegrationTests(Browser):
             _links(self, QUICK_ADD_MENU),
             _links(self, NAVBAR_MENU),
         ) == ("-AAA- | Apžvalga", [(url, "-AAA-")], [(url, "-AAA-")])
+
+    def test_a_counter_added_elsewhere_leaves_the_page_open(self):
+        self.open("/expenses/import/")
+        # gone once the page is loaded again
+        self.page.evaluate("() => { window.sameLoad = true; }")
+
+        # by script: the button sits in a closed menu
+        self.page.locator(
+            f"button[hx-get='{reverse('counts:type_new')}']"
+        ).first.evaluate("button => button.click()")
+        self.wait_until_idle()
+        self.page.locator("#id_title").fill("-XXX-")
+        self.page.locator("#_close").click()
+        self.wait_until_idle()
+
+        assert (
+            urlparse(self.page.url).path,
+            self.page.evaluate("() => window.sameLoad === true"),
+            self.page.locator("#mainModalContainer").is_visible(),
+            list(CountType.objects.values_list("title", flat=True)),
+        ) == ("/expenses/import/", True, False, ["-XXX-"])
 
     def test_the_delete_button_waits_for_the_counter_s_title(self):
         CountTypeFactory(title="-XXX-")
