@@ -1524,21 +1524,23 @@ def test_each_form_posts_to_its_url(client_logged, url_of, form_id):
 
 
 @pytest.mark.parametrize(
-    "url_of",
+    "url_of, year",
     [
-        pytest.param(lambda: reverse("expenses:name_new"), id="new"),
-        pytest.param(_name_update_url, id="update"),
+        pytest.param(lambda: reverse("expenses:name_new"), 1999, id="new"),
+        pytest.param(_name_update_url, 1999, id="update"),
+        pytest.param(_name_update_url, 1973, id="before_the_pickers_first_year"),
+        pytest.param(_name_update_url, 2060, id="past_the_pickers_last_year"),
     ],
 )
-def test_a_posted_expense_name_is_stored_as_posted(client_logged, url_of):
+def test_a_posted_expense_name_is_stored_as_posted(client_logged, url_of, year):
     url = url_of()
     food = ExpenseTypeFactory(title="Maistas")
 
-    client_logged.post(url, {"title": "TTT", "valid_for": 1999, "parent": food.pk})
+    client_logged.post(url, {"title": "TTT", "valid_for": year, "parent": food.pk})
 
     # the one name: the new one, or the one the update stored over
     actual = models.ExpenseName.objects.get()
-    assert (actual.title, actual.parent, actual.valid_for) == ("TTT", food, 1999)
+    assert (actual.title, actual.parent, actual.valid_for) == ("TTT", food, year)
 
 
 def _name_options(response):
