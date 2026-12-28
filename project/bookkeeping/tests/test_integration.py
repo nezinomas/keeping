@@ -161,6 +161,13 @@ PLAN_PLACES = (
     ("Snug", 30000, 2500),
     ("Unspent", 30000, 0),
 )
+# Safari gives a pressed button no focus: the body takes it
+PRESS_AS_SAFARI = """() => document.addEventListener('mousedown', event => {
+    if (event.target.closest('button')) {
+        event.preventDefault();
+        document.body.focus();
+    }
+})"""
 EXPENSE_PARTS = "#chart-expenses-container .highcharts-data-label text"
 TWO_BIG_TYPES = [("Big", 12345000), ("Small", 4115000)]
 # 51,25 % and 48,75 % of their 144,80: a float falls a hair short of both halves,
@@ -685,6 +692,15 @@ class BookkeepingIndex(_Webtest):
                 lambda test: (test._press_keys("Tab"), test._year_chevron().click()),
                 ("/books/", "1999", False),
             ),
+            (
+                "chevron_pressed_in_safari_with_a_row_focused",
+                lambda test: (
+                    test.page.evaluate(PRESS_AS_SAFARI),
+                    test._press_keys("Tab"),
+                    test._year_chevron().click(),
+                ),
+                ("/books/", "1999", False),
+            ),
             # a press between the rows, or in Safari on one, focuses no row
             (
                 "edge_pressed_with_a_row_focused",
@@ -693,6 +709,14 @@ class BookkeepingIndex(_Webtest):
                     test._year_menu().click(position={"x": 100, "y": 3}),
                 ),
                 ("/books/", "1999", True),
+            ),
+            (
+                "tabbed_on_from_a_pressed_edge",
+                lambda test: (
+                    test._year_menu().click(position={"x": 100, "y": 3}),
+                    test._press_keys("Tab", "Enter"),
+                ),
+                ("/books/", "2004", False),
             ),
             # the browser may keep the page whole for Back
             (

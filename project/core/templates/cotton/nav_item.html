@@ -8,10 +8,10 @@
     {% if menu.strip %}
     {% if url %}<button class="dropdown__btn" popovertarget="menu-{{ section }}" aria-label="{{ slot }}"></button>{% endif %}
     {# shut as the page is left, or Back brings it up open; and as Tab leaves it, or it hides what is focused #}
-    {# tabindex: a press inside it keeps the focus there #}
+    {# tabindex: a press inside keeps the keyboard's place; body: Safari's press on a button focuses it, and the press itself shuts the menu #}
     <div class="dropdown__menu" tabindex="-1" x-data
          @pagehide.window="$el.hidePopover()"
-         @focusout="const to = $event.relatedTarget; if (to && !$el.contains(to) && to.popoverTargetElement !== $el) $el.hidePopover()"
+         @focusout="const to = $event.relatedTarget; if (to && to !== document.body && !$el.contains(to) && to.popoverTargetElement !== $el) $el.hidePopover()"
          id="menu-{{ section }}" popover>
         {{ menu }}
     </div>

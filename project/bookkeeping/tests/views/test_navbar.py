@@ -242,7 +242,7 @@ def test_each_menu_is_a_popover_its_own_button_opens(
 
 
 def _links(content: str) -> list[tuple[str, str]]:
-    return re.findall(r'<a href="([^"]+)">([^<]+)</a>', content)
+    return re.findall(r'<a href="([^"]*)">([^<]*)</a>', content)
 
 
 def _menu(nav: str, section: str) -> str:
