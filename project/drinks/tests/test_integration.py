@@ -208,7 +208,9 @@ class DrinksQuickAdd(Browser):
         route = self.hold_request(pick, lambda: link.evaluate("a => a.click()"))
 
         self._draw_the_tab("trends")
-        route.continue_()
+        # the drawn Tab took the link and its .htmx-request away: idle would not wait
+        with self.page.expect_response(f"**{pick}"):
+            route.continue_()
         self.wait_until_idle()
 
         assert (
