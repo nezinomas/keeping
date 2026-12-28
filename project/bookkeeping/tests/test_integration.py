@@ -1055,7 +1055,8 @@ class BookkeepingIndex(_Webtest):
         AccountFactory(title="Account 0")
         AccountFactory(title="Account 1")
         self.open_at(INDEX_TABS["overview"].url, 360)
-        self.press_the_pill("bookkeeping:accounts_worth_new")
+        self.page.locator(".quick-add__launch").click()
+        self.press_the_pill("bookkeeping:accounts_worth_new", drawn_in=".launcher__own")
         self.page.evaluate(FOCUS_THE_STOP_BEFORE, "#id_form-0-date")
 
         focused = []
@@ -1350,9 +1351,9 @@ class BookkeepingIndex(_Webtest):
         self.page.wait_for_timeout(100)
         return self.page.evaluate("(t) => document.timeline.currentTime > t", before)
 
-    def press_the_pill(self, url_name):
+    def press_the_pill(self, url_name, drawn_in=".quick-add__bar"):
         url = reverse(url_name)
-        self.page.locator(f".quick-add__pill[hx-get='{url}']").first.click()
+        self.page.locator(f"{drawn_in} .quick-add__pill[hx-get='{url}']").click()
         self.wait_until_idle()
 
 

@@ -465,13 +465,38 @@ ONE_BAR = {
 }
 
 
-def pills_a_phone_hides(content):
-    """(tag, label) of each quick-add pill marked for a phone to hide."""
-    return re.findall(
-        rf"<(a|button)[^>]* data-phone=\"hidden\" {hook('quick-add__pill')}[^>]*>"
-        r"([^<]*)</\1>",
+def quick_add_bar(content):
+    """The Quick-add's bar, "" where a page draws none: the Launcher's list, which
+    draws the page's pills again for a phone, comes after it."""
+    found = re.search(
+        element("div", "quick-add__bar") + r'.*?(?=<dialog id="launcher")',
         content,
+        re.S,
     )
+    return found[0] if found else ""
+
+
+# an element's attributes and its text, of one that holds no other
+PRESSED = re.compile(r"<(a|button)\b([^>]*)>\s*([^<]*?)\s*</\1>")
+
+
+def phone_pair(content):
+    """(whether it is the page's own quick pill, its form's url or "", label) of each
+    pill a phone's bar keeps."""
+    pairs = re.findall(
+        element("div", "quick-add__pair") + r"[^>]*>(.*?)</div>",
+        quick_add_bar(content),
+        re.S,
+    )
+    return [
+        (
+            split_class(attrs, "quick-add__pill")[0] != (),
+            dict(ATTRIBUTE.findall(attrs)).get("hx-get", ""),
+            label,
+        )
+        for pair in pairs
+        for _, attrs, label in PRESSED.findall(pair)
+    ]
 
 
 def named_groups(content, group, heading):
@@ -488,17 +513,54 @@ def named_groups(content, group, heading):
     ]
 
 
+def own_adds(content):
+    """(whether its heading names it, the heading, its pills) of each group of the
+    page's own adds the Launcher's list draws before its own groups, a pill (tag, the
+    tab it waits for or "", whether a group lists it too, url, label)."""
+    list_drawn = re.search(
+        r'<dialog id="launcher"(.*?)' + element("div", "launcher__group"), content, re.S
+    )
+    return [
+        (named, name, [_own_add(*pill) for pill in PRESSED.findall(pills)])
+        for named, name, pills in named_groups(
+            list_drawn[1] if list_drawn else "", "launcher__own", "launcher__heading"
+        )
+    ]
+
+
+def _own_add(tag, attrs, label):
+    named = dict(ATTRIBUTE.findall(attrs))
+    tab = re.sub(r"^tab === '(\w+)'$", r"\1", named.get("x-show", ""))
+    url = named.get("hx-get") or named.get("data-url") or named.get("href", "")
+    return tag, tab, bool(re.search(r"\sdata-listed\b", attrs)), url, label
+
+
+def bar_controls(content):
+    """(whether it is a hover menu, its other attributes) of what each controls slot of
+    the Quick-add opens with, how many hover menus the page draws, and the ids it draws
+    twice."""
+    slots = re.findall(
+        rf"<div {hook('quick-add__controls')}>\s*<div([^>]*)>", quick_add_bar(content)
+    )
+    return (
+        [split_class(attrs, "dropdown") for attrs in slots],
+        len(re.findall(rf"<div {hook('dropdown')}>", content)),
+        ids_drawn_twice(content),
+    )
+
+
 def ids_drawn_twice(content):
     ids = re.findall(r'\sid="([^"]*)"', content)
     return sorted({name for name in ids if ids.count(name) > 1})
 
 
 def quick_add_pills(content):
-    """(tag, the tab it waits for or "", its url attribute, label) of each pill."""
+    """(tag, the tab it waits for or "", its url attribute, label) of each pill of the
+    Quick-add's bar."""
     return re.findall(
         r"<(a|button)(?:[^>]*x-show=\"tab === '(\w+)'\" x-cloak)?[^>]*"
         rf" {hook('quick-add__pill')} ((?:href|hx-get)=\"[^\"]*\")[^>]*>([^<]*)</\1>",
-        content,
+        quick_add_bar(content),
     )
 
 

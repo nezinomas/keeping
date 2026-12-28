@@ -15,11 +15,20 @@ function isLauncherKey(event) {
 }
 
 
+// a held key's repeat goes to what the first press left the focus on
+function stopHeldEnter(event) {
+    if (event.repeat && event.key === 'Enter') {
+        event.preventDefault();
+    }
+}
+
+
 class Launcher {
     constructor(dialog, opener) {
         this.dialog = dialog;
         this.opener = opener;
-        // the dialog's first control, so it takes the focus as the list opens
+        // it takes the focus as the list opens; on a phone, where it is hidden, the close
+        // button does
         this.filter = dialog.querySelector('input');
         this.groups = [...dialog.querySelectorAll('.launcher__group')];
     }
@@ -30,11 +39,14 @@ class Launcher {
         this.#listenToTheFilter();
         this.#listenToThePresses();
         this.#giveWayToAnotherDialog();
+        this.#shutOnATurn();
     }
 
     #open() {
         this.filter.value = '';
         this.#narrow();
+        // a menu the list would hide gives the focus back to its button
+        document.querySelector(':popover-open')?.hidePopover();
         this.dialog.showModal();
     }
 
@@ -63,12 +75,9 @@ class Launcher {
         this.opener.addEventListener('click', () => this.#open());
 
         // Enter on a row leaves the focus here, where the held key would open the list
-        // again
-        this.opener.addEventListener('keydown', (event) => {
-            if (event.repeat && event.key === 'Enter') {
-                event.preventDefault();
-            }
-        });
+        // again; Enter here leaves it on a phone's close button
+        this.opener.addEventListener('keydown', stopHeldEnter);
+        this.dialog.addEventListener('keydown', stopHeldEnter);
     }
 
     #listenToTheKeys() {
@@ -108,21 +117,41 @@ class Launcher {
             }
         });
 
-        // the backdrop's press lands on the dialog, which its parts fill; one that
-        // began in the filter is a drag over its text
+        // the backdrop's press lands on the dialog, as one on a phone's blank foot does;
+        // one that began in the filter is a drag over its text
         let beganBeside = false;
         this.dialog.addEventListener('mousedown', (event) => {
-            beganBeside = event.target === this.dialog;
+            beganBeside = this.#isBeside(event);
         });
 
         this.dialog.addEventListener('click', (event) => {
-            if (event.target.matches('.launcher__row')) {
+            if (event.target.matches('.launcher__row, .launcher__own .quick-add__pill')) {
                 this.#handOver();
             }
 
-            if (event.target === this.dialog && beganBeside) {
+            if (event.target.matches('.launcher__close')) {
                 this.dialog.close();
             }
+
+            if (beganBeside && this.#isBeside(event)) {
+                this.dialog.close();
+            }
+        });
+    }
+
+    #isBeside(event) {
+        const box = this.dialog.getBoundingClientRect();
+        const isOver = event.clientX >= box.left && event.clientX <= box.right
+            && event.clientY >= box.top && event.clientY <= box.bottom;
+
+        return event.target === this.dialog && !isOver;
+    }
+
+    // a phone's sheet and the wide list each have parts the other hides, the focused one
+    // among them
+    #shutOnATurn() {
+        window.matchMedia('(min-width: 768px)').addEventListener('change', () => {
+            this.dialog.close();
         });
     }
 
@@ -145,7 +174,7 @@ function endDoubleClicksWhereTheyBegan() {
     ['mousedown', 'click', 'dblclick'].forEach((type) => {
         document.addEventListener(type, (event) => {
             if (event.detail < 2) {
-                began = event.target.closest('.quick-add__launch, .launcher__row') !== null;
+                began = event.target.closest('.quick-add__launch, .launcher button, .launcher a') !== null;
                 return;
             }
 

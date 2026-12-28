@@ -141,7 +141,7 @@ class CountsIntegrationTests(Browser):
     def test_a_tab_drawn_during_a_save_shows_the_record(self):
         counter = CountTypeFactory(title="-XXX-")
         self.open(counter_url("counts:index", counter))
-        self.page.locator("button[data-url]").click()
+        self.page.locator(".quick-add__bar button[data-url]").click()
         self.page.locator("#id_quantity").fill("7")
         route = self.hold_request("/new/index/", self.page.locator("#_close").click)
 

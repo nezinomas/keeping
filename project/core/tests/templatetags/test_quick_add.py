@@ -6,13 +6,20 @@ from django.urls import include, path, reverse
 
 from ...add_actions import ADD_ACTIONS, AddAction
 from ...context import yday
-from ..utils import count_queries, hook, render_cotton, split_class
+from ..utils import (
+    count_queries,
+    hook,
+    named_groups,
+    own_adds,
+    phone_pair,
+    render_cotton,
+    split_class,
+)
 
 # a page's context may hold each of these, which a pill without one never reads
 PAGE = {
     "url": "/url/",
     "tab": "data",
-    "phone": "hidden",
     "action": "income",
     "pk": 9,
     "open_tab": "open_tab",
@@ -35,6 +42,7 @@ def sample_actions(monkeypatch, settings):
         "page": AddAction("core:modal_image", "Eiti", page=True),
         "wordy": AddAction("core:modal_image", "Ilgas"),
         "tabbed": AddAction("sample", "Įrašas", tab="index"),
+        "grouped": AddAction("core:modal_image", "Sąrašo", group="line"),
     }
     for key, row in rows.items():
         monkeypatch.setitem(ADD_ACTIONS, key, row)
@@ -45,13 +53,8 @@ def sample_actions(monkeypatch, settings):
     [
         ("", ""),
         (' tab="types"', "x-show=\"tab === 'types'\" x-cloak "),
-        (' phone="hidden"', 'data-phone="hidden" '),
-        (
-            ' tab="types" phone="hidden"',
-            'x-show="tab === \'types\'" x-cloak data-phone="hidden" ',
-        ),
     ],
-    ids=["unmarked", "tab", "hidden-on-a-phone", "on-a-tab-and-hidden-on-a-phone"],
+    ids=["unmarked", "tab"],
 )
 @pytest.mark.parametrize(
     "component, naming, tag, label, attrs",
@@ -73,6 +76,16 @@ def sample_actions(monkeypatch, settings):
             'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
             'hx-sync="this:drop"',
             id="pill-short",
+        ),
+        # the Launcher lists it too, so a phone's sheet hides the pill's copy
+        pytest.param(
+            "pill",
+            'action="grouped"',
+            "button",
+            "Sąrašo",
+            'type="button" {shown}data-listed hx-get="/modal/image/" '
+            'hx-target="#mainModal" hx-sync="this:drop"',
+            id="pill-listed",
         ),
         # a queue per Tab: one on the pill would drop a press made on another Tab
         pytest.param(
@@ -254,20 +267,16 @@ def test_the_bar_draws_the_year_it_shows(fake_request, today, year, expect):
 def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink):
     content = client_logged.get(reverse(page)).content.decode()
     launcher = re.search(r'<dialog id="launcher".*?</dialog>', content, re.S)
-    groups = re.findall(
-        rf'<div role="group" aria-labelledby="([\w-]+)" {hook("launcher__group")}>\s*'
-        rf'<p id="([\w-]+)" {hook("launcher__heading")}>([^<]*)</p>(.*?)</div>',
-        launcher[0] if launcher else "",
-        re.S,
-    )
     row = (
         rf'<button type="button" {hook("launcher__row")}'
         r' (hx-get|data-url)="([^"]*)"[^>]*>([^<]*)</button>'
     )
 
     assert [
-        (labelled_by == name_id, name, re.findall(row, rows))
-        for labelled_by, name_id, name, rows in groups
+        (named, name, re.findall(row, rows))
+        for named, name, rows in named_groups(
+            launcher[0] if launcher else "", "launcher__group", "launcher__heading"
+        )
     ] == [
         (
             True,
@@ -298,7 +307,7 @@ def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink)
 
 
 def test_the_launcher_says_what_it_takes():
-    content = render_cotton("<c-launcher />")
+    content = render_cotton("<c-quick-add />")
 
     assert (
         re.findall(
@@ -307,6 +316,7 @@ def test_the_launcher_says_what_it_takes():
             content,
         ),
         re.findall(r'<dialog id="launcher"[^>]* aria-label="([^"]*)"', content),
+        re.findall(rf"<p {hook('launcher__title')}>([^<]*)</p>", content),
         re.findall(r'<input type="text" class="[^"]*"([^>]*)>', content),
         re.findall(rf"<p {hook('launcher__foot')}>([^<]*)</p>", content),
     ) == (
@@ -319,9 +329,107 @@ def test_the_launcher_says_what_it_takes():
             )
         ],
         ["Ką pridėti?"],
+        ["Ką pridėti?"],
         [' autocomplete="off" placeholder="Ką pridėti?" aria-label="Ką pridėti?"'],
         ["Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"],
     )
+
+
+IMPORT = ("a", "", False, "/expenses/import/", "Importuoti čekį")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "page, pills",
+    [
+        pytest.param(
+            "savings:index",
+            [
+                ("button", "savings", True, "/savings/new/", "Pridėti taupymą"),
+                ("button", "funds", True, "/savings/type/new/", "Pridėti fondą"),
+                ("button", "pensions", False, "/pensions/new/", "Pridėti įmoką"),
+                (
+                    "button",
+                    "pension_funds",
+                    False,
+                    "/pensions/type/new/",
+                    "Pridėti II pakopos fondą",
+                ),
+            ],
+            id="a_tabs_and_listed",
+        ),
+        pytest.param(
+            "bookkeeping:tab_days",
+            [
+                ("button", "", True, "/expenses/new/", "Išlaidos"),
+                IMPORT,
+                ("button", "", True, "/incomes/new/", "Pajamos"),
+                ("button", "", True, "/savings/new/", "Taupymas"),
+                ("button", "", True, "/transactions/new/", "Pervedimai"),
+                ("button", "", True, "/drinks/index/new/", "Gertynės"),
+            ],
+            id="month_imports_a_receipt",
+        ),
+        pytest.param(
+            "expenses:index",
+            [
+                IMPORT,
+                ("button", "", True, "/expenses/new/", "Pridėti išlaidas"),
+                (
+                    "button",
+                    "types",
+                    True,
+                    "/expenses/type/new/",
+                    "Pridėti išlaidų rūšį",
+                ),
+                (
+                    "button",
+                    "types",
+                    True,
+                    "/expenses/name/new/",
+                    "Pridėti išlaidų pavadinimą",
+                ),
+            ],
+            id="expenses_import_a_receipt",
+        ),
+    ],
+)
+def test_the_plus_sheet_draws_the_pages_own_adds_before_the_groups(
+    client_logged, page, pills
+):
+    content = client_logged.get(reverse(page)).content.decode()
+
+    assert own_adds(content) == [(True, "Šiame puslapyje", pills)]
+
+
+OWN_PILL = (
+    '<c-slot name="quick"><button class="quick-add__pill">Savas</button></c-slot>'
+)
+
+
+@pytest.mark.parametrize(
+    "slots, controls, second",
+    [
+        pytest.param("", 0, (False, "/drinks/index/new/", "Gėrimai"), id="neither"),
+        pytest.param(
+            '<c-slot name="controls"><i></i></c-slot>',
+            1,
+            (False, "/drinks/index/new/", "Gėrimai"),
+            id="controls",
+        ),
+        pytest.param(OWN_PILL, 0, (True, "", "Savas"), id="own_quick_pill"),
+    ],
+)
+def test_a_bar_keeps_a_phones_pair_and_its_pages_controls(slots, controls, second):
+    content = render_cotton(
+        f"<c-quick-add>{slots}</c-quick-add>", controls="page's", quick="page's"
+    )
+
+    assert (
+        len(re.findall(rf"<div {hook('quick-add__controls')}><i></i></div>", content)),
+        len(re.findall(rf"<div {hook('quick-add__controls')}>", content)),
+        phone_pair(content),
+    ) == (controls, controls, [(False, "/expenses/new/", "Išlaidos"), second])
 
 
 @pytest.mark.django_db

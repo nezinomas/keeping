@@ -3,7 +3,8 @@
 @use "kinds";
 @use "tokens";
 
-// The list Ctrl K opens: a filter, two groups of rows, a foot.
+// The list Ctrl K opens: a filter, two groups of rows, a foot. On a phone + opens it as a
+// sheet: a title and ✕, the page's own adds, what is added most as two tiles, the groups.
 
 $side: 1rem;
 $from-top: 12vh;
@@ -15,7 +16,6 @@ $from-top: 12vh;
     max-width: none;
     max-height: calc(100dvh - #{$from-top} - #{$side});
     margin: $from-top auto 0;
-    // none: a press on the dialog itself is one beside it
     padding: 0;
     overflow-y: auto;
     color: $ink;
@@ -23,11 +23,47 @@ $from-top: 12vh;
     &::backdrop {
         @include kinds.backdrop;
     }
+
+    @include phone {
+        @include kinds.phone-sheet;
+        height: calc(100dvh - #{$phone-bar});
+        margin: $phone-bar 0 0;
+        // a row the keyboard goes back to stops below the head
+        scroll-padding-top: calc(#{$touch} + 1rem);
+    }
+}
+
+.launcher__head,
+.launcher__own {
+    display: none;
+}
+
+.launcher__head {
+    @include phone {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.3rem 0.4rem 0.3rem 1.1rem;
+        border-bottom: 1px solid $hair-soft;
+        background: $paper;
+    }
+}
+
+.launcher__title {
+    @include tokens.title;
+    margin: 0;
 }
 
 .launcher__filter {
     padding: 0.75rem $side;
     border-bottom: 1px solid $hair-soft;
+
+    @include phone {
+        display: none;
+    }
 }
 
 .launcher__group {
@@ -39,19 +75,65 @@ $from-top: 12vh;
     }
 }
 
+.launcher__own {
+    @include phone {
+        // a pill in sight, on the open Tab and in no group below: a heading over none
+        // would name nothing
+        &:has(> .quick-add__pill:not([data-listed], [style*="display: none"])) {
+            @include kinds.phone-list;
+        }
+    }
+
+    > .quick-add__pill {
+        @include kinds.phone-row;
+
+        &[data-listed] {
+            display: none;
+        }
+    }
+}
+
 .launcher__heading {
     @include tokens.caps;
     grid-column: 1 / -1;
     margin: 0;
     padding: 0.8rem $side 0.3rem;
     line-height: 1.2;
+
+    @include phone {
+        @include kinds.phone-heading;
+    }
 }
 
 .launcher__row {
     @include kinds.dropdown-row;
 
     @include phone {
-        min-height: $touch;
+        @include kinds.phone-row;
+    }
+}
+
+// *Išlaidas* and *Gėrimą*, the table's first two, over their group's heading
+@include phone {
+    :nth-child(1 of .launcher__group) > .launcher__row:nth-of-type(-n + 2) {
+        @include tokens.button;
+        order: -1;
+        flex-direction: column;
+        gap: 0.35rem;
+        width: auto;
+        height: 88px;
+        margin: 0.75rem 1.1rem 0.25rem 0.3rem;
+        font-size: 1.0625rem;
+
+        &:nth-of-type(1) {
+            margin-inline: 1.1rem 0.3rem;
+        }
+
+        &::before {
+            @include kinds.glyph("plus");
+            width: 18px;
+            height: 18px;
+        }
     }
 }
 
@@ -69,4 +151,8 @@ $from-top: 12vh;
     font-family: $display;
     font-size: 0.75rem;
     color: $ink-muted;
+
+    @include phone {
+        display: none;
+    }
 }

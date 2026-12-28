@@ -885,6 +885,7 @@ msgstr "Pasirinktos vienodos sąskaitos."
 
 #: .\project\core\templates\cotton\modal_close_mark.html:1
 #: .\project\core\templates\cotton\modal_close.html:1
+#: core/templates/cotton/launcher.html
 msgid "Close"
 msgstr "Uždaryti"
 
@@ -956,6 +957,7 @@ msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
 #: .\project\drinks\templates\drinks\includes\quick_add.html:72
+#: core/templates/cotton/quick_add.html
 msgid "Add"
 msgstr "Pridėti"
 
@@ -963,7 +965,7 @@ msgstr "Pridėti"
 msgid "What to add?"
 msgstr "Ką pridėti?"
 
-#: .\project\core\templates\cotton\launcher.html:17
+#: .\project\core\templates\cotton\launcher.html:25
 msgid "Type to filter · ↵ opens · Esc closes"
 msgstr "Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"
 
@@ -1164,11 +1166,11 @@ msgstr "Pridėti skaitiklį"
 msgid "You have no counters."
 msgstr "Jūs neturite skaitiklių."
 
-#: .\project\counts\templates\counts\includes\quick_add.html:11
+#: .\project\counts\templates\counts\includes\quick_add.html:12
 msgid "Rename counter"
 msgstr "Pervadinti skaitiklį"
 
-#: .\project\counts\templates\counts\includes\quick_add.html:12
+#: .\project\counts\templates\counts\includes\quick_add.html:13
 msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
@@ -1683,7 +1685,7 @@ msgstr "Duomenys rodomi"
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:86
+#: .\project\drinks\templates\drinks\includes\quick_add.html:87
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -3136,6 +3138,10 @@ msgstr "Išlaidos pagal metus"
 #, python-format
 msgid "<b>Day %(day)s</b>"
 msgstr "<b>%(day)s-oji</b> diena"
+
+#: core/templates/cotton/launcher.html
+msgid "On this page"
+msgstr "Šiame puslapyje"
 
 #: templates/phone_menu.html
 msgid "Often"

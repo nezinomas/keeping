@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 class Plans(Browser):
     def _press_add_day_plan(self):
         self.page.locator(
-            f'.quick-add__pill[hx-get="{reverse("plans:day_new")}"]'
+            f'.quick-add__bar .quick-add__pill[hx-get="{reverse("plans:day_new")}"]'
         ).click()
         self.wait_until_idle()
 

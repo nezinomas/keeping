@@ -20,9 +20,9 @@ pytestmark = pytest.mark.django_db
 class Invite(Browser):
     def test_a_double_click_sends_one_invitation(self):
         self.open("/settings/users/")
-        self.page.locator(f'[hx-get="{reverse("users:invite")}"]').evaluate(
-            "button => button.click()"
-        )
+        self.page.locator(
+            f'.quick-add__bar [hx-get="{reverse("users:invite")}"]'
+        ).evaluate("button => button.click()")
         self.wait_until_idle()
         self.page.locator("#id_email").fill("guest@example.com")
 
@@ -154,7 +154,7 @@ class ModalOpeners(Browser):
         self.page.locator(f'button[hx-get="{url}"]').first.evaluate("b => b.click()")
 
     def _press_add_record(self):
-        self.page.locator(".quick-add__pill[data-url]").click()
+        self.page.locator(".quick-add__bar .quick-add__pill[data-url]").click()
 
     def _open_two_users(self):
         """The delete urls of two other users of the Journal, their list open."""
@@ -231,12 +231,13 @@ class ModalOpeners(Browser):
     def _invite_pill(self):
         self.open("/settings/users/")
         invite = reverse("users:invite")
-        return invite, f'button[hx-get="{invite}"]'
+        return invite, f'.quick-add__bar button[hx-get="{invite}"]'
 
     def _counters_add_record(self):
         counter = CountTypeFactory(title="Tea", user=User.objects.get())
         self.open(reverse("counts:index", args=[counter.pk]))
-        return reverse("counts:new", args=[counter.pk, "index"]), "button[data-url]"
+        record = reverse("counts:new", args=[counter.pk, "index"])
+        return record, ".quick-add__bar button[data-url]"
 
     def _drinks_more(self):
         self.open(reverse("drinks:index"))
@@ -306,7 +307,7 @@ class ModalOpeners(Browser):
         form = reverse("incomes:new")
         remark = self.page.locator("#mainModal [name=remark]")
         pill = self.page.locator(f'.quick-add__pills button[hx-get="{form}"]')
-        row = self.page.locator(f'#launcher button[hx-get="{form}"]')
+        row = self.page.locator(f'#launcher .launcher__row[hx-get="{form}"]')
 
         def open_and_type():
             row.evaluate("b => b.click()")
