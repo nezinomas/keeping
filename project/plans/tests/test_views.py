@@ -17,6 +17,7 @@ from ...core.tests.utils import (
     INVALID_CHOICE,
     OPTIONS,
     PAPER_PARTS,
+    SAVE_AND_CLOSE,
     acts_both_ways,
     both_ways,
     count_queries,
@@ -982,10 +983,13 @@ def test_copy_load_form(client_logged):
 
     titles = re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", content)
     submits = re.findall(r'<button type="submit" id="(\w+)"', content)
-    assert (form_posts_to(content, "generic-form"), titles, submits) == (
+    assert (form_posts_to(content, "generic-form"), titles) == (
         url,
         ["Kopijuoti planus"],
+    )
+    assert (submits, SAVE_AND_CLOSE.findall(content)) == (
         ["_close"],
+        ["Įrašyti ir uždaryti"],
     )
     fields = re.findall(r'<(?:input|select)[^>]* name="(\w+)"', content)
     assert [name for name in fields if name != "csrfmiddlewaretoken"] == [
