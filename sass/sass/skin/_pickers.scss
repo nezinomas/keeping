@@ -6,7 +6,8 @@
 // The date picker (Litepicker) and the year picker, each a Dropdown, in a dialog or on
 // <body>. Their own sheets load first, so a rule as specific as theirs wins.
 
-@mixin range {
+// the year picker's twelve, and the one the date picker's month is in
+@mixin years {
     color: $ink-muted;
     font-family: $figures;
     font-size: 0.875rem;
@@ -52,10 +53,6 @@
             .button-next-month {
                 @include kinds.step-button("right");
             }
-
-            svg {
-                display: none;
-            }
         }
 
         .month-item-name {
@@ -68,7 +65,7 @@
         }
 
         .month-item-year {
-            @include range;
+            @include years;
         }
 
         .month-item-weekdays-row {
@@ -93,11 +90,6 @@
                 }
             }
         }
-    }
-
-    // a range's count of days: here unseen, but it would scroll the box
-    .container__tooltip {
-        display: none;
     }
 
     .container__days {
@@ -173,7 +165,7 @@
     }
 
     .year-picker-range {
-        @include range;
+        @include years;
         margin: 0;
     }
 
