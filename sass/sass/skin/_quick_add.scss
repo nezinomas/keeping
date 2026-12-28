@@ -4,17 +4,19 @@
 @use "sheet";
 @use "tokens";
 
+// what a focused control keeps clear below it: the dock at its tallest, then with the
+// Drinks sheet open over it, which stays open as the focus leaves it
+$dock-room: 6rem;
+$dock-room-phone: 10rem;
+$sheet-room: 10rem;
+$sheet-room-phone: 15rem;
+
 body:has(.paper-skin) {
     // at least a screen tall, so a short page's dock still sits at the screen's foot
     display: flex;
     flex-direction: column;
     min-height: 100vh;
     margin-bottom: 0;
-}
-
-// a field the keyboard reaches stops above the dock, not under it
-html:has(.quick-add) {
-    scroll-padding-bottom: 5rem;
 }
 
 .paper-skin:has(> .quick-add) {
@@ -26,6 +28,24 @@ html:has(.quick-add) {
     // the sheet's foot space goes above the dock, which is the foot
     > :has(+ .quick-add) {
         margin-bottom: sheet.$foot;
+    }
+
+    // the keyboard's focus stops above the dock. Not the page's own scroll padding:
+    // the dock sits inside it, so a focus there would scroll the page
+    > :not(.quick-add) :focus-visible {
+        scroll-margin-bottom: $dock-room;
+
+        @include phone {
+            scroll-margin-bottom: $dock-room-phone;
+        }
+    }
+
+    &:has(.quick-add__sheet) > :not(.quick-add) :focus-visible {
+        scroll-margin-bottom: $sheet-room;
+
+        @include phone {
+            scroll-margin-bottom: $sheet-room-phone;
+        }
     }
 }
 
