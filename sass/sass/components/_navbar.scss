@@ -10,16 +10,6 @@ $bar: 50px;
 // a menu's row starts here, and its menu that much left of its item
 $row-side: 1rem;
 
-@mixin menu-row {
-    @include kinds.dropdown-row;
-    display: block;
-
-    // one line of it is $touch high
-    @include phone {
-        padding-block: calc(($touch - 1.2em) / 2);
-    }
-}
-
 nav#main-nav {
     // the room between two items, so a small tablet keeps one row
     --between: 0.6rem;
@@ -275,14 +265,12 @@ nav#main-nav .nav-tier {
 
         > a,
         > button {
-            @include menu-row;
+            @include kinds.menu-row;
         }
     }
 
     .dropdown-divider {
-        display: block;
-        margin: 0.3rem 0;
-        border-top: 1px solid $hair-soft;
+        @include kinds.menu-divider;
     }
 
     .year-grid {
@@ -310,7 +298,7 @@ nav#main-nav .nav-tier {
         min-width: 30rem;
 
         a {
-            @include menu-row;
+            @include kinds.menu-row;
 
             &.active {
                 font-weight: 600;
@@ -320,87 +308,6 @@ nav#main-nav .nav-tier {
                 padding-left: 1.8rem;
                 color: $ink-muted;
             }
-        }
-    }
-}
-
-// the Counter's menu and Drinks' units in the quick-add bar, opened by the focus
-.dropdown {
-    .dropdown__menu {
-        display: flex;
-        flex-direction: column;
-
-        position: absolute;
-        top: calc(100% + 0.15rem);
-        left: 0;
-        padding: 0.25rem 0;
-        margin: 0;
-        min-width: max-content;
-        text-align: left;
-        background: $paper;
-        border: 1px solid $hair;
-        border-radius: 0;
-        z-index: 999;
-
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-        transform: rotateX(-90deg) translateX(0);
-        transform-origin: top center;
-        transition: $transition;
-
-        > * {
-            display: block;
-            padding: 0.25rem 1.75rem 0.25rem 0.75rem;
-            color: $ink-muted;
-        }
-
-        > *:hover,
-        > *:focus {
-            background: $hair-soft;
-            color: $ink;
-            transition: $transition;
-        }
-
-        > *.dropdown-divider {
-            min-height: 1px;
-            padding: 0;
-            background: $hair-soft;
-        }
-    }
-
-    .dropdown__btn {
-        border: 0;
-        background: transparent;
-        color: $ink;
-        cursor: pointer;
-        touch-action: manipulation;
-
-        &::after {
-            font-family: 'Glyphicons Halflings';
-            content: " \e114";
-            font-size: 8px;
-        }
-    }
-
-    &:active,
-    &:focus-within {
-        .dropdown__menu {
-            opacity: 1;
-            transform: rotateX(0) translateX(0);
-            visibility: visible;
-            pointer-events: auto;
-        }
-    }
-
-    // mobile devices: no hover to open a menu with, so a press opens it
-    @media (pointer: coarse) {
-        .dropdown__btn:hover + .dropdown__menu,
-        .dropdown__menu:hover {
-            opacity: 1;
-            transform: rotateX(0) translateX(0);
-            visibility: visible;
-            pointer-events: auto;
         }
     }
 }

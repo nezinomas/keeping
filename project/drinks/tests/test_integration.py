@@ -11,6 +11,7 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
+from ...users.models import User
 from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
 
@@ -41,6 +42,7 @@ return {{
 
 # what `_rule_labels` reads where no chart is drawn, apart from a chart with no labels
 NO_CHART_DRAWN = "no chart drawn"
+UNIT_MENU = "#drink-type-menu"
 # the Tab drawn, the page's address, how many drinks the Tab lists
 OPEN_TAB_AND_ITS_DRINKS = """() => [
     document.querySelector('#tab-reload').getAttribute('hx-get'),
@@ -64,6 +66,10 @@ def _rule_labels(page, scope, read):
 
 @pytest.mark.webtest
 class DrinksQuickAdd(Browser):
+    @property
+    def unit(self):
+        return self.page.locator("#drink-type-control .dropdown__btn")
+
     def test_more_button_opens_the_modal_without_replacing_it(self):
         # an "outer" swap would replace #mainModal and the Alpine scope
         # every modal reads
@@ -200,23 +206,88 @@ class DrinksQuickAdd(Browser):
             1,
         ]
 
-    # the drawn Tab has replaced the pressed link when its answer comes
-    def test_a_tab_drawn_during_a_units_pick_shows_the_unit(self):
+    # when the pick's answer comes the drawn Tab has kept the pressed link, or taken it
+    @parameterized.expand(
+        [
+            ("link_kept", "trends", "Vynas"),
+            ("link_gone", "habits", "Duomenys rodomi[ Std Av ]"),
+        ]
+    )
+    def test_a_tab_drawn_during_a_units_pick_shows_the_unit(self, _, tab, unit):
         self.open("/drinks/")
         pick = reverse("drinks:set_drink_type", args=["wine"])
         link = self.page.locator(f'[hx-get="{pick}"]')
         route = self.hold_request(pick, lambda: link.evaluate("a => a.click()"))
 
-        self._draw_the_tab("trends")
-        # the drawn Tab took the link and its .htmx-request away: idle would not wait
+        self._draw_the_tab(tab)
+        # the drawn Tab took the link's .htmx-request away: idle would not wait
         with self.page.expect_response(f"**{pick}"):
             route.continue_()
         self.wait_until_idle()
 
+        control = self.page.locator("#drink-type-control")
+        assert control.locator("button, .drink-type-fixed").text_content() == unit
+
+    def _pick_wine(self, pick):
+        """Wine picked from the units by `pick`, over a Tab marked as the one before."""
+        self.open("/drinks/")
+        self.page.locator("#tab-reload").evaluate("tab => { tab.dataset.old = ''; }")
+        self.unit.click()
+        pick(self.page.locator(UNIT_MENU).get_by_text("Vynas", exact=True))
+        self.wait_until_idle()
+
+    def test_a_unit_picked_redraws_the_tab(self):
+        self._pick_wine(lambda link: link.click())
+
         assert (
-            self.page.locator("#drink-type-control .dropdown__btn").text_content()
-            == "Vynas"
-        )
+            self.unit.text_content(),
+            self.page.locator("#tab-reload[data-old]").count(),
+            self.page.locator(UNIT_MENU).is_visible(),
+        ) == ("Vynas", 0, False)
+
+    def test_the_units_open_again_after_a_pick(self):
+        self._pick_wine(lambda link: link.click())
+
+        self.unit.click()
+
+        assert self.page.locator(UNIT_MENU).is_visible()
+
+    def test_a_unit_picked_by_the_keyboard_gives_the_focus_to_the_button(self):
+        self._pick_wine(lambda link: link.press("Enter"))
+
+        assert self.unit.evaluate("button => button === document.activeElement")
+
+    def _walk(self, *tabs):
+        """The words of the unit control under each of `tabs`, opened in turn."""
+        User.objects.update(drink_type="vodka")
+        self.open("/drinks/")
+        words = []
+        for tab in tabs:
+            self.click_tab(tab)
+            words.append(
+                self.page.locator("#drink-type-control").text_content().split()
+            )
+        return words
+
+    # each Tab's control in the one before's place: Std Av fixed, none, the units again
+    def test_the_unit_control_follows_the_open_tab(self):
+        assert self._walk("habits", "data", "trends") == [
+            ["Duomenys", "rodomi[", "Std", "Av", "]"],
+            [],
+            ["Degtinė", "Alus", "Vynas", "Degtinė", "Std", "Av"],
+        ]
+
+    def test_the_units_drawn_again_shut_on_a_pick(self):
+        self._walk("data", "trends")
+
+        self.unit.click()
+        self.page.locator(UNIT_MENU).get_by_text("Vynas", exact=True).click()
+        self.wait_until_idle()
+
+        assert (
+            self.unit.text_content(),
+            self.page.locator(UNIT_MENU).is_visible(),
+        ) == ("Vynas", False)
 
     # the press cancels the save's reload, then draws nothing itself
     @parameterized.expand(FAILED_POSTS)

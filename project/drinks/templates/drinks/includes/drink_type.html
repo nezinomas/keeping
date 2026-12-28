@@ -1,12 +1,13 @@
 {% load i18n %}
-{# `oob`: a tab reload's copy, swapped onto the page's, so the control names the open tab's unit #}
+{# `oob`: a tab reload's copy, so the control names the open tab's unit #}
+{# morphed: a button swapped whole would lose the focus or the page's scroll #}
 {% if not oob or request.htmx %}
-<div id="drink-type-control"{% if oob %} hx-swap-oob="true"{% endif %}>{% if drink_type_control.state == 'choice' %}<div class="dropdown">
-        <button class="dropdown__btn">{{ drink_type_control.label }}</button>
-        <div class="dropdown__menu">
+<div id="drink-type-control"{% if oob %} hx-swap-oob="outerMorph"{% endif %}>{% if drink_type_control.state == 'choice' %}<div class="dropdown">
+        <button class="dropdown__btn" popovertarget="drink-type-menu">{{ drink_type_control.label }}</button>
+        <c-dropdown id="drink-type-menu">
             {% for type in drink_type_control.options %}
-            <a class="dropdown-item button-sm" @click="$el.blur()" href="{% url 'drinks:set_drink_type' type.1 %}" hx-get="{% url 'drinks:set_drink_type' type.1 %}" hx-swap="none">{{ type.0 }}</a>
+            <a @click="$el.closest('[popover]').hidePopover()" href="{% url 'drinks:set_drink_type' type.1 %}" hx-get="{% url 'drinks:set_drink_type' type.1 %}" hx-swap="none">{{ type.0 }}</a>
             {% endfor %}
-        </div>
+        </c-dropdown>
     </div>{% elif drink_type_control.state == 'fixed' %}<span class="drink-type-fixed"><span class="drink-type-note">{% translate 'Data shown as' %}</span><span class="drink-type-unit">[ {{ drink_type_control.label }} ]</span></span>{% endif %}</div>
 {% endif %}

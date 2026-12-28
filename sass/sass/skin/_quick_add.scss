@@ -5,7 +5,8 @@
 @use "tokens";
 
 // what a focused control keeps clear below it: the dock at its tallest, then with the
-// Drinks sheet open over it, which stays open as the focus leaves it
+// Drinks sheet open over it, which stays open as the focus leaves it; the bar's menus
+// stand over the first
 $dock-room: 6rem;
 $dock-room-phone: 8rem;
 $sheet-room: 10rem;
@@ -349,7 +350,7 @@ body:has(.paper-skin) {
         }
 
         .dropdown {
-            position: relative;
+            anchor-name: --quick-add-control;
 
             @include phone {
                 width: 100%;
@@ -371,48 +372,45 @@ body:has(.paper-skin) {
             }
 
             &::after {
-                content: "\e114";
-                margin-left: 0.5rem;
+                @include kinds.chevron;
+                margin: -3px 0.25rem 0 0.5rem;
+            }
+
+            &:hover::after {
+                color: $ink;
             }
         }
 
+        // in the top layer no box of the bar places it, so it is anchored to its button;
+        // the bar sits at the screen's foot, so it opens upward
         .dropdown__menu {
-            // the bar sits at the screen's foot, so every menu in it opens upward,
-            // without the flip about its top edge (`_navbar.scss`), which here is its far end
-            top: auto;
-            bottom: calc(100% + 0.15rem);
-            left: auto;
-            right: 0;
-            transform: none;
-
+            @include kinds.dropdown-frame;
+            --room: #{$dock-room};
+            position-anchor: --quick-add-control;
+            // a browser without anchors opens it over the dock, at the right
+            inset: auto $gap var(--room) auto;
+            inset: auto anchor(right) anchor(top) auto;
+            box-sizing: border-box;
+            min-width: 13rem;
+            // a long list scrolls in itself, clear of the screen's top
+            max-height: calc(100% - var(--room));
+            margin: 0 0 0.15rem;
+            padding: 0.4rem 0;
+            overscroll-behavior: contain;
             // a Counter's long name wraps within the screen
+            overflow-wrap: anywhere;
+
             @include phone {
-                min-width: 0;
-                max-width: 100%;
-                overflow-wrap: anywhere;
+                --room: #{$dock-room-phone};
             }
 
-            // a choice is a word, so the menu wears the button face
-            > * {
-                @include tokens.face;
-
-                color: $ink;
-                text-decoration: none;
-            }
-
+            > a,
             > button {
-                @include tokens.bare-button;
-
-                width: 100%;
-                line-height: inherit;
-                text-align: left;
-                cursor: pointer;
+                @include kinds.menu-row;
             }
 
-            // the bare button's background outranks `.dropdown`'s hover and focus
-            > button:hover,
-            > button:focus {
-                background: $hair-soft;
+            > .dropdown-divider {
+                @include kinds.menu-divider;
             }
 
             // underlined as the tab row marks its open tab, so both read alike

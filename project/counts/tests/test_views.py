@@ -36,6 +36,7 @@ from ...core.tests.utils import (
     page_headings,
     panel_heads,
     paper_page_parts,
+    popover_menus,
     quick_add_bar,
     select_year,
     stat_cards,
@@ -585,10 +586,6 @@ def _bar_of(content):
     return content[re.search(element("div", "quick-add__bar"), content).start() :]
 
 
-def _menu_button(bar):
-    return re.findall(rf"<button {hook('dropdown__btn')}>([^<]*)</button>", bar)
-
-
 def _add_record_pill(content):
     """(url, the marks of a Tab or a listed act, label) of the quick-add bar's Add
     record pill."""
@@ -603,10 +600,10 @@ def _add_record_pill(content):
 
 
 def _counter_menu(content):
-    """The Counter menu's button text, and the (url, title) of each Counter it links."""
+    """The Counter menu, and the (url, title) of each Counter it links."""
     bar = _bar_of(content)
     links = re.findall(r'<a\b[^>]*\bhref="([^"]+)">([^<]+)</a>', bar)
-    return _menu_button(bar), links
+    return popover_menus(bar), links
 
 
 def _counter_menu_marks(content):
@@ -753,7 +750,10 @@ def fixture_counters_overview(django_db_setup, draw_once):
         pytest.param(
             _counter_menu,
             lambda opened, other: (
-                ["Rūkymas"],
+                {
+                    "buttons": [("counter-menu", "Rūkymas")],
+                    "menus": ["counter-menu"],
+                },
                 [
                     (counter_url("counts:index", opened), "Rūkymas"),
                     (counter_url("counts:index", other), "Yyy"),
@@ -843,7 +843,9 @@ def test_index_counter_menu_puts_its_two_acts_under_a_divider(client_logged):
 
     url = counter_url("counts:index", obj)
     bar = _bar_of(client_logged.get(url).content.decode())
-    menu = re.search(rf"{hook('dropdown-divider')}></span>(.*?)</div>", bar, re.S)[1]
+    [menu] = re.findall(
+        rf"{hook('dropdown-divider')}></span>(.*?)</div>", bar, re.S
+    ) or [""]
 
     acts = [
         (dict(ATTRIBUTE.findall(attrs)), label)
