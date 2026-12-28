@@ -2,12 +2,12 @@ from datetime import date
 from urllib.parse import urlparse
 
 import pytest
+import time_machine
 from django.urls import reverse
 from parameterized import parameterized
 
 from ...core.tests.browser import Browser
 from ..models import CountType
-from ..tabs import TABS
 from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
 
@@ -116,6 +116,27 @@ class CountsIntegrationTests(Browser):
         _click_menu_act(self, "delete")
 
         assert self.page.evaluate("() => document.activeElement.id") == "delete-form"
+
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_drawn_during_a_save_shows_the_record(self):
+        counter = CountTypeFactory(title="-XXX-")
+        self.open(counter_url("counts:index", counter))
+        self.page.locator("button[data-url]").click()
+        self.page.locator("#id_quantity").fill("7")
+        route = self.hold_request("/new/index/", self.page.locator("#_close").click)
+
+        # by script: the open dialog takes a real click
+        self.page.locator("#tab-data").evaluate("tab => tab.click()")
+        data = counter_url("counts:tab_data", counter)
+        self.page.locator(f'#tab-reload[hx-get="{data}"]').wait_for(state="attached")
+        route.continue_()
+        self.page.locator("#mainModalContainer").wait_for(state="hidden")
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator("#tab_content td.main__figure").all_text_contents(),
+            urlparse(self.page.url).path,
+        ) == (["7,0"], data)
 
 
 # each category a chart draws and the figure shown over it; a chart its script never
@@ -266,13 +287,6 @@ HELD_DRAWN_AND_BOXES = """() => [
 
 @pytest.mark.webtest
 class CountsChartsLeftBySwaps(Browser):
-    def _reload(self, tab):
-        # a Counts tab reloads on its own event, never on `reload_the_tab`'s
-        self.page.evaluate(
-            "name => htmx.trigger(document.body, name)", TABS[tab].reload_trigger
-        )
-        self.wait_until_idle()
-
     def test_a_swap_keeps_no_chart_or_hover_box_it_took_out(self):
         counter = CountTypeFactory()
         for day in TWO_FRIDAYS_AND_A_MONDAY:
@@ -283,7 +297,7 @@ class CountsChartsLeftBySwaps(Browser):
         left, boxes = {}, []
         for step, swap in (
             ("history", lambda: self.click_tab("history")),
-            ("a save's reload", lambda: self._reload("history")),
+            ("a save's reload", self.reload_the_tab),
             ("periodicity", lambda: self.click_tab("periodicity")),
             ("data", lambda: self.click_tab("data")),
         ):

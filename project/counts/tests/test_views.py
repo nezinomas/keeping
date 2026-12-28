@@ -79,14 +79,11 @@ def _marked(content, tag, *hooks):
     return re.findall(element(tag, *hooks), content)
 
 
-def _new_opened_from(tab):
-    def post(client):
-        counter = CountTypeFactory(title=TITLE)
-        data = {"date": "1999-01-01", "quantity": 1, "count_type": counter.pk}
-        url = counter_url("counts:new", counter, tab=tab)
-        return client.post(url, data, headers={"HX-Request": "true"})
-
-    return post
+def _posted_to_new(client):
+    counter = CountTypeFactory(title=TITLE)
+    data = {"date": "1999-01-01", "quantity": 1, "count_type": counter.pk}
+    url = counter_url("counts:new", counter, tab="history")
+    return client.post(url, data, headers={"HX-Request": "true"})
 
 
 def _posted_to_its_record(url_name, data):
@@ -100,36 +97,23 @@ def _posted_to_its_record(url_name, data):
 
 
 @pytest.mark.parametrize(
-    "post, expected",
+    "post",
     [
-        pytest.param(_new_opened_from("index"), "reloadIndex", id="new-index"),
-        pytest.param(_new_opened_from("data"), "reloadData", id="new-data"),
-        pytest.param(_new_opened_from("history"), "reloadHistory", id="new-history"),
-        pytest.param(
-            _new_opened_from("periodicity"),
-            "reloadPeriodicity",
-            id="new-periodicity",
-        ),
-        pytest.param(_new_opened_from("xxx"), "reloadData", id="new-xxx"),
+        pytest.param(_posted_to_new, id="new"),
         pytest.param(
             _posted_to_its_record(
                 "counts:update", {"date": "1999-01-01", "quantity": 2}
             ),
-            "reloadData",
             id="update",
         ),
-        pytest.param(
-            _posted_to_its_record("counts:delete", {}), "reloadData", id="delete"
-        ),
+        pytest.param(_posted_to_its_record("counts:delete", {}), id="delete"),
     ],
 )
 @time_machine.travel(datetime(2000, 1, 1))
-def test_a_record_form_reloads_the_tab_it_was_opened_from(
-    client_logged, post, expected
-):
+def test_a_record_form_reloads_the_open_tab(client_logged, post):
     response = post(client_logged)
 
-    assert json.loads(response.headers["HX-Trigger"]) == {expected: {}}
+    assert json.loads(response.headers["HX-Trigger"]) == {"reload": {}}
 
 
 @pytest.mark.parametrize(
@@ -590,7 +574,7 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers, tab):
         content,
     )
     assert (listeners, content.count(" from:body")) == (
-        [(url, "#tab_content", tab.reload_trigger, "#tab_content:replace", tab.name)],
+        [(url, "#tab_content", "reload", "#tab_content:replace", tab.name)],
         1,
     )
 

@@ -1,12 +1,10 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from django.http import HttpResponse
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
-from django_htmx.http import trigger_client_event
 
-from ..core.tabs import NamedReloadTab, Tabs
+from ..core.tabs import Tab, Tabs
 from .apps import APP_NAME
 from .lib.drink_type_control import (
     DrinkTypeControl,
@@ -17,7 +15,7 @@ from .lib.drink_type_control import (
 
 
 @dataclass(frozen=True)
-class DrinkTab(NamedReloadTab):
+class DrinkTab(Tab):
     app = APP_NAME
     control: Callable[[str], DrinkTypeControl]
 
@@ -38,12 +36,3 @@ TABS = Tabs(
     DrinkTab("history", _("History"), DrinkTypeSelector.for_type),
     DrinkTab("data", _("Data"), NoDrinkTypeSelector.for_type),
 )
-
-
-def tab_reload_response(raw: str) -> HttpResponse:
-    response = HttpResponse(status=204)
-    trigger_client_event(
-        response=response, name=TABS.resolve(raw, "index").reload_trigger, params={}
-    )
-
-    return response

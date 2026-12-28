@@ -132,14 +132,12 @@ class TabHistory(TabViewMixin, TemplateViewMixin):
 
 class New(CountUrlMixin, CreateViewMixin):
     form_class = CountForm
+    hx_trigger_django = "reload"
     modal_form_title = _("Record")
 
     def get_form(self, data=None, files=None, **kwargs):
         kwargs["counter_pk"] = self.kwargs["pk"]
         return super().get_form(data, files, **kwargs)
-
-    def get_hx_trigger_django(self):
-        return TABS.resolve(self.kwargs["tab"], "data").reload_trigger
 
     def url(self):
         tab = TABS.resolve(self.kwargs["tab"], "index").name
@@ -151,14 +149,13 @@ class Update(CountUrlMixin, UpdateViewMixin):
     service_class = CountModelService
     form_class = CountForm
     url_name = "counts:update"
-    hx_trigger_django = TABS["data"].reload_trigger
+    hx_trigger_django = "reload"
     modal_form_title = _("Record")
 
 
 class Delete(CountUrlMixin, DeleteViewMixin):
     service_class = CountModelService
     url_name = "counts:delete"
-    hx_trigger_django = TABS["data"].reload_trigger
     modal_form_title = _("Delete record")
 
 

@@ -83,11 +83,11 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers):
     content = client_logged.get("/drinks/data/", headers=headers).content.decode()
 
     listener = (
-        'hx-get="/drinks/data/" hx-target="#tab_content" '
-        'hx-trigger="reloadData from:body"'
+        '<div hx-get="/drinks/data/" hx-target="#tab_content" '
+        'hx-trigger="reload from:body" hx-sync="#tab_content:replace" '
+        'id="tab-reload" data-tab="data"></div>'
     )
-    assert listener in content
-    assert content.count(" from:body") == 1
+    assert (content.count(listener), content.count(" from:body")) == (1, 1)
 
 
 @pytest.mark.no_main_user
@@ -211,21 +211,15 @@ def test_index_nav_tracks_the_open_tab_in_alpine(index_page):
 
 
 @pytest.mark.no_main_user
-def test_index_drink_type_links_carry_the_open_tab(index_page):
-    # not baked into the url: htmx reads it off the input at click time
-    assert (
-        index_page.count(
-            '<input type="hidden" id="current-tab" name="tab" :value="tab">'
-        ),
-        len(
-            re.findall(
-                r'<a\b[^>]* @click="\$el\.blur\(\)"'
-                r' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
-                r' hx-include="#current-tab"',
-                index_page,
-            )
-        ),
-    ) == (1, 1)
+def test_index_drink_type_links_ask_without_leaving_the_page(index_page):
+    links = re.findall(
+        r'<a\b[^>]* @click="\$el\.blur\(\)"'
+        r' href="/drinks/drink_type/wine/" hx-get="/drinks/drink_type/wine/"'
+        r' hx-swap="none"',
+        index_page,
+    )
+
+    assert len(links) == 1
 
 
 @pytest.mark.no_main_user
@@ -1458,39 +1452,28 @@ def _edit_of(factory, url_name):
 
 
 @pytest.mark.parametrize(
-    "url, data, trigger",
+    "url, data",
     [
-        pytest.param(
-            _new_on("drinks:new", "history"), DRINK, "reloadHistory", id="new_history"
-        ),
-        pytest.param(_new_on("drinks:new", "xxx"), DRINK, "reloadData", id="new_xxx"),
-        pytest.param(
-            _new_on("drinks:target_new", "history"),
-            TARGET,
-            "reloadHistory",
-            id="target_history",
-        ),
-        pytest.param(
-            _new_on("drinks:target_new", "xxx"), TARGET, "reloadIndex", id="target_xxx"
-        ),
-        pytest.param(
-            _edit_of(DrinkFactory, "drinks:update"), DRINK, "reloadData", id="update"
-        ),
-        pytest.param(
-            _edit_of(DrinkFactory, "drinks:delete"), {}, "reloadData", id="del"
-        ),
+        pytest.param(_new_on("drinks:new", "history"), DRINK, id="new"),
+        pytest.param(_new_on("drinks:target_new", "history"), TARGET, id="target_new"),
+        pytest.param(_edit_of(DrinkFactory, "drinks:update"), DRINK, id="update"),
+        pytest.param(_edit_of(DrinkFactory, "drinks:delete"), {}, id="del"),
         pytest.param(
             _edit_of(DrinkTargetFactory, "drinks:target_update"),
             TARGET,
-            "reloadIndex",
             id="target_update",
+        ),
+        pytest.param(
+            lambda: reverse("drinks:quick_add"),
+            {"date": "1999-01-01", "quantity": 2.5, "option": "beer"},
+            id="quick_add",
         ),
     ],
 )
-def test_a_save_reloads_the_tab_it_was_opened_from(client_logged, url, data, trigger):
+def test_a_save_reloads_the_open_tab(client_logged, url, data):
     response = client_logged.post(url(), data, headers={"HX-Request": "true"})
 
-    assert json.loads(response.headers["HX-Trigger"]) == {trigger: {}}
+    assert json.loads(response.headers["HX-Trigger"]) == {"reload": {}}
 
 
 @pytest.mark.parametrize("url_name", ["drinks:new", "drinks:target_new"])
@@ -1677,23 +1660,15 @@ def test_select_drinks_undeclared_drink_type_is_not_found(main_user, client_logg
     assert User.objects.first().drink_type == "wine"
 
 
-@pytest.mark.parametrize(
-    "query, trigger",
-    [
-        pytest.param("?tab=trends", "reloadTrends", id="current_tab"),
-        pytest.param("?tab=xxx", "reloadIndex", id="unknown_tab_falls_back_to_index"),
-        pytest.param("", "reloadIndex", id="no_tab_falls_back_to_index"),
-    ],
-)
-def test_select_drink_htmx_reloads_the_tab(client_logged, query, trigger):
+def test_select_drink_htmx_reloads_the_tab(client_logged):
     url = reverse("drinks:set_drink_type", kwargs={"drink_type": "wine"})
-    response = client_logged.get(f"{url}{query}", HTTP_HX_REQUEST="true")
+    response = client_logged.get(url, HTTP_HX_REQUEST="true")
 
     assert (
         response.status_code,
         json.loads(response.headers["HX-Trigger"]),
         User.objects.first().drink_type,
-    ) == (204, {trigger: {}}, "wine")
+    ) == (204, {"reload": {}}, "wine")
 
 
 def _typical_year_last(view):

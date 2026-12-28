@@ -2,12 +2,12 @@ from dataclasses import dataclass
 
 from django.utils.translation import gettext_lazy as _
 
-from ..core.tabs import NamedReloadTab, Tabs
+from ..core.tabs import Tab, Tabs
 from .apps import APP_NAME
 
 
 @dataclass(frozen=True)
-class CountTab(NamedReloadTab):
+class CountTab(Tab):
     app = APP_NAME
     url_name: str
 

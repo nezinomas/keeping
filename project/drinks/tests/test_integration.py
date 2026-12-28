@@ -41,6 +41,13 @@ return {{
 
 # what `_rule_labels` reads where no chart is drawn, apart from a chart with no labels
 NO_CHART_DRAWN = "no chart drawn"
+# the Tab drawn, the page's address, how many drinks the Tab lists
+OPEN_TAB_AND_ITS_DRINKS = """() => [
+    document.querySelector('#tab-reload').getAttribute('hx-get'),
+    location.pathname,
+    new Set([...document.querySelectorAll('#tab_content [hx-get*="/drinks/update/"]')]
+        .map(edit => edit.getAttribute('hx-get'))).size,
+]"""
 
 
 def _rule_labels(page, scope, read):
@@ -93,8 +100,8 @@ class DrinksQuickAdd(Browser):
 
         assert self.page.locator("#mainModal .modal-form").count() == 1
 
-    def _open_the_sheet(self):
-        self.open("/drinks/")
+    def _open_the_sheet(self, path="/drinks/"):
+        self.open(path)
         self.page.locator(".quick-add__pill").click()
         self.add = self.page.locator(".quick-add__sheet button[type=submit]")
         self.more = self.page.locator(".quick-add__sheet form > button[type=button]")
@@ -151,14 +158,11 @@ class DrinksQuickAdd(Browser):
     def test_a_tab_pressed_during_a_save_opens_with_the_drink(self, _, tab, drinks):
         self._open_the_sheet()
         save = reverse("drinks:quick_add")
-        held = []
-        self.page.route(f"**{save}", lambda route: held.append(route), times=1)
-        self.add.click()
+        route = self.hold_request(save, self.add.click)
 
         def store():
             with self.page.expect_response(f"**{save}"):
-                for route in held:
-                    route.continue_()
+                route.continue_()
 
         self.race(
             f"/drinks/{tab}/",
@@ -167,13 +171,94 @@ class DrinksQuickAdd(Browser):
             "() => true",
         )
 
-        assert self.page.evaluate(
-            "() => [document.querySelector('#tab-reload').getAttribute('hx-get'),"
-            " location.pathname,"
-            " new Set([...document.querySelectorAll("
-            "'#tab_content [hx-get*=\"/drinks/update/\"]')]"
-            ".map(edit => edit.getAttribute('hx-get'))).size]"
-        ) == [f"/drinks/{tab}/", f"/drinks/{tab}/", drinks]
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            f"/drinks/{tab}/",
+            f"/drinks/{tab}/",
+            drinks,
+        ]
+
+    def _draw_the_tab(self, tab):
+        """`tab` pressed and drawn, another request still held."""
+        self.page.locator(f"#tab-{tab}").evaluate("tab => tab.click()")
+        self.page.locator(f'#tab-reload[hx-get="/drinks/{tab}/"]').wait_for(
+            state="attached"
+        )
+
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_drawn_during_a_save_shows_the_drink(self):
+        self._open_the_sheet()
+        route = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+
+        self._draw_the_tab("data")
+        route.continue_()
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            "/drinks/data/",
+            "/drinks/data/",
+            1,
+        ]
+
+    # the drawn Tab has replaced the pressed link when its answer comes
+    def test_a_tab_drawn_during_a_units_pick_shows_the_unit(self):
+        self.open("/drinks/")
+        pick = reverse("drinks:set_drink_type", args=["wine"])
+        link = self.page.locator(f'[hx-get="{pick}"]')
+        route = self.hold_request(pick, lambda: link.evaluate("a => a.click()"))
+
+        self._draw_the_tab("trends")
+        route.continue_()
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator("#drink-type-control .dropdown__btn").text_content()
+            == "Vynas"
+        )
+
+    # the press cancels the save's reload, then draws nothing itself
+    @parameterized.expand(FAILED_POSTS)
+    @time_machine.travel("1999-06-15")
+    def test_a_failed_tab_press_leaves_the_open_tab_with_the_drink(self, _, fail):
+        self._open_the_sheet("/drinks/data/")
+        self.page.route("**/drinks/risk/", fail, times=1)
+
+        self.race(
+            "/drinks/data/",
+            self.add.click,
+            lambda: self.page.locator("#tab-risk").evaluate("tab => tab.click()"),
+            "() => true",
+        )
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            "/drinks/data/",
+            "/drinks/data/",
+            1,
+        ]
+
+    # the reload waits for Tendencijos, whose load the failed press then cancels
+    @time_machine.travel("1999-06-15")
+    def test_a_failed_tab_press_keeps_the_reload_that_waits(self):
+        self.open("/drinks/data/")
+        self.page.route("**/drinks/risk/", lambda route: route.abort(), times=1)
+        DrinkFactory(date=date(1999, 1, 1))
+
+        def reload_then_press():
+            self.send_reload()
+            self.page.locator("#tab-risk").evaluate("tab => tab.click()")
+
+        self.race(
+            "/drinks/trends/",
+            self.page.locator("#tab-trends").click,
+            reload_then_press,
+            "() => true",
+        )
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            "/drinks/data/",
+            "/drinks/data/",
+            1,
+        ]
 
 
 @pytest.mark.webtest
@@ -330,10 +415,12 @@ def _opens(tab):
     return lambda page: page.locator(f"#tab-{tab}").click()
 
 
-def _reloads(page):
-    page.evaluate("() => htmx.trigger(document.body, 'reloadIndex')")
-
-
+# what a race waits for: the last press' Tab drawn, or its chart or refused form
+TAB_REDRAWN = "() => !!document.querySelector('#tab_content :not([data-old])')"
+CHART_REDRAWN = (
+    "() => !!document.querySelector('#{} .highcharts-container:not([data-old]),"
+    " #tab_content .is-invalid')"
+)
 HISTORY = "chart-history-container"
 TYPICAL_YEAR = "chart-typical-year-container"
 
@@ -354,6 +441,9 @@ class DrinksLastPress(Browser):
             lambda: self._press_in_turn(rest, last, drawn),
             drawn,
         )
+
+    def _reloads(self, _page):
+        self.send_reload()
 
     def _seed_four_years(self):
         for year in (1996, 1997, 1998, 1999):
@@ -496,8 +586,7 @@ class DrinksLastPress(Browser):
         self._press_in_turn(
             late,
             last,
-            f"() => !!document.querySelector('#{container} .highcharts-container"
-            ":not([data-old]), #tab_content .is-invalid')",
+            CHART_REDRAWN.format(container),
         )
 
         drawn = self.read_chart(
@@ -524,9 +613,12 @@ class DrinksLastPress(Browser):
         self.open("/drinks/")
 
         self._press_in_turn(
-            [(url, _reloads if tab == "reload" else _opens(tab)) for url, tab in late],
+            [
+                (url, self._reloads if tab == "reload" else _opens(tab))
+                for url, tab in late
+            ],
             _opens("data"),
-            "() => !!document.querySelector('#tab_content :not([data-old])')",
+            TAB_REDRAWN,
         )
 
         assert (
@@ -535,6 +627,92 @@ class DrinksLastPress(Browser):
             )
             == "/drinks/data/"
         )
+
+    # a 500 page carries a title of its own
+    def test_a_refused_tab_press_leaves_the_title(self):
+        self.open("/drinks/data/")
+        self.click_tab("trends")
+        self.page.route(
+            "**/drinks/risk/",
+            lambda route: route.fulfill(
+                status=500,
+                content_type="text/html",
+                body="<title>-YYY-</title><p>-XXX-</p>",
+            ),
+            times=1,
+        )
+
+        self.click_tab("risk")
+
+        assert self.page.title() == "Gėrimai | Tendencijos"
+
+    # sent after the save's reload, the pressed Tab's load has read the saved row
+    def test_a_tab_pressed_over_a_reload_is_loaded_once(self):
+        self.open("/drinks/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self._press_in_turn(
+            [("/drinks/index/", self._reloads)],
+            _opens("risk"),
+            TAB_REDRAWN,
+        )
+
+        assert asked == [
+            f"{self.live_server_url}/drinks/{tab}/" for tab in ("index", "risk")
+        ]
+
+    # the chart's end is no end of the Tab's own load
+    @time_machine.travel("1999-06-15")
+    def test_a_chart_drawn_as_a_tab_loads_leaves_the_tab_loaded_once(self):
+        self._seed_four_years()
+        self.open("/drinks/history/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+        chart = self.hold_request(
+            "/drinks/compare/3/", lambda: _presses("compare/3")(self.page)
+        )
+        self.hold_request("/drinks/history/", self.send_reload)
+
+        self.race(
+            "/drinks/risk/",
+            lambda: _opens("risk")(self.page),
+            chart.continue_,
+            CHART_REDRAWN.format(HISTORY),
+        )
+
+        assert asked.count(f"{self.live_server_url}/drinks/risk/") == 1
+
+    # a login page, say: nothing is left to mark
+    def test_a_page_without_a_tab_drawn_into_the_tab_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self.open("/drinks/data/")
+        self.page.route(
+            "**/drinks/risk/",
+            lambda route: route.fulfill(content_type="text/html", body="<p>-YYY-</p>"),
+            times=1,
+        )
+
+        self.click_tab("risk")
+
+        assert (self.page.locator("#tab_content > p").is_visible(), errors) == (
+            True,
+            [],
+        )
+
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_failed_tab_press_leaves_the_address_and_the_open_mark(self, _, fail):
+        self.open("/drinks/data/")
+        self.page.route("**/drinks/risk/", fail, times=1)
+
+        self.click_tab("risk")
+        self.wait_two_frames()
+
+        assert self.page.evaluate(
+            "() => [location.pathname,"
+            " [...document.querySelectorAll('[role=tab].active')].map(tab => tab.id),"
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby')]"
+        ) == ["/drinks/data/", ["tab-data"], "tab-data"]
 
     # an overtaken load still out would hold the scrim over the open Tab
     def test_the_loader_goes_with_the_last_tab_drawn(self):
