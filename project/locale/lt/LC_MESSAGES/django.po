@@ -1142,6 +1142,7 @@ msgstr "Duomenys"
 
 #: .\project\core\add_actions.py:111
 #: .\project\counts\templates\counts\empty.html:15
+#: .\project\templates\base.html:80
 msgid "Add counter"
 msgstr "Pridėti skaitiklį"
 
@@ -2135,10 +2136,6 @@ msgstr "Pervedimai"
 #: .\project\templates\base.html:68
 msgid "Books"
 msgstr "Knygos"
-
-#: .\project\templates\base.html:80
-msgid "Add count type"
-msgstr "Pridėti skaitiklį"
 
 #: .\project\templates\base.html:83
 msgid "Plans"
