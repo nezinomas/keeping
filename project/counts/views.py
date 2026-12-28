@@ -38,6 +38,12 @@ class Redirect(RedirectViewMixin):
 class Empty(TemplateViewMixin):
     template_name = "counts/empty.html"
 
+    def get(self, request, *args, **kwargs):
+        if CountTypeModelService(request.user).objects.exists():
+            return redirect("counts:redirect")
+
+        return super().get(request, *args, **kwargs)
+
 
 class TabViewMixin(TodayMixin, CoreTabViewMixin):
     tabs = TABS
@@ -53,7 +59,7 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
         try:
             self.object = self.get_object()
         except CountType.DoesNotExist:
-            return redirect(reverse("counts:redirect"))
+            return redirect("counts:redirect")
 
         return super().dispatch(request, *args, **kwargs)
 

@@ -450,6 +450,10 @@ def _no_counter(_second_user):
     return reverse("counts:redirect")
 
 
+def _empty_page(_second_user):
+    return reverse("counts:empty")
+
+
 # a Counter deleted since its address was saved
 def _deleted_counter(_second_user):
     counter = CountTypeFactory(title="Zzz")
@@ -475,6 +479,7 @@ def _another_users_counter(second_user):
     "url_of",
     [
         pytest.param(_no_counter, id="redirect"),
+        pytest.param(_empty_page, id="empty_page"),
         pytest.param(_deleted_counter, id="deleted_counter"),
         pytest.param(_another_users_counter, id="another_users_counter"),
     ],
@@ -1087,6 +1092,12 @@ def _history_url(counter):
     return counter_url("counts:tab_history", counter)
 
 
+# drawn only for a user with no Counter
+def _empty_page_url(counter):
+    counter.delete()
+    return reverse("counts:empty")
+
+
 @pytest.mark.parametrize(
     "url_of, records, read, expected",
     [
@@ -1104,7 +1115,7 @@ def _history_url(counter):
             _history_url, [], _notices, NOTHING_IN_2000, id="history_no_records_at_all"
         ),
         pytest.param(
-            lambda _counter: reverse("counts:empty"),
+            _empty_page_url,
             [],
             _notices,
             (["Jūs neturite skaitiklių."], []),
@@ -1134,7 +1145,10 @@ def test_an_empty_page_draws(client_logged, main_user, url_of, records, read, ex
     assert read(actual) == expected
 
 
-def test_the_empty_page_offers_to_add_a_counter(client_logged):
+def test_the_empty_page_offers_to_add_a_counter(client_logged, second_user):
+    # another user's Counter is none of this one's
+    CountTypeFactory(user=second_user)
+
     content = client_logged.get(reverse("counts:empty")).content.decode()
 
     assert re.findall(
