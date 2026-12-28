@@ -157,7 +157,8 @@ _Avoid_: add buttons, action bar, FAB
 What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
 holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
 action="expense">`, and draws its short word with `short`; one that opens a page, not a
-form (*Importuoti čekį*), is a `<c-quick-add.link>`.
+form (*Importuoti čekį*), is a `<c-quick-add.link>`. A url that names the page's object
+takes it as `:pk`, one that names the open Tab takes `open_tab`.
 _Avoid_: add button, shortcut
 
 **Overview**:

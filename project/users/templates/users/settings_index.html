@@ -8,6 +8,6 @@
 
 {% block quick_add %}
 <c-quick-add>
-    <c-quick-add.pill tab="users" url="{% url 'users:invite' %}">{% translate 'Send invite link' %}</c-quick-add.pill>
+    <c-quick-add.pill action="invite" tab="users" />
 </c-quick-add>
 {% endblock quick_add %}

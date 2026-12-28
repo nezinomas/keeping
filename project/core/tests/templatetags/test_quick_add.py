@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.urls import include, path
 
 from ...add_actions import ADD_ACTIONS, AddAction
 from ..utils import hook, render_cotton, split_class
@@ -11,17 +12,27 @@ PAGE = {
     "tab": "data",
     "phone": "hidden",
     "action": "income",
+    "pk": 9,
+    "open_tab": "open_tab",
     "short": "short",
     "row": {"url": "/row/", "label": "row", "short": "row"},
 }
 
+# the sample actions' addresses: core's own, and one naming an object and a Tab
+urlpatterns = [
+    path("", include("project.core.urls")),
+    path("<int:pk>/new/<slug:tab>/", lambda request: None, name="sample"),
+]
+
 
 @pytest.fixture
-def sample_actions(monkeypatch):
+def sample_actions(monkeypatch, settings):
+    settings.ROOT_URLCONF = __name__
     rows = {
         "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
         "page": AddAction("core:modal_image", "Eiti", page=True),
         "wordy": AddAction("core:modal_image", "Ilgas"),
+        "tabbed": AddAction("sample", "Įrašas", tab="index"),
     }
     for key, row in rows.items():
         monkeypatch.setitem(ADD_ACTIONS, key, row)
@@ -45,15 +56,6 @@ def sample_actions(monkeypatch):
     [
         pytest.param(
             "pill",
-            ':url="url"',
-            "button",
-            "Naujas",
-            'type="button" {shown}hx-get="/url/" hx-target="#mainModal" '
-            'hx-sync="this:drop"',
-            id="pill",
-        ),
-        pytest.param(
-            "pill",
             'action="form"',
             "button",
             "Pridėti",
@@ -70,13 +72,17 @@ def sample_actions(monkeypatch):
             'hx-sync="this:drop"',
             id="pill-short",
         ),
+        # a queue per Tab: one on the pill would drop a press made on another Tab
         pytest.param(
-            "link",
-            ':url="url"',
-            "a",
-            "Naujas",
-            '{shown}href="/url/"',
-            id="link",
+            "pill",
+            'action="tabbed" :pk="7" open_tab',
+            "button",
+            "Įrašas",
+            'type="button" {shown}data-url="/7/new/TAB/" '
+            "@click=\"htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), "
+            "{{source: $el, target: '#mainModal'}})\" "
+            ':hx-sync="`#tab-${{tab}}:drop`"',
+            id="pill-on-the-open-tab",
         ),
         pytest.param(
             "link",
@@ -106,10 +112,10 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
 
 
 @pytest.mark.parametrize("component", ["pill", "link"])
-def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
-    source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
+def test_a_quick_add_pill_or_link_without_an_action_fails_loudly(component):
+    source = f'<c-quick-add.{component} url="/url/">Naujas</c-quick-add.{component}>'
 
-    with pytest.raises(ValueError, match="the template value url is empty"):
+    with pytest.raises(ValueError, match="the template value action is empty"):
         render_cotton(source, **PAGE)
 
 

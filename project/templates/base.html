@@ -77,7 +77,7 @@
             <a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
             {% endfor %}
             <span class="dropdown-divider"></span>
-            <button type="button" hx-get="{% url 'counts:type_new' %}" hx-target="#mainModal">{% translate 'Add count type' %}</button>
+            <button type="button" hx-get="{% url 'counts:type_new' %}" hx-target="#mainModal">{% translate 'Add counter' %}</button>
           </c-slot>
         </c-nav-item>
         <c-nav-item section="plans" url="{% url 'plans:index' %}">{% translate 'Plans' %}</c-nav-item>

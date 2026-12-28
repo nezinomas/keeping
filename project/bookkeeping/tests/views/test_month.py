@@ -118,8 +118,11 @@ PANEL_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
     rf"(?:<span {hook('panel__aside')}>([^<]*)</span>)?</h2>"
 )
-# an element that opens the modal, by its hx-target or by a script's htmx.ajax
-MODAL_ACT = re.compile(r"<\w+\b[^>]*#mainModal[^>]*>")
+# an element that opens the modal, by its hx-target or by a script's htmx.ajax; an
+# attribute's value may hold a `>`
+MODAL_ACT = re.compile(
+    r'<\w+(?:[^>"]|"[^"]*")*"[^"]*#mainModal[^"]*"(?:[^>"]|"[^"]*")*>'
+)
 # Planas' Card grid, then the Plan chart's data
 CARDS_THEN_CHART = re.compile(
     rf'<div\b[^>]*{hook("(stat-cards)")}|id="(chart-plan-data)"'

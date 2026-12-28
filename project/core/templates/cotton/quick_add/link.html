@@ -1,2 +1,2 @@
 {% load quick_add required %}<c-vars action="" url="" tab="" phone="" />
-{% if action %}{% add_action action page=True url=url as row %}{% endif %}<a{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" href="{% if action %}{{ row.url }}{% else %}{{ url|required:"url" }}{% endif %}">{% if action %}{{ row.label }}{% else %}{{ slot }}{% endif %}</a>
+{% add_action action|required:"action" page=True url=url as row %}<a{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" href="{{ row.url }}">{{ row.label }}</a>

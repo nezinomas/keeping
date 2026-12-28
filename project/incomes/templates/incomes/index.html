@@ -17,8 +17,8 @@
 
 {% block quick_add %}
 <c-quick-add>
-    <c-quick-add.pill url="{% url 'incomes:type_new' %}" tab="types">{% translate 'Add income type' %}</c-quick-add.pill>
-    <c-quick-add.pill url="{% url 'incomes:new' %}">{% translate 'Add income' %}</c-quick-add.pill>
+    <c-quick-add.pill action="income_type" tab="types" />
+    <c-quick-add.pill action="income" />
 </c-quick-add>
 {% endblock quick_add %}
 

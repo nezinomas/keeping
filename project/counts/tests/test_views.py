@@ -599,12 +599,16 @@ def _menu_button(bar):
 
 
 def _add_record_pill(content):
-    """(url, label) of the quick-add bar's Add record pill."""
-    return re.findall(
-        rf'{element("button", "quick-add__pill")}[^>]*\sdata-url="([^"]*)"'
-        r"[^>]*>([^<]*)</button>",
-        content,
-    )
+    """(url, the marks of a Tab or a phone, label) of the quick-add bar's Add record
+    pill."""
+    return [
+        (url, re.findall(r"\s(x-show|x-cloak|data-phone)\b", before + after), label)
+        for before, url, after, label in re.findall(
+            rf'({element("button", "quick-add__pill")}[^>]*)\sdata-url="([^"]*)"'
+            r"([^>]*)>([^<]*)</button>",
+            content,
+        )
+    ]
 
 
 def _counter_menu(content):
@@ -751,7 +755,7 @@ def fixture_counters_overview(django_db_setup, draw_once):
         pytest.param(
             _add_record_pill,
             lambda opened, other: [
-                (counter_url("counts:new", opened, tab="TAB"), "Pridėti įrašą")
+                (counter_url("counts:new", opened, tab="TAB"), [], "Pridėti įrašą")
             ],
             id="add_record_pill",
         ),
