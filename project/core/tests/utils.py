@@ -7,6 +7,7 @@ import pytest
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import IntegrityError, connection
 from django.template import engines
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django_cotton.compiler_regex import CottonCompiler
@@ -762,3 +763,8 @@ def assert_slug_unique_per_journal(model, first, second, journal):
         match=rf"^UNIQUE constraint failed: {table}\.journal_id, {table}\.slug$",
     ):
         model.objects.create(title=second, journal=journal)
+
+
+def refused_form():
+    """The answer to a login form sent without its CSRF token."""
+    return Client(enforce_csrf_checks=True).post(reverse("users:login"))

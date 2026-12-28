@@ -1,0 +1,30 @@
+{% load i18n %}
+{% load static %}
+{% get_current_language as LANGUAGE_CODE %}
+
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+<title>{{ title }}</title>
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<link rel="stylesheet" href="{% static 'css/paper.min.css' %}">
+
+</head>
+<body>
+    <main id="error-page" class="paper-skin error-{{ code }}">
+        <div class="error-page__scene">
+            <div class="error-page__figure" aria-hidden="true"></div>
+            <p class="error-page__line">{{ line }}</p>
+            {% if hint %}<p class="error-page__hint">{{ hint }}</p>{% endif %}
+        </div>
+        <div class="error-page__way">
+            <h1 class="error-page__label">{{ title }}</h1>
+            <p class="error-page__code">{{ code }}</p>
+            <a id="back_button" href="{% url 'bookkeeping:tab_overview' %}">{% translate 'Back to the light side' %}</a>
+        </div>
+    </main>
+</body>
+</html>

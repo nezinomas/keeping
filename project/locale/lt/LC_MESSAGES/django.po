@@ -2133,22 +2133,41 @@ msgstr "Fondą"
 msgid "Delete saving"
 msgstr "Trinti fondus"
 
-#: .\project\templates\403.html:7
+#: .\project\templates\403.html:1 .\project\templates\403_csrf.html:1
 msgid "Access Denied"
 msgstr "Priėjimas negalimas"
 
-#: .\project\templates\403.html:17 .\project\templates\404.html:17
-#: .\project\templates\500.html:17
-msgid "Back to homepage"
-msgstr "Grįžti į pagrindinį puslapį"
+#: .\project\templates\403.html:1
+msgid "Your powers are weak"
+msgstr "Tavo jėgos dar per silpnos"
 
-#: .\project\templates\404.html:7
+#: .\project\templates\403_csrf.html:1
+msgid "I sense a disturbance in the form"
+msgstr "Jaučiu sutrikimą formoje"
+
+#: .\project\templates\403_csrf.html:1
+msgid "Go back, reload the page and try again"
+msgstr "Grįžkite atgal, perkraukite puslapį ir bandykite dar kartą"
+
+#: .\project\templates\404.html:1
 msgid "Not found"
 msgstr "Nerasta"
 
-#: .\project\templates\500.html:7
+#: .\project\templates\404.html:1
+msgid "These aren't the pages you're looking for"
+msgstr "Tai ne tie puslapiai, kurių ieškai"
+
+#: .\project\templates\500.html:1
 msgid "Server Error"
 msgstr "Serverio klaida"
+
+#: .\project\templates\500.html:1
+msgid "The server has gone over to the dark side"
+msgstr "Serveris perėjo į tamsiąją pusę"
+
+#: .\project\templates\error_page.html:26
+msgid "Back to the light side"
+msgstr "Grįžti į šviesiąją pusę"
 
 #: .\project\templates\base.html:42
 msgid "Detailed"
