@@ -138,7 +138,8 @@ def load_service(
     type_slug: str = "",
     orders: Mapping[str, str] = MappingProxyType({}),
 ) -> list[dict]:
-    """The category's tables, each at its own order of `orders`, else at `order`."""
+    """The category's tables: a Type table at its own order of `orders`, any other, or
+    one with none there, at `order`."""
     provider = DetailedDataProvider(user)
     contexts = []
 
@@ -150,7 +151,8 @@ def load_service(
             url_title=url_title,
             dto=dto,
             year=provider.year,
-            order=orders.get(url_title, order),
+            # a table with no url of its own is its whole Tab, sorted by `order`
+            order=orders.get(url_title, order) if url else order,
             url=url,
         ):
             contexts.append(context)

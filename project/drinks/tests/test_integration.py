@@ -685,6 +685,23 @@ class DrinksLastPress(Browser):
 
         assert asked.count(f"{self.live_server_url}/drinks/risk/") == 1
 
+    # this page's reload sends no fields for the chart to change
+    @time_machine.travel("1999-06-15")
+    def test_a_chart_pressed_during_a_saves_reload_leaves_it_running(self):
+        self._seed_four_years()
+        self.open("/drinks/history/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            "/drinks/history/",
+            self.send_reload,
+            lambda: _presses("compare/3")(self.page),
+            CHART_REDRAWN.format(HISTORY),
+        )
+
+        assert asked.count(f"{self.live_server_url}/drinks/history/") == 1
+
     # a login page, say: nothing is left to mark
     def test_a_page_without_a_tab_drawn_into_the_tab_throws_nothing(self):
         errors = self.watch_page_errors()

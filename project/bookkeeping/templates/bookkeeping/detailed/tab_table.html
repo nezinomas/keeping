@@ -1,5 +1,5 @@
 {% for table in tables %}
-<div class="sorted-table">
+<div class="sorted-table" hx-push-url:inherited="true">
 <c-detailed-table :title="table.title" :order="table.order" :data="table.data" :total="table.total" :months="months" :columns="table.columns" :sort="sort" :url="sort_url" :table_id="table.table_id" target="#tab_content" />
 </div>
 {% empty %}
