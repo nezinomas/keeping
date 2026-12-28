@@ -288,10 +288,10 @@ class ModalOpeners(Browser):
         self._counters_add_record()
         form = reverse("counts:type_new")
         title = self.page.locator("#mainModal [name=title]")
-        navbar, menu, _launcher = self.page.locator(f'button[hx-get="{form}"]').all()
+        navbar, launcher = self.page.locator(f'button[hx-get="{form}"]').all()
 
         def open_and_type():
-            menu.evaluate("b => b.click()")
+            launcher.evaluate("b => b.click()")
             title.fill("Coffee")
 
         self.race(

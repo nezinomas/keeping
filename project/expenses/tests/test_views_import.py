@@ -12,13 +12,16 @@ from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
+    ONE_BAR,
     RECEIPT_TOO_LARGE,
     REQUIRED,
     at_least,
+    bar_parts,
     count_queries,
     field_errors,
     flat_figure_cells,
     hook,
+    quick_add_pills,
 )
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
@@ -163,6 +166,13 @@ def test_import_page_draws_its_elements(client_logged, element):
     text = client_logged.get(reverse("expenses:import")).content.decode()
 
     assert re.search(element, text)
+
+
+# a bar inside `#import` would go with its every swap
+def test_the_import_page_draws_one_bar_with_no_pill(client_logged):
+    content = client_logged.get(reverse("expenses:import")).content.decode()
+
+    assert (bar_parts(content), quick_add_pills(content)) == (ONE_BAR, [])
 
 
 # the picker's script comes in the swapped form, so every swap initialises it again:

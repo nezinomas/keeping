@@ -11,12 +11,15 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ...core.tests.utils import (
+    ATTRIBUTE,
     MONTH_NAMES,
     NOT_FOUND,
+    ONE_BAR,
     OPTIONS,
     PAGE_TITLE,
     PICK,
     acts_both_ways,
+    bar_parts,
     both_ways,
     chart_data,
     count_queries,
@@ -55,9 +58,6 @@ INPUT = re.compile(r'<input type="([^"]*)" name="([^"]*)"(?: value="([^"]*)")?')
 ALERT = re.compile(rf"<div {hook('alert')}>\s*([^<]*?)\s*</div>")
 CHART = re.compile(r'<div id="chart-([a-z-]+)-container">')
 TAB_NAMES = ["index", "periodicity", "history", "data"]
-MODAL_ACT = re.compile(
-    r'<button type="button" hx-get="([^"]*)" hx-target="#mainModal">([^<]*)</button>'
-)
 DAYS_IN_1999 = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 
 
@@ -836,19 +836,24 @@ def test_a_counters_overview_draws(counters_overview, read, expected_of):
     assert read(content) == expected_of(opened, other)
 
 
-def test_index_counter_menu_puts_the_three_counter_acts_under_a_divider(
-    client_logged,
-):
+def test_index_counter_menu_puts_its_two_acts_under_a_divider(client_logged):
     obj = CountTypeFactory(title=TITLE)
 
     url = counter_url("counts:index", obj)
     bar = _bar_of(client_logged.get(url).content.decode())
     menu = re.search(rf"{hook('dropdown-divider')}></span>(.*?)</div>", bar, re.S)[1]
 
-    assert MODAL_ACT.findall(menu) == [
-        (counter_url("counts:type_update", obj), "Pervadinti skaitiklį"),
-        (counter_url("counts:type_delete", obj), "Ištrinti skaitiklį"),
-        (reverse("counts:type_new"), "Pridėti skaitiklį"),
+    acts = [
+        (dict(ATTRIBUTE.findall(attrs)), label)
+        for attrs, label in re.findall(r"<button\b([^>]*)>([^<]*)</button>", menu)
+    ]
+    opens = {"type": "button", "hx-target": "#mainModal", "hx-sync": "this:drop"}
+    assert acts == [
+        (opens | {"hx-get": counter_url(url_name, obj)}, label)
+        for url_name, label in (
+            ("counts:type_update", "Pervadinti skaitiklį"),
+            ("counts:type_delete", "Ištrinti skaitiklį"),
+        )
     ]
 
 
@@ -1105,6 +1110,7 @@ def _empty_page_url(counter):
             (["Jūs neturite skaitiklių."], []),
             id="no_counters_page",
         ),
+        pytest.param(_empty_page_url, [], bar_parts, ONE_BAR, id="no_counters_bar"),
         pytest.param(
             _history_url,
             [],
@@ -1137,7 +1143,8 @@ def test_the_empty_page_offers_to_add_a_counter(client_logged, second_user):
 
     assert re.findall(
         element("button", "button-secondary")
-        + r'(?=[^>]*\shx-target="#mainModal")[^>]*\shx-get="([^"]*)"[^>]*>([^<]*)</button>',
+        + r'(?=[^>]*\shx-target="#mainModal")(?=[^>]*\shx-sync="this:drop")'
+        + r'[^>]*\shx-get="([^"]*)"[^>]*>([^<]*)</button>',
         content,
     ) == [(reverse("counts:type_new"), "Pridėti skaitiklį")]
 

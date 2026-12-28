@@ -1158,12 +1158,11 @@ msgid "Data"
 msgstr "Duomenys"
 
 #: .\project\core\add_actions.py:111
-#: .\project\counts\templates\counts\empty.html:15
 #: .\project\templates\base.html:80
 msgid "Add counter"
 msgstr "Pridėti skaitiklį"
 
-#: .\project\counts\templates\counts\includes\notice.html:10
+#: .\project\counts\templates\counts\empty.html:12
 msgid "You have no counters."
 msgstr "Jūs neturite skaitiklių."
 

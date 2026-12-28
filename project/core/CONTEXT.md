@@ -149,10 +149,11 @@ the focus.
 _Avoid_: tooltip, popover, hover text
 
 **Quick-add**:
-The bar at the foot of an app's paper page, outside the swapped tab: the Year rule and
-the pills that open the app's add forms (`<c-quick-add.pill>`, or `<c-quick-add.link>`
-for a page of its own), and the Launcher's button at its right. A pill shown on one tab only takes `tab="<name>"`; a pill a
-phone has no room for takes `phone="hidden"`.
+The bar at the foot of every page with the main menu, outside the swapped tab: the Year
+rule, the pills that open the page's own add forms, where it has any
+(`<c-quick-add.pill>`, or `<c-quick-add.link>` for a page of its own), and the Launcher's
+button at its right. A pill shown on one tab only takes `tab="<name>"`; a pill a phone
+has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
 
 **Year rule**:
