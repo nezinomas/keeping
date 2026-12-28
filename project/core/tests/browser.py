@@ -274,9 +274,13 @@ class Browser(StaticLiveServerTestCase):
         self.page.on("pageerror", lambda error: errors.append(str(error)))
         return errors
 
+    def send_reload(self):
+        """A save's `reload` event, its request not waited for."""
+        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+
     def reload_the_tab(self):
         """What a save's `reload` event does to the open tab."""
-        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+        self.send_reload()
         self.wait_until_idle()
         self.wait_two_frames()
 
@@ -334,16 +338,28 @@ class Browser(StaticLiveServerTestCase):
             times=1,
         )
         first()
-        # the route's handler runs only while Playwright waits
-        for _ in range(RACE_WAIT * 50):
-            if answers:
-                break
-            self.page.wait_for_timeout(20)
-        assert len(answers) == 1, f"no request to {held} reached its route"
+        self._wait_for_route(held, answers)
         self.page.evaluate(
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
         )
+
+    def _wait_for_route(self, held: str, routed: list):
+        # the route's handler runs only while Playwright waits
+        for _ in range(RACE_WAIT * 50):
+            if routed:
+                break
+            self.page.wait_for_timeout(20)
+        assert len(routed) == 1, f"no request to {held} reached its route"
+
+    def hold_request(self, url: str, act):
+        """The route of the request `act` sends to `url`, unanswered until its
+        `continue_()`."""
+        routes = []
+        self.page.route(f"**{url}", lambda route: routes.append(route))
+        act()
+        self._wait_for_route(url, routes)
+        return routes[0]
 
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""

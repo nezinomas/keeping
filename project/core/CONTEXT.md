@@ -10,10 +10,12 @@ The pieces every paper page shares. Only what a page renders or reads today is n
 One of a paper page's views, opened from the subnav: a button whose GET loads it into
 `#tab_content`. The server draws the open one marked (`TabViewMixin` hands each Tab its
 open state beside its url). The subnav sits outside the swap: Alpine's `tab` marks a
-clicked Tab before its load, and the drawn Tab's fragment sets `tab` to it, taking the
-mark back when a later GET replaced that load. A clicked GET into `#tab_content` replaces
-any still in flight, so the last control clicked is the one drawn. A save's reload waits
-for a clicked load, then asks for the Tab drawn, unless that Tab holds a form saved into it.
+clicked Tab before its load, and once the last load ends the mark is on the Tab drawn. A
+load that fails leaves the address and the title as they were. A clicked GET into
+`#tab_content` replaces any still in flight, so the last control clicked is the one drawn.
+A save's reload waits for a clicked load, and a later click cancels one already sent.
+Either way the Tab drawn is then asked for, unless a click made after that reload was sent
+drew it whole, or it holds a form saved into it.
 _Avoid_: page, section, view, panel
 
 **Panel**:

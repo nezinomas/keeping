@@ -7,6 +7,7 @@ from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import View
 
+from ..core.lib.utils import http_htmx_response
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
@@ -21,7 +22,7 @@ from ..core.mixins.views import (
 from ..users.models import User
 from . import forms, models, services
 from .services.model_services import DrinkModelService, DrinkTargetModelService
-from .tabs import TABS, tab_reload_response
+from .tabs import TABS
 
 
 class HtmxFormRetargetMixin:
@@ -220,11 +221,9 @@ class CompareTwo(UserMixin, HtmxFormRetargetMixin, FormViewMixin):
 
 class New(CreateViewMixin):
     form_class = forms.DrinkForm
+    hx_trigger_django = "reload"
     success_url = reverse_lazy("drinks:tab_data")
     modal_form_title = _("Drinks")
-
-    def get_hx_trigger_django(self):
-        return TABS.resolve(self.kwargs["tab"], "data").reload_trigger
 
     def url(self):
         return TABS.resolve(self.kwargs["tab"], "index").form_url("drinks:new")
@@ -234,7 +233,7 @@ class Update(UpdateViewMixin):
     service_class = DrinkModelService
     form_class = forms.DrinkForm
     url_name = "drinks:update"
-    hx_trigger_django = TABS["data"].reload_trigger
+    hx_trigger_django = "reload"
     success_url = reverse_lazy("drinks:tab_data")
     modal_form_title = _("Drinks")
 
@@ -242,18 +241,15 @@ class Update(UpdateViewMixin):
 class Delete(DeleteViewMixin):
     service_class = DrinkModelService
     url_name = "drinks:delete"
-    hx_trigger_django = TABS["data"].reload_trigger
     success_url = reverse_lazy("drinks:tab_data")
     modal_form_title = _("Delete drinks")
 
 
 class TargetNew(CreateViewMixin):
     form_class = forms.DrinkTargetForm
+    hx_trigger_django = "reload"
     success_url = reverse_lazy("drinks:index")
     modal_form_title = _("New goal")
-
-    def get_hx_trigger_django(self):
-        return TABS.resolve(self.kwargs["tab"], "index").reload_trigger
 
     def url(self):
         return TABS.resolve(self.kwargs["tab"], "index").form_url("drinks:target_new")
@@ -262,7 +258,7 @@ class TargetNew(CreateViewMixin):
 class TargetUpdate(UpdateViewMixin):
     service_class = DrinkTargetModelService
     form_class = forms.DrinkTargetForm
-    hx_trigger_django = TABS["index"].reload_trigger
+    hx_trigger_django = "reload"
     url_name = "drinks:target_update"
     success_url = reverse_lazy("drinks:tab_index")
     modal_form_title = _("Update goal")
@@ -281,8 +277,8 @@ class SelectDrink(UserMixin, RedirectViewMixin):
         if not request.htmx:
             return super().get(request, *args, **kwargs)
 
-        # stay on the tab the change was fired from
-        return tab_reload_response(request.GET.get("tab", ""))
+        # stay on the open tab
+        return http_htmx_response("reload")
 
     def get_redirect_url(self, *args, **kwargs):
         return reverse_lazy("drinks:index")
@@ -297,4 +293,4 @@ class QuickAdd(UserMixin, TodayMixin, View):
 
         form.save()
 
-        return tab_reload_response(request.POST.get("tab", ""))
+        return http_htmx_response("reload")

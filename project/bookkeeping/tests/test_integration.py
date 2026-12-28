@@ -19,6 +19,7 @@ from ...core.tests.browser import (
     PlaywrightTimeoutError,
 )
 from ...core.tests.utils import MONTH_NAMES, select_year
+from ...expenses.models import ExpenseName, ExpenseType
 from ...expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -2477,6 +2478,9 @@ TICKED = (
     "() => [...document.querySelectorAll('#expense-picker .picker__box:checked')]"
     ".map(box => box.nextElementSibling.dataset.title)"
 )
+RESULTS_REDRAWN = (
+    "() => !!document.querySelector('#expense-results thead:not([data-old])')"
+)
 SEARCH = "#expense-picker-search"
 SHOWN_ROWS = (
     "() => [...document.querySelectorAll('#expense-picker [data-title]')]"
@@ -2598,7 +2602,7 @@ class BookkeepingSummaryExpenses(_Webtest):
             f"types={items['Duona']}&",
             lambda: self.page.locator(PICKER_BOX.format(items["Kava"])).uncheck(),
             lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
-            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+            RESULTS_REDRAWN,
         )
 
         assert _drawn_and_url(self) == (
@@ -2607,22 +2611,50 @@ class BookkeepingSummaryExpenses(_Webtest):
             f"/summary/expenses/5/?types={items['Žaislai']}",
         )
 
-    # a tick cancels a clicked Tab's load: Išlaidos stays the one marked open
+    # a tick cancels the save's reload and redraws the results alone
+    @time_machine.travel("1999-06-15")
+    def test_a_tick_over_a_saves_reload_leaves_the_saved_total(self):
+        items = self._open()
+        ExpenseFactory(
+            date=date(1999, 1, 1),
+            expense_type=ExpenseType.objects.get(pk=items["Duona"]),
+            expense_name=ExpenseName.objects.get(title="Batonas"),
+            price=5000,
+        )
+
+        self.race(
+            "/summary/expenses/5/",
+            self.send_reload,
+            lambda: self.page.locator(PICKER_BOX.format(items["Kava"])).uncheck(),
+            RESULTS_REDRAWN,
+        )
+
+        assert (
+            self.page.locator("#expense-picker .picker__total").all_text_contents(),
+            self.page.evaluate(TICKED),
+        ) == (["350", "200", "100"], ["Duona", "Žaislai"])
+
+    # a tick cancels a clicked Tab's load: Išlaidos stays the one marked open, and is
+    # not asked for whole, which would empty its search box
     @time_machine.travel("1999-06-15")
     def test_a_tab_whose_load_a_tick_cancels_is_not_marked_open(self):
         items = self._open()
+        self.page.evaluate(
+            "() => document.querySelector('#expense-picker').dataset.kept = ''"
+        )
         self.race(
             "/summary/funds/5/",
             lambda: self.page.locator("#tab-funds").click(),
             lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
-            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+            RESULTS_REDRAWN,
         )
 
         assert self.page.evaluate(
             "() => [[...document.querySelectorAll('[role=tab].active')]"
             ".map(tab => tab.id),"
-            " document.querySelector('#tab_content').getAttribute('aria-labelledby')]"
-        ) == [["tab-expenses"], "tab-expenses"]
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby'),"
+            " document.querySelectorAll('#expense-picker[data-kept]').length]"
+        ) == [["tab-expenses"], "tab-expenses", 1]
 
     # from 992 px the Picker stands open whatever is pressed; under it, it folds
     @parameterized.expand(

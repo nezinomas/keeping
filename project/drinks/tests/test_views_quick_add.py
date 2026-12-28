@@ -1,4 +1,3 @@
-import json
 import re
 from datetime import date
 
@@ -53,39 +52,12 @@ def test_quick_add_post_stores_the_drink(
     main_user.year = year
     main_user.save()
 
-    response = client_logged.post(reverse("drinks:quick_add"), {**data, "tab": "index"})
+    response = client_logged.post(reverse("drinks:quick_add"), data)
 
     stored = models.Drink.objects.filter(user=main_user).values_list(
         "option", "stdav", "date"
     )
     assert (response.status_code, list(stored)) == (204, [saved])
-
-
-@pytest.mark.parametrize(
-    "fields, trigger",
-    [
-        pytest.param({"tab": "index"}, "reloadIndex", id="index"),
-        pytest.param({"tab": "data"}, "reloadData", id="data"),
-        pytest.param({"tab": "history"}, "reloadHistory", id="history"),
-        pytest.param({"tab": "trends"}, "reloadTrends", id="trends"),
-        pytest.param({"tab": "risk"}, "reloadRisk", id="risk"),
-        pytest.param({"tab": "habits"}, "reloadHabits", id="habits"),
-        # an unrecognised or missing tab lands on Overview
-        pytest.param({"tab": "unknown"}, "reloadIndex", id="unknown"),
-        pytest.param({}, "reloadIndex", id="missing"),
-    ],
-)
-def test_quick_add_post_reloads_the_tab_it_was_fired_from(
-    fields, trigger, client_logged
-):
-    data = {"quantity": 2.5, "option": "beer", "date": "1999-01-01", **fields}
-    url = reverse("drinks:quick_add")
-    response = client_logged.post(url, data)
-
-    assert (response.status_code, json.loads(response.headers["HX-Trigger"])) == (
-        204,
-        {trigger: {}},
-    )
 
 
 @pytest.mark.parametrize(
@@ -97,7 +69,7 @@ def test_quick_add_post_reloads_the_tab_it_was_fired_from(
     ],
 )
 def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
-    data = {"option": "beer", "date": "1999-01-01", "tab": "index", **quantity}
+    data = {"option": "beer", "date": "1999-01-01", **quantity}
 
     url = reverse("drinks:quick_add")
     response = client_logged.post(url, data)

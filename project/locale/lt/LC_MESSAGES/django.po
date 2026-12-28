@@ -643,12 +643,12 @@ msgid "No goal set"
 msgstr "Neįvestas tikslas"
 
 #: .\project\books\services\cards.py:46 .\project\books\views.py:130
-#: .\project\drinks\views.py:256
+#: .\project\drinks\views.py:252
 msgid "New goal"
 msgstr "Naujas tikslas"
 
 #: .\project\books\services\cards.py:53 .\project\books\views.py:138
-#: .\project\drinks\views.py:271
+#: .\project\drinks\views.py:264
 msgid "Update goal"
 msgstr "Atnaujinti tikslą"
 
@@ -765,7 +765,7 @@ msgstr "Įrašyti"
 #: .\project\counts\templates\counts\tab_data.html:10
 #: .\project\drinks\forms.py:45 .\project\drinks\forms.py:123
 #: .\project\drinks\services\index_tab.py:149
-#: .\project\drinks\templates\drinks\includes\quick_add.html:60
+#: .\project\drinks\templates\drinks\includes\quick_add.html:58
 #: .\project\drinks\templates\drinks\tab_data.html:12
 msgid "Quantity"
 msgstr "Kiekis"
@@ -955,7 +955,7 @@ msgid "Clear"
 msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
-#: .\project\drinks\templates\drinks\includes\quick_add.html:74
+#: .\project\drinks\templates\drinks\includes\quick_add.html:72
 #: .\project\templates\base.html:89
 msgid "Add"
 msgstr "Pridėti"
@@ -1119,12 +1119,12 @@ msgstr "Mėnesiai"
 msgid "Frequency of gaps, in days"
 msgstr "Tarpų dažnis, dienomis"
 
-#: .\project\counts\services\index.py:42 .\project\counts\views.py:135
-#: .\project\counts\views.py:155
+#: .\project\counts\services\index.py:42 .\project\counts\views.py:136
+#: .\project\counts\views.py:153
 msgid "Record"
 msgstr "Įrašas"
 
-#: .\project\counts\tabs.py:16 .\project\drinks\tabs.py:34
+#: .\project\counts\tabs.py:16 .\project\drinks\tabs.py:32
 msgid "Overview"
 msgstr "Apžvalga"
 
@@ -1132,11 +1132,11 @@ msgstr "Apžvalga"
 msgid "Periodicity"
 msgstr "Periodiškumas"
 
-#: .\project\counts\tabs.py:18 .\project\drinks\tabs.py:38
+#: .\project\counts\tabs.py:18 .\project\drinks\tabs.py:36
 msgid "History"
 msgstr "Istorija"
 
-#: .\project\counts\tabs.py:19 .\project\drinks\tabs.py:39
+#: .\project\counts\tabs.py:19 .\project\drinks\tabs.py:37
 msgid "Data"
 msgstr "Duomenys"
 
@@ -1159,12 +1159,12 @@ msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\counts\forms.py:47 .\project\counts\views.py:174
+#: .\project\counts\forms.py:47 .\project\counts\views.py:171
 msgctxt "counter form"
 msgid "Counter"
 msgstr "Skaitiklis"
 
-#: .\project\counts\views.py:205
+#: .\project\counts\views.py:202
 msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
@@ -1177,15 +1177,15 @@ msgstr "Pridėti įrašą"
 msgid "Counter"
 msgstr "Kiek"
 
-#: .\project\counts\views.py:162
+#: .\project\counts\views.py:159
 msgid "Delete record"
 msgstr "Trinti įrašą"
 
-#: .\project\counts\views.py:214
+#: .\project\counts\views.py:211
 msgid "Type the counter's title to confirm"
 msgstr "Įrašykite skaitiklio pavadinimą"
 
-#: .\project\counts\views.py:243
+#: .\project\counts\views.py:240
 #, python-format
 msgid ""
 "Deleting %(counter)s also deletes %(count)s record made since %(year)s."
@@ -1332,8 +1332,8 @@ msgstr ""
 msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
-#: .\project\drinks\views.py:224
-#: .\project\drinks\views.py:239 .\project\templates\base.html:73
+#: .\project\drinks\views.py:226
+#: .\project\drinks\views.py:238 .\project\templates\base.html:73
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -1614,15 +1614,15 @@ msgstr "Apjungti %(year_from)s–%(year_to)s m."
 msgid "Year comparison"
 msgstr "Metų palyginimas"
 
-#: .\project\drinks\tabs.py:35
+#: .\project\drinks\tabs.py:33
 msgid "Trends"
 msgstr "Tendencijos"
 
-#: .\project\drinks\tabs.py:36
+#: .\project\drinks\tabs.py:34
 msgid "Habits"
 msgstr "Įpročiai"
 
-#: .\project\drinks\tabs.py:37
+#: .\project\drinks\tabs.py:35
 msgid "Risk"
 msgstr "Rizikos"
 
@@ -1661,15 +1661,15 @@ msgstr ""
 "\n"
 "%(b)svnt%(endb)s - jei gėrimo tipas yra Std Av\n"
 
-#: .\project\drinks\templates\drinks\includes\drink_type.html:16
+#: .\project\drinks\templates\drinks\includes\drink_type.html:11
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:79
+#: .\project\drinks\templates\drinks\includes\quick_add.html:77
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:88
+#: .\project\drinks\templates\drinks\includes\quick_add.html:86
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -1792,7 +1792,7 @@ msgstr "Vynas"
 msgid "Vodka"
 msgstr "Degtinė"
 
-#: .\project\drinks\views.py:249
+#: .\project\drinks\views.py:245
 msgid "Delete drinks"
 msgstr "Trinti gėrimus"
 
