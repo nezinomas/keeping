@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n quick_add %}
 
 <c-quick-add>
     <div class="dropdown">
@@ -10,14 +10,11 @@
             <span class="dropdown-divider"></span>
             <button type="button" hx-get="{% url 'counts:type_update' object.pk %}" hx-target="#mainModal">{% translate 'Rename counter' %}</button>
             <button type="button" hx-get="{% url 'counts:type_delete' object.pk %}" hx-target="#mainModal">{% translate 'Delete counter' context 'counter menu' %}</button>
-            <button type="button" hx-get="{% url 'counts:type_new' %}" hx-target="#mainModal">{% translate 'Add counter' %}</button>
+            {% add_action 'counter' page=False as add_counter %}
+            <button type="button" hx-get="{{ add_counter.url }}" hx-target="#mainModal">{{ add_counter.label }}</button>
         </div>
     </div>
 
     {# the tab comes from Alpine: this bar renders once and outlives every swap #}
-    <button type="button" class="quick-add__pill"
-            data-url="{% url 'counts:new' object.pk 'TAB' %}"
-            @click="htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), {source: $el, target: '#mainModal'})"
-            {# a queue per Tab: a second press is dropped, one on another Tab asks for its form #}
-            :hx-sync="`#tab-${tab}:drop`">{% translate 'Add record' %}</button>
+    <c-quick-add.pill action="record" :pk="object.pk" open_tab />
 </c-quick-add>

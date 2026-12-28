@@ -378,15 +378,15 @@ msgstr "Per dieną"
 msgid "Filter"
 msgstr "Filtruoti"
 
-#: .\project\bookkeeping\templates\bookkeeping\index.html:21
+#: .\project\core\add_actions.py:116
 msgid "Accounts fact"
 msgstr "Sąskaitų faktas"
 
-#: .\project\bookkeeping\templates\bookkeeping\index.html:22
+#: .\project\core\add_actions.py:117
 msgid "Funds fact"
 msgstr "Fondų faktas"
 
-#: .\project\bookkeeping\templates\bookkeeping\index.html:23
+#: .\project\core\add_actions.py:118
 msgid "Pensions fact"
 msgstr "Pensijų faktas"
 
@@ -455,7 +455,7 @@ msgctxt "transactions button"
 msgid "Transactions"
 msgstr "Pervedimą"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:26
+#: .\project\core\add_actions.py:38
 msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
@@ -518,7 +518,8 @@ msgstr "Paskolinta"
 msgid "Lend return"
 msgstr "Grąžino"
 
-#: .\project\debts\templates\debts\index.html:18 .\project\debts\templates\debts\index.html:20
+#: .\project\core\add_actions.py:120
+#: .\project\core\add_actions.py:121
 msgid "Add return"
 msgstr "Pridėti grąžinimą"
 
@@ -659,7 +660,7 @@ msgstr "Perskaitytos knygos"
 msgid "Book list"
 msgstr "Knygų sąrašas"
 
-#: .\project\books\templates\books\index.html:44
+#: .\project\core\add_actions.py:119
 msgid "Add book"
 msgstr "Pridėti knygą"
 
@@ -1139,8 +1140,8 @@ msgstr "Istorija"
 msgid "Data"
 msgstr "Duomenys"
 
+#: .\project\core\add_actions.py:111
 #: .\project\counts\templates\counts\empty.html:15
-#: .\project\counts\templates\counts\includes\quick_add.html:13
 msgid "Add counter"
 msgstr "Pridėti skaitiklį"
 
@@ -1167,7 +1168,7 @@ msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\counts\templates\counts\includes\quick_add.html:22
+#: .\project\core\add_actions.py:133
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
@@ -1655,11 +1656,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:82
+#: .\project\drinks\templates\drinks\includes\quick_add.html:79
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:91
+#: .\project\drinks\templates\drinks\includes\quick_add.html:88
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -2058,7 +2059,8 @@ msgstr "Nieko nerasta."
 msgid "Daily"
 msgstr "Dienai"
 
-#: .\project\plans\templates\plans\index.html:16 .\project\plans\views.py:266
+#: .\project\core\add_actions.py:127
+#: .\project\plans\views.py:234
 msgid "Copy plans"
 msgstr "Kopijuoti planus"
 
@@ -2315,7 +2317,6 @@ msgid "Users"
 msgstr "Vartotojai"
 
 #: .\project\core\add_actions.py:134
-#: .\project\users\templates\users\settings_index.html:11
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"
 
@@ -2344,7 +2345,8 @@ msgstr ""
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
-#: .\project\bookkeeping\templates\bookkeeping\month.html:27 .\project\expenses\templates\expenses\import.html:7 .\project\expenses\templates\expenses\import.html:16 .\project\expenses\templates\expenses\includes\import_review.html:48 .\project\expenses\templates\expenses\index.html:21
+#: .\project\core\add_actions.py:115
+#: .\project\expenses\templates\expenses\import.html:7 .\project\expenses\templates\expenses\import.html:16 .\project\expenses\templates\expenses\includes\import_review.html:48
 msgid "Import receipt"
 msgstr "Importuoti čekį"
 

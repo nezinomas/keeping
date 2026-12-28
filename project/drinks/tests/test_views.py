@@ -134,7 +134,7 @@ def test_index_takes_its_legend_position_from_the_paper_charts(index_page):
         pytest.param(
             rf'<button type="button" {hook("button-secondary")}\s*'
             r'data-url="/drinks/TAB/new/"\s*'
-            r"@click\.prevent=\"htmx\.ajax\('GET', \$el\.dataset\.url\.replace\('TAB', tab\)",
+            r"@click=\"htmx\.ajax\('GET', \$el\.dataset\.url\.replace\('TAB', tab\)",
             id="more_opens_the_full_form_on_the_open_tab",
         ),
         # the sheet's state lives on the bar, so the pill and the sheet share one scope
