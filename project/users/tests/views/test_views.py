@@ -19,7 +19,7 @@ from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
 from ..factories import UserFactory
-from .utils import SIGNUP, delete_url
+from .utils import SIGNUP, delete_url, year_cover
 
 pytestmark = pytest.mark.django_db
 
@@ -802,43 +802,61 @@ BUNDLE = re.compile(r'<link\b[^>]*\shref="/static/css/([^"]*\.min\.css)"')
 PAPER_MAIN = re.compile(element("main", "paper-skin"))
 
 
+LOGIN_PAGES = [
+    pytest.param(_visitor, lambda: reverse("users:login"), id="login"),
+    pytest.param(_visitor, lambda: reverse("users:signup"), id="signup"),
+    pytest.param(
+        _visitor,
+        lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
+        id="invite_signup",
+    ),
+    pytest.param(_visitor, lambda: reverse("users:password_reset"), id="reset"),
+    pytest.param(
+        _visitor, lambda: reverse("users:password_reset_done"), id="reset_done"
+    ),
+    pytest.param(
+        _visitor,
+        lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
+        id="reset_confirm",
+    ),
+    pytest.param(
+        _visitor,
+        lambda: reverse("users:password_reset_complete"),
+        id="reset_complete",
+    ),
+    pytest.param(_member, lambda: reverse("users:password_change"), id="change"),
+    pytest.param(
+        _member, lambda: reverse("users:password_change_done"), id="change_done"
+    ),
+    pytest.param(_visitor, _stale_confirm_url, id="stale_reset_link"),
+    pytest.param(_visitor, lambda: EDITED_INVITE_URL, id="edited_invite"),
+]
+
+
 @override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize(
-    "client_of, url",
-    [
-        pytest.param(_visitor, lambda: reverse("users:login"), id="login"),
-        pytest.param(_visitor, lambda: reverse("users:signup"), id="signup"),
-        pytest.param(
-            _visitor,
-            lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
-            id="invite_signup",
-        ),
-        pytest.param(_visitor, lambda: reverse("users:password_reset"), id="reset"),
-        pytest.param(
-            _visitor, lambda: reverse("users:password_reset_done"), id="reset_done"
-        ),
-        pytest.param(
-            _visitor,
-            lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
-            id="reset_confirm",
-        ),
-        pytest.param(
-            _visitor,
-            lambda: reverse("users:password_reset_complete"),
-            id="reset_complete",
-        ),
-        pytest.param(_member, lambda: reverse("users:password_change"), id="change"),
-        pytest.param(
-            _member, lambda: reverse("users:password_change_done"), id="change_done"
-        ),
-    ],
-)
+@pytest.mark.parametrize("client_of, url", LOGIN_PAGES)
 def test_a_login_page_wears_paper(request, client_of, url):
     content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
     assert (BUNDLE.findall(content), len(PAPER_MAIN.findall(content))) == (
         ["paper.min.css"],
         1,
+    )
+
+
+@time_machine.travel("2004-02-29", tick=False)
+@override_settings(ENV={"CAN_SIGN_UP": True})
+@pytest.mark.parametrize("client_of, url", LOGIN_PAGES)
+def test_a_login_page_wears_the_year(request, main_user, client_of, url):
+    main_user.year = 1974
+    main_user.save()
+
+    content = client_of(request).get(url(), follow=True).content.decode("utf-8")
+
+    assert year_cover(content) == (
+        ["2004"],
+        [("gone",)] * 59 + [("today",)] + [()] * 306,
+        ["Sausis", "60 / 366", "Gruodis"],
     )
 
 

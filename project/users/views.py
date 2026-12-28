@@ -17,6 +17,9 @@ from django_htmx.http import HttpResponseClientRedirect
 
 from project.users import models
 
+from ..core.lib.date import year_cover
+from ..core.lib.translation import month_name
+from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
     DeleteViewMixin,
@@ -58,10 +61,22 @@ def _set_language_cookie(response, lang):
     )
 
 
+class YearCoverMixin(TodayMixin):
+    """The cover beside a Login page's form: today's year, never a Selected year."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        return context | {
+            "cover": year_cover(self.today),
+            "first_month": month_name(1),
+            "last_month": month_name(12),
+        }
+
+
 SIGN_UP_CARD = {"submit_button_text": _("Sign up"), "login_link": True}
 
 
-class Login(auth_views.LoginView):
+class Login(YearCoverMixin, auth_views.LoginView):
     template_name = "users/login.html"
     extra_context = {
         "submit_button_text": _("Log in"),
@@ -86,7 +101,7 @@ class Login(auth_views.LoginView):
         return response
 
 
-class Signup(CreateView):
+class Signup(YearCoverMixin, CreateView):
     template_name = "users/login.html"
     success_url = reverse_lazy("bookkeeping:tab_overview")
     form_class = forms.SignUpForm
@@ -113,7 +128,7 @@ class Signup(CreateView):
         return response
 
 
-class PasswordReset(auth_views.PasswordResetView):
+class PasswordReset(YearCoverMixin, auth_views.PasswordResetView):
     template_name = "users/login.html"
     email_template_name = "users/password_reset_email.html"
     subject_template_name = "users/password_reset_subject.txt"
@@ -127,11 +142,11 @@ class PasswordReset(auth_views.PasswordResetView):
     }
 
 
-class PasswordResetComplete(auth_views.PasswordResetCompleteView):
+class PasswordResetComplete(YearCoverMixin, auth_views.PasswordResetCompleteView):
     template_name = "users/password_reset_complete.html"
 
 
-class PasswordResetDone(auth_views.PasswordResetDoneView):
+class PasswordResetDone(YearCoverMixin, auth_views.PasswordResetDoneView):
     template_name = "users/password_reset_done.html"
     extra_context = {
         "card_text": _(
@@ -140,18 +155,18 @@ class PasswordResetDone(auth_views.PasswordResetDoneView):
     }
 
 
-class PasswordResetConfirm(auth_views.PasswordResetConfirmView):
+class PasswordResetConfirm(YearCoverMixin, auth_views.PasswordResetConfirmView):
     template_name = "users/password_reset_confirm.html"
     success_url = reverse_lazy("users:password_reset_complete")
 
 
-class PasswordChange(auth_views.PasswordChangeView):
+class PasswordChange(YearCoverMixin, auth_views.PasswordChangeView):
     template_name = "users/login.html"
     success_url = reverse_lazy("users:password_change_done")
     extra_context = {"submit_button_text": _("Change password"), "valid_link": True}
 
 
-class PasswordChangeDone(auth_views.PasswordChangeDoneView):
+class PasswordChangeDone(YearCoverMixin, auth_views.PasswordChangeDoneView):
     template_name = "users/password_change_done.html"
 
 
@@ -211,7 +226,7 @@ class InviteDone(TemplateViewMixin):
         return context
 
 
-class InviteSignup(CreateView):
+class InviteSignup(YearCoverMixin, CreateView):
     template_name = "users/login.html"
     form_class = forms.SignUpForm
     extra_context = SIGN_UP_CARD

@@ -1,9 +1,11 @@
 import calendar
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from dateutil.relativedelta import relativedelta
 
 from ...users.models import User
+from .year_boundary import YearBoundary
 
 
 def current_day(year: int, month: int, today: date) -> int:
@@ -48,3 +50,19 @@ def last_months_window(today: date, months: int) -> tuple[date, date]:
 
 def ydays(year: int) -> int:
     return 366 if calendar.isleap(year) else 365
+
+
+@dataclass(frozen=True)
+class YearCover:
+    year: int
+    days: range
+    today: int
+
+
+def year_cover(today: date) -> YearCover:
+    """Today's year, its days counted from 1, and which of them today is."""
+    return YearCover(
+        year=today.year,
+        days=range(1, ydays(today.year) + 1),
+        today=YearBoundary(today.year, today).days_elapsed,
+    )
