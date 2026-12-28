@@ -184,6 +184,14 @@
             transform: none;
         }
 
+        &[aria-current]:not(.selected) {
+            @include kinds.choice-today;
+        }
+
+        &.selected {
+            @include kinds.choice-chosen;
+        }
+
         &.disabled {
             background: none;
             color: $ink-faint;
@@ -205,18 +213,8 @@
         padding-top: 0.4rem;
     }
 
-    // an empty field: nothing to clear, and the picker marks this year as chosen
-    &:has(.year-picker-clear[style*="none"]) {
-        .year-picker-footer {
-            display: none;
-        }
-
-        .year-item.selected {
-            @include kinds.choice-today;
-        }
-    }
-
-    &:not(:has(.year-picker-clear[style*="none"])) .year-item.selected {
-        @include kinds.choice-chosen;
+    // an empty field has nothing to clear
+    &:has(.year-picker-clear[style*="none"]) .year-picker-footer {
+        display: none;
     }
 }
