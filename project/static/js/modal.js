@@ -26,12 +26,9 @@ class Modal {
             return;
         }
 
-        // the dialog gives the focus back as it closes, and on a menu's act
-        // :focus-within would open the menu again
-        if (document.activeElement?.closest('.dropdown__menu')) {
-            document.activeElement.blur();
-        }
-
+        // a menu gives the focus back to its button, which takes it again as the dialog
+        // closes; the act pressed would be hidden by then
+        document.activeElement?.closest('[popover]')?.hidePopover();
         this.container.showModal();
         this.#focusForm();
     }

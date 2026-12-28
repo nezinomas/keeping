@@ -13,6 +13,7 @@ from ....core.tests.utils import (
     hook,
     ids_drawn_twice,
     named_groups,
+    popover_menus,
     render_cotton,
     tab_fragment,
 )
@@ -276,23 +277,6 @@ def test_the_navbar_marks_each_section_on_its_page(
     assert _active_items(client_logged, path.format(counter=counter.pk)) == expected
 
 
-def _menus(content: str) -> dict:
-    """Each button's (menu it opens, name it goes by), then each menu's id."""
-    return {
-        "buttons": [
-            (target, (label or text).strip())
-            for target, label, text in re.findall(
-                element("button", "dropdown__btn")
-                + r'[^>]*\spopovertarget="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<',
-                content,
-            )
-        ],
-        "menus": re.findall(
-            element("div", "dropdown__menu") + r'[^>]*\sid="([^"]+)" popover>', content
-        ),
-    }
-
-
 # each menu in the bar's order, with the name its button goes by
 MENUS = [
     ("menu-bookkeeping", "2004"),
@@ -323,7 +307,7 @@ def test_each_menu_is_a_popover_its_own_button_opens(
     for title in counters:
         CountTypeFactory(title=title, user=main_user)
 
-    assert _menus(_nav(client_logged, "/")) == {
+    assert popover_menus(_nav(client_logged, "/")) == {
         "buttons": menus,
         "menus": [menu for menu, _ in menus],
     }

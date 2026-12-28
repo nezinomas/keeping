@@ -536,8 +536,8 @@ def _own_add(tag, attrs, label):
 
 
 def bar_controls(content):
-    """(whether it is a hover menu, its other attributes) of what each controls slot of
-    the Quick-add opens with, how many hover menus the page draws, and the ids it draws
+    """(whether it is a menu, its other attributes) of what each controls slot of
+    the Quick-add opens with, how many such menus the page draws, and the ids it draws
     twice."""
     slots = re.findall(
         rf"<div {hook('quick-add__controls')}>\s*<div([^>]*)>", quick_add_bar(content)
@@ -547,6 +547,23 @@ def bar_controls(content):
         len(re.findall(rf"<div {hook('dropdown')}>", content)),
         ids_drawn_twice(content),
     )
+
+
+def popover_menus(content):
+    """Each button's (menu it opens, name it goes by), then each menu's id."""
+    return {
+        "buttons": [
+            (target, (label or text).strip())
+            for target, label, text in re.findall(
+                element("button", "dropdown__btn")
+                + r'[^>]*\spopovertarget="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<',
+                content,
+            )
+        ],
+        "menus": re.findall(
+            element("div", "dropdown__menu") + r'[^>]*\sid="([^"]+)" popover>', content
+        ),
+    }
 
 
 def ids_drawn_twice(content):
