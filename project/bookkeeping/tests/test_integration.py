@@ -2477,6 +2477,47 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             " document.querySelector('#detailed-maistas-table-months').value]"
         ) == [1, rows, pressed, listed]
 
+    # a save's reload asks for each Type table at the order it shows, a new one's at the
+    # Tab's
+    @time_machine.travel("1999-06-15")
+    def test_a_saves_reload_keeps_each_expense_panels_order(self):
+        def add(title):
+            # by Viso Zeta, Gama, Beta; by name Beta, Gama, Zeta; by March Gama, Beta,
+            # Zeta
+            expense_type = ExpenseTypeFactory(title=title)
+            for name, month, price in (("Zeta", 1, 9), ("Gama", 3, 5), ("Beta", 3, 2)):
+                ExpenseFactory(
+                    date=date(1999, month, 1),
+                    price=price,
+                    expense_type=expense_type,
+                    expense_name=ExpenseNameFactory(title=name, parent=expense_type),
+                )
+
+        for title in ("Maistas", "Namai", "Sportas"):
+            add(title)
+        self.open_at(f"{reverse('bookkeeping:detailed_expenses')}?order=3", 1500)
+
+        self.page.locator("#detailed-maistas-table-pick-total_col").click()
+        self.wait_until_idle()
+        self.page.locator("#detailed-sportas-table-sort-title").click()
+        self.wait_until_idle()
+        add("Vaikas")
+        self.reload_the_tab()
+        # the listener the first reload drew
+        self.reload_the_tab()
+
+        assert self.page.evaluate(
+            "() => Object.fromEntries("
+            "[...document.querySelectorAll('.sorted-table')].map(table => [table.id,"
+            " [...table.querySelectorAll('tbody tr')]"
+            "  .map(tr => tr.children[0].textContent)]))"
+        ) == {
+            "detailed-maistas-table": ["Zeta", "Gama", "Beta"],
+            "detailed-namai-table": ["Gama", "Beta", "Zeta"],
+            "detailed-sportas-table": ["Beta", "Gama", "Zeta"],
+            "detailed-vaikas-table": ["Gama", "Beta", "Zeta"],
+        }
+
     # Q375: htmx gives focus back by id, so a keyboard sort stays on its control (no
     # pinned head's copy to strip: Detailed pins no table, unlike expenses' types tab)
     @parameterized.expand(

@@ -392,7 +392,8 @@ _Avoid_: breakdown, details, report
 One expense type's table on the Išlaidos tab: a Table Panel titled with the type
 alone, a row per expense name. The Type tables come by their Total column, biggest
 first, equal totals by type title. Its rows open by the Total column too, biggest
-first; each re-sorts its rows on its own, independently of the others.
+first; each re-sorts its rows on its own, independently of the others, and keeps its
+order through a save (`order-<slug>`, which its table carries for the Tab's reload).
 Pajamos and Taupymas each have one table and no Type table.
 _Avoid_: category, category table, group
 

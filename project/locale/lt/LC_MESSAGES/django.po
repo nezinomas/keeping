@@ -37,7 +37,7 @@ msgstr "Rūšiavimas"
 msgid "Sort:"
 msgstr "Rūšiuoti:"
 
-#: .\project\bookkeeping\services\detailed\presenters.py:44
+#: .\project\bookkeeping\services\detailed\presenters.py:48
 msgid "This month"
 msgstr "Šis mėnuo"
 
@@ -82,7 +82,7 @@ msgstr "Nekeičiant išlaidų, mėn"
 msgid "After spending cuts, month"
 msgstr "Sumažinus išlaidas, mėn"
 
-#: .\project\bookkeeping\services\detailed\presenters.py:80
+#: .\project\bookkeeping\services\detailed\presenters.py:94
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
 #: .\project\bookkeeping\services\no_incomes.py:22
@@ -108,7 +108,7 @@ msgid "so far"
 msgstr "iki šiol"
 
 #: .\project\bookkeeping\services\chart_summary.py:127
-#: .\project\bookkeeping\services\detailed\presenters.py:76
+#: .\project\bookkeeping\services\detailed\presenters.py:90
 #: .\project\bookkeeping\services\index\presenters.py:222
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:120
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
@@ -535,15 +535,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:168
+#: .\project\bookkeeping\views.py:170
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:178
+#: .\project\bookkeeping\views.py:180
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:188
+#: .\project\bookkeeping\views.py:190
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
