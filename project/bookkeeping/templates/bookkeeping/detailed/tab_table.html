@@ -1,6 +1,6 @@
 {% for table in tables %}
 <div class="sorted-table">
-<c-detailed-table :title="table.title" :order="table.order" :data="table.data" :total="table.total" :months="months" :columns="table.columns" :sort="sort" :url="tab_url" :table_id="table.table_id" target="#tab_content" />
+<c-detailed-table :title="table.title" :order="table.order" :data="table.data" :total="table.total" :months="months" :columns="table.columns" :sort="sort" :url="sort_url" :table_id="table.table_id" target="#tab_content" />
 </div>
 {% empty %}
 {% include 'core/paper_no_records.html' %}

@@ -38,4 +38,5 @@
     </c-slot>
 </c-paper-table>
 </div>
+{% if order_name %}<input type="hidden" name="{{ order_name }}" value="{{ order }}">{% endif %}
 {% endif %}

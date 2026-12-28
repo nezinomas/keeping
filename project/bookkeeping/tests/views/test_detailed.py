@@ -32,6 +32,7 @@ from ....incomes.tests.factories import IncomeFactory, IncomeTypeFactory
 from ....savings.tests.factories import SavingFactory, SavingTypeFactory
 from ...tabs import DETAILED_TABS
 from ..helper import TAB_CONTENT_SYNC_VALUE, tab_content_requests, tab_reload
+from ..signals.helpers import buy
 
 pytestmark = pytest.mark.django_db
 
@@ -374,6 +375,10 @@ def _one_income():
     IncomeFactory(date=date(1999, 1, 1))
 
 
+def _one_saving():
+    buy(SavingTypeFactory(), 1, when=date(1999, 1, 1))
+
+
 def _food():
     _expense("Alpha", 1, ExpenseTypeFactory(title="Maistas"))
 
@@ -424,6 +429,117 @@ def test_view_detailed_every_header_sorts_by_its_column(
     ) == (
         [(f"{url}?order={key}", target, sync) for key in SORT_KEYS],
         [(f"{prefix}-sort-{sorted_key}", sorted_as)],
+    )
+
+
+TAB_RELOAD = re.compile(r'<div hx-get="([^"]*)"[^>]* id="tab-reload"')
+MONTH_LIST_URL = re.compile(
+    rf'<select {hook("sort-control__month")}[^>]* hx-get="([^"]*)"'
+)
+
+
+# a save asks for the Tab at the order shown, and each sort still adds one of its own;
+# only a Type table, which a sort swaps alone, carries its order in a field
+@pytest.mark.parametrize(
+    "url, add_row, order, reload, sort_url, fields",
+    [
+        pytest.param(
+            "/detailed/incomes/", _one_income, "3", "?order=3", "/detailed/incomes/", [],
+            id="incomes",
+        ),
+        pytest.param(
+            "/detailed/savings/", _one_saving, "title", "?order=title",
+            "/detailed/savings/", [],
+            id="savings",
+        ),
+        pytest.param(
+            "/detailed/expenses/", _food, "3", "?order=3", "/detailed/expenses/maistas/",
+            ["order-maistas"],
+            id="expenses",
+        ),
+        pytest.param(
+            "/detailed/incomes/", _one_income, "a b&c", "?order=a+b%26c",
+            "/detailed/incomes/", [], id="typed_by_hand",
+        ),
+    ],
+)  # fmt: skip
+@factory.django.mute_signals(post_save)
+def test_view_detailed_reloads_at_the_order_shown(
+    client_logged, url, add_row, order, reload, sort_url, fields
+):
+    add_row()
+
+    content = client_logged.get(url, {"order": order}).content.decode()
+
+    assert (
+        TAB_RELOAD.findall(content),
+        [href for _, _, href, *_ in SORT_HEADER.findall(content)],
+        MONTH_LIST_URL.findall(content),
+        re.findall(r'<input type="hidden" name="(|order-[^"]*)"', content),
+    ) == (
+        [f"{url}{reload}"],
+        [f"{sort_url}?order={key}" for key in SORT_KEYS],
+        [sort_url],
+        fields,
+    )
+
+
+TABLE_ORDER = re.compile(r'<input type="hidden" name="(order-[^"]*)" value="([^"]*)">')
+
+
+# each Type table is drawn at its own order and carries it for the save's reload
+@pytest.mark.parametrize(
+    "url, params, orders",
+    [
+        pytest.param(
+            "/detailed/expenses/",
+            {"order-maistas": "title", "order-pre-order-namai": "3"},
+            {"maistas": "title", "pre-order-namai": "3"},
+            id="each_its_own",
+        ),
+        pytest.param(
+            "/detailed/expenses/",
+            {"order-pre-order-namai": "title"},
+            {"maistas": "total_col", "pre-order-namai": "title"},
+            id="one_never_sorted",
+        ),
+        pytest.param(
+            "/detailed/expenses/",
+            {"order-maistas": "nonsense", "order-pre-order-namai": "title"},
+            {"maistas": "total_col", "pre-order-namai": "title"},
+            id="made_up",
+        ),
+        pytest.param(
+            "/detailed/expenses/",
+            {"order": "title", "order-pre-order-namai": "3"},
+            {"maistas": "title", "pre-order-namai": "3"},
+            id="over_the_tabs_order",
+        ),
+        pytest.param(
+            "/detailed/expenses/maistas/",
+            {"order": "3"},
+            {"maistas": "3"},
+            id="sorted_table",
+        ),
+    ],
+)
+@factory.django.mute_signals(post_save)
+def test_view_detailed_type_tables_keep_their_own_orders(
+    client_logged, url, params, orders
+):
+    # Maistas has the larger total, so its table comes first; the other's slug holds
+    # the field's own prefix
+    _expense("Alpha", 9, ExpenseTypeFactory(title="Maistas"))
+    _expense("Beta", 1, ExpenseTypeFactory(title="Pre-order namai"))
+
+    content = client_logged.get(url, params).content.decode()
+
+    assert (
+        [header_id for sort, header_id, *_ in SORT_HEADER.findall(content) if sort],
+        TABLE_ORDER.findall(content),
+    ) == (
+        [f"detailed-{slug}-table-sort-{key}" for slug, key in orders.items()],
+        [(f"order-{slug}", key) for slug, key in orders.items()],
     )
 
 
