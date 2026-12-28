@@ -1119,8 +1119,8 @@ msgstr "Mėnesiai"
 msgid "Frequency of gaps, in days"
 msgstr "Tarpų dažnis, dienomis"
 
-#: .\project\counts\services\index.py:42 .\project\counts\views.py:129
-#: .\project\counts\views.py:149
+#: .\project\counts\services\index.py:42 .\project\counts\views.py:135
+#: .\project\counts\views.py:155
 msgid "Record"
 msgstr "Įrašas"
 
@@ -1159,12 +1159,12 @@ msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\counts\forms.py:47 .\project\counts\views.py:168
+#: .\project\counts\forms.py:47 .\project\counts\views.py:174
 msgctxt "counter form"
 msgid "Counter"
 msgstr "Skaitiklis"
 
-#: .\project\counts\views.py:187
+#: .\project\counts\views.py:205
 msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
@@ -1177,19 +1177,27 @@ msgstr "Pridėti įrašą"
 msgid "Counter"
 msgstr "Kiek"
 
-#: .\project\counts\views.py:156
+#: .\project\counts\views.py:162
 msgid "Delete record"
 msgstr "Trinti įrašą"
 
-#: .\project\counts\views.py:196
+#: .\project\counts\views.py:214
 msgid "Type the counter's title to confirm"
 msgstr "Įrašykite skaitiklio pavadinimą"
 
-#: .\project\counts\views.py:239
+#: .\project\counts\views.py:243
 #, python-format
 msgid ""
+"Deleting %(counter)s also deletes %(count)s record made since %(year)s."
+msgid_plural ""
 "Deleting %(counter)s also deletes %(count)s records made since %(year)s."
-msgstr ""
+msgstr[0] ""
+"Ištrynus %(counter)s bus ištrintas ir %(count)s įrašas, sukurtas nuo %(year)s."
+msgstr[1] ""
+"Ištrynus %(counter)s bus ištrinti ir %(count)s įrašai, sukurti nuo %(year)s."
+msgstr[2] ""
+"Ištrynus %(counter)s bus ištrinta ir %(count)s įrašo, sukurto nuo %(year)s."
+msgstr[3] ""
 "Ištrynus %(counter)s bus ištrinta ir %(count)s įrašų, sukurtų nuo %(year)s."
 
 #: .\project\debts\models.py:63

@@ -450,6 +450,10 @@ def _no_counter(_second_user):
     return reverse("counts:redirect")
 
 
+def _empty_page(_second_user):
+    return reverse("counts:empty")
+
+
 # a Counter deleted since its address was saved
 def _deleted_counter(_second_user):
     counter = CountTypeFactory(title="Zzz")
@@ -475,6 +479,7 @@ def _another_users_counter(second_user):
     "url_of",
     [
         pytest.param(_no_counter, id="redirect"),
+        pytest.param(_empty_page, id="empty_page"),
         pytest.param(_deleted_counter, id="deleted_counter"),
         pytest.param(_another_users_counter, id="another_users_counter"),
     ],
@@ -1087,6 +1092,12 @@ def _history_url(counter):
     return counter_url("counts:tab_history", counter)
 
 
+# drawn only for a user with no Counter
+def _empty_page_url(counter):
+    counter.delete()
+    return reverse("counts:empty")
+
+
 @pytest.mark.parametrize(
     "url_of, records, read, expected",
     [
@@ -1104,7 +1115,7 @@ def _history_url(counter):
             _history_url, [], _notices, NOTHING_IN_2000, id="history_no_records_at_all"
         ),
         pytest.param(
-            lambda _counter: reverse("counts:empty"),
+            _empty_page_url,
             [],
             _notices,
             (["Jūs neturite skaitiklių."], []),
@@ -1134,7 +1145,10 @@ def test_an_empty_page_draws(client_logged, main_user, url_of, records, read, ex
     assert read(actual) == expected
 
 
-def test_the_empty_page_offers_to_add_a_counter(client_logged):
+def test_the_empty_page_offers_to_add_a_counter(client_logged, second_user):
+    # another user's Counter is none of this one's
+    CountTypeFactory(user=second_user)
+
     content = client_logged.get(reverse("counts:empty")).content.decode()
 
     assert re.findall(
@@ -1229,33 +1243,89 @@ def _type_delete():
     return counter_url("counts:type_delete", count_type), {"confirm": "Kava"}
 
 
+# another app's page, as htmx names it
+ELSEWHERE = {"HX-Current-URL": "http://testserver/expenses/import/"}
+
+
+def _new_counter_page():
+    return counter_url("counts:index", CountType.objects.get(title="XXX"))
+
+
 # a renamed counter keeps its pk, so its address; a deleted one has none left, so
-# htmx is sent to counts:redirect
+# htmx is sent to counts:redirect; both whatever page they are sent from
 @pytest.mark.parametrize(
-    "act, landing",
+    "act, page, landing",
     [
         # the act makes or renames the Counter, so the row finds it by its title
         pytest.param(
             _type_new,
-            lambda: counter_url("counts:index", CountType.objects.get(title="XXX")),
+            {},
+            _new_counter_page,
             id="new",
         ),
         pytest.param(
             _type_update,
+            ELSEWHERE,
             lambda: counter_url("counts:index", CountType.objects.get(title="YYY")),
             id="update",
         ),
-        pytest.param(_type_delete, lambda: reverse("counts:redirect"), id="delete"),
+        pytest.param(
+            _type_delete, ELSEWHERE, lambda: reverse("counts:redirect"), id="delete"
+        ),
     ],
 )
 def test_a_counter_form_redirects_htmx_to_its_counter_or_after_a_delete_to_the_first(
-    client_logged, act, landing
+    client_logged, act, page, landing
 ):
     url, data = act()
 
-    response = client_logged.post(url, data, headers={"HX-Request": "true"})
+    response = client_logged.post(url, data, headers={"HX-Request": "true", **page})
 
     assert response.headers.get("HX-Redirect", "") == landing()
+
+
+@pytest.mark.parametrize(
+    "page, status, landing",
+    [
+        pytest.param(
+            "http://testserver/expenses/import/", 204, lambda: "", id="import"
+        ),
+        pytest.param("http://testserver/", 204, lambda: "", id="overview"),
+        pytest.param(
+            "http://testserver/counts/{pk}/", 200, _new_counter_page, id="counter"
+        ),
+        pytest.param(
+            "http://testserver/counts/{pk}/data/", 200, _new_counter_page, id="tab"
+        ),
+        pytest.param(
+            "http://testserver/counts/none/", 200, _new_counter_page, id="empty"
+        ),
+        # its path is not read, so the save lands as with no page named
+        pytest.param(
+            "http://elsewhere.lt/expenses/import/",
+            200,
+            _new_counter_page,
+            id="another_origin",
+        ),
+    ],
+)
+def test_a_new_counter_opens_only_from_a_counters_page(
+    client_logged, page, status, landing
+):
+    kept = CountTypeFactory(title="Kava")
+    url, data = _type_new()
+
+    response = client_logged.post(
+        url,
+        data,
+        headers={"HX-Request": "true", "HX-Current-URL": page.format(pk=kept.pk)},
+    )
+
+    assert (
+        response.status_code,
+        response.headers.get("HX-Redirect", ""),
+        sorted(CountType.objects.values_list("title", flat=True)),
+    ) == (status, landing(), ["Kava", "XXX"])
 
 
 def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
@@ -1271,24 +1341,29 @@ def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
 
 
 @pytest.mark.parametrize(
-    "days, paragraphs",
+    "days, warning",
     [
         pytest.param(
             [date(1974, 1, 1), date(1999, 1, 1)],
-            [
-                "Ar tikrai norite ištrinti: <strong>Kava</strong>?",
-                "Ištrynus Kava bus ištrinta ir 2 įrašų, sukurtų nuo 1974.",
-            ],
-            id="its_records",
+            ["Ištrynus Kava bus ištrinti ir 2 įrašai, sukurti nuo 1974."],
+            id="two_records",
+        ),
+        pytest.param(
+            [date(1974, 1, 1)],
+            ["Ištrynus Kava bus ištrintas ir 1 įrašas, sukurtas nuo 1974."],
+            id="one_record",
+        ),
+        pytest.param(
+            [date(year, 1, 1) for year in range(1974, 1984)],
+            ["Ištrynus Kava bus ištrinta ir 10 įrašų, sukurtų nuo 1974."],
+            id="ten_records",
         ),
         # no records: the question alone stands above the typed title
-        pytest.param(
-            [], ["Ar tikrai norite ištrinti: <strong>Kava</strong>?"], id="none"
-        ),
+        pytest.param([], [], id="none"),
     ],
 )
 def test_a_counter_delete_names_the_records_it_takes_above_the_title_to_type(
-    client_logged, days, paragraphs
+    client_logged, days, warning
 ):
     obj = CountTypeFactory(title="Kava")
     for day in days:
@@ -1300,10 +1375,10 @@ def test_a_counter_delete_names_the_records_it_takes_above_the_title_to_type(
     actual = client_logged.get(url).content.decode("utf-8")
 
     above_the_title = re.search(r"<form\b.*?<label", actual, re.S)[0]
-    assert (
-        re.findall(r"<p>\s*((?:(?!<p>).)*?)\s*</p>", above_the_title, re.S)
-        == paragraphs
-    )
+    assert re.findall(r"<p>\s*((?:(?!<p>).)*?)\s*</p>", above_the_title, re.S) == [
+        "Ar tikrai norite ištrinti: <strong>Kava</strong>?",
+        *warning,
+    ]
 
 
 def _counter_delete_form():
@@ -1349,9 +1424,9 @@ def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
 @pytest.mark.parametrize(
     "data, left",
     [
-        pytest.param({}, (1, 1), id="no_title"),
-        pytest.param({"confirm": "Not It"}, (1, 1), id="wrong"),
-        pytest.param({"confirm": TITLE}, (0, 0), id="its_title"),
+        pytest.param({}, ["Arbata", TITLE], id="no_title"),
+        pytest.param({"confirm": "Not It"}, ["Arbata", TITLE], id="wrong"),
+        pytest.param({"confirm": TITLE}, ["Arbata"], id="its_title"),
     ],
 )
 def test_a_counter_delete_takes_its_records_on_its_typed_title_alone(
@@ -1359,11 +1434,16 @@ def test_a_counter_delete_takes_its_records_on_its_typed_title_alone(
 ):
     counter = CountTypeFactory(title=TITLE)
     CountFactory(count_type=counter)
+    # the user's other Counter keeps its Record
+    CountFactory(count_type=CountTypeFactory(title="Arbata"))
 
     url = counter_url("counts:type_delete", counter)
     client_logged.post(url, data)
 
-    assert (CountType.objects.count(), Count.objects.count()) == left
+    assert (
+        sorted(CountType.objects.values_list("title", flat=True)),
+        sorted(Count.objects.values_list("count_type__title", flat=True)),
+    ) == (left, left)
 
 
 def test_data_draws_its_table_shell(client_logged):

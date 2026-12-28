@@ -31,9 +31,9 @@ def test_menu_lists_the_counters(client_logged, act, titles):
     }
 
     act(counters["YYY"])
-    content = client_logged.get(reverse("counts:empty"), follow=True).content.decode()
+    content = client_logged.get(reverse("books:index")).content.decode()
 
-    # the empty page draws no Counter menu of its own: these are the navbar's
+    # another app's page draws no Counter menu of its own: these are the navbar's
     assert re.findall(r'<a href="(/counts/\d+/)">([^<]*)</a>', content) == [
         (counter_url("counts:index", counters[title]), title) for title in titles
     ]
