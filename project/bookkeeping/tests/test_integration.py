@@ -1,6 +1,7 @@
 import time
 from datetime import date
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 import pytest
 import time_machine
@@ -1237,6 +1238,371 @@ class BookkeepingIndex(_Webtest):
         url = reverse(url_name)
         self.page.locator(f".quick-add__pill[hx-get='{url}']").first.click()
         self.wait_until_idle()
+
+
+# what the launcher lists, whole and in order
+ENTRY_ROWS = [
+    "Išlaidas",
+    "Gėrimą",
+    "Pajamas",
+    "Pervedimą",
+    "Taupymą",
+    "Paskolinti",
+    "Pasiskolinti",
+]
+LINE_ROWS = [
+    "Sąskaitą",
+    "Pajamų rūšį",
+    "Išlaidų rūšį",
+    "Išlaidų pavadinimą",
+    "Fondą",
+    "Skaitiklį",
+]
+# counts each opening, and keeps whether the page took a key before the browser
+WATCH_THE_LAUNCHER = """
+window.launcherOpenings = 0;
+window.keysTaken = [];
+window.secondClicks = [];
+window.escapesHeard = 0;
+['click', 'dblclick'].forEach(type => document.addEventListener(type, event => {
+    if (event.detail === 2) secondClicks.push(type);
+}));
+document.addEventListener('beforetoggle', event => {
+    if (event.target.id === 'launcher' && event.newState === 'open') launcherOpenings++;
+}, true);
+window.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 'k') keysTaken.push(event.defaultPrevented);
+    if (event.key === 'Escape' && document.querySelector('#launcher').open) escapesHeard++;
+});
+"""
+LAUNCHER_STATE = """() => {
+    const dialog = document.querySelector('#launcher');
+    const form = document.querySelector('#mainModal .modal-form');
+    const shown = selector => [...dialog.querySelectorAll(selector)]
+        .filter(element => element.checkVisibility())
+        .map(element => element.textContent);
+    return {
+        open: dialog.open,
+        headings: shown('.launcher__heading'),
+        rows: shown('.launcher__row'),
+        typed: dialog.querySelector('input').value,
+        form: form?.checkVisibility() ? form.getAttribute('hx-post') : '',
+        title: form?.querySelector('[name=title]')?.value ?? '',
+        on_its_button: document.activeElement.matches('.quick-add__launch'),
+        openings: launcherOpenings,
+        keys_taken: keysTaken,
+        second_clicks: secondClicks,
+        escapes_heard: escapesHeard,
+    };
+}"""
+LAUNCHER_SHUT = {
+    "open": False,
+    "headings": [],
+    "rows": [],
+    "typed": "",
+    "form": "",
+    "title": "",
+    "on_its_button": False,
+    "openings": 1,
+    "keys_taken": [True],
+    "second_clicks": [],
+    "escapes_heard": 0,
+    "asked": [],
+    "errors": [],
+}
+LAUNCHER_OPEN = LAUNCHER_SHUT | {
+    "open": True,
+    "headings": ["Įrašą", "Sąrašo eilutę"],
+    "rows": ENTRY_ROWS + LINE_ROWS,
+}
+EXPENSE_FORM = "/expenses/new/"
+ACCOUNT_FORM = "/accounts/new/"
+FUND_FORM = "/savings/type/new/"
+
+
+def _keys(*keys):
+    def press(test):
+        for key in keys:
+            test.page.keyboard.press(key)
+
+    return press
+
+
+def _launcher_filtered(text, *keys):
+    def act(test):
+        _keys("Control+k")(test)
+        test.page.keyboard.type(text)
+        _keys(*keys)(test)
+        test.wait_until_idle()
+
+    return act
+
+
+def _hold_enter_in_the_filter(test):
+    _launcher_filtered("islaid")(test)
+    # the key's own repeat, on what its first press left focused
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.up("Enter")
+
+
+def _hold_enter_on_the_button(test):
+    test.page.locator(".quick-add__launch").focus()
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.up("Enter")
+
+
+def _launcher_under_a_form(test):
+    _launcher_filtered("fond", "Enter")(test)
+    test.page.locator("#mainModal [name=title]").fill("Swed")
+    _keys("Control+k")(test)
+
+
+def _press_a_row_twice(test):
+    _keys("Control+k")(test)
+    test.launcher_row(EXPENSE_FORM).evaluate("row => { row.click(); row.click(); }")
+
+
+def _double_click_a_row(test):
+    _keys("Control+k")(test)
+    row = test.launcher_row(EXPENSE_FORM)
+    test.hold_request(EXPENSE_FORM, row.dblclick).continue_()
+    test.page.locator("#mainModal .modal-form").wait_for()
+
+
+def _double_click_the_page_after_a_form(test):
+    _launcher_filtered("islaid")(test)
+    test.launcher_row(EXPENSE_FORM).click()
+    test.wait_until_idle()
+    _keys("Escape")(test)
+    test.page.locator("#tab_content").dblclick(position={"x": 1, "y": 1})
+
+
+def _hold_tab_past_the_button(test):
+    test.page.locator(".quick-add__launch").focus()
+    _keys("Shift+Tab")(test)
+    test.page.keyboard.down("Tab")
+    test.page.keyboard.down("Tab")
+    test.page.keyboard.up("Tab")
+
+
+def _ctrl_k_over_another_dialog(test):
+    test.page.evaluate(
+        "() => { const other = document.createElement('dialog');"
+        " document.body.append(other); other.showModal(); }"
+    )
+    _keys("Control+k")(test)
+
+
+def _drag_out_of_the_filter(test):
+    _launcher_filtered("fond")(test)
+    box = test.page.locator("#launcher input").bounding_box()
+    test.page.mouse.move(box["x"] + 30, box["y"] + 10)
+    test.page.mouse.down()
+    test.page.mouse.move(5, box["y"] + 10)
+    test.page.mouse.up()
+
+
+def _reopen_the_launcher_early(test):
+    _keys("Control+k")(test)
+    form = test.hold_request(ACCOUNT_FORM, test.launcher_row(ACCOUNT_FORM).click)
+    _keys("Control+k")(test)
+    form.continue_()
+    test.page.locator("#mainModal .modal-form").wait_for()
+
+
+@pytest.mark.webtest
+class BookkeepingLauncher(_Webtest):
+    @parameterized.expand(
+        [
+            ("ctrl_k", _keys("Control+k"), LAUNCHER_OPEN),
+            ("cmd_k", _keys("Meta+k"), LAUNCHER_OPEN),
+            ("ctrl_k_in_capitals", _keys("Control+K"), LAUNCHER_OPEN),
+            (
+                "button",
+                lambda test: test.page.locator(".quick-add__launch").click(),
+                LAUNCHER_OPEN | {"keys_taken": []},
+            ),
+            (
+                "k_alone",
+                _keys("k"),
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": [False]},
+            ),
+            (
+                "ctrl_shift_k",
+                _keys("Control+Shift+K"),
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": [False]},
+            ),
+            (
+                "ctrl_alt_k",
+                _keys("Control+Alt+k"),
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": [False]},
+            ),
+            (
+                "button_double_clicked",
+                lambda test: test.page.locator(".quick-add__launch").dblclick(),
+                LAUNCHER_OPEN | {"keys_taken": []},
+            ),
+            (
+                "over_another_dialog",
+                _ctrl_k_over_another_dialog,
+                LAUNCHER_SHUT | {"openings": 0},
+            ),
+            (
+                "tab_held_past_the_button",
+                _hold_tab_past_the_button,
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": []},
+            ),
+            (
+                "the_page_double_clicked_after",
+                _double_click_the_page_after_a_form,
+                LAUNCHER_SHUT
+                | {
+                    "typed": "islaid",
+                    "second_clicks": ["click", "dblclick"],
+                    "asked": [EXPENSE_FORM],
+                },
+            ),
+            (
+                "mid_word",
+                _launcher_filtered("rus"),
+                LAUNCHER_OPEN
+                | {
+                    "headings": ["Sąrašo eilutę"],
+                    "rows": ["Pajamų rūšį", "Išlaidų rūšį"],
+                    "typed": "rus",
+                },
+            ),
+            (
+                "text_dragged_out",
+                _drag_out_of_the_filter,
+                LAUNCHER_OPEN
+                | {"headings": ["Sąrašo eilutę"], "rows": ["Fondą"], "typed": "fond"},
+            ),
+            (
+                "ctrl_k_over_the_list",
+                _launcher_filtered("fond", "Control+k"),
+                LAUNCHER_OPEN
+                | {
+                    "headings": ["Sąrašo eilutę"],
+                    "rows": ["Fondą"],
+                    "typed": "fond",
+                    "keys_taken": [True, True],
+                },
+            ),
+            (
+                "filter_and_enter",
+                _launcher_filtered("islaid", "Enter"),
+                LAUNCHER_SHUT
+                | {"typed": "islaid", "form": EXPENSE_FORM, "asked": [EXPENSE_FORM]},
+            ),
+            (
+                "the_form_closed",
+                _launcher_filtered("islaid", "Enter"),
+                LAUNCHER_SHUT
+                | {"typed": "islaid", "on_its_button": True, "asked": [EXPENSE_FORM]},
+                _keys("Escape"),
+            ),
+            (
+                "enter_held",
+                _hold_enter_in_the_filter,
+                LAUNCHER_SHUT
+                | {"typed": "islaid", "form": EXPENSE_FORM, "asked": [EXPENSE_FORM]},
+            ),
+            (
+                "nothing_found",
+                _launcher_filtered("zzz", "Enter"),
+                LAUNCHER_OPEN | {"headings": [], "rows": [], "typed": "zzz"},
+            ),
+            (
+                "one_group",
+                _launcher_filtered(" FOND "),
+                LAUNCHER_OPEN
+                | {"headings": ["Sąrašo eilutę"], "rows": ["Fondą"], "typed": " FOND "},
+            ),
+            (
+                "reopened",
+                _launcher_filtered("fond", "Escape", "Control+k"),
+                LAUNCHER_OPEN | {"openings": 2, "keys_taken": [True, True]},
+            ),
+            ("escape", _keys("Control+k", "Escape"), LAUNCHER_SHUT),
+            (
+                "press_beside_it",
+                _keys("Control+k"),
+                LAUNCHER_SHUT,
+                lambda test: test.page.mouse.click(5, 5),
+            ),
+            (
+                "over_a_form",
+                _launcher_under_a_form,
+                LAUNCHER_SHUT
+                | {
+                    "typed": "fond",
+                    "form": FUND_FORM,
+                    "title": "Swed",
+                    "keys_taken": [True, True],
+                    "asked": [FUND_FORM],
+                },
+            ),
+            (
+                "twice",
+                _press_a_row_twice,
+                LAUNCHER_SHUT | {"form": EXPENSE_FORM, "asked": [EXPENSE_FORM]},
+            ),
+            # its second press lands on the page the closed list lay over
+            (
+                "double_clicked",
+                _double_click_a_row,
+                LAUNCHER_SHUT | {"on_its_button": True, "asked": [EXPENSE_FORM]},
+                _keys("Escape"),
+            ),
+            (
+                "reopened_early",
+                _reopen_the_launcher_early,
+                LAUNCHER_SHUT
+                | {
+                    "form": ACCOUNT_FORM,
+                    "openings": 2,
+                    "keys_taken": [True, True],
+                    "asked": [ACCOUNT_FORM],
+                },
+            ),
+            (
+                "enter_held_on_the_button",
+                _hold_enter_on_the_button,
+                LAUNCHER_OPEN | {"keys_taken": []},
+            ),
+        ]
+    )
+    def test_an_act_leaves_the_launcher_so(self, _, act, expected, then=_no_step):
+        errors = self.watch_page_errors()
+        self.page.add_init_script(WATCH_THE_LAUNCHER)
+        self.open(INDEX_TABS["balance"].url)
+        asked = []
+        self.page.on("request", lambda sent: asked.append(urlparse(sent.url).path))
+
+        act(self)
+        self.wait_until_idle()
+        then(self)
+
+        state = self.page.evaluate(LAUNCHER_STATE)
+        # a form's own scripts aside
+        forms = [path for path in asked if not path.startswith("/static/")]
+        assert state | {"asked": forms, "errors": errors} == expected
+
+    def test_ctrl_k_on_a_page_with_no_bar_stays_the_browsers(self):
+        errors = self.watch_page_errors()
+        self.page.context.clear_cookies()
+        self.page.add_init_script(WATCH_THE_LAUNCHER)
+        self.open(reverse("users:login"))
+
+        self.page.keyboard.press("Control+k")
+
+        assert (self.page.evaluate("() => keysTaken"), errors) == ([False], [])
+
+    def launcher_row(self, url):
+        return self.page.locator(f"#launcher [hx-get='{url}']")
 
 
 @pytest.mark.webtest

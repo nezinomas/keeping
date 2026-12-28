@@ -151,7 +151,7 @@ _Avoid_: tooltip, popover, hover text
 **Quick-add**:
 The bar at the foot of an app's paper page, outside the swapped tab: the Year rule and
 the pills that open the app's add forms (`<c-quick-add.pill>`, or `<c-quick-add.link>`
-for a page of its own). A pill shown on one tab only takes `tab="<name>"`; a pill a
+for a page of its own), and the Launcher's button at its right. A pill shown on one tab only takes `tab="<name>"`; a pill a
 phone has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
 
@@ -170,6 +170,14 @@ action="expense">`, and draws its short word with `short`; one that opens a page
 form (*Importuoti čekį*), is a `<c-quick-add.link>`. A url that names the page's object
 takes it as `:pk`, one that names the open Tab takes `open_tab`.
 _Avoid_: add button, shortcut
+
+**Launcher**:
+The list Ctrl K, or *+ Pridėti* at the Quick-add's right, opens on a page with that bar:
+every Add-action that has a group, in its two groups (*Įrašą*, *Sąrašo eilutę*), which
+typing narrows and Enter opens. A `<dialog>` of its own (`<c-launcher>`,
+`js/launcher.js`), shut before a form opens in the Modal. A page passes the bar `open_tab`
+for its Tab's own Add-action to open for the open Tab (Drinks' *Gėrimą*).
+_Avoid_: command palette, search
 
 **Overview**:
 A ledger app's first tab (Incomes, Expenses): three stat cards — this year, per month,

@@ -1,0 +1,90 @@
+@use "../abstracts/mixins" as *;
+@use "../abstracts/variables" as *;
+@use "kinds";
+@use "tokens";
+
+// The list Ctrl K opens: a filter, two groups of rows, a foot.
+
+$side: 1rem;
+$from-top: 12vh;
+
+.launcher {
+    @include kinds.dropdown-frame;
+    box-sizing: border-box;
+    width: min(36rem, 100% - 2 * #{$side});
+    max-width: none;
+    max-height: calc(100dvh - #{$from-top} - #{$side});
+    margin: $from-top auto 0;
+    // none: a press on the dialog itself is one beside it
+    padding: 0;
+    overflow-y: auto;
+    color: $ink;
+
+    &::backdrop {
+        @include kinds.backdrop;
+    }
+}
+
+.launcher__filter {
+    padding: 0.75rem $side;
+    border-bottom: 1px solid $hair-soft;
+}
+
+.launcher__group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    &[hidden] {
+        display: none;
+    }
+}
+
+.launcher__heading {
+    @include tokens.caps;
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0.8rem $side 0.3rem;
+    line-height: 1.2;
+}
+
+.launcher__row {
+    @include tokens.bare-button;
+    padding: 0.45rem $side;
+    font-family: $display;
+    font-size: 0.9375rem;
+    line-height: 1.2;
+    color: $ink;
+    text-align: left;
+    cursor: pointer;
+
+    @include phone {
+        min-height: $touch;
+    }
+
+    &:hover,
+    &:focus-visible {
+        background: $hair-soft;
+    }
+
+    // inside the row: the dialog's edge would cut a ring around it
+    &:focus-visible {
+        @include tokens.focus-ring;
+        outline-offset: -2px;
+    }
+}
+
+// the row Enter opens, while the filter holds the focus
+.launcher__filter:focus-within
+    ~ :nth-child(1 of .launcher__group:not([hidden]))
+    > :nth-child(1 of .launcher__row:not([hidden])) {
+    background: $hair-soft;
+}
+
+.launcher__foot {
+    margin: 0;
+    padding: 0.6rem $side;
+    border-top: 1px solid $hair-soft;
+    font-family: $display;
+    font-size: 0.75rem;
+    color: $ink-muted;
+}

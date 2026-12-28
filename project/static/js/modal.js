@@ -181,9 +181,10 @@ function initializeModals() {
     });
 
 
-    // captured: `close` does not bubble, and imgModal's container arrives with a Tab
+    // captured: `close` does not bubble, and imgModal's container arrives with a Tab;
+    // the launcher's close is no modal's
     document.addEventListener(
-        'close', (event) => modalIn(event.target).dropForm(), { capture: true }
+        'close', (event) => modalIn(event.target)?.dropForm(), { capture: true }
     );
 
 

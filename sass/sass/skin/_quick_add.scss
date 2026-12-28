@@ -1,5 +1,6 @@
 @use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
+@use "kinds";
 @use "sheet";
 @use "tokens";
 
@@ -103,7 +104,8 @@ body:has(.paper-skin) {
         }
     }
 
-    .quick-add__pill {
+    .quick-add__pill,
+    .quick-add__launch {
         @include tokens.button;
 
         cursor: pointer;
@@ -112,9 +114,24 @@ body:has(.paper-skin) {
 
     // over the rule's labels, whose paper would cover a focus ring's top
     .quick-add__pill,
+    .quick-add__launch,
     .dropdown__btn {
         position: relative;
         z-index: 1;
+    }
+
+    .quick-add__launch {
+        gap: 0.4rem;
+        white-space: nowrap;
+
+        kbd {
+            @include kinds.key-hint;
+
+            // a phone has no key to press
+            @include phone {
+                display: none;
+            }
+        }
     }
 
     // an <a> keeps the browser's underline; a <button> never had one
@@ -218,7 +235,7 @@ body:has(.paper-skin) {
         @include phone {
             flex-direction: column;
             align-items: stretch;
-            gap: 0.25rem;
+            gap: 0.5rem;
 
             // a label wraps inside its pill rather than being cut
             .quick-add__pill {
@@ -236,7 +253,7 @@ body:has(.paper-skin) {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            gap: 0 1rem;
+            gap: 0.5rem 1rem;
             min-width: 0;
 
             @include above-phone {
@@ -248,6 +265,13 @@ body:has(.paper-skin) {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 align-items: stretch;
                 gap: 0.5rem;
+            }
+        }
+
+        .quick-add__launch {
+            @include above-phone {
+                grid-column: 3;
+                justify-self: end;
             }
         }
 

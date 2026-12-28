@@ -1,0 +1,18 @@
+{% load i18n quick_add %}<c-vars open_tab="" />
+{% translate 'What to add?' as question %}
+<button type="button" class="quick-add__launch glyph-plus" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">{% translate 'Add' %}<kbd aria-hidden="true">Ctrl K</kbd></button>
+<dialog id="launcher" class="launcher" aria-label="{{ question }}">
+    <div class="launcher__filter">
+        <input type="text" class="form-control" autocomplete="off" placeholder="{{ question }}" aria-label="{{ question }}">
+    </div>
+    {% launcher_groups open_tab as groups %}
+    {% for key, title, rows in groups %}
+    <div role="group" aria-labelledby="launcher-{{ key }}" class="launcher__group">
+        <p id="launcher-{{ key }}" class="launcher__heading">{{ title }}</p>
+        {% for row, on_open_tab in rows %}
+        <button type="button" class="launcher__row"{% include "core/includes/form_press.html" with url=row.url open_tab=on_open_tab %}>{{ row.listed }}</button>
+        {% endfor %}
+    </div>
+    {% endfor %}
+    <p class="launcher__foot">{% translate 'Type to filter · ↵ opens · Esc closes' %}</p>
+</dialog>

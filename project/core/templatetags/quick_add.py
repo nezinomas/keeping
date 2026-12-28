@@ -2,10 +2,18 @@ from dataclasses import replace
 
 from django import template
 from django.urls import reverse
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 
 from ..add_actions import ADD_ACTIONS, AddAction
 
 register = template.Library()
+
+LAUNCHER_GROUPS = {
+    "entry": pgettext_lazy("add group", "Record"),
+    "line": _("List line"),
+}
 
 
 @register.simple_tag
@@ -38,3 +46,27 @@ def add_action(
     tab = "TAB" if open_tab else action.tab
     args = [arg for arg in (*action.args, pk, tab) if arg != ""]
     return replace(action, url=reverse(action.url_name, args=args))
+
+
+@register.simple_tag
+def launcher_groups(
+    open_tab: bool | str = "",
+) -> list[tuple[str, Promise, list[tuple[AddAction, bool]]]]:
+    """(key, title, rows) of each group, a row an Add-action and whether it opens for
+    the page's open Tab: under `open_tab`, one whose url names a Tab."""
+    return [
+        (group, title, _launcher_rows(group, bool(open_tab)))
+        for group, title in LAUNCHER_GROUPS.items()
+    ]
+
+
+def _launcher_rows(group: str, open_tab: bool) -> list[tuple[AddAction, bool]]:
+    rows = []
+    for key, action in ADD_ACTIONS.items():
+        if action.group != group:
+            continue
+
+        on_open_tab = open_tab and action.tab != ""
+        rows.append((add_action(key, page=False, open_tab=on_open_tab), on_open_tab))
+
+    return rows

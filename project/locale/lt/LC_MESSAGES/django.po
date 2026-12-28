@@ -960,6 +960,23 @@ msgstr "Išvalyti"
 msgid "Add"
 msgstr "Pridėti"
 
+#: .\project\core\templates\cotton\launcher.html:2
+msgid "What to add?"
+msgstr "Ką pridėti?"
+
+#: .\project\core\templates\cotton\launcher.html:17
+msgid "Type to filter · ↵ opens · Esc closes"
+msgstr "Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"
+
+#: .\project\core\templatetags\quick_add.py:14
+msgctxt "add group"
+msgid "Record"
+msgstr "Įrašą"
+
+#: .\project\core\templatetags\quick_add.py:15
+msgid "List line"
+msgstr "Sąrašo eilutę"
+
 #: .\project\core\templates\cotton\paging.html:8
 msgid "Previous page"
 msgstr "Ankstesnis puslapis"

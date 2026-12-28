@@ -224,7 +224,8 @@ class ModalOpeners(Browser):
     def _drinks_more(self):
         self.open(reverse("drinks:index"))
         self.page.locator(".quick-add__pill").click()
-        return reverse("drinks:new", args=["index"]), "button[data-url]"
+        form = reverse("drinks:new", args=["index"])
+        return form, ".quick-add__sheet button[data-url]"
 
     # a second answer would draw the form anew, over what was typed in the first
     @parameterized.expand(
@@ -287,7 +288,7 @@ class ModalOpeners(Browser):
         self._counters_add_record()
         form = reverse("counts:type_new")
         title = self.page.locator("#mainModal [name=title]")
-        navbar, menu = self.page.locator(f'button[hx-get="{form}"]').all()
+        navbar, menu, _launcher = self.page.locator(f'button[hx-get="{form}"]').all()
 
         def open_and_type():
             menu.evaluate("b => b.click()")

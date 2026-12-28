@@ -2,11 +2,11 @@ import re
 
 import pytest
 import time_machine
-from django.urls import include, path
+from django.urls import include, path, reverse
 
 from ...add_actions import ADD_ACTIONS, AddAction
 from ...context import yday
-from ..utils import hook, render_cotton, split_class
+from ..utils import count_queries, hook, render_cotton, split_class
 
 # a page's context may hold each of these, which a pill without one never reads
 PAGE = {
@@ -199,7 +199,7 @@ def test_the_slot_follows_the_year_rule_inside_the_pills():
     ],
 )
 def test_the_sheet_slot_sits_above_the_bar(source, expected):
-    content = render_cotton(source)
+    content = render_cotton(source, sheet="<p>the page's own</p>")
     above_the_bar = re.search(
         rf"<div {hook('quick-add')}[^>]*>(.*?)<div {hook('quick-add__bar')}>",
         content,
@@ -239,3 +239,99 @@ def test_the_bar_draws_the_year_it_shows(fake_request, today, year, expect):
         for gone, days, rule in rules
         for label_and_length in re.findall(rf"\A{parts}\Z", rule)
     ] == [expect]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "page, drink",
+    [
+        pytest.param("drinks:index", ("data-url", "/drinks/TAB/new/"), id="drinks"),
+        pytest.param(
+            "bookkeeping:tab_days", ("hx-get", "/drinks/index/new/"), id="month"
+        ),
+    ],
+)
+def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink):
+    content = client_logged.get(reverse(page)).content.decode()
+    launcher = re.search(r'<dialog id="launcher".*?</dialog>', content, re.S)
+    groups = re.findall(
+        rf'<div role="group" aria-labelledby="([\w-]+)" {hook("launcher__group")}>\s*'
+        rf'<p id="([\w-]+)" {hook("launcher__heading")}>([^<]*)</p>(.*?)</div>',
+        launcher[0] if launcher else "",
+        re.S,
+    )
+    row = (
+        rf'<button type="button" {hook("launcher__row")}'
+        r' (hx-get|data-url)="([^"]*)"[^>]*>([^<]*)</button>'
+    )
+
+    assert [
+        (labelled_by == name_id, name, re.findall(row, rows))
+        for labelled_by, name_id, name, rows in groups
+    ] == [
+        (
+            True,
+            "Įrašą",
+            [
+                ("hx-get", "/expenses/new/", "Išlaidas"),
+                (*drink, "Gėrimą"),
+                ("hx-get", "/incomes/new/", "Pajamas"),
+                ("hx-get", "/transactions/new/", "Pervedimą"),
+                ("hx-get", "/savings/new/", "Taupymą"),
+                ("hx-get", "/debts/lend/new/", "Paskolinti"),
+                ("hx-get", "/debts/borrow/new/", "Pasiskolinti"),
+            ],
+        ),
+        (
+            True,
+            "Sąrašo eilutę",
+            [
+                ("hx-get", "/accounts/new/", "Sąskaitą"),
+                ("hx-get", "/incomes/type/new/", "Pajamų rūšį"),
+                ("hx-get", "/expenses/type/new/", "Išlaidų rūšį"),
+                ("hx-get", "/expenses/name/new/", "Išlaidų pavadinimą"),
+                ("hx-get", "/savings/type/new/", "Fondą"),
+                ("hx-get", "/counts/type/new/", "Skaitiklį"),
+            ],
+        ),
+    ]
+
+
+def test_the_launcher_says_what_it_takes():
+    content = render_cotton("<c-launcher />")
+
+    assert (
+        re.findall(
+            rf'<button type="button" {hook("quick-add__launch")}[^>]* aria-keyshortcuts="([^"]*)"'
+            r"[^>]*>([^<]*)<kbd[^>]*>([^<]*)</kbd>",
+            content,
+        ),
+        re.findall(r'<dialog id="launcher"[^>]* aria-label="([^"]*)"', content),
+        re.findall(r'<input [^>]*placeholder="([^"]*)" aria-label="([^"]*)"', content),
+        re.findall(rf"<p {hook('launcher__foot')}>([^<]*)</p>", content),
+    ) == (
+        [("Control+K Meta+K", "Pridėti", "Ctrl K")],
+        ["Ką pridėti?"],
+        [("Ką pridėti?", "Ką pridėti?")],
+        ["Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"],
+    )
+
+
+@pytest.mark.django_db
+def test_the_bars_queries_do_not_grow_with_its_pills():
+    pill = '<c-quick-add.pill action="{}" />'
+    keys = ["expense", "income", "saving", "transaction", "drink", "account"]
+    one, six = (
+        f"<c-quick-add>{''.join(map(pill.format, some))}</c-quick-add>"
+        for some in (keys[:1], keys)
+    )
+
+    counts = [count_queries(lambda bar=bar: render_cotton(bar)) for bar in (one, six)]
+
+    assert counts == [0, 0]
+
+
+def test_a_bar_given_no_open_tab_opens_no_row_for_it():
+    content = render_cotton("<c-quick-add />", **PAGE)
+
+    assert re.findall(r'data-url="([^"]*)"', content) == []

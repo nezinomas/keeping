@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n %}<c-vars sheet="" open_tab="" />
 <div class="quick-add" {{ attrs }}>
     {{ sheet }}
     <div class="quick-add__bar">
@@ -9,5 +9,6 @@
             <span class="year-rule__rest"><span class="year-rule__length">{{ ydays }}</span></span>
         </div>
         <div class="quick-add__pills">{{ slot }}</div>
+        <c-launcher :open_tab="open_tab" />
     </div>
 </div>

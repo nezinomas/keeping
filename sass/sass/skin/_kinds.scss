@@ -191,6 +191,21 @@ $chevron-turns: (
     background: $paper;
 }
 
+// What a dialog lies over.
+@mixin backdrop {
+    background: rgba($ink, 0.28);
+}
+
+// The key that presses a control, beside its word.
+@mixin key-hint {
+    padding: 0 4px;
+    border: 1px solid $hair;
+    font-family: $display;
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: $ink-muted;
+}
+
 // An alert: a sentence, so the body face.
 @mixin alert {
     padding: calc($gap * 0.8) $gap;

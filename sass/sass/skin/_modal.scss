@@ -40,7 +40,7 @@ $bar-room: 4.5rem;
     }
 
     &::backdrop {
-        background: rgba($ink, 0.28);
+        @include kinds.backdrop;
     }
 }
 
