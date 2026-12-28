@@ -25,7 +25,8 @@ Expenses-by-type table; *Grafikai*: the expenses-by-type chart beside the
 balance-per-month chart (above it below 1200px), then the incomes-and-expenses chart
 under both. Each is fetched and reloaded
 whole, on every event that changes it; a closed tab reads fresh data when opened.
-The Quick-add bar offers each Worth form as a pill on its own tab: *Sąskaitų faktas* on
+The Quick-add bar, on a phone the sheet its + opens, offers each Worth form as a pill
+on its own tab: *Sąskaitų faktas* on
 Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh button in
 Apžvalga's and Fondai's Check line syncs every balance row of every year and reloads
 the tab, the app's loading overlay shown meanwhile. The three syncs commit together or

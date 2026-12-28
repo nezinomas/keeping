@@ -973,7 +973,8 @@ def test_a_password_change_post(ann_logged, seen, expected):
     assert seen(response, ann_logged) == expected
 
 
-SETTINGS_LINK = r'<a href="URL">([^<]*)</a>'
+# the user's menu and a phone's sheet each hold it, as the bar and its sheet the invite
+SETTINGS_LINK = r'<a\b[^>]*\shref="URL"[^>]*>([^<]*)</a>'
 INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
 
 
@@ -985,7 +986,7 @@ INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
             "bookkeeping:tab_overview",
             "users:settings_index",
             SETTINGS_LINK,
-            (["Nustatymai"], 1, True),
+            (["Nustatymai"] * 2, 2, True),
             id="settings-super",
         ),
         pytest.param(
@@ -1001,7 +1002,7 @@ INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
             "users:settings_index",
             "users:invite",
             INVITE_BUTTON,
-            (["Siųsti pakvietimo nuorodą"], 1, True),
+            (["Siųsti pakvietimo nuorodą"] * 2, 2, True),
             id="invite-super",
         ),
         pytest.param(

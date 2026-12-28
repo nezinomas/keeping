@@ -37,7 +37,7 @@ class Savings(Browser):
 
         self.open(reverse("savings:index"))
         self.page.locator(
-            f'.quick-add__pill[hx-get="{reverse("savings:new")}"]'
+            f'.quick-add__bar .quick-add__pill[hx-get="{reverse("savings:new")}"]'
         ).click()
         self.wait_until_idle()
 

@@ -1,2 +1,2 @@
-{% load quick_add required %}<c-vars action="" url="" tab="" phone="" />
+{% load quick_add required %}<c-vars action="" url="" tab="" />
 {% add_action action|required:"action" page=True url=url as row %}<a{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" href="{{ row.url }}">{{ row.label }}</a>

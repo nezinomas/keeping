@@ -1,9 +1,17 @@
 {% load i18n quick_add %}<c-vars open_tab="" />
 {% translate 'What to add?' as question %}
-<button type="button" class="quick-add__launch glyph-plus" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">{% translate 'Add' %}<kbd aria-hidden="true">Ctrl K</kbd></button>
 <dialog id="launcher" class="launcher" aria-label="{{ question }}">
+    {# a phone's: a sheet with a way out and the page's own adds, no filter #}
+    <div class="launcher__head">
+        <p class="launcher__title">{{ question }}</p>
+        <button type="button" class="button-close launcher__close" aria-label="{% translate 'Close' %}"></button>
+    </div>
     <div class="launcher__filter">
         <input type="text" class="form-control" autocomplete="off" placeholder="{{ question }}" aria-label="{{ question }}">
+    </div>
+    <div role="group" aria-labelledby="launcher-page" class="launcher__own">
+        <p id="launcher-page" class="launcher__heading">{% translate 'On this page' %}</p>
+        {{ slot }}
     </div>
     {% launcher_groups open_tab as groups %}
     {% for key, title, rows in groups %}

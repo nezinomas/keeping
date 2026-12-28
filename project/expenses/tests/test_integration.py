@@ -110,7 +110,7 @@ class Expenses(Browser):
 
     def _add_pill(self):
         return self.page.locator(
-            f'.quick-add__pill[hx-get="{reverse("expenses:new")}"]'
+            f'.quick-add__bar .quick-add__pill[hx-get="{reverse("expenses:new")}"]'
         )
 
     def _press_the_add_pill(self):
@@ -1336,7 +1336,10 @@ class Expenses(Browser):
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_form_closed_over_its_date_picker_lets_the_page_scroll(self):
         self.open_at(self._data_path(), 360)
-        self._press_add_expense()
+        self.page.locator(
+            f'.quick-add__phone-pill[hx-get="{reverse("expenses:new")}"]'
+        ).click()
+        self.wait_until_idle()
         self.page.locator("#id_date").click()
         held = self.page.locator("body.litepicker-open")
         opened = held.count()

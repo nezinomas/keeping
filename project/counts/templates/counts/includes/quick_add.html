@@ -1,6 +1,7 @@
 {% load i18n %}
 
 <c-quick-add>
+    <c-slot name="controls">
     <div class="dropdown">
         <button class="dropdown__btn">{{ object.title }}</button>
         <div class="dropdown__menu">
@@ -12,6 +13,7 @@
             <button type="button" hx-get="{% url 'counts:type_delete' object.pk %}" hx-target="#mainModal" hx-sync="this:drop">{% translate 'Delete counter' context 'counter menu' %}</button>
         </div>
     </div>
+    </c-slot>
 
     {# the tab comes from Alpine: this bar renders once and outlives every swap #}
     <c-quick-add.pill action="record" :pk="object.pk" open_tab />

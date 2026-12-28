@@ -11,7 +11,7 @@ from ....core.tests.utils import (
     bar_parts,
     hook,
     paper_page_parts,
-    pills_a_phone_hides,
+    phone_pair,
     quick_add_pills,
 )
 from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
@@ -307,8 +307,15 @@ def link(name, label):
     return ("a", "", f'href="{reverse(name)}"', label)
 
 
+# a phone's bar keeps these two on every page
+PHONE_PAIR = [
+    (False, "/expenses/new/", "Išlaidos"),
+    (False, "/drinks/index/new/", "Gėrimai"),
+]
+
+
 @pytest.mark.parametrize(
-    "url, pills, hidden",
+    "url, pills",
     [
         pytest.param(
             INDEX_TABS["overview"].url,
@@ -321,7 +328,6 @@ def link(name, label):
                 pill("bookkeeping:savings_worth_new", "Fondų faktas", "funds"),
                 pill("bookkeeping:pensions_worth_new", "Pensijų faktas", "funds"),
             ],
-            [],
             id="index",
         ),
         pytest.param(
@@ -334,25 +340,19 @@ def link(name, label):
                 pill("transactions:new", "Pervedimai"),
                 pill("drinks:new", "Gertynės", args=["index"]),
             ],
-            [
-                ("button", "Pajamos"),
-                ("button", "Taupymas"),
-                ("button", "Pervedimai"),
-                ("button", "Gertynės"),
-            ],
             id="month",
         ),
-        pytest.param(reverse("bookkeeping:detailed"), [], [], id="detailed"),
-        pytest.param(reverse("bookkeeping:summary"), [], [], id="summary"),
+        pytest.param(reverse("bookkeeping:detailed"), [], id="detailed"),
+        pytest.param(reverse("bookkeeping:summary"), [], id="summary"),
     ],
 )
-def test_a_page_offers_its_quick_add_pills_in_order_with_their_marks(
-    client_logged, url, pills, hidden
+def test_a_page_offers_its_quick_add_pills_in_order_and_a_phones_pair(
+    client_logged, url, pills
 ):
     content = client_logged.get(url).content.decode()
 
     assert (
         bar_parts(content),
         quick_add_pills(content),
-        pills_a_phone_hides(content),
-    ) == (ONE_BAR, pills, hidden)
+        phone_pair(content),
+    ) == (ONE_BAR, pills, PHONE_PAIR)

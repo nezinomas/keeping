@@ -55,15 +55,180 @@ class OneTable(browser.Browser):
 
 @pytest.mark.webtest
 class LogOut(browser.Browser):
-    def test_the_user_menus_log_out_lands_on_the_login_page(self):
+    @parameterized.expand(
+        [
+            ("user_menu", 1500, 900, "#main-nav", lambda: User.objects.get().username),
+            ("phone_menu", 360, 900, "#phone-menu", lambda: "Meniu"),
+            # the sheet is taller than the screen, so its foot is scrolled to
+            ("phone_on_its_side", 640, 360, "#phone-menu", lambda: "Meniu"),
+        ]
+    )
+    def test_a_menus_log_out_lands_on_the_login_page(
+        self, _, width, height, menu, opener
+    ):
         self.open("/")
-        nav = self.page.locator("#main-nav")
-        nav.get_by_role("button", name=User.objects.get().username).click()
-        nav.get_by_role("button", name=LOG_OUT).click()
+        self.page.set_viewport_size({"width": width, "height": height})
+        self.page.get_by_role("button", name=opener(), exact=True).click()
+        self.page.locator(menu).get_by_role("button", name=LOG_OUT).click()
         # a wait for the post's redirect: an AssertionError when nothing posts
         expect(self.page).not_to_have_url(f"{self.live_server_url}/")
 
         assert urlparse(self.page.url).path == reverse("users:login")
+
+
+# what the + sheet draws of the page's own adds, in sight alone
+OWN_ADDS = """() => {
+    const shown = selector => [...document.querySelectorAll(`.launcher__own ${selector}`)]
+        .filter(element => element.checkVisibility())
+        .map(element => element.textContent.trim());
+    return [shown('.launcher__heading'), shown('.quick-add__pill')];
+}"""
+NO_OWN_ADDS = [[], []]
+
+
+@pytest.mark.webtest
+class PlusSheet(browser.Browser):
+    def _open_the_sheet(self, path, *tabs):
+        self.open_at(path, 360)
+        for tab in tabs:
+            self.click_tab(tab)
+        self.page.locator(".quick-add__launch").click()
+        self.wait_two_frames()
+
+    @parameterized.expand(
+        [
+            ("listed_alone_on_its_tab", "/savings/", (), NO_OWN_ADDS),
+            (
+                "the_open_tabs",
+                "/savings/",
+                ("pensions",),
+                [["Šiame puslapyje"], ["Pridėti įmoką"]],
+            ),
+            ("back_on_a_listed_tab", "/savings/", ("pensions", "savings"), NO_OWN_ADDS),
+            ("listed_alone", "/incomes/", (), NO_OWN_ADDS),
+            ("no_pill", "/detailed/", (), NO_OWN_ADDS),
+            (
+                "beside_a_listed_one",
+                "/expenses/",
+                (),
+                [["Šiame puslapyje"], ["Importuoti čekį"]],
+            ),
+            ("a_pill", "/books/", (), [["Šiame puslapyje"], ["Pridėti knygą"]]),
+        ]
+    )
+    def test_the_sheet_shows_the_open_tabs_own_adds(self, _, path, tabs, expected):
+        self._open_the_sheet(path, *tabs)
+
+        assert self.page.evaluate(OWN_ADDS) == expected
+
+    # shut as it is pressed, not as its form comes, or Back brings the sheet up open
+    def test_an_own_add_shuts_the_sheet_and_opens_its_form(self):
+        self._open_the_sheet("/savings/", "pensions")
+        url = reverse("pensions:new")
+
+        answer = self.hold_request(
+            url, self.page.locator(f".launcher__own [hx-get='{url}']").click
+        )
+        open_as_it_waits = self.page.locator("#launcher").is_visible()
+        answer.continue_()
+        self.wait_until_idle()
+
+        assert (
+            open_as_it_waits,
+            self.page.locator("#mainModal form").get_attribute("hx-post"),
+        ) == (False, url)
+
+    # the sheet fills the screen under the menu's bar, past its last row
+    @parameterized.expand(
+        [
+            ("close_button", lambda test: test._close_button().click(), False),
+            ("its_blank_foot", lambda test: test._press_at(browser.HEIGHT - 5), True),
+            ("the_bar_over_it", lambda test: test._press_at(5), False),
+            ("a_turn_past_a_phones_width", lambda test: test._widen(), False),
+        ]
+    )
+    def test_an_act_leaves_the_sheet_open_or_shut(self, _, act, is_open):
+        self._open_the_sheet("/detailed/")
+
+        act(self)
+
+        assert self.page.locator("#launcher").is_visible() == is_open
+
+    # the key's own repeat goes to what the opening sheet focuses, its close button
+    def test_enter_held_on_the_plus_leaves_the_sheet_open(self):
+        self.open_at("/detailed/", 360)
+        self.page.locator(".quick-add__launch").focus()
+        self.page.keyboard.down("Enter")
+        self.page.keyboard.down("Enter")
+        self.page.keyboard.up("Enter")
+
+        assert self.page.locator("#launcher").is_visible()
+
+    # the second press would land on the page under the shut sheet
+    @parameterized.expand(
+        [
+            ("close_button", "/books/", lambda test: test._close_button()),
+            ("own_add", "/books/", lambda test: test._own_add("Pridėti knygą")),
+            ("a_link", "/expenses/", lambda test: test._own_add("Importuoti čekį")),
+        ]
+    )
+    def test_a_double_click_ends_where_it_began(self, _, path, button):
+        self._open_the_sheet(path)
+        # the link stays on the page, whose count would go with it
+        self.page.evaluate(
+            "() => { window.seconds = 0; document.addEventListener("
+            "'click', event => { window.seconds += event.detail === 2;"
+            " if (event.target.closest('a')) event.preventDefault(); }); }"
+        )
+
+        button(self).dblclick()
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => window.seconds") == 0
+
+    def _close_button(self):
+        return self.page.locator("#launcher").get_by_label("Uždaryti")
+
+    def _own_add(self, name):
+        return self.page.locator(".launcher__own").get_by_text(name)
+
+    def _press_at(self, y):
+        self.page.mouse.click(180, y)
+
+    def _widen(self):
+        self.page.set_viewport_size({"width": 900, "height": browser.HEIGHT})
+        self.wait_two_frames()
+
+
+@pytest.mark.webtest
+class PhoneMenu(browser.Browser):
+    def _open_the_menu(self):
+        self.open_at("/detailed/", 360)
+        self.page.get_by_role("button", name="Meniu", exact=True).click()
+
+    def test_a_turn_past_a_phones_width_shuts_the_menu(self):
+        self._open_the_menu()
+
+        for width in (900, 360):
+            self.page.set_viewport_size({"width": width, "height": browser.HEIGHT})
+            self.wait_two_frames()
+
+        assert not self.page.locator("#phone-menu").is_visible()
+
+    # the list opens over the menu, whose link then has no focus to take back
+    def test_the_launcher_shut_over_the_menu_gives_the_focus_to_its_button(self):
+        self._open_the_menu()
+        for key in ("Tab", "Control+k"):
+            self.page.keyboard.press(key)
+        opened = self.page.locator("#launcher").is_visible()
+        self.page.keyboard.press("Escape")
+
+        assert (
+            opened,
+            self.page.evaluate(
+                "() => document.activeElement.getAttribute('popovertarget')"
+            ),
+        ) == (True, "phone-menu")
 
 
 # each launch of a process fails, the second being the next class's: a missing

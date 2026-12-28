@@ -140,6 +140,8 @@ $empty: color.mix($hair-soft, $paper, 45%);
 
 // the smallest a control may be pressed at on a phone
 $touch: 44px;
+// a phone's main menu bar: both its sheets open under it
+$phone-bar: 52px;
 
 // each Bahnschrift falls back to its self-hosted Barlow (skin/_fonts.scss), off Windows
 $display: "Bahnschrift SemiCondensed", "Bahnschrift", "Barlow Semi Condensed", "Archivo Narrow", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;

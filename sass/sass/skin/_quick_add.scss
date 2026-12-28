@@ -7,9 +7,9 @@
 // what a focused control keeps clear below it: the dock at its tallest, then with the
 // Drinks sheet open over it, which stays open as the focus leaves it
 $dock-room: 6rem;
-$dock-room-phone: 10rem;
+$dock-room-phone: 8rem;
 $sheet-room: 10rem;
-$sheet-room-phone: 15rem;
+$sheet-room-phone: 16rem;
 
 body:has(.paper-skin) {
     // at least a screen tall, so a short page's dock still sits at the screen's foot
@@ -129,7 +129,8 @@ body:has(.paper-skin) {
         }
     }
 
-    .quick-add__pill,
+    .quick-add__bar .quick-add__pill,
+    .quick-add__phone-pill,
     .quick-add__launch {
         @include tokens.button;
 
@@ -138,7 +139,8 @@ body:has(.paper-skin) {
     }
 
     // over the rule's labels, whose paper would cover a focus ring's top
-    .quick-add__pill,
+    .quick-add__bar .quick-add__pill,
+    .quick-add__phone-pill,
     .quick-add__launch,
     .dropdown__btn {
         position: relative;
@@ -151,16 +153,28 @@ body:has(.paper-skin) {
 
         kbd {
             @include kinds.key-hint;
+        }
 
-            // a phone has no key to press
-            @include phone {
+        // the glyph alone, its word kept for a screen reader; a phone has no key to press
+        @include phone {
+            width: $touch;
+            height: $touch;
+            padding: 0;
+            font-size: 0;
+
+            &::before {
+                width: 16px;
+                height: 16px;
+            }
+
+            kbd {
                 display: none;
             }
         }
     }
 
     // an <a> keeps the browser's underline; a <button> never had one
-    a.quick-add__pill {
+    .quick-add__bar a.quick-add__pill {
         text-decoration: none;
     }
 
@@ -243,7 +257,7 @@ body:has(.paper-skin) {
 
     // the wrapper centres its children, so the bar claims the full width itself
     .quick-add__bar {
-        display: flex;
+        display: grid;
         align-items: center;
         gap: 0 1rem;
         width: 100%;
@@ -251,26 +265,45 @@ body:has(.paper-skin) {
         padding: 0 1rem;
         margin-bottom: 0.5rem;
 
-        // three columns, the pills in the middle one
+        // three columns, the pills in the middle one, the page's controls in one before
         @include above-phone {
-            display: grid;
             grid-template-columns: 1fr auto 1fr;
+
+            &:has(> .quick-add__controls) {
+                grid-template-columns: 1fr auto auto 1fr;
+            }
+
+            // the pills and a page's own quick pill share a column, each page drawing one
+            > * {
+                grid-row: 1;
+            }
         }
 
+        // two pills and +, the page's controls in a row above them
         @include phone {
-            flex-direction: column;
-            align-items: stretch;
+            grid-template-columns: minmax(0, 1fr) $touch;
             gap: 0.5rem;
 
             // a label wraps inside its pill rather than being cut
-            .quick-add__pill {
-                justify-content: center;
+            .quick-add__pill,
+            .quick-add__phone-pill {
+                min-height: $touch;
                 text-align: center;
             }
+        }
 
-            // six pills take three rows of a phone, so a page marks those that give way
-            .quick-add__pill[data-phone="hidden"] {
-                display: none;
+        .quick-add__controls {
+            @include above-phone {
+                grid-column: 2;
+            }
+
+            @include phone {
+                grid-column: 1 / -1;
+
+                // Drinks' Data Tab has no unit to choose
+                &:has(> :empty) {
+                    display: none;
+                }
             }
         }
 
@@ -281,26 +314,36 @@ body:has(.paper-skin) {
             gap: 0.5rem 1rem;
             min-width: 0;
 
-            // a page with no pill: no row, and no gap above the button
-            &:empty {
-                display: none;
+            @include above-phone {
+                grid-column: -3;
             }
 
+            // + opens a sheet that holds them
+            @include phone {
+                display: none;
+            }
+        }
+
+        .quick-add__pair {
             @include above-phone {
-                grid-column: 2;
+                grid-column: -3;
+
+                &:not(:has(> .quick-add__pill)),
+                > .quick-add__phone-pill {
+                    display: none;
+                }
             }
 
             @include phone {
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                align-items: stretch;
                 gap: 0.5rem;
             }
         }
 
         .quick-add__launch {
             @include above-phone {
-                grid-column: 3;
+                grid-column: -2;
                 justify-self: end;
             }
         }
@@ -323,6 +366,8 @@ body:has(.paper-skin) {
             @include phone {
                 width: 100%;
                 min-width: 0;
+                text-align: left;
+                overflow-wrap: anywhere;
             }
 
             &::after {
@@ -339,6 +384,13 @@ body:has(.paper-skin) {
             left: auto;
             right: 0;
             transform: none;
+
+            // a Counter's long name wraps within the screen
+            @include phone {
+                min-width: 0;
+                max-width: 100%;
+                overflow-wrap: anywhere;
+            }
 
             // a choice is a word, so the menu wears the button face
             > * {

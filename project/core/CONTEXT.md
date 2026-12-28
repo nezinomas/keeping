@@ -52,7 +52,9 @@ The row at the top of every page, `nav#main-nav`, in tiers: the Selected year an
 remembered month; what is opened often; *Daugiau*, which holds the rest with their Tabs;
 the user at the right. A name opens its page and the chevron beside it its menu, a
 Dropdown; a name with no page (*Daugiau*, the user's) opens its menu itself. A menu with
-no row has no chevron.
+no row has no chevron. A phone keeps the first tier and ☰, which opens the rest as a
+sheet: the sections of [`core/nav_sections.py`](nav_sections.py) under *Dažnai* and
+*Kartais*, then the user's.
 _Avoid_: toolbar
 
 **Modal**:
@@ -160,8 +162,11 @@ _Avoid_: tooltip, popover, hover text
 The bar at the foot of every page with the main menu, outside the swapped tab: the Year
 rule, the pills that open the page's own add forms, where it has any
 (`<c-quick-add.pill>`, or `<c-quick-add.link>` for a page of its own), and the Launcher's
-button at its right. A pill shown on one tab only takes `tab="<name>"`; a pill a phone
-has no room for takes `phone="hidden"`.
+button at its right. A pill shown on one tab only takes `tab="<name>"`. What is no pill,
+the Counter menu and Drinks' units, goes in the `controls` slot. A phone keeps those, in a
+row of their own, *Išlaidos*, *Gėrimai* and +, on every page; a page's own pill for a drink
+(`quick` slot) takes *Gėrimai*'s place. The page's pills are in the sheet + opens (the
+Launcher).
 _Avoid_: add buttons, action bar, FAB
 
 **Year rule**:
@@ -185,7 +190,9 @@ The list Ctrl K, or *+ Pridėti* at the Quick-add's right, opens on a page with 
 every Add-action that has a group, in its two groups (*Įrašą*, *Sąrašo eilutę*), which
 typing narrows and Enter opens. A `<dialog>` of its own (`<c-launcher>`,
 `js/launcher.js`), shut before a form opens in the Modal. A page passes the bar `open_tab`
-for its Tab's own Add-action to open for the open Tab (Drinks' *Gėrimą*).
+for its Tab's own Add-action to open for the open Tab (Drinks' *Gėrimą*). On a phone it is
+a sheet with no filter: the pills of the page and its open Tab that are in neither group,
+under *Šiame puslapyje*, then *Išlaidas* and *Gėrimą* as tiles, then the groups.
 _Avoid_: command palette, search
 
 **Overview**:

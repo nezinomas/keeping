@@ -24,7 +24,7 @@ class AddAction:
     url: str = ""
 
 
-# the launcher's rows first, in its order
+# the launcher's rows first, in its order: a phone draws the first two as tiles
 ADD_ACTIONS = {
     "expense": AddAction(
         "expenses:new",

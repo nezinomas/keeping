@@ -91,7 +91,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
 #: .\project\savings\views.py:42 .\project\savings\views.py:51
-#: .\project\templates\base.html:81
+#: .\project\core\nav_sections.py:32
 msgid "Savings"
 msgstr "Taupymas"
 
@@ -115,7 +115,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
 #: .\project\incomes\views.py:103
-#: .\project\templates\base.html:56
+#: .\project\core\nav_sections.py:22
 msgid "Incomes"
 msgstr "Pajamos"
 
@@ -125,7 +125,7 @@ msgstr "Pajamos"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
 #: .\project\expenses\views\expenses.py:126
-#: .\project\expenses\views\expenses.py:135 .\project\templates\base.html:47
+#: .\project\expenses\views\expenses.py:135 .\project\core\nav_sections.py:21
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:11
 msgid "Expenses"
 msgstr "Išlaidos"
@@ -494,7 +494,7 @@ msgstr "Liko"
 
 #: .\project\bookkeeping\templates\bookkeeping\tab_balance.html:4
 #: .\project\bookkeeping\templates\cotton\year_balance.html:8
-#: .\project\templates\base.html:82
+#: .\project\core\nav_sections.py:33
 msgid "Debts"
 msgstr "Skolos"
 
@@ -885,6 +885,7 @@ msgstr "Pasirinktos vienodos sąskaitos."
 
 #: .\project\core\templates\cotton\modal_close_mark.html:1
 #: .\project\core\templates\cotton\modal_close.html:1
+#: core/templates/cotton/launcher.html
 msgid "Close"
 msgstr "Uždaryti"
 
@@ -956,6 +957,7 @@ msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
 #: .\project\drinks\templates\drinks\includes\quick_add.html:72
+#: core/templates/cotton/quick_add.html
 msgid "Add"
 msgstr "Pridėti"
 
@@ -963,7 +965,7 @@ msgstr "Pridėti"
 msgid "What to add?"
 msgstr "Ką pridėti?"
 
-#: .\project\core\templates\cotton\launcher.html:17
+#: .\project\core\templates\cotton\launcher.html:25
 msgid "Type to filter · ↵ opens · Esc closes"
 msgstr "Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"
 
@@ -1164,11 +1166,11 @@ msgstr "Pridėti skaitiklį"
 msgid "You have no counters."
 msgstr "Jūs neturite skaitiklių."
 
-#: .\project\counts\templates\counts\includes\quick_add.html:11
+#: .\project\counts\templates\counts\includes\quick_add.html:12
 msgid "Rename counter"
 msgstr "Pervadinti skaitiklį"
 
-#: .\project\counts\templates\counts\includes\quick_add.html:12
+#: .\project\counts\templates\counts\includes\quick_add.html:13
 msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
@@ -1187,7 +1189,7 @@ msgstr "Ištrinti skaitiklį"
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\templates\base.html:63
+#: .\project\core\nav_sections.py:25
 msgid "Counter"
 msgstr "Kiek"
 
@@ -1347,7 +1349,7 @@ msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
 #: .\project\drinks\views.py:226
-#: .\project\drinks\views.py:238 .\project\templates\base.html:62
+#: .\project\drinks\views.py:238 .\project\core\nav_sections.py:24
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -1679,11 +1681,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:77 .\project\templates\base.html:77
+#: .\project\drinks\templates\drinks\includes\quick_add.html:77 .\project\templates\base.html:78
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:86
+#: .\project\drinks\templates\drinks\includes\quick_add.html:87
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -1880,7 +1882,7 @@ msgstr "Paveikslėlis"
 msgid "Pdf file"
 msgstr "Pdf failas"
 
-#: .\project\templates\base.html:72 .\project\templates\base.html:53
+#: .\project\templates\base.html:73 .\project\templates\base.html:54
 msgid "All records"
 msgstr "Visi įrašai"
 
@@ -2166,23 +2168,23 @@ msgstr "Serveris perėjo į tamsiąją pusę"
 msgid "Back to the light side"
 msgstr "Grįžti į šviesiąją pusę"
 
-#: .\project\templates\base.html:80
+#: .\project\core\nav_sections.py:31
 msgid "Detailed"
 msgstr "Detali"
 
-#: .\project\templates\base.html:57
+#: .\project\core\nav_sections.py:23
 msgid "Transactions"
 msgstr "Pervedimai"
 
-#: .\project\templates\base.html:70
+#: .\project\core\nav_sections.py:26
 msgid "Books"
 msgstr "Knygos"
 
-#: .\project\templates\base.html:83
+#: .\project\core\nav_sections.py:34
 msgid "Plans"
 msgstr "Planai"
 
-#: .\project\templates\base.html:84
+#: .\project\core\nav_sections.py:35
 msgid "Charts"
 msgstr "Grafikai"
 
@@ -2191,17 +2193,19 @@ msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:92
+#: .\project\templates\base.html:93
+#: .\project\templates\phone_menu.html:22
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:93
+#: .\project\templates\base.html:94
+#: .\project\templates\phone_menu.html:21
 #: .\project\users\templates\users\password_reset_confirm.html:14
 #: .\project\users\views.py:166
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
-#: .\project\templates\base.html:96
+#: .\project\core\nav_sections.py:38
 msgid "Settings"
 msgstr "Nustatymai"
 
@@ -3134,3 +3138,19 @@ msgstr "Išlaidos pagal metus"
 #, python-format
 msgid "<b>Day %(day)s</b>"
 msgstr "<b>%(day)s-oji</b> diena"
+
+#: core/templates/cotton/launcher.html
+msgid "On this page"
+msgstr "Šiame puslapyje"
+
+#: templates/phone_menu.html
+msgid "Often"
+msgstr "Dažnai"
+
+#: templates/phone_menu.html
+msgid "Sometimes"
+msgstr "Kartais"
+
+#: templates/base.html
+msgid "Menu"
+msgstr "Meniu"

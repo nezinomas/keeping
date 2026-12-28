@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     PAGE_TITLE,
     PAPER_PARTS,
     acts_both_ways,
+    bar_controls,
     both_ways,
     chart_data,
     count_queries,
@@ -33,6 +34,7 @@ from ...core.tests.utils import (
     nav_tabs,
     page_headings,
     paper_page_parts,
+    phone_pair,
     stat_card_edit_urls,
     stat_card_values,
     stat_cards,
@@ -231,6 +233,23 @@ def test_index_switcher_sits_in_the_quick_add_bar(index_page):
         index_page.count('id="drink-type-control"'),
         re.findall(element("[a-z]+", "dropdown"), nav),
     ) == (1, 1, [])
+
+
+@pytest.mark.no_main_user
+def test_index_units_are_a_control_of_the_bar_drawn_once(index_page):
+    assert bar_controls(index_page) == (
+        [((), ' id="drink-type-control"')],
+        1,
+        [],
+    )
+
+
+@pytest.mark.no_main_user
+def test_a_phone_keeps_the_pages_own_quick_pill_in_the_drinks_place(index_page):
+    assert phone_pair(index_page) == [
+        (False, "/expenses/new/", "Išlaidos"),
+        (True, "", "Įrašyti gėrimą"),
+    ]
 
 
 def test_index_quick_add_preselects_the_users_drink_type(client_logged, main_user):

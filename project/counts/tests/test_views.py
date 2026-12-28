@@ -19,6 +19,7 @@ from ...core.tests.utils import (
     PAGE_TITLE,
     PICK,
     acts_both_ways,
+    bar_controls,
     bar_parts,
     both_ways,
     chart_data,
@@ -35,6 +36,7 @@ from ...core.tests.utils import (
     page_headings,
     panel_heads,
     paper_page_parts,
+    quick_add_bar,
     select_year,
     stat_cards,
 )
@@ -588,14 +590,14 @@ def _menu_button(bar):
 
 
 def _add_record_pill(content):
-    """(url, the marks of a Tab or a phone, label) of the quick-add bar's Add record
-    pill."""
+    """(url, the marks of a Tab or a listed act, label) of the quick-add bar's Add
+    record pill."""
     return [
-        (url, re.findall(r"\s(x-show|x-cloak|data-phone)\b", before + after), label)
+        (url, re.findall(r"\s(x-show|x-cloak|data-listed)\b", before + after), label)
         for before, url, after, label in re.findall(
             rf'({element("button", "quick-add__pill")}[^>]*)\sdata-url="([^"]*)"'
             r"([^>]*)>([^<]*)</button>",
-            content,
+            quick_add_bar(content),
         )
     ]
 
@@ -855,6 +857,13 @@ def test_index_counter_menu_puts_its_two_acts_under_a_divider(client_logged):
             ("counts:type_delete", "Ištrinti skaitiklį"),
         )
     ]
+
+
+def test_the_counter_menu_is_a_control_of_the_bar_drawn_once(client_logged):
+    url = counter_url("counts:index", CountTypeFactory(title=TITLE))
+    content = client_logged.get(url).content.decode()
+
+    assert bar_controls(content) == ([(("dropdown",), "")], 1, [])
 
 
 def test_index_counter_menu_query_count_does_not_grow_with_the_counters(client_logged):

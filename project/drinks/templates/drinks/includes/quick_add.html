@@ -80,9 +80,11 @@
     </div>
     </c-slot>
 
-    {% include 'drinks/includes/drink_type.html' %}
+    <c-slot name="controls">{% include 'drinks/includes/drink_type.html' %}</c-slot>
 
+    <c-slot name="quick">
     <button type="button" class="quick-add__pill" @click="open = !open">
         {% translate 'Log a drink' %}
     </button>
+    </c-slot>
 </c-quick-add>

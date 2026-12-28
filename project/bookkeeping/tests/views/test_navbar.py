@@ -7,9 +7,12 @@ import time_machine
 from django.urls import reverse
 
 from ....core.tests.utils import (
+    MAIN_NAV,
     MONTH_NAMES,
     element,
     hook,
+    ids_drawn_twice,
+    named_groups,
     render_cotton,
     tab_fragment,
 )
@@ -35,10 +38,12 @@ def _active_items(client, path: str) -> list[str]:
     ]
 
 
-def _nav(client, path: str) -> str:
-    content = client.get(path).content.decode()
+def _page(client, path: str) -> str:
+    return client.get(path).content.decode()
 
-    return re.search(r'<nav id="main-nav">.*?</nav>', content, re.S).group()
+
+def _nav(client, path: str) -> str:
+    return MAIN_NAV.search(_page(client, path))[0]
 
 
 def _section(path, url_name):
@@ -129,6 +134,94 @@ def test_the_main_menu_holds_its_items_in_their_tiers(
     assert read(_nav(client_logged, "/")) == expect
 
 
+OFTEN = [
+    ("/expenses/", "Išlaidos"),
+    ("/incomes/", "Pajamos"),
+    ("/transactions/", "Pervedimai"),
+    ("/drinks/", "Gėrimai"),
+    ("/counts/", "Kiek"),
+    ("/books/", "Knygos"),
+]
+SOMETIMES = [
+    ("/detailed/", "Detali"),
+    ("/savings/", "Taupymas"),
+    ("/debts/", "Skolos"),
+    ("/plans/", "Planai"),
+    ("/summary/", "Grafikai"),
+]
+
+
+def _phone_menu(content: str) -> str:
+    # the popover's own end: the page's next part is its loader
+    return "".join(
+        re.findall(
+            r'<div id="phone-menu".*?(?=<div [^>]*id="indicator")', content, re.S
+        )
+    )
+
+
+def _phone_menu_groups(content: str) -> list[tuple[bool, str, list[tuple[str, str]]]]:
+    """(whether its heading names it, the heading, its (url, name) links) of each."""
+    row = rf'<a {hook("phone-menu__row")} href="([^"]+)"[^>]*>([^<]+)</a>'
+    return [
+        (named, name, re.findall(row, rows))
+        for named, name, rows in named_groups(
+            _phone_menu(content), "phone-menu__group", "phone-menu__heading"
+        )
+    ]
+
+
+def _phone_menu_foot(content: str) -> list[tuple[str, str, str]]:
+    """(tag, url or "", text) of each part of the sheet's foot, in order."""
+    _, _, foot = _phone_menu(content).partition("phone-menu__foot")
+    return re.findall(
+        r'<(span|a|button)\b(?:[^>]*href="([^"]+)")?[^>]*>([^<]*)</\1>', foot
+    )
+
+
+@pytest.mark.parametrize(
+    "is_superuser, settings",
+    [
+        pytest.param(True, [("/settings/", "Nustatymai")], id="superuser"),
+        pytest.param(False, [], id="plain_user"),
+    ],
+)
+def test_the_phone_menu_lists_every_section_then_the_user(
+    client_logged, main_user, is_superuser, settings
+):
+    main_user.is_superuser, main_user.username = is_superuser, "ona<b>"
+    main_user.save()
+
+    content = _page(client_logged, "/")
+
+    assert (_phone_menu_groups(content), _phone_menu_foot(content)) == (
+        [(True, "Dažnai", OFTEN), (True, "Kartais", SOMETIMES + settings)],
+        [
+            ("span", "", "ona&lt;b&gt;"),
+            ("a", reverse("users:password_change"), "Keisti slaptažodį"),
+            ("button", "", "Išsiregistruoti"),
+        ],
+    )
+
+
+@pytest.mark.parametrize(
+    "path, marked",
+    [
+        pytest.param("/expenses/", [("/expenses/", "page")], id="opened_often"),
+        pytest.param("/savings/", [("/savings/", "page")], id="opened_sometimes"),
+        pytest.param("/settings/", [("/settings/", "page")], id="the_settings"),
+        pytest.param("/", [], id="the_index"),
+    ],
+)
+def test_the_phone_menu_marks_the_open_section(client_logged, main_user, path, marked):
+    main_user.is_superuser = True
+    main_user.save()
+
+    menu = _phone_menu(_page(client_logged, path))
+
+    assert re.findall(r'href="([^"]+)" aria-current="([^"]*)"', menu) == marked
+
+
 @pytest.mark.parametrize(
     "path, user, expected",
     [
@@ -198,11 +291,6 @@ def _menus(content: str) -> dict:
             element("div", "dropdown__menu") + r'[^>]*\sid="([^"]+)" popover>', content
         ),
     }
-
-
-def _ids_drawn_twice(client, path: str) -> list[str]:
-    ids = re.findall(r'\sid="([^"]*)"', client.get(path).content.decode())
-    return sorted({name for name in ids if ids.count(name) > 1})
 
 
 # each menu in the bar's order, with the name its button goes by
@@ -449,7 +537,7 @@ def _menu_links(content: str) -> list[tuple[str, str]]:
             [("/month/", "Kovas")],
             id="a_month_fragment_lights_its_item",
         ),
-        pytest.param("/month/", _ids_drawn_twice, list, [], id="no_id_twice"),
+        pytest.param("/month/", _page, ids_drawn_twice, [], id="no_id_twice"),
     ],
 )
 def test_the_navbar_month_item_on_each_page(client_logged, path, fetch, read, expect):
