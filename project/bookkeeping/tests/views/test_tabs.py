@@ -86,22 +86,20 @@ def _titled_as(page, title, whole):
     return [f"<title>{page} | {title}</title>"]
 
 
-# the open Tab: on the skin's element, on any element, as a fragment's mark
+# the open Tab: on the skin's element, on any element, on the reload's listener
 def _open_tab_marks(content):
     return (
         re.findall(
             rf"<div {hook('paper-skin')} x-data=\"\{{ tab: '(\w+)' \}}\">", content
         ),
         re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
-        re.findall(r"<div hidden x-init=\"tab = '(\w+)'\">", content),
+        re.findall(r'id="tab-reload" data-tab="(\w+)"', content),
     )
 
 
 def _marked_open(tab, whole):
-    marks = ([], [], [tab.name])
-    if whole:
-        marks = ([tab.name], [tab.name], [])
-    return marks
+    page = [tab.name] if whole else []
+    return page, page, [tab.name]
 
 
 def _first_year_offered(content):
@@ -128,7 +126,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
 
 
 # each tab's page by request: its parts, its title (the year, the month or Detali), the
-# marks holding it open, the first year its menu offers, no legacy hook or bundle
+# names it is open by, the first year its menu offers, no legacy hook or bundle
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
