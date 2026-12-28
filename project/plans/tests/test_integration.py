@@ -109,11 +109,11 @@ class Plans(Browser):
                 ["Right", "Right", "Down", "Down", "Left", "Up"],
                 "2004",
             ),
-            ("past_the_last_year", "2099", ["Right", "Right"], "2100"),
+            ("past_the_last_year", "2049", ["Right", "Right"], "2050"),
             # a year half typed
-            ("before_the_first_year", "19", ["Left", "Right"], "1901"),
+            ("before_the_first_year", "19", ["Left", "Right"], "1975"),
             # a digit too many
-            ("after_the_last_year", "20261", ["Right", "Left"], "2099"),
+            ("after_the_last_year", "20261", ["Left"], "2039"),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -196,8 +196,8 @@ class Plans(Browser):
     # key goes on to the year that takes it
     @parameterized.expand(
         [
-            ("last", "2090", "next", "2100 metai"),
-            ("first", "1912", "prev", "1900 metai"),
+            ("last", "2030", "next", "2040 metai"),
+            ("first", "1985", "prev", "1974 metai"),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")

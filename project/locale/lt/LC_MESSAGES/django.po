@@ -274,7 +274,7 @@ msgstr "Nėra įrašo apie sąskaitos lėšas"
 msgid "Forecast"
 msgstr "Prognozė"
 
-#: .\project\core\lib\form_widgets.py:35
+#: .\project\core\lib\form_widgets.py:39
 #, python-format
 msgid "%(year)s year"
 msgstr "%(year)s metai"
@@ -716,7 +716,7 @@ msgid "Go to today"
 msgstr "Šiandiena"
 
 #: .\project\core\i18n.py:8
-#: .\project\core\lib\form_widgets.py:31
+#: .\project\core\lib\form_widgets.py:35
 msgid "Clear selection"
 msgstr "Išvalyti pasirinkimą"
 
@@ -744,11 +744,11 @@ msgstr "Ankstesnis mėnesis"
 msgid "Insert and add another"
 msgstr "Įrašyti ir kitą"
 
-#: .\project\core\lib\form_widgets.py:32
+#: .\project\core\lib\form_widgets.py:36
 msgid "Previous years"
 msgstr "Ankstesni metai"
 
-#: .\project\core\lib\form_widgets.py:33
+#: .\project\core\lib\form_widgets.py:37
 msgid "Next years"
 msgstr "Vėlesni metai"
 
@@ -950,7 +950,7 @@ msgstr "Failas nepasirinktas"
 
 #: .\project\core\templates\cotton\input_file.html:15
 #: .\project\drinks\templates\drinks\tab_habits.html:32
-#: .\project\core\lib\form_widgets.py:30
+#: .\project\core\lib\form_widgets.py:34
 msgid "Clear"
 msgstr "Išvalyti"
 

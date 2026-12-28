@@ -4,7 +4,7 @@ import pytest
 from django.core.validators import ValidationError
 from django.db import IntegrityError
 
-from ...core.tests.utils import at_least
+from ...core.tests.utils import at_least, at_most
 from ..services.model_services import BookModelService, BookTargetModelService
 from .factories import BookFactory, BookTargetFactory
 
@@ -104,13 +104,20 @@ def test_book_target_str():
     assert str(actual) == "1999: 12"
 
 
-def test_book_target_year_is_at_least_1974(main_user):
-    actual = BookTargetFactory.build(year=-2000, user=main_user)
+@pytest.mark.parametrize(
+    "year, message",
+    [
+        pytest.param(1973, at_least(1974), id="1973"),
+        pytest.param(2051, at_most(2050), id="2051"),
+    ],
+)
+def test_book_target_year_is_refused_outside_its_range(year, message, main_user):
+    actual = BookTargetFactory.build(year=year, user=main_user)
 
     with pytest.raises(ValidationError) as error:
         actual.full_clean()
 
-    assert error.value.message_dict == {"year": [at_least(1974)]}
+    assert error.value.message_dict == {"year": [message]}
 
 
 def test_book_target_year_unique(main_user):
