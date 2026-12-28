@@ -784,8 +784,8 @@ class Expenses(Browser):
     # keeps its "€" (Q18.14); a faded bar's tooltip says it is not averaged (Q18.3)
     @time_machine.travel("1999-06-15 10:11:12")
     def test_the_search_charts_words_read_whole_euros(self):
-        for year in (1998, 1999):
-            ExpenseFactory(date=date(year, 1, 1), price=1234, remark="xxxx")
+        for year, price in ((1998, 1234), (1999, 567800)):
+            ExpenseFactory(date=date(year, 1, 1), price=price, remark="xxxx")
         self._search("xxxx")
 
         tooltips = [
@@ -807,7 +807,7 @@ class Expenses(Browser):
         assert (tooltips, rule) == (
             [
                 ["<b>1998</b>", "Suma: <b>12€</b>"],
-                ["<b>1999</b>", "Suma: <b>12€</b>", "neįskaičiuota į vidurkį"],
+                ["<b>1999</b>", "Suma: <b>5.678€</b>", "neįskaičiuota į vidurkį"],
             ],
             ["Vidurkis per metus: 12€"],
         )
