@@ -21,11 +21,11 @@ class WorthForm(UserTodayMixin, PriceToCentsFormMixin, forms.ModelForm):
     # the owner field is declared, not in Meta.fields: model validation would
     # query it once per form; the formset hands every form the same owners
     price_fields = ("price",)
-    price = MoneyField(min_value=0, required=False, label="")
+    price = MoneyField(min_value=0, required=False, label=gettext_lazy("Have"))
 
     class Meta:
         fields = ["date", "price"]
-        labels = {"date": ""}
+        labels = {"date": gettext_lazy("Date")}
 
     def __init__(self, *args, owners, now, **kwargs):
         super().__init__(*args, **kwargs)
@@ -56,7 +56,7 @@ class SavingWorthForm(ClosedYearMixin, WorthForm):
     closed_fields = {"saving_type": (FUND_CLOSED, "date")}
     duplicate_message = gettext_lazy("The same funds are selected.")
     saving_type = PreloadedModelChoiceField(
-        queryset=SavingType.objects.none(), label=""
+        queryset=SavingType.objects.none(), label=gettext_lazy("Fund")
     )
     field_order = ["date", "saving_type", "price"]
 
@@ -69,7 +69,9 @@ class AccountWorthForm(ClosedYearMixin, WorthForm):
         "account": (gettext_lazy("Account was closed in %(year)s."), "date")
     }
     duplicate_message = gettext_lazy("The same accounts are selected.")
-    account = PreloadedModelChoiceField(queryset=Account.objects.none(), label="")
+    account = PreloadedModelChoiceField(
+        queryset=Account.objects.none(), label=gettext_lazy("Account")
+    )
     field_order = ["date", "account", "price"]
 
     class Meta(WorthForm.Meta):
@@ -79,7 +81,7 @@ class AccountWorthForm(ClosedYearMixin, WorthForm):
 class PensionWorthForm(WorthForm):
     duplicate_message = gettext_lazy("The same pensions are selected.")
     pension_type = PreloadedModelChoiceField(
-        queryset=PensionType.objects.none(), label=""
+        queryset=PensionType.objects.none(), label=gettext_lazy("Pension")
     )
     field_order = ["date", "pension_type", "price"]
 
