@@ -346,9 +346,7 @@ PHONE_PAIR = [
         pytest.param(reverse("bookkeeping:summary"), [], id="summary"),
     ],
 )
-def test_a_page_offers_its_quick_add_pills_in_order_and_a_phones_pair(
-    client_logged, url, pills
-):
+def test_a_page_draws_its_quick_add_bar(client_logged, url, pills):
     content = client_logged.get(url).content.decode()
 
     assert (

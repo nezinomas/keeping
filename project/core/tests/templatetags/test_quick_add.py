@@ -420,7 +420,7 @@ OWN_PILL = (
         pytest.param(OWN_PILL, 0, (True, "", "Savas"), id="own_quick_pill"),
     ],
 )
-def test_a_bar_keeps_a_phones_pair_and_its_pages_controls(slots, controls, second):
+def test_a_bar_draws_its_named_slots(slots, controls, second):
     content = render_cotton(
         f"<c-quick-add>{slots}</c-quick-add>", controls="page's", quick="page's"
     )

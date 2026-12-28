@@ -129,6 +129,7 @@ read, not what was intended.
 _Avoid_: readed books, progress chart, history
 
 **Add book**:
-The pill in the core quick-add bar at the foot of the page that opens the book form.
+The pill in the core quick-add bar at the foot of the page, on a phone in the sheet its +
+opens, that opens the book form.
 Named for the act, not for the form or its position.
 _Avoid_: new button, floating button

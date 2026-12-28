@@ -76,6 +76,39 @@ class LogOut(browser.Browser):
         assert urlparse(self.page.url).path == reverse("users:login")
 
 
+# the pills of the bar at the page's foot, in sight alone
+BAR_PILLS = """() => [...document.querySelectorAll(
+        '.quick-add__bar :is(.quick-add__pill, .quick-add__phone-pill)')]
+    .filter(pill => pill.checkVisibility())
+    .map(pill => pill.textContent.trim())"""
+
+
+@pytest.mark.webtest
+class QuickAddBar(browser.Browser):
+    @parameterized.expand(
+        [
+            ("a_phone", "/books/", 767, ["Išlaidos", "Gėrimai"]),
+            ("a_wide_screen", "/books/", 768, ["Pridėti knygą"]),
+            (
+                "a_phone_with_a_quick_pill",
+                "/drinks/",
+                767,
+                ["Išlaidos", "Įrašyti gėrimą"],
+            ),
+            (
+                "a_wide_screen_with_a_quick_pill",
+                "/drinks/",
+                768,
+                ["Įrašyti gėrimą"],
+            ),
+        ]
+    )
+    def test_the_bar_shows_the_pills_of_its_width(self, _, path, width, pills):
+        self.open_at(path, width)
+
+        assert self.page.evaluate(BAR_PILLS) == pills
+
+
 # what the + sheet draws of the page's own adds, in sight alone
 OWN_ADDS = """() => {
     const shown = selector => [...document.querySelectorAll(`.launcher__own ${selector}`)]
@@ -122,7 +155,7 @@ class PlusSheet(browser.Browser):
         assert self.page.evaluate(OWN_ADDS) == expected
 
     # shut as it is pressed, not as its form comes, or Back brings the sheet up open
-    def test_an_own_add_shuts_the_sheet_and_opens_its_form(self):
+    def test_an_own_add_gives_way_to_its_form(self):
         self._open_the_sheet("/savings/", "pensions")
         url = reverse("pensions:new")
 
