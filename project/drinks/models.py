@@ -1,6 +1,7 @@
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MinValueValidator
 from django.db import models
 
+from ..core.lib.balance_rows import YEAR_VALIDATORS
 from ..users.models import User
 from .lib.drink_quantity import DrinkQuantity
 from .lib.drink_types import DrinkType
@@ -35,9 +36,7 @@ class Drink(models.Model):
 
 
 class DrinkTarget(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     quantity = models.FloatField()
     drink_type = models.CharField(
         max_length=16,

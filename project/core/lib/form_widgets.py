@@ -1,6 +1,8 @@
 from django import forms
 from django.utils.translation import gettext as _
 
+from .balance_rows import FIRST_ROW_YEAR, LAST_ROW_YEAR
+
 
 class DatePickerWidget(forms.DateInput):
     def __init__(self, attrs=None):
@@ -18,6 +20,8 @@ class YearPickerWidget(forms.TextInput):
         default_attrs = {
             "class": "year-picker",
             "placeholder": " ",
+            "data-min-year": FIRST_ROW_YEAR,
+            "data-max-year": LAST_ROW_YEAR,
         }
         if attrs:
             default_attrs |= attrs
