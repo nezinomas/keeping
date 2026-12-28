@@ -133,7 +133,7 @@ FRAGMENT_PARTS = {
             [
                 '<div hx-get="/index/" hx-target="#tab_content" '
                 'hx-trigger="reload from:body" hx-sync="#tab_content:replace" '
-                'id="tab-reload"></div>'
+                'id="tab-reload" data-tab="index"></div>'
             ],
             id="core_trigger-reload",
         ),
@@ -145,8 +145,7 @@ FRAGMENT_PARTS = {
             [
                 '<div hx-get="/data/" hx-target="#tab_content" '
                 'hx-trigger="reloadData from:body" hx-sync="#tab_content:replace" '
-                'id="tab-reload">'
-                "</div>"
+                'id="tab-reload" data-tab="data"></div>'
             ],
             id="own_trigger-reload",
         ),

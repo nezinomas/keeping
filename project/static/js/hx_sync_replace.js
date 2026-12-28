@@ -6,6 +6,8 @@
     const latest = new Map();
     const queueOf = new WeakMap();
     let reloadWaits = false;
+    // the load a held reload found running: it may have read before the save
+    let earlyLoad;
 
     // the load a save should be dropped for may be the one htmx has lost
     htmx.on('htmx:config:request', function (event) {
@@ -21,6 +23,7 @@
 
         if (isTabReload(event.detail.ctx) && loading && !isTabReload(loading)) {
             reloadWaits = true;
+            earlyLoad = loading;
             event.preventDefault();
         }
     });
@@ -32,7 +35,12 @@
 
         // an id is one queue; `this:replace` would be one for each element
         if (/^#.+:replace$/.test(sync)) {
-            latest.get(sync)?.request.abort();
+            const overtaken = latest.get(sync);
+            if (overtaken) {
+                overtaken.request.abort();
+                // the press may fail, or draw a part of the Tab alone
+                reloadWaits ||= isTabReload(overtaken);
+            }
             queueOf.set(ctx, sync);
             latest.set(sync, ctx);
         }
@@ -47,15 +55,54 @@
         }
         latest.delete(queue);
 
-        // the Tab now drawn may have been read before the save was stored
-        if (queue === TAB_QUEUE && reloadWaits) {
+        // a login page drawn into the Tab leaves none to mark or ask for
+        const listener = document.getElementById('tab-reload');
+        if (queue !== TAB_QUEUE || !listener) {
+            return;
+        }
+
+        // the click marked its Tab before the load
+        Alpine.$data(listener).tab = listener.dataset.tab;
+
+        if (reloadWaits) {
             reloadWaits = false;
-            reloadTheTab();
+            if (!drewTheSavedTab(ctx)) {
+                reloadTheTab();
+            }
+        }
+    });
+
+    // htmx pushes a refused press's address too, though it draws nothing
+    htmx.on('htmx:before:history:update', function (event) {
+        if (!event.detail.response.raw.ok) {
+            event.preventDefault();
+        }
+    });
+
+    // nor is its title the drawn Tab's: htmx sets it after this event
+    htmx.on('htmx:after:swap', function (event) {
+        const ctx = event.detail.ctx;
+        if (!ctx.response.raw.ok) {
+            ctx.title = '';
+        }
+    });
+
+    // htmx sends the document the event of a control the drawn Tab took off the page
+    htmx.on('reload', function (event) {
+        if (event.target === document) {
+            htmx.trigger(document.body, 'reload');
         }
     });
 
     function isTabReload(ctx) {
         return ctx.sourceElement.id === 'tab-reload';
+    }
+
+    function drewTheSavedTab(ctx) {
+        return ctx !== earlyLoad
+            && ctx.target.id === 'tab_content'
+            && ctx.status === 'swapped'
+            && ctx.response.raw.ok;
     }
 
     function reloadTheTab() {
