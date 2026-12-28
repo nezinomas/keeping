@@ -7,7 +7,8 @@ from ...users.models import User
 
 KEY_TYPES = {"category_id": pl.UInt16, "year": pl.UInt16}
 KEYS = [*KEY_TYPES]
-# the years a balance row, a plan and a target accept, and every year picker offers
+# the years a balance row, a plan, a Goal, a Drink Target and a Close year take, and
+# every year picker offers
 FIRST_ROW_YEAR = 1974
 LAST_ROW_YEAR = 2050
 YEAR_VALIDATORS = [MinValueValidator(FIRST_ROW_YEAR), MaxValueValidator(LAST_ROW_YEAR)]
