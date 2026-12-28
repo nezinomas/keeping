@@ -25,6 +25,9 @@
 {% block subnav %}{% include 'bookkeeping/includes/summary_subnav.html' %}{% endblock subnav %}
 
 
+{% block quick_add %}<c-quick-add />{% endblock quick_add %}
+
+
 {% block tab_listeners %}
 <script nonce="{{ csp_nonce }}">
     // before the listeners below draw

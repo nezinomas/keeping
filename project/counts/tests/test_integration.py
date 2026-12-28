@@ -22,22 +22,29 @@ def _links(test, selector):
     ]
 
 
+def _open_the_new_counter_form(test):
+    """The new Counter's form, from the launcher's list."""
+    test.page.keyboard.press("Control+k")
+    test.page.locator(
+        f"#launcher button[hx-get='{reverse('counts:type_new')}']"
+    ).click()
+    test.wait_until_idle()
+
+
 # the quick-add bar's Counter menu and the pill that opens it
 MENU_PILL = ".quick-add__bar .dropdown__btn"
 COUNTER_MENU = ".quick-add__bar .dropdown__menu"
 
 
-def _click_menu_act(test, url_part):
-    """Clicks the Counter menu's act whose URL holds /counts/type/<url_part>/.
+def _open_the_delete_form(test):
+    """The open Counter's delete form, from the Counter menu.
 
     The menu opens on focus, so its pill is clicked to open it.
     """
     test.page.locator(MENU_PILL).click()
     test.wait_until_idle()
 
-    test.page.locator(
-        f"{COUNTER_MENU} button[hx-get*='/counts/type/{url_part}/']"
-    ).click()
+    test.page.locator(f"{COUNTER_MENU} button[hx-get*='/counts/type/delete/']").click()
     test.wait_until_idle()
 
 
@@ -53,13 +60,13 @@ class CountsIntegrationTests(Browser):
 
         self.open("/counts/")
 
-        _click_menu_act(self, "new")
+        _open_the_new_counter_form(self)
 
         self.page.locator("#id_title").fill("-XXX-")
         self.page.locator("#_close").click()
         self.wait_until_idle()
 
-        _click_menu_act(self, "delete")
+        _open_the_delete_form(self)
 
         self.page.locator("#delete-confirm").fill("-XXX-")
         self.page.locator("#_close").click()
@@ -97,7 +104,7 @@ class CountsIntegrationTests(Browser):
     def test_the_delete_button_waits_for_the_counter_s_title(self):
         CountTypeFactory(title="-XXX-")
         self.open("/counts/")
-        _click_menu_act(self, "delete")
+        _open_the_delete_form(self)
         delete = self.page.locator("#_close")
         untyped = delete.is_disabled()
 
@@ -113,7 +120,7 @@ class CountsIntegrationTests(Browser):
         self.focus_dialogs_as_firefox()
         self.open("/counts/")
 
-        _click_menu_act(self, "delete")
+        _open_the_delete_form(self)
 
         assert self.page.evaluate("() => document.activeElement.id") == "delete-form"
 

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load i18n %}
+{% load i18n quick_add %}
 {% load static %}
 
 {% block css %}<link rel="stylesheet" href="{% static 'css/paper.min.css' %}">{% endblock css %}
@@ -9,11 +9,14 @@
 
 <div class="paper-skin">
 
-<div class="alert">{% translate 'You have no counters.' %}</div>
+<c-notice>{% translate 'You have no counters.' %}</c-notice>
 
 <div class="text-center mt-3">
-    <button type="button" class="button-secondary" hx-get="{% url 'counts:type_new' %}" hx-target="#mainModal">{% translate 'Add counter'%}</button>
+    {% add_action 'counter' page=False as add_counter %}
+    <button type="button" class="button-secondary"{% include 'core/includes/form_press.html' with url=add_counter.url %}>{{ add_counter.label }}</button>
 </div>
+
+<c-quick-add />
 
 </div>
 
