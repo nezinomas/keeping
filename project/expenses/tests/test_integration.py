@@ -395,7 +395,7 @@ class Expenses(Browser):
 
         # Litepicker renders its month while hidden: the name is read in an open picker
         name = self.page.locator(".litepicker .month-item-name")
-        assert (name.is_visible(), name.inner_text()) == (True, month)
+        assert (name.is_visible(), name.text_content()) == (True, month)
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
@@ -407,7 +407,7 @@ class Expenses(Browser):
         self.page.locator("#id_date").click()
 
         names = [
-            (name.is_visible(), name.inner_text(), name.evaluate(DIALOG_AROUND))
+            (name.is_visible(), name.text_content(), name.evaluate(DIALOG_AROUND))
             for picker in self.page.locator(".litepicker").all()
             for name in [picker.locator(".month-item-name")]
         ]

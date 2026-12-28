@@ -13,7 +13,11 @@ $glyphs: (
     "trash": "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 14'%3E%3Cpath d='M1 3h11M5 3V1h3v2M2.5 3l.7 10h6.6l.7-10' fill='none' stroke='black' stroke-width='1.3'/%3E%3C/svg%3E",
 );
 
-// A line icon in a pseudo-element, masked so it takes the text's colour.
+// the side of a Dropdown's cell, and of its step button
+$choice: 36px;
+
+// A line icon in a pseudo-element, masked so it takes the text's colour, or in
+// forced colours a button's.
 @mixin glyph($name) {
     content: "";
     flex: none;
@@ -21,6 +25,12 @@ $glyphs: (
     height: 14px;
     background: currentColor;
     mask: url("data:image/svg+xml,#{map.get($glyphs, $name)}") center / contain no-repeat;
+
+    // they paint a background as the page's, and this one is the glyph
+    @media (forced-colors: active) {
+        forced-color-adjust: none;
+        background: ButtonText;
+    }
 }
 
 // A button that is its glyph alone, a finger wide.
@@ -38,12 +48,6 @@ $glyphs: (
 
     &::before {
         @include glyph($name);
-
-        // forced colours paint a background as the page's, and this one is the glyph
-        @media (forced-colors: active) {
-            forced-color-adjust: none;
-            background: ButtonText;
-        }
     }
 
     &:hover {
@@ -72,6 +76,98 @@ $chevron-turns: (
     border-width: 0 1.5px 1.5px 0;
     color: $ink-muted;
     transform: rotate(map.get($chevron-turns, $to));
+}
+
+// A button that steps a Dropdown's month or years: its chevron alone.
+@mixin step-button($to) {
+    @include tokens.bare-button;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: $choice;
+    height: $choice;
+    padding: 0;
+    border-radius: 0;
+    font-size: 0;
+    cursor: pointer;
+
+    &::before {
+        @include chevron($to);
+    }
+
+    &:hover::before {
+        color: $ink;
+    }
+
+    &:disabled {
+        opacity: 1;
+        cursor: not-allowed;
+
+        &::before {
+            color: $ink-faint;
+        }
+    }
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+}
+
+// Days or years to choose from, a cell each; a caller hangs the chosen one and today on
+// its own state classes, the chosen last.
+@mixin choice-grid($columns) {
+    display: grid;
+    grid-template-columns: repeat($columns, minmax(0, 1fr));
+    gap: 0;
+}
+
+@mixin choice {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    height: $choice;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: $ink;
+    font-family: $figures;
+    font-size: 0.875rem;
+    font-weight: 400;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover {
+        background: $hair-soft;
+        color: $ink;
+    }
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+}
+
+// a border: forced colours drop a shadow
+@mixin choice-today {
+    padding-top: 2px;
+    border-bottom: 2px solid $ink;
+    color: $ink;
+    font-weight: 600;
+}
+
+@mixin choice-chosen {
+    padding-top: 0;
+    border-bottom: 0;
+    background: $ink;
+    color: $paper;
+
+    // forced colours drop the fill that tells it
+    @media (forced-colors: active) {
+        forced-color-adjust: none;
+        outline-color: CanvasText;
+        background: CanvasText;
+        color: Canvas;
+    }
 }
 
 @mixin link {

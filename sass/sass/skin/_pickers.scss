@@ -1,0 +1,230 @@
+@use "../abstracts/variables" as *;
+@use "buttons";
+@use "kinds";
+@use "tokens";
+
+// The date picker (Litepicker) and the year picker, each a Dropdown, in a dialog or on
+// <body>. Their own sheets load first, so a rule as specific as theirs wins.
+
+@mixin range {
+    color: $ink-muted;
+    font-family: $figures;
+    font-size: 0.875rem;
+    font-weight: 400;
+}
+
+.litepicker {
+    // its months' width, and the 12px its sheet and the frame add
+    --litepickerMonthWidth: calc(17.5rem - 12px);
+    font-family: $display;
+    font-size: 1rem;
+
+    // a phone on its side is shorter than six weeks
+    max-height: 100dvh;
+    overflow-y: auto;
+
+    // under its field, not a phone's in mid-screen, nor one on <body>, which can open
+    // above its field and cover it
+    .field > &:not([style*="fixed"]) {
+        margin-top: 4px;
+    }
+
+    .container__months {
+        @include kinds.dropdown-frame;
+        border-radius: 0;
+        box-shadow: none;
+
+        .month-item {
+            box-sizing: border-box;
+            width: calc(var(--litepickerMonthWidth) + 10px);
+            padding: 0.4rem 0.7rem 0.7rem;
+        }
+
+        .month-item-header {
+            justify-content: space-between;
+            padding: 0 0 0.25rem;
+            color: $ink;
+
+            .button-previous-month {
+                @include kinds.step-button("left");
+            }
+
+            .button-next-month {
+                @include kinds.step-button("right");
+            }
+
+            svg {
+                display: none;
+            }
+        }
+
+        .month-item-name {
+            display: inline-block; // an inline box has no ::first-letter
+            font-weight: 600;
+
+            &::first-letter {
+                text-transform: uppercase;
+            }
+        }
+
+        .month-item-year {
+            @include range;
+        }
+
+        .month-item-weekdays-row {
+            @include kinds.choice-grid(7);
+            justify-self: stretch;
+            margin-bottom: 0.2rem;
+            padding-bottom: 0.3rem;
+            border-bottom: 1px solid $hair-soft;
+            color: $ink-muted;
+
+            > div {
+                width: auto;
+                padding: 0;
+                font-size: 0.75rem;
+
+                &::first-letter {
+                    text-transform: uppercase;
+                }
+
+                &:nth-child(n + 6) {
+                    color: $ink-faint;
+                }
+            }
+        }
+    }
+
+    // a range's count of days: here unseen, but it would scroll the box
+    .container__tooltip {
+        display: none;
+    }
+
+    .container__days {
+        @include kinds.choice-grid(7);
+        justify-self: stretch;
+
+        .day-item {
+            @include kinds.choice;
+            width: auto;
+
+            &:hover {
+                box-shadow: none;
+            }
+
+            &.is-today {
+                @include kinds.choice-today;
+            }
+
+            &.is-start-date.is-end-date {
+                @include kinds.choice-chosen;
+                border-radius: 0;
+            }
+        }
+    }
+}
+
+// behind a phone's picker: the dialog's backdrop, at its strength
+.litepicker-backdrop {
+    background: $ink;
+    opacity: 0.28;
+}
+
+.year-picker-dropdown {
+    --year-picker-background: #{$paper};
+    --year-picker-border: 1px solid #{$hair};
+    --year-picker-border-top: 2px solid #{$ink};
+    --year-picker-radius: 0;
+    --year-picker-shadow: none;
+    --year-picker-shadow-above: none;
+    --year-picker-shadow-modal: none;
+    --year-picker-footer-border: 1px solid #{$hair-soft};
+    --year-picker-clear-active-shadow: none;
+
+    width: 15rem;
+    min-width: 0;
+    padding: 0.4rem 0.5rem 0.5rem;
+    animation: none;
+
+    // its arrow, whose box a dialog's picker would scroll to
+    &::before {
+        display: none;
+    }
+
+    .year-picker-header {
+        margin-bottom: 0.25rem;
+        padding: 0;
+    }
+
+    .year-picker-nav {
+        &:is(.prev, .next) {
+            min-width: 0;
+            transform: none;
+            transition: none;
+        }
+
+        &.prev {
+            @include kinds.step-button("left");
+        }
+
+        &.next {
+            @include kinds.step-button("right");
+        }
+    }
+
+    .year-picker-range {
+        @include range;
+        margin: 0;
+    }
+
+    .year-picker-grid {
+        @include kinds.choice-grid(4);
+        margin-bottom: 0.4rem;
+    }
+
+    .year-item {
+        @include kinds.choice;
+        box-shadow: none;
+        transition: none;
+
+        &:is(:hover, :active) {
+            box-shadow: none;
+            transform: none;
+        }
+
+        &.disabled {
+            background: none;
+            color: $ink-faint;
+            cursor: not-allowed;
+
+            @media (forced-colors: active) {
+                color: GrayText;
+            }
+        }
+    }
+
+    .year-picker-clear {
+        @include buttons.quiet;
+        transform: none;
+        transition: none;
+    }
+
+    .year-picker-footer {
+        padding-top: 0.4rem;
+    }
+
+    // an empty field: nothing to clear, and the picker marks this year as chosen
+    &:has(.year-picker-clear[style*="none"]) {
+        .year-picker-footer {
+            display: none;
+        }
+
+        .year-item.selected {
+            @include kinds.choice-today;
+        }
+    }
+
+    &:not(:has(.year-picker-clear[style*="none"])) .year-item.selected {
+        @include kinds.choice-chosen;
+    }
+}
