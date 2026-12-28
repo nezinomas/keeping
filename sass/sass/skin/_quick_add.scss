@@ -50,6 +50,8 @@ body:has(.paper-skin) {
         align-content: center;
         height: 2px;
         background: linear-gradient(to right, $ink var(--gone), $hair var(--gone));
+        // a browser prints no background, and the line is one
+        print-color-adjust: exact;
         font-family: $display;
         font-size: 12px;
         line-height: 18px;
@@ -106,6 +108,13 @@ body:has(.paper-skin) {
 
         cursor: pointer;
         transition: $transition;
+    }
+
+    // over the rule's labels, whose paper would cover a focus ring's top
+    .quick-add__pill,
+    .dropdown__btn {
+        position: relative;
+        z-index: 1;
     }
 
     // an <a> keeps the browser's underline; a <button> never had one
