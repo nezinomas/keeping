@@ -430,13 +430,40 @@ textarea.form-control {
     }
 }
 
-// three to a row: fourteen fields in one column leave a screen
+// the year and what is planned on the first row, then a quarter to a row
 .plans-form {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
 
     > .alert {
         grid-column: 1 / -1;
+    }
+
+    > :has(.form-select) {
+        grid-column: span 2;
+    }
+
+    // a year, a type and a title: a third each, on a phone the title on its own line
+    &:has(#id_title) > :has(.form-select) {
+        @include above-phone {
+            grid-column: span 1;
+        }
+    }
+
+    > :has(#id_title) {
+        @include phone {
+            grid-column: 1 / -1;
+        }
+    }
+
+    > :has(#id_january) {
+        grid-column-start: 1;
+    }
+
+    > :is(:has(#id_january), :has(#id_january) ~ *) .form-control {
+        font-family: $figures;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
     }
 }
 
