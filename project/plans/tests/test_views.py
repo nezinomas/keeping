@@ -980,7 +980,13 @@ def test_copy_load_form(client_logged):
 
     content = client_logged.get(url).content.decode()
 
-    assert form_posts_to(content, "generic-form") == url
+    titles = re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", content)
+    submits = re.findall(r'<button type="submit" id="(\w+)"', content)
+    assert (form_posts_to(content, "generic-form"), titles, submits) == (
+        url,
+        ["Kopijuoti planus"],
+        ["_close"],
+    )
     fields = re.findall(r'<(?:input|select)[^>]* name="(\w+)"', content)
     assert [name for name in fields if name != "csrfmiddlewaretoken"] == [
         "year_from",

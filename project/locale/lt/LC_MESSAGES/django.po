@@ -2002,19 +2002,19 @@ msgstr "Kopijuoti iš"
 msgid "Copy to"
 msgstr "Kopijuoti į"
 
-#: .\project\plans\forms.py:37 .\project\plans\views.py:73
+#: .\project\plans\forms.py:37 .\project\plans\views.py:74
 msgid "Incomes plans"
 msgstr "Pajamų planai"
 
-#: .\project\plans\forms.py:41 .\project\plans\views.py:112
+#: .\project\plans\forms.py:41 .\project\plans\views.py:113
 msgid "Expenses plans"
 msgstr "Išlaidų planai"
 
-#: .\project\plans\forms.py:45 .\project\plans\views.py:150
+#: .\project\plans\forms.py:45 .\project\plans\views.py:151
 msgid "Savings plans"
 msgstr "Taupymo planai"
 
-#: .\project\plans\forms.py:47 .\project\plans\views.py:192
+#: .\project\plans\forms.py:47 .\project\plans\views.py:193
 msgid "Day plans"
 msgstr "Dienos planai"
 
@@ -2061,18 +2061,18 @@ msgid "Daily"
 msgstr "Dienai"
 
 #: .\project\core\add_actions.py:127
-#: .\project\plans\views.py:234
+#: .\project\plans\views.py:236
 msgid "Copy plans"
 msgstr "Kopijuoti planus"
 
-#: .\project\plans\templates\plans\index.html:30 .\project\plans\views.py:236
-#: .\project\plans\views.py:246
+#: .\project\plans\views.py:218
+#: .\project\plans\views.py:210
 msgid "Additional necessary expenses"
 msgstr "Papildomos būtinos išlaidos"
 
-#: .\project\plans\views.py:92 .\project\plans\views.py:133
-#: .\project\plans\views.py:174 .\project\plans\views.py:213
-#: .\project\plans\views.py:254
+#: .\project\plans\views.py:82 .\project\plans\views.py:121
+#: .\project\plans\views.py:159 .\project\plans\views.py:201
+#: .\project\plans\views.py:226
 msgid "Delete plan"
 msgstr "Trinti planus"
 
