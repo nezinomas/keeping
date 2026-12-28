@@ -3096,3 +3096,8 @@ msgstr "Ieškoti rūšies"
 #: bookkeeping/templates/bookkeeping/summary/expenses_results.html
 msgid "Expenses by year"
 msgstr "Išlaidos pagal metus"
+
+#: core/templates/cotton/quick_add.html
+#, python-format
+msgid "<b>Day %(day)s</b>"
+msgstr "<b>%(day)s-oji</b> diena"

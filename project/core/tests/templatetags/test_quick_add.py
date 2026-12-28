@@ -1,9 +1,11 @@
 import re
 
 import pytest
+import time_machine
 from django.urls import include, path
 
 from ...add_actions import ADD_ACTIONS, AddAction
+from ...context import yday
 from ..utils import hook, render_cotton, split_class
 
 # a page's context may hold each of these, which a pill without one never reads
@@ -174,11 +176,11 @@ def test_the_attrs_land_on_the_bar_root():
     assert re.search(rf'<div {hook("quick-add")} id="x">', content)
 
 
-def test_the_slot_follows_the_count_inside_the_pills():
+def test_the_slot_follows_the_year_rule_inside_the_pills():
     content = render_cotton("<c-quick-add><i>slot</i></c-quick-add>")
 
     assert re.search(
-        rf"<div {hook('day-of-year')}>.*?</div>\s*"
+        rf"<div {hook('year-rule')}[^>]*>(?:(?!</div>).)*</div>\s*"
         rf"<div {hook('quick-add__pills')}><i>slot</i></div>",
         content,
         re.S,
@@ -205,3 +207,35 @@ def test_the_sheet_slot_sits_above_the_bar(source, expected):
     )
 
     assert above_the_bar.group(1).strip() == expected
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "today, year, expect",
+    [
+        pytest.param("1999-02-03", 1999, ("34", "365", "34-oji", "365"), id="today"),
+        pytest.param("1999-01-01", 1999, ("1", "365", "1-oji", "365"), id="first"),
+        pytest.param("1999-12-31", 1999, ("365", "365", "365-oji", "365"), id="last"),
+        pytest.param("1999-02-03", 1996, ("366", "366", "", "366"), id="past_leap"),
+        pytest.param("1999-02-03", 2000, ("0", "366", "", "366"), id="coming"),
+    ],
+)
+def test_the_bar_draws_the_year_it_shows(fake_request, today, year, expect):
+    fake_request.user.year = year
+    with time_machine.travel(today):
+        content = render_cotton("<c-quick-add />", **yday(fake_request))
+
+    rules = re.findall(
+        rf'<div {hook("year-rule")} style="--day: (\d+); --days: (\d+)">(.*?)</div>',
+        content,
+        re.S,
+    )
+    day = rf"<span {hook('year-rule__day')}><b>([^<]*)</b> diena</span>"
+    length = rf"<span {hook('year-rule__length')}>(\d+)</span>"
+    parts = rf"\s*(?:{day})?\s*<span {hook('year-rule__rest')}>{length}</span>\s*"
+
+    assert [
+        (gone, days, *label_and_length)
+        for gone, days, rule in rules
+        for label_and_length in re.findall(rf"\A{parts}\Z", rule)
+    ] == [expect]

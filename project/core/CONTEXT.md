@@ -149,11 +149,19 @@ the focus.
 _Avoid_: tooltip, popover, hover text
 
 **Quick-add**:
-The bar at the foot of an app's paper page, outside the swapped tab: the day of year and
+The bar at the foot of an app's paper page, outside the swapped tab: the Year rule and
 the pills that open the app's add forms (`<c-quick-add.pill>`, or `<c-quick-add.link>`
 for a page of its own). A pill shown on one tab only takes `tab="<name>"`; a pill a
 phone has no room for takes `phone="hidden"`.
 _Avoid_: add buttons, action bar, FAB
+
+**Year rule**:
+The Quick-add's top edge, drawn as the user's year: ink up to today, hair after it, the
+year's length (365 or 366) at its end. *34-oji diena* ends at today, only while the year
+is running: a past year is all ink, a Coming year all hair, both with the length alone.
+Early in the year it starts at the bar's left edge, over the ink; late in it, it takes
+the length's place. A phone's narrow bar does both for longer.
+_Avoid_: day count, progress bar, day of year (the navbar's)
 
 **Add-action**:
 What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))

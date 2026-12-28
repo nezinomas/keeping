@@ -4,7 +4,6 @@ from datetime import date, datetime, timedelta
 from dateutil.relativedelta import relativedelta
 
 from ...users.models import User
-from .year_boundary import YearBoundary
 
 
 def current_day(year: int, month: int, today: date) -> int:
@@ -45,11 +44,6 @@ def last_months_window(today: date, months: int) -> tuple[date, date]:
     """The `months` whole months before `today`'s, first day to last."""
     month_start = today.replace(day=1)
     return (month_start - relativedelta(months=months), month_start - timedelta(days=1))
-
-
-def yday(year: int, today: date) -> tuple[int, int]:
-    """Days of the year gone by, and days it holds."""
-    return (YearBoundary(year, today).days_elapsed, ydays(year))
 
 
 def ydays(year: int) -> int:

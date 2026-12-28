@@ -126,8 +126,8 @@ def fixture_base_page(django_db_setup, draw_once):
         ),
         pytest.param(
             rf"<div {hook('day-of-year')}><span>34 / <b>365</b></span></div>",
-            # the navbar's and the quick-add bar's; CSS shows one
-            2,
+            # the navbar's alone: the quick-add bar draws its year rule
+            1,
             id="day_of_year",
         ),
         pytest.param(

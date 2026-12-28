@@ -1,7 +1,13 @@
+{% load i18n %}
 <div class="quick-add" {{ attrs }}>
     {{ sheet }}
     <div class="quick-add__bar">
-        <c-day-of-year />
+        <div class="year-rule" style="--day: {{ yday }}; --days: {{ ydays }}">
+            {% if year_is_current %}
+            <span class="year-rule__day">{% blocktranslate with day=yday %}<b>Day {{ day }}</b>{% endblocktranslate %}</span>
+            {% endif %}
+            <span class="year-rule__rest"><span class="year-rule__length">{{ ydays }}</span></span>
+        </div>
         <div class="quick-add__pills">{{ slot }}</div>
     </div>
 </div>

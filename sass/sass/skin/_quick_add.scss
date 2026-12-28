@@ -9,8 +9,6 @@ body:has(.paper-skin) {
     flex-direction: column;
     min-height: 100vh;
     margin-bottom: 0;
-    // zeroed, not dropped: the shared body:has(.quick-add) would reserve 6rem
-    padding-bottom: 0;
 }
 
 .paper-skin:has(> .quick-add) {
@@ -29,19 +27,85 @@ body:has(.paper-skin) {
     .quick-add {
         // sticky, not fixed: the page ends above the dock, so it needs no reserve
         position: sticky;
-        bottom: 0;
+        inset: auto 0 0;
+        z-index: 900;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
         // out through the sheet's side and the body's margin, to the screen's edges
         margin: auto calc(-1 * (sheet.$side + $gap / 2)) 0;
-        padding-top: 0.5rem;
+        padding: 0.75rem 0 env(safe-area-inset-bottom, 0);
         background: $paper;
-        border-top: 1px solid $hair;
     }
 
-    // the bar spaces the row; the shared pill's own gap would make the dock taller
+    // the dock's top edge is the year: ink up to today, hair after it. The first
+    // column is the year gone, never narrower than its label, so January cuts nothing
+    .year-rule {
+        --gone: calc(100% * var(--day) / var(--days));
+
+        position: absolute;
+        inset: 0 0 auto;
+        display: grid;
+        grid-template-columns: minmax(max-content, var(--gone)) minmax(0, 1fr);
+        align-content: center;
+        height: 2px;
+        background: linear-gradient(to right, $ink var(--gone), $hair var(--gone));
+        font-family: $display;
+        font-size: 12px;
+        line-height: 18px;
+        white-space: nowrap;
+
+        // forced colours drop a gradient, and with it the dock's edge
+        @media (forced-colors: active) {
+            forced-color-adjust: none;
+            background: linear-gradient(to right, CanvasText var(--gone), GrayText var(--gone));
+
+            > * {
+                forced-color-adjust: auto;
+            }
+        }
+    }
+
+    .year-rule__day {
+        justify-self: end;
+        padding: 0 0.4rem;
+        background: $paper;
+        color: $ink-muted;
+
+        b {
+            font-weight: 600;
+            color: $ink;
+        }
+
+        + .year-rule__rest {
+            container-type: inline-size;
+        }
+    }
+
+    .year-rule__rest {
+        grid-column: 2;
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .year-rule__length {
+        // px, as the query below: the browser's font size grows neither
+        margin-right: 8px;
+        padding: 0 5px;
+        background: $paper;
+        color: $ink-faint;
+
+        // the day's label takes its place on reaching it: half a figure is misread
+        @container (max-width: 36px) {
+            display: none;
+        }
+    }
+
     .quick-add__pill {
         @include tokens.button;
 
-        margin-bottom: 0;
+        cursor: pointer;
+        transition: $transition;
     }
 
     // an <a> keeps the browser's underline; a <button> never had one
@@ -49,16 +113,80 @@ body:has(.paper-skin) {
         text-decoration: none;
     }
 
+    // the card a pill opens over its bar (Drinks')
     .quick-add__sheet {
+        width: 100%;
+        max-width: 640px;
+        box-sizing: border-box;
+        margin-bottom: 0.5rem;
+        padding: 1rem;
         background: $paper;
         border: 1px solid $hair;
 
-        .quick-add__spin button {
-            color: $ink-muted;
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
 
-            &:hover {
-                color: $ink;
+        // a text field carries no native spinner, so the arrows are drawn here:
+        // the field cannot be `number` without the browser eating a typed comma
+        .quick-add__qty-field {
+            position: relative;
+            flex: 1 1 6rem;
+            min-width: 0;
+        }
+
+        .quick-add__qty {
+            width: 100%;
+            box-sizing: border-box;
+            padding-right: 1.5rem;
+        }
+
+        .quick-add__spin {
+            position: absolute;
+            top: 1px;
+            bottom: 1px;
+            right: 1px;
+            display: flex;
+            flex-direction: column;
+            width: 1.25rem;
+
+            button {
+                @include tokens.bare-button;
+
+                flex: 1 1 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+                color: $ink-muted;
+                cursor: pointer;
+
+                &:hover {
+                    color: $ink;
+                }
+
+                &::before {
+                    content: "";
+                    border-left: 0.25rem solid transparent;
+                    border-right: 0.25rem solid transparent;
+                }
             }
+        }
+
+        .quick-add__spin-up::before {
+            border-bottom: 0.25rem solid currentColor;
+        }
+
+        .quick-add__spin-down::before {
+            border-top: 0.25rem solid currentColor;
+        }
+
+        .quick-add__type,
+        .quick-add__day {
+            flex: 1 1 8rem;
         }
     }
 
@@ -72,7 +200,7 @@ body:has(.paper-skin) {
         padding: 0 1rem;
         margin-bottom: 0.5rem;
 
-        // three columns, so the pills sit centred whatever the count's width
+        // three columns, the pills in the middle one
         @include above-phone {
             display: grid;
             grid-template-columns: 1fr auto 1fr;
@@ -95,20 +223,16 @@ body:has(.paper-skin) {
             }
         }
 
-        .day-of-year {
-            flex: none;
-            white-space: nowrap;
-            font-family: $display;
-            font-size: 0.8125rem;
-            color: $ink-muted;
-        }
-
         .quick-add__pills {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             gap: 0 1rem;
             min-width: 0;
+
+            @include above-phone {
+                grid-column: 2;
+            }
 
             @include phone {
                 display: grid;

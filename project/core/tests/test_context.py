@@ -30,10 +30,10 @@ def test_years_run_from_the_first_record_to_next_year(
 @pytest.mark.parametrize(
     "year, expect",
     [
-        (1999, {"yday": 365, "ydays": 365}),
-        (2016, {"yday": 366, "ydays": 366}),
-        (2020, {"yday": 158, "ydays": 366}),
-        (2021, {"yday": 0, "ydays": 365}),
+        (1999, {"yday": 365, "ydays": 365, "year_is_current": False}),
+        (2016, {"yday": 366, "ydays": 366, "year_is_current": False}),
+        (2020, {"yday": 158, "ydays": 366, "year_is_current": True}),
+        (2021, {"yday": 0, "ydays": 365, "year_is_current": False}),
     ],
 )
 def test_yday_follows_the_users_year(fake_request, year, expect):

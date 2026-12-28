@@ -156,8 +156,8 @@ nav#main-nav {
     }
 }
 
-// a quick-add bar that draws the count takes it from the top bar
-body:has(.quick-add .day-of-year) nav#main-nav .day-of-year {
+// a quick-add bar draws the count on its year rule, so the top bar's gives way
+body:has(.quick-add .year-rule) nav#main-nav .day-of-year {
     display: none;
 }
 
