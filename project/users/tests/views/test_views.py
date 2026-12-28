@@ -828,8 +828,6 @@ LOGIN_PAGES = [
     pytest.param(
         _member, lambda: reverse("users:password_change_done"), id="change_done"
     ),
-    pytest.param(_visitor, _stale_confirm_url, id="stale_reset_link"),
-    pytest.param(_visitor, lambda: EDITED_INVITE_URL, id="edited_invite"),
 ]
 
 
@@ -846,7 +844,14 @@ def test_a_login_page_wears_paper(request, client_of, url):
 
 @time_machine.travel("2004-02-29", tick=False)
 @override_settings(ENV={"CAN_SIGN_UP": True})
-@pytest.mark.parametrize("client_of, url", LOGIN_PAGES)
+@pytest.mark.parametrize(
+    "client_of, url",
+    [
+        *LOGIN_PAGES,
+        pytest.param(_visitor, _stale_confirm_url, id="stale_reset_link"),
+        pytest.param(_visitor, lambda: EDITED_INVITE_URL, id="edited_invite"),
+    ],
+)
 def test_a_login_page_wears_the_year(request, main_user, client_of, url):
     main_user.year = 1974
     main_user.save()

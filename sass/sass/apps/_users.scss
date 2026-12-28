@@ -102,11 +102,13 @@ body:has(> .user-grid) {
     padding: 3rem;
     border-right: 1px solid $hair;
 
-    // in view beside a form longer than the window
+    // in view beside a form longer than the window: stretched, it has no room to stick;
+    // of a fixed height, it pushes the year out over a short window's top
     @include above-phone {
         position: sticky;
         top: 0;
-        height: 100vh;
+        align-self: start;
+        min-height: 100vh;
     }
 
     @include phone {
