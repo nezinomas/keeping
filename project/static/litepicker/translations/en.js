@@ -1,7 +1,7 @@
 const datePickerTrans = {
     lang: 'en-US',
-    tooltipText: {
-        one: 'day',
-        other: 'days'
+    buttonText: {
+        previousMonth: 'Previous month',
+        nextMonth: 'Next month'
     }
 };

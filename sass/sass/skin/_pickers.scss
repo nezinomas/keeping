@@ -6,7 +6,8 @@
 // The date picker (Litepicker) and the year picker, each a Dropdown, in a dialog or on
 // <body>. Their own sheets load first, so a rule as specific as theirs wins.
 
-@mixin range {
+// the year picker's twelve, and the one the date picker's month is in
+@mixin years {
     color: $ink-muted;
     font-family: $figures;
     font-size: 0.875rem;
@@ -52,10 +53,6 @@
             .button-next-month {
                 @include kinds.step-button("right");
             }
-
-            svg {
-                display: none;
-            }
         }
 
         .month-item-name {
@@ -68,7 +65,7 @@
         }
 
         .month-item-year {
-            @include range;
+            @include years;
         }
 
         .month-item-weekdays-row {
@@ -93,11 +90,6 @@
                 }
             }
         }
-    }
-
-    // a range's count of days: here unseen, but it would scroll the box
-    .container__tooltip {
-        display: none;
     }
 
     .container__days {
@@ -173,7 +165,7 @@
     }
 
     .year-picker-range {
-        @include range;
+        @include years;
         margin: 0;
     }
 
@@ -190,6 +182,14 @@
         &:is(:hover, :active) {
             box-shadow: none;
             transform: none;
+        }
+
+        &[aria-current]:not(.selected) {
+            @include kinds.choice-today;
+        }
+
+        &.selected {
+            @include kinds.choice-chosen;
         }
 
         &.disabled {
@@ -213,18 +213,8 @@
         padding-top: 0.4rem;
     }
 
-    // an empty field: nothing to clear, and the picker marks this year as chosen
-    &:has(.year-picker-clear[style*="none"]) {
-        .year-picker-footer {
-            display: none;
-        }
-
-        .year-item.selected {
-            @include kinds.choice-today;
-        }
-    }
-
-    &:not(:has(.year-picker-clear[style*="none"])) .year-item.selected {
-        @include kinds.choice-chosen;
+    // an empty field has nothing to clear
+    &:has(.year-picker-clear[style*="none"]) .year-picker-footer {
+        display: none;
     }
 }

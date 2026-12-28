@@ -1,7 +1,7 @@
 const datePickerTrans = {
     lang: 'lt-LT',
-    tooltipText: {
-        one: 'diena',
-        other: 'dienos'
+    buttonText: {
+        previousMonth: 'Ankstesnis mėnesis',
+        nextMonth: 'Kitas mėnuo'
     }
 };

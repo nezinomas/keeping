@@ -47,6 +47,14 @@ COUNT_CHART_LOADS = (
 DIALOG_AROUND = "element => element.closest('dialog')?.id"
 
 
+# each day of an open date picker as "year month day"
+DAYS_IN_FULL = """days => days.map(day => {
+    const month = day.closest('.month-item');
+    const read = part => month.querySelector(`.month-item-${part}`).textContent;
+    return `${read('year')} ${read('name')} ${day.textContent}`;
+})"""
+
+
 # what each Tab's content alone draws
 TAB_HOOKS = {"data": "#search-form", "types": ".sorted-table"}
 
@@ -150,6 +158,10 @@ class Expenses(Browser):
     def _press_close_submit(self):
         self.page.locator("#_close").click()
         self.wait_until_idle()
+
+    def _feedback(self, field):
+        # the field's wrapper holds it
+        return self.page.locator(f"div:has(#id_{field}) > .invalid-feedback")
 
     def _add_to_the_price(self, total):
         self.page.locator("#id_total_sum").fill(total)
@@ -368,9 +380,8 @@ class Expenses(Browser):
 
         self._press_close_submit()
 
-        # the field's wrapper holds its feedback
         feedback = {
-            field: self.page.locator(f"div:has(#id_{field}) > .invalid-feedback")
+            field: self._feedback(field)
             for field in ("expense_type", "expense_name", "price")
         }
         errors = {
@@ -418,6 +429,227 @@ class Expenses(Browser):
             "1999-01-15",
         )
 
+    # a text that is no date stays for the form to refuse; Litepicker cannot pick from
+    # the last two, slips of a year
+    @parameterized.expand(
+        [
+            ("a_date", "1999-05-05", ["1999 gegužė 5"]),
+            ("cleared", "", []),
+            ("no_date", "1999-02-31", []),
+            ("long_past", "1926-05-05", []),
+            ("five_digits", "19990-05-05", []),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_typed_text_outlives_its_open_picker(self, _, typed, chosen):
+        self._open_add_expense(self._index_path())
+        field = self.page.locator("#id_date")
+        field.click()
+        field.fill(typed)
+
+        self.page.locator("#mainModal .modal-header").click()
+        left = (field.input_value(), self.page.locator(".litepicker").is_visible())
+        field.click()
+
+        days = self.page.locator(".litepicker .day-item.is-start-date")
+        assert (left, days.evaluate_all(DAYS_IN_FULL)) == ((typed, False), chosen)
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_day_picked_over_a_date_long_past_is_the_day_pressed(self):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+        self.page.locator("#id_date").fill("1926-05-05")
+        # not today, which the broken pick wrote
+        day = self.page.locator(".litepicker .day-item:not(.is-today)").first
+        pressed = day.evaluate(
+            "day => new Date(Number(day.dataset.time)).toLocaleDateString('sv')"
+        )
+
+        day.click()
+
+        assert self.page.locator("#id_date").input_value() == pressed
+
+    # the account left empty has the form drawn anew; the server reads the second as
+    # 6 May
+    @parameterized.expand([("no_date", "1999-02-31", 1), ("dotted", "06.05.1999", 0)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_forms_date_is_drawn_as_typed(self, _, typed, date_errors):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").fill(typed)
+
+        self._press_close_submit()
+        errors = [self._feedback(field).count() for field in ("date", "account")]
+        self.page.locator("#id_date").click()
+
+        assert (
+            errors,
+            self.page.locator("#id_date").input_value(),
+            self.page.locator(".litepicker .day-item.is-start-date").count(),
+        ) == ([date_errors, 1], typed, 0)
+
+    # each act redraws the picker, and with it what held the focus
+    @parameterized.expand(
+        [
+            ("a_day", ".day-item >> text=/^15$/", "id_date", "1999-01-15", "sausis"),
+            (
+                "previous_month",
+                ".button-previous-month",
+                "button-previous-month",
+                "1999-01-01",
+                "gruodis",
+            ),
+            (
+                "next_month",
+                ".button-next-month",
+                "button-next-month",
+                "1999-01-01",
+                "vasaris",
+            ),
+            (
+                "the_day_after",
+                ".day-item >> text=/^15$/",
+                "id_date",
+                "1999-01-16",
+                "sausis",
+                ["ArrowRight", "Enter"],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_enter_in_the_date_picker_keeps_the_focus(
+        self, _, start, focused, value, month, keys=("Enter",)
+    ):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+
+        self.page.locator(f".litepicker {start}").focus()
+        for key in keys:
+            self.page.keyboard.press(key)
+
+        assert (
+            self.page.evaluate(
+                "() => document.activeElement.id || document.activeElement.className"
+            ),
+            self.page.locator("#id_date").input_value(),
+            self.page.locator(".litepicker .month-item-name").text_content(),
+        ) == (focused, value, month)
+
+    # the second keydown is the key's own repeat, on the field the pick gave the focus
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_enter_held_on_a_day_saves_no_form(self):
+        self._open_add_expense(self._index_path())
+        asked = self._watch_requests(reverse("expenses:new"))
+        self.page.locator("#id_date").click()
+        self.page.locator(".litepicker .day-item >> text=/^15$/").focus()
+
+        for _ in range(2):
+            self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (asked, self.page.locator("#id_date").input_value()) == (
+            [],
+            "1999-01-15",
+        )
+
+    def _focus_the_quantity(self):
+        self.page.locator("#id_quantity").focus()
+
+    def _press_the_next_month(self):
+        self.page.locator(".litepicker .button-next-month").click()
+
+    @parameterized.expand(
+        [
+            ("on_another_field", _focus_the_quantity, "id_quantity"),
+            ("on_nothing", _press_the_next_month, "id_date"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_escape_returns_only_a_focus_no_field_has(self, _, act, expected):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+        act(self)
+
+        self._press_escape()
+
+        assert (
+            self.page.locator(".litepicker").is_visible(),
+            self.page.evaluate("() => document.activeElement.id"),
+        ) == (False, expected)
+
+    def _leave_the_picker_a_month_on(self):
+        self.page.locator("#id_date").click()
+        self.page.locator(".litepicker .button-next-month").click()
+        self._press_escape()
+
+    @parameterized.expand(
+        [
+            ("a_date", "1999-05-05", _leave_the_picker_a_month_on, "is-start-date"),
+            ("today", "", _leave_the_picker_a_month_on, "is-today"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_down_arrow_opens_the_date_picker_on_its_day(
+        self, _, typed, before, expected
+    ):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").fill(typed)
+        before(self)
+
+        self.page.locator("#id_date").press("ArrowDown")
+
+        assert self.page.locator(f".litepicker .{expected}:focus").count() == 1
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_escape_closes_an_open_date_picker_before_its_form(self):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+        # the focus in the picker, which goes with it
+        self.page.locator(".litepicker .button-next-month").press("Enter")
+
+        states = []
+        for _ in range(2):
+            # held, a key repeats: one press all the same
+            self.page.keyboard.down("Escape")
+            self.page.keyboard.down("Escape")
+            self.page.keyboard.up("Escape")
+            self.wait_two_frames()
+            states.append(
+                (
+                    self.page.locator(".litepicker").is_visible(),
+                    self._open_dialogs(),
+                    self.page.evaluate("() => document.activeElement.id"),
+                )
+            )
+
+        assert states[0] == (False, ["mainModalContainer"], "id_date")
+        assert states[1][:2] == (False, [])
+
+    @parameterized.expand(
+        [
+            ("lt", "Ankstesnis mėnesis", "Kitas mėnuo"),
+            ("en", "Previous month", "Next month"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_month_steps_are_named_in_the_journals_language(
+        self, lang, previous, following
+    ):
+        Journal.objects.update(lang=lang)
+        self._open_add_expense(self._index_path())
+
+        self.page.locator("#id_date").click()
+
+        steps = [
+            self.page.locator(f".litepicker .{step}").and_(
+                self.page.get_by_role("link", name=name, exact=True)
+            )
+            for step, name in [
+                ("button-previous-month", previous),
+                ("button-next-month", following),
+            ]
+        ]
+        assert [step.is_visible() for step in steps] == [True, True]
+
     def _pick_the_15th(self):
         days = self.page.locator(".litepicker .day-item")
         # the first: a second picker's day would throw before the test counts them
@@ -452,6 +684,19 @@ class Expenses(Browser):
         assert (shown, self.page.locator("#id_date").input_value()) == (
             [True],
             "1999-01-15",
+        )
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_receipts_date_typed_after_a_form_reaches_no_destroyed_picker(self):
+        errors = self.watch_page_errors()
+        self.open(reverse("expenses:import"))
+        self._leave_a_form_of_the_menu()
+
+        self.page.locator("#id_date").fill("1999-05-05")
+
+        assert (errors, self.page.locator("#id_date").input_value()) == (
+            [],
+            "1999-05-05",
         )
 
     # the search re-renders the whole tab, the form with it, so the card comes back
@@ -539,8 +784,8 @@ class Expenses(Browser):
     # keeps its "€" (Q18.14); a faded bar's tooltip says it is not averaged (Q18.3)
     @time_machine.travel("1999-06-15 10:11:12")
     def test_the_search_charts_words_read_whole_euros(self):
-        for year in (1998, 1999):
-            ExpenseFactory(date=date(year, 1, 1), price=1234, remark="xxxx")
+        for year, price in ((1998, 1234), (1999, 567800)):
+            ExpenseFactory(date=date(year, 1, 1), price=price, remark="xxxx")
         self._search("xxxx")
 
         tooltips = [
@@ -562,7 +807,7 @@ class Expenses(Browser):
         assert (tooltips, rule) == (
             [
                 ["<b>1998</b>", "Suma: <b>12€</b>"],
-                ["<b>1999</b>", "Suma: <b>12€</b>", "neįskaičiuota į vidurkį"],
+                ["<b>1999</b>", "Suma: <b>5.678€</b>", "neįskaičiuota į vidurkį"],
             ],
             ["Vidurkis per metus: 12€"],
         )
@@ -1096,10 +1341,30 @@ class Expenses(Browser):
         held = self.page.locator("body.litepicker-open")
         opened = held.count()
 
-        self._press_escape()
+        # by a key: the phone picker's backdrop covers the button
+        self.page.locator("#mainModal .modal-header button").press("Enter")
         self.page.locator("#mainModal .modal-form").wait_for(state="detached")
 
         assert (opened, held.count()) == (1, 0)
+
+    # a save answered late closes the form over a picker no press or key has hidden
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_late_save_over_an_open_date_picker_lets_the_page_scroll(self):
+        ExpenseFactory()
+        self.page.set_viewport_size({"width": 360, "height": 1000})
+        self._open_update_form()
+
+        self.race(
+            reverse("expenses:update", args=[Expense.objects.get().pk]),
+            lambda: self.page.locator("#_close").click(),
+            lambda: self.page.locator("#id_date").click(),
+            "() => document.body.classList.contains('litepicker-open')",
+        )
+
+        assert (
+            self._open_dialogs(),
+            self.page.locator("body.litepicker-open").count(),
+        ) == ([], 0)
 
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
