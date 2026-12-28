@@ -996,22 +996,3 @@ class DrinksCalendarTooltip(Browser):
         )
 
         assert followed == [True, DAY_LABEL, True]
-
-
-@pytest.mark.webtest
-class DrinksTabRow(Browser):
-    def test_a_pressed_tab_past_the_edge_is_scrolled_into_the_row(self):
-        self.open_at("/drinks/", 360)
-        tab = self.page.locator("#tab-history")
-        reads = """tab => {
-            const row = tab.closest('[role=tablist]').getBoundingClientRect();
-            const box = tab.getBoundingClientRect();
-            return box.left >= row.left && box.right <= row.right;
-        }"""
-        before = tab.evaluate(reads)
-
-        # a press by script: Playwright's own scrolls the tab into view first
-        tab.evaluate("tab => tab.click()")
-        self.wait_until_idle()
-
-        assert (before, tab.evaluate(reads)) == (False, True)

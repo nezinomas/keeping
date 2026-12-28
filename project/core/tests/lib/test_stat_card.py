@@ -215,6 +215,7 @@ def test_every_card_answers_what_the_template_reads(card):
             "title",
             "value",
             "unit",
+            "is_word",
             "note",
             "state",
             "show_icon",
