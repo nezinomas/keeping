@@ -933,6 +933,27 @@ class BookkeepingIndex(_Webtest):
         ]
         assert values == ["", ""]
 
+    def test_tab_on_a_phone_reaches_each_worth_row_s_name_first(self):
+        AccountFactory(title="Account 0")
+        AccountFactory(title="Account 1")
+        self.open_at(INDEX_TABS["overview"].url, 360)
+        self.press_the_pill("bookkeeping:accounts_worth_new")
+        self.page.evaluate(FOCUS_THE_STOP_BEFORE, "#id_form-0-date")
+
+        focused = []
+        for _ in range(6):
+            self.page.keyboard.press("Tab")
+            focused.append(self.page.evaluate("() => document.activeElement.id"))
+
+        assert focused == [
+            "id_form-0-account",
+            "id_form-0-date",
+            "id_form-0-price",
+            "id_form-1-account",
+            "id_form-1-date",
+            "id_form-1-price",
+        ]
+
     @parameterized.expand(
         [
             (f"{name}_{role}", tab, url_name, owner_factory, role, expected)
