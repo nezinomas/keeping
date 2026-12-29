@@ -90,8 +90,8 @@ def element(tag, *hooks):
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
 
 
-# what a modal form holds hidden, for `js/modal.js` to show once a save is refused for
-# its token
+# what a page and a modal form hold hidden, for `js/modal.js` to show once a save is
+# refused for its token
 STALE = "Perkraukite puslapį ir bandykite dar kartą"
 STALE_LINE = (
     element("div", "alert-danger", "modal-stale")

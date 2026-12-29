@@ -10,6 +10,7 @@ from unittest import mock
 from urllib.parse import urlparse
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from parameterized import parameterized
 from playwright.sync_api import BrowserContext, expect
@@ -18,7 +19,7 @@ from playwright.sync_api._generated import Tracing  # no public import
 from ...bookkeeping.tabs import INDEX_TABS
 from ...users.models import User
 from . import browser
-from .utils import LOG_OUT
+from .utils import LOG_OUT, STALE
 
 TWO_TABLES = "<table></table><table></table>"
 
@@ -115,6 +116,174 @@ class BackToAPage(browser.Browser):
         self.wait_two_frames()
 
         assert len(loads) == reloads
+
+
+@pytest.mark.webtest
+class StaleToken(browser.Browser):
+    def _set_the_csrf_cookie(self, value):
+        self.page.context.add_cookies(
+            [
+                {
+                    "name": settings.CSRF_COOKIE_NAME,
+                    "value": value,
+                    "url": self.live_server_url,
+                }
+            ]
+        )
+
+    def _make_the_token_stale(self):
+        self._set_the_csrf_cookie("a" * 32)
+
+    def _fail_each_post(self):
+        fail = dict(browser.FAILED_POSTS)["server_error"]
+        self.page.route(
+            "**/*",
+            lambda route: (
+                fail(route) if route.request.method == "POST" else route.fallback()
+            ),
+        )
+
+    def _type_a_journal_title(self):
+        self.open("/settings/journal/")
+        self.page.locator("#id_title").fill("Typed")
+
+    def _type_an_income_type(self):
+        self.open("/incomes/types/")
+        self._open_the_type_form()
+
+    def _open_the_type_form(self):
+        self.page.locator(
+            f'.quick-add__bar [hx-get="{reverse("incomes:type_new")}"]'
+        ).click()
+        self.wait_until_idle()
+        self.page.locator("#id_title").fill("Typed")
+
+    def _save_the_settings(self):
+        self.page.locator("#settings-save").click()
+        self.wait_until_idle()
+
+    def _save_the_type(self):
+        self.page.locator("#_new").click()
+        self.wait_until_idle()
+
+    def _leave_the_type_before_its_answer(self):
+        save = self.hold_request(
+            reverse("incomes:type_new"), self.page.locator("#_new").click
+        )
+        self.page.keyboard.press("Escape")
+        expect(self.page.locator("#mainModal form")).to_have_count(0)
+        save.continue_()
+        self.wait_until_idle()
+        # the form's next load has the same address, and would be held too
+        self.page.unroute(f"**{reverse('incomes:type_new')}")
+
+    def _shown(self, selector):
+        return [
+            line.inner_text()
+            for line in self.page.locator(selector).all()
+            if line.is_visible()
+        ]
+
+    def _journal_title(self):
+        return User.objects.get().journal.title
+
+    def _typed(self):
+        return [field.input_value() for field in self.page.locator("#id_title").all()]
+
+    @parameterized.expand(
+        [
+            (
+                "outside_the_modal",
+                _type_a_journal_title,
+                _make_the_token_stale,
+                (_save_the_settings, _save_the_settings),
+                ([STALE], [], ["Typed"]),
+            ),
+            (
+                "a_server_error",
+                _type_a_journal_title,
+                _fail_each_post,
+                (_save_the_settings,),
+                ([], [], ["Typed"]),
+            ),
+            (
+                "in_the_modal",
+                _type_an_income_type,
+                _make_the_token_stale,
+                (_save_the_type,),
+                ([], [STALE], ["Typed"]),
+            ),
+            (
+                "a_modal_left_before_its_answer",
+                _type_an_income_type,
+                _make_the_token_stale,
+                (_leave_the_type_before_its_answer,),
+                ([STALE], [], []),
+            ),
+        ]
+    )
+    def test_a_refused_token_is_named_where_its_form_is(
+        self, _, fill, refuse, saves, expected
+    ):
+        journal_title = self._journal_title()
+        fill(self)
+        refuse(self)
+
+        for save in saves:
+            save(self)
+
+        assert (
+            (
+                self._shown(".page-stale"),
+                self._shown("#mainModal .modal-stale"),
+                self._typed(),
+            ),
+            self._journal_title(),
+        ) == (expected, journal_title)
+
+    def _open_another_tab(self):
+        self.click_tab("users")
+
+    # a load carries no token, so it does not tell the page's is taken again
+    @parameterized.expand(
+        [
+            ("a_save", _save_the_settings, []),
+            ("a_load", _open_another_tab, [STALE]),
+        ]
+    )
+    def test_the_strip_goes_once_a_save_is_not_refused(self, _, act, strips):
+        # the Journal tab's save loads the page anew, and the strip with it
+        self.open("/settings/unnecessary/")
+        token = next(
+            cookie["value"]
+            for cookie in self.page.context.cookies()
+            if cookie["name"] == settings.CSRF_COOKIE_NAME
+        )
+        self._make_the_token_stale()
+        self._save_the_settings()
+        refused = self._shown(".page-stale")
+        self._set_the_csrf_cookie(token)
+
+        act(self)
+
+        assert (refused, self._shown(".page-stale")) == ([STALE], strips)
+
+    # a page may hold no form outside the modal, whose save would hide it
+    def test_the_strip_goes_once_a_modal_save_is_stored(self):
+        self._type_an_income_type()
+        self._make_the_token_stale()
+        self._leave_the_type_before_its_answer()
+        refused = self._shown(".page-stale")
+
+        self._open_the_type_form()
+        self._save_the_type()
+
+        assert (
+            refused,
+            self._shown(".page-stale"),
+            self._shown("#mainModal .invalid-feedback"),
+            self._typed(),
+        ) == ([STALE], [], [], [""])
 
 
 # the pills of the bar at the page's foot, in sight alone

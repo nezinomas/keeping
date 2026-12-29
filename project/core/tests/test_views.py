@@ -22,9 +22,11 @@ from .utils import (
     REQUIRED,
     SORT_PICK,
     SORT_TH_BUTTON,
+    STALE,
     TAB_CONTENT_SYNC,
     TOO_SHORT_OF_3,
     at_least,
+    element,
     field_errors,
     form_posts_to,
     hook,
@@ -180,6 +182,13 @@ def fixture_base_page(django_db_setup, draw_once):
         ),
         # beside it, not in a Tab: a Tab drawn anew leaves an open image
         pytest.param(IMAGE_MODAL, 1, id="image_modal"),
+        # hidden until modal.js shows it; above the menu, which it pushes down
+        pytest.param(
+            rf'<body[^>]*>\s*{element("div", "page-stale")}(?=[^>]*\srole="alert")'
+            rf"(?=[^>]*\shidden\b)[^>]*>{STALE}</div>",
+            1,
+            id="stale_strip",
+        ),
     ],
 )
 @pytest.mark.no_main_user

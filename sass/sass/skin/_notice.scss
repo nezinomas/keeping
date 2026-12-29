@@ -40,6 +40,19 @@
     @include kinds.alert;
 }
 
+// The page's line once a save's token is refused. Sticky, not fixed: at the page's top it
+// pushes the menu down, where a fixed one would cover it.
+.page-stale {
+    position: sticky;
+    top: 0;
+    z-index: $over-dock-layer;
+    // out through the body's margin, to the screen's edges
+    margin-inline: calc(-1 * $gap / 2);
+    @include kinds.alert;
+
+    font-weight: 600;
+}
+
 // A balance Tab's Check line: quiet, it stands in for the notice; a mismatch is mockup
 // D's framed note (Q08.1), not c-notice, whose muted look read as the quiet line.
 .check-line {

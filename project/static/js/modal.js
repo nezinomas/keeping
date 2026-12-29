@@ -286,10 +286,24 @@ function followASave() {
 
     // each answer to a save, so a line shown goes once a later save's token is taken
     htmx.on('htmx:after:request', ({ detail: { ctx } }) => {
-        const { mainModal } = MODALS;
-        if (ctx.sourceElement === mainModal.form) {
-            mainModal.markStale(ctx.response.status === 403);
+        // a load carries no token
+        if (ctx.request.method === 'GET') {
+            return;
         }
+
+        const { mainModal } = MODALS;
+        const isStale = ctx.response.status === 403;
+        const isInTheModal = ctx.sourceElement === mainModal.form;
+        if (isInTheModal) {
+            mainModal.markStale(isStale);
+        }
+
+        // the open form's own line names its refusal
+        if (isInTheModal && isStale) {
+            return;
+        }
+
+        document.querySelector('.page-stale').hidden = !isStale;
     });
 
 

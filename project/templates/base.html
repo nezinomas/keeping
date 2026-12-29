@@ -28,6 +28,8 @@
   </head>
 
   <body tabindex="-1">
+    {# shown by js/modal.js once a save outside the modal is refused for its token #}
+    <div class="page-stale" role="alert" hidden>{% translate 'Reload the page and try again' %}</div>
     {% block body %}
     {% nav_sections as sections %}
     <header>
