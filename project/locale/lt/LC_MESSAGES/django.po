@@ -2312,7 +2312,7 @@ msgstr "Trinti vartotoją"
 msgid "Import receipt"
 msgstr "Importuoti čekį"
 
-#: .\project\expenses\forms_import.py:56
+#: .\project\expenses\forms_import.py:57
 msgid "PDF file"
 msgstr "PDF failas"
 
@@ -2320,15 +2320,15 @@ msgstr "PDF failas"
 msgid "Read"
 msgstr "Nuskaityti"
 
-#: .\project\expenses\forms_import.py:180
+#: .\project\expenses\forms_import.py:181
 msgid "Skip"
 msgstr "Praleisti"
 
-#: .\project\expenses\forms_import.py:177
+#: .\project\expenses\forms_import.py:178
 msgid "Product"
 msgstr "Prekė"
 
-#: .\project\expenses\forms_import.py:183
+#: .\project\expenses\forms_import.py:184
 msgid "Keyword"
 msgstr "Raktažodis"
 
@@ -2348,7 +2348,7 @@ msgstr "Čekio suma"
 msgid "The totals differ — check the prices before saving."
 msgstr "Sumos nesutampa — patikrinkite kainas prieš išsaugodami."
 
-#: .\project\expenses\forms_import.py:63
+#: .\project\expenses\forms_import.py:64
 msgid "Only PDF files can be imported."
 msgstr "Galima importuoti tik PDF failus."
 
@@ -2360,19 +2360,19 @@ msgstr "Šis PDF nėra palaikomos parduotuvės čekis."
 msgid "The receipt could not be read."
 msgstr "Čekio nepavyko nuskaityti."
 
-#: .\project\expenses\forms_import.py:309
+#: .\project\expenses\forms_import.py:310
 msgid "Shop money cannot go on a skipped line."
 msgstr "Parduotuvės pinigų negalima priskirti praleistai eilutei."
 
-#: .\project\expenses\forms_import.py:271
+#: .\project\expenses\forms_import.py:272
 msgid "The Shop money line is not on this receipt."
 msgstr "Parduotuvės pinigų eilutės šiame čekyje nėra."
 
-#: .\project\expenses\forms_import.py:314
+#: .\project\expenses\forms_import.py:315
 msgid "Shop money would leave this price at zero or below."
 msgstr "Parduotuvės pinigai šią kainą padarytų nulinę arba neigiamą."
 
-#: .\project\expenses\forms_import.py:232
+#: .\project\expenses\forms_import.py:233
 msgid "Price must be greater than zero."
 msgstr "Kaina turi būti didesnė už nulį."
 
@@ -2392,20 +2392,20 @@ msgid "The receipt's quantity cannot be more than %(limit)s."
 msgstr "Čekio kiekis negali būti didesnis nei %(limit)s."
 
 #: .\project\drinks\forms.py:117
-#: .\project\expenses\forms_import.py:237
+#: .\project\expenses\forms_import.py:238
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."
 
-#: .\project\expenses\forms_import.py:248
+#: .\project\expenses\forms_import.py:249
 #, python-format
 msgid "Keyword must be at least %(min)s characters."
 msgstr "Raktažodis turi būti bent %(min)s simbolių."
 
-#: .\project\expenses\forms_import.py:255
+#: .\project\expenses\forms_import.py:256
 msgid "Keyword must appear in the product title."
 msgstr "Raktažodis turi būti prekės pavadinime."
 
-#: .\project\expenses\forms_import.py:300
+#: .\project\expenses\forms_import.py:301
 msgid "The same keyword is used for different expense names."
 msgstr "Tas pats raktažodis naudojamas skirtingiems išlaidų pavadinimams."
 
@@ -3078,3 +3078,15 @@ msgstr "Meniu"
 #: core/templates/cotton/modal_stale.html
 msgid "Reload the page and try again"
 msgstr "Perkraukite puslapį ir bandykite dar kartą"
+
+#: core/templates/core/modal_image.html
+msgid "Loading the image…"
+msgstr "Paveikslėlis įkeliamas…"
+
+#: core/templates/core/modal_image.html
+msgid "The image could not be opened."
+msgstr "Paveikslėlio atidaryti nepavyko."
+
+#: core/templates/core/modal_image.html
+msgid "The attached image"
+msgstr "Čekio paveikslėlis"

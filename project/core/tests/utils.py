@@ -46,6 +46,11 @@ def hook(name):
     return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
 
 
+# the dialog a row's Image button opens, closed
+IMAGE_MODAL = re.compile(
+    rf'<dialog id="(imgModalContainer)" {hook("modal")}>\s*'
+    rf'<div id="(imgModal)" {hook("modal-dialog")}></div>\s*</dialog>'
+)
 # a Sort control's pick: its id, aria-pressed, url, target and label
 SORT_PICK = re.compile(
     rf'<button type="button" {hook("sort-control__pick")} id="([^"]*)"'

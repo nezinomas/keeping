@@ -9,6 +9,7 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
+    IMAGE_MODAL,
     OPEN_TAB,
     acts_both_ways,
     both_ways,
@@ -29,7 +30,6 @@ from ....expenses.tests.factories import (
     ExpenseNameFactory,
     ExpenseTypeFactory,
 )
-from ....expenses.tests.markup import IMAGE_MODAL
 from ....incomes.tests.factories import IncomeFactory
 from ....plans.tests.factories import (
     DayPlanFactory,
@@ -588,12 +588,6 @@ def _head_rows(head):
             lambda fragment: re.findall(r"<script\b", fragment),
             [[]],
             id="no_script_in_it",
-        ),
-        pytest.param(
-            IMAGE_MODAL,
-            tuple,
-            [("imgModalContainer", "imgModal")],
-            id="one_image_modal",
         ),
     ],
 )
@@ -1296,7 +1290,7 @@ def test_an_opened_day_draws_each_of_its_parts(main_user, client_logged, part):
         ),
         # a day's list sums no rows: the Day table's row above holds its totals
         "foot": [],
-        # the Dienos tab holds the one image modal, so two opened days draw no second
+        # the page holds the one image modal, so two opened days draw no second
         "image_modal": [],
     }
 

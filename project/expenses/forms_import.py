@@ -45,7 +45,8 @@ class ReceiptUploadForm(_DatedAccountMixin, forms.Form):
     account = forms.ModelChoiceField(queryset=Account.objects.none())
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+        # a modal form opened over the page holds an `id_date` and an `id_account` too
+        super().__init__(*args, auto_id="id_receipt_%s", **kwargs)
 
         accounts = self._limit_account_to_the_dates_year()
         date_field(self.fields["date"], self.user, self.today)

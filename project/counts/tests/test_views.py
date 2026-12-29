@@ -1386,15 +1386,14 @@ def _record_delete_form():
         pytest.param(
             _counter_delete_form,
             (
-                ["confirm"],
+                [("delete-confirm", "confirm")],
                 ["Įrašykite skaitiklio pavadinimą"],
                 ["typed !== 'Kava'"],
                 ["{ typed: '' }"],
-                ["confirm"],
             ),
             id="counter",
         ),
-        pytest.param(_record_delete_form, ([], [], [], [], []), id="record"),
+        pytest.param(_record_delete_form, ([], [], [], []), id="record"),
     ],
 )
 def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
@@ -1403,12 +1402,10 @@ def test_a_delete_form_asks_for_the_typed_title_of_a_counter_alone(
     actual = client_logged.get(load()).content.decode("utf-8")
 
     assert (
-        re.findall(r'<input\b[^>]*\sname="(confirm)"', actual),
+        re.findall(r'<input\b[^>]*\sid="(delete-confirm)" name="(confirm)"', actual),
         re.findall(r'<label\b[^>]*\sfor="delete-confirm">([^<]*)</label>', actual),
         re.findall(r'<button type="submit"[^>]*\s:disabled="([^"]*)"', actual),
         re.findall(r'<[a-z][a-z0-9]*\b[^>]*\sx-data="([^"]*)"', actual),
-        # the field taking the typed title is marked as dangerous
-        re.findall(rf'{element("input", "input-danger")}[^>]*\bname="([^"]*)"', actual),
     ) == expected
 
 

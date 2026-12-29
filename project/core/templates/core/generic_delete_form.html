@@ -11,7 +11,7 @@
         {% if delete_warning %}<p>{{ delete_warning }}</p>{% endif %}
         {% if delete_confirm %}
         <div class="field">
-            <input type="text" id="delete-confirm" name="confirm" class="form-control input-danger" placeholder=" " autocomplete="off" x-model="typed">
+            <input type="text" id="delete-confirm" name="confirm" class="form-control" placeholder=" " autocomplete="off" x-model="typed">
             <label class="form-label" for="delete-confirm">{{ delete_confirm_label }}</label>
         </div>
         {% endif %}

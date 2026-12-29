@@ -6,23 +6,22 @@ class Modal {
         this.id = id;
     }
 
-    // read on each call: imgModal's container arrives with Expenses' Duomenys tab
-    // or Month's Dienos tab
     get container() {
         return document.querySelector(`#${this.id}Container`);
     }
 
     get form() {
-        return this.container?.querySelector('.modal-form');
+        return this.container.querySelector('.modal-form');
     }
 
     get isOpen() {
-        return this.container?.open === true;
+        return this.container.open;
     }
 
     show() {
         // a refused save is drawn into the open dialog, its field keeping the focus
         if (this.isOpen) {
+            this.#showFirstError();
             return;
         }
 
@@ -31,6 +30,14 @@ class Modal {
         document.activeElement?.closest('[popover]')?.hidePopover();
         this.container.showModal();
         this.#focusForm();
+        // the browser scrolls it back to where the last form was left
+        this.container.scrollTop = 0;
+    }
+
+    // a field with its message, or a line about the whole form
+    #showFirstError() {
+        this.form?.querySelector('div:has(> .invalid-feedback), .alert-danger:not([hidden])')
+            ?.scrollIntoView({ block: 'nearest' });
     }
 
     // Firefox focuses the header's button, where Enter would close the form
@@ -143,7 +150,6 @@ function readSwap(e) {
         left: !ctx?.sourceElement?.isConnected,
         targetId: ctx?.target?.id,
         text: ctx?.text,
-        url: ctx?.sourceElement?.dataset?.url,
         submitterId: ctx?.request?.submitter?.id,
     };
 }
@@ -159,55 +165,75 @@ function drawsDone(tasks) {
 }
 
 
-function showImage(e) {
-    const modal = MODALS.imgModal;
-    const { targetId, url } = readSwap(e);
-    if (targetId !== modal.id || !url) {
-        return;
-    }
-
-    const image = document.createElement('img');
-    image.src = url;
-    modal.container?.querySelector('.modal-body')?.replaceChildren(image);
-}
-
-
 function closeOnAWayOut() {
-    // a backdrop click lands on the container itself, as wide as the screen
-    document.addEventListener('click', (event) => {
-        if (event.target.matches('.modal, .modal-close')) {
-            modalIn(event.target.closest('.modal')).close();
+    // the backdrop's press lands on the container itself, as wide as the screen; so does
+    // the click of a drag out of a field or into one, though one end lies in the form
+    let isBeside = false;
+    document.addEventListener('mousedown', ({ target }) => {
+        isBeside = target.matches('.modal');
+    });
+    document.addEventListener('mouseup', ({ target }) => {
+        isBeside &&= target.matches('.modal');
+    });
+    document.addEventListener('click', ({ target }) => {
+        if (target.matches('.modal-close') || (isBeside && target.matches('.modal'))) {
+            modalIn(target.closest('.modal')).close();
         }
     });
 
 
-    // captured: `close` does not bubble, and imgModal's container arrives with a Tab;
-    // the launcher's close is no modal's
+    // captured, as `close` does not bubble; the launcher's close is no modal's
     document.addEventListener(
         'close', (event) => modalIn(event.target)?.dropForm(), { capture: true }
     );
 }
 
 
+// a dialog drawn while its opener is still pressed, by a double click or a held key: the
+// rest would press what came in its place, the backdrop or a button of the form
+function endThePressOfAnOpener() {
+    let hasOpened = false;
+    htmx.on('htmx:after:swap', (e) => {
+        hasOpened ||= opensModal(e.detail.ctx) && !readSwap(e).failed;
+    });
+
+
+    function endTheRest(type, isNewPress) {
+        document.addEventListener(type, (event) => {
+            if (isNewPress(event)) {
+                hasOpened = false;
+                return;
+            }
+
+            if (hasOpened) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        }, { capture: true });
+    }
+
+
+    // the mouse's press too: it would take the focus out of the form
+    endTheRest('mousedown', ({ detail }) => detail < 2);
+    endTheRest('click', ({ detail }) => detail < 2);
+    endTheRest('keydown', ({ repeat }) => !repeat);
+}
+
+
 function drawTheLastPress() {
     // the last press picks the dialog, however late an earlier one is answered; kept by
-    // its element and url, as a double click's second request may be dropped
+    // its element, as a double click's second request may be dropped
     let lastOpener;
-    let lastAsked;
     htmx.on('htmx:config:request', ({ detail: { ctx } }) => {
         if (opensModal(ctx)) {
             lastOpener = ctx.sourceElement;
-            ctx.asked = ctx.request.action;
-            lastAsked = ctx.asked;
         }
     });
 
 
     htmx.on('htmx:before:swap', (e) => {
         const { ctx } = e.detail;
-        const isLast = ctx.sourceElement === lastOpener && ctx.asked === lastAsked;
-        // imgModal goes with its Tab, and the Tab drawn since holds an empty one
-        if (opensModal(ctx) && !(isLast && ctx.target.isConnected)) {
+        if (opensModal(ctx) && ctx.sourceElement !== lastOpener) {
             e.preventDefault();
         }
     });
@@ -235,7 +261,16 @@ function drawTheLastPress() {
     });
 
 
-    htmx.on('htmx:after:swap', showImage);
+    htmx.on('htmx:after:swap', (e) => {
+        const { targetId, failed } = readSwap(e);
+        if (targetId !== MODALS.imgModal.id || failed) {
+            return;
+        }
+
+        // the opener's own url, though a Tab drawn anew has taken it off the page: htmx
+        // names the target in its place by now
+        MODALS.imgModal.container.querySelector('img').src = lastOpener.dataset.url;
+    });
 }
 
 
@@ -280,6 +315,7 @@ function followASave() {
 
 function initializeModals() {
     closeOnAWayOut();
+    endThePressOfAnOpener();
     drawTheLastPress();
     followASave();
 }

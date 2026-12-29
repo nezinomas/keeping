@@ -84,7 +84,11 @@ function initializeLitepicker(input) {
 
 
 // a form opened over a page with a field of its own runs this again: that field keeps
-// the earlier run's picker until destroyed
-(window.datePickers ?? []).forEach((picker) => picker.destroy());
+// the earlier run's picker until destroyed; hidden first, as an open one stops a phone's
+// page from scrolling
+(window.datePickers ?? []).forEach((picker) => {
+    picker.hide();
+    picker.destroy();
+});
 window.datePickers = [...document.querySelectorAll('.date-picker')].map(initializeLitepicker);
 document.onkeydown = closeOnEscape;

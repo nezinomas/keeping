@@ -7,6 +7,7 @@ from django.conf import settings
 from django.urls import reverse
 from parameterized import parameterized
 
+from ...accounts.models import Account
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.browser import (
@@ -14,11 +15,12 @@ from ...core.tests.browser import (
     FAILED_POSTS,
     TOOLTIP_ON_THE_FIRST,
     TOOLTIP_SPAN,
+    TOP_IS_SEEN,
     Browser,
 )
 from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, STALE, at_least
 from ...journals.models import Journal
-from ..models import Expense
+from ..models import Expense, ExpenseName
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
 
@@ -46,6 +48,9 @@ COUNT_CHART_LOADS = (
 
 # the id of the dialog an element is drawn in
 DIALOG_AROUND = "element => element.closest('dialog')?.id"
+
+
+IMAGE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"></svg>'
 
 
 # each day of an open date picker as "year month day"
@@ -678,11 +683,11 @@ class Expenses(Browser):
         self.open(reverse("expenses:import"))
         before(self)
 
-        self.page.locator("#id_date").click()
+        self.page.locator("#id_receipt_date").click()
         shown = [p.is_visible() for p in self.page.locator(".litepicker").all()]
         self._pick_the_15th()
 
-        assert (shown, self.page.locator("#id_date").input_value()) == (
+        assert (shown, self.page.locator("#id_receipt_date").input_value()) == (
             [True],
             "1999-01-15",
         )
@@ -693,9 +698,9 @@ class Expenses(Browser):
         self.open(reverse("expenses:import"))
         self._leave_a_form_of_the_launcher()
 
-        self.page.locator("#id_date").fill("1999-05-05")
+        self.page.locator("#id_receipt_date").fill("1999-05-05")
 
-        assert (errors, self.page.locator("#id_date").input_value()) == (
+        assert (errors, self.page.locator("#id_receipt_date").input_value()) == (
             [],
             "1999-05-05",
         )
@@ -943,6 +948,147 @@ class Expenses(Browser):
             asked,
         ) == expected
 
+    def _centre_of(self, locator):
+        box = locator.bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    # a click lands on the element around both of its ends: here the dialog itself
+    @parameterized.expand([("out_of_a_field", False), ("into_a_field", True)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_drag_over_a_dialogs_edge_keeps_its_form(self, _, is_inward):
+        self._open_an_insert_form()
+        remark = self.page.locator("#id_remark")
+        remark.fill("Rye")
+        ends = [self._centre_of(remark), (5, 5)]
+        start, end = reversed(ends) if is_inward else ends
+
+        self.page.mouse.move(*start)
+        self.page.mouse.down()
+        self.page.mouse.move(*end)
+        self.page.mouse.up()
+        self.wait_two_frames()
+
+        typed = remark.evaluate_all("fields => fields.map(field => field.value)")
+        assert (self._modal_is_open(), typed) == (True, ["Rye"])
+
+    def _click_nth(self, selector, nth):
+        """One click of a double click, the `nth`, on `selector`'s middle."""
+        self.page.mouse.move(*self._centre_of(self.page.locator(selector)))
+        self.page.mouse.down(click_count=nth)
+        self.page.mouse.up(click_count=nth)
+
+    # the form comes between the two clicks, and the second lands on what it brought:
+    # the backdrop, or a button drawn over the opener
+    @parameterized.expand(
+        [
+            ("the_backdrop", ".lead-cell__link", ".lead-cell__link", _do_nothing),
+            ("delete", ".lead-cell__bin", "#_close", _do_nothing),
+            (
+                "its_tab_drawn_anew",
+                ".lead-cell__link",
+                ".lead-cell__link",
+                Browser.reload_the_tab,
+            ),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_an_opener_leaves_its_form(
+        self, _, opener, under, between
+    ):
+        ExpenseFactory()
+        self.open(self._data_path())
+
+        self._click_nth(opener, 1)
+        self.page.locator("#mainModal .modal-form").wait_for()
+        between(self)
+        self._click_nth(under, 2)
+        self.wait_until_idle()
+
+        in_form = "() => document.activeElement.closest('.modal-form') !== null"
+        assert (
+            self._modal_is_open(),
+            Expense.objects.count(),
+            self.page.evaluate(in_form),
+        ) == (True, 1, True)
+
+    def _let_enter_go(self):
+        self.page.keyboard.up("Enter")
+
+    # the delete form opens with the focus on its button
+    @parameterized.expand(
+        [
+            ("held", _do_nothing, (True, 1)),
+            ("pressed_again", _let_enter_go, (False, 0)),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_only_a_second_press_of_enter_deletes_the_row(self, _, between, expected):
+        ExpenseFactory()
+        self.open(self._data_path())
+        self.page.locator(".lead-cell__bin").focus()
+
+        self.page.keyboard.down("Enter")
+        self.page.locator("#mainModal .modal-form").wait_for()
+        between(self)
+        self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (self._modal_is_open(), Expense.objects.count()) == expected
+
+    # the second click asks again
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_opens_its_form_after_a_failed_answer(self):
+        expense = ExpenseFactory()
+        self.open(self._data_path())
+        self.page.route(
+            f"**{reverse('expenses:update', args=[expense.pk])}",
+            lambda route: route.fulfill(status=500, body="error"),
+            times=1,
+        )
+
+        self._click_nth(".lead-cell__link", 1)
+        self.wait_until_idle()
+        self._click_nth(".lead-cell__link", 2)
+        self.wait_until_idle()
+
+        assert self._modal_is_open()
+
+    # only a dialog's coming takes the second click
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_acts_twice_though_its_tab_is_drawn_anew(self):
+        self.open(self._data_path())
+        self.page.evaluate(
+            "() => { window.clicks = 0;"
+            " document.addEventListener('click', () => window.clicks++); }"
+        )
+
+        self._click_nth("#tab_content", 1)
+        self.reload_the_tab()
+        self._click_nth("#tab_content", 2)
+
+        assert self.page.evaluate("() => window.clicks") == 2
+
+    # the opener's own press is over by then; a screen reader's click comes with no
+    # mouse or key before it
+    @parameterized.expand(
+        [
+            ("double_click", lambda box: box.dblclick(), 2),
+            ("screen_reader", lambda box: box.evaluate("box => box.click()"), 1),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_later_press_in_an_opened_form_lands(self, _, press, expected):
+        self._open_an_insert_form()
+        clicks = (
+            "window.clicks = 0; box.addEventListener('click', () => window.clicks++);"
+        )
+        box = self.page.locator("#id_exception")
+        box.evaluate(f"box => {{ {clicks} }}")
+
+        press(box)
+
+        assert self.page.evaluate("() => window.clicks") == expected
+
     def _watch_requests(self, path):
         """The requests to `path` from now on, each by its method."""
         asked = []
@@ -990,6 +1136,55 @@ class Expenses(Browser):
             self._modal_is_open(),
             self.page.locator("#mainModal .modal-form").count(),
         ) == (True, 1)
+
+    def _scroll_the_dialog(self, to):
+        self.page.locator("#mainModalContainer").evaluate(
+            f"dialog => dialog.scrollTo(0, {to})"
+        )
+        self.wait_two_frames()
+
+    def _leave_the_price_out(self):
+        name = ExpenseName.objects.get()
+        self._select(name.parent, name, Account.objects.get())
+        self._scroll_the_dialog("0")
+
+    def _leave_every_field_out(self):
+        self._scroll_the_dialog("dialog.scrollHeight")
+
+    @parameterized.expand(
+        [
+            ("below", _leave_the_price_out),
+            ("above", _leave_every_field_out),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_save_shows_its_first_error(self, _, fill):
+        AccountFactory()
+        ExpenseNameFactory()
+        self.page.set_viewport_size({"width": 1280, "height": 400})
+        self._open_an_insert_form()
+        fill(self)
+
+        self._submit_new()
+        self.wait_two_frames()
+
+        error = self.page.locator("#mainModal .invalid-feedback").first
+        assert error.evaluate(TOP_IS_SEEN)
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_opens_at_its_top_not_where_the_last_was_left(self):
+        ExpenseFactory()
+        self.page.set_viewport_size({"width": 1280, "height": 400})
+        self._open_update_form()
+        self._scroll_the_dialog("dialog.scrollHeight")
+        first_field = self.page.locator("#id_date")
+        left = first_field.evaluate(TOP_IS_SEEN)
+        self._press_escape()
+
+        self._press_edit()
+        self.wait_two_frames()
+
+        assert (left, first_field.evaluate(TOP_IS_SEEN)) == (False, True)
 
     def _open_a_delete_form(self):
         ExpenseFactory()
@@ -1268,13 +1463,47 @@ class Expenses(Browser):
 
     def _open_the_data_tab_with_a_receipt(self):
         ExpenseFactory(attachment="receipt.jpg")
-        # from Apžvalga, so imgModal's container arrives with the Duomenys swap
+
         self.open(self._index_path())
         self.click_tab("data")
 
     def _press_image(self):
         self.page.locator('button[hx-target="#imgModal"]').click()
         self.wait_until_idle()
+
+    def _serve_the_image(self):
+        self.page.route(
+            "**/media/receipt.jpg",
+            lambda route: route.fulfill(content_type="image/svg+xml", body=IMAGE),
+        )
+
+    def _hold_the_image(self):
+        # never answered
+        self.page.route("**/media/receipt.jpg", lambda route: None)
+
+    # the tests' media folder holds no receipt
+    @parameterized.expand(
+        [
+            ("missing", _do_nothing, ["Paveikslėlio atidaryti nepavyko."], False),
+            ("on_its_way", _hold_the_image, ["Paveikslėlis įkeliamas…"], False),
+            ("drawn", _serve_the_image, [], True),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_image_dialog_says_why_it_shows_no_image(
+        self, _, answer, lines, is_drawn
+    ):
+        answer(self)
+        self._open_the_data_tab_with_a_receipt()
+
+        self._press_image()
+        self.wait_two_frames()
+
+        shown = self.page.locator("#imgModal p").and_(self.page.locator(":visible"))
+        assert (
+            shown.all_inner_texts(),
+            self.page.locator("#imgModal img").is_visible(),
+        ) == (lines, is_drawn)
 
     def _close_image(self):
         self.page.locator("#imgModal .modal-close").click()
@@ -1324,6 +1553,21 @@ class Expenses(Browser):
 
         assert (self._image_modal_state()["shown"], errors) == (False, [])
 
+    # the page's first press: the dialog is still empty
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_failed_image_dialog_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self._open_the_data_tab_with_a_receipt()
+        self.page.route(
+            f"**{reverse('core:modal_image')}",
+            lambda route: route.fulfill(status=500, body="error"),
+        )
+
+        self._press_image()
+        self.wait_two_frames()
+
+        assert (self._open_dialogs(), errors) == ([], [])
+
     @time_machine.travel("1999-1-1 10:11:12")
     def test_the_last_receipt_pressed_is_the_one_shown(self):
         for receipt in ("milk.jpg", "beer.jpg"):
@@ -1343,8 +1587,19 @@ class Expenses(Browser):
 
         assert self._image_modal_state() == {"image": ["beer.jpg"], "shown": True}
 
-    def _reload_the_data_tab(self):
-        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+    # a save answered late redraws the Tab under the image
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_open_image_outlives_its_tab_drawn_anew(self):
+        self._open_the_data_tab_with_a_receipt()
+        self._press_image()
+        asked = self._watch_requests(self._data_path())
+
+        self.reload_the_tab()
+
+        assert (asked, self._image_modal_state()) == (
+            ["GET"],
+            {"image": ["receipt.jpg"], "shown": True},
+        )
 
     def _press_the_date(self):
         self.page.locator(".lead-cell__link").click()
@@ -1354,26 +1609,28 @@ class Expenses(Browser):
             "dialogs => dialogs.map(dialog => dialog.id)"
         )
 
-    # its answer comes after another act's: the Tab, its dialog with it, drawn anew, or
-    # a form opened
+    # its answer comes after another act's: the Tab drawn anew, or a form opened,
+    # which was asked for last
     @parameterized.expand(
         [
             (
                 "after_a_reload",
-                _reload_the_data_tab,
+                Browser.send_reload,
                 "() => !document.querySelector('#tab_content table[data-old]')",
-                [],
+                (["imgModalContainer"], ["receipt.jpg"]),
             ),
             (
                 "after_a_form",
                 _press_the_date,
                 "() => document.querySelector('#mainModalContainer').open",
-                ["mainModalContainer"],
+                (["mainModalContainer"], []),
             ),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_late_image_opens_nothing(self, _, act, drawn, expected):
+    def test_a_late_image_opens_unless_a_form_was_asked_for_since(
+        self, _, act, drawn, expected
+    ):
         self._open_the_data_tab_with_a_receipt()
 
         self.race(
@@ -1383,7 +1640,7 @@ class Expenses(Browser):
             drawn,
         )
 
-        assert self._open_dialogs() == expected
+        assert (self._open_dialogs(), self._image_modal_state()["image"]) == expected
 
     # the row's own double click opens its form
     @time_machine.travel("1999-1-1 10:11:12")
@@ -1419,12 +1676,19 @@ class Expenses(Browser):
 
         assert (opened, held.count()) == (1, 0)
 
-    # a save answered late closes the form over a picker no press or key has hidden
+    # a save answered late closes the form, or draws it anew with its errors, over a
+    # picker no press or key has hidden
+    @parameterized.expand(
+        [("stored", "1", _do_nothing), ("refused", "", _press_escape)]
+    )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_late_save_over_an_open_date_picker_lets_the_page_scroll(self):
+    def test_a_late_save_over_an_open_date_picker_lets_the_page_scroll(
+        self, _, quantity, leave
+    ):
         ExpenseFactory()
         self.page.set_viewport_size({"width": 360, "height": 1000})
         self._open_update_form()
+        self.page.locator("#id_quantity").fill(quantity)
 
         self.race(
             reverse("expenses:update", args=[Expense.objects.get().pk]),
@@ -1432,6 +1696,8 @@ class Expenses(Browser):
             lambda: self.page.locator("#id_date").click(),
             "() => document.body.classList.contains('litepicker-open')",
         )
+        leave(self)
+        self.wait_two_frames()
 
         assert (
             self._open_dialogs(),
@@ -1444,7 +1710,7 @@ class Expenses(Browser):
     def _open_the_review(self, shop):
         AccountFactory()
         self.open(reverse("expenses:import"))
-        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
+        self.page.locator("#id_receipt_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
         self.page.locator("#upload button").click()
         self.wait_until_idle()
 

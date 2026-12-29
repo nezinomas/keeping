@@ -15,6 +15,7 @@ from project.incomes.models import Income, IncomeType
 from .utils import (
     ATTRIBUTE,
     CSRF,
+    IMAGE_MODAL,
     INVALID_CHOICE,
     LOG_OUT,
     ONE_BUNDLE,
@@ -177,6 +178,8 @@ def fixture_base_page(django_db_setup, draw_once):
             1,
             id="main_modal",
         ),
+        # beside it, not in a Tab: a Tab drawn anew leaves an open image
+        pytest.param(IMAGE_MODAL, 1, id="image_modal"),
     ],
 )
 @pytest.mark.no_main_user
@@ -676,12 +679,15 @@ def test_an_invalid_new_post_saves_nothing_naming_each_error(
     ) == (errors, url, False)
 
 
-def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
+def test_the_image_modal_draws_its_lines_its_image_and_a_close_button(client_logged):
     content = client_logged.get(reverse("core:modal_image")).content.decode()
 
     modal = (
-        rf"<div {hook('modal-content')}>\s*"
-        rf"<div {hook('modal-body')}>\s*<div></div>\s*</div>\s*"
+        rf"<div {hook('modal-content')}[^>]*>\s*"
+        rf"<div {hook('modal-body')}>\s*"
+        r'<p role="status"[^>]*>Paveikslėlis įkeliamas…</p>\s*'
+        r'<p role="alert"[^>]*>Paveikslėlio atidaryti nepavyko\.</p>\s*'
+        r'<img alt="Čekio paveikslėlis"[^>]*>\s*</div>\s*'
         rf"<div {hook('modal-footer')}>\s*"
         rf'<button\b(?=[^>]*\stype="button")(?=[^>]*\s{hook("modal-close")})'
         r'(?=[^>]*\saria-label="Uždaryti")'

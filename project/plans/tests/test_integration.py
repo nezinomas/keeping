@@ -5,7 +5,7 @@ import time_machine
 from django.urls import reverse
 from parameterized import parameterized
 
-from ...core.tests.browser import Browser
+from ...core.tests.browser import TOP_IS_SEEN, Browser
 
 pytestmark = pytest.mark.django_db
 
@@ -67,6 +67,28 @@ class Plans(Browser):
                 "1999 metai",
             ],
         )
+
+    # the line stands over the fields, above what a short screen shows of the form's end
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_plan_shows_the_line_about_the_whole_form(self):
+        self.page.set_viewport_size({"width": 1280, "height": 400})
+        self.open(reverse("plans:index"))
+        self._press_add_day_plan()
+        self.page.locator("#id_year").fill("1999")
+        self.page.locator("#mainModalContainer").evaluate(
+            "dialog => dialog.scrollTo(0, dialog.scrollHeight)"
+        )
+
+        self.page.locator("#_close").click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        line = self.page.locator("#mainModal .alert:not(.modal-stale)")
+        assert (
+            line.inner_text(),
+            line.is_visible(),
+            line.evaluate(TOP_IS_SEEN),
+        ) == ("Reikia įvesti bent vieno mėnesio sumą.", True, True)
 
     def _open_a_year_picker(self, year):
         self.open(reverse("plans:index"))

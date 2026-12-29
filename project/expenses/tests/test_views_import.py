@@ -152,6 +152,15 @@ _REFUSED_CHOICE = (
             r'<input type="file" name="pdf"[^>]*' + hook("visually-hidden"),
             id="file_input",
         ),
+        # `id_date` is a modal form's, opened over the page
+        pytest.param(
+            rf'(?s)<label {hook("form-label")} for="id_receipt_pdf">.*'
+            r'<input type="text" name="date"[^>]*\sid="id_receipt_date".*'
+            rf'<label {hook("form-label")} for="id_receipt_date">.*'
+            r'<select name="account"[^>]*\sid="id_receipt_account".*'
+            rf'<label {hook("form-label")} for="id_receipt_account">',
+            id="ids_of_its_own",
+        ),
         pytest.param(
             _hook("span", "file-input__button")
             + r"[^>]*>Pasirinkti failą</span>\s*"

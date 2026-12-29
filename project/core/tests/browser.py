@@ -23,6 +23,12 @@ FAILED_POSTS = [
     ("server_error", lambda route: route.fulfill(status=500, body="error")),
     ("no_network", lambda route: route.abort()),
 ]
+# whether an element's top edge is what the screen shows at its place: not scrolled
+# away, nor under a bar
+TOP_IS_SEEN = """element => {
+    const { x, y, width } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + 2));
+}"""
 # the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
 # the one table `selector` names, strict as a locator: a second match or none raises

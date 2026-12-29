@@ -117,6 +117,9 @@
         {# no hx-swap: an htmx.ajax without a source reads it off its target, and "outer" would replace this div and its x-data #}
         <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false }"></div>
       </dialog>
+      <dialog id="imgModalContainer" class="modal">
+        <div id="imgModal" class="modal-dialog"></div>
+      </dialog>
 
       <script nonce="{{ csp_nonce }}" src="{% static 'js/modal.js' %}"></script>
       <script nonce="{{ csp_nonce }}" src="{% static 'js/launcher.js' %}"></script>

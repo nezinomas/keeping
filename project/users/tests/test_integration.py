@@ -242,12 +242,18 @@ class ModalOpeners(Browser):
         form = reverse("drinks:new")
         return form, f'.quick-add__sheet button[hx-get="{form}"]'
 
+    def _a_cards_pencil(self):
+        self.open(reverse("drinks:index"))
+        form = reverse("drinks:target_new")
+        return form, f'.trend-card__edit[hx-get="{form}"]'
+
     # a second answer would draw the form anew, over what was typed in the first
     @parameterized.expand(
         [
             ("pill", _invite_pill),
             ("counts_add_record", _counters_add_record),
             ("drinks_more", _drinks_more),
+            ("cards_pencil", _a_cards_pencil),
         ]
     )
     def test_a_second_press_on_an_opener_is_dropped(self, _, opener):

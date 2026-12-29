@@ -12,6 +12,7 @@ from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
     ANY_URL,
     FIGURE_STATE,
+    IMAGE_MODAL,
     INVALID_CHOICE,
     MAIN_NAV,
     MONTH_NAMES,
@@ -59,7 +60,6 @@ from ..views import expenses_import
 from ..views.expenses import Lists, LoadExpenseName
 from ..views.expenses_type import TabTypes
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
-from .markup import IMAGE_MODAL
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("quiet_syncs")]
 
@@ -943,10 +943,11 @@ def test_a_list_row_draws_what_its_expense_holds(
             lambda url: [(url, "#tab_content", "search")],
             id="search_form",
         ),
+        # the page's own, so the Tab draws no second
         pytest.param(
             IMAGE_MODAL.findall,
             lambda url: [("imgModalContainer", "imgModal")],
-            id="closed_image_modal",
+            id="no_second_image_modal",
         ),
     ],
 )
