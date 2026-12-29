@@ -15,6 +15,7 @@ from ...core.tests.utils import (
     MONTH_NAMES,
     NOT_FOUND,
     ONE_BAR,
+    ONE_BUNDLE,
     OPTIONS,
     PAGE_TITLE,
     PICK,
@@ -1123,9 +1124,7 @@ def _empty_page_url(counter):
             id="no_counters_page",
         ),
         pytest.param(_empty_page_url, [], bar_parts, ONE_BAR, id="no_counters_bar"),
-        pytest.param(
-            _empty_page_url, [], bundles, ["main.min.css"], id="no_counters_bundle"
-        ),
+        pytest.param(_empty_page_url, [], bundles, ONE_BUNDLE, id="no_counters_bundle"),
         pytest.param(
             _history_url,
             [],

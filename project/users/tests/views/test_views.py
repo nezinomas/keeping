@@ -16,6 +16,7 @@ from django.utils.http import urlsafe_base64_encode
 
 from ....core.tests.utils import (
     CSRF,
+    ONE_BUNDLE,
     REQUIRED,
     bundles,
     element,
@@ -843,7 +844,7 @@ def test_a_login_page_wears_paper(request, client_of, url):
     content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
     assert (bundles(content), len(PAPER_MAIN.findall(content))) == (
-        ["main.min.css"],
+        ONE_BUNDLE,
         1,
     )
 

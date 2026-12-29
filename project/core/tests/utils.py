@@ -312,11 +312,12 @@ TAB_CONTENT_SYNC = 'hx-sync:inherited="#tab_content:replace"'
 WRITES = re.compile(r"hx-(?:post|put|patch|delete)=")
 
 # the page's own stylesheet: a library's lies outside css/ or has no .min
-BUNDLE = re.compile(r'<link rel="stylesheet" href="/static/css/([^"]*\.min\.css)">')
+BUNDLE = re.compile(r'<link\b[^>]*\shref="/static/css/[^"]*\.min\.css[^>]*>')
+ONE_BUNDLE = ['<link rel="stylesheet" href="/static/css/main.min.css">']
 
 
 def bundles(content):
-    """Each bundle `content` links, in order."""
+    """The whole tag of each link to a bundle in `content`, in order."""
     return BUNDLE.findall(content)
 
 
@@ -326,7 +327,7 @@ PAPER_PARTS = ("bundle", "subnav", "quick-add", "sticky headers", "tab panel")
 def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
-        bundles(content) == ["main.min.css"],
+        bundles(content) == ONE_BUNDLE,
         bool(re.search(rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>", content)),
         bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),

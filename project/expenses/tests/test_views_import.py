@@ -13,10 +13,12 @@ from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
     ONE_BAR,
+    ONE_BUNDLE,
     RECEIPT_TOO_LARGE,
     REQUIRED,
     at_least,
     bar_parts,
+    bundles,
     count_queries,
     field_errors,
     flat_figure_cells,
@@ -136,11 +138,6 @@ _REFUSED_CHOICE = (
 @pytest.mark.parametrize(
     "element",
     [
-        pytest.param(
-            r'<link rel="stylesheet" href="/static/css/main\.min\.css">'
-            r'(?s:(?!.*/static/css/[^"]*\.min\.css))',
-            id="stylesheet",
-        ),
         pytest.param(_hook("div", "paper-skin"), id="skin"),
         pytest.param(
             _hook("div", "import-upload")
@@ -168,6 +165,12 @@ def test_import_page_draws_its_elements(client_logged, element):
     text = client_logged.get(reverse("expenses:import")).content.decode()
 
     assert re.search(element, text)
+
+
+def test_the_import_page_links_the_one_bundle(client_logged):
+    content = client_logged.get(reverse("expenses:import")).content.decode()
+
+    assert bundles(content) == ONE_BUNDLE
 
 
 # a bar inside `#import` would go with its every swap

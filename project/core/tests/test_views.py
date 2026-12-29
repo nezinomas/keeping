@@ -17,6 +17,7 @@ from .utils import (
     CSRF,
     INVALID_CHOICE,
     LOG_OUT,
+    ONE_BUNDLE,
     REQUIRED,
     SORT_PICK,
     SORT_TH_BUTTON,
@@ -731,7 +732,7 @@ def test_an_error_page_names_its_error_with_a_link_home(
     assert {
         "language": re.findall(r'<html lang="([^"]*)">', content),
         "title": re.findall(r"<title>([^<]*)</title>", content),
-        "stylesheets": re.findall(r'<link rel="stylesheet" href="([^"]*)">', content),
+        "stylesheets": re.findall(r"<link\b[^>]*\bstylesheet\b[^>]*>", content),
         "pages": len(
             re.findall(rf'<main id="error-page" {hook(f"error-{code}")}>', content)
         ),
@@ -743,7 +744,7 @@ def test_an_error_page_names_its_error_with_a_link_home(
     } == {
         "language": ["lt"],
         "title": [title],
-        "stylesheets": ["/static/css/main.min.css"],
+        "stylesheets": ONE_BUNDLE,
         "pages": 1,
         "label": [title],
         "code": [code],
