@@ -1162,7 +1162,7 @@ msgstr "Duomenys"
 msgid "Add counter"
 msgstr "Pridėti skaitiklį"
 
-#: .\project\counts\templates\counts\empty.html:12
+#: .\project\counts\templates\counts\empty.html:9
 msgid "You have no counters."
 msgstr "Jūs neturite skaitiklių."
 
@@ -2388,7 +2388,7 @@ msgid "Delete user"
 msgstr "Trinti vartotoją"
 
 #: .\project\core\add_actions.py:115
-#: .\project\expenses\templates\expenses\import.html:7 .\project\expenses\templates\expenses\import.html:16 .\project\expenses\templates\expenses\includes\import_review.html:48
+#: .\project\expenses\templates\expenses\import.html:6 .\project\expenses\templates\expenses\import.html:12 .\project\expenses\templates\expenses\includes\import_review.html:48
 msgid "Import receipt"
 msgstr "Importuoti čekį"
 

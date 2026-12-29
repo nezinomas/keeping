@@ -948,7 +948,6 @@ TABLE_HOOKS = ("book-table", *PAPER_TABLE_HOOKS)
 def _whole_paper_page(content):
     return {
         **paper_page_parts(content),
-        "legacy bundle": bool(re.search(r"<link[^>]*css/main\.min\.css", content)),
         "skin": bool(re.search(rf"<div {hook('paper-skin')}", content)),
     }
 
@@ -1018,7 +1017,6 @@ HEADS = [
             _whole_paper_page,
             lambda _: {
                 **dict.fromkeys(PAPER_PARTS, True),
-                "legacy bundle": False,
                 "skin": True,
             },
             id="index_is_the_whole_paper_page",

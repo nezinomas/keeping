@@ -14,7 +14,14 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from ....core.tests.utils import CSRF, REQUIRED, element, field_errors, form_alerts
+from ....core.tests.utils import (
+    CSRF,
+    REQUIRED,
+    bundles,
+    element,
+    field_errors,
+    form_alerts,
+)
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
@@ -798,7 +805,6 @@ def test_a_users_page_draws_its_parts(request, client_of, url, markup, count):
     assert len(re.findall(markup(), content)) == count
 
 
-BUNDLE = re.compile(r'<link\b[^>]*\shref="/static/css/([^"]*\.min\.css)"')
 PAPER_MAIN = re.compile(element("main", "paper-skin"))
 
 
@@ -836,8 +842,8 @@ LOGIN_PAGES = [
 def test_a_login_page_wears_paper(request, client_of, url):
     content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
-    assert (BUNDLE.findall(content), len(PAPER_MAIN.findall(content))) == (
-        ["paper.min.css"],
+    assert (bundles(content), len(PAPER_MAIN.findall(content))) == (
+        ["main.min.css"],
         1,
     )
 

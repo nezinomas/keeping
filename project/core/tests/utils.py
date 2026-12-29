@@ -311,13 +311,22 @@ TAB_CONTENT_SYNC = 'hx-sync:inherited="#tab_content:replace"'
 # an htmx attribute that writes: one under a sync would join its queue of GETs
 WRITES = re.compile(r"hx-(?:post|put|patch|delete)=")
 
+# the page's own stylesheet: a library's lies outside css/ or has no .min
+BUNDLE = re.compile(r'<link rel="stylesheet" href="/static/css/([^"]*\.min\.css)">')
+
+
+def bundles(content):
+    """Each bundle `content` links, in order."""
+    return BUNDLE.findall(content)
+
+
 PAPER_PARTS = ("bundle", "subnav", "quick-add", "sticky headers", "tab panel")
 
 
 def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
-        '<link rel="stylesheet" href="/static/css/paper.min.css">' in content,
+        bundles(content) == ["main.min.css"],
         bool(re.search(rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>", content)),
         bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),

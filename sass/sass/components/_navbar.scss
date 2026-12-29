@@ -3,8 +3,6 @@
 @use "../skin/kinds";
 @use "../skin/tokens";
 
-// Both bundles import this, so the nav never forked: one design on every page.
-
 // the main menu's height
 $bar: 50px;
 // a menu's row starts here, and its menu that much left of its item

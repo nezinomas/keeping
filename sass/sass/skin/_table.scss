@@ -2,8 +2,6 @@
 @use "../abstracts/variables" as *;
 @use "tokens";
 
-// The paper bundle does not import components/_table: `.main`'s only definition.
-
 // a column group's first column; its callers pass $hair through the header band and
 // $hair-soft down the body and the foot (sass.md *Tables*, *Column groups*)
 @mixin group-rule($colour) {
@@ -293,7 +291,7 @@
 
         @include tokens.signed;
 
-        // the Worth check's mark; its glyph lives here, as the legacy bundle stays frozen
+        // the Worth check's mark
         .bi-check-lg::before {
             content: "\f633";
         }

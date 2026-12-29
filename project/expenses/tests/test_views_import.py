@@ -137,7 +137,9 @@ _REFUSED_CHOICE = (
     "element",
     [
         pytest.param(
-            r'<link rel="stylesheet" href="[^"]*paper\.min\.css">', id="stylesheet"
+            r'<link rel="stylesheet" href="/static/css/main\.min\.css">'
+            r'(?s:(?!.*/static/css/[^"]*\.min\.css))',
+            id="stylesheet",
         ),
         pytest.param(_hook("div", "paper-skin"), id="skin"),
         pytest.param(

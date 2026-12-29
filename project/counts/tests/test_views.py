@@ -22,6 +22,7 @@ from ...core.tests.utils import (
     bar_controls,
     bar_parts,
     both_ways,
+    bundles,
     chart_data,
     count_queries,
     delete_question,
@@ -1122,6 +1123,9 @@ def _empty_page_url(counter):
             id="no_counters_page",
         ),
         pytest.param(_empty_page_url, [], bar_parts, ONE_BAR, id="no_counters_bar"),
+        pytest.param(
+            _empty_page_url, [], bundles, ["main.min.css"], id="no_counters_bundle"
+        ),
         pytest.param(
             _history_url,
             [],

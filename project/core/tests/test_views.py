@@ -743,7 +743,7 @@ def test_an_error_page_names_its_error_with_a_link_home(
     } == {
         "language": ["lt"],
         "title": [title],
-        "stylesheets": ["/static/css/paper.min.css"],
+        "stylesheets": ["/static/css/main.min.css"],
         "pages": 1,
         "label": [title],
         "code": [code],

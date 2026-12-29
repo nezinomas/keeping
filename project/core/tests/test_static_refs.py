@@ -20,8 +20,8 @@ def test_every_static_file_a_template_names_exists():
     assert missing == []
 
 
-def test_every_static_file_the_paper_bundle_draws_exists():
-    bundle = Path(settings.SITE_ROOT) / "static/css/paper.min.css"
+def test_every_static_file_the_bundle_draws_exists():
+    bundle = Path(settings.SITE_ROOT) / "static/css/main.min.css"
     names = CSS_URL.findall(bundle.read_text(encoding="utf-8"))
     missing = [name for name in names if not finders.find(name)]
 

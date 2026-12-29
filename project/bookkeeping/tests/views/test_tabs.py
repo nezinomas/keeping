@@ -112,8 +112,7 @@ def _first_year_offered(content):
 
 def _legacy_hooks(content):
     return re.findall(
-        rf'id="month-page"|hx-target="body"|{hook("month-grid")}|/css/main\.min\.css',
-        content,
+        rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content
     )
 
 
@@ -128,7 +127,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
 
 
 # each tab's page by request: its parts, its title (the year, the month or Detali), the
-# names it is open by, the first year its menu offers, no legacy hook or bundle
+# names it is open by, the first year its menu offers, no legacy hook
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
