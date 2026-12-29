@@ -1782,7 +1782,8 @@ class Expenses(Browser):
                 [(0, "-5,00"), (1, "-0,019")],
                 ("5,02", "", [True]),
             ),
-            # each text the server refuses counts nothing, and " 1,00 " it reads
+            # each text the server refuses counts nothing; it reads " 1,00 " and
+            # "5,00 €"
             (
                 "unread_by_the_server",
                 "maxima",
@@ -1795,8 +1796,9 @@ class Expenses(Browser):
                     (5, "0B1"),
                     (6, "0o7"),
                 ],
-                ("1,00", "", [True]),
+                ("6,00", "", [True]),
             ),
+            ("an_exponent", "maxima", [(0, "1e1")], ("11,62", "", [True])),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
@@ -1809,11 +1811,12 @@ class Expenses(Browser):
 
         assert self._review_totals() == expected
 
-    # the field drops a stray key after the browser's `input`, and the total follows it;
-    # an amount with two marks stays whole, for the server to refuse
+    # the field drops the euro sign after the browser's `input`, and the total follows
+    # it; any other mark stays, for the server to refuse
     @parameterized.expand(
         [
-            ("a_letter", "12,80a", "12.80", "81,35"),
+            ("a_letter", "12,80a", "12.80a", "68,55"),
+            ("the_euro_sign", "€12,80", "12.80", "81,35"),
             ("a_thousands_dot", "1.500,50", "1.500.50", "68,55"),
         ]
     )

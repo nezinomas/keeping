@@ -50,9 +50,8 @@ class DecimalCommaWidget(forms.TextInput):
             # a phone treats a text input as prose, and autocorrect rewrites it
             "autocomplete": "off",
             "spellcheck": "false",
-            # a second mark stays: cut, "1.500,50" would save as 1,50 unsaid
-            "@keyup": "$el.value = $el.value.replace(/,/g, '.')"
-            ".replace(/[^0-9.]/g, '')",
+            # any other mark stays: cut, "-5" would save as 5 unsaid
+            "@keyup": "$el.value = $el.value.replace(/,/g, '.').replace(/[\\s€]/g, '')",
         }
         if attrs:
             default_attrs |= attrs

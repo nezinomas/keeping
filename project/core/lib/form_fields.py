@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 from datetime import date
 
@@ -39,10 +40,11 @@ class CommaFloatField(forms.FloatField):
 
     def to_python(self, value):
         if isinstance(value, str):
-            # float() reads "1_000", the page's own scripts do not
-            if "_" in value:
+            # float() reads "1_000" and "1e3", the page's own scripts do not
+            if re.search(r"[_e]", value, re.IGNORECASE):
                 raise ValidationError(self.error_messages["invalid"], code="invalid")
-            value = value.strip().replace(",", ".")
+            # a pasted text may meet no keyup, which cleans the box the same way
+            value = re.sub(r"[\s€]", "", value).replace(",", ".")
 
         return super().to_python(value)
 

@@ -3,8 +3,11 @@ import time_machine
 from django.urls import reverse
 from parameterized import parameterized
 
+from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import CHART_ARRIVALS, Browser
-from .factories import IncomeFactory
+from ...core.tests.utils import NOT_A_NUMBER, at_least
+from ..models import Income
+from .factories import IncomeFactory, IncomeTypeFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -135,3 +138,31 @@ class Incomes(Browser):
         self.wait_until_idle()
 
         assert search.input_value() == ""
+
+    # a mark the field cut would store another amount: 5,00 or 12,00
+    @parameterized.expand(
+        [
+            ("a_minus", "-5", [], [at_least("0.01")]),
+            ("a_fraction", "1/2", [], [NOT_A_NUMBER]),
+            ("thousands_apart", "€ 1 500,50", [150050], []),
+            ("decimals", "1,500", [150], []),
+        ]
+    )
+    @time_machine.travel("1999-1-1")
+    def test_an_amount_is_stored_as_typed_or_refused(self, _, typed, stored, errors):
+        AccountFactory()
+        IncomeTypeFactory()
+        self.open(reverse("incomes:index"))
+        self.page.locator(f'[hx-get="{reverse("incomes:new")}"]').first.click()
+        self.wait_until_idle()
+        self.page.locator("#id_income_type").select_option(index=1)
+        self.page.locator("#id_price").press_sequentially(typed)
+
+        self.page.locator("#_new").click()
+        self.wait_until_idle()
+        shown = self.page.locator("#mainModal .invalid-feedback").all()
+
+        assert (
+            list(Income.objects.values_list("price", flat=True)),
+            [error.inner_text() for error in shown if error.is_visible()],
+        ) == (stored, errors)

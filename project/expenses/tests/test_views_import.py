@@ -785,7 +785,7 @@ _LINE_OFF_THE_RECEIPT = (
             id="shop_money_below_zero",
         ),
         pytest.param(
-            {"price": "-1e307"},
+            {"price": "-1" + "0" * 307},
             {},
             _error(at_least(-10000000)),
             id="price_far_below_zero",

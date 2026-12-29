@@ -23,7 +23,10 @@
          },
          step(direction) {
              const size = this.steps[this.option] || 1;
-             const from = parseFloat(String(this.quantity).replace(',', '.')) || 0;
+             const text = this.quantity.replace(/,/g, '.').replace(/[\s€]/g, '');
+             // Number() alone reads 0x10 and 1e3, which the server refuses
+             const from = /[^\d.+-]/.test(text) ? NaN : Number(text);
+             if (Number.isNaN(from)) return;
              // a fractional amount plus an integer step leaves 2.4000000000000004
              this.quantity = String(Math.round(Math.max(0, from + direction * size) * 100) / 100);
          }
@@ -67,7 +70,7 @@
                        inputmode="decimal" autocomplete="off" required
                        placeholder="{% translate 'Quantity' %}"
                        x-model="quantity"
-                       @keyup="quantity = quantity.replace(/,/g, '.').replace(/\s/g, '')"
+                       @keyup="quantity = quantity.replace(/,/g, '.').replace(/[\s€]/g, '')"
                        @keydown.up.prevent="step(1)"
                        @keydown.down.prevent="step(-1)">
                 {# hidden and unfocusable, as a native spin button is: the arrow keys are the accessible path #}

@@ -192,6 +192,23 @@ class DrinksQuickAdd(Browser):
             Drink.objects.count(),
         ) == (True, 0)
 
+    @parameterized.expand(
+        [
+            ("unread", "1/2", "1/2"),
+            # pasted, so no key has cleaned the box
+            ("thousands_apart", "1 500,50", "1501.5"),
+            ("emptied", "", "1"),
+        ]
+    )
+    def test_an_arrow_steps_only_from_a_read_amount(self, _, typed, stepped):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        quantity.fill(typed)
+
+        quantity.press("ArrowUp")
+
+        assert quantity.input_value() == stepped
+
     def _save_the_form(self, button):
         with self.page.expect_response(
             lambda r: r.request.method == "POST" and "/drinks/new/" in r.url

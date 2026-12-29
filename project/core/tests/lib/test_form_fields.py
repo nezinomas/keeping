@@ -34,7 +34,11 @@ def test_renders_as_text_input_with_a_dot():
         ("12.1", 12.1),
         ("12,10", 12.1),
         (" 12,1 ", 12.1),
+        # pasted, so no key has cleaned the box
+        ("€ 1\u00a0500,50", 1500.5),
         (12.1, 12.1),
+        # either mark is a decimal one, three digits after it too
+        ("1,500", 1.5),
     ],
 )
 def test_accepts_a_decimal_comma(value, expected):
@@ -45,7 +49,8 @@ def test_accepts_a_decimal_comma(value, expected):
 
 
 # an amount with two marks is never guessed at; float() alone would read "1_000"
-@pytest.mark.parametrize("value", ["abc", "1_000", "1.500,50"])
+# and "1e3"
+@pytest.mark.parametrize("value", ["abc", "1_000", "1e3", "1E3", "1.500,50"])
 def test_rejects_a_non_number(value):
     assert Form(data={"price": value}).errors == {"price": ["Įveskite skaičių."]}
 

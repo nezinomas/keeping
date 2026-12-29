@@ -19,9 +19,9 @@
           recompute() {
               let cents = 0;
               this.$el.querySelectorAll('input[name$=\'-price\']').forEach((el) => {
-                  const text = el.value.replaceAll(',', '.');
-                  {# Number() reads 0x10, 0b1 and 0o7, which the server refuses #}
-                  const val = /[box]/i.test(text) ? NaN : Number(text);
+                  const text = el.value.replaceAll(',', '.').replace(/[\s€]/g, '');
+                  {# Number() reads 0x10, 0b1, 0o7 and 1e3, which the server refuses #}
+                  const val = /[boxe]/i.test(text) ? NaN : Number(text);
                   if (Number.isFinite(val)) cents += Math.trunc(val * 100 + Math.sign(val) * 0.00001);
               });
               this.linesTotal = cents;

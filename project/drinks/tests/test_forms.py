@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import REQUIRED, at_least, at_most
+from ...core.tests.utils import NOT_A_NUMBER, REQUIRED, at_least, at_most
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -69,15 +69,13 @@ def test_quantity_rewrites_a_decimal_comma(main_user, form_class, field):
         'inputmode="decimal"',
         "@keyup=",
         "$el.value.replace(",
-        "[^0-9.]",
+        "/[\\s€]/g",
     ]
     assert [piece for piece in pieces if piece in element] == pieces
 
 
 @pytest.mark.parametrize("typed", ["1.", ".5"])
 def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
-    # the keyup filter leaves digits and dots, so a trailing or leading dot
-    # is reachable and has to parse
     form = DrinkForm(
         user=main_user,
         today=TODAY,
@@ -94,7 +92,7 @@ def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
 def test_a_quantity_with_two_marks_is_refused(main_user, form_class, field):
     form = form_class(user=main_user, today=TODAY, data={field: "1.500.50"})
 
-    assert form.errors[field] == ["Įveskite skaičių."]
+    assert form.errors[field] == [NOT_A_NUMBER]
 
 
 @pytest.mark.parametrize(
@@ -216,6 +214,7 @@ def test_blank_data(main_user, form_class, fields):
         (1974, "wine", 750, (1974, 8)),
         (1974, "vodka", 1000, (1974, 40)),
         (2000, "beer", 1, (2000, 0.005)),
+        (2000, "beer", "€ 1 500,50", (2000, 7.5025)),
         pytest.param(2000, "stdav", 0.5, (2000, 0.5), id="just_above_zero"),
     ],
 )

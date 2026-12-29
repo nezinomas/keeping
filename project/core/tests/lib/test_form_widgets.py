@@ -22,7 +22,7 @@ YEAR = {
     "data-min-year": 1974,
     "data-max-year": 2050,
 }
-KEYUP = "$el.value = $el.value.replace(/,/g, '.').replace(/[^0-9.]/g, '')"
+KEYUP = "$el.value = $el.value.replace(/,/g, '.').replace(/[\\s€]/g, '')"
 DECIMAL = {
     "inputmode": "decimal",
     "autocomplete": "off",

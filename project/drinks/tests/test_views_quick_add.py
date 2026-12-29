@@ -29,21 +29,13 @@ pytestmark = pytest.mark.django_db
             ("beer", 6.25, date(1999, 1, 1)),
             id="a_decimal_comma",
         ),
-        # a leading zero, so its three decimals are no thousands
+        # either mark is a decimal one, three digits after it too
         pytest.param(
             "beer",
             1999,
-            {"quantity": "0.500", "option": "beer", "date": "1999-01-01"},
-            ("beer", 1.25, date(1999, 1, 1)),
-            id="three_decimals_after_a_zero",
-        ),
-        # four digits before the point, so no thousands either
-        pytest.param(
-            "beer",
-            1999,
-            {"quantity": "1500.500", "option": "beer", "date": "1999-01-01"},
-            ("beer", 7.5025, date(1999, 1, 1)),
-            id="three_decimals_after_four_digits",
+            {"quantity": "1.500", "option": "beer", "date": "1999-01-01"},
+            ("beer", 3.75, date(1999, 1, 1)),
+            id="three_decimals",
         ),
         pytest.param(
             "wine",
@@ -109,25 +101,9 @@ def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
     ) == (422, "Kiekis turi būti didesnis už nulį.", 0)
 
 
-UNCLEAR = "Rašykite 1500 arba 1,5: 1.500 galima suprasti dvejopai."
-
-
-@pytest.mark.parametrize(
-    "day, quantity, refusal",
-    [
-        pytest.param(
-            "1980-01-01", "1", "Metai turi būti tarp 1999 ir 2011", id="its_date"
-        ),
-        # thousands or decimals, so not guessed at
-        pytest.param("2010-01-01", "1.500", UNCLEAR, id="a_point"),
-        pytest.param("2010-01-01", "1,500", UNCLEAR, id="a_comma"),
-        pytest.param("2010-01-01", "999.999", UNCLEAR, id="three_digits_before"),
-        pytest.param("2010-01-01", "+1.500", UNCLEAR, id="a_plus"),
-    ],
-)
 @time_machine.travel("2010-01-15")
-def test_quick_add_post_refused_names_its_reason(day, quantity, refusal, client_logged):
-    data = {"option": "beer", "date": day, "quantity": quantity}
+def test_quick_add_post_refused_for_its_date_names_the_date(client_logged):
+    data = {"option": "beer", "date": "1980-01-01", "quantity": "1"}
 
     response = client_logged.post(reverse("drinks:quick_add"), data)
 
@@ -135,7 +111,7 @@ def test_quick_add_post_refused_names_its_reason(day, quantity, refusal, client_
         response.status_code,
         response.content.decode("utf-8"),
         models.Drink.objects.count(),
-    ) == (422, refusal, 0)
+    ) == (422, "Metai turi būti tarp 1999 ir 2011", 0)
 
 
 def quantity_attributes(html):
@@ -151,11 +127,11 @@ def quantity_attributes(html):
     "attribute, value",
     [
         pytest.param("inputmode", "decimal", id="a_decimal_keypad"),
-        # a decimal comma read as a dot, a space between thousands dropped; the rest
-        # stays, for the view to refuse
+        # as core's DecimalCommaWidget cleans its box; the rest stays, for the view to
+        # refuse
         pytest.param(
             "@keyup",
-            "quantity = quantity.replace(/,/g, '.').replace(/\\s/g, '')",
+            "quantity = quantity.replace(/,/g, '.').replace(/[\\s€]/g, '')",
             id="keeps_a_number",
         ),
         # a native spin button is not focusable either; the arrow keys are the path
