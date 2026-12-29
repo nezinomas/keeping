@@ -12,6 +12,12 @@ INSTALLED_APPS = [
 ]
 
 
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "project.config.storage.VersionedStaticFilesStorage"},
+}
+
+
 SHELL_PLUS_PRINT_SQL = True
 
 

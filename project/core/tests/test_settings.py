@@ -11,6 +11,7 @@ import pytest
 from django.conf import Settings, settings
 from django.core import mail
 from django.core.checks.security.base import check_csp_nonce_context_processor
+from django.core.files.storage import FileSystemStorage, StorageHandler
 from django.core.mail.backends import console, smtp
 from django.http import HttpResponse
 from django.middleware.security import SecurityMiddleware
@@ -92,6 +93,13 @@ def test_a_settings_modules_templates_run_the_loaders_it_spells(fresh_import, mo
         running = copy.deepcopy(settings.TEMPLATES[0]["OPTIONS"]["loaders"])
 
     assert (spelled, running) == (COTTON_LOADERS, COTTON_LOADERS)
+
+
+@EACH_RUN_MODULE
+def test_a_settings_module_keeps_uploads_on_disk(settings_of, module):
+    uploads = StorageHandler(settings_of(module).STORAGES)["default"]
+
+    assert type(uploads) is FileSystemStorage
 
 
 def test_production_runs_with_debug_off(production):
