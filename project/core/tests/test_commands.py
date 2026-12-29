@@ -1,8 +1,11 @@
+import os
 from datetime import UTC, date, datetime
 
 import pytest
 from django.core.management import call_command
 from django.core.management.commands.runserver import Command as Runserver
+
+from ...config.management.commands.runserver import Command as DevRunserver
 
 
 def serve(**options):
@@ -89,3 +92,56 @@ def run(args):
 )
 def test_runserver_with_date(args, error, servers, served):
     assert (run(args), served) == (error, servers)
+
+
+@pytest.fixture
+def script(settings, tmp_path):
+    settings.STATICFILES_DIRS = [tmp_path]
+    picker = tmp_path / "picker.js"
+    picker.write_text("draw()")
+    saved = datetime(2026, 3, 15, 12, tzinfo=UTC).timestamp()
+    os.utime(picker, (saved, saved))
+    return "/static/picker.js"
+
+
+def ask(request, **options):
+    """What the dev server's handler answers: its status and `Cache-Control`."""
+    # the tests run with DEBUG off, where only --insecure serves static files
+    handler = DevRunserver().get_handler(insecure_serving=True, **options)
+    started = []
+    handler(request.environ, lambda *answer: started.append(answer)).close()
+    [(status, headers)] = started
+    return status, dict(headers).get("Cache-Control")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "asked, static, answer",
+    [
+        pytest.param({}, True, ("200 OK", "no-cache"), id="first"),
+        pytest.param(
+            {"If-Modified-Since": "Sun, 15 Mar 2026 12:00:00 GMT"},
+            True,
+            ("304 Not Modified", "no-cache"),
+            id="unchanged",
+        ),
+        pytest.param(
+            {"If-Modified-Since": "Mon, 16 Mar 2026 12:00:00 GMT"},
+            True,
+            ("200 OK", "no-cache"),
+            id="an_older_file_put_back",
+        ),
+        # the app answers, which knows no such page
+        pytest.param({}, False, ("404 Not Found", "private"), id="nostatic"),
+    ],
+)
+def test_the_dev_server_has_a_browser_ask_for_each_static_file(
+    rf, script, asked, static, answer
+):
+    assert ask(rf.get(script, headers=asked), use_static_handler=static) == answer
+
+
+@pytest.mark.django_db
+def test_the_dev_server_hands_a_page_to_the_app(rf):
+    # the login redirect
+    assert ask(rf.get("/"), use_static_handler=True) == ("302 Found", "private")

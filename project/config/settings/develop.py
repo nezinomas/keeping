@@ -4,6 +4,8 @@ DEBUG = True
 
 
 INSTALLED_APPS = [
+    # holds the dev `runserver`; before staticfiles, whose own would win
+    "project.config",
     *INSTALLED_APPS,
     "debug_toolbar",
     "django_extensions",
