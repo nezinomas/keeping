@@ -184,6 +184,72 @@ class DrinksQuickAdd(Browser):
             Drink.objects.count(),
         ) == (True, 0)
 
+    def _save_the_form(self, button):
+        with self.page.expect_response(
+            lambda r: r.request.method == "POST" and "/drinks/new/" in r.url
+        ):
+            self.page.locator(f"#mainModal {button}").click()
+        self.wait_until_idle()
+
+    @parameterized.expand(
+        [
+            ("closing", "1", "#_close", False),
+            ("adding_another", "1", "#_new", False),
+            ("refused", "0", "#_close", True),
+        ]
+    )
+    def test_the_sheet_after_a_save_through_more(self, _, stdav, button, is_open):
+        self._open_the_sheet()
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill(stdav)
+
+        self._save_the_form(button)
+        if button == "#_new" or is_open:
+            self._press_the_forms_close()
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+
+        assert (
+            self.more.evaluate("b => Alpine.$data(b).open"),
+            Drink.objects.count(),
+        ) == (is_open, 0 if is_open else 1)
+
+    # left before its answer, so the sheet holds the next drink by then
+    def test_a_late_save_through_more_leaves_the_sheet_as_it_was(self):
+        self._open_the_sheet()
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill("1")
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        held = []
+        self.page.route(
+            "**/drinks/new/", lambda route: held.append((route, route.fetch()))
+        )
+
+        self.page.locator("#mainModal #_close").click()
+        self._escape()
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+        quantity.fill("7")
+        route, answer = held[0]
+        route.fulfill(response=answer)
+        self.wait_until_idle()
+
+        assert (
+            self.more.evaluate("b => Alpine.$data(b).open"),
+            quantity.input_value(),
+            Drink.objects.count(),
+        ) == (True, "7", 1)
+
+    def test_a_refusal_goes_with_its_amount_as_the_drink_type_changes(self):
+        self._open_the_sheet()
+        refusal = self.page.locator(".quick-add__refusal")
+        self.page.locator("[name=quantity].quick-add__qty").fill("0")
+        self.add.click()
+        refusal.wait_for()
+
+        self.page.locator(".quick-add__type select").select_option("wine")
+        self.wait_two_frames()
+
+        assert refusal.is_visible() is False
+
     @parameterized.expand([("escape", _escape), ("click_outside", _click_the_page)])
     def test_the_sheet_closes_by(self, _, leave):
         self._open_the_sheet()

@@ -759,7 +759,7 @@ msgstr "Įrašyti"
 #: .\project\counts\templates\counts\tab_data.html:10
 #: .\project\drinks\forms.py:45 .\project\drinks\forms.py:133
 #: .\project\drinks\services\index_tab.py:149
-#: .\project\drinks\templates\drinks\includes\quick_add.html:66
+#: .\project\drinks\templates\drinks\includes\quick_add.html:68
 #: .\project\drinks\templates\drinks\tab_data.html:12
 msgid "Quantity"
 msgstr "Kiekis"
@@ -942,7 +942,7 @@ msgid "Clear"
 msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
-#: .\project\drinks\templates\drinks\includes\quick_add.html:80
+#: .\project\drinks\templates\drinks\includes\quick_add.html:82
 #: core/templates/cotton/quick_add.html
 msgid "Add"
 msgstr "Pridėti"
@@ -1607,11 +1607,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:85 .\project\templates\base.html:80
+#: .\project\drinks\templates\drinks\includes\quick_add.html:87 .\project\templates\base.html:80
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:96
+#: .\project\drinks\templates\drinks\includes\quick_add.html:98
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
