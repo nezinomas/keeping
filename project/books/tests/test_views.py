@@ -129,6 +129,7 @@ SHELF_SPINE = re.compile(
     + r"[^>]*>\s*"
     + element("button", "reading-shelf__edit")
     + r'(?=[^>]*\btype="button")(?=[^>]*\bhx-target="#mainModal")'
+    + r'(?=[^>]*\bhx-sync="this:drop")'
     + r'[^>]*\bhx-get="(?P<update>[^"]*)"[^>]*>\s*'
     + element("span", "reading-shelf__book")
     + r'[^>]*\bid="(?P<title_id>[^"]*)"[^>]*>„(?P<title>[^<]*)”</span>\s*'

@@ -21,7 +21,7 @@
 
         {% for object in object_list %}
 
-        <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
+        <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" hx-sync="this:drop" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
             {# cotton's lead_cell.html written out: a render per row would slow a year's list #}
             <td class="text-left main__date{% if object.exception %} exception{% endif %}">
                 <span class="lead-cell">
