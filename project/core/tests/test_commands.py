@@ -1,3 +1,4 @@
+import gc
 import os
 from datetime import UTC, date, datetime
 
@@ -105,43 +106,68 @@ def script(settings, tmp_path):
 
 
 def ask(request, **options):
-    """What the dev server's handler answers: its status and `Cache-Control`."""
+    """What the dev server's handler answers: its status, `Cache-Control` and body."""
     # the tests run with DEBUG off, where only --insecure serves static files
     handler = DevRunserver().get_handler(insecure_serving=True, **options)
     started = []
-    handler(request.environ, lambda *answer: started.append(answer)).close()
+    answer = handler(request.environ, lambda *line: started.append(line))
+    body = b"".join(answer)
+    answer.close()
     [(status, headers)] = started
-    return status, dict(headers).get("Cache-Control")
+    return status, dict(headers).get("Cache-Control"), body
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "asked, static, answer",
+    "asked, answer",
     [
-        pytest.param({}, True, ("200 OK", "no-cache"), id="first"),
+        pytest.param({}, ("200 OK", "no-cache", b"draw()"), id="first"),
         pytest.param(
             {"If-Modified-Since": "Sun, 15 Mar 2026 12:00:00 GMT"},
-            True,
-            ("304 Not Modified", "no-cache"),
+            ("304 Not Modified", "no-cache", b""),
             id="unchanged",
+        ),
+        # Wed sorts after the file's Sun: dates compared as text would answer 304
+        pytest.param(
+            {"If-Modified-Since": "Wed, 11 Mar 2026 12:00:00 GMT"},
+            ("200 OK", "no-cache", b"draw()"),
+            id="edited_since",
         ),
         pytest.param(
             {"If-Modified-Since": "Mon, 16 Mar 2026 12:00:00 GMT"},
-            True,
-            ("200 OK", "no-cache"),
+            ("200 OK", "no-cache", b"draw()"),
             id="an_older_file_put_back",
         ),
-        # the app answers, which knows no such page
-        pytest.param({}, False, ("404 Not Found", "private"), id="nostatic"),
     ],
 )
 def test_the_dev_server_has_a_browser_ask_for_each_static_file(
-    rf, script, asked, static, answer
+    rf, script, asked, answer
 ):
-    assert ask(rf.get(script, headers=asked), use_static_handler=static) == answer
+    assert ask(rf.get(script, headers=asked), use_static_handler=True) == answer
 
 
 @pytest.mark.django_db
-def test_the_dev_server_hands_a_page_to_the_app(rf):
-    # the login redirect
-    assert ask(rf.get("/"), use_static_handler=True) == ("302 Found", "private")
+def test_the_dev_server_closes_an_unchanged_file_it_does_not_send(rf, script, recwarn):
+    held = {"If-Modified-Since": "Sun, 15 Mar 2026 12:00:00 GMT"}
+
+    ask(rf.get(script, headers=held), use_static_handler=True)
+
+    # Python warns of a file dropped while open, once it collects the answer
+    gc.collect()
+    left_open = [str(w.message) for w in recwarn if "picker.js" in str(w.message)]
+    assert left_open == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "path, static, answer",
+    [
+        pytest.param("/", True, ("302 Found", "private"), id="login_redirect"),
+        pytest.param(
+            "/static/picker.js", False, ("404 Not Found", "private"), id="nostatic"
+        ),
+    ],
+)
+@pytest.mark.usefixtures("script")
+def test_the_dev_server_hands_a_request_to_the_app(rf, path, static, answer):
+    assert ask(rf.get(path), use_static_handler=static)[:2] == answer
