@@ -1,5 +1,6 @@
 {% load i18n quick_add %}
 
+{# a dialog over the sheet takes its own Escape, held too, and clicks, so *More* has the focus back; a click may have closed the dialog already, so its target tells #}
 <c-quick-add id="quick-add"
      x-data="{
          open: false,
@@ -20,11 +21,11 @@
              this.quantity = String(Math.round(Math.max(0, from + direction * size) * 100) / 100);
          }
      }"
-     @keydown.window.escape="open = false">
+     @keydown.window.escape="$event.repeat || document.querySelector(':modal') || (open = false)">
 
     <c-slot name="sheet">
     <div class="quick-add__sheet" x-show="open" x-cloak x-transition
-         @click.outside="open = false">
+         @click.outside="$event.target.closest('dialog') || (open = false)">
         <form hx-post="{% url 'drinks:quick_add' %}"
               hx-swap="none"
               hx-sync="this:drop"

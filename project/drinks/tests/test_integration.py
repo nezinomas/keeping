@@ -95,6 +95,51 @@ class DrinksQuickAdd(Browser):
 
         assert (quantity.is_visible(), quantity.input_value()) == (True, "3")
 
+    def _escape(self):
+        self.page.keyboard.press("Escape")
+
+    # the key's repeat lands on the page, once the first press has closed the form
+    def _hold_escape(self):
+        self.page.keyboard.down("Escape")
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+        self.page.keyboard.down("Escape")
+
+    def _press_the_forms_close(self):
+        self.page.locator("#mainModal .modal-close").first.click()
+
+    def _click_the_page(self):
+        self.page.locator(".subnav").click(position={"x": 1, "y": 1})
+
+    @parameterized.expand(
+        [
+            ("escape", _escape),
+            ("escape_held", _hold_escape),
+            ("close_button", _press_the_forms_close),
+        ]
+    )
+    def test_the_sheet_outlives_the_form_more_opened(self, _, leave):
+        self._open_the_sheet()
+        self.more.press("Enter")
+        self.page.wait_for_selector("#mainModal .modal-form")
+        self.wait_until_idle()
+
+        leave(self)
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+
+        # the state, not the look: a closing sheet is in sight until it has faded
+        assert self.more.evaluate(
+            "b => [Alpine.$data(b).open, b === document.activeElement]"
+        ) == [True, True]
+
+    @parameterized.expand([("escape", _escape), ("click_outside", _click_the_page)])
+    def test_the_sheet_closes_by(self, _, leave):
+        self._open_the_sheet()
+        self.more.wait_for()
+
+        leave(self)
+
+        assert self.more.evaluate("b => Alpine.$data(b).open") is False
+
     # the drink form stops a post from a closing sheet, *More* is none
     def test_more_opens_the_modal_from_a_closing_sheet(self):
         self._open_the_sheet()
