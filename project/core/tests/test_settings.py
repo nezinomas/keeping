@@ -240,6 +240,14 @@ MANAGE_ARGS = [
     "'from django.conf import settings; print(settings.SETTINGS_MODULE)']; "
     "runpy.run_path('manage.py', run_name='__main__')",
 ]
+RUNSERVER_ARGS = [
+    "manage.py",
+    "shell",
+    "--no-imports",
+    "-c",
+    "from django.core.management import get_commands; "
+    "print(get_commands()['runserver'])",
+]
 ENV_WITHOUT_SETTINGS_MODULE = {
     k: v for k, v in os.environ.items() if k != "DJANGO_SETTINGS_MODULE"
 }
@@ -256,12 +264,16 @@ ENTRY_POINT_RUNS = {
         MANAGE_ARGS,
         {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": SERVER_MODULE},
     ),
+    "runserver": (
+        RUNSERVER_ARGS,
+        {**ENV_WITHOUT_SETTINGS_MODULE, "DJANGO_SETTINGS_MODULE": DEVELOP},
+    ),
 }
 
 
 @pytest.fixture(name="entry_point_runs", scope="module")
 def fixture_entry_point_runs():
-    # the four interpreters start at once: each pays a Django start-up
+    # the five interpreters start at once: each pays a Django start-up
     processes = {
         name: subprocess.Popen(
             [sys.executable, *args],
@@ -301,3 +313,7 @@ def test_an_entry_point_runs_the_servers_settings_module_else_the_conf_files(
     entry_point_runs, run, printed
 ):
     assert entry_point_runs[run] == (0, "", printed)
+
+
+def test_develop_runs_the_projects_runserver(entry_point_runs):
+    assert entry_point_runs["runserver"] == (0, "", ["project.config"])
