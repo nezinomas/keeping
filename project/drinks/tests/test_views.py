@@ -491,7 +491,7 @@ def test_tab_titles_its_panels(seeded_tabs, tab, titles):
             ],
             # the Converted table's rows exist only while the breakdown has data
             (
-                r"<tr>\s*<td\b[^>]*>Alus, 0.5L</td>\s*"
+                r"<tr>\s*<td\b[^>]*>Alus, 0,5L</td>\s*"
                 rf"{FILLED_FIGURE}0,40</td>"
                 rf"(?:\s*{FIGURE_STATE}){{3}}\s*</tr>",
                 rf"<tr {hook('main__total')}>\s*<td\b[^>]*>Std Av</td>",

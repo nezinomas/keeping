@@ -110,15 +110,16 @@ def test_get_cards_carries_the_per_drinking_day_card():
 @pytest.mark.parametrize(
     "stdav, value, state",
     [
-        pytest.param(7.9, "7.9", "high", id="above_the_heavy_threshold"),
-        pytest.param(4.0, "4.0", "low", id="below_it"),
+        # a half rounds up
+        pytest.param(7.25, "7,3", "high", id="above_the_heavy_threshold"),
+        pytest.param(4.0, "4,0", "low", id="below_it"),
         # the Heavy day rule is a strict `>`, and this card must not disagree with it
-        pytest.param(6.0, "6.0", "low", id="at_it_is_not_heavy"),
+        pytest.param(6.0, "6,0", "low", id="at_it_is_not_heavy"),
         # vodka of 30, 110 and 10 ml, 6.000000000000001 in floats
-        pytest.param(1.2 + 4.4 + 0.4, "6.0", "low", id="at_it_split_over_drinks"),
+        pytest.param(1.2 + 4.4 + 0.4, "6,0", "low", id="at_it_split_over_drinks"),
         # 415 ml of beer and 368 ml of wine, 6.00033
         pytest.param(
-            2.075 + 368 * 8 / 750, "6.0", "high", id="a_rise_too_small_to_show"
+            2.075 + 368 * 8 / 750, "6,0", "high", id="a_rise_too_small_to_show"
         ),
     ],
 )
@@ -179,7 +180,7 @@ def test_build_reads_std_av_whatever_the_drink_type(main_user):
     assert chart.intensity[0] == 7.9
     assert chart.text["intensity_unit"] == "Std Av"
     assert chart.heavy_threshold == 6.0
-    assert actual["cards"][0].value == "7.9"
+    assert actual["cards"][0].value == "7,9"
     assert actual["cards"][0].unit == "Std Av"
 
 
@@ -204,4 +205,4 @@ def test_habits_tab_build_reads_no_drink_dated_after_today(main_user):
     actual = HabitsTab.build(main_user, 1999, date(1999, 1, 19))
 
     assert actual["chart_weekday"].drinking_day_share[0] == 100.0
-    assert actual["cards"][0].value == "5.0"
+    assert actual["cards"][0].value == "5,0"

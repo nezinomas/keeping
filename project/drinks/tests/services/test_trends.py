@@ -152,9 +152,9 @@ def test_each_period_card_reads_its_own_days():
     cards = TrendsBuilder(stats).get_cards()[:3]
 
     assert [card.note for card in cards] == [
-        "257.0 / 66.0 Std Av",
-        "455.0 / 8.0 Std Av",
-        "479.0 / 32.0 Std Av",
+        "257,0 / 66,0 Std Av",
+        "455,0 / 8,0 Std Av",
+        "479,0 / 32,0 Std Av",
     ]
 
 
@@ -162,8 +162,8 @@ def test_each_period_card_reads_its_own_days():
 ten_against_five = pytest.mark.parametrize(
     "drink_type, note",
     [
-        pytest.param("beer", "2.0 / 1.0 L", id="beer"),
-        pytest.param("stdav", "10.0 / 5.0 Std Av", id="stdav"),
+        pytest.param("beer", "2,0 / 1,0 L", id="beer"),
+        pytest.param("stdav", "10,0 / 5,0 Std Av", id="stdav"),
     ],
 )
 
@@ -182,7 +182,7 @@ def test_ytd_card_note_follows_the_selected_drink_type(drink_type, note):
 
     assert (card.title, card.value, card.unit, card.note) == (
         "Šiemet vs pernai",
-        "100.0",
+        "100,0",
         "%",
         note,
     )
@@ -207,10 +207,64 @@ def test_forecast_card_note_separates_the_limit_from_the_difference(converter):
 
     # 200 ml over 365 days is 73 l; 2 l by day 60 paces 12.17 l, 83.3 % under it
     assert (card.value, card.unit, card.note) == (
-        "12.2",
+        "12,2",
         "L",
-        "Riba: 73.0 L / -83.3%",
+        "Riba: 73,0 L / -83,3%",
     )
+
+
+@pytest.mark.parametrize(
+    "stdav, limit, value, note",
+    [
+        # 0.25 Std Av on each of 365 days is 91.25, against 1.25 of them, 456.25
+        pytest.param(
+            1, DailyLimit(1.25), "91,3", "Riba: 456,3 Std Av / -80,0%", id="the_totals"
+        ),
+        # 0.9375 a day is 6.25 % under 1
+        pytest.param(
+            3.75, DailyLimit(1), "342,2", "Riba: 365,0 Std Av / -6,3%", id="the_percent"
+        ),
+        pytest.param(1, NoDailyLimit(), "91,3", "Riba nenustatyta", id="no_limit"),
+    ],
+)
+def test_forecast_card_rounds_a_half_up(stdav, limit, value, note):
+    stats = TrendStats(
+        DrinkConverter("stdav"),
+        current_daily=[_row(date(2026, 1, 4), stdav)],
+        limit=limit,
+        year=2026,
+        today=date(2026, 1, 4),
+    )
+
+    card = TrendsBuilder(stats).get_cards()[4]
+
+    assert (card.value, card.note) == (value, note)
+
+
+@pytest.mark.parametrize(
+    "drink_type, recent, before, value, note",
+    [
+        pytest.param("stdav", 2.25, 1.25, "80,0", "2,3 / 1,3 Std Av", id="the_sums"),
+        # rounded in the unit it is drawn in, not in Std Av first
+        pytest.param("beer", 2.25, 1.25, "80,0", "0,5 / 0,3 L", id="in_litres"),
+        # 6.25 %
+        pytest.param("stdav", 17, 16, "6,3", "17,0 / 16,0 Std Av", id="the_percent"),
+    ],
+)
+def test_period_card_rounds_a_half_up(drink_type, recent, before, value, note):
+    stats = TrendStats(
+        DrinkConverter(drink_type),
+        current_daily=[
+            _row(date(2026, 2, 25), recent),
+            _row(date(2026, 2, 10), before),
+        ],
+        year=2026,
+        today=date(2026, 3, 1),
+    )
+
+    card = TrendsBuilder(stats).get_cards()[0]
+
+    assert (card.value, card.note) == (value, note)
 
 
 @pytest.mark.parametrize("target, state", [(100, HIGH), (300, LOW)])
@@ -235,20 +289,20 @@ def test_forecast_card_level_reads_the_pace_against_the_limit(converter, target,
         pytest.param(
             10,
             [],
-            ("2.0", "", "L / Nėra praėjusių metų", "neutral"),
+            ("2,0", "", "L / Nėra praėjusių metų", "neutral"),
             id="no_last_year",
         ),
         # last year's only Drink is a day past the date it is read to
         pytest.param(
             10,
             [_row(date(2025, 3, 2), 5)],
-            ("2.0", "", "2.0 / 0.0 L", "worsening"),
+            ("2,0", "", "2,0 / 0,0 L", "worsening"),
             id="dry_to_date",
         ),
         pytest.param(
             0,
             [_row(date(2025, 3, 2), 5)],
-            ("0.0", "", "0.0 / 0.0 L", "improving"),
+            ("0,0", "", "0,0 / 0,0 L", "improving"),
             id="both_dry_to_date",
         ),
     ],
@@ -284,7 +338,7 @@ def test_period_card_note_follows_the_selected_drink_type(drink_type, note):
 
     card = TrendsBuilder(stats).get_cards()[0]
 
-    assert (card.value, card.unit, card.note) == ("100.0", "%", note)
+    assert (card.value, card.unit, card.note) == ("100,0", "%", note)
 
 
 @pytest.mark.parametrize(
@@ -316,7 +370,7 @@ def test_period_card_level_figure_follows_the_selected_drink_type():
         TrendStats(DrinkConverter("beer"), rows, year=2026, today=date(2026, 3, 1))
     ).get_cards()[0]
 
-    assert card.value == "2.0"
+    assert card.value == "2,0"
 
 
 def test_forecast_card_without_a_limit_says_so_beside_its_figure(converter):
@@ -330,7 +384,7 @@ def test_forecast_card_without_a_limit_says_so_beside_its_figure(converter):
     card = TrendsBuilder(stats).get_cards()[4]
 
     # 2 l by day 60, paced over 365
-    assert (card.value, card.unit, card.note) == ("12.2", "L", "Riba nenustatyta")
+    assert (card.value, card.unit, card.note) == ("12,2", "L", "Riba nenustatyta")
 
 
 @pytest.mark.django_db
@@ -345,7 +399,7 @@ def test_trends_tab_build_reads_each_year_as_its_own(main_user):
     cumulative = result["chart_cumulative"]
     assert (cumulative.this_year[-1], cumulative.last_year[-1]) == (3.0, 2.0)
     # this year's total, then last year's
-    assert result["cards"][3].note == "3.0 / 2.0 Std Av"
+    assert result["cards"][3].note == "3,0 / 2,0 Std Av"
 
 
 @pytest.mark.django_db

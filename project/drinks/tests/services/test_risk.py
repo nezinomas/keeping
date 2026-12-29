@@ -104,16 +104,16 @@ def test_each_bar_carries_its_risk_band(chart, figures, empty_after):
     "title, stdav, value, state, note",
     [
         pytest.param(
-            *("Ši savaitė", 3, "3.0", "low", "Mažos rizikos riba: 11.2 Std Av"),
+            *("Ši savaitė", 3, "3,0", "low", "Mažos rizikos riba: 11,2 Std Av"),
             id="this_week_low",
         ),
         pytest.param(
-            *("Ši savaitė", 30, "30.0", "high", "Mažos rizikos riba: 11.2 Std Av"),
+            *("Ši savaitė", 30, "30,0", "high", "Mažos rizikos riba: 11,2 Std Av"),
             id="this_week_high",
         ),
         # the whole week, Monday to Sunday, though it is still running
         pytest.param(
-            *("Blogiausia savaitė", 30, "30.0", "high", "2026-02-09 – 2026-02-15"),
+            *("Blogiausia savaitė", 30, "30,0", "high", "2026-02-09 – 2026-02-15"),
             id="worst_week_high",
         ),
     ],
@@ -175,7 +175,7 @@ def test_weeks_over_guideline_card_reads_against_last_year(
     assert (card.state, card.show_icon, card.note) == (state, show_icon, note)
     # the definition and the key to the two numbers are separate paragraphs
     assert card.explanation == (
-        "Savaitės, kurių suma viršija mažos rizikos ribą (11.2 Std Av).",
+        "Savaitės, kurių suma viršija mažos rizikos ribą (11,2 Std Av).",
         *explained,
     )
 
@@ -236,11 +236,11 @@ def test_risk_tab_build_reads_each_year_as_its_own(main_user):
 @pytest.mark.parametrize(
     "year, today, this_week, over, heavy",
     [
-        pytest.param(2027, "2027-01-01", "23.0", "1 / 1", "0 / 0", id="its_first_week"),
-        pytest.param(2026, "2027-01-01", "23.0", "2 / 1", "1 / 0", id="its_last_week"),
+        pytest.param(2027, "2027-01-01", "23,0", "1 / 1", "0 / 0", id="its_first_week"),
+        pytest.param(2026, "2027-01-01", "23,0", "2 / 1", "1 / 0", id="its_last_week"),
         # the Drink of 1 January is dated ahead, and last year is read to 31 December
         pytest.param(
-            2026, "2026-12-31", "20.0", "2 / 0", "1 / 0", id="its_last_week_running"
+            2026, "2026-12-31", "20,0", "2 / 0", "1 / 0", id="its_last_week_running"
         ),
     ],
 )
@@ -260,7 +260,9 @@ def test_risk_tab_build_reads_a_week_across_new_year_whole(
     assert _card(cards, "Ši savaitė").value == this_week
     worst = _card(cards, "Blogiausia savaitė")
     assert (worst.value, worst.note) == (this_week, "2026-12-28 – 2027-01-03")
-    assert weekly.data[weekly.categories.index("2026-12-28")] == float(this_week)
+    assert weekly.data[weekly.categories.index("2026-12-28")] == float(
+        this_week.replace(",", ".")
+    )
     assert _card(cards, "Savaitės virš ribos").note == over
     # a day of the year beside it counts in the week alone
     assert _card(cards, "Rizikingo vartojimo dienos").note == heavy
@@ -271,7 +273,7 @@ def test_risk_tab_build_handles_no_data(main_user):
     result = RiskTab.build(main_user, 2026, date(2026, 3, 1))
 
     assert [(card.value, card.state) for card in result["cards"]] == [
-        ("0.0", "low"),
+        ("0,0", "low"),
         ("", "empty"),
         ("0", "neutral"),
         ("0", "neutral"),
@@ -299,7 +301,7 @@ def test_risk_tab_build_reads_std_av_whatever_the_drink_type(main_user):
     assert heavy.data[1] == 1
 
     cards = result["cards"]
-    assert _card(cards, "Blogiausia savaitė").value == "15.0"
+    assert _card(cards, "Blogiausia savaitė").value == "15,0"
     assert _card(cards, "Blogiausia savaitė").state == "medium"
     assert _card(cards, "Rizikingo vartojimo dienos").value == "1"
     assert _card(cards, "Savaitės virš ribos").value == "1"
