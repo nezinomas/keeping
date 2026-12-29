@@ -9,7 +9,6 @@
 }
 
 
-// the error is absolute, so it cannot shove the inputs; margin-bottom reserves its room
 @mixin chart-controls {
     display: flex;
     flex-wrap: wrap;
@@ -23,27 +22,41 @@
         display: flex;
         align-items: stretch;
         gap: calc($gap / 3);
-
-        > div {
-            position: relative;
-        }
     }
 
+    // the containment wraps the error at its field's width instead of widening the field
     .invalid-feedback {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        width: max-content;
         margin-top: 0.15rem;
-        white-space: nowrap;
+        contain: inline-size;
     }
 
+    // centred on the fields, not on a line an error has made taller
     .controls-divider {
-        align-self: center;
+        align-self: flex-start;
         width: 1px;
         height: 1.75rem;
-        margin: 0 calc($gap / 4);
-        background: $border-color-light;
+        margin: calc((40px - 1.75rem) / 2) calc($gap / 4) 0;
+        background: $hair;
+    }
+
+    // as the search row: the fields fill a line, the buttons after them take the next
+    @include phone {
+        justify-content: flex-start;
+
+        form {
+            display: contents;
+
+            > div {
+                flex: 1 1 calc(50% - $gap / 6);
+            }
+        }
+
+        // the years' buttons end their line here
+        .controls-divider {
+            width: 100%;
+            height: 0;
+            margin: 0;
+        }
     }
 }
 
