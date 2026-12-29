@@ -107,21 +107,37 @@ class DrinksQuickAdd(Browser):
     def _press_the_forms_close(self):
         self.page.locator("#mainModal .modal-close").first.click()
 
+    # it shuts its dialog before the page hears the press; the form's button shuts the
+    # form after
+    def _press_the_launchers_close(self):
+        self.page.locator(".launcher__close").click()
+
+    def _open_the_form(self):
+        self.more.press("Enter")
+        self.page.wait_for_selector("#mainModal .modal-form")
+        self.wait_until_idle()
+
+    def _open_the_launcher(self):
+        # a phone's width, where its close button shows
+        self.page.set_viewport_size({"width": 360, "height": 800})
+        # the launcher shuts on a turn past its width
+        self.wait_two_frames()
+        self.more.press("Control+k")
+
     def _click_the_page(self):
         self.page.locator(".subnav").click(position={"x": 1, "y": 1})
 
     @parameterized.expand(
         [
-            ("escape", _escape),
-            ("escape_held", _hold_escape),
-            ("close_button", _press_the_forms_close),
+            ("escape", _open_the_form, _escape),
+            ("escape_held", _open_the_form, _hold_escape),
+            ("close_button", _open_the_form, _press_the_forms_close),
+            ("launchers_close_button", _open_the_launcher, _press_the_launchers_close),
         ]
     )
-    def test_the_sheet_outlives_the_form_more_opened(self, _, leave):
+    def test_the_sheet_outlives_a_dialog_over_it(self, _, open_over, leave):
         self._open_the_sheet()
-        self.more.press("Enter")
-        self.page.wait_for_selector("#mainModal .modal-form")
-        self.wait_until_idle()
+        open_over(self)
 
         leave(self)
         self.page.wait_for_selector("#mainModal .modal-form", state="detached")
@@ -134,7 +150,6 @@ class DrinksQuickAdd(Browser):
     @parameterized.expand([("escape", _escape), ("click_outside", _click_the_page)])
     def test_the_sheet_closes_by(self, _, leave):
         self._open_the_sheet()
-        self.more.wait_for()
 
         leave(self)
 
@@ -156,6 +171,8 @@ class DrinksQuickAdd(Browser):
         self.page.locator(".quick-add__pill").click()
         self.add = self.page.locator(".quick-add__sheet button[type=submit]")
         self.more = self.page.locator(".quick-add__sheet form > button[type=button]")
+        # a key pressed on it before it shows goes to the pill
+        self.more.wait_for()
 
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")
