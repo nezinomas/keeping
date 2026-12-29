@@ -32,6 +32,8 @@ class Modal {
         this.#focusForm();
         // the browser scrolls it back to where the last form was left
         this.container.scrollTop = 0;
+        // a refusal answered after its form was closed
+        this.#showFirstError();
     }
 
     // a field with its message, or a line about the whole form

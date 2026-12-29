@@ -1151,21 +1151,31 @@ class Expenses(Browser):
     def _leave_every_field_out(self):
         self._scroll_the_dialog("dialog.scrollHeight")
 
+    def _submit_and_leave(self):
+        self.race(
+            reverse("expenses:new"),
+            self.page.locator("#_new").click,
+            self._press_escape,
+            "() => !document.querySelector('#mainModalContainer').open",
+        )
+
+    # the late answer opens the closed dialog again
     @parameterized.expand(
         [
-            ("below", _leave_the_price_out),
-            ("above", _leave_every_field_out),
+            ("below", _leave_the_price_out, lambda self: self._submit_new()),
+            ("above", _leave_every_field_out, lambda self: self._submit_new()),
+            ("answered_late", _leave_the_price_out, _submit_and_leave),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_refused_save_shows_its_first_error(self, _, fill):
+    def test_a_refused_save_shows_its_first_error(self, _, fill, save):
         AccountFactory()
         ExpenseNameFactory()
         self.page.set_viewport_size({"width": 1280, "height": 400})
         self._open_an_insert_form()
         fill(self)
 
-        self._submit_new()
+        save(self)
         self.wait_two_frames()
 
         error = self.page.locator("#mainModal .invalid-feedback").first
