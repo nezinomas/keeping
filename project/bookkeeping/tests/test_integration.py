@@ -3419,24 +3419,22 @@ class BookkeepingDetailedSorts(_Webtest):
 
         assert loading == 1
 
-    # the login page, answered in the table's place, names no order
     @time_machine.travel("1999-06-15")
-    def test_a_sort_pressed_once_logged_out_leaves_the_address(self):
+    def test_a_sort_pressed_once_logged_out_tells_the_login_the_address_left(self):
         self._open_a_table_of_each_tab("expenses")
         _sorts("namai", "3")(self)
         self.wait_until_idle()
         self.page.context.clear_cookies()
 
         _sorts("maistas", "title")(self)
-        self.wait_until_idle()
+        self.page.wait_for_url("**/login/**")
 
-        assert self.page.evaluate(ADDRESS_AND_ORDERS) == [
-            "/detailed/expenses/?order-namai=3",
-            {"namai": "3"},
-        ]
+        assert self.page.locator("input[name=next]").input_value() == (
+            "/detailed/expenses/?order-namai=3"
+        )
 
     def _draw_a_page_without_a_tab(self) -> list[str]:
-        """A login page, say, drawn into the Tab; the errors the page throws."""
+        """An answer that is no Tab, drawn in its place; the errors the page throws."""
         errors = self._open_a_table_of_each_tab("incomes")
         self.page.route(
             "**/detailed/savings/",

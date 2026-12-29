@@ -18,12 +18,6 @@
         }
 
         const order = new URL(history.path, location.href).searchParams.get('order');
-        // the login page, answered in place of the table
-        if (!order) {
-            event.preventDefault();
-            return;
-        }
-
         const address = new URL(location.href);
         address.searchParams.set(field.name, order);
         history.path = address.pathname + address.search;
@@ -43,13 +37,15 @@
     }
 
     function giveTheOpenTab(address) {
-        // a login page drawn into the Tab leaves none open
+        // an answer that is no Tab, drawn in its place, leaves none open
         const open = document.getElementById('tab-reload')?.dataset.tab;
-        if (open) {
-            // the reload too: a table a delete took away has no field to send its order
-            for (const id of [`tab-${open}`, 'tab-reload']) {
-                document.getElementById(id).setAttribute('hx-get', address);
-            }
+        if (!open) {
+            return;
+        }
+
+        // the reload too: a table a delete took away has no field to send its order
+        for (const id of [`tab-${open}`, 'tab-reload']) {
+            document.getElementById(id).setAttribute('hx-get', address);
         }
     }
 })();

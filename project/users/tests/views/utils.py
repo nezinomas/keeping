@@ -9,6 +9,19 @@ def delete_url(user):
     return reverse("users:settings_users_delete", kwargs={"pk": user.pk})
 
 
+ANN_LOGIN = {"username": "ann", "password": "ann-pass"}
+
+
+def as_ann(user):
+    user.username = ANN_LOGIN["username"]
+    user.email = "ann@ann.lt"
+    user.set_password(ANN_LOGIN["password"])
+    user.save()
+    user.journal.title = "ann's books"
+    user.journal.save()
+    return user
+
+
 SIGNUP = {
     "username": "john",
     "email": "john@dot.com",

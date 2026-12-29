@@ -27,27 +27,14 @@ from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
 from ..factories import UserFactory
-from .utils import SIGNUP, delete_url, year_cover
+from .utils import ANN_LOGIN, SIGNUP, as_ann, delete_url, year_cover
 
 pytestmark = pytest.mark.django_db
 
 
-ANN_LOGIN = {"username": "ann", "password": "ann-pass"}
-
-
-def _as_ann(user):
-    user.username = ANN_LOGIN["username"]
-    user.email = "ann@ann.lt"
-    user.set_password(ANN_LOGIN["password"])
-    user.save()
-    user.journal.title = "ann's books"
-    user.journal.save()
-    return user
-
-
 @pytest.fixture
 def ann(main_user):
-    return _as_ann(main_user)
+    return as_ann(main_user)
 
 
 @pytest.fixture
@@ -58,7 +45,7 @@ def ann_logged(client, ann):
 
 def _ann_logs_in_with(year, month):
     def act(client):
-        _as_ann(UserFactory(year=year, month=month))
+        as_ann(UserFactory(year=year, month=month))
         return client.post(reverse("users:login"), ANN_LOGIN, follow=True)
 
     return act

@@ -2303,7 +2303,7 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:293
+#: .\project\users\views.py:286
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
