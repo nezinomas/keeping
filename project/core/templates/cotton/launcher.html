@@ -1,4 +1,4 @@
-{% load i18n quick_add %}<c-vars open_tab="" />
+{% load i18n quick_add %}
 {% translate 'What to add?' as question %}
 <dialog id="launcher" class="launcher" aria-label="{{ question }}">
     {# a phone's: a sheet with a way out and the page's own adds, no filter #}
@@ -13,12 +13,12 @@
         <p id="launcher-page" class="launcher__heading">{% translate 'On this page' %}</p>
         {{ slot }}
     </div>
-    {% launcher_groups open_tab as groups %}
+    {% launcher_groups as groups %}
     {% for key, title, rows in groups %}
     <div role="group" aria-labelledby="launcher-{{ key }}" class="launcher__group">
         <p id="launcher-{{ key }}" class="launcher__heading">{{ title }}</p>
-        {% for row, on_open_tab in rows %}
-        <button type="button" class="launcher__row"{% include "core/includes/form_press.html" with url=row.url open_tab=on_open_tab %}>{{ row.listed }}</button>
+        {% for row in rows %}
+        <button type="button" class="launcher__row"{% include "core/includes/form_press.html" with url=row.url %}>{{ row.listed }}</button>
         {% endfor %}
     </div>
     {% endfor %}

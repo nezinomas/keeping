@@ -1,1 +1,0 @@
- data-url="{{ url }}" @click="htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), {source: $el, target: '#mainModal'})"{# a queue per Tab: a second press is dropped, one on another Tab asks for its form #} :hx-sync="`#tab-${tab}:drop`"

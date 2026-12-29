@@ -2,7 +2,7 @@ import re
 
 import pytest
 import time_machine
-from django.urls import include, path, reverse
+from django.urls import reverse
 
 from ...add_actions import ADD_ACTIONS, AddAction
 from ...context import yday
@@ -22,26 +22,17 @@ PAGE = {
     "tab": "data",
     "action": "income",
     "pk": 9,
-    "open_tab": "open_tab",
     "short": "short",
     "row": {"url": "/row/", "label": "row", "short": "row"},
 }
 
-# the sample actions' addresses: core's own, and one naming an object and a Tab
-urlpatterns = [
-    path("", include("project.core.urls")),
-    path("<int:pk>/new/<slug:tab>/", lambda request: None, name="sample"),
-]
-
 
 @pytest.fixture
-def sample_actions(monkeypatch, settings):
-    settings.ROOT_URLCONF = __name__
+def sample_actions(monkeypatch):
     rows = {
         "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
         "page": AddAction("core:modal_image", "Eiti", page=True),
         "wordy": AddAction("core:modal_image", "Ilgas"),
-        "tabbed": AddAction("sample", "Įrašas", tab="index"),
         "grouped": AddAction("core:modal_image", "Sąrašo", group="line"),
     }
     for key, row in rows.items():
@@ -86,18 +77,6 @@ def sample_actions(monkeypatch, settings):
             'type="button" {shown}data-listed hx-get="/modal/image/" '
             'hx-target="#mainModal" hx-sync="this:drop"',
             id="pill-listed",
-        ),
-        # a queue per Tab: one on the pill would drop a press made on another Tab
-        pytest.param(
-            "pill",
-            'action="tabbed" :pk="7" open_tab',
-            "button",
-            "Įrašas",
-            'type="button" {shown}data-url="/7/new/TAB/" '
-            "@click=\"htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), "
-            "{{source: $el, target: '#mainModal'}})\" "
-            ':hx-sync="`#tab-${{tab}}:drop`"',
-            id="pill-on-the-open-tab",
         ),
         pytest.param(
             "link",
@@ -435,9 +414,3 @@ def test_the_bars_queries_do_not_grow_with_its_pills():
     counts = [count_queries(lambda bar=bar: render_cotton(bar)) for bar in (one, six)]
 
     assert counts == [0, 0]
-
-
-def test_a_bar_given_no_open_tab_opens_no_row_for_it():
-    content = render_cotton("<c-quick-add />", **PAGE)
-
-    assert re.findall(r'data-url="([^"]*)"', content) == []

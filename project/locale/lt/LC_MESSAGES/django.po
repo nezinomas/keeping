@@ -376,15 +376,15 @@ msgstr "Per dieną"
 msgid "Filter"
 msgstr "Filtruoti"
 
-#: .\project\core\add_actions.py:115
+#: .\project\core\add_actions.py:113
 msgid "Accounts fact"
 msgstr "Sąskaitų faktas"
 
-#: .\project\core\add_actions.py:116
+#: .\project\core\add_actions.py:114
 msgid "Funds fact"
 msgstr "Fondų faktas"
 
-#: .\project\core\add_actions.py:117
+#: .\project\core\add_actions.py:115
 msgid "Pensions fact"
 msgstr "Pensijų faktas"
 
@@ -433,37 +433,37 @@ msgstr ""
 "Likučiai atnaujinami patys, kai išsaugote įrašą. Spauskite, jei skaičiai "
 "atrodo neteisingi."
 
-#: .\project\core\add_actions.py:32
+#: .\project\core\add_actions.py:30
 msgctxt "expenses button"
 msgid "Expenses"
 msgstr "Išlaidas"
 
-#: .\project\core\add_actions.py:46
+#: .\project\core\add_actions.py:44
 msgctxt "incomes button"
 msgid "Incomes"
 msgstr "Pajamas"
 
-#: .\project\core\add_actions.py:60
+#: .\project\core\add_actions.py:58
 msgctxt "savings button"
 msgid "Savings"
 msgstr "Taupymą"
 
-#: .\project\core\add_actions.py:53
+#: .\project\core\add_actions.py:51
 msgctxt "transactions button"
 msgid "Transactions"
 msgstr "Pervedimą"
 
-#: .\project\core\add_actions.py:38
+#: .\project\core\add_actions.py:36
 msgctxt "drinks button"
 msgid "Drinks"
 msgstr "Gertynės"
 
-#: .\project\core\add_actions.py:39
+#: .\project\core\add_actions.py:37
 msgctxt "drink button"
 msgid "Drinks"
 msgstr "Gėrimą"
 
-#: .\project\core\add_actions.py:111
+#: .\project\core\add_actions.py:109
 msgctxt "counter button"
 msgid "Counter"
 msgstr "Skaitiklį"
@@ -516,8 +516,8 @@ msgstr "Paskolinta"
 msgid "Lend return"
 msgstr "Grąžino"
 
-#: .\project\core\add_actions.py:120
-#: .\project\core\add_actions.py:119
+#: .\project\core\add_actions.py:118
+#: .\project\core\add_actions.py:117
 msgid "Add return"
 msgstr "Pridėti grąžinimą"
 
@@ -658,7 +658,7 @@ msgstr "Perskaitytos knygos"
 msgid "Book list"
 msgstr "Knygų sąrašas"
 
-#: .\project\core\add_actions.py:118
+#: .\project\core\add_actions.py:116
 msgid "Add book"
 msgstr "Pridėti knygą"
 
@@ -1142,7 +1142,7 @@ msgstr "Istorija"
 msgid "Data"
 msgstr "Duomenys"
 
-#: .\project\core\add_actions.py:110
+#: .\project\core\add_actions.py:108
 msgid "Add counter"
 msgstr "Pridėti skaitiklį"
 
@@ -1169,7 +1169,7 @@ msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\core\add_actions.py:132
+#: .\project\core\add_actions.py:130
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
@@ -1812,12 +1812,12 @@ msgstr "Pdf failas"
 msgid "All records"
 msgstr "Visi įrašai"
 
-#: .\project\core\add_actions.py:99
+#: .\project\core\add_actions.py:97
 msgctxt "expenses name button"
 msgid "Expenses name"
 msgstr "Išlaidų pavadinimą"
 
-#: .\project\core\add_actions.py:93
+#: .\project\core\add_actions.py:91
 msgctxt "expenses type button"
 msgid "Expenses type"
 msgstr "Išlaidų rūšį"
@@ -1866,7 +1866,7 @@ msgstr "Dividendai"
 msgid "Other"
 msgstr "Kita"
 
-#: .\project\core\add_actions.py:87
+#: .\project\core\add_actions.py:85
 msgctxt "income type button"
 msgid "Incomes type"
 msgstr "Pajamų rūšį"
@@ -2006,7 +2006,7 @@ msgstr "Nieko nerasta."
 msgid "Daily"
 msgstr "Dienai"
 
-#: .\project\core\add_actions.py:126
+#: .\project\core\add_actions.py:124
 #: .\project\plans\views.py:236
 msgid "Copy plans"
 msgstr "Kopijuoti planus"
@@ -2045,7 +2045,7 @@ msgstr "Pridėti įmoką"
 msgid "Add II stage fund"
 msgstr "Pridėti II pakopos fondą"
 
-#: .\project\core\add_actions.py:105
+#: .\project\core\add_actions.py:103
 msgctxt "fund button"
 msgid "Fund"
 msgstr "Fondą"
@@ -2110,7 +2110,7 @@ msgstr "Planai"
 msgid "Charts"
 msgstr "Grafikai"
 
-#: .\project\core\add_actions.py:81
+#: .\project\core\add_actions.py:79
 msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
@@ -2278,7 +2278,7 @@ msgstr "Svetainės nustatymai"
 msgid "Users"
 msgstr "Vartotojai"
 
-#: .\project\core\add_actions.py:133
+#: .\project\core\add_actions.py:131
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"
 
@@ -2307,7 +2307,7 @@ msgstr ""
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
-#: .\project\core\add_actions.py:114
+#: .\project\core\add_actions.py:112
 #: .\project\expenses\templates\expenses\import.html:6 .\project\expenses\templates\expenses\import.html:12 .\project\expenses\templates\expenses\includes\import_review.html:48
 msgid "Import receipt"
 msgstr "Importuoti čekį"
