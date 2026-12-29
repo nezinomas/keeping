@@ -2,14 +2,5 @@
 @use "../abstracts/variables" as *;
 
 :root {
-    --primary: #{$primary};
-    --secondary: #{$secondary};
-
-    --positive: #{$positive};
-    --positive-bg: #{$positive-bg};
-
-    --negative: #{$negative};
-    --negative-bg: #{$negative-bg};
-
     @include gradient-tint($secondary, "chart-tint");
 }

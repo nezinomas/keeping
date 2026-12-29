@@ -143,13 +143,10 @@
 :root {
     --skin-paper: #{$paper};
     --skin-ink: #{$ink};
-    --skin-ink-hover: #{$ink-hover};
     --skin-ink-muted: #{$ink-muted};
     --skin-ink-faint: #{$ink-faint};
     --skin-hair: #{$hair};
     --skin-hair-soft: #{$hair-soft};
-    --skin-band: #{$band};
-    --skin-stripe: #{$stripe};
 
     --skin-data: #{$data};
     --skin-data-wash: #{$data-wash};
@@ -161,14 +158,10 @@
     --skin-second-ink: #{$second-ink};
 
     --skin-harm: #{$harm};
-    --skin-harm-hover: #{$harm-hover};
     --skin-harm-soft: #{$harm-soft};
     --skin-harm-pale: #{$harm-pale};
     --skin-harm-tint: #{$harm-tint};
 
-    --skin-gain: #{$gain};
-
-    --skin-attention: #{$attention};
     --skin-attention-wash: #{$attention-wash};
 
     @each $step in $ramp {
@@ -181,5 +174,4 @@
     }
 
     --skin-display: #{$display};
-    --skin-body: #{$body};
 }
