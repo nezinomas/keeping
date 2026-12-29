@@ -114,8 +114,7 @@ def test_index_takes_its_legend_position_from_the_paper_charts(index_page):
         pytest.param(rf'<button type="button" {hook("quick-add__pill")}', id="pill"),
         pytest.param(
             r'<form hx-post="/drinks/quick_add/"[^>]*hx-on::after:request="'
-            r"if \(event\.detail\.ctx\.response\.raw\.ok\) "
-            r"\{ Alpine\.\$data\(this\)\.open = false;",
+            r"[^\"]*if \(response\.raw\.ok\) \{ sheet\.drinkSaved\(\);",
             id="posts_and_closes_on_success",
         ),
         pytest.param(

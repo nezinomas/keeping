@@ -285,7 +285,7 @@ class QuickAdd(UserMixin, TodayMixin, View):
         form = forms.QuickAddForm.from_post(request.POST, self.user, self.today)
 
         if not form.is_valid():
-            return HttpResponse(status=422)
+            return HttpResponse(form.refusal, status=422, content_type="text/plain")
 
         form.save()
 

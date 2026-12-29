@@ -147,6 +147,43 @@ class DrinksQuickAdd(Browser):
             "b => [Alpine.$data(b).open, b === document.activeElement]"
         ) == [True, True]
 
+    def test_a_refused_amount_says_why_until_one_is_taken(self):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        refusal = self.page.locator(".quick-add__refusal")
+
+        quantity.fill("0")
+        self.add.click()
+        self.wait_until_idle()
+        refused = (refusal.is_visible(), refusal.text_content(), quantity.input_value())
+
+        quantity.fill("1")
+        self.add.click()
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+        self.page.locator(".quick-add__pill").click()
+        self.more.wait_for()
+
+        assert (refused, refusal.is_visible(), Drink.objects.count()) == (
+            (True, "Kiekis turi būti didesnis už nulį.", "0"),
+            False,
+            1,
+        )
+
+    def test_two_marks_typed_are_refused_not_cut(self):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+
+        quantity.fill("")
+        quantity.press_sequentially("1.500,50")
+        self.add.click()
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator(".quick-add__refusal").is_visible(),
+            Drink.objects.count(),
+        ) == (True, 0)
+
     @parameterized.expand([("escape", _escape), ("click_outside", _click_the_page)])
     def test_the_sheet_closes_by(self, _, leave):
         self._open_the_sheet()

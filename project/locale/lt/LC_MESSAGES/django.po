@@ -481,7 +481,7 @@ msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
 #: .\project\books\forms.py:82
-#: .\project\drinks\forms.py:122
+#: .\project\drinks\forms.py:132
 msgid "Year"
 msgstr "Metai"
 
@@ -757,9 +757,9 @@ msgstr "Įrašyti"
 #: .\project\core\lib\calendar_grid.py:153
 #: .\project\counts\forms.py:46
 #: .\project\counts\templates\counts\tab_data.html:10
-#: .\project\drinks\forms.py:45 .\project\drinks\forms.py:123
+#: .\project\drinks\forms.py:45 .\project\drinks\forms.py:133
 #: .\project\drinks\services\index_tab.py:149
-#: .\project\drinks\templates\drinks\includes\quick_add.html:59
+#: .\project\drinks\templates\drinks\includes\quick_add.html:66
 #: .\project\drinks\templates\drinks\tab_data.html:12
 msgid "Quantity"
 msgstr "Kiekis"
@@ -942,7 +942,7 @@ msgid "Clear"
 msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
-#: .\project\drinks\templates\drinks\includes\quick_add.html:73
+#: .\project\drinks\templates\drinks\includes\quick_add.html:80
 #: core/templates/cotton/quick_add.html
 msgid "Add"
 msgstr "Pridėti"
@@ -1251,7 +1251,7 @@ msgstr "Skolos grąžinimas"
 msgid "Delete debt return"
 msgstr "Trinti skolos grąžinimą"
 
-#: .\project\drinks\forms.py:44 .\project\drinks\forms.py:124
+#: .\project\drinks\forms.py:44 .\project\drinks\forms.py:134
 msgid "Drink type"
 msgstr "Gėrimo tipas"
 
@@ -1260,11 +1260,11 @@ msgstr "Gėrimo tipas"
 msgid "%(year)s already has a goal."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\drinks\forms.py:179
+#: .\project\drinks\forms.py:189
 msgid "Years must be in order"
 msgstr "Metai turi būti didėjimo tvarka"
 
-#: .\project\drinks\forms.py:210
+#: .\project\drinks\forms.py:220
 msgid "Years must be different"
 msgstr "Metai turi būti skirtingi"
 
@@ -1607,11 +1607,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:78 .\project\templates\base.html:80
+#: .\project\drinks\templates\drinks\includes\quick_add.html:85 .\project\templates\base.html:80
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:88
+#: .\project\drinks\templates\drinks\includes\quick_add.html:96
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -2391,7 +2391,7 @@ msgstr "Čekio suma negali būti didesnė nei %(limit)s."
 msgid "The receipt's quantity cannot be more than %(limit)s."
 msgstr "Čekio kiekis negali būti didesnis nei %(limit)s."
 
-#: .\project\drinks\forms.py:117
+#: .\project\drinks\forms.py:127
 #: .\project\expenses\forms_import.py:238
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."

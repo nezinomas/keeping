@@ -254,6 +254,12 @@ body:has(.paper-skin) {
         .quick-add__day {
             flex: 1 1 8rem;
         }
+
+        // a line of its own under the fields
+        .quick-add__refusal {
+            flex: 1 0 100%;
+            margin-top: 0;
+        }
     }
 
     // the wrapper centres its children, so the bar claims the full width itself

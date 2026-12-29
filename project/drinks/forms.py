@@ -77,11 +77,21 @@ class QuickAddForm(DrinkForm):
                 "date": post.get("date") or set_date_with_user_year(user, today),
                 "option": post.get("option") or user.drink_type,
                 # the bar labels the box quantity; the model stores Std Av
-                "stdav": post.get("quantity"),
+                # a pasted comma never met the box's keyup
+                "stdav": post.get("quantity", "").replace(",", "."),
             },
             user=user,
             today=today,
         )
+
+    @property
+    def refusal(self) -> str:
+        """Why an invalid form was refused, in one line."""
+        # the validator's own words name a least amount in Std Av, whatever was typed
+        if "stdav" in self.errors:
+            return _("Quantity must be greater than zero.")
+
+        return next(iter(self.errors.values()))[0]
 
 
 class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
