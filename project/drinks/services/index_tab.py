@@ -37,7 +37,6 @@ from ..lib.drinks_stats import (
     days_dry_until,
     no_higher,
 )
-from ..tabs import TABS
 from .consumption_year import ConsumptionYear
 from .model_services import DrinkTargetDTO, NoDrinkTarget
 
@@ -386,7 +385,7 @@ class IndexBuilder:
         """The year's stored target, or a new one: a stored 0 is no Limit, yet the
         year has its target and the form refuses a second."""
         if not self._target.has_data:
-            return TABS["index"].form_url("drinks:target_new")
+            return reverse("drinks:target_new")
 
         return reverse("drinks:target_update", kwargs={"pk": self._target.target_id})
 

@@ -17,7 +17,7 @@ urlpatterns = [
     ),
     path("<int:pk>/data/", views.TabData.as_view(), name="tab_data"),
     path("<int:pk>/history/", views.TabHistory.as_view(), name="tab_history"),
-    path("<int:pk>/new/<slug:tab>/", views.New.as_view(), name="new"),
+    path("<int:pk>/new/", views.New.as_view(), name="new"),
     path("update/<int:pk>/", views.Update.as_view(), name="update"),
     path("delete/<int:pk>/", views.Delete.as_view(), name="delete"),
     path("type/new/", views.CounterNew.as_view(), name="type_new"),

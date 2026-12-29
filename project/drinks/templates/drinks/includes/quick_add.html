@@ -1,6 +1,6 @@
 {% load i18n quick_add %}
 
-<c-quick-add id="quick-add" open_tab
+<c-quick-add id="quick-add"
      x-data="{
          open: false,
          option: '{{ drink_types.selected|default:'beer' }}',
@@ -71,8 +71,8 @@
 
             <button type="submit" class="button-secondary button-primary">{% translate 'Add' %}</button>
             {# its request is no drink added: the form's own handlers must not hear it #}
-            {% add_action 'drink' page=False open_tab=True as drink %}
-            <button type="button" class="button-secondary"{% include "core/includes/open_tab_press.html" with url=drink.url %}
+            {% add_action 'drink' page=False as drink %}
+            <button type="button" class="button-secondary"{% include "core/includes/form_press.html" with url=drink.url %}
                     @htmx:before:request.stop @htmx:after:request.stop>
                 {% translate 'More' %}...
             </button>

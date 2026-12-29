@@ -36,7 +36,6 @@ ADD_ACTIONS = {
     "drink": AddAction(
         "drinks:new",
         pgettext_lazy("drinks button", "Drinks"),
-        tab="index",
         listed=pgettext_lazy("drink button", "Drinks"),
         short=_("Drinks"),
         group="entry",
@@ -129,7 +128,7 @@ ADD_ACTIONS = {
     "pension_fund": AddAction("pensions:type_new", _("Add II stage fund")),
     "fund_sale": AddAction("transactions:savings_close_new", _("Add fund sale")),
     "fund_switch": AddAction("transactions:savings_change_new", _("Add fund switch")),
-    # its Counter and its Tab come from the page
+    # its Counter comes from the page
     "record": AddAction("counts:new", _("Add record")),
     "invite": AddAction("users:invite", _("Send invite link")),
 }

@@ -221,12 +221,10 @@ class CompareTwo(UserMixin, HtmxFormRetargetMixin, FormViewMixin):
 
 class New(CreateViewMixin):
     form_class = forms.DrinkForm
+    url_name = "drinks:new"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("drinks:tab_data")
     modal_form_title = _("Drinks")
-
-    def url(self):
-        return TABS.resolve(self.kwargs["tab"], "index").form_url("drinks:new")
 
 
 class Update(UpdateViewMixin):
@@ -247,12 +245,10 @@ class Delete(DeleteViewMixin):
 
 class TargetNew(CreateViewMixin):
     form_class = forms.DrinkTargetForm
+    url_name = "drinks:target_new"
     hx_trigger_django = "reload"
     success_url = reverse_lazy("drinks:index")
     modal_form_title = _("New goal")
-
-    def url(self):
-        return TABS.resolve(self.kwargs["tab"], "index").form_url("drinks:target_new")
 
 
 class TargetUpdate(UpdateViewMixin):

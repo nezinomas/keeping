@@ -255,21 +255,12 @@ def test_the_bar_draws_the_year_it_shows(fake_request, today, year, expect):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "page, drink",
-    [
-        pytest.param("drinks:index", ("data-url", "/drinks/TAB/new/"), id="drinks"),
-        pytest.param(
-            "bookkeeping:tab_days", ("hx-get", "/drinks/index/new/"), id="month"
-        ),
-    ],
-)
-def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink):
-    content = client_logged.get(reverse(page)).content.decode()
+def test_the_launcher_lists_the_add_actions_by_group(client_logged):
+    content = client_logged.get(reverse("bookkeeping:tab_days")).content.decode()
     launcher = re.search(r'<dialog id="launcher".*?</dialog>', content, re.S)
     row = (
         rf'<button type="button" {hook("launcher__row")}'
-        r' (hx-get|data-url)="([^"]*)"[^>]*>([^<]*)</button>'
+        r' hx-get="([^"]*)"[^>]*>([^<]*)</button>'
     )
 
     assert [
@@ -282,25 +273,25 @@ def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink)
             True,
             "Įrašą",
             [
-                ("hx-get", "/expenses/new/", "Išlaidas"),
-                (*drink, "Gėrimą"),
-                ("hx-get", "/incomes/new/", "Pajamas"),
-                ("hx-get", "/transactions/new/", "Pervedimą"),
-                ("hx-get", "/savings/new/", "Taupymą"),
-                ("hx-get", "/debts/lend/new/", "Paskolinti"),
-                ("hx-get", "/debts/borrow/new/", "Pasiskolinti"),
+                ("/expenses/new/", "Išlaidas"),
+                ("/drinks/new/", "Gėrimą"),
+                ("/incomes/new/", "Pajamas"),
+                ("/transactions/new/", "Pervedimą"),
+                ("/savings/new/", "Taupymą"),
+                ("/debts/lend/new/", "Paskolinti"),
+                ("/debts/borrow/new/", "Pasiskolinti"),
             ],
         ),
         (
             True,
             "Sąrašo eilutę",
             [
-                ("hx-get", "/accounts/new/", "Sąskaitą"),
-                ("hx-get", "/incomes/type/new/", "Pajamų rūšį"),
-                ("hx-get", "/expenses/type/new/", "Išlaidų rūšį"),
-                ("hx-get", "/expenses/name/new/", "Išlaidų pavadinimą"),
-                ("hx-get", "/savings/type/new/", "Fondą"),
-                ("hx-get", "/counts/type/new/", "Skaitiklį"),
+                ("/accounts/new/", "Sąskaitą"),
+                ("/incomes/type/new/", "Pajamų rūšį"),
+                ("/expenses/type/new/", "Išlaidų rūšį"),
+                ("/expenses/name/new/", "Išlaidų pavadinimą"),
+                ("/savings/type/new/", "Fondą"),
+                ("/counts/type/new/", "Skaitiklį"),
             ],
         ),
     ]
@@ -366,7 +357,7 @@ IMPORT = ("a", "", False, "/expenses/import/", "Importuoti čekį")
                 ("button", "", True, "/incomes/new/", "Pajamos"),
                 ("button", "", True, "/savings/new/", "Taupymas"),
                 ("button", "", True, "/transactions/new/", "Pervedimai"),
-                ("button", "", True, "/drinks/index/new/", "Gertynės"),
+                ("button", "", True, "/drinks/new/", "Gertynės"),
             ],
             id="month_imports_a_receipt",
         ),
@@ -410,11 +401,11 @@ OWN_PILL = (
 @pytest.mark.parametrize(
     "slots, controls, second",
     [
-        pytest.param("", 0, (False, "/drinks/index/new/", "Gėrimai"), id="neither"),
+        pytest.param("", 0, (False, "/drinks/new/", "Gėrimai"), id="neither"),
         pytest.param(
             '<c-slot name="controls"><i></i></c-slot>',
             1,
-            (False, "/drinks/index/new/", "Gėrimai"),
+            (False, "/drinks/new/", "Gėrimai"),
             id="controls",
         ),
         pytest.param(OWN_PILL, 0, (True, "", "Savas"), id="own_quick_pill"),

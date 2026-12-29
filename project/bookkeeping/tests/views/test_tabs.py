@@ -298,8 +298,8 @@ def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, path, url):
     assert listeners == [(url, "#tab_content", "reload from:body")]
 
 
-def pill(name, label, tab="", args=()):
-    return ("button", tab, f'hx-get="{reverse(name, args=args)}"', label)
+def pill(name, label, tab=""):
+    return ("button", tab, f'hx-get="{reverse(name)}"', label)
 
 
 def link(name, label):
@@ -309,7 +309,7 @@ def link(name, label):
 # a phone's bar keeps these two on every page
 PHONE_PAIR = [
     (False, "/expenses/new/", "Išlaidos"),
-    (False, "/drinks/index/new/", "Gėrimai"),
+    (False, "/drinks/new/", "Gėrimai"),
 ]
 
 
@@ -337,7 +337,7 @@ PHONE_PAIR = [
                 pill("incomes:new", "Pajamos"),
                 pill("savings:new", "Taupymas"),
                 pill("transactions:new", "Pervedimai"),
-                pill("drinks:new", "Gertynės", args=["index"]),
+                pill("drinks:new", "Gertynės"),
             ],
             id="month",
         ),

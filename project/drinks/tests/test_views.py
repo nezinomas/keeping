@@ -137,9 +137,8 @@ def test_index_takes_its_legend_position_from_the_paper_charts(index_page):
         ),
         pytest.param(
             rf'<button type="button" {hook("button-secondary")}\s*'
-            r'data-url="/drinks/TAB/new/"\s*'
-            r"@click=\"htmx\.ajax\('GET', \$el\.dataset\.url\.replace\('TAB', tab\)",
-            id="more_opens_the_full_form_on_the_open_tab",
+            r'hx-get="/drinks/new/" hx-target="#mainModal" hx-sync="this:drop"',
+            id="more_opens_the_full_form",
         ),
         # the sheet's state lives on the bar, so the pill and the sheet share one scope
         pytest.param(
@@ -774,14 +773,22 @@ def test_tab_query_count_does_not_grow_with_the_drinks(client_logged, url_name, 
     assert six == two
 
 
-def test_tab_index_daily_limit_edit_link_uses_target_update(client_logged):
-    target = DrinkTargetFactory()
+def _edit_of(factory, url_name):
+    return lambda: reverse(url_name, kwargs={"pk": factory().pk})
 
-    url = reverse("drinks:tab_index")
-    response = client_logged.get(url)
-    content = response.content.decode()
 
-    edit_url = reverse("drinks:target_update", kwargs={"pk": target.pk})
+@pytest.mark.parametrize(
+    "url_of",
+    [
+        pytest.param(_edit_of(DrinkTargetFactory, "drinks:target_update"), id="stored"),
+        pytest.param(lambda: "/drinks/target/new/", id="none"),
+    ],
+)
+def test_tab_index_daily_limit_edit_link_opens_the_years_target(client_logged, url_of):
+    edit_url = url_of()
+
+    content = client_logged.get(reverse("drinks:tab_index")).content.decode()
+
     assert stat_card_edit_urls(content) == [edit_url]
 
 
@@ -1137,7 +1144,7 @@ def _listed(client, drink):
 
 def _posted_new(client, drink):
     data = {"date": "1999-01-02", "option": "beer", **drink}
-    return client.post(reverse("drinks:new", kwargs={"tab": "data"}), data, follow=True)
+    return client.post(reverse("drinks:new"), data, follow=True)
 
 
 def _posted_update(client, drink):
@@ -1469,19 +1476,11 @@ DRINK = {"date": "1999-01-01", "stdav": 0.68, "option": "beer"}
 TARGET = {"year": 1999, "quantity": 100, "drink_type": "beer"}
 
 
-def _new_on(url_name, tab):
-    return lambda: reverse(url_name, kwargs={"tab": tab})
-
-
-def _edit_of(factory, url_name):
-    return lambda: reverse(url_name, kwargs={"pk": factory().pk})
-
-
 @pytest.mark.parametrize(
     "url, data",
     [
-        pytest.param(_new_on("drinks:new", "history"), DRINK, id="new"),
-        pytest.param(_new_on("drinks:target_new", "history"), TARGET, id="target_new"),
+        pytest.param(lambda: reverse("drinks:new"), DRINK, id="new"),
+        pytest.param(lambda: reverse("drinks:target_new"), TARGET, id="target_new"),
         pytest.param(_edit_of(DrinkFactory, "drinks:update"), DRINK, id="update"),
         pytest.param(_edit_of(DrinkFactory, "drinks:delete"), {}, id="del"),
         pytest.param(
@@ -1502,22 +1501,20 @@ def test_a_save_reloads_the_open_tab(client_logged, url, data):
     assert json.loads(response.headers["HX-Trigger"]) == {"reload": {}}
 
 
-@pytest.mark.parametrize("url_name", ["drinks:new", "drinks:target_new"])
 @pytest.mark.parametrize(
-    "tab, posts_to",
+    "url_of",
     [
-        pytest.param("history", "history", id="its_tab"),
-        pytest.param("xxx", "index", id="unknown_tab"),
+        pytest.param(lambda: "/drinks/new/", id="new"),
+        pytest.param(lambda: "/drinks/target/new/", id="target_new"),
+        pytest.param(_edit_of(DrinkFactory, "drinks:update"), id="update"),
     ],
 )
-def test_a_new_form_posts_to_its_tab_or_the_index(
-    client_logged, url_name, tab, posts_to
-):
-    url = reverse(url_name, kwargs={"tab": tab})
+def test_a_form_posts_to_its_own_url(client_logged, url_of):
+    url = url_of()
+
     content = client_logged.get(url).content.decode()
 
-    posted = reverse(url_name, kwargs={"tab": posts_to})
-    assert form_posts_to(content, "generic-form") == posted
+    assert form_posts_to(content, "generic-form") == url
 
 
 @pytest.mark.parametrize(
@@ -1534,20 +1531,11 @@ def test_a_new_form_opens_on_the_users_year(
     main_user.save()
     view_today(mocker, date(2000, 1, 1))
 
-    url = reverse(url_name, kwargs={"tab": "index"})
-    content = client_logged.get(url).content.decode()
+    content = client_logged.get(reverse(url_name)).content.decode()
 
     assert re.findall(
         rf'<input type="text" name="{field}" value="([^"]*)"', content
     ) == [value]
-
-
-def test_an_update_form_posts_to_its_own_url(client_logged):
-    url = reverse("drinks:update", kwargs={"pk": DrinkFactory().pk})
-
-    content = client_logged.get(url).content.decode()
-
-    assert form_posts_to(content, "generic-form") == url
 
 
 @pytest.mark.parametrize(
@@ -1607,27 +1595,28 @@ def test_view_drinks_delete_load_form(client_logged):
 @pytest.mark.parametrize(
     "owner_of, left",
     [
-        pytest.param(lambda main, _: main, 0, id="own"),
-        pytest.param(lambda _, second: second, 1, id="another_users"),
+        pytest.param(lambda main, _: main, ["kept"], id="own"),
+        pytest.param(lambda _, second: second, ["kept", "posted"], id="another_users"),
     ],
 )
 def test_a_delete_removes_only_the_users_own_drink(
     client_logged, main_user, second_user, owner_of, left
 ):
+    kept = DrinkFactory(user=main_user)
     obj = DrinkFactory(user=owner_of(main_user, second_user))
+    names = {kept.pk: "kept", obj.pk: "posted"}
 
     client_logged.post(reverse("drinks:delete", kwargs={"pk": obj.pk}))
 
-    assert models.Drink.objects.count() == left
+    drinks = models.Drink.objects.order_by("pk")
+    assert [names[drink.pk] for drink in drinks] == left
 
 
 # Target Create/Update
 @pytest.mark.parametrize(
     "url",
     [
-        pytest.param(
-            lambda: reverse("drinks:target_new", kwargs={"tab": "index"}), id="new"
-        ),
+        pytest.param(lambda: reverse("drinks:target_new"), id="new"),
         pytest.param(
             lambda: reverse(
                 "drinks:target_update", kwargs={"pk": DrinkTargetFactory().pk}

@@ -25,6 +25,7 @@ from .utils import (
     TOO_SHORT_OF_3,
     at_least,
     field_errors,
+    form_posts_to,
     hook,
     hooks_of,
     refused_form,
@@ -563,13 +564,13 @@ def test_each_search_control_is_named(client_logged, page, control, name):
     assert re.findall(control, form) == [name]
 
 
-# each app's new form, one row each: an invalid post names each field's error and
-# saves nothing (Core knows no app, permitted-deviations.md, core-live-fixes 25)
+# each app's new form, one row each: an invalid post saves nothing and draws the form
+# to send again (Core knows no app, permitted-deviations.md, core-live-fixes 25)
 @pytest.mark.parametrize(
     "url_of, data, errors, model",
     [
         pytest.param(
-            lambda: reverse("drinks:new", kwargs={"tab": "data"}),
+            lambda: reverse("drinks:new"),
             {"date": -2, "stdav": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
@@ -580,7 +581,7 @@ def test_each_search_control_is_named(client_logged, page, control, name):
             id="drinks_new",
         ),
         pytest.param(
-            lambda: reverse("drinks:target_new", kwargs={"tab": "index"}),
+            lambda: reverse("drinks:target_new"),
             {"year": -2, "quantity": "x"},
             [
                 ("year", at_least(0)),
@@ -591,9 +592,7 @@ def test_each_search_control_is_named(client_logged, page, control, name):
             id="drinks_target_new",
         ),
         pytest.param(
-            lambda: reverse(
-                "counts:new", kwargs={"pk": CountTypeFactory().pk, "tab": "data"}
-            ),
+            lambda: reverse("counts:new", kwargs={"pk": CountTypeFactory().pk}),
             {"date": -2, "quantity": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
@@ -670,7 +669,11 @@ def test_an_invalid_new_post_saves_nothing_naming_each_error(
     url = url_of()
     actual = client_logged.post(url, data).content.decode("utf-8")
 
-    assert (field_errors(actual), model.objects.exists()) == (errors, False)
+    assert (
+        field_errors(actual),
+        form_posts_to(actual, "generic-form"),
+        model.objects.exists(),
+    ) == (errors, url, False)
 
 
 def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
