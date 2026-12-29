@@ -4,6 +4,7 @@
     {% csrf_token %}
     <c-modal-header>{{ modal_form_title }}</c-modal-header>
     <div class="modal-body">
+        <c-modal-stale />
         <p>
             {% translate 'Are you sure you want to delete' %}: <strong>{{ object }}</strong>?
         </p>

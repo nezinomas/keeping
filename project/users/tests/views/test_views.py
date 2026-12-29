@@ -18,6 +18,7 @@ from ....core.tests.utils import (
     CSRF,
     ONE_BUNDLE,
     REQUIRED,
+    STALE_LINE,
     bundles,
     element,
     field_errors,
@@ -763,6 +764,13 @@ def _member(request):
             ),
             1,
             id="invite_draws_its_submit",
+        ),
+        pytest.param(
+            _member,
+            lambda: reverse("users:invite"),
+            lambda: STALE_LINE,
+            1,
+            id="invite_holds_the_stale_line_hidden",
         ),
         pytest.param(
             _member,

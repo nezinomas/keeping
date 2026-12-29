@@ -84,6 +84,16 @@ class Modal {
         );
     }
 
+    // whether the form's token is no longer the session's
+    markStale(isStale) {
+        const line = this.form.querySelector('.modal-stale');
+        line.hidden = !isStale;
+        if (isStale) {
+            // a long form may be scrolled past it
+            line.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
     #fieldSelectors(form) {
         const totalForms = form.querySelector('#id_form-TOTAL_FORMS');
         if (!totalForms) {
@@ -162,14 +172,7 @@ function showImage(e) {
 }
 
 
-function initializeModals() {
-    document.addEventListener('submit', (event) => {
-        if (event.target.matches('.modal-form')) {
-            event.preventDefault();
-        }
-    });
-
-
+function closeOnAWayOut() {
     // a backdrop click lands on the container itself, as wide as the screen
     document.addEventListener('click', (event) => {
         if (event.target.matches('.modal, .modal-close')) {
@@ -183,8 +186,10 @@ function initializeModals() {
     document.addEventListener(
         'close', (event) => modalIn(event.target)?.dropForm(), { capture: true }
     );
+}
 
 
+function drawTheLastPress() {
     // the last press picks the dialog, however late an earlier one is answered; kept by
     // its element and url, as a double click's second request may be dropped
     let lastOpener;
@@ -208,8 +213,8 @@ function initializeModals() {
     });
 
 
-    // an answer marked data-done never replaces a dialog opened since; any other text,
-    // a refused save's errors or the login page, does
+    // an answer marked data-done never replaces a dialog opened since; a refused save's
+    // errors do
     htmx.on('htmx:before:swap', (e) => {
         const { left } = readSwap(e);
         if (left && MODALS.mainModal.isOpen && drawsDone(e.detail.tasks)) {
@@ -220,8 +225,8 @@ function initializeModals() {
 
     htmx.on('htmx:after:swap', (e) => {
         const { targetId, text, failed } = readSwap(e);
-        // htmx 4 fires this event for an empty answer too, a save's: its dialog,
-        // closed in before:swap, would reopen empty
+        // htmx 4 fires this event for an empty answer too, a save's: a dialog that
+        // `_close` closed in before:swap would reopen empty
         if (!text || failed) {
             return;
         }
@@ -231,6 +236,24 @@ function initializeModals() {
 
 
     htmx.on('htmx:after:swap', showImage);
+}
+
+
+function followASave() {
+    document.addEventListener('submit', (event) => {
+        if (event.target.matches('.modal-form')) {
+            event.preventDefault();
+        }
+    });
+
+
+    // each answer to a save, so a line shown goes once a later save's token is taken
+    htmx.on('htmx:after:request', ({ detail: { ctx } }) => {
+        const { mainModal } = MODALS;
+        if (ctx.sourceElement === mainModal.form) {
+            mainModal.markStale(ctx.response.status === 403);
+        }
+    });
 
 
     htmx.on('htmx:before:swap', (e) => {
@@ -252,6 +275,13 @@ function initializeModals() {
             MODALS.mainModal.close();
         }
     });
+}
+
+
+function initializeModals() {
+    closeOnAWayOut();
+    drawTheLastPress();
+    followASave();
 }
 
 document.addEventListener('DOMContentLoaded', initializeModals);

@@ -738,7 +738,7 @@ msgstr "Kitas mėnuo"
 msgid "Previous Month"
 msgstr "Ankstesnis mėnesis"
 
-#: .\project\core\templates\core\generic_form.html:24
+#: .\project\core\templates\core\generic_form.html:25
 msgid "Insert and add another"
 msgstr "Įrašyti ir kitą"
 
@@ -879,20 +879,20 @@ msgstr "Uždaryti"
 msgid "Close from account"
 msgstr "Uždaryti iš sąskaitos"
 
-#: .\project\core\templates\core\generic_delete_form.html:8
+#: .\project\core\templates\core\generic_delete_form.html:9
 msgid "Are you sure you want to delete"
 msgstr "Ar tikrai norite ištrinti"
 
-#: .\project\core\templates\core\generic_delete_form.html:20
+#: .\project\core\templates\core\generic_delete_form.html:21
 #: .\project\core\templates\cotton\lead_cell.html:8
 msgid "Delete"
 msgstr "Trinti"
 
-#: .\project\core\templates\core\generic_form.html:30
+#: .\project\core\templates\core\generic_form.html:31
 msgid "Update and Close"
 msgstr "Atnaujinti ir uždaryti"
 
-#: .\project\core\templates\core\generic_form.html:30
+#: .\project\core\templates\core\generic_form.html:31
 msgid "Insert and Close"
 msgstr "Įrašyti ir uždaryti"
 
@@ -2190,11 +2190,11 @@ msgstr "Nėra papildomų vartotojų."
 msgid "Invitation"
 msgstr "Pakvietimas"
 
-#: .\project\users\templates\users\invite.html:13
+#: .\project\users\templates\users\invite.html:14
 msgid "Email sent"
 msgstr "Laiškas išsiųstas"
 
-#: .\project\users\templates\users\invite.html:22
+#: .\project\users\templates\users\invite.html:23
 msgid "Send invitation"
 msgstr "Siųsti pakvietimą"
 
@@ -3074,3 +3074,7 @@ msgstr "Kartais"
 #: templates/base.html
 msgid "Menu"
 msgstr "Meniu"
+
+#: core/templates/cotton/modal_stale.html
+msgid "Reload the page and try again"
+msgstr "Perkraukite puslapį ir bandykite dar kartą"
