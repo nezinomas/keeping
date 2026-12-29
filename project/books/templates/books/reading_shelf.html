@@ -42,7 +42,7 @@
         {% for book in reading_shelf %}
         {% blocktranslate with title=book.title asvar note %}“{{ title }}” finished.{% endblocktranslate %}
         <div class="reading-shelf__spine" x-show="!gone.includes('{{ book.id }}')">
-            <button type="button" class="reading-shelf__edit" hx-get="{% url 'books:update' book.id %}" hx-target="#mainModal">
+            <button type="button" class="reading-shelf__edit" hx-get="{% url 'books:update' book.id %}" hx-target="#mainModal" hx-sync="this:drop">
                 <span class="reading-shelf__book" id="spine-{{ book.id }}">„{{ book.title }}”</span>
                 <span class="reading-shelf__author">{{ book.author }}</span>
             </button>

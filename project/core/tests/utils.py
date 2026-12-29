@@ -21,7 +21,10 @@ def edit_row_opening(url=r'[^"]*'):
     """The start tag of a list row whose double-click opens `url` in the modal.
     Its fixed text holds no regex character: given a url it is a literal, called
     bare a pattern of any url, and given `ANY_URL` a pattern capturing it."""
-    return f'<tr hx-get="{url}" hx-trigger="dblclick" hx-target="#mainModal"'
+    return (
+        f'<tr hx-get="{url}" hx-trigger="dblclick" hx-target="#mainModal"'
+        ' hx-sync="this:drop"'
+    )
 
 
 ANY_URL = r'([^"]*)'

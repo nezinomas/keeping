@@ -1,3 +1,4 @@
+from datetime import date
 from urllib.parse import urlparse
 
 import pytest
@@ -8,6 +9,7 @@ from parameterized import parameterized
 from ...books.tests.factories import BookFactory
 from ...core.tests.browser import Browser
 from ...counts.tests.factories import CountTypeFactory
+from ...expenses.tests.factories import ExpenseFactory
 from ...savings.models import SavingType
 from ..models import User
 from .factories import UserFactory
@@ -174,27 +176,15 @@ class ModalOpeners(Browser):
         ana, _ = self._open_two_users()
         return ana, ana, lambda: self._press(ana), lambda: self._press(ana)
 
-    def _press_book(self, url):
-        self.page.locator(f'.reading-shelf__edit[hx-get="{url}"]').click()
+    # its own second press is dropped, yet it is the last one
+    def _first_bin_again(self):
+        ana, ben = self._open_two_users()
 
-    def _press_book_twice(self, url):
-        self._press_book(url)
-        self._press_book(url)
+        def ben_then_ana():
+            self._press(ben)
+            self._press(ana)
 
-    # a shelf's book queues: its second press is sent once its first is answered, after
-    # the other book's
-    def _a_book_twice_then_another(self):
-        first, last = (
-            reverse("books:update", args=[BookFactory(title=title).pk])
-            for title in ("Dune", "Solaris")
-        )
-        self.open(reverse("books:tab_data", args=["year"]))
-        return (
-            first,
-            last,
-            lambda: self._press_book_twice(first),
-            lambda: self._press_book(last),
-        )
+        return ana, ana, lambda: self._press(ana), ben_then_ana
 
     # both ask at one address, each in a queue of its own
     def _more_then_the_launchers_drink(self):
@@ -212,7 +202,7 @@ class ModalOpeners(Browser):
         [
             ("two_bins", _two_bins, MODAL_FORM_DRAWN),
             ("one_bin_twice", _one_bin_twice, "() => true"),
-            ("queued_twice", _a_book_twice_then_another, MODAL_FORM_DRAWN),
+            ("first_again", _first_bin_again, "() => true"),
             ("two_openers", _more_then_the_launchers_drink, MODAL_FORM_DRAWN),
         ]
     )
@@ -247,16 +237,38 @@ class ModalOpeners(Browser):
         form = reverse("drinks:target_new")
         return form, f'.trend-card__edit[hx-get="{form}"]'
 
+    def _book_update(self):
+        form = reverse("books:update", args=[BookFactory().pk])
+        self.open(reverse("books:tab_data", args=["year"]))
+        return form
+
+    def _a_shelfs_book(self):
+        form = self._book_update()
+        return form, f'.reading-shelf__edit[hx-get="{form}"]'
+
+    def _a_shared_tables_row(self):
+        form = self._book_update()
+        return form, f'tr[hx-get="{form}"]'
+
+    def _an_expense_row(self):
+        january = date(1999, 1, 1)
+        form = reverse("expenses:update", args=[ExpenseFactory(date=january).pk])
+        self.open(reverse("expenses:tab_data", args=[january.month]))
+        return form, f'tr[hx-get="{form}"]'
+
     # a second answer would draw the form anew, over what was typed in the first
     @parameterized.expand(
         [
-            ("pill", _invite_pill),
-            ("counts_add_record", _counters_add_record),
-            ("drinks_more", _drinks_more),
-            ("cards_pencil", _a_cards_pencil),
+            ("pill", _invite_pill, "click"),
+            ("counts_add_record", _counters_add_record, "click"),
+            ("drinks_more", _drinks_more, "click"),
+            ("cards_pencil", _a_cards_pencil, "click"),
+            ("shelfs_book", _a_shelfs_book, "click"),
+            ("shared_tables_row", _a_shared_tables_row, "dblclick"),
+            ("expense_row", _an_expense_row, "dblclick"),
         ]
     )
-    def test_a_second_press_on_an_opener_is_dropped(self, _, opener):
+    def test_a_second_press_on_an_opener_is_dropped(self, _, opener, press):
         form, selector = opener(self)
         asked = []
         self.page.on("request", lambda request: asked.append(request.url))
@@ -264,7 +276,10 @@ class ModalOpeners(Browser):
         self.race(
             form,
             lambda: self.page.locator(selector).evaluate(
-                "b => { b.click(); b.click(); }"
+                """(opener, press) => [1, 2].forEach(
+                    () => opener.dispatchEvent(new MouseEvent(press, {bubbles: true}))
+                )""",
+                press,
             ),
             lambda: None,
             "() => true",

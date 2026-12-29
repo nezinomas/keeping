@@ -1,8 +1,9 @@
 <c-vars url="" />
+{# optional: url, since a closed debt's returns cannot be edited #}
 
 {# attrs counts the vars too, so only its text says whether a caller passed more #}
 {% with rest=attrs|stringformat:"s" %}
-<tr{% if url %} hx-get="{{ url }}" hx-trigger="dblclick" hx-target="#mainModal"{% endif %}{% if rest %} {{ rest }}{% endif %}>
+<tr{% if url %} hx-get="{{ url }}" hx-trigger="dblclick" hx-target="#mainModal" hx-sync="this:drop"{% endif %}{% if rest %} {{ rest }}{% endif %}>
     {{ slot }}
 </tr>
 {% endwith %}
