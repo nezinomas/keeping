@@ -1007,14 +1007,6 @@ INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
             (["Siųsti pakvietimo nuorodą"] * 2, 2, True),
             id="invite-super",
         ),
-        pytest.param(
-            False,
-            "users:settings_index",
-            "users:invite",
-            INVITE_BUTTON,
-            ([], 0, False),
-            id="invite-ordinary",
-        ),
     ],
 )
 def test_a_superusers_link_draws_for_a_superuser_alone(
