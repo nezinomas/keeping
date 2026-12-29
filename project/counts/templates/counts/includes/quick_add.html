@@ -15,6 +15,5 @@
     </div>
     </c-slot>
 
-    {# the tab comes from Alpine: this bar renders once and outlives every swap #}
-    <c-quick-add.pill action="record" :pk="object.pk" open_tab />
+    <c-quick-add.pill action="record" :pk="object.pk" />
 </c-quick-add>

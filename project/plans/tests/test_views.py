@@ -497,7 +497,7 @@ def _update_url_of_a_saved_plan(kind):
 
 
 @pytest.mark.parametrize(
-    "form_url, year",
+    "url_of, year",
     [
         pytest.param(_new_url, "1998", id="new"),
         pytest.param(_update_url_of_a_saved_plan, "2001", id="update"),
@@ -505,10 +505,10 @@ def _update_url_of_a_saved_plan(kind):
 )
 @pytest.mark.parametrize("kind", ALL_KINDS)
 def test_plan_form_loads_posting_to_its_own_url(
-    client_logged, main_user, kind, form_url, year
+    client_logged, main_user, kind, url_of, year
 ):
     select_year(main_user, 1998)
-    url = form_url(kind)
+    url = url_of(kind)
     actual = client_logged.get(url).content.decode()
 
     assert form_posts_to(actual, "generic-form") == url

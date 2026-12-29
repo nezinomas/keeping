@@ -13,6 +13,7 @@ from ..core.mixins.views import (
     DeleteViewMixin,
     ListViewMixin,
     RedirectViewMixin,
+    RouteKwargsUrlMixin,
     TemplateViewMixin,
     UpdateViewMixin,
 )
@@ -130,19 +131,15 @@ class TabHistory(TabViewMixin, TemplateViewMixin):
         }
 
 
-class New(CountUrlMixin, CreateViewMixin):
+class New(CountUrlMixin, RouteKwargsUrlMixin, CreateViewMixin):
     form_class = CountForm
+    url_name = "counts:new"
     hx_trigger_django = "reload"
     modal_form_title = _("Record")
 
     def get_form(self, data=None, files=None, **kwargs):
         kwargs["counter_pk"] = self.kwargs["pk"]
         return super().get_form(data, files, **kwargs)
-
-    def url(self):
-        tab = TABS.resolve(self.kwargs["tab"], "index").name
-
-        return reverse("counts:new", kwargs={"pk": self.kwargs["pk"], "tab": tab})
 
 
 class Update(CountUrlMixin, UpdateViewMixin):

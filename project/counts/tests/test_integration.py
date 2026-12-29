@@ -140,9 +140,10 @@ class CountsIntegrationTests(Browser):
     def test_a_tab_drawn_during_a_save_shows_the_record(self):
         counter = CountTypeFactory(title="-XXX-")
         self.open(counter_url("counts:index", counter))
-        self.page.locator(".quick-add__bar button[data-url]").click()
+        form = counter_url("counts:new", counter)
+        self.page.locator(f'.quick-add__bar button[hx-get="{form}"]').click()
         self.page.locator("#id_quantity").fill("7")
-        route = self.hold_request("/new/index/", self.page.locator("#_close").click)
+        route = self.hold_request(form, self.page.locator("#_close").click)
 
         # by script: the open dialog takes a real click
         self.page.locator("#tab-data").evaluate("tab => tab.click()")

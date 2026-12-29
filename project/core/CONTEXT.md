@@ -184,17 +184,16 @@ What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_action
 holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
 action="expense">`, and draws its short word with `short`; one that opens a page, not a
 form (*Importuoti čekį*), is a `<c-quick-add.link>`. A url that names the page's object
-takes it as `:pk`, one that names the open Tab takes `open_tab`.
+takes it as `:pk`.
 _Avoid_: add button, shortcut
 
 **Launcher**:
 The list Ctrl K, or *+ Pridėti* at the Quick-add's right, opens on a page with that bar:
 every Add-action that has a group, in its two groups (*Įrašą*, *Sąrašo eilutę*), which
 typing narrows and Enter opens. A `<dialog>` of its own (`<c-launcher>`,
-`js/launcher.js`), shut before a form opens in the Modal. A page passes the bar `open_tab`
-for its Tab's own Add-action to open for the open Tab (Drinks' *Gėrimą*). On a phone it is
-a sheet with no filter: the pills of the page and its open Tab that are in neither group,
-under *Šiame puslapyje*, then *Išlaidas* and *Gėrimą* as tiles, then the groups.
+`js/launcher.js`), shut before a form opens in the Modal. On a phone it is a sheet with no
+filter: the pills of the page and its open Tab that are in neither group, under *Šiame
+puslapyje*, then *Išlaidas* and *Gėrimą* as tiles, then the groups.
 _Avoid_: command palette, search
 
 **Overview**:

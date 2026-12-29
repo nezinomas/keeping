@@ -2,7 +2,7 @@ import re
 
 import pytest
 import time_machine
-from django.urls import include, path, reverse
+from django.urls import reverse
 
 from ...add_actions import ADD_ACTIONS, AddAction
 from ...context import yday
@@ -22,26 +22,17 @@ PAGE = {
     "tab": "data",
     "action": "income",
     "pk": 9,
-    "open_tab": "open_tab",
     "short": "short",
     "row": {"url": "/row/", "label": "row", "short": "row"},
 }
 
-# the sample actions' addresses: core's own, and one naming an object and a Tab
-urlpatterns = [
-    path("", include("project.core.urls")),
-    path("<int:pk>/new/<slug:tab>/", lambda request: None, name="sample"),
-]
-
 
 @pytest.fixture
-def sample_actions(monkeypatch, settings):
-    settings.ROOT_URLCONF = __name__
+def sample_actions(monkeypatch):
     rows = {
         "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
         "page": AddAction("core:modal_image", "Eiti", page=True),
         "wordy": AddAction("core:modal_image", "Ilgas"),
-        "tabbed": AddAction("sample", "Įrašas", tab="index"),
         "grouped": AddAction("core:modal_image", "Sąrašo", group="line"),
     }
     for key, row in rows.items():
@@ -86,18 +77,6 @@ def sample_actions(monkeypatch, settings):
             'type="button" {shown}data-listed hx-get="/modal/image/" '
             'hx-target="#mainModal" hx-sync="this:drop"',
             id="pill-listed",
-        ),
-        # a queue per Tab: one on the pill would drop a press made on another Tab
-        pytest.param(
-            "pill",
-            'action="tabbed" :pk="7" open_tab',
-            "button",
-            "Įrašas",
-            'type="button" {shown}data-url="/7/new/TAB/" '
-            "@click=\"htmx.ajax('GET', $el.dataset.url.replace('TAB', tab), "
-            "{{source: $el, target: '#mainModal'}})\" "
-            ':hx-sync="`#tab-${{tab}}:drop`"',
-            id="pill-on-the-open-tab",
         ),
         pytest.param(
             "link",
@@ -255,21 +234,12 @@ def test_the_bar_draws_the_year_it_shows(fake_request, today, year, expect):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    "page, drink",
-    [
-        pytest.param("drinks:index", ("data-url", "/drinks/TAB/new/"), id="drinks"),
-        pytest.param(
-            "bookkeeping:tab_days", ("hx-get", "/drinks/index/new/"), id="month"
-        ),
-    ],
-)
-def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink):
-    content = client_logged.get(reverse(page)).content.decode()
+def test_the_launcher_lists_the_add_actions_by_group(client_logged):
+    content = client_logged.get(reverse("bookkeeping:tab_days")).content.decode()
     launcher = re.search(r'<dialog id="launcher".*?</dialog>', content, re.S)
     row = (
         rf'<button type="button" {hook("launcher__row")}'
-        r' (hx-get|data-url)="([^"]*)"[^>]*>([^<]*)</button>'
+        r' hx-get="([^"]*)"[^>]*>([^<]*)</button>'
     )
 
     assert [
@@ -282,25 +252,25 @@ def test_the_launcher_lists_the_add_actions_by_group(client_logged, page, drink)
             True,
             "Įrašą",
             [
-                ("hx-get", "/expenses/new/", "Išlaidas"),
-                (*drink, "Gėrimą"),
-                ("hx-get", "/incomes/new/", "Pajamas"),
-                ("hx-get", "/transactions/new/", "Pervedimą"),
-                ("hx-get", "/savings/new/", "Taupymą"),
-                ("hx-get", "/debts/lend/new/", "Paskolinti"),
-                ("hx-get", "/debts/borrow/new/", "Pasiskolinti"),
+                ("/expenses/new/", "Išlaidas"),
+                ("/drinks/new/", "Gėrimą"),
+                ("/incomes/new/", "Pajamas"),
+                ("/transactions/new/", "Pervedimą"),
+                ("/savings/new/", "Taupymą"),
+                ("/debts/lend/new/", "Paskolinti"),
+                ("/debts/borrow/new/", "Pasiskolinti"),
             ],
         ),
         (
             True,
             "Sąrašo eilutę",
             [
-                ("hx-get", "/accounts/new/", "Sąskaitą"),
-                ("hx-get", "/incomes/type/new/", "Pajamų rūšį"),
-                ("hx-get", "/expenses/type/new/", "Išlaidų rūšį"),
-                ("hx-get", "/expenses/name/new/", "Išlaidų pavadinimą"),
-                ("hx-get", "/savings/type/new/", "Fondą"),
-                ("hx-get", "/counts/type/new/", "Skaitiklį"),
+                ("/accounts/new/", "Sąskaitą"),
+                ("/incomes/type/new/", "Pajamų rūšį"),
+                ("/expenses/type/new/", "Išlaidų rūšį"),
+                ("/expenses/name/new/", "Išlaidų pavadinimą"),
+                ("/savings/type/new/", "Fondą"),
+                ("/counts/type/new/", "Skaitiklį"),
             ],
         ),
     ]
@@ -366,7 +336,7 @@ IMPORT = ("a", "", False, "/expenses/import/", "Importuoti čekį")
                 ("button", "", True, "/incomes/new/", "Pajamos"),
                 ("button", "", True, "/savings/new/", "Taupymas"),
                 ("button", "", True, "/transactions/new/", "Pervedimai"),
-                ("button", "", True, "/drinks/index/new/", "Gertynės"),
+                ("button", "", True, "/drinks/new/", "Gertynės"),
             ],
             id="month_imports_a_receipt",
         ),
@@ -410,11 +380,11 @@ OWN_PILL = (
 @pytest.mark.parametrize(
     "slots, controls, second",
     [
-        pytest.param("", 0, (False, "/drinks/index/new/", "Gėrimai"), id="neither"),
+        pytest.param("", 0, (False, "/drinks/new/", "Gėrimai"), id="neither"),
         pytest.param(
             '<c-slot name="controls"><i></i></c-slot>',
             1,
-            (False, "/drinks/index/new/", "Gėrimai"),
+            (False, "/drinks/new/", "Gėrimai"),
             id="controls",
         ),
         pytest.param(OWN_PILL, 0, (True, "", "Savas"), id="own_quick_pill"),
@@ -444,9 +414,3 @@ def test_the_bars_queries_do_not_grow_with_its_pills():
     counts = [count_queries(lambda bar=bar: render_cotton(bar)) for bar in (one, six)]
 
     assert counts == [0, 0]
-
-
-def test_a_bar_given_no_open_tab_opens_no_row_for_it():
-    content = render_cotton("<c-quick-add />", **PAGE)
-
-    assert re.findall(r'data-url="([^"]*)"', content) == []

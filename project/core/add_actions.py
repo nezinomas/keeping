@@ -9,13 +9,11 @@ from django.utils.translation import pgettext_lazy
 class AddAction:
     """What one button adds: `label` is its pill's word, `listed` the launcher's,
     `short` the one for a narrow place. `group` is its launcher group, "" when the
-    launcher leaves it out; `page` marks a page's link, not a form. `tab` is its
-    url's last arg, the Tab's name, when the page does not name its open one."""
+    launcher leaves it out; `page` marks a page's link, not a form."""
 
     url_name: str
     label: str | Promise
     args: tuple[str, ...] = ()
-    tab: str = ""
     listed: str | Promise = ""
     short: str | Promise = ""
     group: str = ""
@@ -36,7 +34,6 @@ ADD_ACTIONS = {
     "drink": AddAction(
         "drinks:new",
         pgettext_lazy("drinks button", "Drinks"),
-        tab="index",
         listed=pgettext_lazy("drink button", "Drinks"),
         short=_("Drinks"),
         group="entry",
@@ -129,7 +126,7 @@ ADD_ACTIONS = {
     "pension_fund": AddAction("pensions:type_new", _("Add II stage fund")),
     "fund_sale": AddAction("transactions:savings_close_new", _("Add fund sale")),
     "fund_switch": AddAction("transactions:savings_change_new", _("Add fund switch")),
-    # its Counter and its Tab come from the page
+    # its Counter comes from the page
     "record": AddAction("counts:new", _("Add record")),
     "invite": AddAction("users:invite", _("Send invite link")),
 }

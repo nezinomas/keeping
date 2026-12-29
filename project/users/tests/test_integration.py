@@ -153,9 +153,6 @@ class ModalOpeners(Browser):
         # not a pointer: a launcher's row is hidden until the list opens
         self.page.locator(f'button[hx-get="{url}"]').first.evaluate("b => b.click()")
 
-    def _press_add_record(self):
-        self.page.locator(".quick-add__bar .quick-add__pill[data-url]").click()
-
     def _open_two_users(self):
         """The delete urls of two other users of the Journal, their list open."""
         journal = User.objects.get().journal
@@ -199,12 +196,16 @@ class ModalOpeners(Browser):
             lambda: self._press_book(last),
         )
 
-    def _a_script_opener_then_a_launcher_row(self):
-        counter = CountTypeFactory(title="Tea", user=User.objects.get())
-        self.open(reverse("counts:index", args=[counter.pk]))
-        record = reverse("counts:new", args=[counter.pk, "index"])
-        fund = reverse("savings:type_new")
-        return record, fund, self._press_add_record, lambda: self._press(fund)
+    # both ask at one address, each in a queue of its own
+    def _more_then_the_launchers_drink(self):
+        form, more = self._drinks_more()
+        row = self.page.locator(f'#launcher .launcher__row[hx-get="{form}"]')
+        return (
+            form,
+            form,
+            lambda: self.page.locator(more).evaluate("b => b.click()"),
+            lambda: row.evaluate("b => b.click()"),
+        )
 
     # a second press on one bin is dropped, so it draws nothing to wait for
     @parameterized.expand(
@@ -212,11 +213,7 @@ class ModalOpeners(Browser):
             ("two_bins", _two_bins, MODAL_FORM_DRAWN),
             ("one_bin_twice", _one_bin_twice, "() => true"),
             ("queued_twice", _a_book_twice_then_another, MODAL_FORM_DRAWN),
-            (
-                "script_opener",
-                _a_script_opener_then_a_launcher_row,
-                MODAL_FORM_DRAWN,
-            ),
+            ("two_openers", _more_then_the_launchers_drink, MODAL_FORM_DRAWN),
         ]
     )
     def test_the_last_press_picks_the_dialog_when_the_first_answers_last(
@@ -236,14 +233,14 @@ class ModalOpeners(Browser):
     def _counters_add_record(self):
         counter = CountTypeFactory(title="Tea", user=User.objects.get())
         self.open(reverse("counts:index", args=[counter.pk]))
-        record = reverse("counts:new", args=[counter.pk, "index"])
-        return record, ".quick-add__bar button[data-url]"
+        record = reverse("counts:new", args=[counter.pk])
+        return record, f'.quick-add__bar button[hx-get="{record}"]'
 
     def _drinks_more(self):
         self.open(reverse("drinks:index"))
         self.page.locator(".quick-add__pill").click()
-        form = reverse("drinks:new", args=["index"])
-        return form, ".quick-add__sheet button[data-url]"
+        form = reverse("drinks:new")
+        return form, f'.quick-add__sheet button[hx-get="{form}"]'
 
     # a second answer would draw the form anew, over what was typed in the first
     @parameterized.expand(
@@ -271,35 +268,32 @@ class ModalOpeners(Browser):
             f"{self.live_server_url}{form}"
         ]
 
-    # an opener's url names the open Tab: a press on another asks for another form,
-    # and a double click there still asks once
     @parameterized.expand(
         [
             ("counts_add_record", _counters_add_record),
             ("drinks_more", _drinks_more),
         ]
     )
-    def test_a_double_click_on_another_tab_opens_that_tabs_form(self, _, opener):
+    def test_a_press_repeated_on_another_tab_is_dropped(self, _, opener):
         form, selector = opener(self)
-        data_form = form.replace("index", "data")
         asked = []
         self.page.on("request", lambda request: asked.append(request.url))
 
-        def double_click_on_the_data_tab():
-            self.page.locator("#tab-data").evaluate("b => b.click()")
-            self.page.locator(selector).evaluate("b => { b.click(); b.click(); }")
+        def press():
+            self.page.locator(selector).evaluate("b => b.click()")
 
-        self.race(
-            form,
-            lambda: self.page.locator(selector).evaluate("b => b.click()"),
-            double_click_on_the_data_tab,
-            MODAL_FORM_DRAWN,
-        )
+        def press_on_the_data_tab():
+            self.page.locator("#tab-data").evaluate("b => b.click()")
+            self.page.wait_for_url("**/data/")
+            press()
+
+        # a dropped press draws nothing to wait for
+        self.race(form, press, press_on_the_data_tab, "() => true")
 
         assert (
-            [url for url in asked if data_form in url],
+            [url for url in asked if "/new/" in url],
             self._dialog_forms(),
-        ) == ([f"{self.live_server_url}{data_form}"], [(data_form, True)])
+        ) == ([f"{self.live_server_url}{form}"], [(form, True)])
 
     # both openers ask for one form: the first's late answer would draw it anew
     def test_a_second_openers_form_keeps_what_was_typed(self):

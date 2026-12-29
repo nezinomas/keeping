@@ -428,7 +428,7 @@ def test_index_tab_build_limit_no_target(main_user):
     assert card.value == ""
     assert card.unit == ""
     assert card.note == "Riba nenustatyta"
-    assert card.edit_url == reverse("drinks:target_new", kwargs={"tab": "index"})
+    assert card.edit_url == reverse("drinks:target_new")
 
 
 @pytest.mark.django_db

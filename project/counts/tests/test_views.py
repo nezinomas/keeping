@@ -87,7 +87,7 @@ def _marked(content, tag, *hooks):
 def _posted_to_new(client):
     counter = CountTypeFactory(title=TITLE)
     data = {"date": "1999-01-01", "quantity": 1, "count_type": counter.pk}
-    url = counter_url("counts:new", counter, tab="history")
+    url = counter_url("counts:new", counter)
     return client.post(url, data, headers={"HX-Request": "true"})
 
 
@@ -121,26 +121,12 @@ def test_a_record_form_reloads_the_open_tab(client_logged, post):
     assert json.loads(response.headers["HX-Trigger"]) == {"reload": {}}
 
 
-@pytest.mark.parametrize(
-    "tab_sent, tab_actual",
-    [
-        ("index", "index"),
-        ("periodicity", "periodicity"),
-        ("data", "data"),
-        ("history", "history"),
-        ("xxx", "index"),
-    ],
-)
 @time_machine.travel(datetime(2000, 1, 1))
-def test_view_new_form_initial(client_logged, main_user, tab_sent, tab_actual):
+def test_view_new_form_initial(client_logged, main_user):
     select_year(main_user, 1997)
-    x = CountTypeFactory(title=TITLE)
+    url = f"/counts/{CountTypeFactory(title=TITLE).pk}/new/"
 
-    url = counter_url("counts:new", x, tab=tab_sent)
-    response = client_logged.get(url)
-    actual = response.content.decode("utf-8")
-
-    url = counter_url("counts:new", x, tab=tab_actual)
+    actual = client_logged.get(url).content.decode()
 
     assert form_posts_to(actual, "generic-form") == url
     assert (
@@ -153,7 +139,7 @@ def test_view_new_form_initial(client_logged, main_user, tab_sent, tab_actual):
 
 
 def _post_new(client, count_type):
-    url = counter_url("counts:new", count_type, tab="data")
+    url = counter_url("counts:new", count_type)
     return client.post(url, {**SAVED, "count_type": count_type.pk}, follow=True)
 
 
@@ -194,7 +180,7 @@ def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, a
     "url, title",
     [
         pytest.param(
-            lambda r: counter_url("counts:new", r.count_type, tab="data"),
+            lambda r: counter_url("counts:new", r.count_type),
             "Įrašas",
             id="new",
         ),
@@ -246,7 +232,7 @@ NO_TYPE_SELECTED = ("", " selected", PICK)
 def _count_new_form():
     xxx = CountTypeFactory(title="XXX")
     zzz = CountTypeFactory(title="ZZZ")
-    url = counter_url("counts:new", zzz, tab="data")
+    url = counter_url("counts:new", zzz)
     return (
         url,
         OPTIONS.findall,
@@ -265,7 +251,7 @@ def _count_new_form_of_another_users_counter():
     theirs = CountTypeFactory(
         title="Zzz", user__username="another", user__email="another@x.xx"
     )
-    url = counter_url("counts:new", theirs, tab="data")
+    url = counter_url("counts:new", theirs)
     return (
         url,
         OPTIONS.findall,
@@ -419,20 +405,23 @@ def test_a_form_of_another_users_record_is_not_found(
 @pytest.mark.parametrize(
     "owner, landing",
     [
-        pytest.param("own", (204, 0), id="own"),
-        pytest.param("another", (404, 1), id="another_users"),
+        pytest.param("own", (204, ["kept"]), id="own"),
+        pytest.param("another", (404, ["kept", "posted"]), id="another_users"),
     ],
 )
 def test_a_delete_post_takes_only_its_owners_count(
     client_logged, main_user, second_user, owner, landing
 ):
     user = {"own": main_user, "another": second_user}[owner]
+    kept = CountFactory(user=main_user)
     record = CountFactory(user=user)
+    names = {kept.pk: "kept", record.pk: "posted"}
 
     url = reverse("counts:delete", kwargs={"pk": record.pk})
     response = client_logged.post(url)
 
-    assert (response.status_code, Count.objects.count()) == landing
+    left = [names[count.pk] for count in Count.objects.order_by("pk")]
+    assert (response.status_code, left) == landing
 
 
 def _no_counter(_second_user):
@@ -594,7 +583,7 @@ def _add_record_pill(content):
     return [
         (url, re.findall(r"\s(x-show|x-cloak|data-listed)\b", before + after), label)
         for before, url, after, label in re.findall(
-            rf'({element("button", "quick-add__pill")}[^>]*)\sdata-url="([^"]*)"'
+            rf'({element("button", "quick-add__pill")}[^>]*)\shx-get="([^"]*)"'
             r"([^>]*)>([^<]*)</button>",
             quick_add_bar(content),
         )
@@ -616,9 +605,7 @@ def _counter_menu_marks(content):
 
 def _rename_and_delete_acts(content):
     """The url of each act on the page that renames or deletes a Counter."""
-    return re.findall(
-        r'\s(?:hx-get|data-url)="(/counts/type/(?:update|delete)/[^"]*)"', content
-    )
+    return re.findall(r'\shx-get="(/counts/type/(?:update|delete)/[^"]*)"', content)
 
 
 def _chart_theme(content):
@@ -741,11 +728,10 @@ def fixture_counters_overview(django_db_setup, draw_once):
             lambda opened, other: [(("visually-hidden",), "Rūkymas")],
             id="heading",
         ),
-        # the pill opens the form for whichever tab is open
         pytest.param(
             _add_record_pill,
             lambda opened, other: [
-                (counter_url("counts:new", opened, tab="TAB"), [], "Pridėti įrašą")
+                (counter_url("counts:new", opened), [], "Pridėti įrašą")
             ],
             id="add_record_pill",
         ),

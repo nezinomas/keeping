@@ -1,11 +1,17 @@
+from django.urls import path
 from django.utils import translation
 from django.utils.functional import Promise
 
 from ..add_actions import ADD_ACTIONS, AddAction
 from ..templatetags.quick_add import add_action
 
-# the page's object and open Tab a url names
-PAGE_ARGS = {"record": {"pk": 7, "open_tab": True}}
+# the page's object a url names
+PAGE_ARGS = {"record": {"pk": 7}}
+
+# no page's address takes both a row's own arg and the page's object
+urlpatterns = [
+    path("<int:own>/<int:pk>/", lambda request: None, name="sample"),
+]
 
 
 def test_each_add_action_is_a_whole_row():
@@ -38,7 +44,7 @@ def test_each_add_action_is_a_whole_row():
         ),
         (
             "drink",
-            "/drinks/index/new/",
+            "/drinks/new/",
             "Gertynės",
             "Gėrimą",
             "Gėrimai",
@@ -275,7 +281,7 @@ def test_each_add_action_is_a_whole_row():
         ),
         (
             "record",
-            "/counts/7/new/TAB/",
+            "/counts/7/new/",
             "Pridėti įrašą",
             "",
             "",
@@ -314,8 +320,9 @@ def test_no_word_is_read_at_import():
     assert [(key, word) for key, word in words if not isinstance(word, Promise)] == []
 
 
-def test_a_pages_args_follow_the_rows_own(monkeypatch):
-    action = AddAction("counts:new", "Naujas", args=("7",))
+def test_a_pages_args_follow_the_rows_own(monkeypatch, settings):
+    settings.ROOT_URLCONF = __name__
+    action = AddAction("sample", "Naujas", args=("7",))
     monkeypatch.setitem(ADD_ACTIONS, "sample", action)
 
-    assert add_action("sample", "8", page=False).url == "/counts/7/new/8/"
+    assert add_action("sample", "8", page=False).url == "/7/8/"

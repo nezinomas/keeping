@@ -1,7 +1,6 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 
 from ..core.tabs import Tab, Tabs
@@ -22,9 +21,6 @@ class DrinkTab(Tab):
     @property
     def url_name(self) -> str:
         return f"tab_{self.name}"
-
-    def form_url(self, url_name: str):
-        return reverse_lazy(url_name, kwargs={"tab": self.name})
 
 
 # in the order the tab row draws them, which is the order arrow keys walk
