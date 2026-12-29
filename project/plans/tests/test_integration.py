@@ -6,6 +6,7 @@ from django.urls import reverse
 from parameterized import parameterized
 
 from ...core.tests.browser import TOP_IS_SEEN, Browser
+from .factories import DayPlanFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -89,6 +90,28 @@ class Plans(Browser):
             line.is_visible(),
             line.evaluate(TOP_IS_SEEN),
         ) == ("Reikia įvesti bent vieno mėnesio sumą.", True, True)
+
+    def _tap(self, locator):
+        # a mouse press on a locked field reaches no listener, a finger's does
+        self.cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": True})
+        box = locator.bounding_box()
+        at = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        for act, points in (("touchStart", [at]), ("touchEnd", [])):
+            self.cdp.send(
+                "Input.dispatchTouchEvent", {"type": act, "touchPoints": points}
+            )
+        self.wait_two_frames()
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_plans_locked_year_opens_no_picker_under_a_finger(self):
+        DayPlanFactory(year=1999)
+        self.open(reverse("plans:index"))
+        self.page.locator(".lead-cell__link").first.click()
+        self.wait_until_idle()
+
+        self._tap(self.page.locator("#id_year"))
+
+        assert self.page.locator(".year-picker-dropdown:visible").count() == 0
 
     def _open_a_year_picker(self, year):
         self.open(reverse("plans:index"))

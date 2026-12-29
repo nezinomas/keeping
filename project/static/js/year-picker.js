@@ -9,4 +9,5 @@ function initializeYearPicker(input) {
 }
 
 
-document.querySelectorAll('.year-picker').forEach(initializeYearPicker);
+// a locked field takes no click, yet a finger's `touchstart` reaches the picker
+document.querySelectorAll('.year-picker:enabled').forEach(initializeYearPicker);
