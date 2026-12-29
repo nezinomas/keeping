@@ -3,6 +3,7 @@ from urllib.parse import urlparse
 
 import pytest
 import time_machine
+from django.conf import settings
 from django.urls import reverse
 from parameterized import parameterized
 
@@ -15,7 +16,7 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
-from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, at_least
+from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, STALE, at_least
 from ...journals.models import Journal
 from ..models import Expense
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
@@ -1136,6 +1137,74 @@ class Expenses(Browser):
         self._submit_new()
 
         assert (failed, self._stored_prices()) == ([], [500])
+
+    def _change_the_csrf_cookie(self):
+        self.page.context.add_cookies(
+            [
+                {
+                    "name": settings.CSRF_COOKIE_NAME,
+                    "value": "a" * 32,
+                    "url": self.live_server_url,
+                }
+            ]
+        )
+
+    def _fail_each_save(self):
+        self.page.route(
+            f"**{reverse('expenses:new')}", dict(FAILED_POSTS)["server_error"]
+        )
+
+    def _alerts_shown(self):
+        return [
+            alert.inner_text()
+            for alert in self.page.locator("#mainModal .alert").all()
+            if alert.is_visible()
+        ]
+
+    def _pick_no_type(self):
+        # the type's names arrive over htmx, an answer that is no save's
+        self.page.locator("#id_expense_type").select_option(value="")
+        self.wait_until_idle()
+
+    @parameterized.expand(
+        [
+            ("stale_token", _change_the_csrf_cookie, [STALE]),
+            ("server_error", _fail_each_save, []),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_stale_token_is_named_in_the_form(self, _, refuse, alerts):
+        self._open_insert_form_at_five()
+        refuse(self)
+
+        self._submit_new()
+        self._submit_new()
+        self._pick_no_type()
+
+        assert (
+            self._alerts_shown(),
+            self.page.locator("#id_price").input_value(),
+            self._stored_prices(),
+        ) == (alerts, "5.00", [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_stored_after_a_refused_token_drops_its_line(self):
+        self._open_insert_form_at_five()
+        self.page.route(
+            f"**{reverse('expenses:new')}",
+            lambda route: route.fulfill(status=403, body="refused"),
+            times=1,
+        )
+
+        self._submit_new()
+        refused = self._alerts_shown()
+        self._submit_new()
+
+        assert (refused, self._alerts_shown(), self._stored_prices()) == (
+            [STALE],
+            [],
+            [500],
+        )
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_field_emptied_after_a_refused_save_stays_empty(self):

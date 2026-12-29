@@ -85,11 +85,20 @@ def element(tag, *hooks):
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
 
 
+# what a modal form holds hidden, for `js/modal.js` to show once a save is refused for
+# its token
+STALE = "Perkraukite puslapį ir bandykite dar kartą"
+STALE_LINE = (
+    element("div", "alert-danger", "modal-stale")
+    + rf'(?=[^>]*\srole="alert")(?=[^>]*\shidden\b)[^>]*><strong>{STALE}</strong></div>'
+)
+
+
 def form_alerts(content):
-    """The text of each non-field error a form draws."""
+    """The text of each non-field error a form draws, its hidden line left out."""
     return re.findall(
         element("div", "alert", "alert-danger")
-        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
+        + r"(?![^>]*\shidden\b)[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
         content,
     )
 
@@ -385,9 +394,9 @@ def field_value(content, name):
 
 
 def delete_question(content):
-    """What each delete form's question in its modal body names."""
+    """What each delete form's question, under its hidden line, names."""
     return re.findall(
-        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
+        rf"<div {hook('modal-body')}>\s*{STALE_LINE}\s*<p>\s*Ar tikrai norite ištrinti: "
         r"<strong>([^<]*)</strong>\?",
         content,
     )

@@ -170,6 +170,10 @@
             else holdPinnedHeadsInTheirBoxes();
         }, true);
         window.addEventListener('resize', () => afterThePinIsSizedAndPlaced(holdPinnedHeadsInTheirBoxes));
+        {# a press answered by another page leaves its loader on this one, which Back brings back as it was #}
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && document.querySelector('.htmx-request')) location.reload();
+        });
       </script>
     </footer>
   </body>

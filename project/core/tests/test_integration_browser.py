@@ -76,6 +76,47 @@ class LogOut(browser.Browser):
         assert urlparse(self.page.url).path == reverse("users:login")
 
 
+@pytest.mark.webtest
+class BackToAPage(browser.Browser):
+    def _press_a_tab_logged_out(self):
+        # answered 204, the login page never opens, and the page stays as Back finds it
+        self.page.route("**/login/**", lambda route: route.fulfill(status=204))
+        self.page.context.clear_cookies()
+        with self.page.expect_request("**/login/**"):
+            self.page.locator("#tab-funds").click()
+
+    def _press_a_tab(self):
+        self.click_tab("funds")
+
+    @parameterized.expand(
+        [
+            ("left_loading", _press_a_tab_logged_out, True, 1),
+            ("left_idle", _press_a_tab, True, 0),
+            ("shown_first", _press_a_tab_logged_out, False, 0),
+        ]
+    )
+    def test_back_to_a_page_reloads_one_left_loading(
+        self, _, press, persisted, reloads
+    ):
+        self.open("/")
+        press(self)
+        loads = []
+        self.page.route(
+            self.page.url,
+            lambda route: (loads.append(route.request.url), route.fulfill(status=204)),
+        )
+
+        # the webtests' Chrome keeps no page for Back
+        self.page.evaluate(
+            "(persisted) =>"
+            " dispatchEvent(new PageTransitionEvent('pageshow', { persisted }))",
+            persisted,
+        )
+        self.wait_two_frames()
+
+        assert len(loads) == reloads
+
+
 # the pills of the bar at the page's foot, in sight alone
 BAR_PILLS = """() => [...document.querySelectorAll(
         '.quick-add__bar :is(.quick-add__pill, .quick-add__phone-pill)')]

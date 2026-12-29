@@ -9,6 +9,7 @@
     <c-modal-header>{{ modal_form_title }}</c-modal-header>
 
     <div class="modal-body {% block modal_body_class %}{% endblock modal_body_class %}">
+        <c-modal-stale />
         {% block form %}
             <c-form-errors :errors=form.non_field_errors />
             <c-form-body :form=form />

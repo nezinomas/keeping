@@ -765,7 +765,7 @@ class DrinksLastPress(Browser):
 
         assert asked.count(f"{self.live_server_url}/drinks/history/") == 1
 
-    # a login page, say: nothing is left to mark
+    # an answer that is no Tab, drawn in its place: nothing is left to mark
     def test_a_page_without_a_tab_drawn_into_the_tab_throws_nothing(self):
         errors = self.watch_page_errors()
         self.open("/drinks/data/")

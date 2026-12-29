@@ -68,7 +68,7 @@
         }
         latest.delete(queue);
 
-        // a login page drawn into the Tab leaves none to mark or ask for
+        // an answer that is no Tab, drawn in its place, leaves none to mark or ask for
         const listener = document.getElementById('tab-reload');
         if (!listener) {
             return;
