@@ -332,7 +332,7 @@ msgstr "Mokesčiai"
 #: .\project\counts\templates\counts\tab_data.html:9
 #: .\project\debts\forms.py:42
 #: .\project\debts\templates\debts\tab_debts.html:8 .\project\debts\templates\debts\tab_returns.html:8
-#: .\project\drinks\forms.py:43
+#: .\project\drinks\forms.py:45
 #: .\project\drinks\templates\drinks\tab_data.html:10
 #: .\project\expenses\forms.py:141
 #: .\project\incomes\forms.py:37
@@ -481,7 +481,7 @@ msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
 #: .\project\books\forms.py:82
-#: .\project\drinks\forms.py:132
+#: .\project\drinks\forms.py:143
 msgid "Year"
 msgstr "Metai"
 
@@ -757,7 +757,7 @@ msgstr "Įrašyti"
 #: .\project\core\lib\calendar_grid.py:153
 #: .\project\counts\forms.py:46
 #: .\project\counts\templates\counts\tab_data.html:10
-#: .\project\drinks\forms.py:45 .\project\drinks\forms.py:133
+#: .\project\drinks\forms.py:47 .\project\drinks\forms.py:144
 #: .\project\drinks\services\index_tab.py:149
 #: .\project\drinks\templates\drinks\includes\quick_add.html:68
 #: .\project\drinks\templates\drinks\tab_data.html:12
@@ -1251,7 +1251,7 @@ msgstr "Skolos grąžinimas"
 msgid "Delete debt return"
 msgstr "Trinti skolos grąžinimą"
 
-#: .\project\drinks\forms.py:44 .\project\drinks\forms.py:134
+#: .\project\drinks\forms.py:46 .\project\drinks\forms.py:145
 msgid "Drink type"
 msgstr "Gėrimo tipas"
 
@@ -1260,11 +1260,11 @@ msgstr "Gėrimo tipas"
 msgid "%(year)s already has a goal."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\drinks\forms.py:189
+#: .\project\drinks\forms.py:200
 msgid "Years must be in order"
 msgstr "Metai turi būti didėjimo tvarka"
 
-#: .\project\drinks\forms.py:220
+#: .\project\drinks\forms.py:231
 msgid "Years must be different"
 msgstr "Metai turi būti skirtingi"
 
@@ -2391,10 +2391,14 @@ msgstr "Čekio suma negali būti didesnė nei %(limit)s."
 msgid "The receipt's quantity cannot be more than %(limit)s."
 msgstr "Čekio kiekis negali būti didesnis nei %(limit)s."
 
-#: .\project\drinks\forms.py:127
+#: .\project\drinks\forms.py:138
 #: .\project\expenses\forms_import.py:238
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."
+
+#: .\project\drinks\forms.py:93
+msgid "Write 1500 or 1,5: 1.500 can be read both ways."
+msgstr "Rašykite 1500 arba 1,5: 1.500 galima suprasti dvejopai."
 
 #: .\project\expenses\forms_import.py:249
 #, python-format

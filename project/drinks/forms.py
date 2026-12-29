@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.template.loader import render_to_string
@@ -84,11 +86,20 @@ class QuickAddForm(DrinkForm):
             today=today,
         )
 
+    def clean_stdav(self):
+        # thousands or decimals: guessed at, it would store another amount unsaid
+        if re.fullmatch(r"\+?[1-9]\d{0,2}\.\d{3}", self.data["stdav"].strip()):
+            raise forms.ValidationError(
+                _("Write 1500 or 1,5: 1.500 can be read both ways."), code="ambiguous"
+            )
+
+        return self.cleaned_data["stdav"]
+
     @property
     def refusal(self) -> str:
         """Why an invalid form was refused, in one line."""
         # the validator's own words name a least amount in Std Av, whatever was typed
-        if "stdav" in self.errors:
+        if "stdav" in self.errors and not self.has_error("stdav", "ambiguous"):
             return _("Quantity must be greater than zero.")
 
         return next(iter(self.errors.values()))[0]

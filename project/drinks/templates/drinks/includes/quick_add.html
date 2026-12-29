@@ -62,12 +62,12 @@
             </div>
 
             <div class="quick-add__qty-field">
-                {# keyup, not input: x-model binds on input and overwrites the rewrite; a second mark stays: cut, 1.500,50 would save as 1.5 unsaid #}
+                {# keyup, not input: x-model binds on input and overwrites the rewrite; any other mark stays: cut, -5 would save as 5 unsaid #}
                 <input type="text" name="quantity" class="form-control quick-add__qty"
                        inputmode="decimal" autocomplete="off" required
                        placeholder="{% translate 'Quantity' %}"
                        x-model="quantity"
-                       @keyup="quantity = quantity.replace(/,/g, '.').replace(/[^0-9.]/g, '')"
+                       @keyup="quantity = quantity.replace(/,/g, '.').replace(/\s/g, '')"
                        @keydown.up.prevent="step(1)"
                        @keydown.down.prevent="step(-1)">
                 {# hidden and unfocusable, as a native spin button is: the arrow keys are the accessible path #}

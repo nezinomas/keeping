@@ -170,12 +170,20 @@ class DrinksQuickAdd(Browser):
             1,
         )
 
-    def test_two_marks_typed_are_refused_not_cut(self):
+    @parameterized.expand(
+        [
+            ("two_marks", "1.500,50"),
+            ("a_minus", "-5"),
+            ("a_dash", "\u20135"),
+            ("a_fraction", "1/2"),
+        ]
+    )
+    def test_an_amount_typed_is_refused_not_cut(self, _, typed):
         self._open_the_sheet()
         quantity = self.page.locator("[name=quantity].quick-add__qty")
 
         quantity.fill("")
-        quantity.press_sequentially("1.500,50")
+        quantity.press_sequentially(typed)
         self.add.click()
         self.wait_until_idle()
 
