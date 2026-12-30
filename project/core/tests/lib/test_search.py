@@ -19,6 +19,17 @@ DATE_TOKEN_PARTS = st.tuples(
 ).map(lambda d: (d[0], d[1], d[2], d[3] if d[1] else None))
 
 
+# the escaped ones: a backslash, a tab, a no-break space, the figure, en and em dash,
+# the minus sign
+DROPPED_MARKS = [
+    *"/,:;'\\\t\u00a0\u2012\u2013\u2014\u2212",
+    "//",
+    ",/",
+    "-,",
+    ",-",
+]
+
+
 def long_enough(words):
     return [word for word in words if len(word) > 2]
 
@@ -171,13 +182,19 @@ def test_parse_search_no_args(before, after, first, later):
 
 @settings(max_examples=20)
 @given(
-    token=st.from_regex(r"[0-9]{5}|[0-9]{7,9}|[0-9]{4}[-./,][0-9]{3,6}", fullmatch=True)
+    token=st.from_regex(
+        r"[0-9]{5}|[0-9]{7,9}|[0-9]{4}[-./,:\u2013][0-9]{3,6}", fullmatch=True
+    )
 )
 @example(token="19999")
 @example(token="1999123")
 @example(token="19990905")
 @example(token="1999-123")
 @example(token="1999-2000")
+@example(token="1999.123")
+@example(token="1999.2000")
+@example(token="1999:123")
+@example(token="1999\u20132000")
 def test_parse_search_reads_no_date_from_a_longer_run(token):
     assert search.parse_search(token) == (NOTHING, or_)
 
@@ -185,7 +202,7 @@ def test_parse_search_reads_no_date_from_a_longer_run(token):
 @settings(max_examples=20)
 @given(
     year=st.integers(1000, 9999),
-    separator=st.sampled_from(["", "-", ".", "/", ","]),
+    separator=st.sampled_from(["", "-", ".", *DROPPED_MARKS]),
     month=st.sampled_from(["1", "9", "01", "09", "10", "12"]),
     day=st.sampled_from(["", "5", "05", "31"]),
 )
@@ -195,6 +212,14 @@ def test_parse_search_reads_no_date_from_a_longer_run(token):
 @example(year=1999, separator="/", month="9", day="")
 @example(year=1999, separator=",", month="9", day="")
 @example(year=1999, separator="/", month="09", day="05")
+@example(year=1999, separator=":", month="9", day="")
+@example(year=1999, separator="\\", month="9", day="")
+@example(year=1999, separator="\u2013", month="9", day="")
+@example(year=1999, separator="\u2013", month="09", day="05")
+@example(year=1999, separator="//", month="9", day="")
+# a mark beside a dash is no second dash
+@example(year=1999, separator="-,", month="9", day="")
+@example(year=1999, separator=",-", month="9", day="")
 def test_parse_search_reads_a_date_beside_a_word(year, separator, month, day):
     # with no separator only 199909 is a date, not 19999 nor 19990905
     assume(separator or (len(month) == 2 and not day))
@@ -215,6 +240,8 @@ def test_parse_search_reads_a_date_beside_a_word(year, separator, month, day):
         pytest.param("19999 2005-03", 2005, 3, id="after_a_number"),
         pytest.param("05-09-1999", 1999, 0, id="after_its_day"),
         pytest.param("1999--2000", 1999, 0, id="before_two_separators"),
+        pytest.param("1999 9", 1999, 0, id="before_a_space"),
+        pytest.param("1999_9", 1999, 0, id="before_an_underscore"),
     ],
 )
 def test_parse_search_reads_a_date_beside_other_digits(search_str, year, month):

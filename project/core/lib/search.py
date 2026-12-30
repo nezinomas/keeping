@@ -6,6 +6,8 @@ from operator import and_, or_
 
 from django.db.models import Q
 
+DROPPED_MARK = r"[^\w. -]"
+
 DATE = re.compile(
     r"""
     (?<!\d)(?<!\d{4}[.-])  # not inside a run, nor the 2000 of 1999-2000
@@ -31,7 +33,7 @@ def parse_search(search_str):
         combine = and_
     except NotFlagsError:
         # before the marks go, or 1999/9 would be read as 19999
-        dashed = re.sub(r"(?<=\d)[/,](?=\d)", "-", search_str)
+        dashed = re.sub(rf"(?<=\d){DROPPED_MARK}+(?=\d)", "-", search_str)
         search_dict = _parse_search_no_args(_sanitize_search_str(dashed))
         combine = or_
 
@@ -41,7 +43,7 @@ def parse_search(search_str):
 def _sanitize_search_str(search_str):
     # a flag written with U+2011 (‑), as the old search help wrote them, is a flag
     search_str = search_str.replace("\u2011", "-")
-    return re.sub(r"[^\w\d\.\- ]", "", search_str)
+    return re.sub(DROPPED_MARK, "", search_str)
 
 
 def _parse_search_no_args(search_str):
