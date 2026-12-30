@@ -1937,9 +1937,11 @@ class Expenses(Browser):
     def test_a_review_is_saved_on_the_date_and_account_a_refused_read_left(self):
         other = AccountFactory(title="Other account")
         self._open_a_review_of_one_line()
+        self.page.locator("#id_receipt_date").fill("1999-01-05")
         self.page.locator("#id_receipt_account").select_option(str(other.pk))
         self._press_read()
         self._press_read()
+        kept = self._read_date()
 
         self.page.locator("#id_receipt_date").click()
         pickers = [p.is_visible() for p in self.page.locator(".litepicker").all()]
@@ -1948,7 +1950,11 @@ class Expenses(Browser):
         self.wait_until_idle()
 
         saved = Expense.objects.values_list("date", "account")
-        assert (pickers, list(saved)) == ([True], [(date(1999, 1, 15), other.pk)])
+        assert (kept, pickers, list(saved)) == (
+            "1999-01-05",
+            [True],
+            [(date(1999, 1, 15), other.pk)],
+        )
 
     def test_a_receipt_read_after_a_refused_one_replaces_the_review(self):
         self._open_the_review("maxima")
@@ -2016,6 +2022,55 @@ class Expenses(Browser):
             self._upload_errors(),
             self.page.evaluate("() => document.activeElement.id"),
         ) == ([(True, REQUIRED)], focused)
+
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_failed_read_by_enter_keeps_the_focus(self, _, fail):
+        self.open(reverse("expenses:import"))
+        held = self.hold_request(
+            reverse("expenses:import"), lambda: self._press_enter_on("#receipt-read")
+        )
+        self.wait_two_frames()
+        fail(held)
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => document.activeElement.id") == "receipt-read"
+
+    def test_a_refused_read_leaves_the_focus_in_the_review(self):
+        self._open_the_review("maxima")
+        held = self.hold_request(
+            reverse("expenses:import"), lambda: self._press_enter_on("#receipt-read")
+        )
+        self.page.locator('[name="form-0-price"]').focus()
+        held.continue_()
+        self.wait_until_idle()
+
+        assert (
+            self._upload_errors(),
+            self.page.evaluate("() => document.activeElement.name"),
+        ) == ([(True, REQUIRED)], "form-0-price")
+
+    # a good read gives the focus back to its button, and the file box is empty again
+    @parameterized.expand(
+        [
+            ("held", _do_nothing, ["POST"], []),
+            ("pressed_again", _let_enter_go, ["POST"] * 2, [(True, REQUIRED)]),
+        ]
+    )
+    def test_only_a_second_press_of_enter_reads_again(self, _, between, posts, errors):
+        AccountFactory()
+        self.open(reverse("expenses:import"))
+        asked = self._watch_requests(reverse("expenses:import"))
+        self.page.locator("#id_receipt_pdf").set_input_files(FIXTURES / "maxima.pdf")
+        self.page.locator("#receipt-read").focus()
+
+        self.page.keyboard.down("Enter")
+        self.page.locator("#review").wait_for()
+        self.wait_until_idle()
+        between(self)
+        self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (asked, self._upload_errors()) == (posts, errors)
 
     def test_a_double_click_reads_a_receipt_once(self):
         self.open(reverse("expenses:import"))
