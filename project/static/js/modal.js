@@ -61,11 +61,12 @@ class Modal {
 
         // a phone's page scrolls again only once its date picker hides
         (window.datePickers ?? []).forEach((picker) => picker.hide());
-        reloadAfterAnInsert(form);
-        // the next form opened starts with nothing inserted; this one, untied first,
-        // keeps its mark for a save answered late
+        // on #mainModal, as a refused save's answer brings a new form
         const state = Alpine.$data(form);
-        Alpine.destroyTree(form);
+        if (state.inserted) {
+            reloadTheTab(form);
+        }
+
         state.inserted = false;
         form.remove();
     }
@@ -135,11 +136,25 @@ function modalIn(container) {
 }
 
 
-function reloadAfterAnInsert(form) {
-    const { hxTriggerForm, hxInserted } = form.dataset;
-    if (hxTriggerForm && hxInserted) {
+function reloadTheTab({ dataset: { hxTriggerForm } }) {
+    if (hxTriggerForm) {
         htmx.trigger('body', hxTriggerForm, {});
     }
+}
+
+
+// once its dialog closes; a form left before its answer was closed too early for that
+function reloadAfterAnInsert(form) {
+    if (!('hxInserts' in form.dataset)) {
+        return;
+    }
+
+    if (form.isConnected) {
+        Alpine.$data(form).inserted = true;
+        return;
+    }
+
+    reloadTheTab(form);
 }
 
 
@@ -307,15 +322,27 @@ function followASave() {
     });
 
 
+    // no answer, or a server's error: the row may be stored all the same
+    htmx.on('htmx:error', ({ detail: { ctx } }) => {
+        if (ctx) {
+            reloadAfterAnInsert(ctx.sourceElement);
+        }
+    });
+    htmx.on('htmx:response:error', ({ detail: { ctx } }) => {
+        if (ctx.response.status >= 500) {
+            reloadAfterAnInsert(ctx.sourceElement);
+        }
+    });
+
+
     htmx.on('htmx:before:swap', (e) => {
         const { targetId, text, failed, left, submitterId } = readSwap(e);
         if (targetId !== MODALS.mainModal.id || text || failed) {
             return;
         }
 
+        reloadAfterAnInsert(e.detail.ctx.sourceElement);
         if (left) {
-            // the reload at its closing may have come before the row was stored
-            reloadAfterAnInsert(e.detail.ctx.sourceElement);
             return;
         }
 

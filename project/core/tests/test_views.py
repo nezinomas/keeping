@@ -825,6 +825,17 @@ def test_highcharts_loads_the_modules_its_flag_asks_for(flag, modules):
     assert actual == [("n0", f"/static/{path}") for path in HIGHCHARTS + modules]
 
 
+# modal.js reloads the Tab behind a form that stored a new row by this mark
+@pytest.mark.parametrize(
+    "form_action, expect",
+    [("insert", 1), ("insert_close", 1), ("update", 0), ("", 0)],
+)
+def test_a_form_says_whether_it_inserts(form_action, expect):
+    actual = render_to_string("core/generic_form.html", {"form_action": form_action})
+
+    assert len(re.findall(r"<form\b[^>]*\sdata-hx-inserts\b", actual)) == expect
+
+
 ROLES = ("button-primary", "button-danger")
 # a worded button: the header's ✕ and the Search help's buttons carry none of these
 FOOTER_BUTTON = re.compile(

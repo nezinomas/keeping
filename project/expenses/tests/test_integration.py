@@ -1148,11 +1148,22 @@ class Expenses(Browser):
         self.page.on("request", note)
         return asked
 
+    def _press_a_refused(self, button):
+        self.page.locator(button).click()
+        self.wait_until_idle()
+        self.page.locator("#mainModal .invalid-feedback").first.wait_for()
+
+    # the first insert emptied the price
+    def _leave_a_refused_next_one(self):
+        self._press_a_refused("#_new")
+        self._press_escape()
+
     @parameterized.expand(
         [
             ("button", _press_the_close_button),
             ("backdrop", _click_the_backdrop),
             ("escape", _press_escape),
+            ("after_a_refusal", _leave_a_refused_next_one),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -1163,6 +1174,65 @@ class Expenses(Browser):
 
         leave(self)
         self.wait_until_idle()
+
+        assert (
+            asked,
+            [row["price"] for row in self.listed_rows(COLUMNS)],
+        ) == (["GET"], ["5,00"])
+
+    def _leave_before_the_answer(self):
+        new = reverse("expenses:new")
+        save = self.hold_request(new, self.page.locator("#_new").click)
+        self._press_escape()
+        self.wait_until_idle()
+
+        with self.page.expect_response(lambda answer: new in answer.url):
+            save.continue_()
+        self.wait_until_idle()
+
+    def _store_but_answer(self, end):
+        def store(route):
+            route.fetch()
+            end(route)
+
+        self.page.route(f"**{reverse('expenses:new')}", store, times=1)
+        self._press_close_submit()
+        self._press_escape()
+        self.wait_until_idle()
+
+    def _lose_the_answer(self):
+        self._store_but_answer(lambda route: route.abort())
+
+    def _fail_after_storing(self):
+        self._store_but_answer(lambda route: route.fulfill(status=502, body="error"))
+
+    def _leave_and_lose_the_answer(self):
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        self._press_escape()
+        self.wait_until_idle()
+
+        save.fetch()
+        with self.page.expect_event("requestfailed"):
+            save.abort()
+        self.wait_until_idle()
+
+    @parameterized.expand(
+        [
+            ("closed_by_its_answer", _press_close_submit),
+            ("left_before_its_answer", _leave_before_the_answer),
+            ("its_answer_lost", _lose_the_answer),
+            ("failed_once_stored", _fail_after_storing),
+            ("left_and_its_answer_lost", _leave_and_lose_the_answer),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_insert_reloads_the_table_once(self, _, save):
+        self._open_insert_form_at_five()
+        asked = self._watch_requests(self._data_path())
+
+        save(self)
 
         assert (
             asked,
@@ -1302,10 +1372,26 @@ class Expenses(Browser):
         self._press_close_submit()
         self._press_add_expense()
 
+    def _refuse_insert_and_close(self):
+        self._open_an_insert_form()
+        self._press_a_refused("#_close")
+
+    def _refuse_insert_and_add_another(self):
+        self._open_an_insert_form()
+        self._press_a_refused("#_new")
+
+    def _refuse_the_token(self):
+        self._open_insert_form_at_five()
+        self._change_the_csrf_cookie()
+        self._press_close_submit()
+
     @parameterized.expand(
         [
             ("first", _open_an_insert_form),
             ("after_a_save", _open_an_insert_form_after_a_save),
+            ("refused_token", _refuse_the_token),
+            ("refused_and_close", _refuse_insert_and_close),
+            ("refused_and_another", _refuse_insert_and_add_another),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
