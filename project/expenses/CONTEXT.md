@@ -155,6 +155,8 @@ _Avoid_: bucket, aggregate, bundle
 **Import**:
 Saving a Review: the Shop money taken off the Shop money line, one Expense per
 Expense group, and every Keyword the Review holds written or re-pointed — the last choice wins. All of it or none of it.
+A tampered post with no line counted redirects as if saved, and stores nothing:
+accepted (user, 2026-12-24).
 _Avoid_: upload, sync, commit
 
 ## Relationships

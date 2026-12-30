@@ -12,6 +12,8 @@ actually booked.
 **Plan**:
 The amount planned for one month of one Plan year, stored as integer cents in
 `price`. Five kinds, one model each.
+An edit stores its months alone: its year and category are locked and skip their rules,
+which a stored Plan may be older than (user, 2026-12-25).
 _Avoid_: budget, target, goal, forecast
 
 **Plan year**:

@@ -603,7 +603,12 @@ year of any owner with rows (none past `LAST_ROW_YEAR`); never past its own Clos
 A year past them reads the last row of each owner open in it
 (`BalanceModelService.year`); nothing is stored for it, so the Summary, which reads the
 stored rows, draws no such year. A pension type's rows are built like a fund's, by
-`SavingBalanceRows` in `lib/balance_rows.py`.
+`SavingBalanceRows` in `lib/balance_rows.py`. A row's sums are signed integer cents, so
+entries each under the money forms' limit (`MONEY_MAX`) that together pass 21 474 836,47
+on one owner answer 500, the last one stored, until it is deleted: accepted (user,
+2026-12-24). A fund's or pension's percent stored by the code before
+2026-12-24's keeps two decimals and can read 0,1 off until the user's next sync, the
+refresh button's among them: no migration rewrites it (user, 2026-12-24).
 _Avoid_: balance table, snapshot, cache
 
 **Close year**:
