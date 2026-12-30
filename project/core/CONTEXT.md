@@ -104,7 +104,7 @@ _Avoid_: sort bar, sort chips, sort dropdown
 **Lead cell**:
 The cell of a row whose text opens the row's edit form: `<c-lead-cell url="…"
 class="…">text</c-lead-cell>`, a button in `$ink` on a dotted `$ink-faint` underline,
-with `title` *Redaguoti*. It is the row's first cell. A
+with `title` *Redaguoti*. It is the row's first cell, but a Book's, which is its title. A
 cell with no `url` is refused: a row that opens no edit form (a Closed Debt's Return, a
 user in the Users list) keeps a plain cell. The double-click of a row that can be edited
 (`<c-edit-row>`, written out by hand in the Expenses list) opens the edit form too, the

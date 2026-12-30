@@ -104,8 +104,7 @@ def test_page_query_count_does_not_grow_with_the_books(
 
 # a Book table row's author, title, remark, started and ended cells
 ROW = re.compile(
-    r"<td\b[^>]*>([^<]*)</td>\s*"
-    r"<td\b[^>]*>„([^<]*)”</td>\s*"
+    r"<td\b[^>]*>([^<]*)</td>\s*" + lead_text("text-left", "„([^<]*)”") + r"\s*"
     r"<td\b[^>]*>([^<]*)</td>\s*"
     rf"<td {hook('main__date')}>([^<]*)</td>\s*"
     rf"<td {hook('main__date')}>([^<]*)</td>"
@@ -898,7 +897,7 @@ def test_pagination(client_logged, main_user, name, kwargs, params, rows, number
 
     assert (
         ROW.findall(actual),
-        re.findall(lead_text("main__figure"), actual),
+        re.findall(rf"<td {hook('main__figure')}>(\d+)</td>", actual),
     ) == ([PAGED_ROW] * rows, numbers)
 
 
@@ -981,7 +980,7 @@ def _text_left_cells(content):
     return [hooks_of(classes, "text-left") for classes in cells]
 
 
-# a Book row's double click, its edit link and its bin
+# a Book row's double click, its title's edit link and its bin
 BOOK_ACTS = lead_cell_forms("books:update", "books:delete")
 
 
@@ -1189,9 +1188,9 @@ def _a_book():
         pytest.param(
             LIST,
             _a_book,
-            acts_both_ways,
+            lambda content: acts_both_ways(content, lead=2),
             lambda book: both_ways(BOOK_ACTS(book.pk)),
-            id="table_row_number_and_bin_open_its_own_forms",
+            id="table_row_title_and_bin_open_its_own_forms",
         ),
         pytest.param(
             LIST,

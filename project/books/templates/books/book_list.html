@@ -19,9 +19,9 @@
         {% url 'books:delete' object.id as url_delete %}
 
         <c-edit-row :url="url_update">
-            <c-lead-cell :url="url_update" class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ object_list.start_index|add:forloop.counter0 }}{% endif %}</c-lead-cell>
+            <td class="text-left main__figure">{% if countdown_from %}{{ countdown_from|sub:forloop.counter0 }}{% else %}{{ object_list.start_index|add:forloop.counter0 }}{% endif %}</td>
             <td class="text-left">{{ object.author }}</td>
-            <td class="text-left">„{{ object.title }}”</td>
+            <c-lead-cell :url="url_update" class="text-left">„{{ object.title }}”</c-lead-cell>
             <td class="text-left">{{ object.remark }}</td>
             <td class="text-center main__date">{{ object.started|date:"Y-m-d" }}</td>
             {% if object.ended %}
