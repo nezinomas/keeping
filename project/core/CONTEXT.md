@@ -165,10 +165,12 @@ _Avoid_: tooltip, popover, hover text
 The bar at the foot of every page with the main menu, outside the swapped tab: the Year
 rule, the pills that open the page's own add forms, where it has any
 (`<c-quick-add.pill>`, or `<c-quick-add.link>` for a page of its own), and the Launcher's
-button at its right. A pill shown on one tab only takes `tab="<name>"`. What is no pill,
+button at its right. Its one line is the Year rule: its buttons are words with no frame,
+a wash under the pointer and the focus. A link stands last and apart, as it opens a page.
+A pill shown on one tab only takes `tab="<name>"`. What is no pill,
 the Counter menu and Drinks' units, goes in the `controls` slot. A phone keeps those, in a
-row of their own, *Išlaidos*, *Gėrimai* and +, on every page; a page's own pill for a drink
-(`quick` slot) takes *Gėrimai*'s place. The page's pills are in the sheet + opens (the
+row of their own, *Išlaidas*, *Gėrimą* and +, on every page; a page's own pill for a drink
+(`quick` slot) takes *Gėrimą*'s place. The page's pills are in the sheet + opens (the
 Launcher).
 _Avoid_: add buttons, action bar, FAB
 
@@ -183,7 +185,8 @@ _Avoid_: day count, progress bar, day of year
 **Add-action**:
 What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
 holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
-action="expense">`, and draws its short word with `short`; one that opens a page, not a
+action="expense">`, and draws the Launcher's word (*Išlaidas*, not *Pridėti išlaidas*)
+with `listed`, as Month's pills and a phone's pair do; one that opens a page, not a
 form (*Importuoti čekį*), is a `<c-quick-add.link>`. A url that names the page's object
 takes it as `:pk`.
 _Avoid_: add button, shortcut
