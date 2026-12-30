@@ -20,7 +20,7 @@ nav#main-nav {
 
         // a larger browser font may leave no room even with every section in *Daugiau*: the
         // user's name then shortens to this basis, and past it takes a line of its own
-        &:has(.nav-tier:nth-child(3) > :first-child[hidden]) {
+        &:has(.nav-tier:nth-child(2) > :first-child[hidden]) {
             flex-wrap: wrap;
 
             .nav-tier:last-of-type {
@@ -110,6 +110,11 @@ nav#main-nav {
                 inset: 16px auto 16px 0;
                 width: 1px;
                 background: $hair;
+            }
+
+            // its sections all in *Daugiau*
+            &:not(:has(> :not([hidden]))) {
+                display: none;
             }
         }
     }
@@ -243,6 +248,13 @@ nav#main-nav {
     overflow-wrap: anywhere;
 }
 
+// *Daugiau* alone: with a larger browser font it is too wide for either side of its item
+@position-try --at-the-right-edge {
+    inset: anchor(bottom) $gap auto auto;
+    max-height: calc(100vh - #{$bar} - 1px);
+    margin: 1px 0 0;
+}
+
 nav#main-nav .nav-tier {
     // the year and the month
     &:first-child > div {
@@ -254,12 +266,12 @@ nav#main-nav .nav-tier {
         }
     }
 
-    // *Daugiau* and the user
-    &:nth-child(n + 3) > :last-child > .dropdown__btn {
+    // *Daugiau* and the user, whose names are buttons
+    > div > .dropdown__btn:first-child {
         color: $ink-muted;
     }
 
-    &:nth-child(n + 3) > :is(.active, :has(.nav-more > :not([hidden]) > .active)) > .dropdown__btn {
+    > :is(.active, :has(.nav-more > :not([hidden]) > .active)) > .dropdown__btn:first-child {
         color: $ink;
     }
 
@@ -338,7 +350,12 @@ nav#main-nav .nav-tier {
         }
     }
 
-    // each section's name over its Tabs
+    .dropdown__menu:has(> .nav-more) {
+        position-try-fallbacks: flip-inline, --at-the-right-edge;
+        overflow-y: auto;
+    }
+
+    // each section's name over its Tabs or Counters
     .nav-more {
         display: grid;
 
@@ -346,7 +363,7 @@ nav#main-nav .nav-tier {
         @for $columns from 2 through 3 {
             &:has(> :nth-child(#{$columns} of :not([hidden]))) {
                 grid-template-columns: repeat($columns, auto);
-                min-width: $columns * 10rem;
+                min-width: min(#{$columns * 10rem}, 100vw - #{4 * $gap});
             }
         }
 

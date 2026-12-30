@@ -89,9 +89,9 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:121
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
-#: .\project\journals\forms.py:48 .\project\savings\views.py:25
+#: .\project\journals\forms.py:57 .\project\savings\views.py:25
 #: .\project\savings\views.py:42 .\project\savings\views.py:51
-#: .\project\core\nav_sections.py:33
+#: .\project\core\nav_sections.py:32
 msgid "Savings"
 msgstr "Taupymas"
 
@@ -115,7 +115,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
 #: .\project\incomes\views.py:103
-#: .\project\core\nav_sections.py:22
+#: .\project\core\nav_sections.py:23
 msgid "Incomes"
 msgstr "Pajamos"
 
@@ -125,7 +125,7 @@ msgstr "Pajamos"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
 #: .\project\expenses\views\expenses.py:126
-#: .\project\expenses\views\expenses.py:135 .\project\core\nav_sections.py:21
+#: .\project\expenses\views\expenses.py:135 .\project\core\nav_sections.py:22
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:11
 msgid "Expenses"
 msgstr "Išlaidos"
@@ -487,7 +487,7 @@ msgstr "Liko"
 
 #: .\project\bookkeeping\templates\bookkeeping\tab_balance.html:4
 #: .\project\bookkeeping\templates\cotton\year_balance.html:8
-#: .\project\core\nav_sections.py:34
+#: .\project\core\nav_sections.py:33
 msgid "Debts"
 msgstr "Skolos"
 
@@ -1168,7 +1168,7 @@ msgstr "Ištrinti skaitiklį"
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\core\nav_sections.py:25
+#: .\project\core\nav_sections.py:26
 msgid "Counter"
 msgstr "Kiek"
 
@@ -1318,7 +1318,7 @@ msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
 #: .\project\drinks\views.py:227
-#: .\project\drinks\views.py:236 .\project\core\nav_sections.py:24
+#: .\project\drinks\views.py:236 .\project\core\nav_sections.py:25
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -1602,7 +1602,7 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:93 .\project\templates\base.html:100
+#: .\project\drinks\templates\drinks\includes\quick_add.html:93 .\project\templates\nav_more.html:3
 msgid "More"
 msgstr "Daugiau"
 
@@ -1803,7 +1803,8 @@ msgstr "Paveikslėlis"
 msgid "Pdf file"
 msgstr "Pdf failas"
 
-#: .\project\templates\base.html:77 .\project\templates\base.html:58
+#: .\project\templates\nav_section_item.html:9
+#: .\project\templates\nav_section_item.html:11
 msgid "All records"
 msgstr "Visi įrašai"
 
@@ -1870,15 +1871,15 @@ msgstr "Pajamų rūšį"
 msgid "Delete income"
 msgstr "Trinti pajamas"
 
-#: .\project\journals\forms.py:45
+#: .\project\journals\forms.py:54
 msgid "Journal language"
 msgstr "Svetainės kalba"
 
-#: .\project\journals\forms.py:46
+#: .\project\journals\forms.py:55
 msgid "Journal title"
 msgstr "Svetainės pavadinimas"
 
-#: .\project\journals\forms.py:55
+#: .\project\journals\forms.py:69
 msgid "Too many expense types selected."
 msgstr "Pažymėta per daug išlaidų rūšių."
 
@@ -2085,23 +2086,23 @@ msgstr "Serveris perėjo į tamsiąją pusę"
 msgid "Back to the light side"
 msgstr "Grįžti į šviesiąją pusę"
 
-#: .\project\core\nav_sections.py:32
+#: .\project\core\nav_sections.py:31
 msgid "Detailed"
 msgstr "Detali"
 
-#: .\project\core\nav_sections.py:23
+#: .\project\core\nav_sections.py:24
 msgid "Transactions"
 msgstr "Pervedimai"
 
-#: .\project\core\nav_sections.py:26
+#: .\project\core\nav_sections.py:27
 msgid "Books"
 msgstr "Knygos"
 
-#: .\project\core\nav_sections.py:35
+#: .\project\core\nav_sections.py:34
 msgid "Plans"
 msgstr "Planai"
 
-#: .\project\core\nav_sections.py:36
+#: .\project\core\nav_sections.py:35
 msgid "Charts"
 msgstr "Grafikai"
 
@@ -2110,19 +2111,19 @@ msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:115
-#: .\project\templates\phone_menu.html:22
+#: .\project\templates\base.html:73
+#: .\project\templates\phone_menu.html:26
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:116
-#: .\project\templates\phone_menu.html:21
+#: .\project\templates\base.html:74
+#: .\project\templates\phone_menu.html:25
 #: .\project\users\templates\users\password_reset_confirm.html:14
 #: .\project\users\views.py:167
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
-#: .\project\core\nav_sections.py:39
+#: .\project\core\nav_sections.py:40
 msgid "Settings"
 msgstr "Nustatymai"
 
@@ -2165,7 +2166,7 @@ msgstr "Įvedėte savo Email."
 msgid "User with this Email already exists."
 msgstr "Vartotojas su šiuo Email jau egzistuoja."
 
-#: .\project\users\templates\users\includes\settings_form.html:30
+#: .\project\users\templates\users\includes\settings_form.html:39
 msgid "Update"
 msgstr "Atnaujinti"
 
@@ -2272,6 +2273,18 @@ msgstr "Svetainė"
 #: .\project\users\templates\users\includes\settings_form.html:9
 msgid "Its language and title, for all its users."
 msgstr "Kalba ir pavadinimas visiems jos vartotojams."
+
+#: .\project\users\templates\users\includes\settings_form.html:32
+msgid "Often used menu sections"
+msgstr "Dažnai naudojami meniu skyriai"
+
+#: .\project\users\templates\users\includes\settings_form.html:33
+msgid ""
+"Ticked sections stand first in the menu, on a phone in the group “Often”. "
+"The others follow, in the group “Sometimes”. Yours alone."
+msgstr ""
+"Pažymėti skyriai meniu stovi pirmi, telefone – grupėje „Dažnai“. Kiti – po "
+"jų, grupėje „Kartais“. Galioja tik jums."
 
 #: .\project\users\templates\users\includes\settings_form.html:19
 msgid ""

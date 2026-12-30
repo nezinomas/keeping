@@ -480,10 +480,12 @@ class PhoneMenu(browser.Browser):
 # *Rugpjūtis* takes the room of a section *Liepa* leaves
 MONTH_WIDTH = 912
 
+OFTEN = ["Išlaidos", "Pajamos", "Pervedimai", "Gėrimai", "Kiek", "Knygos"]
 SELDOM = ["Detali", "Taupymas", "Skolos", "Planai", "Grafikai"]
+SELDOM_KEYS = ["detailed", "savings", "debts", "plans", "charts"]
 
-# what shows of the menu's third tier: its sections, those *Daugiau* lists once
-# opened, and the items that hold the open section
+# what shows of the menu's tier that ends in *Daugiau*: its sections, those *Daugiau*
+# lists once opened, and the items that hold the open section
 MAIN_MENU = """() => {
     const more = document.querySelector('[popovertarget="menu-more"]').parentElement;
     const items = [...more.parentElement.children].filter(item => item.checkVisibility());
@@ -498,6 +500,11 @@ MAIN_MENU = """() => {
         marked: items.filter(isMarked).map(name),
     };
 }"""
+
+# the sections that show in the menu's second tier
+FIRST_GROUP = """() => [...document.querySelectorAll('.nav-tier')[1].children]
+    .filter(item => item.checkVisibility())
+    .map(item => item.firstElementChild.textContent.trim())"""
 
 # an observer's loop reaches `window` alone, not Playwright's `pageerror`
 WINDOW_ERRORS = """
@@ -534,6 +541,48 @@ class MainMenu(browser.Browser):
             menu["marked"],
         ) == (SELDOM, True, some_left, marked)
 
+    # the second group empty, *Daugiau* ends the first
+    @parameterized.expand(
+        [
+            ("all_fit", "/expenses/", [1920], False, ["Išlaidos"]),
+            ("some_fit", "/summary/", [900], True, ["Daugiau"]),
+        ]
+    )
+    def test_a_first_group_too_wide_for_the_window_goes_into_daugiau(
+        self, _, path, widths, some_left, marked
+    ):
+        User.objects.update(menu_sometimes=[])
+        self.page.add_init_script(WINDOW_ERRORS)
+
+        menu = self._menu_at(path, *widths)
+
+        assert (
+            menu["bar"] + menu["more"],
+            menu["bar"] != [],
+            menu["more"] != [],
+            menu["marked"],
+            self.page.evaluate("window.errors"),
+        ) == (OFTEN + SELDOM, True, some_left, marked, [])
+
+    def test_the_first_group_follows_the_second_into_daugiau(self):
+        User.objects.update(menu_sometimes=["charts"])
+
+        menu = self._menu_at("/", 900)
+
+        often = self.page.evaluate(FIRST_GROUP)
+        # the second group's tier holds *Daugiau* alone
+        assert (
+            menu["bar"],
+            often + menu["more"],
+            often != [],
+            len(menu["more"]) > 1,
+        ) == (
+            [],
+            OFTEN + SELDOM,
+            True,
+            True,
+        )
+
     # a menu in the page before its script could be painted with every section in it
     def test_the_menu_is_not_in_the_page_before_its_script(self):
         held = []
@@ -547,7 +596,14 @@ class MainMenu(browser.Browser):
 
         assert (menus, self.page.locator("#main-nav").count()) == (0, 1)
 
-    def test_a_longer_month_leaves_the_bar_less_room(self):
+    @parameterized.expand(
+        [
+            ("the_apps_groups", SELDOM_KEYS),
+            ("all_in_the_first", []),
+        ]
+    )
+    def test_a_longer_month_leaves_the_bar_less_room(self, _, sometimes):
+        User.objects.update(menu_sometimes=sometimes)
         self.page.add_init_script(WINDOW_ERRORS)
         shown = self._menu_at("/month/days/7/", MONTH_WIDTH)["bar"]
 
@@ -597,15 +653,17 @@ class MainMenu(browser.Browser):
     @parameterized.expand(
         [
             # *Grafikai*, whose button is its chevron
-            ("a_section", 1920, "charts", 900, 0, "Daugiau"),
-            ("daugiau", 900, "more", 1920, 0, "Grafikai"),
+            ("a_section", SELDOM_KEYS, 1920, "charts", 900, 0, "Daugiau"),
+            ("one_opened_often", ["charts"], 1920, "debts", 900, 0, "Daugiau"),
+            ("daugiau", SELDOM_KEYS, 900, "more", 1920, 0, "Grafikai"),
             # its chevron, which has no text
-            ("none_when_it_stays", 900, "savings", 880, 1, ""),
+            ("none_when_it_stays", SELDOM_KEYS, 900, "savings", 880, 1, ""),
         ]
     )
     def test_an_item_that_leaves_the_bar_hands_on_its_menus_focus(
-        self, _, before, menu, after, still_open, focused
+        self, _, sometimes, before, menu, after, still_open, focused
     ):
+        User.objects.update(menu_sometimes=sometimes)
         self._menu_at("/", before)
         self.page.locator(f'[popovertarget="menu-{menu}"]').click()
         opened = self.page.locator(":popover-open").count()

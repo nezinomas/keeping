@@ -169,7 +169,10 @@ class BackToATab(Browser):
     def test_back_from_another_page_draws_the_whole_page_of_the_tab(self):
         self.open("/settings/")
         self.click_tab("users")
-        self.page.locator(f'#main-nav a[href="{reverse("books:index")}"]').click()
+        # the bar's own, not the one in *Daugiau*
+        self.page.locator(
+            f'#main-nav .nav-tier > div > a[href="{reverse("books:index")}"]'
+        ).click()
         self.wait_until_idle()
 
         self.page.go_back()

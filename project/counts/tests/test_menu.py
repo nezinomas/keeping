@@ -33,7 +33,7 @@ def test_menu_lists_the_counters(client_logged, act, titles):
     act(counters["YYY"])
     content = client_logged.get(reverse("books:index")).content.decode()
 
-    # another app's page draws no Counter menu of its own: these are the navbar's
-    assert re.findall(r'<a href="(/counts/\d+/)">([^<]*)</a>', content) == [
-        (counter_url("counts:index", counters[title]), title) for title in titles
-    ]
+    listed = [(counter_url("counts:index", counters[title]), title) for title in titles]
+
+    # another app's page has the navbar's alone: in the bar, then in *Daugiau*
+    assert re.findall(r'<a href="(/counts/\d+/)">([^<]*)</a>', content) == listed * 2

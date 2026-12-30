@@ -1,0 +1,14 @@
+{% load i18n %}
+{# each section of the bar again, in its order: js/main_menu.js hides it here or in the bar #}
+<c-nav-item section="more">{% translate 'More' %}
+  <c-slot name="menu">
+    <div class="nav-more">
+      {% for section in sections.often %}
+      {% include "nav_more_section.html" with hidden="hidden" %}
+      {% endfor %}
+      {% for section in sections.sometimes %}
+      {% include "nav_more_section.html" with hidden="" %}
+      {% endfor %}
+    </div>
+  </c-slot>
+</c-nav-item>

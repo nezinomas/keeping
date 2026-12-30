@@ -16,7 +16,8 @@ class NavSection(NamedTuple):
         return reverse(self.url_name)
 
 
-# the main menu's second tier, and the phone menu's first group
+# the sections in the app's order: a user moves them between the main menu's two groups
+# (`User.menu_sometimes`), and these two are the groups of one who never chose
 NAV_OFTEN = (
     NavSection("expenses", "expenses:index", _("Expenses")),
     NavSection("incomes", "incomes:index", _("Incomes")),
@@ -26,8 +27,6 @@ NAV_OFTEN = (
     NavSection("books", "books:index", _("Books")),
 )
 
-# the main menu's third tier, *More* holding what the bar has no room for, and the
-# phone menu's second group
 NAV_SOMETIMES = (
     NavSection("detailed", "bookkeeping:detailed", _("Detailed")),
     NavSection("savings", "savings:index", _("Savings")),
@@ -35,5 +34,7 @@ NAV_SOMETIMES = (
     NavSection("plans", "plans:index", _("Plans")),
     NavSection("charts", "bookkeeping:summary", _("Charts")),
 )
+
+NAV_SECTIONS = (*NAV_OFTEN, *NAV_SOMETIMES)
 
 NAV_SETTINGS = NavSection("settings", "users:settings_index", _("Settings"))

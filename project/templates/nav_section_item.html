@@ -1,0 +1,16 @@
+{% load i18n %}
+<c-nav-item section="{{ section.key }}" url="{{ section.url }}">{{ section.name }}
+  <c-slot name="menu">
+    {% if section.key == "expenses" %}
+    {% for name in month_names %}
+    <a href="{% url 'expenses:tab_data' forloop.counter %}">{{ name }}</a>
+    {% endfor %}
+    <span class="dropdown-divider"></span>
+    <a href="{% url 'expenses:tab_data' 'all' %}">{% translate 'All records' %}</a>
+    {% elif section.key == "books" %}
+    <a href="{% url 'books:tab_data' 'all' %}">{% translate 'All records' %}</a>
+    {% else %}
+    {% include "nav_section_links.html" %}
+    {% endif %}
+  </c-slot>
+</c-nav-item>

@@ -3,6 +3,7 @@ import re
 
 import pytest
 from django.conf import settings
+from django.db.models.signals import pre_save
 from django.urls import reverse
 
 from ....core.tests.utils import (
@@ -258,6 +259,7 @@ def test_a_settings_form_posts_into_its_tab(main_user, client_logged):
         ("input", "text", "title"),
         ("input", "checkbox", "choices"),
         ("input", "checkbox", "savings"),
+        *[("input", "checkbox", "menu")] * 11,
     ]
 
 
@@ -286,12 +288,23 @@ CUTS_NOTE = (
     "Pažymėkite, ko atsisakytumėte netekę pajamų. Pagal tai pradžios puslapio "
     "lentelė „Be pajamų“ skaičiuoja, kiek laiko užteks pinigų."
 )
+MENU_PART = (
+    "Dažnai naudojami meniu skyriai",
+    [
+        "Pažymėti skyriai meniu stovi pirmi, telefone – grupėje „Dažnai“. Kiti – "
+        "po jų, grupėje „Kartais“. Galioja tik jums."
+    ],
+)
 
 
 def test_each_part_of_the_settings_is_named_and_described(client_logged):
     content = tab_fragment(client_logged, "/settings/journal/")
 
-    assert _parts(content) == [SITE_PART, ("Nebūtinos išlaidos", [CUTS_NOTE])]
+    assert _parts(content) == [
+        SITE_PART,
+        ("Nebūtinos išlaidos", [CUTS_NOTE]),
+        MENU_PART,
+    ]
 
 
 NO_TYPES = "Išlaidų rūšių dar nėra."
@@ -316,7 +329,7 @@ def test_the_settings_say_when_there_are_no_expense_types(
         name for _, kind, name in CONTROL.findall(content) if kind == "checkbox"
     ]
 
-    assert (content.count(NO_TYPES), checkboxes) == (says_so, boxes)
+    assert (content.count(NO_TYPES), checkboxes) == (says_so, boxes + ["menu"] * 11)
 
 
 def test_the_old_unnecessary_tab_lands_on_the_settings_page(client_logged):
@@ -353,6 +366,8 @@ def fixture_kinds(main_user):
     journal.unnecessary_savings = False
     journal.unnecessary_expenses = "[]"
     journal.save()
+    main_user.username, main_user.menu_sometimes = "jonas", ["charts"]
+    main_user.save()
     return [
         ExpenseTypeFactory(title="X", journal=journal),
         ExpenseTypeFactory(title="Y", journal=journal),
@@ -360,7 +375,12 @@ def fixture_kinds(main_user):
 
 
 # what a save posts, a row's own refused value laid over it
-SAVED = {"lang": "en", "title": "Theirs", "savings": True}
+SAVED = {
+    "lang": "en",
+    "title": "Theirs",
+    "savings": True,
+    "menu": ["books", "savings"],
+}
 
 
 def _short_title(kinds):
@@ -387,6 +407,14 @@ def _more_types_than_the_column_holds(kinds):
     return {"choices": [kinds[0].pk, *(kind.pk for kind in more)]}
 
 
+def _a_key_that_is_no_section(kinds):
+    return {"choices": [kinds[0].pk], "menu": ["books", "settings"]}
+
+
+# the key of each ticked section of the main menu
+TICKED_SECTION = re.compile(
+    r'<input type="checkbox" name="menu" value="(\w+)"[^>]*\schecked\b'
+)
 # the key of each ticked type
 TICKED = re.compile(r'<input type="checkbox"[^>]*\svalue="(\d+)"[^>]*\schecked\b')
 # the id of each element the browser is to focus
@@ -429,6 +457,12 @@ AUTOFOCUSED = re.compile(
             id="more_types_than_the_column_holds",
         ),
         pytest.param(
+            _a_key_that_is_no_section,
+            {"id_menu_error": not_a_choice("settings")},
+            ["id_menu_0"],
+            id="a_key_that_is_no_section",
+        ),
+        pytest.param(
             lambda kinds: {"title": "xx", "choices": [kinds[0].pk, "abc"]},
             {
                 "id_title_error": too_short(3, 2),
@@ -461,6 +495,8 @@ def test_a_refused_save_draws_every_posted_part_back(
     assert field_value(content, "title") == data["title"]
     assert {int(pk) for pk in TICKED.findall(content)} == own & set(data["choices"])
     assert re.search(r'<input[^>]*\sname="savings"[^>]*\schecked\b', content)
+    sections = [key for key in data["menu"] if key != "settings"]
+    assert TICKED_SECTION.findall(content) == sections
 
 
 @pytest.mark.parametrize(
@@ -473,29 +509,116 @@ def test_a_refused_save_draws_every_posted_part_back(
         pytest.param(
             _more_types_than_the_column_holds, id="more_types_than_the_column_holds"
         ),
+        pytest.param(_a_key_that_is_no_section, id="a_key_that_is_no_section"),
     ],
 )
-def test_one_refused_part_saves_nothing_in_the_others(client_logged, kinds, posted):
+def test_one_refused_part_saves_nothing_in_the_others(
+    client_logged, main_user, kinds, posted
+):
     client_logged.post("/settings/journal/", SAVED | posted(kinds))
     journal = Journal.objects.get(pk=kinds[0].journal.pk)
+    main_user.refresh_from_db()
 
     assert (
         journal.title,
         journal.lang,
         journal.unnecessary_savings,
         journal.unnecessary_expenses,
-    ) == ("Mine", "lt", False, "[]")
+        main_user.menu_sometimes,
+    ) == ("Mine", "lt", False, "[]", ["charts"])
+
+
+def _titles_and_groups():
+    """The journal's title, and each of its users' second group, by username."""
+    return (
+        Journal.objects.get(users__username="jonas").title,
+        dict(User.objects.values_list("username", "menu_sometimes")),
+    )
+
+
+def test_a_save_keeps_the_journal_and_the_users_own_menu(
+    client_logged, main_user, kinds
+):
+    UserFactory(
+        username="ana",
+        email="ana@ana.lt",
+        journal=main_user.journal,
+        menu_sometimes=["plans"],
+    )
+    often = ["incomes", "transactions", "drinks", "counts", "detailed", "savings"]
+
+    client_logged.post("/settings/journal/", SAVED | {"menu": often})
+
+    assert _titles_and_groups() == (
+        "Theirs",
+        {"jonas": ["expenses", "books", "debts", "plans", "charts"], "ana": ["plans"]},
+    )
+
+
+def test_a_failed_save_of_the_menu_leaves_the_journal_as_it_was(client_logged, kinds):
+    def fail(**kwargs):
+        raise RuntimeError("the user is not saved")
+
+    pre_save.connect(fail, sender=User)
+    try:
+        with pytest.raises(RuntimeError, match="the user is not saved"):
+            client_logged.post("/settings/journal/", SAVED)
+    finally:
+        pre_save.disconnect(fail, sender=User)
+
+    assert _titles_and_groups() == ("Mine", {"jonas": ["charts"]})
+
+
+@pytest.mark.parametrize(
+    "chosen, ticked",
+    [
+        pytest.param(
+            {},
+            ["expenses", "incomes", "transactions", "drinks", "counts", "books"],
+            id="never_chosen",
+        ),
+        pytest.param(
+            {
+                "menu_sometimes": [
+                    "expenses",
+                    "incomes",
+                    "transactions",
+                    "drinks",
+                    "books",
+                    "detailed",
+                    "debts",
+                    "plans",
+                    "charts",
+                ]
+            },
+            ["counts", "savings"],
+            id="chosen",
+        ),
+    ],
+)
+def test_the_settings_open_with_the_users_sections_ticked(
+    client_logged, main_user, chosen, ticked
+):
+    vars(main_user).update(chosen)
+    main_user.save()
+
+    content = tab_fragment(client_logged, "/settings/journal/")
+
+    assert TICKED_SECTION.findall(content) == ticked
 
 
 def test_a_parts_errors_are_in_its_groups_description(client_logged):
     response = client_logged.post(
-        "/settings/journal/", {"lang": "x", "title": "xx", "choices": ["abc"]}
+        "/settings/journal/",
+        {"lang": "x", "title": "xx", "choices": ["abc"], "menu": ["x"]},
     )
 
     name, note = SITE_PART
+    menu_name, menu_note = MENU_PART
     assert _parts(response.content.decode()) == [
         (name, [*note, not_a_choice("x"), too_short(3, 2)]),
         ("Nebūtinos išlaidos", [CUTS_NOTE, "“abc” is not a valid value."]),
+        (menu_name, [*menu_note, not_a_choice("x")]),
     ]
 
 

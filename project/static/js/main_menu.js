@@ -1,27 +1,30 @@
-// the seldom sections are drawn twice, in the bar and in *Daugiau*: each is hidden in one
-// of the two, and the bar keeps those it has room for
+// the sections are drawn twice, in the bar and in *Daugiau*: each is hidden in one of the
+// two, and the bar keeps those it has room for, the last ones leaving first
 class MainMenu {
     constructor(nav) {
         this.nav = nav;
-        const tiers = nav.querySelectorAll('.nav-tier');
-        this.first = tiers[0];
-        this.often = tiers[1];
-        this.seldom = tiers[2];
-        this.last = tiers[3];
-        this.items = [...this.seldom.children];
+        // between the year's tier and the user's, a tier for each group with a section
+        const tiers = [...nav.querySelectorAll('.nav-tier')];
+        this.first = tiers.shift();
+        this.last = tiers.pop();
+        this.items = tiers.flatMap((tier) => [...tier.children]);
         this.more = this.items.pop();
         this.columns = this.items.map((item) => this.#columnOf(item));
     }
 
-    // a swapped month, a window, a zoom or a late webfont changes one of the three. The
-    // user's tier is not among them: fit() resizes it, which an observer reports as an error
+    // a swapped month, a window or a zoom changes the bar or its first tier
     listen() {
         const observer = new ResizeObserver(() => this.fit());
-        [this.nav, this.first, this.often].forEach((box) => observer.observe(box));
+        [this.nav, this.first].forEach((box) => observer.observe(box));
+
+        // a late webfont. Fitted a frame later: a section hidden while another's own change
+        // is answered is reported as an error
+        const sections = new ResizeObserver(() => requestAnimationFrame(() => this.fit()));
+        this.items.forEach((item) => sections.observe(item));
     }
 
     fit() {
-        const focused = this.seldom.querySelector(':focus');
+        const focused = this.nav.querySelector(':focus');
         let count = this.items.length;
         this.#show(count);
         while (count > 0 && !this.#hasRoom()) {
@@ -52,15 +55,15 @@ class MainMenu {
     // and shrinks. Under a pixel is a zoom's rounding, not room
     #hasRoom() {
         return this.last.getBoundingClientRect().left
-            - this.seldom.getBoundingClientRect().right >= 1;
+            - this.more.parentElement.getBoundingClientRect().right >= 1;
     }
 
     #shutHiddenMenu() {
-        this.seldom.querySelector('[hidden] > :popover-open')?.hidePopover();
+        this.nav.querySelector('.nav-tier > [hidden] > :popover-open')?.hidePopover();
     }
 
-    // from a section to *Daugiau*, inside an open *Daugiau* to the first section left there,
-    // and from one no longer drawn to its last section
+    // from a section or a turned phone's ☰ to *Daugiau*, inside an open *Daugiau* to the
+    // first section left there, and from one no longer drawn to its last section
     #handOnTheFocus(lost) {
         let heir = this.more;
         if (heir.contains(lost)) {

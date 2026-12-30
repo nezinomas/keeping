@@ -45,9 +45,9 @@ def _open_the_delete_form(test):
     test.wait_until_idle()
 
 
-# the Counters each menu links: the quick-add bar's and the navbar's
+# the Counters each menu links: the quick-add bar's and the navbar's own, not *Daugiau*
 QUICK_ADD_MENU = f"{COUNTER_MENU} a"
-NAVBAR_MENU = "nav#main-nav .dropdown__menu a[href^='/counts/']"
+NAVBAR_MENU = "nav#main-nav #menu-counts a[href^='/counts/']"
 
 
 @pytest.mark.webtest
