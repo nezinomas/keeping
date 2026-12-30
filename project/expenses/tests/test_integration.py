@@ -931,7 +931,7 @@ class Expenses(Browser):
         ExpenseFactory(remark="BBBB", date=date(1999, 1, 2))
         self.open(self._data_path())
         # the first row's, the latest
-        self.page.locator(".lead-cell__bin").first.click()
+        self.page.locator(".bin-cell__bin").first.click()
         self.wait_until_idle()
 
     # the sum adds to the price the form holds; a delete refreshes the table
@@ -1030,7 +1030,7 @@ class Expenses(Browser):
     @parameterized.expand(
         [
             ("the_backdrop", ".lead-cell__link", ".lead-cell__link", _do_nothing),
-            ("delete", ".lead-cell__bin", "#_close", _do_nothing),
+            ("delete", ".bin-cell__bin", "#_close", _do_nothing),
             (
                 "its_tab_drawn_anew",
                 ".lead-cell__link",
@@ -1073,7 +1073,7 @@ class Expenses(Browser):
     def test_only_a_second_press_of_enter_deletes_the_row(self, _, between, expected):
         ExpenseFactory()
         self.open(self._data_path())
-        self.page.locator(".lead-cell__bin").focus()
+        self.page.locator(".bin-cell__bin").focus()
 
         self.page.keyboard.down("Enter")
         self.page.locator("#mainModal .modal-form").wait_for()
@@ -1326,7 +1326,7 @@ class Expenses(Browser):
     def _open_a_delete_form(self):
         ExpenseFactory()
         self.open(self._data_path())
-        self.page.locator(".lead-cell__bin").click()
+        self.page.locator(".bin-cell__bin").click()
         self.wait_until_idle()
 
     def _save_a_form_with_no_account_by_enter(self):

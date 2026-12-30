@@ -2,7 +2,14 @@ import re
 
 import pytest
 
-from ....core.tests.utils import element, head_cells, lead_link, render_cotton
+from ....core.tests.utils import (
+    BIN_HEAD,
+    element,
+    head_cells,
+    lead_link,
+    render_cotton,
+    row_widths,
+)
 from ...services.plan_rows import PlanRow
 
 ALL_WITHIN = ["within"] * 12
@@ -42,11 +49,10 @@ def test_renders_a_row_with_its_title(table):
 def test_the_empty_row_spans_the_header_and_closes(table):
     actual = table([])
 
-    columns = actual.split("</thead>")[0].split("<tr>")[-1]
     body = actual.split("<tbody>")[1].split("</tbody>")[0]
-    assert len(re.findall(r"<th[ >]", columns)) == 13
+    assert row_widths(actual) == [[14]]
     assert re.findall(r"<td([^>]*)>(.*?)</td>", body) == [
-        (' colspan="13"', "2026 metais įrašų nėra.")
+        (' colspan="14"', "2026 metais įrašų nėra.")
     ]
 
 
@@ -72,11 +78,12 @@ def test_draws_its_table_shell(table):
     assert re.search(element("table", "main", "striped", "hover"), actual)
 
 
-def test_heads_a_title_column_then_the_twelve_months(table):
+def test_heads_a_title_column_the_twelve_months_then_the_bins(table):
     head = table([_row()]).split("</thead>")[0].split("<tr>")[-1]
     months = "Saus. Vas. Kov. Bal. Geg. Birž. Liep. Rugp. Rugs. Spal. Lapkr. Gruod."
 
     assert head_cells(head) == [
         ((), "Pavadinimas"),
         *[((), month) for month in months.split()],
+        BIN_HEAD,
     ]

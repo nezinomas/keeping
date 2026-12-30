@@ -9,6 +9,7 @@ from django.urls import resolve, reverse
 from ....accounts.tests.factories import AccountFactory
 from ....bookkeeping.tests.helper import quiet_build
 from ....core.tests.utils import (
+    BIN_HEAD,
     INVALID_CHOICE,
     PAPER_PARTS,
     REQUIRED,
@@ -24,6 +25,7 @@ from ....core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
+    select_year,
     tab_fragment,
 )
 from ...models import Debt
@@ -162,8 +164,9 @@ def _a_return(factory, name, account):
 )
 @pytest.mark.parametrize("debt_type", DEBT_TYPES)
 def test_a_tab_draws_its_own_records_under_its_columns(
-    client_logged, debt_type, paths, factory_table, build, heads, figures
+    client_logged, main_user, debt_type, paths, factory_table, build, heads, figures
 ):
+    select_year(main_user, 1999)
     account = AccountFactory(title="Kasa")
     # both named: Faker cannot promise two different names
     build(factory_table[debt_type], "Own name", account)
@@ -179,7 +182,13 @@ def test_a_tab_draws_its_own_records_under_its_columns(
         TAIL_CELLS.findall(content),
         "Other name" in content,
     ) == (
-        [((), "Data"), (("main__name",), OTHER_PARTY[debt_type]), *heads, *TAIL_HEADS],
+        [
+            ((), "Data"),
+            (("main__name",), OTHER_PARTY[debt_type]),
+            *heads,
+            *TAIL_HEADS,
+            BIN_HEAD,
+        ],
         ["1999-01-03"],
         ["Own name"],
         figures,
@@ -326,7 +335,7 @@ def test_a_tab_with_no_records_of_its_own_says_so(
         ),
     ],
 )
-def test_a_tab_rows_first_cell_opens_its_edit_and_delete_forms(
+def test_a_tab_rows_date_and_bin_open_its_edit_and_delete_forms(
     client_logged, path, factory, debt_type, update, delete
 ):
     obj = factory()
@@ -343,7 +352,7 @@ def test_a_tab_rows_first_cell_opens_its_edit_and_delete_forms(
             ],
         )
     ]
-    # the row's acts, every control it draws, all in its first cell
+    # the row's acts, every control it draws, each in its own cell
     assert acts_both_ways(content) == both_ways(rows)
 
 

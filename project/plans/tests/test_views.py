@@ -34,6 +34,7 @@ from ...core.tests.utils import (
     nav_tabs,
     paper_page_parts,
     quick_add_pills,
+    row_widths,
     select_year,
     split_class,
     stat_card_figures,
@@ -461,7 +462,7 @@ def test_the_necessary_expenses_panel_explains_where_necessity_is_set(client_log
         ),
     ],
 )
-def test_a_plan_rows_first_cell_opens_its_own_forms(
+def test_a_plan_rows_title_and_bin_open_its_own_forms(
     client_logged, main_user, kind, titles, url
 ):
     select_year(main_user, 1999)
@@ -902,17 +903,18 @@ def test_day_tab_tables_head_their_months_with_the_quarter_band(client_logged, p
     band = re.search(r"<tr[^>]*>(.*?)</tr>", head, re.S).group(1)
 
     title, *quarters = re.findall(r"<th([^>]*)>(.*?)</th>", band)
-    # one bare cell over the titles, so each quarter stands over its own months
+    # one bare cell over the titles, so each quarter stands over its own months, and
+    # one over the bins
     assert (title, [text for _, text in quarters]) == (
         ("", ""),
-        ["I ketv.", "II ketv.", "III ketv.", "IV ketv."],
+        ["I ketv.", "II ketv.", "III ketv.", "IV ketv.", ""],
     )
 
 
 @pytest.mark.parametrize(
     "panel", ["day-plans", "calculations-spend", "calculations-check"]
 )
-def test_day_tab_tables_each_draw_thirteen_columns_under_one_header(
+def test_day_tab_tables_each_draw_fourteen_columns_under_one_header(
     client_logged, panel
 ):
     DayPlanFactory(month=1, price=5_000)
@@ -920,10 +922,8 @@ def test_day_tab_tables_each_draw_thirteen_columns_under_one_header(
     content = client_logged.get(reverse("plans:tab_day")).content.decode()
 
     table = _panel(content, panel)
-    head, _, body = table.partition("</thead>")
-    rows = [head.split("<tr")[-1], *body.split("<tr")[1:]]
-    columns = {len(re.findall(r"<t[hd]\b", row)) for row in rows}
-    assert (table.count("<thead"), columns) == (1, {13})
+    # the title, the twelve months and the bins' column, both head rows included
+    assert (table.count("<thead"), row_widths(table)) == (1, [[14]])
 
 
 # the marked row's place in its table: the spend table's eighth is the day plan's

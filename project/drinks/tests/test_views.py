@@ -10,6 +10,7 @@ from django.urls import reverse
 from ...core.lib.money_cells import NOTHING
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    BIN_HEAD,
     FIGURE_STATE,
     FILLED_FIGURE,
     NOT_FOUND,
@@ -37,6 +38,7 @@ from ...core.tests.utils import (
     phone_pair,
     popover_menus,
     quick_add_bar,
+    select_year,
     stat_card_edit_urls,
     stat_card_values,
     stat_cards,
@@ -1124,6 +1126,7 @@ def test_tab_data_heads_its_columns(client_logged):
         ((), "Data"),
         ((), "Gėrimo tipas"),
         ((), "Kiekis"),
+        BIN_HEAD,
     ]
 
 
@@ -1133,7 +1136,7 @@ DRINK_ROW = re.compile(
     lead_text("main__date") + rf"\s*<td {hook('text-left')}>([^<]*)</td>\s*"
     rf"<td {hook('main__figure')}>([^<]*)</td>"
 )
-# a Drink row's double click and its Lead cell's acts
+# a Drink row's double click, its edit link and its bin
 DRINK_ACTS = lead_cell_forms("drinks:update", "drinks:delete")
 
 
@@ -1174,9 +1177,10 @@ def _posted_update(client, drink):
         pytest.param(_posted_update, {"stdav": 0.68}, "Alus", "0,7 vnt", id="update"),
     ],
 )
-def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
-    client_logged, act, drink, drink_type, figure
+def test_a_drink_draws_its_row_whose_date_and_bin_open_its_forms(
+    client_logged, main_user, act, drink, drink_type, figure
 ):
+    select_year(main_user, 1999)
     actual = act(client_logged, drink).content.decode("utf-8")
 
     pk = models.Drink.objects.get().pk

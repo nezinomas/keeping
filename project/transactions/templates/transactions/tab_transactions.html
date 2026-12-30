@@ -10,16 +10,18 @@
             <th class="text-left main__name">{% translate 'From account' %}</th>
             <th class="text-left main__name">{% translate 'To account' %}</th>
             <th>{% translate 'Amount' %}</th>
+            <th class="bin-cell"></th>
         </tr>
     </c-slot>
     {% for object in object_list %}
     {% url 'transactions:update' object.id as url_update %}
     {% url 'transactions:delete' object.id as url_delete %}
     <c-edit-row :url="url_update" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
-        <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
+        <c-lead-cell :url="url_update" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
         <td class="text-left main__name">{{ object.from_account }}</td>
         <td class="text-left main__name">{{ object.to_account }}</td>
         <c-figure-cell :value="object.price" />
+        <c-bin-cell :url="url_delete" />
     </c-edit-row>
     {% endfor %}
 </c-paper-table>

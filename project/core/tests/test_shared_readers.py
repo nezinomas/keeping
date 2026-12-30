@@ -4,10 +4,14 @@ from types import SimpleNamespace
 import pytest
 
 from .utils import (
+    DELETE,
+    EDIT,
     FOLD_SWITCH,
     OTHER_FILTER_LINE,
     OTHER_SWITCH,
     PAPER_TABLE_HOOKS,
+    acts_both_ways,
+    both_ways,
     closed_fold,
     form_posts_to,
     page_links,
@@ -145,6 +149,53 @@ def test_page_links_reads_each_paging_link_once():
             "icon": ("bi-chevron-double-right",),
         },
     ]
+
+
+EDIT_ACT, DELETE_ACT = (
+    f'<button type="button" class="{name}" hx-get="/{act}/" hx-target="#mainModal"'
+    f' hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{title}">'
+    for name, act, title in (
+        ("lead-cell__link", "edit", EDIT),
+        ("bin-cell__bin", "delete", DELETE),
+    )
+)
+
+
+@pytest.mark.parametrize(
+    "cells, placed",
+    [
+        pytest.param(
+            f'<td>{EDIT_ACT}</td><td>1</td><c-bin-cell url="/delete/" />',
+            True,
+            id="each_in_its_own_cell",
+        ),
+        pytest.param(
+            f"<td>{EDIT_ACT}{DELETE_ACT}</td><c-bin-cell />",
+            False,
+            id="bin_in_the_lead_cell_beside_an_empty_bin_cell",
+        ),
+        pytest.param(
+            f"<td>{EDIT_ACT}{DELETE_ACT}</td><td>1</td>",
+            False,
+            id="bin_in_the_lead_cell_and_no_bin_cell",
+        ),
+        pytest.param(
+            f"<td>{EDIT_ACT}{DELETE_ACT}</td>",
+            False,
+            id="bin_in_the_lead_cell_alone",
+        ),
+        pytest.param(
+            f"<td>{EDIT_ACT}</td><td>{DELETE_ACT}</td><c-bin-cell />",
+            False,
+            id="bin_in_a_cell_between",
+        ),
+    ],
+)
+def test_acts_read_both_ways_only_from_their_own_cells(cells, placed):
+    row = render_cotton(f'<c-edit-row url="/edit/">{cells}</c-edit-row>')
+    acts = [("/edit/", [("/edit/", EDIT), ("/delete/", DELETE)])]
+
+    assert (acts_both_ways(row) == both_ways(acts)) is placed
 
 
 def test_paper_table_hooks_are_its_default_class():
