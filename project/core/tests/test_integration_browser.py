@@ -14,6 +14,7 @@ from playwright.sync_api import BrowserContext, expect
 from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
+from ...expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ...users.models import User
 from . import browser
 from .utils import LOG_OUT, STALE
@@ -475,6 +476,96 @@ class PhoneMenu(browser.Browser):
                 "() => document.activeElement.getAttribute('popovertarget')"
             ),
         ) == (True, "phone-menu")
+
+
+PHONE_MENU = ("/detailed/", 360, "phone-menu")
+CHEVRON = ("/detailed/", browser.WIDTH, "menu-bookkeeping")
+UNIT_MENU = ("/drinks/", browser.WIDTH, "drink-type-menu")
+
+
+# each yields once a press is done
+def _hold_enter(button):
+    button.focus()
+    for _ in range(2):
+        button.page.keyboard.down("Enter")
+        yield
+
+
+def _press_enter_twice(button):
+    button.focus()
+    for _ in range(2):
+        button.page.keyboard.press("Enter")
+        yield
+
+
+def _double_click(button):
+    button.dblclick()
+    yield
+
+
+def _click_twice(button):
+    for _ in range(2):
+        button.click()
+        yield
+
+
+@pytest.mark.webtest
+class MenuButton(browser.Browser):
+    @parameterized.expand(
+        [
+            ("enter_held_on_the_phones", PHONE_MENU, _hold_enter, [True, True]),
+            ("enter_held_on_a_chevron", CHEVRON, _hold_enter, [True, True]),
+            ("enter_held_on_the_unit", UNIT_MENU, _hold_enter, [True, True]),
+            ("enter_twice", CHEVRON, _press_enter_twice, [True, False]),
+            ("double_click_on_the_phones", PHONE_MENU, _double_click, [True]),
+            ("double_click_on_a_chevron", CHEVRON, _double_click, [True]),
+            ("double_click_on_the_unit", UNIT_MENU, _double_click, [True]),
+            ("two_clicks_apart", CHEVRON, _click_twice, [True, False]),
+        ]
+    )
+    def test_a_press_opens_or_shuts_its_menu_once(self, _, place, presses, is_open):
+        path, width, menu = place
+        self.open_at(path, width)
+        button = self.page.locator(f'[popovertarget="{menu}"]')
+
+        assert [self._is_open(menu) for _press in presses(button)] == is_open
+
+    def _is_open(self, menu):
+        self.wait_two_frames()
+        return self.page.locator(f"#{menu}").is_visible()
+
+
+@pytest.mark.webtest
+class SecondPress(browser.Browser):
+    @parameterized.expand(
+        [
+            ("a_tab", "/", "#tab-funds"),
+            ("a_sort", "/expenses/types/", "#types-sort-this_year"),
+        ]
+    )
+    def test_one_back_leaves_what_was_pressed_twice(self, _, path, button):
+        ExpenseFactory()
+        self.open(path)
+        before = self.page.evaluate("() => history.length")
+
+        for _press in range(2):
+            self.page.locator(button).click()
+            self.wait_until_idle()
+        added = self.page.evaluate("() => history.length") - before
+        with self.page.expect_event("load"):
+            self.page.go_back(wait_until="commit")
+
+        address = self.page.url.removeprefix(self.live_server_url)
+        assert (added, address) == (1, path)
+
+    def test_a_tab_pressed_again_draws_a_row_stored_meanwhile(self):
+        self.open("/expenses/")
+        self.click_tab("types")
+        ExpenseFactory(expense_type=ExpenseTypeFactory(title="Vaistai"))
+
+        self.click_tab("types")
+
+        assert self.page.locator("#tab_content").get_by_text("Vaistai").is_visible()
 
 
 # *Rugpjūtis* takes the room of a section *Liepa* leaves

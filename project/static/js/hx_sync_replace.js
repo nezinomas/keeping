@@ -87,9 +87,12 @@
         }
     });
 
-    // htmx pushes a refused press's address too, though it draws nothing
+    // htmx pushes a refused press's address too, though it draws nothing, and one already
+    // shown, which Back would have to leave twice
     htmx.on('htmx:before:history:update', function (event) {
-        if (!event.detail.response.raw.ok) {
+        const { history, response } = event.detail;
+        const isShown = new URL(history.path, location.href).href === location.href;
+        if (!response.raw.ok || isShown) {
             event.preventDefault();
         }
     });

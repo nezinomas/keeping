@@ -166,15 +166,27 @@ class Launcher {
 }
 
 
-// the button opens the list and a row closes it, so a double click's second press would
-// land on what came in its place: the backdrop, or a table's row, whose form would open
+// a menu's button opens it and the held key's repeat, a click too, would shut it
+function keepAMenuOpenUnderAHeldEnter() {
+    document.addEventListener('keydown', (event) => {
+        if (event.target.closest('[popovertarget]')) {
+            stopHeldEnter(event);
+        }
+    });
+}
+
+
+// a double click's second press would shut the menu the first opened, or land on what came
+// in a pressed button's place: the backdrop, or a table's row, whose form would open
 function endDoubleClicksWhereTheyBegan() {
     let began = false;
 
     ['mousedown', 'click', 'dblclick'].forEach((type) => {
         document.addEventListener(type, (event) => {
             if (event.detail < 2) {
-                began = event.target.closest('.quick-add__launch, .launcher button, .launcher a') !== null;
+                began = event.target.closest(
+                    '.quick-add__launch, .launcher button, .launcher a, [popovertarget]'
+                ) !== null;
                 return;
             }
 
@@ -194,7 +206,8 @@ function initializeLauncher() {
     }
 
     new Launcher(dialog, document.querySelector('.quick-add__launch')).listen();
-    endDoubleClicksWhereTheyBegan();
 }
 
 document.addEventListener('DOMContentLoaded', initializeLauncher);
+document.addEventListener('DOMContentLoaded', keepAMenuOpenUnderAHeldEnter);
+document.addEventListener('DOMContentLoaded', endDoubleClicksWhereTheyBegan);
