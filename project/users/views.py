@@ -24,9 +24,10 @@ from ..core.mixins.views import (
     DeleteViewMixin,
     FormViewMixin,
     ListViewMixin,
+    RedirectViewMixin,
     TemplateViewMixin,
 )
-from ..journals.forms import SettingsForm, UnnecessaryForm
+from ..journals.forms import SettingsForm
 from . import forms
 from .redirects import redirect_the_browser
 from .services.model_services import UserModelService
@@ -287,14 +288,10 @@ class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixi
     url_name = "users:settings_users_delete"
 
 
-class SettingsUnnecessary(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
-    form_class = UnnecessaryForm
-    tab = TABS["unnecessary"]
-    success_url = reverse_lazy("users:tab_unnecessary")
-
-    def form_valid(self, form):
-        form.save()
-        return super().form_valid(form)
+class OldUnnecessaryTab(SuperuserOnlyMixin, RedirectViewMixin):
+    # a save from a page left open must not look stored
+    http_method_names = ["get", "head", "options"]
+    url = reverse_lazy("users:settings_index")
 
 
 class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):

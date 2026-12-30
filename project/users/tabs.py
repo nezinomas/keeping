@@ -16,5 +16,4 @@ class SettingsFormTab(NamedReloadTab, SettingsTab):
 TABS = Tabs(
     SettingsFormTab("journal", _("Journal settings")),
     SettingsTab("users", _("Users")),
-    SettingsFormTab("unnecessary", _("Unnecessary expenses")),
 )

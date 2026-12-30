@@ -89,7 +89,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:121
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
-#: .\project\journals\forms.py:38 .\project\savings\views.py:25
+#: .\project\journals\forms.py:48 .\project\savings\views.py:25
 #: .\project\savings\views.py:42 .\project\savings\views.py:51
 #: .\project\core\nav_sections.py:33
 msgid "Savings"
@@ -1870,15 +1870,15 @@ msgstr "Pajamų rūšį"
 msgid "Delete income"
 msgstr "Trinti pajamas"
 
-#: .\project\journals\forms.py:62
+#: .\project\journals\forms.py:45
 msgid "Journal language"
 msgstr "Svetainės kalba"
 
-#: .\project\journals\forms.py:63
+#: .\project\journals\forms.py:46
 msgid "Journal title"
 msgstr "Svetainės pavadinimas"
 
-#: .\project\journals\forms.py:47
+#: .\project\journals\forms.py:55
 msgid "Too many expense types selected."
 msgstr "Pažymėta per daug išlaidų rūšių."
 
@@ -2118,7 +2118,7 @@ msgstr "Išsiregistruoti"
 #: .\project\templates\base.html:116
 #: .\project\templates\phone_menu.html:21
 #: .\project\users\templates\users\password_reset_confirm.html:14
-#: .\project\users\views.py:166
+#: .\project\users\views.py:167
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
@@ -2165,7 +2165,7 @@ msgstr "Įvedėte savo Email."
 msgid "User with this Email already exists."
 msgstr "Vartotojas su šiuo Email jau egzistuoja."
 
-#: .\project\users\templates\users\includes\settings_form.html:7
+#: .\project\users\templates\users\includes\settings_form.html:30
 msgid "Update"
 msgstr "Atnaujinti"
 
@@ -2201,7 +2201,7 @@ msgstr "Pamiršai slaptažodį?"
 msgid "New to this site?"
 msgstr "Pirmą kartą šioje svetainėje?"
 
-#: .\project\users\templates\users\login.html:31 .\project\users\views.py:76
+#: .\project\users\templates\users\login.html:31 .\project\users\views.py:77
 msgid "Sign up"
 msgstr "Užsiregistruoti"
 
@@ -2209,7 +2209,7 @@ msgstr "Užsiregistruoti"
 msgid "Already have an account?"
 msgstr "Jau turite paskyrą?"
 
-#: .\project\users\templates\users\login.html:36 .\project\users\views.py:82
+#: .\project\users\templates\users\login.html:36 .\project\users\views.py:83
 msgid "Log in"
 msgstr "Prisijungti"
 
@@ -2265,6 +2265,22 @@ msgstr ""
 msgid "Request a new password reset link"
 msgstr "Prašyti naujos slaptažodžio atstatymo nuorodos"
 
+msgid "Journal"
+msgstr "Svetainė"
+
+msgid "Its language and title, for all its users."
+msgstr "Kalba ir pavadinimas visiems jos vartotojams."
+
+msgid ""
+"Tick what you would give up if your incomes stopped. The table “Without "
+"incomes” on the start page counts by it how long the money lasts."
+msgstr ""
+"Pažymėkite, ko atsisakytumėte netekę pajamų. Pagal tai pradžios puslapio "
+"lentelė „Be pajamų“ skaičiuoja, kiek laiko užteks pinigų."
+
+msgid "No expense types yet."
+msgstr "Išlaidų rūšių dar nėra."
+
 #: .\project\users\tabs.py:17
 msgid "Journal settings"
 msgstr "Svetainės nustatymai"
@@ -2277,11 +2293,11 @@ msgstr "Vartotojai"
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"
 
-#: .\project\users\views.py:137
+#: .\project\users\views.py:138
 msgid "Send password reset email"
 msgstr "Siųsti slaptažodžio atstatymo nuorodą"
 
-#: .\project\users\views.py:139
+#: .\project\users\views.py:140
 msgid ""
 "Enter your email address and system will send you a link to reset your "
 "pasword."
@@ -2289,7 +2305,7 @@ msgstr ""
 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad atstatytumėte "
 "slaptažodį."
 
-#: .\project\users\views.py:153
+#: .\project\users\views.py:154
 msgid ""
 "Check your email for a link to reset your password. If it doesn't appear "
 "within a few minutes, check your spam folder."
@@ -2298,7 +2314,7 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:286
+#: .\project\users\views.py:287
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
@@ -2835,7 +2851,6 @@ msgid "Borrow"
 msgstr "Pasiskolinti"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:13
-#: .\project\users\tabs.py:19
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"
 

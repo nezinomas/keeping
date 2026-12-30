@@ -312,9 +312,9 @@ def _state_of(journal):
         ),
         pytest.param(
             lambda client, seed, headers: client.get(
-                reverse("users:tab_unnecessary"), headers=headers
+                "/settings/unnecessary/", headers=headers
             ),
-            id="tab_unnecessary",
+            id="the_old_unnecessary_tab",
         ),
         pytest.param(
             lambda client, seed, headers: client.get(
@@ -336,16 +336,13 @@ def _state_of(journal):
         ),
         pytest.param(
             lambda client, seed, headers: client.post(
-                reverse("users:tab_unnecessary"),
-                {"savings": True, "choices": [seed.food.pk]},
-                headers=headers,
-            ),
-            id="unnecessary",
-        ),
-        pytest.param(
-            lambda client, seed, headers: client.post(
                 reverse("users:tab_journal"),
-                {"lang": "en", "title": "Theirs"},
+                {
+                    "lang": "en",
+                    "title": "Theirs",
+                    "savings": True,
+                    "choices": [seed.food.pk],
+                },
                 headers=headers,
             ),
             id="journal",

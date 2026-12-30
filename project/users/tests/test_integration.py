@@ -9,7 +9,8 @@ from parameterized import parameterized
 from ...books.tests.factories import BookFactory
 from ...core.tests.browser import Browser
 from ...counts.tests.factories import CountTypeFactory
-from ...expenses.tests.factories import ExpenseFactory
+from ...expenses.models import ExpenseType
+from ...expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ...savings.models import SavingType
 from ..models import User
 from .factories import UserFactory
@@ -51,18 +52,18 @@ class SettingsForms(Browser):
 
     # `drawn` is always true: a dropped submit draws nothing to wait for
     def test_a_second_submit_while_a_save_is_out_is_dropped(self):
-        self.open("/settings/unnecessary/")
+        self.open("/settings/journal/")
         posts = self._posts()
 
-        self.race("/settings/unnecessary/", self._save, self._save, "() => true")
+        self.race("/settings/journal/", self._save, self._save, "() => true")
 
-        assert posts == [f"{self.live_server_url}/settings/unnecessary/"]
+        assert posts == [f"{self.live_server_url}/settings/journal/"]
 
     def test_a_tab_clicked_while_a_save_is_out_wins(self):
-        self.open("/settings/unnecessary/")
+        self.open("/settings/journal/")
 
         self.race(
-            "/settings/unnecessary/",
+            "/settings/journal/",
             self._save,
             lambda: self.page.locator("#tab-users").click(),
             "() => document.querySelector('#tab_content .alert') !== null",
@@ -72,7 +73,7 @@ class SettingsForms(Browser):
 
     # htmx forgets the second load once the first has ended, and would send the save
     def test_a_save_after_two_tab_presses_is_dropped(self):
-        self.open("/settings/unnecessary/")
+        self.open("/settings/journal/")
         posts, held = self._posts(), []
         for tab in ("users", "journal"):
             self.page.route(f"**/settings/{tab}/", lambda route: held.append(route))
@@ -107,17 +108,51 @@ class SettingsForms(Browser):
 
         assert asked == [f"{self.live_server_url}/settings/journal/"]
 
-    def test_a_save_by_keyboard_keeps_the_focus_on_its_button(self):
-        self.open("/settings/unnecessary/")
-        button = self.page.locator("#tab_content form button[type=submit]")
-        button.evaluate("button => { button.dataset.old = ''; button.focus(); }")
-
+    def _press_enter_on_the_button(self):
+        self.page.locator("#settings-save").focus()
         self.page.keyboard.press("Enter")
+
+    def _type_a_short_title(self):
+        self.page.locator("#id_title").fill("xx")
+
+    def _tick_a_type_deleted_since(self):
+        self.page.locator("#id_choices_1").check()
+        ExpenseType.objects.get(title="Y").delete()
+
+    @parameterized.expand(
+        [
+            ("a_title_by_a_click", _type_a_short_title, _save, "id_title"),
+            (
+                "a_title_by_enter",
+                _type_a_short_title,
+                _press_enter_on_the_button,
+                "id_title",
+            ),
+            (
+                "a_type_by_a_click",
+                _tick_a_type_deleted_since,
+                _save,
+                "id_choices_0",
+            ),
+        ]
+    )
+    def test_a_refused_save_focuses_the_first_refused_control(
+        self, _, refuse, save, focused
+    ):
+        ExpenseTypeFactory(title="X")
+        ExpenseTypeFactory(title="Y")
+        self.open("/settings/journal/")
+        self.page.locator("#tab_content form").evaluate("form => form.dataset.old = ''")
+        refuse(self)
+
+        save(self)
         self.wait_until_idle()
+        self.wait_two_frames()
 
         assert self.page.evaluate(
-            "() => [document.activeElement.id, 'old' in document.activeElement.dataset]"
-        ) == ["settings-save", False]
+            "() => [document.activeElement.id,"
+            " 'old' in document.querySelector('#tab_content form').dataset]"
+        ) == [focused, False]
 
     # the launcher saves its forms from any page, each save sending `reload`
     def test_a_reload_leaves_a_half_typed_form_as_it_is(self):
