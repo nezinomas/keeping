@@ -4,7 +4,8 @@ from .htmx import HxResponseMixin
 
 
 class CreateUpdateMixin(HxResponseMixin):
-    # hx_trigger_django fires on every save; this one once, when the modal closes
+    # hx_trigger_django fires on every save; this one once the form of a
+    # stored row is closed, or as the answer comes if it was closed before
     hx_trigger_form = ""
 
     modal_form_title = ""

@@ -1153,7 +1153,7 @@ class Expenses(Browser):
         self.wait_until_idle()
         self.page.locator("#mainModal .invalid-feedback").first.wait_for()
 
-    # the first insert emptied the price
+    # the first insert set the price back to 0.0
     def _leave_a_refused_next_one(self):
         self._press_a_refused("#_new")
         self._press_escape()
@@ -1206,7 +1206,7 @@ class Expenses(Browser):
     def _fail_after_storing(self):
         self._store_but_answer(lambda route: route.fulfill(status=502, body="error"))
 
-    def _leave_and_lose_the_answer(self):
+    def _store_once_left(self, event, end):
         save = self.hold_request(
             reverse("expenses:new"), self.page.locator("#_new").click
         )
@@ -1214,9 +1214,17 @@ class Expenses(Browser):
         self.wait_until_idle()
 
         save.fetch()
-        with self.page.expect_event("requestfailed"):
-            save.abort()
+        with self.page.expect_event(event):
+            end(save)
         self.wait_until_idle()
+
+    def _leave_and_lose_the_answer(self):
+        self._store_once_left("requestfailed", lambda save: save.abort())
+
+    def _leave_and_fail_once_stored(self):
+        self._store_once_left(
+            "requestfinished", lambda save: save.fulfill(status=502, body="error")
+        )
 
     @parameterized.expand(
         [
@@ -1225,6 +1233,7 @@ class Expenses(Browser):
             ("its_answer_lost", _lose_the_answer),
             ("failed_once_stored", _fail_after_storing),
             ("left_and_its_answer_lost", _leave_and_lose_the_answer),
+            ("left_and_failed_once_stored", _leave_and_fail_once_stored),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -1384,12 +1393,26 @@ class Expenses(Browser):
         self._open_insert_form_at_five()
         self._change_the_csrf_cookie()
         self._press_close_submit()
+        self.page.locator("#mainModal .modal-stale").wait_for()
+
+    def _fail_to_load_the_names(self):
+        expense_type = ExpenseTypeFactory()
+        self._open_an_insert_form()
+        names = reverse("expenses:load_expense_name")
+        self.page.route(
+            lambda url: names in url,
+            lambda route: route.fulfill(status=500, body="error"),
+        )
+        with self.page.expect_response(lambda answer: names in answer.url):
+            self._select_by_pk("expense_type", expense_type)
+        self.wait_until_idle()
 
     @parameterized.expand(
         [
             ("first", _open_an_insert_form),
             ("after_a_save", _open_an_insert_form_after_a_save),
             ("refused_token", _refuse_the_token),
+            ("names_failed", _fail_to_load_the_names),
             ("refused_and_close", _refuse_insert_and_close),
             ("refused_and_another", _refuse_insert_and_add_another),
         ]
