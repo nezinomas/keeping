@@ -8,6 +8,7 @@ from django.urls import reverse, reverse_lazy
 
 from ...core.mixins.kwargs import TodayMixin
 from ...core.tests.utils import (
+    BIN_HEAD,
     MAIN_NAV,
     NOTHING_FOUND,
     OPEN_TAB,
@@ -980,7 +981,7 @@ def _text_left_cells(content):
     return [hooks_of(classes, "text-left") for classes in cells]
 
 
-# a Book row's double click and its Lead cell's acts
+# a Book row's double click, its edit link and its bin
 BOOK_ACTS = lead_cell_forms("books:update", "books:delete")
 
 
@@ -1005,6 +1006,10 @@ HEADS = [
     "Pradėta skaityti",
     "Baigta skaityti",
 ]
+
+
+def _a_book():
+    return BookFactory(started=date(1999, 1, 1))
 
 
 # what a Books response draws, by the request it answers and the books it holds; the
@@ -1084,7 +1089,7 @@ HEADS = [
         ),
         pytest.param(
             INDEX,
-            BookFactory,
+            _a_book,
             lambda content: parts_in_order(content, PAGE_PARTS),
             lambda _: ["cards", "chart"],
             id="index_draws_its_cards_then_its_chart_alone",
@@ -1161,7 +1166,7 @@ HEADS = [
         ),
         pytest.param(
             LIST,
-            BookFactory,
+            _a_book,
             _text_left_heads,
             lambda _: ["Nr.", "Autorius", "Pavadinimas", "Pastaba"],
             id="table_heads_its_text_columns_left",
@@ -1169,35 +1174,35 @@ HEADS = [
         # a row's names read left, as their headers do: the skin's cells read right
         pytest.param(
             LIST,
-            BookFactory,
+            _a_book,
             _text_left_cells,
-            lambda _: [TEXT_LEFT] * 4 + [()] * 2,
+            lambda _: [TEXT_LEFT] * 4 + [()] * 3,
             id="table_row_reads_its_names_left",
         ),
         pytest.param(
             LIST,
-            BookFactory,
+            _a_book,
             head_cells,
-            lambda _: [((), label) for label in HEADS],
-            id="table_heads_only_its_six_columns",
+            lambda _: [*[((), label) for label in HEADS], BIN_HEAD],
+            id="table_heads_its_six_columns_and_its_bins",
         ),
         pytest.param(
             LIST,
-            BookFactory,
+            _a_book,
             acts_both_ways,
             lambda book: both_ways(BOOK_ACTS(book.pk)),
-            id="table_row_first_cell_opens_its_own_forms",
+            id="table_row_number_and_bin_open_its_own_forms",
         ),
         pytest.param(
             LIST,
-            BookFactory,
+            _a_book,
             table_shells(*TABLE_HOOKS),
             lambda _: [(TABLE_HOOKS, "")],
             id="table_draws_its_shell",
         ),
         pytest.param(
             DATA,
-            BookFactory,
+            _a_book,
             SEARCH_FORM.findall,
             lambda _: [("/books/search/", "#data", "search")],
             id="tab_data_searches_into_its_list",

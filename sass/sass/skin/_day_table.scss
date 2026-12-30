@@ -1,6 +1,7 @@
 @use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
 @use "table";
+@use "tokens";
 
 // the paper between two blocks
 $gutter: 1.25rem;
@@ -194,8 +195,23 @@ $gutter: 1.25rem;
         padding-left: 2.6rem;
         overflow-x: auto;
 
+        // short of the box's edge fade, which would dim its bins, for as long as it fades
+        animation: day-list-beside-fade linear both;
+        animation-timeline: scroll(inline);
+
         @include phone {
             padding-left: 0;
         }
+    }
+}
+
+@keyframes day-list-beside-fade {
+    from,
+    96% {
+        width: calc(100cqw - #{tokens.$edge-fade});
+    }
+
+    to {
+        width: 100cqw;
     }
 }

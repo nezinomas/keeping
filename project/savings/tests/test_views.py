@@ -12,6 +12,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build, quiet_syncs
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    BIN_HEAD,
     FIGURE_STATE,
     FOLD_SWITCH,
     FOLDED,
@@ -198,6 +199,7 @@ def _pension(on, name, price, **owner):
                 (("main__fold",), "Pastaba"),
                 ((), "Suma"),
                 (("main__fold",), "Mokesčiai"),
+                BIN_HEAD,
             ],
             [
                 ("", "1999-03-09", "Fund A", "Account A", "remark A", "1,00", "0,10"),
@@ -223,6 +225,7 @@ def _pension(on, name, price, **owner):
                 (("main__fold",), "Pastaba"),
                 ((), "Suma"),
                 (("main__fold",), "Mokesčiai"),
+                BIN_HEAD,
             ],
             [
                 ("", "1999-03-09", "Fund A", "remark A", "1,00", "0,10"),
@@ -793,7 +796,7 @@ ROW_FORMS = {
 @pytest.mark.parametrize(
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_rows_first_cell_opens_its_own_forms(client_logged, tab_url, factory, forms):
+def test_a_rows_acts_open_its_own_forms(client_logged, tab_url, factory, forms):
     # two rows, so one url shared by every row shows; their order is not this test's
     records = [factory(title) for title in ("Fondas A", "Fondas B")]
 

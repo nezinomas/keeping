@@ -816,7 +816,7 @@ def _whole_page(content):
             _income_of_1999,
             acts_both_ways,
             lambda drawn: both_ways(INCOME_ACTS(drawn.pk)),
-            id="list_row_first_cell_opens_its_own_forms",
+            id="list_row_date_and_bin_open_its_own_forms",
         ),
         pytest.param(
             reverse_lazy("incomes:tab_types"),
@@ -845,6 +845,7 @@ def _whole_page(content):
                 ("Sąskaita", True),
                 ("Pastaba", True),
                 ("Suma", False),
+                ("", False),
             ],
             id="list_heads_its_text_columns_left",
         ),

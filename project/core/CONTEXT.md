@@ -102,19 +102,25 @@ the order to the address, as the *Rūšys* head does.
 _Avoid_: sort bar, sort chips, sort dropdown
 
 **Lead cell**:
-A row's first cell, which carries the row's acts: `<c-lead-cell url="…"
-delete_url="…" class="…">text</c-lead-cell>`. With a `url` its text opens the row's edit
-form, a button in `$ink` on a dotted `$ink-faint` underline, with `title` *Redaguoti*.
-With a `delete_url` the bin, in `$harm`, sits at the cell's right end and opens the
-delete confirmation; a table that only edits (an Owner table) passes none. A row that
-can be deleted and not edited passes no `url`: its text is plain beside the bin. A cell
-with neither is refused. The double-click of a row that can be edited (`<c-edit-row>`,
-written out by hand in the Expenses list) opens the edit form too, the cell's free area
-beside the text included; a double-click on the text button or the bin opens that
-button's form once and never reaches the row. Every paper table whose rows open a form,
-edit or delete, draws it; a row that opens neither (a Closed Debt's Return) keeps a
-plain cell.
+The cell of a row whose text opens the row's edit form: `<c-lead-cell url="…"
+class="…">text</c-lead-cell>`, a button in `$ink` on a dotted `$ink-faint` underline,
+with `title` *Redaguoti*. It is the row's first cell. A
+cell with no `url` is refused: a row that opens no edit form (a Closed Debt's Return, a
+user in the Users list) keeps a plain cell. The double-click of a row that can be edited
+(`<c-edit-row>`, written out by hand in the Expenses list) opens the edit form too, the
+cell's free area beside the text included; a double-click on the text button opens that
+form once and never reaches the row. Every paper table whose rows open an edit form
+draws it.
 _Avoid_: edit link, name cell, action cell, edit-col
+
+**Bin cell**:
+The last cell of a row in a table whose rows can be deleted: `<c-bin-cell url="…" />`,
+its bin opening the delete confirmation, with `title` *Trinti*. The bin is `$ink-faint`,
+and `$harm` while its row is pointed at or it has keyboard focus. With no `url` the cell
+is empty and keeps the row's column (a Closed Debt's Return, Plans' Calculations). A
+double-click on the bin opens its form once; one beside it in the cell is the row's. The
+column's head is blank. A table that only edits (an Owner table) has no such column.
+_Avoid_: delete column, action cell, delete-col
 
 **Empty mark**:
 The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that

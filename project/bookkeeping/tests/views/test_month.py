@@ -1252,6 +1252,7 @@ def test_an_opened_day_draws_each_of_its_parts(main_user, client_logged, part):
             "Pastaba",
             "Failas",
             "Sąskaita",
+            "",
         ],
         "rows": [
             [
@@ -1323,7 +1324,7 @@ def _opened_day(content):
 
 
 def _expense_row(tr, row):
-    (day_attrs, day), *texts, (_, file), (_, account) = CELL.findall(row)
+    (day_attrs, day), *texts, (_, file), (_, account), _ = CELL.findall(row)
     return [
         _act(tr),
         [

@@ -7,22 +7,25 @@
         <tr>
             <th></th>
             <c-quarter-band />
+            <th class="bin-cell"></th>
         </tr>
         <tr>
             <th>{% translate 'Title' %}</th>
             <c-month-headers />
+            <th class="bin-cell"></th>
         </tr>
     </c-slot>
     {% for row in rows %}
     <c-edit-row :url="row.update_url">
-        <c-lead-cell :url="row.update_url" :delete_url="row.delete_url">{{ row.title }}</c-lead-cell>
+        <c-lead-cell :url="row.update_url">{{ row.title }}</c-lead-cell>
         {% include "plans/includes/month_cells.html" with cells=row.cells %}
+        <c-bin-cell :url="row.delete_url" />
     </c-edit-row>
     {% empty %}
     <tr>
-        {# the title column beside the months #}
+        {# the title and the bins beside the months #}
         {% month_abbreviations as months %}
-        <td colspan="{{ months|length|add:1 }}">{% include "core/no_records_in_year.html" with year=year %}</td>
+        <td colspan="{{ months|length|add:2 }}">{% include "core/no_records_in_year.html" with year=year %}</td>
     </tr>
     {% endfor %}
 </c-paper-table>

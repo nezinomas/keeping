@@ -138,13 +138,13 @@ def test_the_users_tab_says_when_no_one_else_is_there(client_logged):
     ] == [(("alert",), "Nėra papildomų vartotojų.")]
 
 
-# (username, its cell's acts, email, the Admin cell's icon, its other attributes)
+# (username, email, the Admin cell's icon, its other attributes, the last cell's acts)
 # of each row
 USER_ROW = re.compile(
-    rf"<tr>\s*<td>\s*<span {hook('lead-cell')}>\s*([^<]*?)\s*"
-    r"(<button\b(?:(?!</td>)[\s\S])*)</td>\s*"
+    r"<tr>\s*<td>([^<]*)</td>\s*"
     r"<td[^>]*>([^<]*)</td>\s*"
-    r'<td[^>]*>\s*(?:<i class="([^"]*)"([^>]*)></i>)?\s*</td>\s*</tr>'
+    r'<td[^>]*>\s*(?:<i class="([^"]*)"([^>]*)></i>)?\s*</td>\s*'
+    rf"<td {hook('bin-cell')}>([\s\S]*?)</td>\s*</tr>"
 )
 
 
@@ -164,28 +164,29 @@ def test_users_list_draws_a_row_per_other_user(main_user, client_logged):
     actual = [
         (
             name,
-            ROW_ACT.findall(acts),
             email,
             [icon for icon in mark.split() if icon.startswith("bi-")],
             attrs.strip(),
+            ROW_ACT.findall(acts),
         )
-        for name, acts, email, mark, attrs in USER_ROW.findall(content)
+        for name, email, mark, attrs, acts in USER_ROW.findall(content)
     ]
 
     assert re.findall(r"<th\b[^>]*>([^<]*)</th>", content) == [
         "Vartotojas",
         "El. paštas",
         "Administratorius",
+        "",
     ]
     assert sorted(actual) == [
         (
             "ana",
-            [(delete_url(ana), "Trinti")],
             "ana@ana.lt",
             ["bi-check-circle"],
             'role="img" aria-label="Administratorius"',
+            [(delete_url(ana), "Trinti")],
         ),
-        ("ben", [(delete_url(ben), "Trinti")], "ben@ben.lt", [], ""),
+        ("ben", "ben@ben.lt", [], "", [(delete_url(ben), "Trinti")]),
     ]
 
 

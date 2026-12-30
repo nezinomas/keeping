@@ -250,17 +250,10 @@
             border-bottom-color: $ink;
         }
 
-        // a row's acts, in its first cell: the text opens the edit form, or is plain on a
-        // row only deleted; any bin at the right end (sass-tables.md *Row actions*)
-        .lead-cell {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 0.5rem;
-        }
-
+        // a row's acts: its name opens the edit form, its bin ends the row
+        // (sass-tables.md *Row actions*)
         .lead-cell__link,
-        .lead-cell__bin {
+        .bin-cell__bin {
             @include tokens.bare-button;
 
             padding: 0;
@@ -273,7 +266,6 @@
         }
 
         .lead-cell__link {
-            min-width: 0;
             color: $ink;
             text-align: left;
             text-decoration: underline dotted $ink-faint;
@@ -284,9 +276,41 @@
             }
         }
 
-        .lead-cell__bin {
-            flex-shrink: 0;
-            color: $harm;
+        .bin-cell {
+            width: $bin-column;
+            // a table laid out by its content squeezes a width, and the edge fade counts on it
+            min-width: $bin-column;
+            padding-left: 0;
+
+            // the bin and its inset alone: *Pervedimai* just fits at 360
+            @include phone {
+                width: $bin-column-phone;
+                min-width: $bin-column-phone;
+                padding-right: $name-inset-phone;
+            }
+        }
+
+        // in view while a table too wide for its box scrolls under it
+        .bin-cell:has(> .bin-cell__bin) {
+            position: sticky;
+            right: 0;
+            z-index: 1;
+            background-color: $paper;
+        }
+
+        .bin-cell__bin {
+            color: $ink-faint;
+
+            &:focus-visible {
+                color: $harm;
+            }
+        }
+
+        // a phone keeps a tapped row hovered
+        @media (hover: hover) {
+            > tbody > tr:hover > .bin-cell > .bin-cell__bin {
+                color: $harm;
+            }
         }
 
         @include tokens.signed;
@@ -318,6 +342,15 @@
 
         &.hover > tbody > tr:hover > td {
             background-color: $hair-soft;
+        }
+
+        // opaque: the row's cells scroll under its bin
+        &.striped > tbody > tr:nth-child(even) > .bin-cell {
+            @include tokens.opaque-stripe;
+        }
+
+        &.hover > tbody > tr:hover > .bin-cell {
+            @include tokens.opaque-hover;
         }
     }
 
@@ -413,11 +446,14 @@
         border-bottom-color: $ink;
     }
 
-    .main.sticky-table {
-        // a sticky header on a collapsed table loses its borders and fill
+    // a sticky cell on a collapsed table loses its borders and fill
+    .main.sticky-table,
+    .main:has(> tbody > tr > .bin-cell) {
         border-collapse: separate;
         border-spacing: 0;
+    }
 
+    .main.sticky-table {
         // opaque: the rows scroll under the pinned header
         &.striped > tbody > tr:nth-child(even) > td {
             @include tokens.opaque-stripe;
@@ -439,5 +475,13 @@
     .month-table {
         // off while a tip in the box is open: skin/_tooltip.scss
         @include tokens.edge-fade;
+
+        // its own table's: over the Day table a figure cut with no fade reads whole
+        &:has(> .main > tbody > tr > .bin-cell > .bin-cell__bin) {
+            @include tokens.edge-fade-beside-bins;
+
+            // a control reached by the keyboard stops short of the bins
+            scroll-padding-right: $bin-column;
+        }
     }
 }

@@ -1,4 +1,5 @@
 @use "sass:list";
+@use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
 
 // The paper skin's mixins, and the tokens every chart reads, on `:root`: Highcharts
@@ -18,6 +19,9 @@
     outline-offset: 2px;
 }
 
+// the width a scrolled box's edge fades over
+$edge-fade: 2rem;
+
 // A box scrolled sideways: its right edge fades while more lies past it. One that fits
 // has no scroll timeline to run on, so it draws no fade.
 @mixin edge-fade {
@@ -25,15 +29,42 @@
     animation-timeline: scroll(self inline);
 }
 
-@keyframes edge-fade {
+// The same over a box whose bins are pinned at that edge: they stay whole, the fade ends
+// at them. Named frames, as Chrome reads a var() in a running animation's once.
+@mixin edge-fade-beside-bins {
+    animation-name: edge-fade-beside-bins;
+
+    @include phone {
+        animation-name: edge-fade-beside-bins-phone;
+    }
+}
+
+@mixin edge-fade-frames($pinned: 0rem) {
     from,
     96% {
-        mask-image: linear-gradient(to left, transparent, #000 2rem);
+        mask-image: linear-gradient(
+            to left,
+            #000 $pinned,
+            transparent $pinned,
+            #000 #{$pinned + $edge-fade}
+        );
     }
 
     to {
         mask-image: none;
     }
+}
+
+@keyframes edge-fade {
+    @include edge-fade-frames;
+}
+
+@keyframes edge-fade-beside-bins {
+    @include edge-fade-frames($bin-column);
+}
+
+@keyframes edge-fade-beside-bins-phone {
+    @include edge-fade-frames($bin-column-phone);
 }
 
 // A Panel's, a table's or a dialog's title.

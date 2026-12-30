@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from ...core.tests.utils import (
     ATTRIBUTE,
+    BIN_HEAD,
     MONTH_NAMES,
     NOT_FOUND,
     ONE_BAR,
@@ -162,7 +163,10 @@ def _list_the_data(client, count_type):
         pytest.param(_list_the_data, id="data"),
     ],
 )
-def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, act):
+def test_a_count_draws_its_row_whose_date_and_bin_open_its_forms(
+    client_logged, main_user, act
+):
+    select_year(main_user, 1999)
     count_type = CountTypeFactory(title="Xxx")
 
     actual = act(client_logged, count_type).content.decode("utf-8")
@@ -216,12 +220,15 @@ def test_a_form_titles_its_modal_with_what_it_edits(client_logged, url, title):
     ) == [title]
 
 
-def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
+def test_the_data_tab_heads_only_its_date_its_quantity_and_its_bins(
+    client_logged, main_user
+):
+    select_year(main_user, 1999)
     count_type = CountTypeFactory(title="Xxx")
 
     actual = _list_the_data(client_logged, count_type).content.decode("utf-8")
 
-    assert head_cells(actual) == [((), "Data"), ((), "Kiekis")]
+    assert head_cells(actual) == [((), "Data"), ((), "Kiekis"), BIN_HEAD]
 
 
 NO_TYPE = ("", "", PICK)

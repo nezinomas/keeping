@@ -33,7 +33,9 @@ ROW = re.compile(edit_row_opening(ANY_URL) + r"[^>]*>(.*?)</tr>", re.DOTALL)
 HEAD_CELL = re.compile(r'<th(?: class="([^"]*)")?>([^<]*)</th>')
 # the classes of a header cell the skin reads: its column's role; the old columns'
 # only for their absence (core-live-fixes 58)
-HEAD_HOOKS = ("main__name", "main__fold", "edit-col", "delete-col")
+HEAD_HOOKS = ("main__name", "main__fold", "bin-cell", "edit-col", "delete-col")
+# the head over a table's bins: blank
+BIN_HEAD = (("bin-cell",), "")
 
 
 def head_cells(content):
@@ -134,10 +136,7 @@ def flat_figure_cells(content):
 def lead_content(text=r"([^<]*)"):
     """A Lead cell's content inside its `<td>`, up to its edit link's `text`, captured
     by default. The caller writes what follows the link."""
-    return (
-        rf"<span {hook('lead-cell')}>\s*"
-        rf'<button type="button" {hook("lead-cell__link")}[^>]*>{text}</button>'
-    )
+    return rf'<button type="button" {hook("lead-cell__link")}[^>]*>{text}</button>'
 
 
 def lead_link(cell_hook, text=r"([^<]*)"):
@@ -158,15 +157,14 @@ def lead_text(cell_hook, text=r"([^<]*)"):
 
 
 def lead_cell_forms(update_name, delete_name=""):
-    """A row whose first cell opens its edit form, as its double click, and its
-    bin, when the row has a `delete_name`, the delete one: what `row_acts` and
-    `lead_cell_acts` read."""
+    """A row whose Lead cell opens its edit form, as its double click, and its Bin
+    cell, when the row has a `delete_name`, the delete one: what `row_acts` reads."""
 
     def forms(pk):
         update = reverse(update_name, args=[pk])
-        acts = [(update, "Redaguoti")]
+        acts = [(update, EDIT)]
         if delete_name:
-            acts.append((reverse(delete_name, args=[pk]), "Trinti"))
+            acts.append((reverse(delete_name, args=[pk]), DELETE))
         return [(update, acts)]
 
     return forms
@@ -233,54 +231,91 @@ ROW_BUTTON = re.compile(
 )
 
 
-# an act in a row's Lead cell, its edit link or its bin: the url it opens, its title
+# the titles of a row's two acts
+EDIT = "Redaguoti"
+DELETE = "Trinti"
+# a row's act, its Lead cell's edit link or its Bin cell's bin: the url it opens, its
+# title
 ROW_ACT = re.compile(
-    rf'<button type="button" {hook("lead-cell__(?:link|bin)")} hx-get="([^"]*)"'
+    rf'<button type="button" {hook("(?:lead-cell__link|bin-cell__bin)")} hx-get="([^"]*)"'
     r' hx-target="#mainModal" hx-sync="this:drop"'
     r' hx-on:dblclick="event.stopPropagation\(\)" title="([^"]*)"'
 )
 
 
 def row_acts(content):
-    """(the url a double click opens, [(url, label) of each Lead cell act anywhere
-    in the row, then (column, url) of each button]) of each row: the whole `<tr>`,
-    so `lead_cell_acts` beside it pins the acts to the first cell."""
+    """(the url a double click opens, [(url, label) of each act anywhere in the row,
+    then (column, url) of each old button]) of each row: the whole `<tr>`, so
+    `placed_acts` beside it pins each act to its cell."""
     return [
         (url, ROW_ACT.findall(cells) + ROW_BUTTON.findall(cells))
         for url, cells in ROW.findall(content)
     ]
 
 
-# a row's first cell, up to its end: a Lead cell holds no other cell
-FIRST_CELL = re.compile(r"\s*<td\b(?:(?!</td>)[\s\S])*</td>")
+# a row's cell, whole: a list row's cell holds no other cell
+ROW_CELL = re.compile(r"<td\b(?:(?!</td>)[\s\S])*</td>")
 
 
 def first_cell(cells):
     """The first cell of a row's `cells`."""
-    return FIRST_CELL.match(cells)[0]
+    return ROW_CELL.findall(cells)[0]
 
 
-def lead_cell_acts(content):
-    """(the url a row's double click opens, [(url, label) of each act in its first
-    cell]) of each row: `row_acts` anchored to the first cell, read beside it."""
+def last_cell(cells):
+    """The last cell of a row's `cells`."""
+    return ROW_CELL.findall(cells)[-1]
+
+
+def placed_acts(content, lead=0):
+    """`row_acts`, read from two cells alone: the edit links of each row's Lead cell,
+    its column `lead`, then the bins of its last cell."""
     return [
-        (url, ROW_ACT.findall(first_cell(cells))) for url, cells in ROW.findall(content)
+        (
+            url,
+            ROW_ACT.findall(ROW_CELL.findall(cells)[lead])
+            + [act for act in ROW_ACT.findall(last_cell(cells)) if act[1] == DELETE],
+        )
+        for url, cells in ROW.findall(content)
     ]
 
 
-def acts_both_ways(content, arrange=list):
-    """A page's rows' acts read across the whole row and from the first cell alone,
-    each put in order by `arrange`: a row drawing every act in its Lead cell, and no
-    other control, reads as `both_ways` of its acts."""
+# a table holding no other: an opened day's list, not the Day table around it
+INNER_TABLE = re.compile(r"<table\b(?:(?!<table\b)[\s\S])*?</table>")
+
+
+def row_widths(content):
+    """The number of columns the rows of each table with a Bin cell span, head and
+    foot included, each different number once."""
+    return [
+        sorted({_row_width(row) for row in re.split(r"<tr\b", table)[1:]})
+        for table in INNER_TABLE.findall(content)
+        if re.search(rf"<t[hd] {hook('bin-cell')}", table)
+    ]
+
+
+def _row_width(row):
+    cells = re.findall(r"<t[hd]\b([^>]*)>", row)
+    return sum(
+        int("".join(re.findall(r'colspan="(\d+)"', attrs)) or 1) for attrs in cells
+    )
+
+
+def acts_both_ways(content, arrange=list, lead=0):
+    """A page's rows' acts read across the whole row and from their own cells alone,
+    each put in order by `arrange`, and the tables whose rows span unequal widths: a row
+    drawing its edit link in its Lead cell, its bin in its last cell and no other control
+    reads as `both_ways` of its acts."""
     return {
         "row": arrange(row_acts(content)),
-        "first cell": arrange(lead_cell_acts(content)),
+        "own cells": arrange(placed_acts(content, lead)),
+        "uneven": [widths for widths in row_widths(content) if len(widths) > 1],
     }
 
 
 def both_ways(acts):
     """What `acts_both_ways` reads of rows whose acts are `acts`."""
-    return {"row": acts, "first cell": acts}
+    return {"row": acts, "own cells": acts, "uneven": []}
 
 
 def clean_content(rendered):
@@ -621,7 +656,7 @@ OWNER_NAME = re.compile(
         "main__name",
         rf"(<s>)?([^<]*)(?:</s>)?(?: <span {hook('main__closed')}>([^<]*)</span>)?",
     )
-    + r"\s*</span>\s*</td>"
+    + r"\s*</td>"
 )
 FOLD_SWITCH = "the fold's switch"
 OTHER_FILTER_LINE = "another filter line"

@@ -4,16 +4,20 @@
         <tr>
             <th></th>
             <c-quarter-band />
+            <th class="bin-cell"></th>
         </tr>
         <tr>
             <th></th>
             <c-month-headers />
+            <th class="bin-cell"></th>
         </tr>
     </c-slot>
         {% for row in rows %}
         <tr{% if row.part %} class="calculations-table__part"{% endif %}>
             <td>{{ row.label }}{% if row.words %}<span class="calculations-table__words">{{ row.words }}</span>{% endif %}</td>
             {% include "plans/includes/month_cells.html" with cells=row.cells %}
+            {# no bin: the column keeps the months level with the plans above #}
+            <c-bin-cell />
         </tr>
         {% endfor %}
 </c-paper-table>

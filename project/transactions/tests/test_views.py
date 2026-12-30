@@ -13,6 +13,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    BIN_HEAD,
     FILLED_FIGURE,
     FOLD_SWITCH,
     FOLDED,
@@ -194,6 +195,7 @@ def _head(from_header, to_header, fees=()):
         (("main__name",), to_header),
         ((), "Suma"),
         *fees,
+        BIN_HEAD,
     ]
 
 
@@ -381,7 +383,7 @@ ROW_FORMS = {
 @pytest.mark.parametrize(
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_rows_first_cell_opens_its_own_forms(client_logged, tab_url, factory, forms):
+def test_a_rows_acts_open_its_own_forms(client_logged, tab_url, factory, forms):
     record = factory()
 
     content = tab_fragment(client_logged, reverse(tab_url))

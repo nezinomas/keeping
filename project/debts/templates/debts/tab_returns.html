@@ -9,6 +9,7 @@
             <th class="text-left main__name">{{ other_party }}</th>
             <th>{% translate 'Sum' %}</th>
             {% include 'debts/includes/tail_heads.html' %}
+            <th class="bin-cell"></th>
         </tr>
     </c-slot>
     {% for object in object_list %}
@@ -20,14 +21,15 @@
     {% endif %}
     <c-edit-row :url="url_update" class="{% ifchanged object.debt_id %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
         {% if url_update %}
-        <c-lead-cell :url="url_update" :delete_url="url_delete" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
+        <c-lead-cell :url="url_update" class="text-left main__date">{{ object.date|date:"Y-m-d" }}</c-lead-cell>
         {% else %}
-        {# a Lead cell's empty url would hx-get this page into the modal #}
+        {# a Closed Debt's Return opens no form #}
         <td class="text-left main__date">{{ object.date|date:"Y-m-d" }}</td>
         {% endif %}
         {% include 'debts/includes/other_party_cell.html' with debt=object.debt %}
         <c-figure-cell :value="object.price" />
         {% include 'debts/includes/tail_cells.html' %}
+        <c-bin-cell :url="url_delete" />
     </c-edit-row>
     {% endwith %}
     {% endfor %}
