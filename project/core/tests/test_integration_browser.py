@@ -477,6 +477,48 @@ class PhoneMenu(browser.Browser):
         ) == (True, "phone-menu")
 
 
+PHONE_MENU = ("/detailed/", 360, "phone-menu")
+CHEVRON = ("/detailed/", browser.WIDTH, "menu-bookkeeping")
+UNIT_MENU = ("/drinks/", browser.WIDTH, "drink-type-menu")
+
+
+# each yields once a press is done
+def _hold_enter(button):
+    button.focus()
+    for _ in range(2):
+        button.page.keyboard.down("Enter")
+        yield
+
+
+def _press_enter_twice(button):
+    button.focus()
+    for _ in range(2):
+        button.page.keyboard.press("Enter")
+        yield
+
+
+@pytest.mark.webtest
+class MenuButton(browser.Browser):
+    @parameterized.expand(
+        [
+            ("enter_held_on_the_phones", PHONE_MENU, _hold_enter, [True, True]),
+            ("enter_held_on_a_chevron", CHEVRON, _hold_enter, [True, True]),
+            ("enter_held_on_the_unit", UNIT_MENU, _hold_enter, [True, True]),
+            ("enter_twice", CHEVRON, _press_enter_twice, [True, False]),
+        ]
+    )
+    def test_a_press_opens_or_shuts_its_menu_once(self, _, place, presses, is_open):
+        path, width, menu = place
+        self.open_at(path, width)
+        button = self.page.locator(f'[popovertarget="{menu}"]')
+
+        assert [self._is_open(menu) for _press in presses(button)] == is_open
+
+    def _is_open(self, menu):
+        self.wait_two_frames()
+        return self.page.locator(f"#{menu}").is_visible()
+
+
 # *Rugpjūtis* takes the room of a section *Liepa* leaves
 MONTH_WIDTH = 912
 

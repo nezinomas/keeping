@@ -166,6 +166,16 @@ class Launcher {
 }
 
 
+// a menu's button opens it and the held key's repeat, a click too, would shut it
+function keepAMenuOpenUnderAHeldEnter() {
+    document.addEventListener('keydown', (event) => {
+        if (event.target.closest('[popovertarget]')) {
+            stopHeldEnter(event);
+        }
+    });
+}
+
+
 // the button opens the list and a row closes it, so a double click's second press would
 // land on what came in its place: the backdrop, or a table's row, whose form would open
 function endDoubleClicksWhereTheyBegan() {
@@ -198,3 +208,4 @@ function initializeLauncher() {
 }
 
 document.addEventListener('DOMContentLoaded', initializeLauncher);
+document.addEventListener('DOMContentLoaded', keepAMenuOpenUnderAHeldEnter);
