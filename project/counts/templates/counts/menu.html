@@ -1,0 +1,3 @@
+{# what each holds, not the div itself: js/main_menu.js keeps it, hidden or not #}
+<hx-partial hx-target="#main-nav .nav-tier > div:has(> a[href='{{ section.url }}'])" hx-swap="innerMorph strip:true">{% include "nav_section_item.html" %}</hx-partial>
+<hx-partial hx-target="#main-nav .nav-more > div:has(> a[href='{{ section.url }}'])" hx-swap="innerMorph strip:true">{% include "nav_more_section.html" %}</hx-partial>

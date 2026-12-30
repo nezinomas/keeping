@@ -292,7 +292,7 @@ def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, path, url):
     listeners = [
         (tag.get("hx-get", ""), tag.get("hx-target", ""), tag["hx-trigger"])
         for tag in tags
-        if "from:body" in tag.get("hx-trigger", "")
+        if re.search(r"from:body|\breload.* from:", tag.get("hx-trigger", ""))
     ]
 
     assert listeners == [(url, "#tab_content", "reload from:body")]
