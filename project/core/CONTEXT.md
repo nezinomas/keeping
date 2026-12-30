@@ -51,9 +51,11 @@ _Avoid_: toggle, checkbox, show/hide link
 
 **Main menu**:
 The row at the top of every page, `nav#main-nav`, in tiers: the Selected year and the
-remembered month; what is opened often; what is opened seldom, with *Daugiau* at its end,
-which lists with their Tabs the sections the bar has no room for and is not drawn when all
-fit (`js/main_menu.js`); the user at the right. A name opens its page and
+remembered month; what is opened often; what is opened seldom; the user at the right. Each
+user sorts the sections into the two middle ones in Settings (`User.menu_sometimes`), and
+one left empty is not drawn. *Daugiau*, after the last section, lists with their Tabs or
+Counters the sections the bar has no room for, the last ones first to go, and is not drawn
+when all fit (`js/main_menu.js`). A name opens its page and
 the chevron beside it its menu, a Dropdown; a name with no page (*Daugiau*, the user's)
 opens its menu itself. A menu with no row has no chevron. A phone keeps the first tier and
 ☰, which opens the rest as a sheet: the sections of

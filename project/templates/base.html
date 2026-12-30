@@ -33,7 +33,7 @@
     {# shown by js/modal.js once a save outside the modal is refused for its token #}
     <div class="page-stale" role="alert" hidden>{% translate 'Reload the page and try again' %}</div>
     {% block body %}
-    {% nav_sections as sections %}
+    {% nav_sections user.menu_sometimes as sections %}
     <header>
       <nav id="main-nav">
         <div class="nav-tier">
@@ -48,67 +48,25 @@
           </c-nav-item>
           {% include "nav_month.html" %}
         </div>
+        {# a group with no section draws no tier, whose divider would stand alone #}
+        {% if sections.often %}
         <div class="nav-tier">
-          <c-nav-item section="expenses" url="{{ sections.expenses.url }}">{{ sections.expenses.name }}
-            <c-slot name="menu">
-              {% for name in month_names %}
-              <a href="{% url 'expenses:tab_data' forloop.counter %}">{{ name }}</a>
-              {% endfor %}
-              <span class="dropdown-divider"></span>
-              <a href="{% url 'expenses:tab_data' 'all' %}">{% translate 'All records' %}</a>
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="incomes" url="{{ sections.incomes.url }}">{{ sections.incomes.name }}</c-nav-item>
-          <c-nav-item section="transactions" url="{{ sections.transactions.url }}">{{ sections.transactions.name }}
-            <c-slot name="menu">
-              <c-tab-menu :tabs="nav_tab_menus.transactions" />
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="drinks" url="{{ sections.drinks.url }}">{{ sections.drinks.name }}</c-nav-item>
-          <c-nav-item section="counts" url="{{ sections.counts.url }}">{{ sections.counts.name }}
-            <c-slot name="menu">
-              {% for counter in counts_menu %}
-              <a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
-              {% endfor %}
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="books" url="{{ sections.books.url }}">{{ sections.books.name }}
-            <c-slot name="menu">
-              <a href="{% url 'books:tab_data' 'all' %}">{% translate 'All records' %}</a>
-            </c-slot>
-          </c-nav-item>
+          {% for section in sections.often %}
+          {% include "nav_section_item.html" %}
+          {% endfor %}
+          {% if not sections.sometimes %}
+          {% include "nav_more.html" %}
+          {% endif %}
         </div>
+        {% endif %}
+        {% if sections.sometimes %}
         <div class="nav-tier">
-          <c-nav-item section="detailed" url="{{ sections.detailed.url }}">{{ sections.detailed.name }}</c-nav-item>
-          <c-nav-item section="savings" url="{{ sections.savings.url }}">{{ sections.savings.name }}
-            <c-slot name="menu">
-              <c-tab-menu :tabs="nav_tab_menus.savings" />
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="debts" url="{{ sections.debts.url }}">{{ sections.debts.name }}
-            <c-slot name="menu">
-              <c-tab-menu :tabs="nav_tab_menus.debts" />
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="plans" url="{{ sections.plans.url }}">{{ sections.plans.name }}</c-nav-item>
-          <c-nav-item section="charts" url="{{ sections.charts.url }}">{{ sections.charts.name }}
-            <c-slot name="menu">
-              <c-tab-menu :tabs="nav_tab_menus.charts" />
-            </c-slot>
-          </c-nav-item>
-          {# each of the five again: js/main_menu.js hides it here or in the bar #}
-          <c-nav-item section="more">{% translate 'More' %}
-            <c-slot name="menu">
-              <div class="nav-more">
-                <c-nav-section section="detailed" url="{{ sections.detailed.url }}">{{ sections.detailed.name }}</c-nav-section>
-                <c-nav-section section="savings" url="{{ sections.savings.url }}" :tabs="nav_tab_menus.savings">{{ sections.savings.name }}</c-nav-section>
-                <c-nav-section section="debts" url="{{ sections.debts.url }}" :tabs="nav_tab_menus.debts">{{ sections.debts.name }}</c-nav-section>
-                <c-nav-section section="plans" url="{{ sections.plans.url }}">{{ sections.plans.name }}</c-nav-section>
-                <c-nav-section section="charts" url="{{ sections.charts.url }}" :tabs="nav_tab_menus.charts">{{ sections.charts.name }}</c-nav-section>
-              </div>
-            </c-slot>
-          </c-nav-item>
+          {% for section in sections.sometimes %}
+          {% include "nav_section_item.html" %}
+          {% endfor %}
+          {% include "nav_more.html" %}
         </div>
+        {% endif %}
         <div class="nav-tier">
           <c-nav-item section="settings">{{ user.username }}
             <c-slot name="menu">

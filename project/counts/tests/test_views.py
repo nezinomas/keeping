@@ -784,8 +784,8 @@ def fixture_counters_overview(django_db_setup, draw_once):
         ),
         pytest.param(
             _counter_titles,
-            # above it, the navbar's link and the heading only a reader hears
-            lambda opened, other: ([], ["a", "h1"], ["button", "a"]),
+            # above it, the navbar's two links and the heading only a reader hears
+            lambda opened, other: ([], ["a", "a", "h1"], ["button", "a"]),
             id="the_counter_named_in_the_navbar_the_heading_and_the_bar",
         ),
         pytest.param(

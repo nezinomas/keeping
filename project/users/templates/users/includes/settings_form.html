@@ -27,5 +27,14 @@
             <c-input-checkbox :field="form.savings" />
         </div>
     </div>
+    <div class="settings-part" role="group" aria-labelledby="settings-menu-name" aria-describedby="settings-menu-note{% if form.menu.errors %} {{ form.menu.auto_id }}_error{% endif %}">
+        <div>
+            <h2 id="settings-menu-name" class="settings-part__name">{% translate 'Often used menu sections' %}</h2>
+            <p id="settings-menu-note" class="settings-part__note">{% translate 'Ticked sections stand first in the menu, on a phone in the group “Often”. The others follow, in the group “Sometimes”. Yours alone.' %}</p>
+        </div>
+        <div class="settings-part__sections">
+            <c-input-checkbox-list :field="form.menu" />
+        </div>
+    </div>
     <button type="submit" id="settings-save" class="button-active button-primary">{% translate 'Update' %}</button>
 </form>
