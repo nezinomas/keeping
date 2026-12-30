@@ -19,11 +19,11 @@ from ...core.tests.browser import (
     Browser,
 )
 from ...core.tests.utils import (
+    ENTER_THE_PRICE,
     MONEY_TOO_LARGE,
     REQUIRED,
     STALE,
     TWO_DECIMALS,
-    at_least,
 )
 from ...journals.models import Journal
 from ..models import Expense, ExpenseName
@@ -312,7 +312,7 @@ class Expenses(Browser):
         assert refused == (
             [],
             ("12,80", (False, False), "0.00", []),
-            (True, at_least("0.01")),
+            (True, ENTER_THE_PRICE),
         )
         assert self._stored_prices() == [1280]
 
@@ -336,7 +336,7 @@ class Expenses(Browser):
     @parameterized.expand(
         [
             ("past_the_limit", "10000000", MONEY_TOO_LARGE),
-            ("to_nought", "-5", at_least("0.01")),
+            ("to_nought", "-5", ENTER_THE_PRICE),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
@@ -445,7 +445,7 @@ class Expenses(Browser):
         assert errors == {
             "expense_type": (True, REQUIRED),
             "expense_name": (True, REQUIRED),
-            "price": (True, at_least("0.01")),
+            "price": (True, ENTER_THE_PRICE),
         }
 
     @parameterized.expand([("lt", "sausis"), ("en", "January")])
