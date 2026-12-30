@@ -52,7 +52,8 @@ def _section(path, url_name):
 
 
 def _section_of_more(path, url_name):
-    return pytest.param(path, {}, ["Daugiau", reverse(url_name)], id=path)
+    # its item in the bar, then its link in the menu
+    return pytest.param(path, {}, [reverse(url_name)] * 2, id=path)
 
 
 class _Names(HTMLParser):
@@ -108,7 +109,14 @@ def _sections_of_more(nav: str) -> list[tuple[str, str]]:
                     ("Kiek", "/counts/"),
                     ("Knygos", "/books/"),
                 ],
-                [("Daugiau", "")],
+                [
+                    ("Detali", "/detailed/"),
+                    ("Taupymas", "/savings/"),
+                    ("Skolos", "/debts/"),
+                    ("Planai", "/plans/"),
+                    ("Grafikai", "/summary/"),
+                    ("Daugiau", ""),
+                ],
                 [("ona", "")],
             ],
             id="names_by_tier",
@@ -285,6 +293,9 @@ MENUS = [
     ("menu-transactions", "Pervedimai"),
     ("menu-counts", "Kiek"),
     ("menu-books", "Knygos"),
+    ("menu-savings", "Taupymas"),
+    ("menu-debts", "Skolos"),
+    ("menu-charts", "Grafikai"),
     ("menu-more", "Daugiau"),
     ("menu-settings", "ona"),
 ]
@@ -542,7 +553,6 @@ def test_a_navbar_item_takes_none_of_the_pages_own_values():
         '<c-nav-item section="month">Kovas</c-nav-item>',
         oob=True,
         id="page-id",
-        lit="lit",
         nav_active=frozenset(),
     )
 

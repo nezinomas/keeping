@@ -471,6 +471,108 @@ class PhoneMenu(browser.Browser):
         ) == (True, "phone-menu")
 
 
+# *Rugpjūtis* takes the room of a section *Liepa* leaves
+MONTH_WIDTH = 912
+
+SELDOM = ["Detali", "Taupymas", "Skolos", "Planai", "Grafikai"]
+
+# what shows of the menu's third tier: its sections, those *Daugiau* lists once
+# opened, and the items that hold the open section
+MAIN_MENU = """() => {
+    const more = document.querySelector('[popovertarget="menu-more"]').parentElement;
+    const items = [...more.parentElement.children].filter(item => item.checkVisibility());
+    const name = item => item.firstElementChild.textContent.trim();
+    const isMarked = item =>
+        item.matches('.active, :has(.nav-more > :not([hidden]) > .active)');
+    const listed = more.checkVisibility()
+        ? [...more.querySelectorAll('.nav-more > :not([hidden])')] : [];
+    return {
+        bar: items.filter(item => item !== more).map(name),
+        more: listed.map(name),
+        marked: items.filter(isMarked).map(name),
+    };
+}"""
+
+
+@pytest.mark.webtest
+class MainMenu(browser.Browser):
+    def _menu_at(self, path: str, *widths: int) -> dict[str, list[str]]:
+        self.open(path)
+        for width in widths:
+            self.page.set_viewport_size({"width": width, "height": browser.HEIGHT})
+            self.wait_two_frames()
+        return self.page.evaluate(MAIN_MENU)
+
+    @parameterized.expand(
+        [
+            ("all_fit", [1920], False, ["Grafikai"]),
+            ("some_fit", [900], True, ["Daugiau"]),
+            ("made_wide_again", [900, 1920], False, ["Grafikai"]),
+        ]
+    )
+    def test_daugiau_holds_the_sections_the_bar_has_no_room_for(
+        self, _, widths, some_left, marked
+    ):
+        menu = self._menu_at("/summary/", *widths)
+
+        assert (
+            menu["bar"] + menu["more"],
+            menu["bar"] != [],
+            menu["more"] != [],
+            menu["marked"],
+        ) == (SELDOM, True, some_left, marked)
+
+    # a menu in the page before its script could be painted with every section in it
+    def test_the_menu_is_not_in_the_page_before_its_script(self):
+        held = []
+        self.page.route("**/js/main_menu.js", lambda route: held.append(route))
+        self.page.goto(f"{self.live_server_url}/", wait_until="commit")
+        # the page is read down to the held script
+        self.page.locator('script[src$="/main_menu.js"]').wait_for(state="attached")
+        menus = self.page.locator("#main-nav").count()
+        held[0].continue_()
+        self.wait_until_idle()
+
+        assert (menus, self.page.locator("#main-nav").count()) == (0, 1)
+
+    def test_a_longer_month_leaves_the_bar_less_room(self):
+        shown = self._menu_at("/month/days/7/", MONTH_WIDTH)["bar"]
+
+        self.page.locator("#month-step-after").click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert (shown != [], self.page.evaluate(MAIN_MENU)["bar"]) == (
+            True,
+            shown[:-1],
+        )
+
+    @parameterized.expand(
+        [
+            # *Grafikai*, whose button is its chevron
+            ("a_section", 1920, "charts", 900, 0, "Daugiau"),
+            ("daugiau", 900, "more", 1920, 0, "Grafikai"),
+            # its chevron, which has no text
+            ("none_when_it_stays", 900, "savings", 880, 1, ""),
+        ]
+    )
+    def test_an_item_that_leaves_the_bar_hands_on_its_menus_focus(
+        self, _, before, menu, after, still_open, focused
+    ):
+        self._menu_at("/", before)
+        self.page.locator(f'[popovertarget="menu-{menu}"]').click()
+        opened = self.page.locator(":popover-open").count()
+
+        self.page.set_viewport_size({"width": after, "height": browser.HEIGHT})
+        self.wait_two_frames()
+
+        assert (
+            opened,
+            self.page.locator(":popover-open").count(),
+            self.page.evaluate("() => document.activeElement.textContent.trim()"),
+        ) == (1, still_open, focused)
+
+
 # each launch of a process fails, the second being the next class's: a missing
 # headless shell skips its class naming the install, any other failure raises
 LAUNCH_TWICE = """

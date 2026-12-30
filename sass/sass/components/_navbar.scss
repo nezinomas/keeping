@@ -9,15 +9,16 @@ $bar: 50px;
 $row-side: 1rem;
 
 nav#main-nav {
-    // the room between two items, so a small tablet keeps one row
-    --between: 0.6rem;
-
-    @include wide {
-        --between: 1.35rem;
-    }
+    // the room between two items: it shrinks before a section leaves the bar
+    --between: clamp(0.6rem, 6vw - 51px, 1.35rem);
 
     display: flex;
     flex-wrap: wrap;
+
+    @include above-phone {
+        flex-wrap: nowrap;
+    }
+
     anchor-name: --main-nav;
     margin-bottom: $gap;
     padding: 0 $gap;
@@ -77,6 +78,11 @@ nav#main-nav {
     flex-wrap: wrap;
     gap: 0 var(--between);
 
+    @include above-phone {
+        flex-wrap: nowrap;
+        flex-shrink: 0;
+    }
+
     + .nav-tier {
         // the phone's sheet holds what they do
         @include phone {
@@ -100,9 +106,16 @@ nav#main-nav {
     // the user's, at the screen's right edge
     &:last-of-type {
         margin-left: auto;
+        // js/main_menu.js reads a row with no room left by it
+        flex-shrink: 1;
+        min-width: 0;
 
         &::before {
             content: none;
+        }
+
+        > div {
+            min-width: 0;
         }
     }
 
@@ -115,6 +128,10 @@ nav#main-nav {
 
         @include phone {
             height: $phone-bar;
+        }
+
+        &[hidden] {
+            display: none;
         }
 
         anchor-name: --nav-item;
@@ -137,7 +154,9 @@ nav#main-nav {
             border-bottom: 2px solid $hair;
         }
 
-        &.active {
+        // *Daugiau*, by the open section among those it shows
+        &.active,
+        &:has(.nav-more > :not([hidden]) > .active) {
             font-weight: 600;
 
             &::after {
@@ -224,13 +243,32 @@ nav#main-nav .nav-tier {
         }
     }
 
-    // what is opened seldom, and the user
-    &:nth-child(n + 3) > div > .dropdown__btn {
+    // *Daugiau* and the user
+    &:nth-child(n + 3) > :last-child > .dropdown__btn {
         color: $ink-muted;
     }
 
-    &:nth-child(n + 3) > .active > .dropdown__btn {
+    &:nth-child(n + 3) > :is(.active, :has(.nav-more > :not([hidden]) > .active)) > .dropdown__btn {
         color: $ink;
+    }
+
+    // the user's name shortens, its chevron stays at the end
+    &:last-of-type > div > .dropdown__btn {
+        position: relative;
+        display: block;
+        box-sizing: content-box;
+        min-width: 0;
+        max-width: 10rem;
+        padding-right: calc(0.8rem + 6px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+
+        &::after {
+            position: absolute;
+            top: calc(50% - 4.5px);
+            right: 0.4rem;
+            margin: 0;
+        }
     }
 
     // in the top layer no box of the bar places a menu, so it is anchored to its item;
@@ -292,8 +330,14 @@ nav#main-nav .nav-tier {
     // each section's name over its Tabs
     .nav-more {
         display: grid;
-        grid-template-columns: repeat(3, auto);
-        min-width: 30rem;
+
+        // a column a section it shows, three at most
+        @for $columns from 2 through 3 {
+            &:has(> :nth-child(#{$columns} of :not([hidden]))) {
+                grid-template-columns: repeat($columns, auto);
+                min-width: $columns * 10rem;
+            }
+        }
 
         a {
             @include kinds.menu-row;

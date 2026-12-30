@@ -26,7 +26,8 @@ NAV_OFTEN = (
     NavSection("books", "books:index", _("Books")),
 )
 
-# what *More* holds, and the phone menu's second group
+# the main menu's third tier, *More* holding what the bar has no room for, and the
+# phone menu's second group
 NAV_SOMETIMES = (
     NavSection("detailed", "bookkeeping:detailed", _("Detailed")),
     NavSection("savings", "savings:index", _("Savings")),
