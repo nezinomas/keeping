@@ -16,13 +16,15 @@ from ...core.tests.utils import (
 from ...expenses.models import ExpenseType
 from ...expenses.tests.factories import ExpenseTypeFactory
 from ...journals.models import Journal
-from ..forms import SettingsForm, UnnecessaryForm
+from ..forms import SettingsForm
 from .factories import JournalFactory
 from .helpers import set_journal_lang
 
 TODAY = date(1999, 2, 2)
 
 NOT_A_LANGUAGE = not_a_choice("x")
+# the two fields every save posts
+SITE = {"lang": "lt", "title": "Mine"}
 
 pytestmark = pytest.mark.django_db
 
@@ -83,12 +85,12 @@ def _tick_nothing(journal, types):
         ),
     ],
 )
-def test_unnecessary_form_ticks_the_journals_choices(main_user, journal_set, expected):
+def test_settings_form_ticks_the_journals_choices(main_user, journal_set, expected):
     types = [ExpenseTypeFactory(title="X"), ExpenseTypeFactory(title="Y")]
     journal_set(main_user.journal, types)
     main_user.journal.save()
 
-    form = UnnecessaryForm(user=main_user, today=TODAY).as_p()
+    form = SettingsForm(user=main_user, today=TODAY).as_p()
 
     assert _ticks(form) == expected
 
@@ -101,7 +103,7 @@ def test_unnecessary_form_ticks_the_journals_choices(main_user, journal_set, exp
         pytest.param(([0], False), ([], False), ([], False), id="unchecked_expenses"),
     ],
 )
-def test_unnecessary_form_saves_the_ticked_choices(main_user, before, posted, expected):
+def test_settings_form_saves_the_ticked_choices(main_user, before, posted, expected):
     types = [ExpenseTypeFactory(title="X"), ExpenseTypeFactory(title="Y")]
     ticked_before, savings_before = before
     posted_ticks, posted_savings = posted
@@ -111,10 +113,11 @@ def test_unnecessary_form_saves_the_ticked_choices(main_user, before, posted, ex
     )
     main_user.journal.unnecessary_savings = savings_before
     main_user.journal.save()
-    form = UnnecessaryForm(
+    form = SettingsForm(
         user=main_user,
         today=TODAY,
-        data={
+        data=SITE
+        | {
             "savings": posted_savings,
             "choices": {types[i].pk: True for i in posted_ticks},
         },
@@ -139,8 +142,8 @@ def test_form_refuses_more_expenses_than_the_column_holds(main_user):
     )
     ticked = [expense_type.pk for expense_type in types]
 
-    form = UnnecessaryForm(
-        user=main_user, today=TODAY, data={"savings": True, "choices": ticked}
+    form = SettingsForm(
+        user=main_user, today=TODAY, data=SITE | {"savings": True, "choices": ticked}
     )
 
     assert form.errors == {"choices": ["Pažymėta per daug išlaidų rūšių."]}
@@ -156,8 +159,8 @@ def test_form_takes_choices_up_to_the_column_length(
     column = Journal._meta.get_field("unnecessary_expenses")
     monkeypatch.setattr(column, "max_length", len(json.dumps(ticked)) + room)
 
-    form = UnnecessaryForm(
-        user=main_user, today=TODAY, data={"savings": True, "choices": ticked}
+    form = SettingsForm(
+        user=main_user, today=TODAY, data=SITE | {"savings": True, "choices": ticked}
     )
 
     assert form.is_valid() is valid

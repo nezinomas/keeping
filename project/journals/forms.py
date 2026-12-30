@@ -16,7 +16,9 @@ def pks_json(choices):
     return json.dumps(list(choices.values_list("pk", flat=True)))
 
 
-class UnnecessaryForm(UserTodayMixin, forms.Form):
+class SettingsForm(UserTodayMixin, forms.Form):
+    lang = forms.ChoiceField(choices=settings.LANGUAGES)
+    title = forms.CharField(validators=Journal._meta.get_field("title").validators)
     choices = forms.ModelMultipleChoiceField(
         queryset=None, widget=forms.CheckboxSelectMultiple, required=False
     )
@@ -25,18 +27,25 @@ class UnnecessaryForm(UserTodayMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
+        journal = self.user.journal
+
         self.fields["choices"].queryset = ExpenseTypeModelService(self.user).objects
 
         checked_expenses = []
+        with contextlib.suppress(JSONDecodeError):
+            checked_expenses = json.loads(journal.unnecessary_expenses)
 
-        with contextlib.suppress(JSONDecodeError, TypeError):
-            checked_expenses = json.loads(self.user.journal.unnecessary_expenses)
+        self.initial = {
+            "lang": journal.lang,
+            "title": journal.title,
+            "choices": checked_expenses,
+            "savings": journal.unnecessary_savings,
+        }
 
-        self.initial["choices"] = checked_expenses
-        self.initial["savings"] = self.user.journal.unnecessary_savings
-
-        self.fields["savings"].label = _("Savings")
+        self.fields["lang"].label = _("Journal language")
+        self.fields["title"].label = _("Journal title")
         self.fields["choices"].label = False
+        self.fields["savings"].label = _("Savings")
 
     def clean_choices(self):
         choices = self.cleaned_data["choices"]
@@ -47,37 +56,22 @@ class UnnecessaryForm(UserTodayMixin, forms.Form):
 
         return choices
 
+    def clean(self):
+        cleaned = super().clean()
+
+        # the redraw would leave the focus on the button, a screen below the error
+        refused = [name for name in self.fields if name in self.errors]
+        if refused:
+            self.fields[refused[0]].widget.attrs["autofocus"] = True
+
+        return cleaned
+
     def save(self):
         journal = self.user.journal
 
+        journal.lang = self.cleaned_data["lang"]
+        journal.title = self.cleaned_data["title"]
         journal.unnecessary_expenses = pks_json(self.cleaned_data["choices"])
         journal.unnecessary_savings = self.cleaned_data["savings"]
-
-        journal.save()
-
-
-class SettingsForm(UserTodayMixin, forms.Form):
-    lang = forms.ChoiceField(choices=settings.LANGUAGES)
-    title = forms.CharField(validators=Journal._meta.get_field("title").validators)
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        journal = self.user.journal
-
-        self.fields["lang"].initial = journal.lang
-        self.fields["title"].initial = journal.title
-
-        self.fields["lang"].label = _("Journal language")
-        self.fields["title"].label = _("Journal title")
-
-    def save(self):
-        journal = self.user.journal
-
-        if lang := self.cleaned_data.get("lang"):
-            journal.lang = lang
-
-        if title := self.cleaned_data.get("title"):
-            journal.title = title
 
         journal.save()

@@ -238,26 +238,32 @@ class StaleToken(browser.Browser):
             self._journal_title(),
         ) == (expected, journal_title)
 
+    def _add_a_drink(self):
+        self.page.locator(".quick-add__sheet button[type=submit]").click()
+        self.wait_until_idle()
+
     def _open_another_tab(self):
-        self.click_tab("users")
+        self.page.locator("#tab-history").evaluate("tab => tab.click()")
+        self.wait_until_idle()
 
     # a load carries no token, so it does not tell the page's is taken again
     @parameterized.expand(
         [
-            ("a_save", _save_the_settings, []),
+            ("a_save", _add_a_drink, []),
             ("a_load", _open_another_tab, [STALE]),
         ]
     )
     def test_the_strip_goes_once_a_save_is_not_refused(self, _, act, strips):
-        # the Journal tab's save loads the page anew, and the strip with it
-        self.open("/settings/unnecessary/")
+        # a save that loads the page anew would draw it with no strip
+        self.open("/drinks/")
+        self.page.locator(".quick-add__pill").click()
         token = next(
             cookie["value"]
             for cookie in self.page.context.cookies()
             if cookie["name"] == settings.CSRF_COOKIE_NAME
         )
         self._make_the_token_stale()
-        self._save_the_settings()
+        self._add_a_drink()
         refused = self._shown(".page-stale")
         self._set_the_csrf_cookie(token)
 

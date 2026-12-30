@@ -1,7 +1,7 @@
-<c-vars field="" />
+<c-vars field="" errors_id="" />
 {% load widget_tweaks %}
 
 {# a blank placeholder: the style reads an empty field by it #}
-<c-field-wrapper :field="field">
+<c-field-wrapper :field="field" errors_id="{{ errors_id }}">
     {{ field|attr:"placeholder: "|add_class:"form-control"|add_error_class:"is-invalid" }}
 </c-field-wrapper>

@@ -1,4 +1,4 @@
-<c-vars field="" layout="field" above="" />
+<c-vars field="" layout="field" above="" errors_id="" />
 
 <div>
     {{ above }}
@@ -11,7 +11,7 @@
         {% endif %}
     </div>
 
-    <c-field-errors :errors=field.errors />
+    <c-field-errors :errors="field.errors" id="{{ errors_id }}" />
 
     {% if field.help_text %}
         <div class="form-text">{{ field.help_text|safe }}</div>

@@ -50,10 +50,6 @@ urlpatterns = [
         views.SettingsUsersDelete.as_view(),
         name="settings_users_delete",
     ),
-    path(
-        "settings/unnecessary/",
-        views.SettingsUnnecessary.as_view(),
-        name="tab_unnecessary",
-    ),
+    path("settings/unnecessary/", views.OldUnnecessaryTab.as_view()),
     path("settings/journal/", views.SettingsJournal.as_view(), name="tab_journal"),
 ]

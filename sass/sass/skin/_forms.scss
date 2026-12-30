@@ -286,8 +286,7 @@ textarea.form-control {
         }
     }
 
-    &.is-invalid,
-    .checkbox-list &[aria-invalid="true"] {
+    &.is-invalid {
         border-color: $harm;
     }
 }

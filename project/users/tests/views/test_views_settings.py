@@ -9,15 +9,17 @@ from ....core.tests.utils import (
     ATTRIBUTE,
     CONTROL,
     OPEN_TAB,
+    OPTIONS,
     PAGE_TITLE,
     PAPER_PARTS,
     PAPER_TABLE_HOOKS,
     ROW_ACT,
     element,
-    field_errors,
+    field_value,
     hook,
     hooks_of,
     nav_tabs,
+    not_a_choice,
     page_headings,
     paper_page_parts,
     quick_add_pills,
@@ -26,6 +28,7 @@ from ....core.tests.utils import (
     too_short,
 )
 from ....expenses.tests.factories import ExpenseTypeFactory
+from ....journals.models import Journal
 from ....journals.tests.factories import JournalFactory
 from ...models import User
 from ..factories import UserFactory
@@ -37,7 +40,6 @@ pytestmark = pytest.mark.django_db
 SETTINGS_TABS = [
     ("journal", "/settings/journal/", "Svetainės nustatymai"),
     ("users", "/settings/users/", "Vartotojai"),
-    ("unnecessary", "/settings/unnecessary/", "Nebūtinos išlaidos"),
 ]
 WHOLE_PAGE = {
     "parts": dict.fromkeys(PAPER_PARTS, True) | {"sticky headers": False},
@@ -80,15 +82,6 @@ FRAGMENT = {"parts": dict.fromkeys(PAPER_PARTS, False), "headings": [], "tabs": 
             ["users"],
             ("/settings/users/", "reload"),
             id="users",
-        ),
-        pytest.param(
-            "/settings/unnecessary/",
-            {},
-            "Nebūtinos išlaidos",
-            WHOLE_PAGE,
-            ["unnecessary"],
-            ("/settings/unnecessary/", "reloadUnnecessary"),
-            id="unnecessary",
         ),
         pytest.param(
             "/settings/users/",
@@ -240,25 +233,10 @@ def test_users_delete(main_user, client_logged):
     ) == ({main_user.pk, kept.pk}, {"reload": {}})
 
 
-@pytest.mark.parametrize(
-    "path, controls",
-    [
-        pytest.param(
-            "/settings/journal/",
-            [("select", "", "lang"), ("input", "text", "title")],
-            id="journal",
-        ),
-        pytest.param(
-            "/settings/unnecessary/",
-            [("input", "checkbox", "choices"), ("input", "checkbox", "savings")],
-            id="unnecessary",
-        ),
-    ],
-)
-def test_a_settings_form_posts_into_its_tab(main_user, client_logged, path, controls):
+def test_a_settings_form_posts_into_its_tab(main_user, client_logged):
     ExpenseTypeFactory(title="X", journal=main_user.journal)
 
-    content = tab_fragment(client_logged, path)
+    content = tab_fragment(client_logged, "/settings/journal/")
     forms = [
         dict(ATTRIBUTE.findall(attrs))
         for attrs in re.findall(r"<form\b([^>]*)>", content)
@@ -269,53 +247,282 @@ def test_a_settings_form_posts_into_its_tab(main_user, client_logged, path, cont
         for form in forms
     ] == [
         {
-            "hx-post": path,
+            "hx-post": "/settings/journal/",
             "hx-target": "#tab_content",
             "hx-sync": "#tab_content:drop",
         }
     ]
     assert CONTROL.findall(content) == [
         ("input", "hidden", "csrfmiddlewaretoken"),
-        *controls,
+        ("select", "", "lang"),
+        ("input", "text", "title"),
+        ("input", "checkbox", "choices"),
+        ("input", "checkbox", "savings"),
     ]
 
 
-def test_a_refused_save_redraws_its_tab_with_the_error(main_user, client_logged):
-    journal = main_user.journal
-    journal.title = "Mine"
-    journal.lang = "lt"
-    journal.save()
-
-    response = client_logged.post(
-        "/settings/journal/",
-        {"lang": "en", "title": "xx"},
-        headers={"HX-Request": "true"},
+def _parts(content):
+    """(name, description) of each part, read by the ids its group points at."""
+    texts = dict(
+        re.findall(r'<(?:h2|p|div) id="([^"]*)"[^>]*>\s*([^<]+?)\s*<', content)
     )
-    content = response.content.decode()
-    journal.refresh_from_db()
+    texts |= {
+        id_: error
+        for id_, error in re.findall(
+            rf'<div id="([^"]*)"><div {hook("invalid-feedback")}>([^<]*)<', content
+        )
+    }
+    return [
+        (texts[name], [texts[id_] for id_ in described.split()])
+        for name, described in re.findall(
+            r'role="group" aria-labelledby="([^"]*)" aria-describedby="([^"]*)"',
+            content,
+        )
+    ]
 
-    assert response.status_code == 200
-    assert (PAGE_TITLE.findall(content), field_errors(content)) == (
-        ["Nustatymai | Svetainės nustatymai"],
-        [("title", too_short(3, 2))],
-    )
-    assert (journal.title, journal.lang) == ("Mine", "lt")
+
+SITE_PART = ("Svetainė", ["Kalba ir pavadinimas visiems jos vartotojams."])
+CUTS_NOTE = (
+    "Pažymėkite, ko atsisakytumėte netekę pajamų. Pagal tai pradžios puslapio "
+    "lentelė „Be pajamų“ skaičiuoja, kiek laiko užteks pinigų."
+)
+
+
+def test_each_part_of_the_settings_is_named_and_described(client_logged):
+    content = tab_fragment(client_logged, "/settings/journal/")
+
+    assert _parts(content) == [SITE_PART, ("Nebūtinos išlaidos", [CUTS_NOTE])]
+
+
+NO_TYPES = "Išlaidų rūšių dar nėra."
 
 
 @pytest.mark.parametrize(
-    "data, saved, answer, seed_lang, url_name",
+    "journal, says_so, boxes",
     [
         pytest.param(
-            lambda types: {"savings": True, "choices": [kind.pk for kind in types]},
-            lambda types: ("Mine", "en", True, f"[{types[0].pk}, {types[1].pk}]"),
-            lambda: (302, reverse("users:tab_unnecessary"), "", {}),
-            "en",
-            "users:tab_unnecessary",
-            id="unnecessary",
+            lambda user: JournalFactory(title="C"), 1, ["savings"], id="no_types"
+        ),
+        pytest.param(lambda user: user.journal, 0, ["choices", "savings"], id="a_type"),
+    ],
+)
+def test_the_settings_say_when_there_are_no_expense_types(
+    main_user, client_logged, journal, says_so, boxes
+):
+    ExpenseTypeFactory(title="X", journal=journal(main_user))
+
+    content = tab_fragment(client_logged, "/settings/journal/")
+    checkboxes = [
+        name for _, kind, name in CONTROL.findall(content) if kind == "checkbox"
+    ]
+
+    assert (content.count(NO_TYPES), checkboxes) == (says_so, boxes)
+
+
+def test_the_old_unnecessary_tab_lands_on_the_settings_page(client_logged):
+    response = client_logged.get("/settings/unnecessary/")
+
+    assert (response.status_code, response["Location"]) == (302, "/settings/")
+
+
+def test_a_save_to_the_old_unnecessary_tab_is_refused(main_user, client_logged):
+    journal = main_user.journal
+    journal.unnecessary_savings = False
+    journal.unnecessary_expenses = "[]"
+    journal.save()
+    kind = ExpenseTypeFactory(title="X", journal=journal)
+
+    response = client_logged.post(
+        "/settings/unnecessary/", {"savings": True, "choices": [kind.pk]}
+    )
+    journal.refresh_from_db()
+
+    assert (
+        response.status_code,
+        journal.unnecessary_savings,
+        journal.unnecessary_expenses,
+    ) == (405, False, "[]")
+
+
+@pytest.fixture(name="kinds")
+def fixture_kinds(main_user):
+    """Two expense types of a journal whose settings differ from SAVED in each part."""
+    journal = main_user.journal
+    journal.title = "Mine"
+    journal.lang = "lt"
+    journal.unnecessary_savings = False
+    journal.unnecessary_expenses = "[]"
+    journal.save()
+    return [
+        ExpenseTypeFactory(title="X", journal=journal),
+        ExpenseTypeFactory(title="Y", journal=journal),
+    ]
+
+
+# what a save posts, a row's own refused value laid over it
+SAVED = {"lang": "en", "title": "Theirs", "savings": True}
+
+
+def _short_title(kinds):
+    return {"title": "xx", "choices": [kinds[0].pk]}
+
+
+def _a_language_there_is_not(kinds):
+    return {"lang": "x", "choices": [kinds[0].pk]}
+
+
+def _another_journals_type(kinds):
+    theirs = ExpenseTypeFactory(title="Z", journal=JournalFactory(title="C"))
+    return {"choices": [kinds[0].pk, theirs.pk]}
+
+
+def _a_key_that_is_no_number(kinds):
+    return {"choices": [kinds[0].pk, "abc"]}
+
+
+def _more_types_than_the_column_holds(kinds):
+    more = [
+        ExpenseTypeFactory(title=f"T{i}", journal=kinds[0].journal) for i in range(99)
+    ]
+    return {"choices": [kinds[0].pk, *(kind.pk for kind in more)]}
+
+
+# the key of each ticked type
+TICKED = re.compile(r'<input type="checkbox"[^>]*\svalue="(\d+)"[^>]*\schecked\b')
+# the id of each element the browser is to focus
+AUTOFOCUSED = re.compile(
+    r'<(?:input|select|p)\b(?=[^>]*\sautofocus\b)[^>]*\sid="([^"]*)"'
+)
+
+
+@pytest.mark.parametrize(
+    "posted, errors, focused",
+    [
+        pytest.param(
+            _short_title,
+            {"id_title_error": too_short(3, 2)},
+            ["id_title"],
+            id="short_title",
         ),
         pytest.param(
-            lambda types: {"lang": "lt", "title": "Theirs"},
-            lambda types: ("Theirs", "lt", False, "[]"),
+            _a_language_there_is_not,
+            {"id_lang_error": not_a_choice("x")},
+            ["id_lang"],
+            id="no_such_language",
+        ),
+        pytest.param(
+            _another_journals_type,
+            {"id_choices_error": not_a_choice("{last}")},
+            ["id_choices_0"],
+            id="another_journals_type",
+        ),
+        pytest.param(
+            _a_key_that_is_no_number,
+            {"id_choices_error": "“abc” is not a valid value."},
+            ["id_choices_0"],
+            id="a_key_that_is_no_number",
+        ),
+        pytest.param(
+            _more_types_than_the_column_holds,
+            {"id_choices_error": "Pažymėta per daug išlaidų rūšių."},
+            ["id_choices_0"],
+            id="more_types_than_the_column_holds",
+        ),
+        pytest.param(
+            lambda kinds: {"title": "xx", "choices": [kinds[0].pk, "abc"]},
+            {
+                "id_title_error": too_short(3, 2),
+                "id_choices_error": "“abc” is not a valid value.",
+            },
+            ["id_title"],
+            id="two_parts",
+        ),
+    ],
+)
+def test_a_refused_save_draws_every_posted_part_back(
+    client_logged, kinds, posted, errors, focused
+):
+    data = SAVED | posted(kinds)
+    own = {kind.pk for kind in kinds[0].journal.expense_types.all()}
+
+    content = client_logged.post(
+        "/settings/journal/", data, headers={"HX-Request": "true"}
+    ).content.decode()
+
+    assert PAGE_TITLE.findall(content) == ["Nustatymai | Svetainės nustatymai"]
+    drawn = re.findall(
+        rf'<div id="(\w*)"><div {hook("invalid-feedback")}>([^<]*)</div>', content
+    )
+    last = data["choices"][-1]
+    assert dict(drawn) == {id_: text.format(last=last) for id_, text in errors.items()}
+    assert AUTOFOCUSED.findall(content) == focused
+    picked = {value for value, selected, _ in OPTIONS.findall(content) if selected}
+    assert picked == {"en", "lt"} & {data["lang"]}
+    assert field_value(content, "title") == data["title"]
+    assert {int(pk) for pk in TICKED.findall(content)} == own & set(data["choices"])
+    assert re.search(r'<input[^>]*\sname="savings"[^>]*\schecked\b', content)
+
+
+@pytest.mark.parametrize(
+    "posted",
+    [
+        pytest.param(_short_title, id="short_title"),
+        pytest.param(_a_language_there_is_not, id="no_such_language"),
+        pytest.param(_another_journals_type, id="another_journals_type"),
+        pytest.param(_a_key_that_is_no_number, id="a_key_that_is_no_number"),
+        pytest.param(
+            _more_types_than_the_column_holds, id="more_types_than_the_column_holds"
+        ),
+    ],
+)
+def test_one_refused_part_saves_nothing_in_the_others(client_logged, kinds, posted):
+    client_logged.post("/settings/journal/", SAVED | posted(kinds))
+    journal = Journal.objects.get(pk=kinds[0].journal.pk)
+
+    assert (
+        journal.title,
+        journal.lang,
+        journal.unnecessary_savings,
+        journal.unnecessary_expenses,
+    ) == ("Mine", "lt", False, "[]")
+
+
+def test_a_parts_errors_are_in_its_groups_description(client_logged):
+    response = client_logged.post(
+        "/settings/journal/", {"lang": "x", "title": "xx", "choices": ["abc"]}
+    )
+
+    name, note = SITE_PART
+    assert _parts(response.content.decode()) == [
+        (name, [*note, not_a_choice("x"), too_short(3, 2)]),
+        ("Nebūtinos išlaidos", [CUTS_NOTE, "“abc” is not a valid value."]),
+    ]
+
+
+def test_a_tick_on_a_type_deleted_since_is_refused_with_no_types_left(client_logged):
+    response = client_logged.post(
+        "/settings/journal/", {"lang": "lt", "title": "Mine", "choices": ["909"]}
+    )
+    content = response.content.decode()
+
+    assert (
+        content.count(NO_TYPES),
+        content.count(not_a_choice(909)),
+        AUTOFOCUSED.findall(content),
+    ) == (1, 1, ["settings-cuts-empty"])
+
+
+@pytest.mark.parametrize(
+    "data, saved, answer, seed_lang",
+    [
+        pytest.param(
+            lambda types: {
+                "lang": "lt",
+                "title": "Theirs",
+                "savings": True,
+                "choices": [kind.pk for kind in types],
+            },
+            lambda types: ("Theirs", "lt", True, f"[{types[0].pk}, {types[1].pk}]"),
             lambda: (
                 200,
                 "",
@@ -323,7 +530,6 @@ def test_a_refused_save_redraws_its_tab_with_the_error(main_user, client_logged)
                 {settings.LANGUAGE_COOKIE_NAME: "lt"},
             ),
             "en",
-            "users:tab_journal",
             id="journal_lt",
         ),
         pytest.param(
@@ -336,13 +542,12 @@ def test_a_refused_save_redraws_its_tab_with_the_error(main_user, client_logged)
                 {settings.LANGUAGE_COOKIE_NAME: "en"},
             ),
             "lt",
-            "users:tab_journal",
             id="journal_en",
         ),
     ],
 )
 def test_a_settings_form_saves_the_journal(
-    client_logged, main_user, data, saved, answer, seed_lang, url_name
+    client_logged, main_user, data, saved, answer, seed_lang
 ):
     journal = main_user.journal
     journal.title = "Mine"
@@ -357,7 +562,7 @@ def test_a_settings_form_saves_the_journal(
 
     # the mutation run counts a crash as survived: read a broken view as its status
     client_logged.raise_request_exception = False
-    response = client_logged.post(reverse(url_name), data(types))
+    response = client_logged.post(reverse("users:tab_journal"), data(types))
     journal.refresh_from_db()
 
     assert (
