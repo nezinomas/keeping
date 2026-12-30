@@ -106,11 +106,19 @@ $tab-underline: 2px;
     }
 
     .month-subnav__before {
-        justify-self: end;
+        justify-self: start;
+
+        .month-step {
+            padding-left: 0;
+        }
     }
 
     .month-subnav__after {
-        justify-self: start;
+        justify-self: end;
+
+        .month-step {
+            padding-right: 0;
+        }
     }
 
     .month-step,
@@ -139,6 +147,8 @@ $tab-underline: 2px;
 
     .month-step .bi {
         font-size: 0.625rem;
+        // centred between the middles of the name's capital and of its small letters
+        line-height: 1.9;
     }
 
     .span-item[aria-current] {

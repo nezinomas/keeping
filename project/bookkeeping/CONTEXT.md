@@ -254,10 +254,11 @@ _Avoid_: selected month (the year is selected in the header, the month is not),
 current month, `?month=`
 
 **Month steps**:
-The two buttons beside Month's Tabs, the month before and the month after the one
-shown, each named by its month in faint `$display` beside its chevron; each opens the
-open Tab at its month and remembers it; none before *Sausis* or after *Gruodis*, where
-its place stays empty so the Tabs do not move. A swap draws the row again out of band.
+The two buttons at the ends of the row of Month's Tabs, over the Day table's edges: the
+month before and the month after the one shown, each named by its month in faint
+`$display` beside its chevron; each opens the open Tab at its month and remembers it;
+none before *Sausis* or after *Gruodis*, where its place stays empty so the Tabs do not
+move. A swap draws the row again out of band.
 _Avoid_: Months line (the twelve months' filter line it replaced), month buttons (the
 legacy page's), pager, arrows, prev/next, Month filter (Expenses', which has *Visi
 įrašai*)
