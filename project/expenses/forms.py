@@ -149,14 +149,6 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self.fields["total_sum"].label = _("Price")
         self.fields["attachment"].label = _("Attachment")
 
-    def clean_total_sum(self):
-        # expense_form.js adds a sum it reads to the price, and empties the box, before
-        # it posts: a text left here is not in the price
-        if self.cleaned_data["total_sum"]:
-            raise ValidationError(self.fields["total_sum"].error_messages["invalid"])
-
-        return ""
-
     def clean_exception(self):
         exception = self.cleaned_data["exception"]
 

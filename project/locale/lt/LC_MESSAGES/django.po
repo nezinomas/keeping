@@ -557,7 +557,7 @@ msgstr "Baigta skaityti"
 
 #: .\project\books\forms.py:29
 #: .\project\books\templates\books\book_list.html:10
-#: .\project\counts\forms.py:60 .\project\expenses\forms.py:200
+#: .\project\counts\forms.py:60 .\project\expenses\forms.py:192
 #: .\project\plans\templates\cotton\plans_table.html:12
 msgid "Title"
 msgstr "Pavadinimas"
@@ -1742,12 +1742,12 @@ msgstr "Trinti gėrimus"
 msgid "Full price"
 msgstr "Visa kaina"
 
-#: .\project\expenses\forms.py:144 .\project\expenses\forms.py:231
+#: .\project\expenses\forms.py:144 .\project\expenses\forms.py:223
 #: .\project\expenses\views\expenses_type.py:37 .\project\plans\forms.py:236
 msgid "Expense type"
 msgstr "Išlaidų rūšis"
 
-#: .\project\expenses\forms.py:145 .\project\expenses\forms.py:232
+#: .\project\expenses\forms.py:145 .\project\expenses\forms.py:224
 #: .\project\expenses\views\expenses_name.py:17
 #: .\project\expenses\views\expenses_name.py:25
 msgid "Expense name"
@@ -1765,12 +1765,12 @@ msgstr "Kaina"
 msgid "Attachment"
 msgstr "Failas"
 
-#: .\project\expenses\forms.py:169
+#: .\project\expenses\forms.py:161
 #, python-format
 msgid "The %(title)s is 'Necessary', so it can't be marked as 'Exeption'"
 msgstr "%(title)s yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimtis'"
 
-#: .\project\expenses\forms.py:180
+#: .\project\expenses\forms.py:172
 msgid "Image file too large ( > 4Mb )"
 msgstr "Per didelis vaizdo failas ( > 4Mb)"
 
@@ -1788,11 +1788,11 @@ msgstr ""
 "Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta "
 "%(year)s."
 
-#: .\project\expenses\forms.py:201
+#: .\project\expenses\forms.py:193
 msgid "Necessary"
 msgstr "Būtina"
 
-#: .\project\expenses\forms.py:233
+#: .\project\expenses\forms.py:225
 msgid "Valid for"
 msgstr "Galioja"
 

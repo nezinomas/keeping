@@ -327,13 +327,14 @@ def test_expense_date_is_valid_up_to_the_accounts_closed_year(
     assert form.errors == errors
 
 
-# the page adds a sum it reads before it posts: what is left is not in the price
-def test_expense_form_refuses_a_sum_left_in_its_box(main_user, account, expense_name):
-    form = _expense_form(
-        main_user, data=_expense_data(account, expense_name, total_sum="12,80")
-    )
+def test_expense_form_leaves_a_sum_in_its_box_out_of_the_price(
+    main_user, account, expense_name
+):
+    data = _expense_data(account, expense_name, price="5.00", total_sum="12,80")
+    form = _expense_form(main_user, data=data)
 
-    assert form.errors == {"total_sum": ["Įveskite skaičių."]}
+    assert form.errors == {}
+    assert form.save().price == 500
 
 
 def test_expense_form_quantity_starts_at_one(main_user):

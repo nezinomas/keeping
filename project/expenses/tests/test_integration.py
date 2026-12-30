@@ -228,23 +228,6 @@ class Expenses(Browser):
             for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€", "5+")
         ]
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_save_refuses_an_unreadable_sum(self):
-        self._fill_selects()
-        self._add_to_the_price("5")
-        self.page.locator("#id_total_sum").fill("1.500,50")
-
-        self._press_close_submit()
-
-        # first, as a save takes the form away
-        assert Expense.objects.count() == 0
-        assert self._sum_read() == (
-            "1.500,50",
-            (True, True),
-            "5.00",
-            ["Įveskite skaičių."],
-        )
-
     def _stored_prices(self):
         return list(Expense.objects.values_list("price", flat=True))
 
@@ -253,21 +236,35 @@ class Expenses(Browser):
         self._add_to_the_price("5")
 
     def _open_update_form_at_five(self):
-        ExpenseFactory(price=500)
+        ExpenseFactory(price=400)
         self._open_update_form()
+        self._add_to_the_price("1")
 
     @parameterized.expand(
         [
-            ("insert", _open_insert_form_at_five, "#_new", "click"),
-            ("insert_and_close", _open_insert_form_at_five, "#_close", "click"),
-            ("enter", _open_insert_form_at_five, "#id_quantity", "enter"),
-            ("update_and_close", _open_update_form_at_five, "#_close", "click"),
+            ("insert", _open_insert_form_at_five, "12,80", "#_new", "click"),
+            (
+                "insert_and_close",
+                _open_insert_form_at_five,
+                "12,80",
+                "#_close",
+                "click",
+            ),
+            ("enter", _open_insert_form_at_five, "12,80", "#id_quantity", "enter"),
+            (
+                "update_and_close",
+                _open_update_form_at_five,
+                "12,80",
+                "#_close",
+                "click",
+            ),
+            ("unreadable", _open_insert_form_at_five, "1.500,50", "#_close", "click"),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_save_adds_the_sum_left_in_the_box(self, _, open_form, target, act):
+    def test_a_save_stores_the_full_price_alone(self, _, open_form, left, target, act):
         open_form(self)
-        self.page.locator("#id_total_sum").fill("12,80")
+        self.page.locator("#id_total_sum").fill(left)
 
         if act == "click":
             self.page.locator(target).click()
@@ -275,26 +272,46 @@ class Expenses(Browser):
             self.page.locator(target).press("Enter")
         self.wait_until_idle()
 
-        assert self._stored_prices() == [1780]
+        assert self._stored_prices() == [500]
 
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_refused_save_adds_the_sum_once(self):
-        account = AccountFactory()
-        expense_name = ExpenseNameFactory()
-        self._open_add_expense(self._data_path())
-        self._add_to_the_price("5")
-        # a text the server drew, which the box drawn empty after it must not take
-        self.page.locator("#id_total_sum").fill("5+")
-        self._press_close_submit()
+    def test_a_refused_save_keeps_the_sum_left_in_the_box(self):
+        self._fill_selects()
         self.page.locator("#id_total_sum").fill("12,80")
 
         self._press_close_submit()
-        refused = (self._stored_prices(), self._sum_read())
-        self._select(expense_name.parent, expense_name, account)
+        price_error = self._feedback("price")
+        refused = (
+            self._stored_prices(),
+            self._sum_read(),
+            (price_error.is_visible(), price_error.inner_text()),
+        )
+        self.page.locator("#add_price").click()
         self._press_close_submit()
 
-        assert refused == ([], ("", (False, False), "17.80", []))
-        assert self._stored_prices() == [1780]
+        assert refused == (
+            [],
+            ("12,80", (False, False), "0.00", []),
+            (True, at_least("0.01")),
+        )
+        assert self._stored_prices() == [1280]
+
+    @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_stored_save_empties_the_sum_it_posted(self, _, held, left):
+        self._open_insert_form_at_five()
+        # its error goes with the save
+        self._add_to_the_price("5+")
+
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        self.page.locator("#id_total_sum").fill(held)
+        save.continue_()
+        self.wait_until_idle()
+
+        assert self._stored_prices() == [500]
+        assert self._sum_read() == (left, (False, False), "0.0", [])
 
     @parameterized.expand(
         [
@@ -307,13 +324,13 @@ class Expenses(Browser):
         self, _, total, error
     ):
         self._open_insert_form_at_five()
-        self.page.locator("#id_total_sum").fill(total)
+        self._add_to_the_price(total)
 
         self._press_close_submit()
 
         # first, as a save takes the form away
         assert self._stored_prices() == []
-        price_error = self.page.locator("div:has(#id_price) > .invalid-feedback")
+        price_error = self._feedback("price")
         assert (price_error.is_visible(), price_error.inner_text()) == (True, error)
 
     def test_a_readable_sum_is_added_to_the_price(self):

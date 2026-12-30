@@ -69,6 +69,20 @@ function sumPrices() {
 };
 
 
+// A text typed since the save left is the next expense's, and stays.
+function resetSumBox(posted) {
+    const box = document.getElementById("id_total_sum");
+    if (!box) {
+        return;
+    }
+
+    showSumError(box, false);
+    if (box.value === posted) {
+        box.value = "";
+    }
+}
+
+
 /**
  * Resets form fields after submission if triggered by the "_new" button.
  */
@@ -104,6 +118,8 @@ function resetFormFields(event) {
         field && (field.value = value);
     }
 
+    resetSumBox(event.detail.ctx.request.body.get("total_sum"));
+
     // Reset exception checkbox
     const exceptionCheckbox = document.getElementById("id_exception");
     exceptionCheckbox && (exceptionCheckbox.checked = false);
@@ -123,10 +139,6 @@ document.querySelector(".modal-form").addEventListener("keypress", (e) => {
         sumPrices();
     }
 });
-
-
-// a sum not added yet is part of the price; capture, to run before htmx reads the form
-document.querySelector(".modal-form").addEventListener("submit", sumPrices, { capture: true });
 
 
 htmx.on("htmx:before:swap", resetFormFields);
