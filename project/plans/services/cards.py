@@ -8,7 +8,7 @@ from ...core.lib.money_cells import (
     PER_DAY_PLACES,
     drawn_cents,
     euros,
-    whole_percent,
+    share_percent,
 )
 from ...core.lib.stat_card import (
     HIGH,
@@ -82,7 +82,7 @@ class SavingCards(PlanCards):
 
         # multiplied first, as `share` is
         return StatCard(
-            title=title, value=whole_percent(total * 100 / incomes), unit="%"
+            title=title, value=share_percent(total * 100 / incomes), unit="%"
         )
 
 
