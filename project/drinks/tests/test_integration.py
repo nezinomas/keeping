@@ -556,16 +556,16 @@ class DrinksChartRuleLabel(Browser):
         )
 
         assert rules == [
-            [11.2, "Mažos rizikos riba: 11.2", "chart-rule-label--muted"],
-            [28, "Aukštos rizikos riba: 28.0", "chart-rule-label--harm"],
+            [11.2, "Mažos rizikos riba: 11,2", "chart-rule-label--muted"],
+            [28, "Aukštos rizikos riba: 28,0", "chart-rule-label--harm"],
         ]
 
     # a week of 200 Std Av leaves a label room between Weekly's rules, one of 400 does
     # not; in 1998, 1999 is a Coming year: Weekly holds no week, Heavy days still draws
     @parameterized.expand(
         [
-            ("midway", "2000-06-15", 200, "weekly", ["11.2", "28.0"]),
-            ("over_both", "2000-06-15", 400, "weekly", ["11.2", "28.0"]),
+            ("midway", "2000-06-15", 200, "weekly", ["11,2", "28,0"]),
+            ("over_both", "2000-06-15", 400, "weekly", ["11,2", "28,0"]),
             ("coming_year", "1998-06-15", 1, "heavy", ["3", "6"]),
         ]
     )
