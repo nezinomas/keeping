@@ -497,6 +497,17 @@ def _press_enter_twice(button):
         yield
 
 
+def _double_click(button):
+    button.dblclick()
+    yield
+
+
+def _click_twice(button):
+    for _ in range(2):
+        button.click()
+        yield
+
+
 @pytest.mark.webtest
 class MenuButton(browser.Browser):
     @parameterized.expand(
@@ -505,6 +516,10 @@ class MenuButton(browser.Browser):
             ("enter_held_on_a_chevron", CHEVRON, _hold_enter, [True, True]),
             ("enter_held_on_the_unit", UNIT_MENU, _hold_enter, [True, True]),
             ("enter_twice", CHEVRON, _press_enter_twice, [True, False]),
+            ("double_click_on_the_phones", PHONE_MENU, _double_click, [True]),
+            ("double_click_on_a_chevron", CHEVRON, _double_click, [True]),
+            ("double_click_on_the_unit", UNIT_MENU, _double_click, [True]),
+            ("two_clicks_apart", CHEVRON, _click_twice, [True, False]),
         ]
     )
     def test_a_press_opens_or_shuts_its_menu_once(self, _, place, presses, is_open):
