@@ -143,7 +143,8 @@ _Avoid_: preview, confirm, mapping screen
 A Review row still waiting for the user: not skipped, and its Expense name or its
 Keyword empty. Every unmatched line starts open; a matched line becomes open if either
 is cleared. The only thing in the app coloured for being empty — it wears the
-attention wash until both are filled in or it is skipped.
+attention wash until both are filled in or it is skipped. A Keyword of spaces alone
+clears the wash too, and Save refuses it as empty.
 _Avoid_: unmatched row, missing, todo, error row
 
 **Expense group**:
