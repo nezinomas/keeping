@@ -668,7 +668,6 @@ MONTHS_PANEL_TITLE = re.compile(
         pytest.param(
             quick_add_pills,
             [
-                ("a", "", 'href="/expenses/import/"', "Importuoti čekį"),
                 ("button", "", 'hx-get="/expenses/new/"', "Pridėti išlaidas"),
                 (
                     "button",
@@ -682,6 +681,7 @@ MONTHS_PANEL_TITLE = re.compile(
                     'hx-get="/expenses/name/new/"',
                     "Pridėti išlaidų pavadinimą",
                 ),
+                ("a", "", 'href="/expenses/import/"', "Importuoti čekį"),
             ],
             id="quick_add_offers_its_pills",
         ),

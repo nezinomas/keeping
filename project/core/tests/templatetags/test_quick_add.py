@@ -22,15 +22,16 @@ PAGE = {
     "tab": "data",
     "action": "income",
     "pk": 9,
-    "short": "short",
-    "row": {"url": "/row/", "label": "row", "short": "row"},
+    "listed": "listed",
+    "phone": "phone",
+    "row": {"url": "/row/", "label": "row", "listed": "row"},
 }
 
 
 @pytest.fixture
 def sample_actions(monkeypatch):
     rows = {
-        "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
+        "form": AddAction("core:modal_image", "Pridėti", listed="Trumpas"),
         "page": AddAction("core:modal_image", "Eiti", page=True),
         "wordy": AddAction("core:modal_image", "Ilgas"),
         "grouped": AddAction("core:modal_image", "Sąrašo", group="line"),
@@ -61,12 +62,12 @@ def sample_actions(monkeypatch):
         ),
         pytest.param(
             "pill",
-            'action="form" short',
+            'action="form" listed',
             "button",
             "Trumpas",
             'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
             'hx-sync="this:drop"',
-            id="pill-short",
+            id="pill-listed-word",
         ),
         # the Launcher lists it too, so a phone's sheet hides the pill's copy
         pytest.param(
@@ -147,9 +148,9 @@ def test_an_unknown_add_action_key_raises():
         ),
         pytest.param(
             "pill",
-            'action="wordy" short',
-            "the add-action wordy has no short word",
-            id="no_short",
+            'action="wordy" listed',
+            "the add-action wordy has no listed word",
+            id="no_listed",
         ),
     ],
 )
@@ -331,19 +332,18 @@ IMPORT = ("a", "", False, "/expenses/import/", "Importuoti čekį")
         pytest.param(
             "bookkeeping:tab_days",
             [
-                ("button", "", True, "/expenses/new/", "Išlaidos"),
+                ("button", "", True, "/expenses/new/", "Išlaidas"),
+                ("button", "", True, "/incomes/new/", "Pajamas"),
+                ("button", "", True, "/savings/new/", "Taupymą"),
+                ("button", "", True, "/transactions/new/", "Pervedimą"),
+                ("button", "", True, "/drinks/new/", "Gėrimą"),
                 IMPORT,
-                ("button", "", True, "/incomes/new/", "Pajamos"),
-                ("button", "", True, "/savings/new/", "Taupymas"),
-                ("button", "", True, "/transactions/new/", "Pervedimai"),
-                ("button", "", True, "/drinks/new/", "Gertynės"),
             ],
             id="month_imports_a_receipt",
         ),
         pytest.param(
             "expenses:index",
             [
-                IMPORT,
                 ("button", "", True, "/expenses/new/", "Pridėti išlaidas"),
                 (
                     "button",
@@ -359,6 +359,7 @@ IMPORT = ("a", "", False, "/expenses/import/", "Importuoti čekį")
                     "/expenses/name/new/",
                     "Pridėti išlaidų pavadinimą",
                 ),
+                IMPORT,
             ],
             id="expenses_import_a_receipt",
         ),
@@ -380,11 +381,11 @@ OWN_PILL = (
 @pytest.mark.parametrize(
     "slots, controls, second",
     [
-        pytest.param("", 0, (False, "/drinks/new/", "Gėrimai"), id="neither"),
+        pytest.param("", 0, (False, "/drinks/new/", "Gėrimą"), id="neither"),
         pytest.param(
             '<c-slot name="controls"><i></i></c-slot>',
             1,
-            (False, "/drinks/new/", "Gėrimai"),
+            (False, "/drinks/new/", "Gėrimą"),
             id="controls",
         ),
         pytest.param(OWN_PILL, 0, (True, "", "Savas"), id="own_quick_pill"),
@@ -399,7 +400,7 @@ def test_a_bar_draws_its_named_slots(slots, controls, second):
         len(re.findall(rf"<div {hook('quick-add__controls')}><i></i></div>", content)),
         len(re.findall(rf"<div {hook('quick-add__controls')}>", content)),
         phone_pair(content),
-    ) == (controls, controls, [(False, "/expenses/new/", "Išlaidos"), second])
+    ) == (controls, controls, [(False, "/expenses/new/", "Išlaidas"), second])
 
 
 @pytest.mark.django_db

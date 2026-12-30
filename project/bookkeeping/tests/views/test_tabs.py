@@ -308,8 +308,8 @@ def link(name, label):
 
 # a phone's bar keeps these two on every page
 PHONE_PAIR = [
-    (False, "/expenses/new/", "Išlaidos"),
-    (False, "/drinks/new/", "Gėrimai"),
+    (False, "/expenses/new/", "Išlaidas"),
+    (False, "/drinks/new/", "Gėrimą"),
 ]
 
 
@@ -332,12 +332,12 @@ PHONE_PAIR = [
         pytest.param(
             MONTH_TABS["days"].url,
             [
-                pill("expenses:new", "Išlaidos"),
+                pill("expenses:new", "Išlaidas"),
+                pill("incomes:new", "Pajamas"),
+                pill("savings:new", "Taupymą"),
+                pill("transactions:new", "Pervedimą"),
+                pill("drinks:new", "Gėrimą"),
                 link("expenses:import", "Importuoti čekį"),
-                pill("incomes:new", "Pajamos"),
-                pill("savings:new", "Taupymas"),
-                pill("transactions:new", "Pervedimai"),
-                pill("drinks:new", "Gertynės"),
             ],
             id="month",
         ),

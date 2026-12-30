@@ -22,12 +22,12 @@ def add_action(
     pk: int | str = "",
     *,
     page: bool,
-    short: bool = False,
+    listed: bool = False,
     url: str = "",
 ) -> AddAction:
     """The row `key` with its url reversed: its own args, then the page's object `pk`.
-    `page` is the kind the caller draws (a link or a pill), `short` asks for its short
-    word. A `url` is refused: the row has its own."""
+    `page` is the kind the caller draws (a link or a pill), `listed` asks for the
+    launcher's word. A `url` is refused: the row has its own."""
     action = ADD_ACTIONS[key]
     if url:
         raise ValueError(f"the add-action {key} has its own url: pass no other")
@@ -38,8 +38,8 @@ def add_action(
     if page and not action.page:
         raise ValueError(f"the add-action {key} opens a form: draw it as a pill")
 
-    if short and not action.short:
-        raise ValueError(f"the add-action {key} has no short word")
+    if listed and not action.listed:
+        raise ValueError(f"the add-action {key} has no listed word")
 
     args = [arg for arg in (*action.args, pk) if arg != ""]
     return replace(action, url=reverse(action.url_name, args=args))

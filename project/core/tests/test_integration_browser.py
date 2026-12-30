@@ -294,13 +294,13 @@ BAR_PILLS = """() => [...document.querySelectorAll(
 class QuickAddBar(browser.Browser):
     @parameterized.expand(
         [
-            ("a_phone", "/books/", 767, ["Išlaidos", "Gėrimai"]),
+            ("a_phone", "/books/", 767, ["Išlaidas", "Gėrimą"]),
             ("a_wide_screen", "/books/", 768, ["Pridėti knygą"]),
             (
                 "a_phone_with_a_quick_pill",
                 "/drinks/",
                 767,
-                ["Išlaidos", "Įrašyti gėrimą"],
+                ["Išlaidas", "Įrašyti gėrimą"],
             ),
             (
                 "a_wide_screen_with_a_quick_pill",

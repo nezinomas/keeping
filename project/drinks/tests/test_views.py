@@ -255,7 +255,7 @@ def test_index_units_are_a_control_of_the_bar_drawn_once(index_page):
 @pytest.mark.no_main_user
 def test_a_phone_keeps_the_pages_own_quick_pill_in_the_drinks_place(index_page):
     assert phone_pair(index_page) == [
-        (False, "/expenses/new/", "Išlaidos"),
+        (False, "/expenses/new/", "Išlaidas"),
         (True, "", "Įrašyti gėrimą"),
     ]
 
