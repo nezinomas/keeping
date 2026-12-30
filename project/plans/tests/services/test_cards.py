@@ -187,6 +187,61 @@ MIXED_EXPENSES = _data(
             ("57", "%"),
             id="share-of-planned-incomes-under-a-half",
         ),
+        # 0,1 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[100] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("< 1", "%"),
+            id="share-of-planned-incomes-a-tenth-of-a-percent",
+        ),
+        # 0,5 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[500] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("1", "%"),
+            id="share-of-planned-incomes-half-a-percent",
+        ),
+        # 99,4 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[99_400] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("99", "%"),
+            id="share-of-planned-incomes-under-the-whole-cut",
+        ),
+        # 99,5 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[99_500] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("> 99", "%"),
+            id="share-of-planned-incomes-the-whole-cut",
+        ),
+        # 99,6 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[99_600] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("> 99", "%"),
+            id="share-of-planned-incomes-near-the-whole",
+        ),
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[100_000] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("100", "%"),
+            id="share-of-planned-incomes-the-whole",
+        ),
+        # 100,4 %
+        pytest.param(
+            SavingCards.build,
+            _data(incomes=[100_000] + [0] * 11, savings=[100_400] + [0] * 11),
+            "Planuotų pajamų dalis",
+            ("100", "%"),
+            id="share-of-planned-incomes-just-over-the-whole",
+        ),
         pytest.param(
             ExpenseCards.build,
             MIXED_EXPENSES,
