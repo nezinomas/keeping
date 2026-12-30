@@ -21,9 +21,12 @@
              this.open = false;
              this.updateQuantity();
          },
+         cleaned(text) {
+             return text.replace(/,/g, '.').replace(/[\s€]/g, '');
+         },
          step(direction) {
              const size = this.steps[this.option] || 1;
-             const text = this.quantity.replace(/,/g, '.').replace(/[\s€]/g, '');
+             const text = this.cleaned(this.quantity);
              // Number() alone reads 0x10 and 1e3, which the server refuses
              const from = /[^\d.+-]/.test(text) ? NaN : Number(text);
              if (Number.isNaN(from)) return;
@@ -70,7 +73,7 @@
                        inputmode="decimal" autocomplete="off" required
                        placeholder="{% translate 'Quantity' %}"
                        x-model="quantity"
-                       @keyup="quantity = quantity.replace(/,/g, '.').replace(/[\s€]/g, '')"
+                       @keyup="quantity = cleaned(quantity)"
                        @keydown.up.prevent="step(1)"
                        @keydown.down.prevent="step(-1)">
                 {# hidden and unfocusable, as a native spin button is: the arrow keys are the accessible path #}

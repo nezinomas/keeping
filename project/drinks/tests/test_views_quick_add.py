@@ -131,7 +131,7 @@ def quantity_attributes(html):
         # refuse
         pytest.param(
             "@keyup",
-            "quantity = quantity.replace(/,/g, '.').replace(/[\\s€]/g, '')",
+            "quantity = cleaned(quantity)",
             id="keeps_a_number",
         ),
         # a native spin button is not focusable either; the arrow keys are the path
