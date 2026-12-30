@@ -2356,7 +2356,7 @@ msgstr "Importuoti čekį"
 msgid "PDF file"
 msgstr "PDF failas"
 
-#: .\project\expenses\templates\expenses\includes\import_upload.html:14
+#: .\project\expenses\templates\expenses\includes\import_upload.html:22
 msgid "Read"
 msgstr "Nuskaityti"
 
@@ -2376,15 +2376,15 @@ msgstr "Raktažodis"
 msgid "Shop money"
 msgstr "Parduotuvės pinigai"
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:109
+#: .\project\expenses\templates\expenses\includes\import_review.html:110
 msgid "Lines total"
 msgstr "Eilučių suma"
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:114
+#: .\project\expenses\templates\expenses\includes\import_review.html:115
 msgid "Receipt total"
 msgstr "Čekio suma"
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:129
+#: .\project\expenses\templates\expenses\includes\import_review.html:130
 msgid "The totals differ — check the prices before saving."
 msgstr "Sumos nesutampa — patikrinkite kainas prieš išsaugodami."
 
@@ -2457,7 +2457,7 @@ msgstr "Tas pats raktažodis naudojamas skirtingiems išlaidų pavadinimams."
 msgid "The expense name belongs to another journal."
 msgstr "Išlaidų pavadinimas priklauso kitam žurnalui."
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:132
+#: .\project\expenses\templates\expenses\includes\import_review.html:133
 msgid "Save"
 msgstr "Išsaugoti"
 

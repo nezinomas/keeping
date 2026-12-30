@@ -25,8 +25,13 @@ READ_ERRORS = {
 }
 
 
-def _render_upload(request, upload_form):
-    return render(request, UPLOAD_TEMPLATE, {"upload_form": upload_form})
+def _render_refused_upload(request, upload_form):
+    response = render(request, UPLOAD_TEMPLATE, {"upload_form": upload_form})
+    # a receipt read replaces the Review; a refusal leaves the open one
+    response["HX-Retarget"] = "#upload"
+    response["HX-Reswap"] = "outerHTML"
+
+    return response
 
 
 def _review_context(
@@ -63,13 +68,13 @@ class Import(TodayMixin, View):
             files=request.FILES,
         )
         if not upload_form.is_valid():
-            return _render_upload(request, upload_form)
+            return _render_refused_upload(request, upload_form)
 
         try:
             receipt = ReceiptReader.read(upload_form.cleaned_data["pdf"])
         except tuple(READ_ERRORS) as error:
             upload_form.add_error("pdf", READ_ERRORS[type(error)])
-            return _render_upload(request, upload_form)
+            return _render_refused_upload(request, upload_form)
 
         return self._render_review(request, receipt, upload_form)
 

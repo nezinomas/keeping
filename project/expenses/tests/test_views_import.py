@@ -30,7 +30,13 @@ from ..models import Expense, ExpenseKeyword
 from ..views.expenses_import import REVIEW_TEMPLATE, _review_context
 from .factories import ExpenseKeywordFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .import_posts import REQUIRED_FIELDS, management_data, row_data
-from .receipts.pdfs import maxima_pdf, no_lines_pdf, table_pdf, unknown_shop_pdf
+from .receipts.pdfs import (
+    FIXTURES,
+    maxima_pdf,
+    no_lines_pdf,
+    table_pdf,
+    unknown_shop_pdf,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -246,6 +252,44 @@ def test_import_post_unreadable_file_error(
         re.DOTALL,
     )
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
+
+
+def _barbora(tmp_path):
+    return _upload("barbora.pdf", (FIXTURES / "barbora.pdf").read_bytes())
+
+
+# a refusal is drawn in the form's own place, so an open Review stays
+@pytest.mark.parametrize(
+    "make_file, swap",
+    [
+        pytest.param(lambda _: "", ("#upload", "outerHTML"), id="no_file"),
+        pytest.param(_non_pdf, ("#upload", "outerHTML"), id="non_pdf"),
+        pytest.param(_unrecognised_pdf, ("#upload", "outerHTML"), id="unrecognised"),
+        pytest.param(_receipt_with_no_lines, ("#upload", "outerHTML"), id="no_lines"),
+        pytest.param(_barbora, ("", ""), id="read"),
+    ],
+)
+def test_import_post_aims_a_refusal_at_the_upload_form(
+    client_logged, account, tmp_path, make_file, swap
+):
+    response = _post_upload(client_logged, account, make_file(tmp_path))
+
+    assert (
+        response.headers.get("HX-Retarget", ""),
+        response.headers.get("HX-Reswap", ""),
+    ) == swap
+
+
+# the page's submit buttons, each with the roles its classes name
+def test_import_post_fills_the_reviews_save_alone(client_logged, account, tmp_path):
+    text = _post_review(client_logged, account, _receipt(), tmp_path)
+
+    buttons = re.findall(r'<button type="submit"([^>]*)>([^<]*)<', text)
+    roles = {"button-primary", "glyph-check"}
+    assert [(label, roles & set(_classes(attrs))) for attrs, label in buttons] == [
+        ("Nuskaityti", set()),
+        ("Išsaugoti", roles),
+    ]
 
 
 def test_import_post_dated_after_the_account_closed_draws_no_review(
