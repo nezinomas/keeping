@@ -14,6 +14,7 @@ from playwright.sync_api import BrowserContext, expect
 from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
+from ...expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
 from ...users.models import User
 from . import browser
 from .utils import LOG_OUT, STALE
@@ -532,6 +533,39 @@ class MenuButton(browser.Browser):
     def _is_open(self, menu):
         self.wait_two_frames()
         return self.page.locator(f"#{menu}").is_visible()
+
+
+@pytest.mark.webtest
+class SecondPress(browser.Browser):
+    @parameterized.expand(
+        [
+            ("a_tab", "/", "#tab-funds"),
+            ("a_sort", "/expenses/types/", "#types-sort-this_year"),
+        ]
+    )
+    def test_one_back_leaves_what_was_pressed_twice(self, _, path, button):
+        ExpenseFactory()
+        self.open(path)
+        before = self.page.evaluate("() => history.length")
+
+        for _press in range(2):
+            self.page.locator(button).click()
+            self.wait_until_idle()
+        added = self.page.evaluate("() => history.length") - before
+        with self.page.expect_event("load"):
+            self.page.go_back(wait_until="commit")
+
+        address = self.page.url.removeprefix(self.live_server_url)
+        assert (added, address) == (1, path)
+
+    def test_a_tab_pressed_again_draws_a_row_stored_meanwhile(self):
+        self.open("/expenses/")
+        self.click_tab("types")
+        ExpenseFactory(expense_type=ExpenseTypeFactory(title="Vaistai"))
+
+        self.click_tab("types")
+
+        assert self.page.locator("#tab_content").get_by_text("Vaistai").is_visible()
 
 
 # *Rugpjūtis* takes the room of a section *Liepa* leaves

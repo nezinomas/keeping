@@ -3135,6 +3135,15 @@ class BookkeepingDetailedSorts(_Webtest):
                 ],
             ),
             (
+                "back_from_a_sort_pressed_twice",
+                "expenses",
+                (*[_sorts("maistas", "title")] * 2, _goes_back),
+                [
+                    "/detailed/expenses/",
+                    {"maistas": "total_col", "namai": "total_col"},
+                ],
+            ),
+            (
                 "back_to_a_table_never_sorted",
                 "incomes",
                 (_sorts("income", "title"), _goes_back),
