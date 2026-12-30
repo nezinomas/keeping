@@ -187,6 +187,7 @@ class DrinksQuickAdd(Browser):
         quantity.press_sequentially(typed)
         self.add.click()
         self.wait_until_idle()
+        self.wait_two_frames()
 
         assert (
             self.page.locator(".quick-add__refusal").is_visible(),
