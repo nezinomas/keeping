@@ -520,7 +520,7 @@ def _stale_confirm_url():
 
 
 CLOSE_BUTTON = (
-    element("button", "button-active", "button-quiet", "modal-close")
+    element("button", "button-secondary", "glyph-close", "modal-close")
     + r'(?=[^>]*\stype="button")(?![^>]*\s(?:autofocus|disabled)\b)'
     r"[^>]*>\s*Uždaryti\s*</button>"
 )
@@ -758,7 +758,7 @@ def _member(request):
             lambda: reverse("users:invite"),
             lambda: (
                 rf"{INVITE_TO_CLOSE}"
-                rf"{element('button', 'button-secondary', 'button-primary')}"
+                rf"{element('button', 'button-secondary', 'button-primary', 'glyph-check')}"
                 r'[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
                 r"\s*Siųsti pakvietimą\s*</button>\s*</div>\s*</form>"
             ),

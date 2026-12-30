@@ -824,8 +824,8 @@ def test_highcharts_loads_the_modules_its_flag_asks_for(flag, modules):
     assert actual == [("n0", f"/static/{path}") for path in HIGHCHARTS + modules]
 
 
+ROLES = ("button-primary", "button-danger")
 # a worded button: the header's ✕ and the Search help's buttons carry none of these
-ROLES = ("button-primary", "button-danger", "button-quiet")
 FOOTER_BUTTON = re.compile(
     r'<button\b(?=[^>]*\sclass="([^"]*\bbutton-(?:secondary|active|danger)\b[^"]*)")'
     r"[^>]*>\s*([^<]*?)\s*</button>"
@@ -839,7 +839,7 @@ FOOTER_BUTTON = re.compile(
             "{% include 'core/generic_form.html' %}",
             {"form_action": "insert"},
             [
-                ("Uždaryti", ("button-quiet",)),
+                ("Uždaryti", ("glyph-close",)),
                 ("Įrašyti ir kitą", ("glyph-plus",)),
                 ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
             ],
@@ -849,7 +849,7 @@ FOOTER_BUTTON = re.compile(
             "{% include 'core/generic_form.html' %}",
             {"form_action": "update"},
             [
-                ("Uždaryti", ("button-quiet",)),
+                ("Uždaryti", ("glyph-close",)),
                 ("Atnaujinti ir uždaryti", ("button-primary", "glyph-check")),
             ],
             id="update",
@@ -858,7 +858,7 @@ FOOTER_BUTTON = re.compile(
             "{% include 'core/generic_form.html' %}",
             {"form_action": "insert_close"},
             [
-                ("Uždaryti", ("button-quiet",)),
+                ("Uždaryti", ("glyph-close",)),
                 ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
             ],
             id="insert_close",
@@ -866,7 +866,7 @@ FOOTER_BUTTON = re.compile(
         pytest.param(
             "{% include 'core/generic_delete_form.html' %}",
             {},
-            [("Uždaryti", ("button-quiet",)), ("Trinti", ("button-danger",))],
+            [("Uždaryti", ("glyph-close",)), ("Trinti", ("button-danger",))],
             id="delete",
         ),
         pytest.param(
@@ -881,7 +881,7 @@ def test_each_footer_button_wears_its_role(source, context, expect):
     content = render_cotton(source, **context)
 
     actual = [
-        (label, hooks_of(classes, *ROLES, "glyph-check", "glyph-plus"))
+        (label, hooks_of(classes, *ROLES, "glyph-check", "glyph-close", "glyph-plus"))
         for classes, label in FOOTER_BUTTON.findall(content)
     ]
     assert actual == expect

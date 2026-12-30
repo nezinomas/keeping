@@ -95,20 +95,14 @@
     }
 }
 
-.button-quiet {
-    @include quiet;
-}
-
 // after the roles: a button with nothing to press looks the same in each
 .button-secondary,
 .button-primary,
-.button-danger,
-.button-quiet {
+.button-danger {
     &:disabled {
         border-color: $hair;
         background: $paper;
         color: $ink-faint;
-        text-decoration: none;
         cursor: not-allowed;
 
         &::before {
@@ -121,6 +115,10 @@
 
 .glyph-check::before {
     @include kinds.glyph("check");
+}
+
+.glyph-close::before {
+    @include kinds.glyph("close");
 }
 
 .glyph-plus::before {
