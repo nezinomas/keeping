@@ -7,6 +7,10 @@
 
 $field-height: 54px;
 $field-inset: 0.75rem;
+// past the frame's own line
+$text-inset: calc($field-inset + 1px);
+$check-size: 20px;
+$check-gap: 0.5rem;
 // a lifted label's line: its top edge and what the typed text leaves above itself
 $label-top: 7px;
 $label-room: 1.15rem;
@@ -20,11 +24,11 @@ $label-room: 1.15rem;
     }
 }
 
-// a label inside its control, over the text and past the frame's own line
+// a label inside its control, over the text
 @mixin label-inside {
     position: absolute;
     top: $label-top;
-    left: calc($field-inset + 1px);
+    left: $text-inset;
     color: $ink-label;
     font-family: $display;
     font-size: 0.75rem;
@@ -207,28 +211,47 @@ textarea.form-control {
     color: $ink-faint;
 }
 
+// a line under a field starts where the field's own words do
+.invalid-feedback,
+.form-text {
+    margin: 0.25rem 0 0 $text-inset;
+
+    .form-check ~ & {
+        margin-left: calc($check-size + $check-gap);
+    }
+}
+
 .invalid-feedback {
-    margin: 0.25rem 0 0 $field-inset;
     color: $harm;
     font-family: $body;
     font-size: 0.8125rem;
+    line-height: 1.35;
+
+    // a cell's field has no line at its sides
+    .main & {
+        margin-left: $field-inset;
+        line-height: inherit;
+    }
 }
 
 .form-text {
     @include tokens.subtitle;
-    margin: 0.25rem 0 0 $field-inset;
 }
 
 .form-check {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: $check-gap;
 
     label {
         color: $ink;
         font-family: $display;
         font-size: 0.9375rem;
+    }
+
+    &:has(> .is-invalid) > .form-label {
+        color: $harm;
     }
 }
 
@@ -237,8 +260,8 @@ textarea.form-control {
     flex: none;
     place-items: center;
     box-sizing: border-box;
-    width: 20px;
-    height: 20px;
+    width: $check-size;
+    height: $check-size;
     margin: 0;
     border: 1px solid $ink-muted;
     vertical-align: middle;
