@@ -61,8 +61,13 @@ its note the year). *Taupymas*: *Vertė*,
 *Investuota* and *Pelnas* (Value, Invested, Profit) of the last year with rows of the
 *Fondai, Akcijos, Pensijos III* group (Q40), even one the Fund chart leaves out: a Value
 of 0 with rows prints 0 €; *Vertė*'s
-and *Investuota*'s notes name that year when it is not the running one, *Pelnas*' note
-is its percent, then that year in brackets ("30,0% (2009)", Q07.1). A user with no fund rows
+and *Investuota*'s notes say how much that year changed them ("+6.000"): its figure
+less the calendar year before's, both as drawn (`drawn_cents`: 100,40 to 200,60 reads
+"+101"), in the note's ink, its plus or minus alone telling the way; the Card's
+explanation, behind its ⓘ, names the year (*Pokytis per `<year>` metus*). With no row
+for the year before, the note is the year alone, unexplained. *Pelnas*' note
+is its percent, then that year in brackets when it is not the running one
+("30,0% (2009)", Q07.1). A user with no fund rows
 draws *Vertė* and *Investuota* empty. Apžvalga: *Pinigai*
 and *Turtas* (the wealth service's, its accounts part the Account balances table's total), *Vidutinės
 pajamos* and *Vidutinės išlaidos* (the year's averages, as the Month balance table's

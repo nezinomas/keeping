@@ -203,18 +203,18 @@ msgid "Fact"
 msgstr "Faktas"
 
 #: .\project\bookkeeping\services\pensions.py:18
-#: .\project\bookkeeping\services\summary_funds.py:116
-#: .\project\bookkeeping\services\summary_funds.py:121
-#: .\project\bookkeeping\services\summary_funds.py:122
+#: .\project\bookkeeping\services\summary_funds.py:124
+#: .\project\bookkeeping\services\summary_funds.py:129
+#: .\project\bookkeeping\services\summary_funds.py:130
 #: .\project\pensions\templates\pensions\pensiontype_list.html:3
 #: .\project\savings\models.py:16
 msgid "Pensions"
 msgstr "Pensijos"
 
 #: .\project\bookkeeping\services\savings.py:89
-#: .\project\bookkeeping\services\summary_funds.py:114
-#: .\project\bookkeeping\services\summary_funds.py:116
-#: .\project\bookkeeping\services\summary_funds.py:119
+#: .\project\bookkeeping\services\summary_funds.py:122
+#: .\project\bookkeeping\services\summary_funds.py:124
+#: .\project\bookkeeping\services\summary_funds.py:127
 #: .\project\savings\models.py:15
 msgid "Funds"
 msgstr "Fondai"
@@ -231,12 +231,12 @@ msgstr "Fondai"
 msgid "Total"
 msgstr "Viso"
 
-#: .\project\bookkeeping\services\summary_funds.py:170
+#: .\project\bookkeeping\services\summary_funds.py:179
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:12
 msgid "Profit"
 msgstr "Pelnas"
 
-#: .\project\bookkeeping\services\summary_funds.py:170
+#: .\project\bookkeeping\services\summary_funds.py:178
 #: .\project\bookkeeping\templates\cotton\year_balance.html:16
 msgid "Invested"
 msgstr "Investuota"
@@ -245,9 +245,9 @@ msgstr "Investuota"
 msgid "Value"
 msgstr "Vertė"
 
-#: .\project\bookkeeping\services\summary_funds.py:114
-#: .\project\bookkeeping\services\summary_funds.py:116
-#: .\project\bookkeeping\services\summary_funds.py:120
+#: .\project\bookkeeping\services\summary_funds.py:122
+#: .\project\bookkeeping\services\summary_funds.py:124
+#: .\project\bookkeeping\services\summary_funds.py:128
 #: .\project\savings\models.py:14
 msgid "Shares"
 msgstr "Akcijos"
@@ -1675,6 +1675,11 @@ msgstr "Pajamos ir taupymas"
 #, python-format
 msgid "Saved in %(year)s"
 msgstr "Sutaupyta %(year)s"
+
+#: .\project\bookkeeping\services\summary_funds.py
+#, python-format
+msgid "Change during %(year)s"
+msgstr "Pokytis per %(year)s metus"
 
 #: .\project\bookkeeping\lib\span.py:36
 msgid "5-year average"

@@ -117,10 +117,11 @@ def test_the_funds_tab_draws_each_group_with_its_data(
     assert read(client_logged.get("/summary/funds/all/").content.decode()) == expected
 
 
-# the three kinds' sums: 1.800 + 1.200 + 800, bought for 1.500 + 1.000 + 600
+# the three kinds' sums: 1.800 + 1.200 + 800, bought for 1.500 + 1.000 + 600, all in
+# 2000, so 2001 changes nothing
 FUNDS_CARDS = [
-    ("Vertė", "3.800", "", "neutral"),
-    ("Investuota", "3.100", "", "neutral"),
+    ("Vertė", "3.800", "0", "neutral"),
+    ("Investuota", "3.100", "0", "neutral"),
     ("Pelnas", "700", "22,6%", "neutral"),
 ]
 
@@ -143,14 +144,14 @@ def test_the_funds_tab_draws_the_sum_charts_cards(main_user, client_logged):
 # no year after the running one draws
 @time_machine.travel("2005-06-15")
 @pytest.mark.parametrize(
-    "closed, last, note",
+    "closed, last",
     [
-        pytest.param(2003, 2003, "2003", id="past"),
-        pytest.param(2010, 2005, "", id="to_come"),
+        pytest.param(2003, 2003, id="past"),
+        pytest.param(2010, 2005, id="to_come"),
     ],
 )
 def test_the_funds_tab_draws_quiet_years_to_a_close_year(
-    main_user, client_logged, closed, last, note
+    main_user, client_logged, closed, last
 ):
     with quiet_build(main_user):
         _fund("y", "funds")
@@ -161,9 +162,11 @@ def test_the_funds_tab_draws_quiet_years_to_a_close_year(
     assert {
         "years": dict(_chart_data(content))["funds"],
         "cards": [card[:3] for card in tab_cards(content)[:2]],
+        "explained": re.findall(r'role="tooltip"><p>(.*?)</p>', content),
     } == {
         "years": [*range(2000, last + 1)],
-        "cards": [("Vertė", "3.100", note), ("Investuota", "2.500", note)],
+        "cards": [("Vertė", "3.100", "0"), ("Investuota", "2.500", "0")],
+        "explained": [f"Pokytis per {last} metus"] * 2,
     }
 
 
