@@ -140,10 +140,10 @@ line. It shows whether the Receipt agrees, live, and saves either way.
 _Avoid_: preview, confirm, mapping screen
 
 **Open line**:
-A Review row still waiting for the user: not skipped, and no Expense name chosen.
-Every unmatched line starts open; a matched line becomes open if its name is
-cleared. The only thing in the app coloured for being empty — it wears the
-attention wash until it is filled in or skipped.
+A Review row still waiting for the user: not skipped, and its Expense name or its
+Keyword empty. Every unmatched line starts open; a matched line becomes open if either
+is cleared. The only thing in the app coloured for being empty — it wears the
+attention wash until both are filled in or it is skipped.
 _Avoid_: unmatched row, missing, todo, error row
 
 **Expense group**:

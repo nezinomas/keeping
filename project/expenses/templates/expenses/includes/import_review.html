@@ -93,7 +93,8 @@
                         <c-field-errors :errors=form.expense_name.errors />
                     </td>
                     <td>
-                        {% render_field form.keyword class="form-control" aria-label=form.keyword.label %}
+                        {# :placeholder-shown reads an empty field, and needs a placeholder #}
+                        {% render_field form.keyword class="form-control" placeholder=" " aria-label=form.keyword.label %}
                         <c-field-errors :errors=form.keyword.errors />
                     </td>
                     {% if has_shop_money %}

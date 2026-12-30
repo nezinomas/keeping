@@ -2,8 +2,11 @@
 @use "../abstracts/variables" as *;
 
 // Import receipt — the Open line highlight, the only colour on this page.
-// A row waiting for the user: no Expense name chosen, and not skipped.
-.main tbody tr:has(select[name$="-expense_name"] option[value=""]:checked):not(:has(input[name$="-skip"]:checked)) {
+// A row waiting for the user: no Expense name or no Keyword, and not skipped.
+.main tbody tr:has(
+    select[name$="-expense_name"] option[value=""]:checked,
+    input[name$="-keyword"]:placeholder-shown
+):not(:has(input[name$="-skip"]:checked)) {
     background-color: var(--skin-attention-wash);
 }
 
