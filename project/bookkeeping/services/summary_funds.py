@@ -8,7 +8,15 @@ from typing import NamedTuple
 import polars as pl
 from django.utils.translation import gettext as _
 
-from ...core.lib.money_cells import PERCENT_PLACES, euros, percent, rounded
+from ...core.lib.money_cells import (
+    CARD_PLACES,
+    PERCENT_PLACES,
+    drawn_cents,
+    euros,
+    percent,
+    rounded,
+    signed_euros,
+)
 from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
 from ...pensions.services.model_services import PensionBalanceModelService
 from ...savings.models import SavingBalance, SavingType
@@ -164,29 +172,6 @@ def switched_by_group(user, data: dict) -> dict[str, dict[int, int]]:
     return switched
 
 
-def cards(sums: pl.DataFrame, running: int) -> list[Card]:
-    """*Vertė*, *Investuota* and *Pelnas* of the last year with rows, whatever the
-    Span; a note names that year when it is not the running one (Q40, Q07.1)."""
-    titles = (_("Value"), _("Invested"), _("Profit"))
-    if sums.is_empty():
-        return [EmptyStatCard(title) for title in titles]
-
-    last = sums.row(-1, named=True)
-    year = ""
-    if last["year"] != running:
-        year = str(last["year"])
-    profit_note = percent(last["proc"])
-    if year:
-        profit_note = f"{profit_note} ({year})"
-
-    value_title, invested_title, profit_title = titles
-    return [
-        StatCard(value_title, value=euros(last["total"]), note=year),
-        StatCard(invested_title, value=euros(last["invested"]), note=year),
-        profit_card(profit_title, last["profit"], profit_note),
-    ]
-
-
 def _names() -> dict:
     return {
         "value": _("Value"),
@@ -194,6 +179,41 @@ def _names() -> dict:
         "profit": _("Profit"),
         "loss": _("Loss"),
     }
+
+
+def _change_card(title: str, sums: pl.DataFrame, column: str) -> StatCard:
+    """The last year's `column`, its change from the calendar year before in the note
+    and explained; with no row for that year, the last year alone."""
+    last = sums.row(-1, named=True)
+    year, value = last["year"], euros(last[column])
+    before = sums.filter(pl.col.year == year - 1)[column]
+    if before.is_empty():
+        return StatCard(title, value=value, note=str(year))
+
+    change, _sign = signed_euros(
+        drawn_cents(last[column], CARD_PLACES) - drawn_cents(before.item(), CARD_PLACES)
+    )
+    explanation = _("Change during %(year)s") % {"year": year}
+    return StatCard(title, value=value, note=change, explanation=(explanation,))
+
+
+def cards(sums: pl.DataFrame, running: int) -> list[Card]:
+    """*Vertė*, *Investuota* and *Pelnas* of the last year with rows, whatever the
+    Span; *Pelnas*' note names that year when it is not the running one (Q40, Q07.1)."""
+    names = _names()
+    if sums.is_empty():
+        return [EmptyStatCard(names[key]) for key in ("value", "invested", "profit")]
+
+    last = sums.row(-1, named=True)
+    profit_note = percent(last["proc"])
+    if last["year"] != running:
+        profit_note = f"{profit_note} ({last['year']})"
+
+    return [
+        _change_card(names["value"], sums, "total"),
+        _change_card(names["invested"], sums, "invested"),
+        profit_card(names["profit"], last["profit"], profit_note),
+    ]
 
 
 def span_chart(title: str, sums: pl.DataFrame, running: int, span: AnySpan) -> dict:
