@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 from ...core.lib.calendar_grid import CalendarGrid
 from ...core.lib.date import ydays
 from ...core.lib.day_stats import NoPastRecord, PastRecord
+from ...core.lib.money_cells import whole_percent
 from ...core.lib.stat_card import (
     HIGH,
     LOW,
@@ -250,7 +251,7 @@ class IndexBuilder:
             if frequency.is_current_year
             else _("%(share)s%% of the year")
         )
-        return share % {"share": floatformat(frequency.drinking_day_share * 100, 0)}
+        return share % {"share": whole_percent(frequency.drinking_day_share)}
 
     def _card_std_drinks(self) -> Card:
         return self._card_year_total(

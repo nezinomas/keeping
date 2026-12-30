@@ -42,7 +42,7 @@ def test_pool_is_always_twelve_months_january_first():
         pytest.param(
             [_total(2020, 1, 40, 4), _total(2021, 1, 20, 2)],
             1,
-            (60.0, 6, 62, 0.0968, 10.0),  # two Januaries
+            (60.0, 6, 62, 9.68, 10.0),  # two Januaries
             id="both_halves_of_a_month",
         ),
         # 2021 was logged, so its empty January is a January the user did not drink
@@ -50,13 +50,13 @@ def test_pool_is_always_twelve_months_january_first():
         pytest.param(
             [_total(2020, 1, 20, 2), _total(2020, 2, 20, 2), _total(2021, 2, 20, 2)],
             1,
-            (20.0, 2, 62, 0.0323, 10.0),
+            (20.0, 2, 62, 3.23, 10.0),
             id="a_month_absent_from_one_year",
         ),
         pytest.param(
             [_total(2020, 1, 20, 2), _total(2020, 2, 20, 2), _total(2021, 2, 20, 2)],
             2,
-            (40.0, 4, 57, 0.0702, 10.0),  # 29 in 2020, 28 in 2021
+            (40.0, 4, 57, 7.02, 10.0),  # 29 in 2020, 28 in 2021
             id="a_month_in_both_years",
         ),
         # the pooled range may span a year the user never logged; counting its days
@@ -64,13 +64,13 @@ def test_pool_is_always_twelve_months_january_first():
         pytest.param(
             [_total(2020, 1, 20, 2), _total(2022, 1, 20, 2)],
             1,
-            (40.0, 4, 62, 0.0645, 10.0),
+            (40.0, 4, 62, 6.45, 10.0),
             id="a_year_with_no_records_adds_no_days",
         ),
         pytest.param(
             [_total(2026, 7, 30, 3)],
             7,
-            (30.0, 3, 15, 0.2, 10.0),
+            (30.0, 3, 15, 20.0, 10.0),
             id="the_running_month_stops_at_today",
         ),
         pytest.param(
@@ -82,7 +82,7 @@ def test_pool_is_always_twelve_months_january_first():
         pytest.param(
             [_total(2025, 7, 30, 3), _total(2026, 7, 30, 3)],
             7,
-            (60.0, 6, 46, 0.1304, 10.0),  # all of 2025-07, half of 2026-07
+            (60.0, 6, 46, 13.04, 10.0),  # all of 2025-07, half of 2026-07
             id="a_finished_year_beside_the_running_one",
         ),
         pytest.param(
@@ -101,7 +101,7 @@ def test_pool_sums_each_month_over_the_days_its_years_reached(rows, month, expec
         point.stdav,
         point.drinking_days,
         point.calendar_days,
-        round(point.drinking_day_share, 4),
+        round(point.drinking_day_share, 2),
         point.intensity,
     ) == expected
 

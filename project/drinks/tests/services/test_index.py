@@ -312,6 +312,13 @@ def test_card_drinking_days_reads_against_last_year(
         pytest.param(
             1, date(1999, 1, 8), "13% metų dienų iki šiandien", id="a_half_rounds_up"
         ),
+        # 57.5 %, which 23 / 40 * 100 falls a hair short of
+        pytest.param(
+            23,
+            date(1999, 2, 9),
+            "58% metų dienų iki šiandien",
+            id="a_half_no_float_has",
+        ),
     ],
 )
 def test_card_drinking_days_states_its_share(drink_converter, days, today, share):
