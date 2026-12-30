@@ -356,7 +356,7 @@ def test_expense_form_draws_the_full_price_right_after_the_price(main_user):
 
 
 @pytest.mark.parametrize("price", ["0.00", "-5"])
-def test_expense_form_asks_for_the_price_when_none_is_added(
+def test_expense_form_asks_for_the_price_when_the_full_price_is_not_above_zero(
     main_user, account, expense_name, price
 ):
     data = _expense_data(account, expense_name, price=price)

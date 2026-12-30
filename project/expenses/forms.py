@@ -122,7 +122,7 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self.fields["remark"].widget.attrs["rows"] = 3
 
     def _set_price_errors(self):
-        # nobody types in it: what is missing is the price above it
+        # nobody types in it: its sum is what was added from the price above it
         message = _("Enter the price.")
         self.fields["price"].error_messages.update(required=message, min_value=message)
 
