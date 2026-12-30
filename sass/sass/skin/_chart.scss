@@ -35,11 +35,6 @@
     color: $harm;
 }
 
-// a tooltip figure whose series hue is a mark's, not a text's
-.chart-tip--second {
-    color: $second-ink;
-}
-
 // two charts side by side where each keeps room for its labels, stacked below
 .paper-skin .chart-pair {
     display: grid;

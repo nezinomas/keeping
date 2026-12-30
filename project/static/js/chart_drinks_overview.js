@@ -10,8 +10,12 @@ function chartOverview(consumptionId, quantityId, containerId) {
 
     // without a Drink Target the chart draws no Limit rule and no harm zone
     const limit = consumption.limit;
-    const avgLabelY = (limit.is_set && limit.amount - 50 <= consumption.avg && consumption.avg <= limit.amount) ? 15 : -5;
-    const targetLabelY = (consumption.avg - 50 <= limit.amount && limit.amount <= consumption.avg) ? 15 : -5;
+    // a chip is about 1/12 of the pane high and the axis ends up to half over its top
+    // figure, so rules within 1/8 of that figure would draw one chip over the other
+    const topFigure = Math.max(...consumption.data, limit.amount, consumption.avg);
+    const nearby = limit.is_set && Math.abs(limit.amount - consumption.avg) <= topFigure / 8;
+    const avgLabelY = nearby && consumption.avg <= limit.amount ? 15 : -5;
+    const targetLabelY = nearby && limit.amount < consumption.avg ? 15 : -5;
 
     const limitRule = limit.is_set ? [{
         // the Limit is the one rule that governs a colour: the
@@ -23,7 +27,7 @@ function chartOverview(consumptionId, quantityId, containerId) {
         zIndex: 10,
         label: Object.assign(
             paperRuleLabel(
-                `${consumption.text.limit}: ${limit.amount.toFixed(consumption.decimals)}`,
+                `${consumption.text.limit}: ${Highcharts.numberFormat(limit.amount, consumption.decimals)}`,
                 "harm"
             ),
             // the two rules step apart when they nearly coincide
@@ -39,7 +43,7 @@ function chartOverview(consumptionId, quantityId, containerId) {
         zIndex: 11,
         label: Object.assign(
             paperRuleLabel(
-                `Avg: ${consumption.avg.toFixed(consumption.decimals)}`
+                `${consumption.text.avg}: ${Highcharts.numberFormat(consumption.avg, consumption.decimals)}`
             ),
             { y: avgLabelY - 8 }
         )

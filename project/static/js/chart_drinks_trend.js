@@ -72,7 +72,7 @@ function drinksTrendLimitRule(chartData) {
         value: limit.amount,
         zIndex: 10,
         label: paperRuleLabel(
-            `${chartData.text.limit}: ${limit.amount.toFixed(chartData.decimals)}`,
+            `${chartData.text.limit}: ${Highcharts.numberFormat(limit.amount, chartData.decimals)}`,
             "harm"
         )
     };

@@ -58,8 +58,8 @@ def test_drinking_days(rows, year, today, expected):
 @pytest.mark.parametrize(
     "year, today, expected",
     [
-        pytest.param(2026, date(2026, 1, 10), 0.4, id="while_the_year_runs"),
-        pytest.param(2024, date(2026, 1, 10), 4 / 366, id="a_leap_year_over"),
+        pytest.param(2026, date(2026, 1, 10), 40.0, id="while_the_year_runs"),
+        pytest.param(2024, date(2026, 1, 10), 400 / 366, id="a_leap_year_over"),
     ],
 )
 def test_drinking_day_share_is_of_the_days_elapsed(year, today, expected):
@@ -281,10 +281,10 @@ def test_weekday_profile_rates_are_per_weekday_not_off_the_year_total():
     actual = FrequencyStats(rows, year=2026, today=date(2026, 1, 19)).weekday_profile()
 
     assert actual[0].calendar_days == 3
-    assert actual[0].drinking_day_share == pytest.approx(2 / 3)
+    assert actual[0].drinking_day_share == pytest.approx(200 / 3)
     assert actual[0].intensity == 6.0
     assert actual[1].calendar_days == 2
-    assert actual[1].drinking_day_share == pytest.approx(1 / 2)
+    assert actual[1].drinking_day_share == 50.0
     assert actual[1].intensity == 3.0
 
 

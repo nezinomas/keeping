@@ -1,10 +1,10 @@
-// each axis wears its series' hue, so a reader sees which scale is whose
+// each axis wears its series' colour, so a reader sees which scale is whose
 var DRINKS_PROFILE_COLOURS = {
     rate: "var(--skin-data)",
-    // two measures rather than two spans, so the skin's second hue; not harm, as an
-    // Intensity is only read against a threshold
-    intensity: "var(--skin-second)",
-    intensityText: "var(--skin-second-ink)",
+    // a second measure rather than a second span, so ink; not harm, as an Intensity is
+    // only read against a threshold
+    intensity: "var(--skin-ink)",
+    intensityPooled: "var(--skin-ink-faint)",
 };
 
 // A recurring-shape profile: how often a Drink was recorded, and how much on those days.
@@ -74,10 +74,10 @@ function drinksProfileIntensityAxis(chartData) {
         // Std Av, not the dropdown's unit: the rule below is defined in Std Av
         title: {
             text: chartData.text.intensity_unit,
-            style: { color: DRINKS_PROFILE_COLOURS.intensityText },
+            style: { color: DRINKS_PROFILE_COLOURS.intensity },
         },
         labels: {
-            style: { color: DRINKS_PROFILE_COLOURS.intensityText },
+            style: { color: DRINKS_PROFILE_COLOURS.intensity },
         },
         min: 0,
         softMax: drinksRuleSoftMax(chartData.heavy_threshold),
@@ -92,8 +92,8 @@ function drinksProfileHeavyRule(chartData) {
     const level = `> ${chartData.heavy_threshold.toFixed(0)} ${chartData.text.intensity_unit}`;
 
     return {
-        // ink, not harm: a level rather than a verdict, and harm
-        // beside the Intensity's hue would read as a third series
+        // muted ink, not harm: a level rather than a verdict. The chart's one dash, as
+        // the Intensity's lines are ink too
         color: "var(--skin-ink-muted)",
         width: 1.5,
         dashStyle: "Dash",
@@ -164,16 +164,18 @@ function drinksProfileRateSeries(layer, place, text) {
 }
 
 function drinksProfileIntensitySeries(layer, place, text) {
+    const colour = place.front
+        ? DRINKS_PROFILE_COLOURS.intensity
+        : DRINKS_PROFILE_COLOURS.intensityPooled;
+
     return {
         type: "line",
         name: drinksProfileSeriesName(text.intensity, layer),
         data: layer.intensity,
         yAxis: 1,
-        color: DRINKS_PROFILE_COLOURS.intensity,
-        // one metric, one hue: only the weight and dash say which span it is
+        color: colour,
+        // both solid: a dash would read as the Heavy day rule
         lineWidth: place.front ? PAPER_LINE_WIDTH : 1.5,
-        dashStyle: place.front ? "Solid" : "ShortDash",
-        opacity: place.front ? 1 : 0.55,
         // above every column, or a backdrop's columns would bury it
         zIndex: 3,
         marker: {
@@ -186,9 +188,7 @@ function drinksProfileIntensitySeries(layer, place, text) {
         metric: text.intensity,
         unit: text.intensity_unit,
         layerLabel: layer.label,
-        dotColor: DRINKS_PROFILE_COLOURS.intensity,
-        // the bullet is a mark and keeps the hue; the value is text
-        valueClass: "chart-tip--second",
+        dotColor: colour,
     };
 }
 
@@ -225,8 +225,10 @@ function drinksProfileTooltipBlock(group) {
     const heading = group.label ? `<br/><b>${group.label}</b>` : "";
     const lines = group.points.map(function (point) {
         const options = point.series.userOptions;
+        // a line's figure names no class: it is the tooltip's own ink
+        const valueClass = options.valueClass ? ` class="${options.valueClass}"` : "";
         return `<br/><span style="color: ${options.dotColor}">●</span> `
-            + `${options.metric}: <span class="${options.valueClass}">`
+            + `${options.metric}: <span${valueClass}>`
             + `<b>${point.y} ${options.unit}</b></span>`;
     });
     return heading + lines.join("");

@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from functools import cached_property
 
 from ...core.lib.date import ydays
+from ...core.lib.money_cells import PERCENT_PLACES, rounded
 from ...core.lib.year_boundary import YearBoundary
 from .daily_limit import DailyLimit, NoDailyLimit
 from .drinks_options import DrinkConverter
@@ -94,10 +95,14 @@ class TrendStats:
         return [start + timedelta(days=i) for i in range((end - start).days + 1)]
 
     @staticmethod
-    def _calculate_pct(current: float, past: float) -> float:
-        if not past:
+    def _percent_over(figure: float, base: float) -> float:
+        """How far `figure` stands over (+) or under (-) `base`, in one decimal."""
+        if not base:
             return 0.0
-        return abs(current - past) * 100 / past
+
+        # 1.7 against 1.6 is 6.249999999999991 in floats, a hair short of its half
+        percent = round((figure - base) * 100 / base, 9)
+        return float(rounded(percent, PERCENT_PLACES))
 
     @property
     def days_elapsed(self) -> int:
@@ -219,7 +224,7 @@ class TrendStats:
         return RecentPeriodComparison(
             recent_avg,
             previous_avg,
-            self._calculate_pct(recent_avg, previous_avg),
+            abs(self._percent_over(recent_avg, previous_avg)),
             improving=no_higher(recent_avg, previous_avg),
         )
 
@@ -234,7 +239,7 @@ class TrendStats:
         return YearToDateComparison(
             current,
             past,
-            self._calculate_pct(current, past),
+            abs(self._percent_over(current, past)),
             improving=no_higher(current, past),
         )
 
@@ -251,14 +256,11 @@ class TrendStats:
             return EmptyYearEndProjection(projected)
 
         allowed = self._converter.display_to_total(self.limit.amount * days)
-        pct = 0.0
-        if allowed:
-            pct = (projected - allowed) * 100 / allowed
 
         return YearEndProjection(
             projected,
             allowed,
-            pct,
+            self._percent_over(projected, allowed),
             over=projected > allowed,
         )
 
