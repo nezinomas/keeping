@@ -9,7 +9,7 @@ $bar: 50px;
 $row-side: 1rem;
 
 nav#main-nav {
-    // the room between two items: it shrinks before a section leaves the bar
+    // the room between two items: less in a narrower window, so fewer sections leave the bar
     --between: clamp(0.6rem, 6vw - 51px, 1.35rem);
 
     display: flex;
@@ -17,6 +17,17 @@ nav#main-nav {
 
     @include above-phone {
         flex-wrap: nowrap;
+
+        // a larger browser font may leave no room even with every section in *Daugiau*: the
+        // user's name then shortens to this basis, and past it takes a line of its own
+        &:has(.nav-tier:nth-child(3) > :first-child[hidden]) {
+            flex-wrap: wrap;
+
+            .nav-tier:last-of-type {
+                flex: 1 1 4rem;
+                justify-content: flex-end;
+            }
+        }
     }
 
     anchor-name: --main-nav;

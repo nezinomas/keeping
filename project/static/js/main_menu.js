@@ -5,6 +5,7 @@ class MainMenu {
         this.nav = nav;
         const tiers = nav.querySelectorAll('.nav-tier');
         this.first = tiers[0];
+        this.often = tiers[1];
         this.seldom = tiers[2];
         this.last = tiers[3];
         this.items = [...this.seldom.children];
@@ -12,14 +13,15 @@ class MainMenu {
         this.columns = this.items.map((item) => this.#columnOf(item));
     }
 
-    // a swapped month, a window, a zoom or a late webfont changes one of the three
+    // a swapped month, a window, a zoom or a late webfont changes one of the three. The
+    // user's tier is not among them: fit() resizes it, which an observer reports as an error
     listen() {
         const observer = new ResizeObserver(() => this.fit());
-        [this.nav, this.first, this.last].forEach((box) => observer.observe(box));
+        [this.nav, this.first, this.often].forEach((box) => observer.observe(box));
     }
 
     fit() {
-        const focused = this.seldom.querySelector(':scope > :focus-within');
+        const focused = this.seldom.querySelector(':focus');
         let count = this.items.length;
         this.#show(count);
         while (count > 0 && !this.#hasRoom()) {
@@ -27,7 +29,7 @@ class MainMenu {
             this.#show(count);
         }
         this.#shutHiddenMenu();
-        if (focused?.hidden) {
+        if (focused && !focused.checkVisibility()) {
             this.#handOnTheFocus(focused);
         }
     }
@@ -57,9 +59,13 @@ class MainMenu {
         this.seldom.querySelector('[hidden] > :popover-open')?.hidePopover();
     }
 
-    // a section goes into *Daugiau*, and *Daugiau* gives way to its last section
-    #handOnTheFocus(left) {
-        const heir = left === this.more ? this.items.at(-1) : this.more;
+    // from a section to *Daugiau*, inside an open *Daugiau* to the first section left there,
+    // and from one no longer drawn to its last section
+    #handOnTheFocus(lost) {
+        let heir = this.more;
+        if (heir.contains(lost)) {
+            heir = this.columns.find((column) => !column.hidden) ?? this.items.at(-1);
+        }
         heir.firstElementChild.focus({ preventScroll: true });
     }
 }

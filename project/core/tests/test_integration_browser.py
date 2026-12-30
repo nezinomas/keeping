@@ -493,6 +493,12 @@ MAIN_MENU = """() => {
     };
 }"""
 
+# an observer's loop reaches `window` alone, not Playwright's `pageerror`
+WINDOW_ERRORS = """
+window.errors = [];
+addEventListener('error', event => window.errors.push(event.message));
+"""
+
 
 @pytest.mark.webtest
 class MainMenu(browser.Browser):
@@ -536,16 +542,51 @@ class MainMenu(browser.Browser):
         assert (menus, self.page.locator("#main-nav").count()) == (0, 1)
 
     def test_a_longer_month_leaves_the_bar_less_room(self):
+        self.page.add_init_script(WINDOW_ERRORS)
         shown = self._menu_at("/month/days/7/", MONTH_WIDTH)["bar"]
 
         self.page.locator("#month-step-after").click()
         self.wait_until_idle()
         self.wait_two_frames()
 
-        assert (shown != [], self.page.evaluate(MAIN_MENU)["bar"]) == (
-            True,
-            shown[:-1],
+        assert (
+            shown != [],
+            self.page.evaluate(MAIN_MENU)["bar"],
+            self.page.evaluate("window.errors"),
+        ) == (True, shown[:-1], [])
+
+    # as a webfont that arrives late does
+    def test_a_wider_section_opened_often_leaves_the_bar_less_room(self):
+        shown = self._menu_at("/", 900)["bar"]
+
+        self.page.evaluate(
+            "() => document.querySelector('#main-nav a[href=\"/books/\"]')"
+            ".append(' '.padEnd(12, 'x'))"
         )
+        self.wait_two_frames()
+
+        assert (
+            shown != [],
+            len(self.page.evaluate(MAIN_MENU)["bar"]) < len(shown),
+        ) == (
+            True,
+            True,
+        )
+
+    def test_a_section_that_leaves_an_open_daugiau_hands_its_focus_to_the_next(self):
+        self._menu_at("/", 800)
+        self.page.locator('[popovertarget="menu-more"]').click()
+        first, second, *_ = self.page.evaluate(MAIN_MENU)["more"]
+        self.page.locator(".nav-more").get_by_role("link", name=first).first.focus()
+
+        self.page.set_viewport_size({"width": 880, "height": browser.HEIGHT})
+        self.wait_two_frames()
+
+        assert (
+            self.page.evaluate(MAIN_MENU)["more"][0],
+            self.page.evaluate("() => document.activeElement.textContent.trim()"),
+            self.page.locator(":popover-open").count(),
+        ) == (second, second, 1)
 
     @parameterized.expand(
         [
