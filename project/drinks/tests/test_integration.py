@@ -155,6 +155,7 @@ class DrinksQuickAdd(Browser):
         quantity.fill("0")
         self.add.click()
         self.wait_until_idle()
+        self.wait_two_frames()
         refused = (refusal.is_visible(), refusal.text_content(), quantity.input_value())
 
         quantity.fill("1")
@@ -244,17 +245,15 @@ class DrinksQuickAdd(Browser):
         self._open_the_form()
         self.page.locator("#mainModal [name=stdav]").fill("1")
         quantity = self.page.locator("[name=quantity].quick-add__qty")
-        held = []
-        self.page.route(
-            "**/drinks/new/", lambda route: held.append((route, route.fetch()))
-        )
 
-        self.page.locator("#mainModal #_close").click()
+        save = self.hold_request(
+            "/drinks/new/", self.page.locator("#mainModal #_close").click
+        )
         self._escape()
         self.page.wait_for_selector("#mainModal .modal-form", state="detached")
         quantity.fill("7")
-        route, answer = held[0]
-        route.fulfill(response=answer)
+        with self.page.expect_response("**/drinks/new/"):
+            save.continue_()
         self.wait_until_idle()
 
         assert (
