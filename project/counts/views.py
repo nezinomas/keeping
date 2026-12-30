@@ -18,6 +18,7 @@ from ..core.mixins.views import (
     UpdateViewMixin,
 )
 from ..core.tabs import Tab
+from ..users.redirects import redirect_the_browser
 from . import services
 from .forms import CountForm, CountTypeForm
 from .lib.views_helper import CountUrlMixin
@@ -60,7 +61,7 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
         try:
             self.object = self.get_object()
         except CountType.DoesNotExist:
-            return redirect("counts:redirect")
+            return redirect_the_browser(request, reverse("counts:redirect"))
 
         return super().dispatch(request, *args, **kwargs)
 

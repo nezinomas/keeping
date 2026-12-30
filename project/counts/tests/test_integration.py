@@ -7,6 +7,7 @@ from django.urls import reverse
 from parameterized import parameterized
 
 from ...core.tests.browser import Browser
+from ...journals.models import Journal
 from ..models import CountType
 from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
@@ -76,6 +77,39 @@ class CountsIntegrationTests(Browser):
             _links(self, QUICK_ADD_MENU),
             _links(self, NAVBAR_MENU),
         ) == ("-AAA- | Apžvalga", [(url, "-AAA-")], [(url, "-AAA-")])
+
+    @parameterized.expand(
+        [
+            (
+                "first_counter",
+                lambda: counter_url("counts:index", CountTypeFactory(title="-AAA-")),
+                "-AAA- | Apžvalga",
+                [("-AAA-", True)],
+            ),
+            ("no_counter", lambda: reverse("counts:empty"), "-JOURNAL-", []),
+        ]
+    )
+    def test_a_tab_of_a_counter_deleted_elsewhere_leaves_its_page(
+        self, _, landing, title, named
+    ):
+        # the page of none is titled by the journal
+        Journal.objects.update(title="-JOURNAL-")
+        url = landing()
+        gone = CountTypeFactory(title="-XXX-")
+        self.open(counter_url("counts:index", gone))
+        gone.delete()
+
+        self.click_tab("history")
+
+        # the Counter menu's pill is the page's own name for its Counter
+        assert (
+            self.page.title(),
+            urlparse(self.page.url).path,
+            [
+                (pill.inner_text().strip(), pill.is_visible())
+                for pill in self.page.locator(MENU_PILL).all()
+            ],
+        ) == (title, url, named)
 
     def test_a_counter_added_elsewhere_leaves_the_page_open(self):
         self.open("/expenses/import/")
