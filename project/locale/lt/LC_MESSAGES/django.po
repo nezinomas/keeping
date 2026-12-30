@@ -2302,8 +2302,8 @@ msgid ""
 "Ticked sections stand first in the menu, on a phone in the group “Often”. "
 "The others follow, in the group “Sometimes”. Yours alone."
 msgstr ""
-"Pažymėti skyriai meniu stovi pirmi, telefone – grupėje „Dažnai“. Kiti – po "
-"jų, grupėje „Kartais“. Galioja tik jums."
+"Pažymėti skyriai meniu yra rodomi pirmi, telefone – grupėje „Dažnai“. Kiti – "
+"po jų, grupėje „Kartais“. Galioja tik jums."
 
 #: .\project\users\templates\users\includes\settings_form.html:23
 msgid ""

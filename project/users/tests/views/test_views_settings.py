@@ -292,7 +292,7 @@ CUTS_NOTE = (
 MENU_PART = (
     "Dažnai naudojami meniu skyriai",
     [
-        "Pažymėti skyriai meniu stovi pirmi, telefone – grupėje „Dažnai“. Kiti – "
+        "Pažymėti skyriai meniu yra rodomi pirmi, telefone – grupėje „Dažnai“. Kiti – "
         "po jų, grupėje „Kartais“. Galioja tik jums."
     ],
 )
