@@ -1,14 +1,10 @@
 import atexit
 import functools
 import itertools
-import json
 import os
 import unittest
 from pathlib import Path
-from urllib.parse import urlparse
 
-import pytest
-from django.conf import settings
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
@@ -68,8 +64,6 @@ NO_BROWSER = (
     "no Playwright browser: run `uv run playwright install chromium --only-shell`"
 )
 TRACES = Path(__file__).resolve().parents[3] / ".pytest_cache" / "traces"
-# the folder `.plans/playbooks/mutate.py` reads the JS lines each webtest ran from
-JS_COVERAGE = "MUTATE_JS_COVERAGE"
 _waits = itertools.count()
 # Firefox focuses the header's button as a dialog opens, where Chromium takes the form
 FOCUS_AS_FIREFOX = """
@@ -145,14 +139,6 @@ class _Watched:
 
 
 class Browser(StaticLiveServerTestCase):
-    # the id V8's coverage is written under; a test run outside pytest names its own
-    pytest_id = ""
-
-    @pytest.fixture(autouse=True)
-    def _take_pytest_id(self, request):
-        # not PYTEST_CURRENT_TEST, whose form pytest says may change in any release
-        self.pytest_id = request.node.nodeid
-
     @classmethod
     def setUpClass(cls):
         # the browser first: a live server started before Playwright's loop shares no
@@ -184,8 +170,6 @@ class Browser(StaticLiveServerTestCase):
         self.cdp = context.new_cdp_session(self.page)
         # the emulation keeps the page focused, which :focus-within needs
         self.cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": True})
-        if folder := os.environ.get(JS_COVERAGE, ""):
-            self._cover_js(Path(folder))
         context.add_cookies(
             [{"name": "sessionid", "value": cookie.value, "url": self.live_server_url}]
         )
@@ -194,39 +178,6 @@ class Browser(StaticLiveServerTestCase):
     def run(self, result=None):
         self.watched = _Watched(result or self.defaultTestResult())
         return super().run(self.watched)
-
-    def _cover_js(self, folder: Path):
-        """V8's block coverage of the test's pages, written to <folder> as it ends,
-        for `mutate.py`, which runs a JS mutant first on the tests that ran its line."""
-        self.cdp.send("Profiler.enable", {})
-        self.cdp.send(
-            "Profiler.startPreciseCoverage", {"callCount": False, "detailed": True}
-        )
-        # added after the context's, so it runs before the context closes
-        self.addCleanup(self._write_js_coverage, folder)
-
-    def _write_js_coverage(self, folder: Path):
-        """One line for the test, `{pytest id: {"static:js/x.js": [ranges] a load}}`,
-        each range `[start, end, count]`; only keeping's own scripts, as a vendor
-        library is never mutated and holds thousands of ranges."""
-        own = f"{settings.STATIC_URL}js/"
-        ran = {}
-        for script in self.cdp.send("Profiler.takePreciseCoverage", {})["result"]:
-            path = urlparse(script["url"]).path
-            if path.startswith(own):
-                key = f"static:{path.removeprefix(settings.STATIC_URL)}"
-                ran.setdefault(key, []).append(
-                    [
-                        [run["startOffset"], run["endOffset"], run["count"]]
-                        for function in script["functions"]
-                        for run in function["ranges"]
-                    ]
-                )
-        # an xdist worker is a process: each appends to its own file
-        with (folder / f"{os.getpid()}.jsonl").open(
-            "a", encoding="utf-8", newline="\n"
-        ) as written:
-            written.write(f"{json.dumps({self.pytest_id: ran})}\n")
 
     def _stop_tracing(self, context):
         # a trace only of a red, which the result hears of before the cleanups run
