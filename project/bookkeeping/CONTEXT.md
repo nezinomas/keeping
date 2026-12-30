@@ -48,12 +48,14 @@ by core's money Card rule (`CARD_PLACES`, `money_cells.py`), but for the Summary
 share Cards, one decimal. One figure differs: a
 profit under 0,50 EUR either way keeps its cents ("0,30", "-0,30"), so it never reads
 "0". No Index Card is a new figure: each is one the Index drew before it went to paper.
-The Summary's Cards do not follow the Span. *Pajamos ir taupymas*:
+Of the Summary's Cards one follows the Span, the average Saved share; every other
+one reads the same at each Span. *Pajamos ir taupymas*:
 *Sutaupyta `<year>`*, the Index's Saved share Card under that title, for the running
 year (not the header's selected year); and two new
-figures, *5 metų vidurkis*, the five years ending at the running year's Savings over
-their incomes (a sum over a sum, not a mean of shares; its note the years), and
-*Didžiausia dalis*, the year to the running one with the largest Saved share (a
+figures, the average, titled by the Span (*5 metų vidurkis*, *10 metų vidurkis*,
+*Visų metų vidurkis*), the Savings of the Span's years over their incomes (a sum over
+a sum, not a mean of shares; a Coming year never; its note the years), and
+*Didžiausia dalis*, of every year to the running one the largest Saved share (a
 year with no incomes skipped, a tie to the later year, a Coming year never: Q06.20;
 its note the year). *Taupymas*: *Vertė*,
 *Investuota* and *Pelnas* (Value, Invested, Profit) of the last year with rows of the
@@ -77,8 +79,8 @@ started, *Fondų pelnas* and *Pensijų pelnas* when their table's total profit i
 (no rows, no row with a fresh worth, or gains and losses that cancel); a loss draws its
 figure with its minus. Fondai
 always draws its three Cards. On the Summary a user with no rows draws empty Cards,
-*Didžiausia dalis* is empty when no year has incomes, and a base of 0 draws *5 metų
-vidurkis*' percent as `NO_BASE_PERCENT` (Q18, Q19, Q29).
+*Didžiausia dalis* is empty when no year has incomes, and a base of 0 draws the
+average's percent as `NO_BASE_PERCENT` (Q18, Q19, Q29).
 _Avoid_: banner, tile, widget, KPI
 
 **Worth check**:
@@ -440,7 +442,7 @@ Overview), summary table (core's Type table), dashboard, report
 One of the Summary's four views, in this order: *Pajamos ir išlaidos* (`summary/balance/<span>/`,
 also opened by `/summary/` at 5 years): the Incomes and expenses chart across the width, then the
 Monthly incomes chart beside the Income types chart from 1200 px; *Pajamos ir taupymas*
-(`summary/saved/<span>/`): three Cards (*Sutaupyta `<year>`*, *5 metų vidurkis*, *Didžiausia dalis*),
+(`summary/saved/<span>/`): three Cards (*Sutaupyta `<year>`*, the Span's average, *Didžiausia dalis*),
 the Saved chart; *Taupymas* (`summary/funds/<span>/`): three Cards (*Vertė*,
 *Investuota*, *Pelnas*), the six Fund charts; *Išlaidos* (`summary/expenses/<span>/`): the Picker, the
 Chips, a Small chart per chosen item, the Expenses-by-year table. Each is fetched and
@@ -458,7 +460,8 @@ years draws what it has, and every year after it (core's *Coming year*, Q04.6);
 Read once from the path (`5`, `10`, `all`; any other value answers 404), carried from
 Tab to Tab; not saved on the user, so a fresh visit opens on 5. A service cuts its years to it after each year's figure is computed, so a year's
 figure is the same at every Span; no template or script slices. A table's total row sums
-the rows shown. The Cards do not follow it (*Card*).
+the rows shown. Of the Cards only *Pajamos ir taupymas*' average follows it, less the
+Coming years (*Card*).
 _Avoid_: period, range, filter (the line, not the value), Year boundary (core's, a year
 to today), Selected year (core's, the header's)
 

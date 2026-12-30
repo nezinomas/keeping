@@ -161,14 +161,15 @@ FIVE_YEARS = _year_sums(
 )
 
 
-# the three Cards read the years to the running one whatever the Span: the running
-# year's Saved share, the five years' Savings over incomes, the largest share
+# the three Cards read the years to the running one: the running year's Saved share,
+# the Span's years' Savings over incomes, the largest share of every year
 @pytest.mark.parametrize(
-    "sums, years, expected",
+    "sums, years, span, expected",
     [
         pytest.param(
             FIVE_YEARS,
             list(range(1996, 2002)),
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="1.000", note="16,7%"),
                 StatCard("5 metų vidurkis", value="30,0%", note="1997–2001"),
@@ -180,6 +181,7 @@ FIVE_YEARS = _year_sums(
         pytest.param(
             _year_sums((2000, 100_000, 10_000), (2001, 300_000, 30_000)),
             [2000, 2001],
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="300", note="10,0%"),
                 StatCard("5 metų vidurkis", value="10,0%", note="2000–2001"),
@@ -194,12 +196,29 @@ FIVE_YEARS = _year_sums(
                 (2002, 100_000, 5_000),
             ),
             list(range(1997, 2002)),
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="100", note="10,0%"),
                 StatCard("5 metų vidurkis", value="10,0%", note="1997–2001"),
                 StatCard("Didžiausia dalis", value="10,0%", note="2001"),
             ],
             id="coming_year",
+        ),
+        # 1996-2001: 120.000 / 600.000; with 2002 it would be 125.000 / 700.000
+        pytest.param(
+            _year_sums(
+                (1996, 100_000, 70_000),
+                *[(year, 100_000, 10_000) for year in range(1997, 2002)],
+                (2002, 100_000, 5_000),
+            ),
+            list(range(1996, 2002)),
+            ALL,
+            [
+                StatCard("Sutaupyta 2001", value="100", note="10,0%"),
+                StatCard("Visų metų vidurkis", value="20,0%", note="1996–2001"),
+                StatCard("Didžiausia dalis", value="70,0%", note="1996"),
+            ],
+            id="coming_year_at_all_years",
         ),
         # Q06.20: a Coming year's share never tops the largest
         pytest.param(
@@ -209,6 +228,7 @@ FIVE_YEARS = _year_sums(
                 (2002, 100_000, 90_000),
             ),
             [2000, 2001],
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="200", note="20,0%"),
                 StatCard("5 metų vidurkis", value="15,0%", note="2000–2001"),
@@ -219,6 +239,7 @@ FIVE_YEARS = _year_sums(
         pytest.param(
             _year_sums((2001, 300_000, 30_000)),
             [2001],
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="300", note="10,0%"),
                 StatCard("5 metų vidurkis", value="10,0%", note="2001"),
@@ -230,6 +251,7 @@ FIVE_YEARS = _year_sums(
         pytest.param(
             _year_sums((2001, 2000, 9)),
             [2001],
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="0", note="0,5%"),
                 StatCard("5 metų vidurkis", value="0,5%", note="2001"),
@@ -246,6 +268,7 @@ FIVE_YEARS = _year_sums(
                 (2001, 100_000, 10_000),
             ),
             [1998, 1999, 2000, 2001],
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="100", note="10,0%"),
                 StatCard("5 metų vidurkis", value="242,5%", note="1998–2001"),
@@ -258,6 +281,7 @@ FIVE_YEARS = _year_sums(
         pytest.param(
             _year_sums((2001, 0, 30_000)),
             [2001],
+            FIVE,
             [
                 StatCard("Sutaupyta 2001", value="300"),
                 StatCard("5 metų vidurkis", value="–", note="2001"),
@@ -269,6 +293,7 @@ FIVE_YEARS = _year_sums(
         pytest.param(
             _year_sums((2001, 300_000, 0)),
             [2001],
+            FIVE,
             [
                 EmptyStatCard("Sutaupyta 2001"),
                 StatCard("5 metų vidurkis", value="–", note="2001"),
@@ -279,6 +304,7 @@ FIVE_YEARS = _year_sums(
         pytest.param(
             ([], []),
             [2001],
+            FIVE,
             [
                 EmptyStatCard("Sutaupyta 2001"),
                 EmptyStatCard("5 metų vidurkis"),
@@ -286,7 +312,18 @@ FIVE_YEARS = _year_sums(
             ],
             id="no_rows",
         ),
+        pytest.param(
+            ([], []),
+            [2001],
+            TEN,
+            [
+                EmptyStatCard("Sutaupyta 2001"),
+                EmptyStatCard("10 metų vidurkis"),
+                EmptyStatCard("Didžiausia dalis"),
+            ],
+            id="no_rows_at_ten_years",
+        ),
     ],
 )
-def test_the_cards_read_the_years_to_the_running_one(sums, years, expected):
-    assert _service(*sums, years).cards(RUNNING) == expected
+def test_the_cards_read_the_years_to_the_running_one(sums, years, span, expected):
+    assert _service(*sums, years).cards(span, RUNNING) == expected
