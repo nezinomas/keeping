@@ -87,6 +87,7 @@
 
       <div class="htmx-indicator loader loader-default is-active" id="indicator"></div>
       {# a Counter added here is in the menu once its form closes; a Counters page opens it instead #}
+      {# on the document: the body's one listener is the open Tab's, which a save reloads #}
       {% if "counts" not in nav_active %}
       <div hx-get="{% url 'counts:menu' %}" hx-trigger="afterType from:document" hx-swap="none"></div>
       {% endif %}

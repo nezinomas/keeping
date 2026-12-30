@@ -93,7 +93,11 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers):
         'hx-trigger="reload from:body" hx-sync="#tab_content:replace" '
         'id="tab-reload" data-tab="data"></div>'
     )
-    assert (content.count(listener), content.count(" from:body")) == (1, 1)
+    assert (
+        content.count(listener),
+        content.count(" from:body"),
+        len(re.findall(r'hx-trigger="[^"]*\breload[^"]* from:', content)),
+    ) == (1, 1, 1)
 
 
 @pytest.mark.no_main_user

@@ -204,12 +204,13 @@ class CountsIntegrationTests(Browser):
             self.page.locator("#_close").click()
 
         for title in ("-BBB-", "-CCC-"):
-            # by script: the held load's scrim takes a real click
+            # no wait_until_idle: the held load keeps the page busy
+            self.page.keyboard.press("Control+k")
             self.page.locator(
                 f"#launcher button[hx-get='{reverse('counts:type_new')}']"
-            ).evaluate("button => button.click()")
+            ).click()
             self.page.locator("#id_title").fill(title)
-            self.page.locator("#_close").evaluate("button => button.click()")
+            self.page.locator("#_close").click()
             self.page.locator("#mainModal form").wait_for(state="detached")
         [(route, answer)] = held
         route.fulfill(response=answer)
