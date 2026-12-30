@@ -4,9 +4,8 @@
 @use "sheet";
 @use "tokens";
 
-// what a focused control keeps clear below it: the dock at its tallest, then with the
-// Drinks sheet open over it, which stays open as the focus leaves it; the bar's menus
-// stand over the first
+// what a focused control keeps clear below it: the dock, a Counter's name on up to two
+// lines of a phone's, then with Drinks' sheet open, which stays as the focus leaves it
 $dock-room: 6rem;
 $dock-room-phone: 8.5rem;
 $sheet-room: 10rem;
