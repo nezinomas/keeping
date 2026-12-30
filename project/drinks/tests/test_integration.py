@@ -1067,7 +1067,7 @@ class DrinksLastPress(Browser):
 @pytest.mark.webtest
 class DrinksLimitRule(Browser):
     # 365 Std Av of beer (200 ml) on 1 January: January's 73 000 ml over 31 days lift
-    # the Overview's axis over the Limit of 150, and over 1999's 365 days its Avg is 200
+    # the Overview's axis over the Limit of 150; over 1999's 365 days the average is 200
     @parameterized.expand(
         [
             ("trends", "chart-trend-container", "beer", 1, False, []),
@@ -1085,7 +1085,7 @@ class DrinksLimitRule(Browser):
                 "beer",
                 365,
                 False,
-                [[0, 200, "Avg: 200"]],
+                [[0, 200, "Vidurkis: 200"]],
             ),
             (
                 "index",
@@ -1093,7 +1093,15 @@ class DrinksLimitRule(Browser):
                 "beer",
                 365,
                 True,
-                [[0, 150, "Riba: 150"], [0, 200, "Avg: 200"]],
+                [[0, 150, "Riba: 150"], [0, 200, "Vidurkis: 200"]],
+            ),
+            (
+                "index",
+                "chart-overview-container",
+                "beer",
+                1825,
+                False,
+                [[0, 1000, "Vidurkis: 1.000"]],
             ),
             # Std Av keeps its decimal: 150 ml of beer is 0.75, 365 over 365 days 1
             (
@@ -1102,7 +1110,7 @@ class DrinksLimitRule(Browser):
                 "stdav",
                 365,
                 True,
-                [[0, 0.75, "Riba: 0.8"], [0, 1, "Avg: 1.0"]],
+                [[0, 0.75, "Riba: 0,8"], [0, 1, "Vidurkis: 1,0"]],
             ),
         ]
     )
@@ -1279,7 +1287,7 @@ class DrinksChartTooltip(Browser):
                         ["Per dieną", 6],
                     ],
                     "axes": ["Std Av", "Per dieną, Std Av"],
-                    "rules": ["Riba: 0.8"],
+                    "rules": ["Riba: 0,8"],
                     "tooltip": [
                         "1999-01-01",
                         "Per dieną: 6,0 Std Av",

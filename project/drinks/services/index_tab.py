@@ -160,6 +160,7 @@ class IndexBuilder:
             decimals=self._converter.display_decimals,
             text={
                 "limit": _("Limit"),
+                "avg": _("Average"),
                 "alcohol": f"{_('Alcohol consumption per day')}, {unit}",
                 "unit": unit,
             },
