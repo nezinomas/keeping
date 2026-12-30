@@ -1768,7 +1768,14 @@ class Expenses(Browser):
     def _open_the_review(self, shop):
         AccountFactory()
         self.open(reverse("expenses:import"))
+        self._read_the_receipt(shop)
+
+    def _read_the_receipt(self, shop):
         self.page.locator("#id_receipt_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
+        self._press_read()
+
+    # the file box is empty after each read, so a second press is refused
+    def _press_read(self):
         self.page.locator("#upload button").click()
         self.wait_until_idle()
 
@@ -1909,6 +1916,116 @@ class Expenses(Browser):
         title = self.page.locator("[name='form-0-title']").input_value()
         self.page.locator("[name='form-0-keyword']").fill(title.split()[0])
         self.save = self.page.locator("#review button[type=submit]")
+
+    def _upload_errors(self):
+        errors = self.page.locator("#upload .invalid-feedback").all()
+        return [(error.is_visible(), error.inner_text()) for error in errors]
+
+    def test_a_refused_read_keeps_the_open_review_as_typed(self):
+        self._open_the_review("maxima")
+        self._type_price(0, "2,89")
+
+        self._press_read()
+
+        price = self.page.locator('[name="form-0-price"]')
+        assert (self._upload_errors(), price.input_value()) == (
+            [(True, REQUIRED)],
+            "2,89",
+        )
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_review_is_saved_on_the_date_and_account_a_refused_read_left(self):
+        other = AccountFactory(title="Other account")
+        self._open_a_review_of_one_line()
+        self.page.locator("#id_receipt_account").select_option(str(other.pk))
+        self._press_read()
+        self._press_read()
+
+        self.page.locator("#id_receipt_date").click()
+        pickers = [p.is_visible() for p in self.page.locator(".litepicker").all()]
+        self._pick_the_15th()
+        self.save.click()
+        self.wait_until_idle()
+
+        saved = Expense.objects.values_list("date", "account")
+        assert (pickers, list(saved)) == ([True], [(date(1999, 1, 15), other.pk)])
+
+    def test_a_receipt_read_after_a_refused_one_replaces_the_review(self):
+        self._open_the_review("maxima")
+        self._press_read()
+
+        self._read_the_receipt("barbora")
+
+        assert (self._upload_errors(), self._review_totals()) == (
+            [],
+            ("71,35", "", [False]),
+        )
+
+    def _press_enter_on(self, selector):
+        self.page.locator(selector).focus()
+        self.page.keyboard.press("Enter")
+
+    def _type_a_year_later(self):
+        self.page.evaluate("() => document.querySelector('#id_receipt_date').focus()")
+        self.page.keyboard.press("Control+A")
+        self.page.keyboard.type("2000-01-01")
+
+    def _read_date(self):
+        return self.page.locator("#id_receipt_date").input_value()
+
+    # the answer draws the posted date again, so one typed since would be lost
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_read_on_its_way_holds_its_date(self):
+        self.open(reverse("expenses:import"))
+        held = self.hold_request(
+            reverse("expenses:import"),
+            lambda: self._press_enter_on("#upload button"),
+        )
+
+        self._type_a_year_later()
+        typed = self._read_date()
+        held.continue_()
+        self.wait_until_idle()
+
+        assert (typed, self._read_date()) == ("1999-01-01", "1999-01-01")
+
+    @parameterized.expand(FAILED_POSTS)
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_failed_read_lets_its_date_be_typed(self, _, fail):
+        self.open(reverse("expenses:import"))
+        self.page.route(f"**{reverse('expenses:import')}", fail, times=1)
+        self._press_read()
+
+        self._type_a_year_later()
+
+        assert self._read_date() == "2000-01-01"
+
+    @parameterized.expand([("receipt-read",), ("id_receipt_date",)])
+    def test_a_refused_read_by_enter_keeps_the_focus(self, focused):
+        AccountFactory()
+        self.open(reverse("expenses:import"))
+        # late enough for the page to have dropped the focus of what it holds
+        held = self.hold_request(
+            reverse("expenses:import"), lambda: self._press_enter_on(f"#{focused}")
+        )
+        self.wait_two_frames()
+        held.continue_()
+        self.wait_until_idle()
+
+        assert (
+            self._upload_errors(),
+            self.page.evaluate("() => document.activeElement.id"),
+        ) == ([(True, REQUIRED)], focused)
+
+    def test_a_double_click_reads_a_receipt_once(self):
+        self.open(reverse("expenses:import"))
+        asked = self._watch_requests(reverse("expenses:import"))
+
+        # both clicks before the first one's answer
+        self.page.locator("#upload button").evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        assert asked == ["POST"]
 
     def test_a_double_click_saves_a_receipt_once(self):
         self._open_a_review_of_one_line()

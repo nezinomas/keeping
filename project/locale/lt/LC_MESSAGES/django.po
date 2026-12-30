@@ -2348,7 +2348,7 @@ msgstr "Importuoti čekį"
 msgid "PDF file"
 msgstr "PDF failas"
 
-#: .\project\expenses\templates\expenses\includes\import_upload.html:14
+#: .\project\expenses\templates\expenses\includes\import_upload.html:19
 msgid "Read"
 msgstr "Nuskaityti"
 
