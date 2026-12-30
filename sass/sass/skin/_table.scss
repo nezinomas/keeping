@@ -391,8 +391,17 @@
         border-bottom: 2px solid transparent;
     }
 
-    // under 16px iOS zooms the page to it
+    // words over an underline, not a framed field: the arrow is at the underline's end
+    // and stands at the words' middle
+    .sort-control .select-wrapper::after {
+        top: calc(50% - 7px);
+        right: 0;
+    }
+
     .sort-control__month {
+        padding-right: 0.875rem;
+
+        // under 16px iOS zooms the page to it
         @include phone {
             font-size: 1rem;
         }
