@@ -289,7 +289,7 @@ class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixi
 
 
 class OldUnnecessaryTab(SuperuserOnlyMixin, RedirectViewMixin):
-    # a save from a page left open must not look stored
+    # RedirectView would redirect a POST too, an old page's save among them
     http_method_names = ["get", "head", "options"]
     url = reverse_lazy("users:settings_index")
 

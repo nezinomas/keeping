@@ -2265,12 +2265,15 @@ msgstr ""
 msgid "Request a new password reset link"
 msgstr "Prašyti naujos slaptažodžio atstatymo nuorodos"
 
+#: .\project\users\templates\users\includes\settings_form.html:8
 msgid "Journal"
 msgstr "Svetainė"
 
+#: .\project\users\templates\users\includes\settings_form.html:9
 msgid "Its language and title, for all its users."
 msgstr "Kalba ir pavadinimas visiems jos vartotojams."
 
+#: .\project\users\templates\users\includes\settings_form.html:19
 msgid ""
 "Tick what you would give up if your incomes stopped. The table “Without "
 "incomes” on the start page counts by it how long the money lasts."
@@ -2278,6 +2281,7 @@ msgstr ""
 "Pažymėkite, ko atsisakytumėte netekę pajamų. Pagal tai pradžios puslapio "
 "lentelė „Be pajamų“ skaičiuoja, kiek laiko užteks pinigų."
 
+#: .\project\users\templates\users\includes\settings_form.html:23
 msgid "No expense types yet."
 msgstr "Išlaidų rūšių dar nėra."
 
@@ -2851,6 +2855,7 @@ msgid "Borrow"
 msgstr "Pasiskolinti"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:13
+#: .\project\users\templates\users\includes\settings_form.html:18
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"
 

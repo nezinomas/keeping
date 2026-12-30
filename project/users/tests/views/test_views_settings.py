@@ -513,7 +513,7 @@ def test_a_tick_on_a_type_deleted_since_is_refused_with_no_types_left(client_log
 
 
 @pytest.mark.parametrize(
-    "data, saved, answer, seed_lang, url_name",
+    "data, saved, answer, seed_lang",
     [
         pytest.param(
             lambda types: {
@@ -530,7 +530,6 @@ def test_a_tick_on_a_type_deleted_since_is_refused_with_no_types_left(client_log
                 {settings.LANGUAGE_COOKIE_NAME: "lt"},
             ),
             "en",
-            "users:tab_journal",
             id="journal_lt",
         ),
         pytest.param(
@@ -543,13 +542,12 @@ def test_a_tick_on_a_type_deleted_since_is_refused_with_no_types_left(client_log
                 {settings.LANGUAGE_COOKIE_NAME: "en"},
             ),
             "lt",
-            "users:tab_journal",
             id="journal_en",
         ),
     ],
 )
 def test_a_settings_form_saves_the_journal(
-    client_logged, main_user, data, saved, answer, seed_lang, url_name
+    client_logged, main_user, data, saved, answer, seed_lang
 ):
     journal = main_user.journal
     journal.title = "Mine"
@@ -564,7 +562,7 @@ def test_a_settings_form_saves_the_journal(
 
     # the mutation run counts a crash as survived: read a broken view as its status
     client_logged.raise_request_exception = False
-    response = client_logged.post(reverse(url_name), data(types))
+    response = client_logged.post(reverse("users:tab_journal"), data(types))
     journal.refresh_from_db()
 
     assert (
