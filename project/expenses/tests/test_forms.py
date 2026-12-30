@@ -10,6 +10,7 @@ from PIL import Image
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
+    ENTER_THE_PRICE,
     EXPANDS,
     INVALID_CHOICE,
     NO_LATIN_LETTER_OR_DIGIT,
@@ -354,6 +355,16 @@ def test_expense_form_draws_the_full_price_right_after_the_price(main_user):
     ]
 
 
+@pytest.mark.parametrize("price", ["0.00", "-5"])
+def test_expense_form_asks_for_the_price_when_none_is_added(
+    main_user, account, expense_name, price
+):
+    data = _expense_data(account, expense_name, price=price)
+    form = _expense_form(main_user, data=data)
+
+    assert form.errors == {"price": [ENTER_THE_PRICE]}
+
+
 def test_expense_form_quantity_starts_at_one(main_user):
     form = _expense_form(main_user)
 
@@ -615,7 +626,7 @@ def test_expense_type_and_name_form_labels(main_user, form_class, field, label):
             ExpenseForm,
             {
                 "date": [REQUIRED],
-                "price": [REQUIRED],
+                "price": [ENTER_THE_PRICE],
                 "quantity": [REQUIRED],
                 "expense_type": [REQUIRED],
                 "expense_name": [REQUIRED],
