@@ -6,6 +6,17 @@ from operator import and_, or_
 
 from django.db.models import Q
 
+DATE = re.compile(
+    r"""
+    (?<!\d)(?<!\d{4}[.-])  # not inside a run, nor the 2000 of 1999-2000
+    (\d{4})
+    (?!\d(?!\d))            # 19999
+    (?![.-]?\d{3})          # 1999123, 1999-123
+    -?\.?(\d{0,2})
+    """,
+    re.VERBOSE,
+)
+
 
 def _empty_search():
     return {"category": [], "year": 0, "month": 0, "remark": []}
@@ -19,7 +30,9 @@ def parse_search(search_str):
         search_dict = _parse_search_with_args(_str)
         combine = and_
     except NotFlagsError:
-        search_dict = _parse_search_no_args(_str)
+        # before the marks go, or 1999/9 would be read as 19999
+        dashed = re.sub(r"(?<=\d)[/,](?=\d)", "-", search_str)
+        search_dict = _parse_search_no_args(_sanitize_search_str(dashed))
         combine = or_
 
     return _filter_short_search_words(search_dict), combine
@@ -34,7 +47,7 @@ def _sanitize_search_str(search_str):
 def _parse_search_no_args(search_str):
     rtn = _empty_search()
 
-    if match := re.search(r"(\d{4})-{0,1}\.{0,1}(\d{0,2})", search_str):
+    if match := DATE.search(search_str):
         rtn["year"] = int(match[1])
         rtn["month"] = int(match[2] or 0)
 
