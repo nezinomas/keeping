@@ -1,0 +1,11 @@
+{% extends "debug_toolbar/base.html" %}
+
+{% block css %}
+{# Firefox paints the toolbar before its stylesheet lands: a theme icon as wide as the page, then a bare list under it #}
+{# held past the left edge until the stylesheet's own `right`, on a longer selector, wins #}
+<style{% if toolbar.csp_nonce %} nonce="{{ toolbar.csp_nonce }}"{% endif %}>
+  .djdt-hidden { display: none; }
+  #djDebugToolbar, #djDebugToolbarHandle { position: fixed; right: 100%; }
+</style>
+{{ block.super }}
+{% endblock css %}
