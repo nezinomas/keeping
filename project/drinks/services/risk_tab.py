@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 
 from ...core.lib.stat_card import (
@@ -130,8 +131,11 @@ class RiskViewModelBuilder:
         return LevelStatCard(
             title,
             state=week.state,
-            value=f"{week.stdav:.1f}",
-            note=f"{_('Low-risk guideline')}: {WEEKLY_LOW_RISK_STDAV:.1f} Std Av",
+            value=floatformat(week.stdav, 1),
+            note=(
+                f"{_('Low-risk guideline')}: "
+                f"{floatformat(WEEKLY_LOW_RISK_STDAV, 1)} Std Av"
+            ),
         )
 
     def _build_worst_week_card(self) -> Card:
@@ -144,14 +148,14 @@ class RiskViewModelBuilder:
         return LevelStatCard(
             title,
             state=week.state,
-            value=f"{week.stdav:.1f}",
+            value=floatformat(week.stdav, 1),
             note=f"{week.label} – {week.end}",
         )
 
     def _build_weeks_over_guideline_card(self) -> Card:
         definition = _(
             "Weeks whose total exceeds the low-risk guideline of %(threshold)s Std Av."
-        ) % {"threshold": f"{WEEKLY_LOW_RISK_STDAV:.1f}"}
+        ) % {"threshold": floatformat(WEEKLY_LOW_RISK_STDAV, 1)}
         return self._build_comparison_card(
             _("Weeks over guideline"), self._stats.weeks_over_guideline(), definition
         )

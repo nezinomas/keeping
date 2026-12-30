@@ -140,10 +140,10 @@ year looks like — as opposed to level (Overview), direction (Trends) or harm
 _Avoid_: Weeks (the Risk tab owns weekly vocabulary), Patterns, Rhythm
 
 **Drink type switcher**:
-The control beside the quick-add pill, naming the unit the open Tab reads its
-amounts in. Overview, Trends and History offer the choice; Habits and Risk name
-Std Av in one box that says so, and offer nothing, because a harm metric is
-defined there; Data lists what was typed and draws no control at all. Which of
+The control beside the quick-add pill, on a phone in a row over it, naming the unit
+the open Tab reads its amounts in. Overview, Trends and History offer the choice;
+Habits and Risk name Std Av in one box that says so, and offer nothing, because a
+harm metric is defined there; Data lists what was typed and draws no control at all. Which of
 the three a Tab wears is the Tab's own fact, so it arrives with the Tab and is
 swapped in out of band.
 _Avoid_: unit picker, filter

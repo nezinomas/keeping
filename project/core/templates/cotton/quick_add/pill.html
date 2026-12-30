@@ -1,2 +1,2 @@
-{% load required %}<c-vars url="" tab="" phone="" />
-<button type="button"{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill" hx-get="{{ url|required:"url" }}" hx-target="#mainModal" hx-sync="this:drop">{{ slot }}</button>
+{% load quick_add required %}<c-vars action="" pk="" short="" url="" tab="" />
+{% add_action action|required:"action" pk page=False short=short url=url as row %}<button type="button"{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill"{% include "core/includes/form_press.html" with url=row.url %}>{% if short %}{{ row.short }}{% else %}{{ row.label }}{% endif %}</button>

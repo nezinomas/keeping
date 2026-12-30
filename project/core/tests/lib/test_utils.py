@@ -104,7 +104,7 @@ def test_http_htmx_response_trigger_detail_is_an_object():
 def test_http_htmx_response_without_trigger():
     response = utils.http_htmx_response()
 
-    assert response.status_code == 204
+    assert (response.status_code, response.content) == (204, b"")
     assert "HX-Trigger" not in response.headers
 
 

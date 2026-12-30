@@ -1,10 +1,12 @@
 {% load i18n %}
-
-<div class="modal-content">
+<div class="modal-content" x-data="{ state: 'loading' }">
     <div class="modal-body">
-        <div></div>
+        <p role="status" x-show="state === 'loading'">{% translate 'Loading the image…' %}</p>
+        <p role="alert" x-show="state === 'failed'">{% translate 'The image could not be opened.' %}</p>
+        {# modal.js gives it the url of the button pressed #}
+        <img alt="{% translate 'The attached image' %}" x-show="state === 'loaded'" @load="state = 'loaded'" @error="state = 'failed'">
     </div>
     <div class="modal-footer">
-        <button type="button" class="button-close modal-close" aria-label="{% translate 'Close' %}"></button>
+        <c-modal-close-mark />
     </div>
 </div>

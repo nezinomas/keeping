@@ -23,6 +23,12 @@ FAILED_POSTS = [
     ("server_error", lambda route: route.fulfill(status=500, body="error")),
     ("no_network", lambda route: route.abort()),
 ]
+# whether an element's top edge is what the screen shows at its place: not scrolled
+# away, nor under a bar
+TOP_IS_SEEN = """element => {
+    const { x, y, width } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + 2));
+}"""
 # the tip a body reads: `selector` in its arguments
 FIND_TIP = "const tip = document.querySelector(selector);"
 # the one table `selector` names, strict as a locator: a second match or none raises
@@ -65,6 +71,14 @@ TRACES = Path(__file__).resolve().parents[3] / ".pytest_cache" / "traces"
 # the folder `.plans/playbooks/mutate.py` reads the JS lines each webtest ran from
 JS_COVERAGE = "MUTATE_JS_COVERAGE"
 _waits = itertools.count()
+# Firefox focuses the header's button as a dialog opens, where Chromium takes the form
+FOCUS_AS_FIREFOX = """
+const { showModal } = HTMLDialogElement.prototype;
+HTMLDialogElement.prototype.showModal = function () {
+    showModal.call(this);
+    this.querySelector('.modal-close')?.focus();
+};
+"""
 
 
 @functools.cache
@@ -255,6 +269,10 @@ class Browser(StaticLiveServerTestCase):
         self.page.goto(f"{self.live_server_url}{path}")
         self.wait_until_idle()
 
+    def focus_dialogs_as_firefox(self):
+        """Called before `open`."""
+        self.page.add_init_script(FOCUS_AS_FIREFOX)
+
     def watch_page_errors(self) -> list[str]:
         """The errors the page throws from now on: called before `open`, a throw on
         the first draw is caught."""
@@ -262,9 +280,13 @@ class Browser(StaticLiveServerTestCase):
         self.page.on("pageerror", lambda error: errors.append(str(error)))
         return errors
 
+    def send_reload(self):
+        """A save's `reload` event, its request not waited for."""
+        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+
     def reload_the_tab(self):
         """What a save's `reload` event does to the open tab."""
-        self.page.evaluate("() => htmx.trigger(document.body, 'reload')")
+        self.send_reload()
         self.wait_until_idle()
         self.wait_two_frames()
 
@@ -322,16 +344,28 @@ class Browser(StaticLiveServerTestCase):
             times=1,
         )
         first()
-        # the route's handler runs only while Playwright waits
-        for _ in range(RACE_WAIT * 50):
-            if answers:
-                break
-            self.page.wait_for_timeout(20)
-        assert len(answers) == 1, f"no request to {held} reached its route"
+        self._wait_for_route(held, answers)
         self.page.evaluate(
             "() => document.querySelectorAll('#tab_content *')"
             ".forEach(element => { element.dataset.old = ''; })"
         )
+
+    def _wait_for_route(self, held: str, routed: list):
+        # the route's handler runs only while Playwright waits
+        for _ in range(RACE_WAIT * 50):
+            if routed:
+                break
+            self.page.wait_for_timeout(20)
+        assert len(routed) == 1, f"no request to {held} reached its route"
+
+    def hold_request(self, url: str, act):
+        """The route of the request `act` sends to `url`, unanswered until its
+        `continue_()`."""
+        routes = []
+        self.page.route(f"**{url}", lambda route: routes.append(route))
+        act()
+        self._wait_for_route(url, routes)
+        return routes[0]
 
     def force_hover(self, selector: str):
         """DevTools holds `:hover` on the element, as a pointer resting on it."""
@@ -343,14 +377,6 @@ class Browser(StaticLiveServerTestCase):
         self.cdp.send(
             "CSS.forcePseudoState",
             {"nodeId": node["nodeId"], "forcedPseudoClasses": ["hover"]},
-        )
-
-    def style_of(self, selector: str, prop: str) -> str:
-        """The computed `prop` of the first element `selector` finds."""
-        return self.page.evaluate(
-            "([selector, prop]) => getComputedStyle(document.querySelector(selector))"
-            "[prop]",
-            [selector, prop],
         )
 
     def read_chart(self, container: str, body: str, *args):

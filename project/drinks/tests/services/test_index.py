@@ -69,8 +69,8 @@ def _card_builder(
         pytest.param(
             2019,
             [
-                ("Alus, 0.5L", 273.5, 0.97, 6.67, 27.35, False),
-                ("Vynas, 0.75L", 85.47, 0.3, 2.08, 8.55, False),
+                ("Alus, 0,5L", 273.5, 0.97, 6.67, 27.35, False),
+                ("Vynas, 0,75L", 85.47, 0.3, 2.08, 8.55, False),
                 ("Degtinė, 1L", 17.09, 0.06, 0.42, 1.71, False),
                 ("Std Av", 683.75, 2.42, 16.68, 68.38, True),
             ],
@@ -79,8 +79,8 @@ def _card_builder(
         pytest.param(
             1999,
             [
-                ("Alus, 0.5L", 273.5, 0.75, 5.26, 22.79, False),
-                ("Vynas, 0.75L", 85.47, 0.23, 1.64, 7.12, False),
+                ("Alus, 0,5L", 273.5, 0.75, 5.26, 22.79, False),
+                ("Vynas, 0,75L", 85.47, 0.23, 1.64, 7.12, False),
                 ("Degtinė, 1L", 17.09, 0.05, 0.33, 1.42, False),
                 ("Std Av", 683.75, 1.87, 13.15, 56.98, True),
             ],
@@ -177,9 +177,9 @@ def test_card_std_drinks_reads_the_year_total(
             6.0,
             2.5,
             "high",
-            "3.0",
+            "3,0",
             "",
-            "0.5 {over}",
+            "0,5 {over}",
             "Std Av",
             id="stdav_over",
         ),
@@ -223,7 +223,7 @@ def test_card_avg_per_day_reads_against_the_limit(
         ),
         # a baseline left in millilitres would sit beside a figure in Std Av
         pytest.param(
-            *("stdav", 6.0, 2.5, 4.0, "high", "3.0", "2.0", False, "Std Av"),
+            *("stdav", 6.0, 2.5, 4.0, "high", "3,0", "2,0", False, "Std Av"),
             id="both_years_in_std_av",
         ),
     ],
@@ -249,7 +249,7 @@ def test_card_avg_per_day_notes_last_year(
     [
         pytest.param(0.0, "šiais metais", "neutral", False, (), id="alone"),
         pytest.param(
-            *(200.0, "Pernai 2.0", "worsening", True, (ARROW_NOTE,)), id="last_year"
+            *(200.0, "Pernai 2,0", "worsening", True, (ARROW_NOTE,)), id="last_year"
         ),
     ],
 )
@@ -258,7 +258,7 @@ def test_card_pure_alcohol_reads_the_year_total(
 ):
     card = _card_builder(drink_converter, stdav=250.0, past_stdav=past).get_cards()[4]
 
-    assert card.value == "2.5"  # 250 std av of 10 ml each
+    assert card.value == "2,5"  # 250 std av of 10 ml each
     assert card.unit == "L"
     assert card.note == note
     assert card.state == state
@@ -303,15 +303,25 @@ def test_card_drinking_days_reads_against_last_year(
     )
 
 
-def test_card_drinking_days_note_on_a_year_already_over(drink_converter):
-    # the year is finished, so the share is of all 365 days and nothing is "so far"
-    current = [_row(date(1999, 1, i), 3) for i in range(1, 5)]
+@pytest.mark.parametrize(
+    "days, today, share",
+    [
+        # a finished year's share is of all 365 days, and nothing is "so far"
+        pytest.param(4, date(2000, 6, 1), "1% metų dienų", id="a_year_already_over"),
+        # 1 day of 8 is 12.5 %
+        pytest.param(
+            1, date(1999, 1, 8), "13% metų dienų iki šiandien", id="a_half_rounds_up"
+        ),
+    ],
+)
+def test_card_drinking_days_states_its_share(drink_converter, days, today, share):
+    current = [_row(date(1999, 1, i), 3) for i in range(1, days + 1)]
 
     card = _card_builder(
-        drink_converter, frequency_stats=_frequency(current, today=date(2000, 6, 1))
+        drink_converter, frequency_stats=_frequency(current, today=today)
     ).get_cards()[1]
 
-    assert card.explanation[0] == "1% metų dienų"
+    assert card.explanation[0] == share
 
 
 @pytest.mark.django_db
@@ -352,7 +362,7 @@ def test_index_tab_build_charts_end_at_the_month_reached(
     [
         pytest.param(
             [date(2026, 1, 2)],
-            ["Alus, 0.5L", "Vynas, 0.75L", "Degtinė, 1L", "Std Av"],
+            ["Alus, 0,5L", "Vynas, 0,75L", "Degtinė, 1L", "Std Av"],
             id="one_row_per_drink_type",
         ),
         pytest.param([], [], id="none_without_a_drink"),
@@ -391,10 +401,13 @@ def test_index_tab_build_frequency_cards_read_the_daily_rows(main_user):
         ),
         # Std Av is read as typed: the figure keeps its decimal and carries no unit
         pytest.param(
-            1999, "1999-06-01", "stdav", 2.5, "2.5", "", "912,5 Std Av", id="stdav"
+            1999, "1999-06-01", "stdav", 2.5, "2,5", "", "912,5 Std Av", id="stdav"
         ),
         pytest.param(
-            1999, "1999-06-01", "stdav", 1, "1.0", "", "365,0 Std Av", id="one_std_av"
+            1999, "1999-06-01", "stdav", 1, "1,0", "", "365,0 Std Av", id="one_std_av"
+        ),
+        pytest.param(
+            1999, "1999-06-01", "stdav", 2.25, "2,3", "", "821,3 Std Av", id="a_half"
         ),
         pytest.param(
             2000, "2001-03-01", "beer", 100, "100", "ml", "36,6 L", id="empty_leap_year"
@@ -428,7 +441,7 @@ def test_index_tab_build_limit_no_target(main_user):
     assert card.value == ""
     assert card.unit == ""
     assert card.note == "Riba nenustatyta"
-    assert card.edit_url == reverse("drinks:target_new", kwargs={"tab": "index"})
+    assert card.edit_url == reverse("drinks:target_new")
 
 
 @pytest.mark.django_db
@@ -480,7 +493,7 @@ def test_index_tab_build_states_last_year_only_as_far_as_today(main_user):
     assert [
         cards[title].note
         for title in ("Std vnt.", "Vidutiniškai per dieną", "Grynas alkoholis")
-    ] == ["Pernai 10", "Pernai 13", "Pernai 0.1"]
+    ] == ["Pernai 10", "Pernai 13", "Pernai 0,1"]
 
 
 @pytest.mark.django_db
@@ -496,7 +509,7 @@ def test_index_tab_build_compares_with_a_last_year_dry_to_date(main_user):
         ("Vartojimo dienos", "Pernai 0", "worsening"),
         ("Std vnt.", "Pernai 0", "worsening"),
         ("Vidutiniškai per dieną", "Pernai 0", "worsening"),
-        ("Grynas alkoholis", "Pernai 0.0", "worsening"),
+        ("Grynas alkoholis", "Pernai 0,0", "worsening"),
     ]
 
 

@@ -1,4 +1,3 @@
-import json
 import re
 from datetime import date
 
@@ -21,6 +20,22 @@ pytestmark = pytest.mark.django_db
             {"quantity": 2.5, "option": "beer", "date": "1999-01-01"},
             ("beer", 6.25, date(1999, 1, 1)),
             id="the_posted_drink",
+        ),
+        # pasted, so no key has turned its comma into a point
+        pytest.param(
+            "beer",
+            1999,
+            {"quantity": "2,5", "option": "beer", "date": "1999-01-01"},
+            ("beer", 6.25, date(1999, 1, 1)),
+            id="a_decimal_comma",
+        ),
+        # either mark is a decimal one, three digits after it too
+        pytest.param(
+            "beer",
+            1999,
+            {"quantity": "1.500", "option": "beer", "date": "1999-01-01"},
+            ("beer", 3.75, date(1999, 1, 1)),
+            id="three_decimals",
         ),
         pytest.param(
             "wine",
@@ -53,7 +68,7 @@ def test_quick_add_post_stores_the_drink(
     main_user.year = year
     main_user.save()
 
-    response = client_logged.post(reverse("drinks:quick_add"), {**data, "tab": "index"})
+    response = client_logged.post(reverse("drinks:quick_add"), data)
 
     stored = models.Drink.objects.filter(user=main_user).values_list(
         "option", "stdav", "date"
@@ -62,47 +77,41 @@ def test_quick_add_post_stores_the_drink(
 
 
 @pytest.mark.parametrize(
-    "fields, trigger",
-    [
-        pytest.param({"tab": "index"}, "reloadIndex", id="index"),
-        pytest.param({"tab": "data"}, "reloadData", id="data"),
-        pytest.param({"tab": "history"}, "reloadHistory", id="history"),
-        pytest.param({"tab": "trends"}, "reloadTrends", id="trends"),
-        pytest.param({"tab": "risk"}, "reloadRisk", id="risk"),
-        pytest.param({"tab": "habits"}, "reloadHabits", id="habits"),
-        # an unrecognised or missing tab lands on Overview
-        pytest.param({"tab": "unknown"}, "reloadIndex", id="unknown"),
-        pytest.param({}, "reloadIndex", id="missing"),
-    ],
-)
-def test_quick_add_post_reloads_the_tab_it_was_fired_from(
-    fields, trigger, client_logged
-):
-    data = {"quantity": 2.5, "option": "beer", "date": "1999-01-01", **fields}
-    url = reverse("drinks:quick_add")
-    response = client_logged.post(url, data)
-
-    assert (response.status_code, json.loads(response.headers["HX-Trigger"])) == (
-        204,
-        {trigger: {}},
-    )
-
-
-@pytest.mark.parametrize(
     "quantity",
     [
         pytest.param({}, id="missing"),
         pytest.param({"quantity": ""}, id="empty"),
         pytest.param({"quantity": "invalid"}, id="invalid"),
+        pytest.param({"quantity": "0"}, id="zero"),
+        pytest.param({"quantity": "-5"}, id="negative"),
+        # as the box posts a typed 1.500,50
+        pytest.param({"quantity": "1.500.50"}, id="two_marks"),
     ],
 )
 def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
-    data = {"option": "beer", "date": "1999-01-01", "tab": "index", **quantity}
+    data = {"option": "beer", "date": "1999-01-01", **quantity}
 
     url = reverse("drinks:quick_add")
     response = client_logged.post(url, data)
 
-    assert (response.status_code, models.Drink.objects.count()) == (422, 0)
+    assert (
+        response.status_code,
+        response.content.decode("utf-8"),
+        models.Drink.objects.count(),
+    ) == (422, "Kiekis turi būti didesnis už nulį.", 0)
+
+
+@time_machine.travel("2010-01-15")
+def test_quick_add_post_refused_for_its_date_names_the_date(client_logged):
+    data = {"option": "beer", "date": "1980-01-01", "quantity": "1"}
+
+    response = client_logged.post(reverse("drinks:quick_add"), data)
+
+    assert (
+        response.status_code,
+        response.content.decode("utf-8"),
+        models.Drink.objects.count(),
+    ) == (422, "Metai turi būti tarp 1999 ir 2011", 0)
 
 
 def quantity_attributes(html):
@@ -118,11 +127,11 @@ def quantity_attributes(html):
     "attribute, value",
     [
         pytest.param("inputmode", "decimal", id="a_decimal_keypad"),
-        # a decimal comma read as a dot; a second dot no more parseable than a letter
+        # as core's DecimalCommaWidget cleans its box; the rest stays, for the view to
+        # refuse
         pytest.param(
             "@keyup",
-            "quantity = quantity.replace(',', '.').replace(/[^0-9.]/g, '')"
-            r".replace(/^(\d*\.?\d*).*/, '$1')",
+            "quantity = cleaned(quantity)",
             id="keeps_a_number",
         ),
         # a native spin button is not focusable either; the arrow keys are the path

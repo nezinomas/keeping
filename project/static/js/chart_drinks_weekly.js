@@ -34,7 +34,7 @@ function chartDrinksWeekly(idData, idContainer) {
             ],
             plotLines: drinksRiskRules(
                 chartData,
-                (name, value) => `${name}: ${value.toFixed(1)}`
+                (name, value) => `${name}: ${Highcharts.numberFormat(value, 1)}`
             ),
         },
         tooltip: {

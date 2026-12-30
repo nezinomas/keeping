@@ -12,8 +12,17 @@
             height: 14px;
             background: $empty;
 
+            // a tick narrower than a pixel can round to none, and its Record is gone
             &.hit {
-                background: $data;
+                position: relative;
+
+                &::after {
+                    content: "";
+                    position: absolute;
+                    inset: 0;
+                    min-width: 1px;
+                    background: $data;
+                }
             }
         }
     }

@@ -10,9 +10,14 @@ The pieces every paper page shares. Only what a page renders or reads today is n
 One of a paper page's views, opened from the subnav: a button whose GET loads it into
 `#tab_content`. The server draws the open one marked (`TabViewMixin` hands each Tab its
 open state beside its url). The subnav sits outside the swap: Alpine's `tab` marks a
-clicked Tab before its load, and the drawn Tab's fragment sets `tab` to it, taking the
-mark back when a later GET replaced that load. Every GET into `#tab_content` replaces
-one still in flight, so the last control clicked is the one drawn.
+clicked Tab before its load, and once the last load ends the mark is on the Tab drawn. A
+load that fails leaves the address and the title as they were. A clicked GET into
+`#tab_content` replaces any still in flight, so the last control clicked is the one drawn.
+A save's reload waits for a clicked load, and a later click cancels one already sent.
+Either way the Tab drawn is then asked for, unless a click made after that reload was sent
+drew it whole, or it holds a form saved into it. A reload that sends the Tab's fields
+(`reload_fields`, Detali's orders) also waits for a part of the Tab still loading, and
+so does a click on the open Tab's own button there.
 _Avoid_: page, section, view, panel
 
 **Panel**:
@@ -44,9 +49,28 @@ wrapped in `.panel__control`, at the line's right end; in a Closed fold, above t
 closed table. Drawn in ink, off and on.
 _Avoid_: toggle, checkbox, show/hide link
 
+**Main menu**:
+The row at the top of every page, `nav#main-nav`, in tiers: the Selected year and the
+remembered month; what is opened often; *Daugiau*, which holds the rest with their Tabs;
+the user at the right. A name opens its page and the chevron beside it its menu, a
+Dropdown; a name with no page (*Daugiau*, the user's) opens its menu itself. A menu with
+no row has no chevron. A phone keeps the first tier and ☰, which opens the rest as a
+sheet: the sections of [`core/nav_sections.py`](nav_sections.py) under *Dažnai* and
+*Kartais*, then the user's.
+_Avoid_: toolbar
+
+**Modal**:
+The `<dialog>` a form or an image opens in, over the page, and `js/modal.js`, which opens
+and closes it.
+_Avoid_: popup, window
+
+**Dropdown**:
+The box a click opens over a page: a menu, a picker's calendar.
+_Avoid_: popover (the HTML attribute's name), popup, flyout
+
 **Search help**:
-The **?** at the search field's end and the card it opens: examples a click types and
-runs, each with what it finds. `cotton/search_form.html` draws it on every page with a
+The **?** at the search field's end and the card it opens, a Dropdown: examples a click
+types and runs, each with what it finds. `cotton/search_form.html` draws it on every page with a
 search form; the page passes its `example`, `fields`, `category_fields` and, when its
 search reads another date than the entry's (the Book list's start), `date_label`. Esc, a
 click outside and a search close it.
@@ -137,11 +161,40 @@ the focus.
 _Avoid_: tooltip, popover, hover text
 
 **Quick-add**:
-The bar at the foot of an app's paper page, outside the swapped tab: the day of year and
-the pills that open the app's add forms (`<c-quick-add.pill>`, or `<c-quick-add.link>`
-for a page of its own). A pill shown on one tab only takes `tab="<name>"`; a pill a
-phone has no room for takes `phone="hidden"`.
+The bar at the foot of every page with the main menu, outside the swapped tab: the Year
+rule, the pills that open the page's own add forms, where it has any
+(`<c-quick-add.pill>`, or `<c-quick-add.link>` for a page of its own), and the Launcher's
+button at its right. A pill shown on one tab only takes `tab="<name>"`. What is no pill,
+the Counter menu and Drinks' units, goes in the `controls` slot. A phone keeps those, in a
+row of their own, *Išlaidos*, *Gėrimai* and +, on every page; a page's own pill for a drink
+(`quick` slot) takes *Gėrimai*'s place. The page's pills are in the sheet + opens (the
+Launcher).
 _Avoid_: add buttons, action bar, FAB
+
+**Year rule**:
+The Quick-add's top edge, drawn as the user's year: ink up to today, hair after it, the
+year's length (365 or 366) at its end. *34-oji diena* ends at today, only while the year
+is running: a past year is all ink, a Coming year all hair, both with the length alone.
+Early in the year it starts at the bar's left edge, over the ink; late in it, it takes
+the length's place. A phone's narrow bar does both for longer.
+_Avoid_: day count, progress bar, day of year
+
+**Add-action**:
+What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
+holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
+action="expense">`, and draws its short word with `short`; one that opens a page, not a
+form (*Importuoti čekį*), is a `<c-quick-add.link>`. A url that names the page's object
+takes it as `:pk`.
+_Avoid_: add button, shortcut
+
+**Launcher**:
+The list Ctrl K, or *+ Pridėti* at the Quick-add's right, opens on a page with that bar:
+every Add-action that has a group, in its two groups (*Įrašą*, *Sąrašo eilutę*), which
+typing narrows and Enter opens. A `<dialog>` of its own (`<c-launcher>`,
+`js/launcher.js`), shut before a form opens in the Modal. On a phone it is a sheet with no
+filter: the pills of the page and its open Tab that are in neither group, under *Šiame
+puslapyje*, then *Išlaidas* and *Gėrimą* as tiles, then the groups.
+_Avoid_: command palette, search
 
 **Overview**:
 A ledger app's first tab (Incomes, Expenses): three stat cards — this year, per month,

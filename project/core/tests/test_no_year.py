@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from ..context import context_months, yday
+from ..context import yday
 from ..lib.date import set_date_with_user_year
 
 pytestmark = pytest.mark.django_db
@@ -18,10 +18,6 @@ def _request(rf, user):
     "read",
     [
         pytest.param(lambda rf, user: yday(_request(rf, user)), id="yday_processor"),
-        pytest.param(
-            lambda rf, user: context_months(_request(rf, user)),
-            id="context_months_processor",
-        ),
         pytest.param(
             lambda rf, user: set_date_with_user_year(user, date(1999, 1, 1)),
             id="set_date_with_user_year",

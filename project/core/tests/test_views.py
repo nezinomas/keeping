@@ -15,16 +15,23 @@ from project.incomes.models import Income, IncomeType
 from .utils import (
     ATTRIBUTE,
     CSRF,
+    IMAGE_MODAL,
     INVALID_CHOICE,
     LOG_OUT,
+    ONE_BUNDLE,
     REQUIRED,
     SORT_PICK,
     SORT_TH_BUTTON,
+    STALE,
     TAB_CONTENT_SYNC,
     TOO_SHORT_OF_3,
     at_least,
+    element,
     field_errors,
+    form_posts_to,
     hook,
+    hooks_of,
+    refused_form,
     render_cotton,
     switches,
 )
@@ -38,7 +45,9 @@ HTMX_CONFIG = "<meta name=\"htmx-config\" content='[^']*"
     "year, expect",
     [
         pytest.param(2010, 2010, id="in_range"),
-        pytest.param(1000, 2005, id="before_first_record"),
+        pytest.param(1000, 2005, id="far_before_first_record"),
+        pytest.param(2002, 2005, id="before_first_record"),
+        pytest.param(2003, 2003, id="first_record"),
         pytest.param(2021, 2021, id="coming_year"),
         pytest.param(2022, 2005, id="after_the_coming_year"),
         pytest.param(3000, 2005, id="far_ahead"),
@@ -50,6 +59,8 @@ def test_set_year_saves_only_a_year_the_year_menu_offers(
 ):
     main_user.year = 2005
     main_user.save()
+    main_user.journal.first_record = date(2003, 5, 6)
+    main_user.journal.save()
     client_logged.get(reverse("core:set_year", kwargs={"year": year}))
     main_user.refresh_from_db()
 
@@ -65,12 +76,6 @@ def test_set_year_returns_to_the_page_it_was_picked_on(client_logged):
     )
 
     assert (response.status_code, response.headers.get("Location")) == (302, page)
-
-
-def test_base_reads_the_htmx_config_before_htmx(client_logged):
-    content = client_logged.get(reverse("bookkeeping:tab_overview")).content.decode()
-
-    assert content.index('<meta name="htmx-config"') < content.index("htmx.min.js")
 
 
 @pytest.mark.parametrize(
@@ -98,11 +103,7 @@ def test_the_date_picker_translation_loads_once_on_a_page_none_on_a_form(
 
 @pytest.fixture(name="base_page", scope="module")
 def fixture_base_page(django_db_setup, draw_once):
-    with (
-        draw_once(date(1999, 1, 1), year=1999) as (_, client),
-        # the day the day_of_year row reads as 34 / 365
-        time_machine.travel("1999-02-03"),
-    ):
+    with draw_once(date(1999, 1, 1), year=1999) as (_, client):
         return client.get(reverse("bookkeeping:tab_overview")).content.decode()
 
 
@@ -130,25 +131,64 @@ def fixture_base_page(django_db_setup, draw_once):
             id="history_reload",
         ),
         pytest.param(
-            rf"<div {hook('day-of-year')}><span>34 / <b>365</b></span></div>",
-            # the navbar's and the quick-add bar's; CSS shows one
-            2,
-            id="day_of_year",
-        ),
-        pytest.param(
-            rf"<div {hook('dropdown__menu')}>\s*"
+            rf"<div {hook('dropdown__menu')}[^>]*>\s*"
             rf'<button type="submit" form="logout">{LOG_OUT}</button>',
             1,
             id="log_out_button",
         ),
         pytest.param(
-            r'</nav>\s*<form id="logout" method="post" action="/logout/">\s*'
+            r'</nav>\s*<form id="logout" method="post" '
+            rf'action="{reverse("users:logout")}">\s*'
             rf'<input {re.escape(CSRF)} value="\w+">\s*</form>',
             1,
             id="log_out_form",
         ),
+        pytest.param(
+            rf"(?s)<div {hook('phone-menu__foot')}>(?:(?!</div>).)*"
+            rf'<button {hook("phone-menu__row")} type="submit" form="logout">{LOG_OUT}</button>',
+            1,
+            id="log_out_in_the_sheet",
+        ),
+        pytest.param(
+            rf'<button type="button" {hook("phone-menu-open")}'
+            r' popovertarget="phone-menu" aria-label="Meniu"></button>\s*</nav>',
+            1,
+            id="phone_menu_button",
+        ),
+        pytest.param(
+            # shut as the page is left, as Tab leaves it and on a turn
+            rf'<div id="phone-menu" {hook("phone-menu")} tabindex="-1" x-data'
+            r' @pagehide\.window="[^"]+" @focusout="[^"]+"\s+x-init="[^"]+" popover>',
+            1,
+            id="phone_menu_popover",
+        ),
         pytest.param('id="logout"', 1, id="one_log_out_form"),
-        pytest.param('href="/logout/"', 0, id="no_log_out_link"),
+        pytest.param(f'href="{reverse("users:logout")}"', 0, id="no_log_out_link"),
+        pytest.param(
+            r'(?s)\A(?:(?!htmx\.min\.js).)*<meta name="htmx-config".*?htmx\.min\.js',
+            1,
+            id="htmx_config_before_htmx",
+        ),
+        # closed until modal.js opens it
+        pytest.param(
+            r'<dialog\b(?=[^>]*\sid="mainModalContainer")'
+            rf"(?=[^>]*\s{hook('modal')})(?![^>]*\sopen\b)[^>]*>\s*"
+            r'<div\b(?=[^>]*\sid="mainModal")'
+            rf"(?=[^>]*\s{hook('modal-dialog')})"
+            r'(?=[^>]*\shx-target:inherited="#mainModal")'
+            r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</dialog>',
+            1,
+            id="main_modal",
+        ),
+        # beside it, not in a Tab: a Tab drawn anew leaves an open image
+        pytest.param(IMAGE_MODAL, 1, id="image_modal"),
+        # hidden until modal.js shows it; above the menu, which it pushes down
+        pytest.param(
+            rf'<body[^>]*>\s*{element("div", "page-stale")}(?=[^>]*\srole="alert")'
+            rf"(?=[^>]*\shidden\b)[^>]*>{STALE}</div>",
+            1,
+            id="stale_strip",
+        ),
     ],
 )
 @pytest.mark.no_main_user
@@ -484,62 +524,65 @@ def test_the_search_help_pairs_each_example_with_what_it_finds_there(
     ) == (SEARCH_HELP_HEADS, rows, SEARCH_HELP_FOOT)
 
 
+SEARCH_EXAMPLE = r'<input type="search"[^>]*\splaceholder="([^"]*)"'
+
+
+# its loader and its example too: each is one attribute or text of the form
+@time_machine.travel("1999-06-01")
 @pytest.mark.parametrize(
-    "control, name",
+    "page, control, name",
     [
         pytest.param(
-            r'<input type="search"[^>]*\saria-label="([^"]*)"', "Ieškoti", id="box"
+            EXPENSES_DATA,
+            r'<input type="search"[^>]*\saria-label="([^"]*)"',
+            "Ieškoti",
+            id="box",
         ),
         pytest.param(
+            EXPENSES_DATA,
             r'<button type="submit"[^>]*>\s*([^<]*?)\s*</button>',
             "Ieškoti",
             id="submit",
         ),
         pytest.param(
+            EXPENSES_DATA,
             r'<button type="button"[^>]*\shx-get="[^"]*"[^>]*>\s*([^<]*?)\s*</button>',
             "Išvalyti",
             id="reset",
         ),
+        pytest.param(
+            EXPENSES_DATA,
+            r'<form\b[^>]*\shx-indicator:inherited="([^"]*)"',
+            "#indicator",
+            id="loader",
+        ),
+        pytest.param(
+            EXPENSES_DATA, SEARCH_EXAMPLE, "pvz. kuras 1999-03", id="expenses_example"
+        ),
+        pytest.param(
+            INCOMES_DATA,
+            SEARCH_EXAMPLE,
+            "pvz. atlyginimas 1999-03",
+            id="incomes_example",
+        ),
+        pytest.param(
+            BOOKS_DATA, SEARCH_EXAMPLE, "pvz. Tolkien 1999-03", id="books_example"
+        ),
     ],
 )
-def test_each_search_control_is_named(client_logged, control, name):
-    form = _search_form(client_logged, EXPENSES_DATA)
+def test_each_search_control_is_named(client_logged, page, control, name):
+    form = _search_form(client_logged, page)
 
     assert re.findall(control, form) == [name]
 
 
-def test_the_search_shows_the_pages_loader_while_it_runs(client_logged):
-    form = _search_form(client_logged, EXPENSES_DATA)
-
-    assert re.findall(r'<form\b[^>]*\shx-indicator:inherited="([^"]*)"', form) == [
-        "#indicator"
-    ]
-
-
-@time_machine.travel("1999-06-01")
-@pytest.mark.parametrize(
-    "page, placeholder",
-    [
-        pytest.param(EXPENSES_DATA, "pvz. kuras 1999-03", id="expenses"),
-        pytest.param(INCOMES_DATA, "pvz. atlyginimas 1999-03", id="incomes"),
-        pytest.param(BOOKS_DATA, "pvz. Tolkien 1999-03", id="books"),
-    ],
-)
-def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder):
-    form = _search_form(client_logged, page)
-
-    assert re.findall(r'<input type="search"[^>]*\splaceholder="([^"]*)"', form) == [
-        placeholder
-    ]
-
-
-# each app's new form, one row each: an invalid post names each field's error and
-# saves nothing (Core knows no app, permitted-deviations.md, core-live-fixes 25)
+# each app's new form, one row each: an invalid post saves nothing and draws the form
+# to send again (Core knows no app, permitted-deviations.md, core-live-fixes 25)
 @pytest.mark.parametrize(
     "url_of, data, errors, model",
     [
         pytest.param(
-            lambda: reverse("drinks:new", kwargs={"tab": "data"}),
+            lambda: reverse("drinks:new"),
             {"date": -2, "stdav": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
@@ -550,7 +593,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             id="drinks_new",
         ),
         pytest.param(
-            lambda: reverse("drinks:target_new", kwargs={"tab": "index"}),
+            lambda: reverse("drinks:target_new"),
             {"year": -2, "quantity": "x"},
             [
                 ("year", at_least(0)),
@@ -561,9 +604,7 @@ def test_the_search_box_shows_the_pages_example(client_logged, page, placeholder
             id="drinks_target_new",
         ),
         pytest.param(
-            lambda: reverse(
-                "counts:new", kwargs={"pk": CountTypeFactory().pk, "tab": "data"}
-            ),
+            lambda: reverse("counts:new", kwargs={"pk": CountTypeFactory().pk}),
             {"date": -2, "quantity": "x"},
             [
                 ("date", "Įveskite tinkamą datą."),
@@ -640,15 +681,22 @@ def test_an_invalid_new_post_saves_nothing_naming_each_error(
     url = url_of()
     actual = client_logged.post(url, data).content.decode("utf-8")
 
-    assert (field_errors(actual), model.objects.exists()) == (errors, False)
+    assert (
+        field_errors(actual),
+        form_posts_to(actual, "generic-form"),
+        model.objects.exists(),
+    ) == (errors, url, False)
 
 
-def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
+def test_the_image_modal_draws_its_lines_its_image_and_a_close_button(client_logged):
     content = client_logged.get(reverse("core:modal_image")).content.decode()
 
     modal = (
-        rf"<div {hook('modal-content')}>\s*"
-        rf"<div {hook('modal-body')}>\s*<div></div>\s*</div>\s*"
+        rf"<div {hook('modal-content')}[^>]*>\s*"
+        rf"<div {hook('modal-body')}>\s*"
+        r'<p role="status"[^>]*>Paveikslėlis įkeliamas…</p>\s*'
+        r'<p role="alert"[^>]*>Paveikslėlio atidaryti nepavyko\.</p>\s*'
+        r'<img alt="Čekio paveikslėlis"[^>]*>\s*</div>\s*'
         rf"<div {hook('modal-footer')}>\s*"
         rf'<button\b(?=[^>]*\stype="button")(?=[^>]*\s{hook("modal-close")})'
         r'(?=[^>]*\saria-label="Uždaryti")'
@@ -657,22 +705,93 @@ def test_the_image_modal_is_a_body_and_a_close_button(client_logged):
 
 
 @pytest.mark.parametrize(
-    "template, title, message",
+    "template, title, code, line, hint",
     [
-        pytest.param("403.html", "Priėjimas negalimas", "ERROR #403", id="403"),
-        pytest.param("404.html", "Nerasta", "ERROR #404", id="404"),
-        pytest.param("500.html", "Serverio klaida", "ERROR #500", id="500"),
+        pytest.param(
+            "403.html",
+            "Priėjimas negalimas",
+            "403",
+            "Tavo jėgos dar per silpnos",
+            [],
+            id="403",
+        ),
+        pytest.param(
+            "404.html",
+            "Nerasta",
+            "404",
+            "Tai ne tie puslapiai, kurių ieškai",
+            [],
+            id="404",
+        ),
+        pytest.param(
+            "500.html",
+            "Serverio klaida",
+            "500",
+            "Serveris perėjo į tamsiąją pusę",
+            [],
+            id="500",
+        ),
+        pytest.param(
+            "403_csrf.html",
+            "Priėjimas negalimas",
+            "403",
+            "Jaučiu sutrikimą formoje",
+            ["Grįžkite atgal, perkraukite puslapį ir bandykite dar kartą"],
+            id="403_csrf",
+        ),
     ],
 )
-def test_an_error_page_names_its_error_with_a_link_home(template, title, message):
-    content = render_to_string(template)
+def test_an_error_page_names_its_error_with_a_link_home(
+    template, title, code, line, hint
+):
+    # a page reads no context: this hint is never its own
+    content = render_to_string(template, {"hint": "Ne šio puslapio"})
 
-    actual = (
-        re.findall(r"<title>([^<]*)</title>", content),
-        re.findall(r'<a id="back_button" href="([^"]*)">([^<]*)</a>', content),
-        re.findall(r'<div id="error-message">([^<]*)</div>', content),
-    )
-    assert actual == ([title], [("/", "Grįžti į pagrindinį puslapį")], [message])
+    assert {
+        "language": re.findall(r'<html lang="([^"]*)">', content),
+        "title": re.findall(r"<title>([^<]*)</title>", content),
+        "stylesheets": re.findall(r"<link\b[^>]*\bstylesheet\b[^>]*>", content),
+        "pages": len(
+            re.findall(rf'<main id="error-page" {hook(f"error-{code}")}>', content)
+        ),
+        "label": re.findall(rf"<h1 {hook('error-page__label')}>([^<]*)</h1>", content),
+        "code": re.findall(rf"<p {hook('error-page__code')}>([^<]*)</p>", content),
+        "line": re.findall(rf"<p {hook('error-page__line')}>([^<]*)</p>", content),
+        "hint": re.findall(rf"<p {hook('error-page__hint')}>([^<]*)</p>", content),
+        "home": re.findall(r'<a id="back_button" href="([^"]*)">([^<]*)</a>', content),
+    } == {
+        "language": ["lt"],
+        "title": [title],
+        "stylesheets": ONE_BUNDLE,
+        "pages": 1,
+        "label": [title],
+        "code": [code],
+        "line": [line],
+        "hint": hint,
+        "home": [("/", "Grįžti į šviesiąją pusę")],
+    }
+
+
+@pytest.mark.parametrize(
+    "open_page",
+    [
+        pytest.param(
+            lambda client: client.get(reverse("bookkeeping:tab_overview")), id="page"
+        ),
+        pytest.param(lambda client: client.get(reverse("users:login")), id="login"),
+        pytest.param(lambda client: client.get(reverse("error403")), id="403"),
+        pytest.param(lambda client: client.get(reverse("error404")), id="404"),
+        pytest.param(lambda client: client.get(reverse("error500")), id="500"),
+        pytest.param(lambda _: refused_form(), id="403_csrf"),
+    ],
+)
+def test_a_page_is_laid_out_at_the_phones_own_width(client_logged, open_page):
+    content = open_page(client_logged).content.decode()
+
+    head = content.partition("</head>")[0]
+    assert re.findall(r'<meta name="viewport" content="([^"]*)">', head) == [
+        "width=device-width, initial-scale=1"
+    ]
 
 
 HIGHCHARTS = ["highcharts/highcharts.js", "highcharts/themes/theme.js"]
@@ -705,15 +824,64 @@ def test_highcharts_loads_the_modules_its_flag_asks_for(flag, modules):
     assert actual == [("n0", f"/static/{path}") for path in HIGHCHARTS + modules]
 
 
-def test_base_holds_the_main_modal_in_its_hidden_container():
-    content = render_to_string("base.html")
+# a worded button: the header's ✕ and the Search help's buttons carry none of these
+ROLES = ("button-primary", "button-danger", "button-quiet")
+FOOTER_BUTTON = re.compile(
+    r'<button\b(?=[^>]*\sclass="([^"]*\bbutton-(?:secondary|active|danger)\b[^"]*)")'
+    r"[^>]*>\s*([^<]*?)\s*</button>"
+)
 
-    modal = (
-        r'<div\b(?=[^>]*\sid="mainModalContainer")'
-        rf"(?=[^>]*\s{hook('modal')})(?=[^>]*\shidden\b)[^>]*>\s*"
-        r'<div\b(?=[^>]*\sid="mainModal")'
-        rf"(?=[^>]*\s{hook('modal-dialog')})"
-        r'(?=[^>]*\shx-target:inherited="#mainModal")'
-        r'(?=[^>]*\sx-data="[^"]*\binserted: false\b)[^>]*></div>\s*</div>'
-    )
-    assert len(re.findall(modal, content)) == 1
+
+@pytest.mark.parametrize(
+    "source, context, expect",
+    [
+        pytest.param(
+            "{% include 'core/generic_form.html' %}",
+            {"form_action": "insert"},
+            [
+                ("Uždaryti", ("button-quiet",)),
+                ("Įrašyti ir kitą", ("glyph-plus",)),
+                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
+            ],
+            id="insert",
+        ),
+        pytest.param(
+            "{% include 'core/generic_form.html' %}",
+            {"form_action": "update"},
+            [
+                ("Uždaryti", ("button-quiet",)),
+                ("Atnaujinti ir uždaryti", ("button-primary", "glyph-check")),
+            ],
+            id="update",
+        ),
+        pytest.param(
+            "{% include 'core/generic_form.html' %}",
+            {"form_action": "insert_close"},
+            [
+                ("Uždaryti", ("button-quiet",)),
+                ("Įrašyti ir uždaryti", ("button-primary", "glyph-check")),
+            ],
+            id="insert_close",
+        ),
+        pytest.param(
+            "{% include 'core/generic_delete_form.html' %}",
+            {},
+            [("Uždaryti", ("button-quiet",)), ("Trinti", ("button-danger",))],
+            id="delete",
+        ),
+        pytest.param(
+            '<c-search-form url="/search/" reset_url="/reset/" />',
+            {},
+            [("Ieškoti", ("button-primary",)), ("Išvalyti", ())],
+            id="search",
+        ),
+    ],
+)
+def test_each_footer_button_wears_its_role(source, context, expect):
+    content = render_cotton(source, **context)
+
+    actual = [
+        (label, hooks_of(classes, *ROLES, "glyph-check", "glyph-plus"))
+        for classes, label in FOOTER_BUTTON.findall(content)
+    ]
+    assert actual == expect

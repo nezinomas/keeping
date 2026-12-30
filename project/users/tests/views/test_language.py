@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from ....config.settings import production
 from ....journals.tests.helpers import set_journal_lang
-from .utils import SIGNUP
+from .utils import SIGNUP, year_cover
 
 pytestmark = pytest.mark.django_db
 
@@ -156,10 +156,14 @@ def test_saved_language_applies_to_the_next_request(
     assert response["Content-Language"] == new
 
 
-@pytest.mark.parametrize("cookie, accept", [("en", "lt"), ("lt", "en")])
-def test_anonymous_request_follows_the_cookie(client, cookie, accept):
+@pytest.mark.parametrize(
+    "cookie, accept, months",
+    [("en", "lt", ["January", "December"]), ("lt", "en", ["Sausis", "Gruodis"])],
+)
+def test_anonymous_request_follows_the_cookie(client, cookie, accept, months):
     client.cookies[settings.LANGUAGE_COOKIE_NAME] = cookie
 
     response = client.get(reverse("users:login"), HTTP_ACCEPT_LANGUAGE=accept)
+    _, _, caption = year_cover(response.content.decode())
 
-    assert response["Content-Language"] == cookie
+    assert (response["Content-Language"], caption[::2]) == (cookie, months)

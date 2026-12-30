@@ -58,7 +58,7 @@ _Avoid_: commission, charge
 **Tab**:
 One of the page's four lists — Savings, Funds, II pillar, II pillar funds
 (*Taupymas · Fondai · II pakopa · II pakopos fondai*) — one kind of record each; Savings
-opens first. The navbar's *Taupymas* item names all four.
+opens first. The Main menu names all four, under *Taupymas* in *Daugiau*.
 _Avoid_: page, section, view, panel
 
 **Closed funds**:

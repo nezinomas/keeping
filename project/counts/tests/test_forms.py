@@ -25,7 +25,7 @@ pytestmark = pytest.mark.django_db
     [
         pytest.param(
             CountForm,
-            [("text", "date"), ("number", "quantity")],
+            [("text", "date"), ("text", "quantity")],
             ["count_type"],
             id="count",
         ),
@@ -90,6 +90,20 @@ def test_form_saves_its_data_for_its_user(main_user, form_class, make):
         **expected,
         "user": main_user,
     }
+
+
+@pytest.mark.parametrize(
+    "typed, stored",
+    [("2,5", 2.5), ("2.5", 2.5), ("1 500,50", 1500.5)],
+    ids=["comma", "point", "thousands_space"],
+)
+def test_count_quantity_is_stored_as_typed(main_user, typed, stored):
+    data, _ = _count_data()
+
+    form = CountForm(user=main_user, today=TODAY, data={**data, "quantity": typed})
+
+    assert form.errors == {}
+    assert form.save().quantity == stored
 
 
 @pytest.mark.parametrize("year", [1996, 2000])

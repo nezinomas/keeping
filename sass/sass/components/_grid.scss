@@ -9,7 +9,6 @@
 }
 
 
-// the error is absolute, so it cannot shove the inputs; margin-bottom reserves its room
 @mixin chart-controls {
     display: flex;
     flex-wrap: wrap;
@@ -19,47 +18,46 @@
     margin-top: $gap;
     margin-bottom: 1.5rem;
 
-    // stretch: a button carries type two steps smaller than the field
-    // beside it, so only the row can say how tall both are
     form {
         display: flex;
         align-items: stretch;
         gap: calc($gap / 3);
-
-        > div {
-            position: relative;
-        }
     }
 
+    // the containment wraps the error at its field's width instead of widening the field
     .invalid-feedback {
-        position: absolute;
-        top: 100%;
-        left: 0;
-        width: max-content;
         margin-top: 0.15rem;
-        white-space: nowrap;
+        contain: inline-size;
     }
 
+    // centred on the fields, not on a line an error has made taller
     .controls-divider {
-        align-self: center;
+        align-self: flex-start;
         width: 1px;
         height: 1.75rem;
-        margin: 0 calc($gap / 4);
-        background: $border-color-light;
+        margin: calc((40px - 1.75rem) / 2) calc($gap / 4) 0;
+        background: $hair;
     }
-}
 
+    // as the search row: the fields fill a line, the buttons after them take the next
+    @include phone {
+        justify-content: flex-start;
 
-@mixin wide-middle-column {
-    display: grid;
-    grid-template-columns: 1fr 3fr 1fr;
-    gap: $gap;
-}
+        form {
+            display: contents;
 
+            > div {
+                flex: 1 1 calc(50% - $gap / 6);
+            }
+        }
 
-@mixin square-card {
-    @include shadow;
-    --border-radius: 0.05rem;
+        // the years' buttons end their line here
+        .controls-divider {
+            width: 100%;
+            height: 0;
+            margin: 0;
+        }
+    }
 }
 
 
@@ -186,66 +184,6 @@
 
     > #panel-heavy {
         grid-area: chart-heavy-container;
-    }
-}
-
-
-.user-grid {
-    @include wide-middle-column;
-
-    height: 100vh;
-    align-items: center;
-
-    @include wide {
-        grid-template-columns: 1fr 2fr 1fr;
-    }
-
-    > div {
-        @include square-card;
-
-        padding: calc($gap * 2);
-        grid-column-start: 2;
-        grid-column-end: 3;
-    }
-
-    >div:has([class*="broken-invite-link"]) {
-        text-align: center;
-    }
-
-    h3 {
-        font-size: 2em;
-    }
-
-    ul {
-        list-style: disc;
-        margin-left: 0.75rem;
-        margin-top: 0.25rem;
-
-        li {
-            padding: 0.1rem;
-        }
-    }
-
-    li {
-        font-size: 0.95em;
-        color: rgb(90, 90, 90);
-        font-style: italic;
-    }
-
-    label {
-        margin-bottom: 0.25rem;
-    }
-
-    .login-footer {
-        margin-top: calc($gap * 2);
-        margin-bottom: calc($gap * -2);
-        margin-left: calc($gap * -2);
-        margin-right: calc($gap * -2);
-        padding: $gap;
-        text-align: center;
-        background-color: $nav-bg;
-        border-top: rgba(0, 0, 0, 0.16) 1px solid;
-        min-height: 2.5rem;
     }
 }
 

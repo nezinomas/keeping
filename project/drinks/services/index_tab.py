@@ -6,6 +6,7 @@ from operator import attrgetter
 
 from django.template.defaultfilters import floatformat
 from django.urls import reverse
+from django.utils.formats import number_format
 from django.utils.translation import gettext as _
 
 from ...core.lib.calendar_grid import CalendarGrid
@@ -37,7 +38,6 @@ from ..lib.drinks_stats import (
     days_dry_until,
     no_higher,
 )
-from ..tabs import TABS
 from .consumption_year import ConsumptionYear
 from .model_services import DrinkTargetDTO, NoDrinkTarget
 
@@ -249,7 +249,7 @@ class IndexBuilder:
             if frequency.is_current_year
             else _("%(share)s%% of the year")
         )
-        return share % {"share": f"{frequency.drinking_day_share * 100:.0f}"}
+        return share % {"share": floatformat(frequency.drinking_day_share * 100, 0)}
 
     def _card_std_drinks(self) -> Card:
         return self._card_year_total(
@@ -318,7 +318,7 @@ class IndexBuilder:
         return no_higher(avg, self._limit.amount)
 
     def _per_day(self, amount: float) -> str:
-        return f"{amount:.{self._converter.display_decimals}f}"
+        return floatformat(amount, self._converter.display_decimals)
 
     def _card_pure_alcohol(self) -> Card:
         return self._card_year_total(
@@ -343,7 +343,7 @@ class IndexBuilder:
             return self._no_data(title)
 
         total = read(self._drink_stats.yearly)
-        value = f"{total:.{decimals}f}"
+        value = floatformat(total, decimals)
         comparison = self._against_last_year(total, read(self._previous_stats.yearly))
 
         if not comparison.has_past:
@@ -354,7 +354,7 @@ class IndexBuilder:
             improving=comparison.improving,
             value=value,
             unit=unit,
-            note=self._last_year(f"{comparison.previous:.{decimals}f}"),
+            note=self._last_year(floatformat(comparison.previous, decimals)),
             explanation=(self._arrow_note(),),
         )
 
@@ -370,11 +370,9 @@ class IndexBuilder:
                 edit_label=label,
             )
 
-        decimals = self._converter.display_decimals
-
         return StatCard(
             title=title,
-            value=f"{self._limit.amount:.{decimals}f}",
+            value=self._per_day(self._limit.amount),
             unit=self._converter.figure_unit,
             note=_("%(amount)s per year") % {"amount": self._target_a_year()},
             edit_url=self._target_url,
@@ -386,7 +384,7 @@ class IndexBuilder:
         """The year's stored target, or a new one: a stored 0 is no Limit, yet the
         year has its target and the form refuses a second."""
         if not self._target.has_data:
-            return TABS["index"].form_url("drinks:target_new")
+            return reverse("drinks:target_new")
 
         return reverse("drinks:target_update", kwargs={"pk": self._target.target_id})
 
@@ -420,7 +418,9 @@ class IndexBuilder:
 
         if not converter.is_canonical:
             one_serving = converter.stdav_to_total(converter.servings_to_stdav(1))
-            title = f"{title}, {one_serving:g}{converter.total_unit}"
+            title = (
+                f"{title}, {number_format(f'{one_serving:g}')}{converter.total_unit}"
+            )
 
         total, per_day, per_week, per_month = (
             converter.stdav_to_servings(self._converter.servings_to_stdav(value))

@@ -1,3 +1,4 @@
+from datetime import date
 from urllib.parse import urlparse
 
 import pytest
@@ -5,8 +6,10 @@ from django.core import mail
 from django.urls import reverse
 from parameterized import parameterized
 
+from ...books.tests.factories import BookFactory
 from ...core.tests.browser import Browser
 from ...counts.tests.factories import CountTypeFactory
+from ...expenses.tests.factories import ExpenseFactory
 from ...savings.models import SavingType
 from ..models import User
 from .factories import UserFactory
@@ -19,9 +22,9 @@ pytestmark = pytest.mark.django_db
 class Invite(Browser):
     def test_a_double_click_sends_one_invitation(self):
         self.open("/settings/users/")
-        self.page.locator(f'[hx-get="{reverse("users:invite")}"]').evaluate(
-            "button => button.click()"
-        )
+        self.page.locator(
+            f'.quick-add__bar [hx-get="{reverse("users:invite")}"]'
+        ).evaluate("button => button.click()")
         self.wait_until_idle()
         self.page.locator("#id_email").fill("guest@example.com")
 
@@ -37,14 +40,19 @@ class SettingsForms(Browser):
     def _save(self):
         self.page.locator("#tab_content form button[type=submit]").click()
 
-    # `drawn` is always true: a dropped submit draws nothing to wait for
-    def test_a_second_submit_while_a_save_is_out_is_dropped(self):
-        self.open("/settings/unnecessary/")
+    def _posts(self):
+        """The url of each POST the page sends from now on."""
         posts = []
         self.page.on(
             "request",
             lambda request: request.method == "POST" and posts.append(request.url),
         )
+        return posts
+
+    # `drawn` is always true: a dropped submit draws nothing to wait for
+    def test_a_second_submit_while_a_save_is_out_is_dropped(self):
+        self.open("/settings/unnecessary/")
+        posts = self._posts()
 
         self.race("/settings/unnecessary/", self._save, self._save, "() => true")
 
@@ -62,6 +70,43 @@ class SettingsForms(Browser):
 
         assert self.page.locator("#tab_content form").count() == 0
 
+    # htmx forgets the second load once the first has ended, and would send the save
+    def test_a_save_after_two_tab_presses_is_dropped(self):
+        self.open("/settings/unnecessary/")
+        posts, held = self._posts(), []
+        for tab in ("users", "journal"):
+            self.page.route(f"**/settings/{tab}/", lambda route: held.append(route))
+
+        # by script: a held load's scrim takes a real click
+        for tab in ("users", "journal"):
+            with self.page.expect_request(f"**/settings/{tab}/"):
+                self.page.locator(f"#tab-{tab}").evaluate("tab => tab.click()")
+            self.wait_two_frames()
+        self.page.locator("#tab_content form button[type=submit]").evaluate(
+            "button => button.click()"
+        )
+        self.wait_two_frames()
+        for route in held:
+            route.continue_()
+        self.wait_until_idle()
+
+        assert posts == []
+
+    # Users hears the header's `reload`, Journal's form does not
+    def test_a_reload_sent_as_a_form_tab_loads_leaves_the_form(self):
+        self.open("/settings/users/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            "/settings/journal/",
+            self.page.locator("#tab-journal").click,
+            lambda: self.page.evaluate("() => htmx.trigger(document.body, 'reload')"),
+            "() => true",
+        )
+
+        assert asked == [f"{self.live_server_url}/settings/journal/"]
+
     def test_a_save_by_keyboard_keeps_the_focus_on_its_button(self):
         self.open("/settings/unnecessary/")
         button = self.page.locator("#tab_content form button[type=submit]")
@@ -74,7 +119,7 @@ class SettingsForms(Browser):
             "() => [document.activeElement.id, 'old' in document.activeElement.dataset]"
         ) == ["settings-save", False]
 
-    # the header's Add menu saves its forms from any page, each save sending `reload`
+    # the launcher saves its forms from any page, each save sending `reload`
     def test_a_reload_leaves_a_half_typed_form_as_it_is(self):
         self.open("/settings/journal/")
         self.page.locator("#id_title").fill("Half typed")
@@ -107,11 +152,8 @@ MODAL_FORM_DRAWN = "() => document.querySelector('#mainModal form') !== null"
 @pytest.mark.webtest
 class ModalOpeners(Browser):
     def _press(self, url):
-        # not a pointer: a menu's act is hidden until its menu is hovered
+        # not a pointer: a launcher's row is hidden until the list opens
         self.page.locator(f'button[hx-get="{url}"]').first.evaluate("b => b.click()")
-
-    def _press_add_record(self):
-        self.page.locator(".quick-add__pill[data-url]").click()
 
     def _open_two_users(self):
         """The delete urls of two other users of the Journal, their list open."""
@@ -134,30 +176,34 @@ class ModalOpeners(Browser):
         ana, _ = self._open_two_users()
         return ana, ana, lambda: self._press(ana), lambda: self._press(ana)
 
-    def _press_twice(self, url):
-        self._press(url)
-        self._press(url)
+    # its own second press is dropped, yet it is the last one
+    def _first_bin_again(self):
+        ana, ben = self._open_two_users()
 
-    # the act's second press is sent once its first is answered, after the bin's
-    def _a_menu_act_twice_then_a_bin(self):
-        ana, _ = self._open_two_users()
-        fund = reverse("savings:type_new")
-        return fund, ana, lambda: self._press_twice(fund), lambda: self._press(ana)
+        def ben_then_ana():
+            self._press(ben)
+            self._press(ana)
 
-    def _a_script_opener_then_a_menu_act(self):
-        counter = CountTypeFactory(title="Tea", user=User.objects.get())
-        self.open(reverse("counts:index", args=[counter.pk]))
-        record = reverse("counts:new", args=[counter.pk, "index"])
-        fund = reverse("savings:type_new")
-        return record, fund, self._press_add_record, lambda: self._press(fund)
+        return ana, ana, lambda: self._press(ana), ben_then_ana
+
+    # both ask at one address, each in a queue of its own
+    def _more_then_the_launchers_drink(self):
+        form, more = self._drinks_more()
+        row = self.page.locator(f'#launcher .launcher__row[hx-get="{form}"]')
+        return (
+            form,
+            form,
+            lambda: self.page.locator(more).evaluate("b => b.click()"),
+            lambda: row.evaluate("b => b.click()"),
+        )
 
     # a second press on one bin is dropped, so it draws nothing to wait for
     @parameterized.expand(
         [
             ("two_bins", _two_bins, MODAL_FORM_DRAWN),
             ("one_bin_twice", _one_bin_twice, "() => true"),
-            ("menu_act_twice", _a_menu_act_twice_then_a_bin, MODAL_FORM_DRAWN),
-            ("script_opener", _a_script_opener_then_a_menu_act, MODAL_FORM_DRAWN),
+            ("first_again", _first_bin_again, "() => true"),
+            ("two_openers", _more_then_the_launchers_drink, MODAL_FORM_DRAWN),
         ]
     )
     def test_the_last_press_picks_the_dialog_when_the_first_answers_last(
@@ -172,27 +218,57 @@ class ModalOpeners(Browser):
     def _invite_pill(self):
         self.open("/settings/users/")
         invite = reverse("users:invite")
-        return invite, f'button[hx-get="{invite}"]'
+        return invite, f'.quick-add__bar button[hx-get="{invite}"]'
 
     def _counters_add_record(self):
         counter = CountTypeFactory(title="Tea", user=User.objects.get())
         self.open(reverse("counts:index", args=[counter.pk]))
-        return reverse("counts:new", args=[counter.pk, "index"]), "button[data-url]"
+        record = reverse("counts:new", args=[counter.pk])
+        return record, f'.quick-add__bar button[hx-get="{record}"]'
 
     def _drinks_more(self):
         self.open(reverse("drinks:index"))
         self.page.locator(".quick-add__pill").click()
-        return reverse("drinks:new", args=["index"]), "button[data-url]"
+        form = reverse("drinks:new")
+        return form, f'.quick-add__sheet button[hx-get="{form}"]'
+
+    def _a_cards_pencil(self):
+        self.open(reverse("drinks:index"))
+        form = reverse("drinks:target_new")
+        return form, f'.trend-card__edit[hx-get="{form}"]'
+
+    def _book_update(self):
+        form = reverse("books:update", args=[BookFactory().pk])
+        self.open(reverse("books:tab_data", args=["year"]))
+        return form
+
+    def _a_shelfs_book(self):
+        form = self._book_update()
+        return form, f'.reading-shelf__edit[hx-get="{form}"]'
+
+    def _a_shared_tables_row(self):
+        form = self._book_update()
+        return form, f'tr[hx-get="{form}"]'
+
+    def _an_expense_row(self):
+        january = date(1999, 1, 1)
+        form = reverse("expenses:update", args=[ExpenseFactory(date=january).pk])
+        self.open(reverse("expenses:tab_data", args=[january.month]))
+        return form, f'tr[hx-get="{form}"]'
 
     # a second answer would draw the form anew, over what was typed in the first
     @parameterized.expand(
         [
-            ("pill", _invite_pill),
-            ("counts_add_record", _counters_add_record),
-            ("drinks_more", _drinks_more),
+            ("pill", _invite_pill, "click"),
+            ("counts_add_record", _counters_add_record, "click"),
+            ("drinks_more", _drinks_more, "click"),
+            ("cards_pencil", _a_cards_pencil, "click"),
+            ("shelfs_book", _a_shelfs_book, "click"),
+            ("shared_tables_row", _a_shared_tables_row, "dblclick"),
+            ("expense_row", _an_expense_row, "dblclick"),
         ]
     )
-    def test_a_second_press_on_an_opener_is_dropped(self, _, opener):
+    def test_a_second_press_on_an_opener_is_dropped(self, _, opener, press):
         form, selector = opener(self)
         asked = []
         self.page.on("request", lambda request: asked.append(request.url))
@@ -200,7 +276,10 @@ class ModalOpeners(Browser):
         self.race(
             form,
             lambda: self.page.locator(selector).evaluate(
-                "b => { b.click(); b.click(); }"
+                """(opener, press) => [1, 2].forEach(
+                    () => opener.dispatchEvent(new MouseEvent(press, {bubbles: true}))
+                )""",
+                press,
             ),
             lambda: None,
             "() => true",
@@ -210,52 +289,50 @@ class ModalOpeners(Browser):
             f"{self.live_server_url}{form}"
         ]
 
-    # an opener's url names the open Tab: a press on another asks for another form,
-    # and a double click there still asks once
     @parameterized.expand(
         [
             ("counts_add_record", _counters_add_record),
             ("drinks_more", _drinks_more),
         ]
     )
-    def test_a_double_click_on_another_tab_opens_that_tabs_form(self, _, opener):
+    def test_a_press_repeated_on_another_tab_is_dropped(self, _, opener):
         form, selector = opener(self)
-        data_form = form.replace("index", "data")
         asked = []
         self.page.on("request", lambda request: asked.append(request.url))
 
-        def double_click_on_the_data_tab():
-            self.page.locator("#tab-data").evaluate("b => b.click()")
-            self.page.locator(selector).evaluate("b => { b.click(); b.click(); }")
+        def press():
+            self.page.locator(selector).evaluate("b => b.click()")
 
-        self.race(
-            form,
-            lambda: self.page.locator(selector).evaluate("b => b.click()"),
-            double_click_on_the_data_tab,
-            MODAL_FORM_DRAWN,
-        )
+        def press_on_the_data_tab():
+            self.page.locator("#tab-data").evaluate("b => b.click()")
+            self.page.wait_for_url("**/data/")
+            press()
+
+        # a dropped press draws nothing to wait for
+        self.race(form, press, press_on_the_data_tab, "() => true")
 
         assert (
-            [url for url in asked if data_form in url],
+            [url for url in asked if "/new/" in url],
             self._dialog_forms(),
-        ) == ([f"{self.live_server_url}{data_form}"], [(data_form, True)])
+        ) == ([f"{self.live_server_url}{form}"], [(form, True)])
 
     # both openers ask for one form: the first's late answer would draw it anew
     def test_a_second_openers_form_keeps_what_was_typed(self):
-        self._counters_add_record()
-        form = reverse("counts:type_new")
-        title = self.page.locator("#mainModal [name=title]")
-        navbar, menu = self.page.locator(f'button[hx-get="{form}"]').all()
+        self.open(reverse("incomes:index"))
+        form = reverse("incomes:new")
+        remark = self.page.locator("#mainModal [name=remark]")
+        pill = self.page.locator(f'.quick-add__pills button[hx-get="{form}"]')
+        row = self.page.locator(f'#launcher .launcher__row[hx-get="{form}"]')
 
         def open_and_type():
-            menu.evaluate("b => b.click()")
-            title.fill("Coffee")
+            row.evaluate("b => b.click()")
+            remark.fill("Bonus")
 
         self.race(
-            form, lambda: navbar.evaluate("b => b.click()"), open_and_type, "() => true"
+            form, lambda: pill.evaluate("b => b.click()"), open_and_type, "() => true"
         )
 
-        assert title.input_value() == "Coffee"
+        assert remark.input_value() == "Bonus"
 
     def _dialog_forms(self):
         return [

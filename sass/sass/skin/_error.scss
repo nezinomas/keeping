@@ -1,0 +1,192 @@
+@use "../abstracts/mixins" as *;
+@use "../abstracts/variables" as *;
+@use "kinds";
+@use "notice";
+@use "tokens";
+
+// The Error pages and the CSRF page: the code and the way back, a hair, and the caped
+// figure saying what went wrong; on a phone the figure's scene comes first.
+
+// the link's rule as a lightsaber: an ink hilt, then the blade
+@mixin saber($blade) {
+    background: linear-gradient(to right, $ink 22px, $paper 22px 25px, $blade 25px);
+}
+
+body:has(> #error-page) {
+    margin: 0;
+}
+
+#error-page {
+    display: grid;
+    grid-template-columns: auto auto;
+    place-content: center;
+    align-items: center;
+    flex: 1 0 auto;
+    padding: 2rem 1.25rem;
+
+    @include phone {
+        grid-template-columns: auto;
+        row-gap: 2rem;
+    }
+
+    #back_button {
+        display: inline-flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        margin-top: 1.6rem;
+        color: $ink;
+        font-family: $display;
+        font-size: 1rem;
+        font-weight: 600;
+        line-height: normal;
+        text-decoration: none;
+
+        @include phone {
+            justify-content: flex-end;
+            min-height: $touch;
+            margin-top: 0.8rem;
+        }
+
+        &::after {
+            content: "";
+            height: 4px;
+            border-radius: 0 3px 3px 0;
+            @include saber($harm-soft);
+        }
+
+        &:hover::after,
+        &:focus-visible::after {
+            @include saber($harm);
+        }
+
+        &:focus-visible {
+            @include tokens.focus-ring;
+        }
+
+        // forced colours drop the saber
+        @media (forced-colors: active) {
+            @include kinds.link;
+
+            &::after {
+                display: none;
+            }
+        }
+    }
+}
+
+.error-page__way {
+    order: -1;
+    padding-right: 3rem;
+    border-right: 1px solid $hair;
+
+    @include phone {
+        order: 0;
+        padding: 1.4rem 0 0;
+        border-top: 1px solid $hair;
+        border-right: 0;
+    }
+}
+
+.error-page__label {
+    @include tokens.caps;
+    line-height: normal;
+}
+
+.error-page__code {
+    margin: 0.15rem 0 0;
+    color: $harm;
+    font-family: $display;
+    font-size: 8rem;
+    font-weight: 700;
+    line-height: 0.85;
+
+    @include phone {
+        font-size: 5.5rem;
+    }
+}
+
+.error-page__scene {
+    display: grid;
+    grid-template-columns: auto minmax(0, auto);
+    grid-template-rows: auto 1fr;
+    column-gap: 22px;
+    padding-left: 3rem;
+
+    @include phone {
+        grid-template-rows: auto;
+        row-gap: 1rem;
+        padding-left: 0;
+    }
+}
+
+// the character cut out of the old picture, his red words left behind
+.error-page__figure {
+    --scale: 1.5;
+
+    grid-row: span 2;
+    width: calc(108px * var(--scale));
+    height: calc(186px * var(--scale));
+    background: url("/static/images/404.jpg") no-repeat;
+    background-position: calc(-9px * var(--scale)) calc(-25px * var(--scale));
+    background-size: calc(503px * var(--scale)) auto;
+    image-rendering: pixelated;
+
+    @include phone {
+        --scale: 1;
+
+        grid-row: 2;
+    }
+}
+
+.error-page__line {
+    position: relative;
+    justify-self: start;
+    max-width: 16em;
+    margin: 12px 0 0;
+    padding: 0.65rem 1.05rem 0.7rem;
+    border: 2px solid $ink;
+    border-radius: 14px;
+    background: $paper;
+    font-family: $display;
+    font-size: clamp(1.2rem, 5vw, 1.7rem);
+    font-weight: 600;
+    line-height: 1.2;
+
+    @include phone {
+        grid-column: 1 / -1;
+        margin: 0;
+    }
+
+    // the tail, a corner turned to his head
+    &::after {
+        content: "";
+        position: absolute;
+        top: 22px;
+        left: -10px;
+        width: 16px;
+        height: 16px;
+        border: solid $ink;
+        border-width: 0 2px 2px 0;
+        background: $paper;
+        transform: rotate(135deg);
+
+        @include phone {
+            top: auto;
+            bottom: -10px;
+            left: 40px;
+            transform: rotate(45deg);
+        }
+    }
+}
+
+.error-page__hint {
+    @include notice.notice-type;
+    max-width: 22rem;
+    margin: 0.9rem 0 0;
+    color: $ink-muted;
+
+    // beside him, clear of the tail
+    @include phone {
+        margin: 0;
+    }
+}

@@ -559,10 +559,11 @@ def fixture_ticked_answer(django_db_setup, draw_once):
         pytest.param(
             lambda response: re.findall(
                 r'<div hx-swap-oob="outerHTML strip:true target:#tab-reload">\s*'
-                + RELOAD,
+                + RELOAD
+                + r'[^>]* data-tab="([^"]*)"></div>',
                 response.content.decode(),
             ),
-            lambda coffee: [f"/summary/expenses/5/?types={coffee}"],
+            lambda coffee: [(f"/summary/expenses/5/?types={coffee}", "expenses")],
             id="reload",
         ),
         pytest.param(

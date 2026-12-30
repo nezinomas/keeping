@@ -81,15 +81,4 @@
             }
         }
     }
-
-    .pool-controls,
-    .compare-controls {
-        .button-secondary {
-            @include tokens.button;
-        }
-
-        .controls-divider {
-            background: $hair;
-        }
-    }
 }

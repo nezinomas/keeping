@@ -2,8 +2,6 @@
 @use "../abstracts/variables" as *;
 @use "tokens";
 
-// The paper bundle does not import components/_table: `.main`'s only definition.
-
 // a column group's first column; its callers pass $hair through the header band and
 // $hair-soft down the body and the foot (sass.md *Tables*, *Column groups*)
 @mixin group-rule($colour) {
@@ -90,6 +88,38 @@
             border-bottom: 1px solid $hair-soft;
         }
 
+        // rows of fields: each field draws its own rule, so no row draws one
+        > tbody:has(> tr > td > .form-control) > tr > td {
+            border-bottom-color: transparent;
+        }
+
+        // a 20px box in the middle of a 42px field; from the top, so an error grows
+        // its cell and moves no field
+        > tbody > tr:has(> :where(td) > .form-control) > td {
+            padding-block: 11px;
+            line-height: 1;
+            vertical-align: top;
+        }
+
+        // the field and its error inset their own text, as a cell does
+        > tbody > tr > td:has(> .form-control, > .form-select, > .invalid-feedback) {
+            padding: 0;
+            line-height: inherit;
+            text-align: left;
+
+            &:has(> .invalid-feedback) {
+                padding-bottom: 0.35rem;
+            }
+        }
+
+        // the foot's ink rule stands in for the last row's, unless an error parts them
+        > tbody > tr:last-child:not(:has(.invalid-feedback)) > td {
+            > .form-control:not(:focus),
+            > .form-select:not(:focus) {
+                border-bottom-color: transparent;
+            }
+        }
+
         > :where(thead) > tr > th.main__group-start {
             @include group-rule($hair);
         }
@@ -123,6 +153,18 @@
                 .main__mark,
                 .main__closed {
                     overflow-wrap: normal;
+                }
+            }
+
+            // in a box that scrolls names stay whole; the smaller inset fits two
+            // accounts' names side by side at 360
+            &:is(.table-responsive > *) {
+                .main__name {
+                    padding-inline: 0.25rem;
+                }
+
+                td.main__name {
+                    overflow-wrap: break-word;
                 }
             }
         }
@@ -249,7 +291,7 @@
 
         @include tokens.signed;
 
-        // the Worth check's mark; its glyph lives here, as the legacy bundle stays frozen
+        // the Worth check's mark
         .bi-check-lg::before {
             content: "\f633";
         }
@@ -349,6 +391,13 @@
         border-bottom: 2px solid transparent;
     }
 
+    // under 16px iOS zooms the page to it
+    .sort-control__month {
+        @include phone {
+            font-size: 1rem;
+        }
+    }
+
     .sort-control__pick[aria-pressed="true"],
     .sort-control__month:has(option:checked:not([value=""])) {
         font-weight: 600;
@@ -377,23 +426,9 @@
         }
     }
 
-    // the right edge fades while more of the table lies past it; a box that fits
-    // has no scroll timeline to run on, so it draws no fade
     .table-responsive,
     .month-table {
         // off while a tip in the box is open: skin/_tooltip.scss
-        animation: table-edge linear both;
-        animation-timeline: scroll(self inline);
-    }
-}
-
-@keyframes table-edge {
-    from,
-    96% {
-        mask-image: linear-gradient(to left, transparent, #000 2rem);
-    }
-
-    to {
-        mask-image: none;
+        @include tokens.edge-fade;
     }
 }

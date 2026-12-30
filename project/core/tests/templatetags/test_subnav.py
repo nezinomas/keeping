@@ -63,17 +63,32 @@ def test_each_tab_is_a_button_that_loads_its_url_into_the_tab_content():
     ]
 
 
-def test_the_subnav_scrolls_its_open_tab_into_view():
+@pytest.mark.parametrize(
+    "scrolls",
+    [
+        pytest.param(
+            "x-init=\"const open = $el.querySelector('[aria-selected=true]');"
+            " $el.scrollLeft = open.offsetLeft - $el.offsetLeft"
+            ' - ($el.clientWidth - open.offsetWidth) / 2"',
+            id="on_load",
+        ),
+        pytest.param(
+            '@click="$nextTick(() => $event.target.scrollIntoView('
+            "{ block: 'nearest', inline: 'center' }))\"",
+            id="on_press",
+        ),
+    ],
+)
+def test_the_subnav_scrolls_its_open_tab_into_view(scrolls):
     content = render_to_string("cotton/subnav.html", {"tabs": TABS})
 
+    # a quoted value is read whole: the press handler's own holds a `>`
     row = re.search(
-        rf'<div\b(?=[^>]*\s{hook("tabs")})(?=[^>]*\srole="tablist")[^>]*>', content
+        rf'<div\b(?=[^>]*\s{hook("tabs")})(?=[^>]*\srole="tablist")'
+        r'(?:"[^"]*"|[^">])*>',
+        content,
     ).group()
-    assert (
-        "x-init=\"const open = $el.querySelector('[aria-selected=true]');"
-        " $el.scrollLeft = open.offsetLeft - $el.offsetLeft"
-        ' - ($el.clientWidth - open.offsetWidth) / 2"'
-    ) in row
+    assert scrolls in row
 
 
 @pytest.mark.parametrize(

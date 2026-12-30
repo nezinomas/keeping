@@ -69,6 +69,11 @@ def test_only_a_card_with_a_direction_shows_an_arrow(card, show_icon):
     assert card.show_icon is show_icon
 
 
+@pytest.mark.parametrize("card", EVERY_CARD)
+def test_a_card_reads_a_figure_until_it_is_told_a_word(card):
+    assert card.is_word is False
+
+
 def test_a_level_can_point_at_a_direction_it_is_not_coloured_by():
     """A threshold owns the colour; a baseline owns the arrow, and one card can
     read against both."""
@@ -210,6 +215,7 @@ def test_every_card_answers_what_the_template_reads(card):
             "title",
             "value",
             "unit",
+            "is_word",
             "note",
             "state",
             "show_icon",

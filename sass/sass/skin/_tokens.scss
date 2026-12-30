@@ -18,7 +18,25 @@
     outline-offset: 2px;
 }
 
-// A Panel's or a table's title.
+// A box scrolled sideways: its right edge fades while more lies past it. One that fits
+// has no scroll timeline to run on, so it draws no fade.
+@mixin edge-fade {
+    animation: edge-fade linear both;
+    animation-timeline: scroll(self inline);
+}
+
+@keyframes edge-fade {
+    from,
+    96% {
+        mask-image: linear-gradient(to left, transparent, #000 2rem);
+    }
+
+    to {
+        mask-image: none;
+    }
+}
+
+// A Panel's, a table's or a dialog's title.
 @mixin title {
     font-family: $display;
     font-size: 1.15rem;
@@ -60,16 +78,17 @@
     text-transform: none;
 }
 
-// A framed paper button's box: `button`'s and `.ink-act`'s.
+// A framed paper button's box, whatever its fill.
 @mixin button-frame {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     padding: 0.3rem 0.7rem;
     border: 1px solid $hair;
     border-radius: 0;
 }
 
-// A filled paper button. `$hover: false` when there is nothing to press.
+// A plain paper button. `$hover: false` when there is nothing to press.
 @mixin button($hover: true) {
     @include button-frame;
     background: $paper;
@@ -83,6 +102,10 @@
             background: $hair-soft;
             border-color: $ink-muted;
             color: $ink;
+        }
+
+        &:focus-visible {
+            @include focus-ring;
         }
     }
 }
@@ -124,8 +147,6 @@
     --skin-ink-faint: #{$ink-faint};
     --skin-hair: #{$hair};
     --skin-hair-soft: #{$hair-soft};
-    --skin-band: #{$band};
-    --skin-stripe: #{$stripe};
 
     --skin-data: #{$data};
     --skin-data-wash: #{$data-wash};
@@ -141,9 +162,6 @@
     --skin-harm-pale: #{$harm-pale};
     --skin-harm-tint: #{$harm-tint};
 
-    --skin-gain: #{$gain};
-
-    --skin-attention: #{$attention};
     --skin-attention-wash: #{$attention-wash};
 
     @each $step in $ramp {
@@ -156,5 +174,4 @@
     }
 
     --skin-display: #{$display};
-    --skin-body: #{$body};
 }

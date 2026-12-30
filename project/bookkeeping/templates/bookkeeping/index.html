@@ -18,9 +18,9 @@
 
 {% block quick_add %}
 <c-quick-add>
-    <c-quick-add.pill url="{% url 'bookkeeping:accounts_worth_new' %}" tab="overview">{% translate 'Accounts fact' %}</c-quick-add.pill>
-    <c-quick-add.pill url="{% url 'bookkeeping:savings_worth_new' %}" tab="funds">{% translate 'Funds fact' %}</c-quick-add.pill>
-    <c-quick-add.pill url="{% url 'bookkeeping:pensions_worth_new' %}" tab="funds">{% translate 'Pensions fact' %}</c-quick-add.pill>
+    <c-quick-add.pill action="accounts_worth" tab="overview" />
+    <c-quick-add.pill action="savings_worth" tab="funds" />
+    <c-quick-add.pill action="pensions_worth" tab="funds" />
 </c-quick-add>
 {% endblock quick_add %}
 

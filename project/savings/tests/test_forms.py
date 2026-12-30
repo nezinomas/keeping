@@ -16,6 +16,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
+    TWO_DECIMALS,
     at_least,
     count_queries,
     not_a_choice,
@@ -475,10 +476,9 @@ def test_saving_date_after_the_parent_closed(
             {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
             id="zero",
         ),
-        # a sum under a cent is saved as 0
         pytest.param(
             {"price": "0.009", "fee": ""},
-            {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]},
+            {"price": [TWO_DECIMALS]},
             id="under_a_cent",
         ),
         pytest.param(

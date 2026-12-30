@@ -1,10 +1,13 @@
 from datetime import date, timedelta
+from urllib.parse import urlparse
 
 import pytest
 import time_machine
+from django.conf import settings
 from django.urls import reverse
 from parameterized import parameterized
 
+from ...accounts.models import Account
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.browser import (
@@ -12,11 +15,18 @@ from ...core.tests.browser import (
     FAILED_POSTS,
     TOOLTIP_ON_THE_FIRST,
     TOOLTIP_SPAN,
+    TOP_IS_SEEN,
     Browser,
 )
-from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, at_least
+from ...core.tests.utils import (
+    MONEY_TOO_LARGE,
+    REQUIRED,
+    STALE,
+    TWO_DECIMALS,
+    at_least,
+)
 from ...journals.models import Journal
-from ..models import Expense
+from ..models import Expense, ExpenseName
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
 from .receipts.pdfs import FIXTURES
 
@@ -40,6 +50,21 @@ COUNT_CHART_LOADS = (
     "window.draws = 0;"
     " Highcharts.addEvent(Highcharts.Chart, 'load', () => window.draws++);"
 )
+
+
+# the id of the dialog an element is drawn in
+DIALOG_AROUND = "element => element.closest('dialog')?.id"
+
+
+IMAGE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"></svg>'
+
+
+# each day of an open date picker as "year month day"
+DAYS_IN_FULL = """days => days.map(day => {
+    const month = day.closest('.month-item');
+    const read = part => month.querySelector(`.month-item-${part}`).textContent;
+    return `${read('year')} ${read('name')} ${day.textContent}`;
+})"""
 
 
 # what each Tab's content alone draws
@@ -95,14 +120,26 @@ class Expenses(Browser):
         self.open(path)
         self._press_add_expense()
 
+    def _add_pill(self):
+        return self.page.locator(
+            f'.quick-add__bar .quick-add__pill[hx-get="{reverse("expenses:new")}"]'
+        )
+
     def _press_the_add_pill(self):
-        self.page.locator(
-            f'.quick-add__pill[hx-get="{reverse("expenses:new")}"]'
-        ).click()
+        self._add_pill().click()
 
     def _press_add_expense(self):
         self._press_the_add_pill()
         self.wait_until_idle()
+
+    def _open_an_insert_form(self):
+        self._open_add_expense(self._data_path())
+
+    def _press_escape(self):
+        self.page.keyboard.press("Escape")
+
+    def _do_nothing(self):
+        pass
 
     def _select(self, expense_type, expense_name, account):
         self._select_by_pk("expense_type", expense_type)
@@ -134,6 +171,10 @@ class Expenses(Browser):
         self.page.locator("#_close").click()
         self.wait_until_idle()
 
+    def _feedback(self, field):
+        # the field's wrapper holds it
+        return self.page.locator(f"div:has(#id_{field}) > .invalid-feedback")
+
     def _add_to_the_price(self, total):
         self.page.locator("#id_total_sum").fill(total)
         self.page.locator("#add_price").click()
@@ -148,12 +189,14 @@ class Expenses(Browser):
 
         self.page.locator("#id_quantity").press("Enter")
         self.wait_until_idle()
+        forms = self.page.locator("#mainModal .modal-form").count()
 
         self._press_escape()
         self.wait_until_idle()
 
         [expense] = self.listed_rows(COLUMNS)
-        assert (expense["type"], expense["name"], expense["price"]) == (
+        assert (forms, expense["type"], expense["name"], expense["price"]) == (
+            1,
             "Maistas",
             "Pienas",
             "123,45",
@@ -191,22 +234,19 @@ class Expenses(Browser):
             for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€", "5+")
         ]
 
-    @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_save_refuses_an_unreadable_sum(self):
-        self._fill_selects()
+    def test_a_sum_with_a_third_decimal_stays_in_its_box(self):
+        self._open_add_expense(self._index_path())
         self._add_to_the_price("5")
-        self.page.locator("#id_total_sum").fill("1.500,50")
 
-        self._press_close_submit()
+        read = []
+        for text in ("1.500", "12,345", "5+1.500", "1.500-1"):
+            self._add_to_the_price(text)
+            read.append(self._sum_read())
 
-        # first, as a save takes the form away
-        assert Expense.objects.count() == 0
-        assert self._sum_read() == (
-            "1.500,50",
-            (True, True),
-            "5.00",
-            ["Įveskite skaičių."],
-        )
+        assert read == [
+            (text, (True, True), "5.00", [TWO_DECIMALS])
+            for text in ("1.500", "12,345", "5+1.500", "1.500-1")
+        ]
 
     def _stored_prices(self):
         return list(Expense.objects.values_list("price", flat=True))
@@ -216,21 +256,35 @@ class Expenses(Browser):
         self._add_to_the_price("5")
 
     def _open_update_form_at_five(self):
-        ExpenseFactory(price=500)
+        ExpenseFactory(price=400)
         self._open_update_form()
+        self._add_to_the_price("1")
 
     @parameterized.expand(
         [
-            ("insert", _open_insert_form_at_five, "#_new", "click"),
-            ("insert_and_close", _open_insert_form_at_five, "#_close", "click"),
-            ("enter", _open_insert_form_at_five, "#id_quantity", "enter"),
-            ("update_and_close", _open_update_form_at_five, "#_close", "click"),
+            ("insert", _open_insert_form_at_five, "12,80", "#_new", "click"),
+            (
+                "insert_and_close",
+                _open_insert_form_at_five,
+                "12,80",
+                "#_close",
+                "click",
+            ),
+            ("enter", _open_insert_form_at_five, "12,80", "#id_quantity", "enter"),
+            (
+                "update_and_close",
+                _open_update_form_at_five,
+                "12,80",
+                "#_close",
+                "click",
+            ),
+            ("unreadable", _open_insert_form_at_five, "1.500,50", "#_close", "click"),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_save_adds_the_sum_left_in_the_box(self, _, open_form, target, act):
+    def test_a_save_stores_the_full_price_alone(self, _, open_form, left, target, act):
         open_form(self)
-        self.page.locator("#id_total_sum").fill("12,80")
+        self.page.locator("#id_total_sum").fill(left)
 
         if act == "click":
             self.page.locator(target).click()
@@ -238,26 +292,46 @@ class Expenses(Browser):
             self.page.locator(target).press("Enter")
         self.wait_until_idle()
 
-        assert self._stored_prices() == [1780]
+        assert self._stored_prices() == [500]
 
     @time_machine.travel("1999-1-1 10:11:12")
-    def test_a_refused_save_adds_the_sum_once(self):
-        account = AccountFactory()
-        expense_name = ExpenseNameFactory()
-        self._open_add_expense(self._data_path())
-        self._add_to_the_price("5")
-        # a text the server drew, which the box drawn empty after it must not take
-        self.page.locator("#id_total_sum").fill("5+")
-        self._press_close_submit()
+    def test_a_refused_save_keeps_the_sum_left_in_the_box(self):
+        self._fill_selects()
         self.page.locator("#id_total_sum").fill("12,80")
 
         self._press_close_submit()
-        refused = (self._stored_prices(), self._sum_read())
-        self._select(expense_name.parent, expense_name, account)
+        price_error = self._feedback("price")
+        refused = (
+            self._stored_prices(),
+            self._sum_read(),
+            (price_error.is_visible(), price_error.inner_text()),
+        )
+        self.page.locator("#add_price").click()
         self._press_close_submit()
 
-        assert refused == ([], ("", (False, False), "17.80", []))
-        assert self._stored_prices() == [1780]
+        assert refused == (
+            [],
+            ("12,80", (False, False), "0.00", []),
+            (True, at_least("0.01")),
+        )
+        assert self._stored_prices() == [1280]
+
+    @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_stored_save_empties_the_sum_it_posted(self, _, held, left):
+        self._open_insert_form_at_five()
+        # its error goes with the save
+        self._add_to_the_price("5+")
+
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        self.page.locator("#id_total_sum").fill(held)
+        save.continue_()
+        self.wait_until_idle()
+
+        assert self._stored_prices() == [500]
+        assert self._sum_read() == (left, (False, False), "0.0", [])
 
     @parameterized.expand(
         [
@@ -270,13 +344,13 @@ class Expenses(Browser):
         self, _, total, error
     ):
         self._open_insert_form_at_five()
-        self.page.locator("#id_total_sum").fill(total)
+        self._add_to_the_price(total)
 
         self._press_close_submit()
 
         # first, as a save takes the form away
         assert self._stored_prices() == []
-        price_error = self.page.locator("div:has(> #id_price) > .invalid-feedback")
+        price_error = self._feedback("price")
         assert (price_error.is_visible(), price_error.inner_text()) == (True, error)
 
     def test_a_readable_sum_is_added_to_the_price(self):
@@ -293,6 +367,12 @@ class Expenses(Browser):
             "010",
             "5*3",
             "5/0,5",
+            # a weight times a price per kilogram: 4,48155
+            "0,345*12,99",
+            "12,99*0,345",
+            "2*-1,125",
+            "3,375/1,5",
+            "1,5/0,125",
             "1 500 €",
             "",
         ):
@@ -309,8 +389,13 @@ class Expenses(Browser):
                 "33.30",
                 "48.30",
                 "58.30",
-                "1558.30",
-                "1558.30",
+                "62.78",
+                "67.26",
+                "65.01",
+                "67.26",
+                "79.26",
+                "1579.26",
+                "1579.26",
             )
         ]
 
@@ -349,22 +434,19 @@ class Expenses(Browser):
 
         self._press_close_submit()
 
-        errors = {
-            # the field's wrapper holds its feedback
-            field: self.page.locator(
-                f"div:has(#id_{field}) > .invalid-feedback"
-            ).inner_text()
+        feedback = {
+            field: self._feedback(field)
             for field in ("expense_type", "expense_name", "price")
         }
-        # a hidden modal's texts still read: the errors are read in an open one
-        assert (self._modal_display(), errors) == (
-            "block",
-            {
-                "expense_type": REQUIRED,
-                "expense_name": REQUIRED,
-                "price": at_least("0.01"),
-            },
-        )
+        errors = {
+            field: (error.is_visible(), error.inner_text())
+            for field, error in feedback.items()
+        }
+        assert errors == {
+            "expense_type": (True, REQUIRED),
+            "expense_name": (True, REQUIRED),
+            "price": (True, at_least("0.01")),
+        }
 
     @parameterized.expand([("lt", "sausis"), ("en", "January")])
     @time_machine.travel("1999-1-1 10:11:12")
@@ -378,7 +460,7 @@ class Expenses(Browser):
 
         # Litepicker renders its month while hidden: the name is read in an open picker
         name = self.page.locator(".litepicker .month-item-name")
-        assert (name.is_visible(), name.inner_text()) == (True, month)
+        assert (name.is_visible(), name.text_content()) == (True, month)
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_reopened_form_leaves_one_date_picker(self):
@@ -390,12 +472,286 @@ class Expenses(Browser):
         self.page.locator("#id_date").click()
 
         names = [
-            picker.locator(".month-item-name")
+            (name.is_visible(), name.text_content(), name.evaluate(DIALOG_AROUND))
             for picker in self.page.locator(".litepicker").all()
+            for name in [picker.locator(".month-item-name")]
         ]
-        assert [(name.is_visible(), name.inner_text()) for name in names] == [
-            (True, "sausis")
+        self._pick_the_15th()
+
+        assert (names, self.page.locator("#id_date").input_value()) == (
+            [(True, "sausis", "mainModalContainer")],
+            "1999-01-15",
+        )
+
+    # a text that is no date stays for the form to refuse; Litepicker cannot pick from
+    # the last two, slips of a year
+    @parameterized.expand(
+        [
+            ("a_date", "1999-05-05", ["1999 gegužė 5"]),
+            ("cleared", "", []),
+            ("no_date", "1999-02-31", []),
+            ("long_past", "1926-05-05", []),
+            ("five_digits", "19990-05-05", []),
         ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_typed_text_outlives_its_open_picker(self, _, typed, chosen):
+        self._open_add_expense(self._index_path())
+        field = self.page.locator("#id_date")
+        field.click()
+        field.fill(typed)
+
+        self.page.locator("#mainModal .modal-header").click()
+        left = (field.input_value(), self.page.locator(".litepicker").is_visible())
+        field.click()
+
+        days = self.page.locator(".litepicker .day-item.is-start-date")
+        assert (left, days.evaluate_all(DAYS_IN_FULL)) == ((typed, False), chosen)
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_day_picked_over_a_date_long_past_is_the_day_pressed(self):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+        self.page.locator("#id_date").fill("1926-05-05")
+        # not today, which the broken pick wrote
+        day = self.page.locator(".litepicker .day-item:not(.is-today)").first
+        pressed = day.evaluate(
+            "day => new Date(Number(day.dataset.time)).toLocaleDateString('sv')"
+        )
+
+        day.click()
+
+        assert self.page.locator("#id_date").input_value() == pressed
+
+    # the account left empty has the form drawn anew; the server reads the second as
+    # 6 May
+    @parameterized.expand([("no_date", "1999-02-31", 1), ("dotted", "06.05.1999", 0)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_forms_date_is_drawn_as_typed(self, _, typed, date_errors):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").fill(typed)
+
+        self._press_close_submit()
+        errors = [self._feedback(field).count() for field in ("date", "account")]
+        self.page.locator("#id_date").click()
+
+        assert (
+            errors,
+            self.page.locator("#id_date").input_value(),
+            self.page.locator(".litepicker .day-item.is-start-date").count(),
+        ) == ([date_errors, 1], typed, 0)
+
+    # each act redraws the picker, and with it what held the focus
+    @parameterized.expand(
+        [
+            ("a_day", ".day-item >> text=/^15$/", "id_date", "1999-01-15", "sausis"),
+            (
+                "previous_month",
+                ".button-previous-month",
+                "button-previous-month",
+                "1999-01-01",
+                "gruodis",
+            ),
+            (
+                "next_month",
+                ".button-next-month",
+                "button-next-month",
+                "1999-01-01",
+                "vasaris",
+            ),
+            (
+                "the_day_after",
+                ".day-item >> text=/^15$/",
+                "id_date",
+                "1999-01-16",
+                "sausis",
+                ["ArrowRight", "Enter"],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_enter_in_the_date_picker_keeps_the_focus(
+        self, _, start, focused, value, month, keys=("Enter",)
+    ):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+
+        self.page.locator(f".litepicker {start}").focus()
+        for key in keys:
+            self.page.keyboard.press(key)
+
+        assert (
+            self.page.evaluate(
+                "() => document.activeElement.id || document.activeElement.className"
+            ),
+            self.page.locator("#id_date").input_value(),
+            self.page.locator(".litepicker .month-item-name").text_content(),
+        ) == (focused, value, month)
+
+    # the second keydown is the key's own repeat, on the field the pick gave the focus
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_enter_held_on_a_day_saves_no_form(self):
+        self._open_add_expense(self._index_path())
+        asked = self._watch_requests(reverse("expenses:new"))
+        self.page.locator("#id_date").click()
+        self.page.locator(".litepicker .day-item >> text=/^15$/").focus()
+
+        for _ in range(2):
+            self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (asked, self.page.locator("#id_date").input_value()) == (
+            [],
+            "1999-01-15",
+        )
+
+    def _focus_the_quantity(self):
+        self.page.locator("#id_quantity").focus()
+
+    def _press_the_next_month(self):
+        self.page.locator(".litepicker .button-next-month").click()
+
+    @parameterized.expand(
+        [
+            ("on_another_field", _focus_the_quantity, "id_quantity"),
+            ("on_nothing", _press_the_next_month, "id_date"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_escape_returns_only_a_focus_no_field_has(self, _, act, expected):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+        act(self)
+
+        self._press_escape()
+
+        assert (
+            self.page.locator(".litepicker").is_visible(),
+            self.page.evaluate("() => document.activeElement.id"),
+        ) == (False, expected)
+
+    def _leave_the_picker_a_month_on(self):
+        self.page.locator("#id_date").click()
+        self.page.locator(".litepicker .button-next-month").click()
+        self._press_escape()
+
+    @parameterized.expand(
+        [
+            ("a_date", "1999-05-05", _leave_the_picker_a_month_on, "is-start-date"),
+            ("today", "", _leave_the_picker_a_month_on, "is-today"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_down_arrow_opens_the_date_picker_on_its_day(
+        self, _, typed, before, expected
+    ):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").fill(typed)
+        before(self)
+
+        self.page.locator("#id_date").press("ArrowDown")
+
+        assert self.page.locator(f".litepicker .{expected}:focus").count() == 1
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_escape_closes_an_open_date_picker_before_its_form(self):
+        self._open_add_expense(self._index_path())
+        self.page.locator("#id_date").click()
+        # the focus in the picker, which goes with it
+        self.page.locator(".litepicker .button-next-month").press("Enter")
+
+        states = []
+        for _ in range(2):
+            # held, a key repeats: one press all the same
+            self.page.keyboard.down("Escape")
+            self.page.keyboard.down("Escape")
+            self.page.keyboard.up("Escape")
+            self.wait_two_frames()
+            states.append(
+                (
+                    self.page.locator(".litepicker").is_visible(),
+                    self._open_dialogs(),
+                    self.page.evaluate("() => document.activeElement.id"),
+                )
+            )
+
+        assert states[0] == (False, ["mainModalContainer"], "id_date")
+        assert states[1][:2] == (False, [])
+
+    @parameterized.expand(
+        [
+            ("lt", "Ankstesnis mėnesis", "Kitas mėnuo"),
+            ("en", "Previous month", "Next month"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_month_steps_are_named_in_the_journals_language(
+        self, lang, previous, following
+    ):
+        Journal.objects.update(lang=lang)
+        self._open_add_expense(self._index_path())
+
+        self.page.locator("#id_date").click()
+
+        steps = [
+            self.page.locator(f".litepicker .{step}").and_(
+                self.page.get_by_role("link", name=name, exact=True)
+            )
+            for step, name in [
+                ("button-previous-month", previous),
+                ("button-next-month", following),
+            ]
+        ]
+        assert [step.is_visible() for step in steps] == [True, True]
+
+    def _pick_the_15th(self):
+        days = self.page.locator(".litepicker .day-item")
+        # the first: a second picker's day would throw before the test counts them
+        days.get_by_text("15", exact=True).first.click()
+
+    def _leave_a_form_of_the_launcher(self):
+        url = reverse("expenses:new")
+        # not a pointer: the launcher's row is hidden until the list opens
+        self.page.locator(f'#launcher button[hx-get="{url}"]').evaluate(
+            "b => b.click()"
+        )
+        self.wait_until_idle()
+        self._press_escape()
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+
+    # the page's own field, in no dialog; a form opened over it draws every picker anew
+    @parameterized.expand(
+        [
+            ("as_loaded", _do_nothing),
+            ("after_a_form", _leave_a_form_of_the_launcher),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_receipts_date_is_picked_on_its_page(self, _, before):
+        self.open(reverse("expenses:import"))
+        before(self)
+
+        self.page.locator("#id_receipt_date").click()
+        shown = [p.is_visible() for p in self.page.locator(".litepicker").all()]
+        self._pick_the_15th()
+
+        assert (shown, self.page.locator("#id_receipt_date").input_value()) == (
+            [True],
+            "1999-01-15",
+        )
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_receipts_date_typed_after_a_form_reaches_no_destroyed_picker(self):
+        errors = self.watch_page_errors()
+        self.open(reverse("expenses:import"))
+        self._leave_a_form_of_the_launcher()
+
+        self.page.locator("#id_receipt_date").fill("1999-05-05")
+
+        assert (errors, self.page.locator("#id_receipt_date").input_value()) == (
+            [],
+            "1999-05-05",
+        )
 
     # the search re-renders the whole tab, the form with it, so the card comes back
     # closed
@@ -482,8 +838,8 @@ class Expenses(Browser):
     # keeps its "€" (Q18.14); a faded bar's tooltip says it is not averaged (Q18.3)
     @time_machine.travel("1999-06-15 10:11:12")
     def test_the_search_charts_words_read_whole_euros(self):
-        for year in (1998, 1999):
-            ExpenseFactory(date=date(year, 1, 1), price=1234, remark="xxxx")
+        for year, price in ((1998, 1234), (1999, 567800)):
+            ExpenseFactory(date=date(year, 1, 1), price=price, remark="xxxx")
         self._search("xxxx")
 
         tooltips = [
@@ -505,7 +861,7 @@ class Expenses(Browser):
         assert (tooltips, rule) == (
             [
                 ["<b>1998</b>", "Suma: <b>12€</b>"],
-                ["<b>1999</b>", "Suma: <b>12€</b>", "neįskaičiuota į vidurkį"],
+                ["<b>1999</b>", "Suma: <b>5.678€</b>", "neįskaičiuota į vidurkį"],
             ],
             ["Vidurkis per metus: 12€"],
         )
@@ -562,8 +918,8 @@ class Expenses(Browser):
             [expense["price"] for expense in self.listed_rows(COLUMNS)],
         ) == ("2", ["1,04", "1,03", "1,02", "1,01", "1,00"])
 
-    def _modal_display(self):
-        return self.style_of("#mainModalContainer", "display")
+    def _modal_is_open(self):
+        return self.page.locator("#mainModalContainer").evaluate("d => d.open")
 
     def _add_to_the_price_the_form_holds(self):
         ExpenseFactory(price=112)
@@ -601,38 +957,321 @@ class Expenses(Browser):
         self.page.locator("#mainModalContainer").click(position={"x": 5, "y": 5})
 
     def _press_the_close_button(self):
-        # the header's, before the footer's Close
-        self.page.locator("#mainModal .modal-close").first.click()
+        self.page.locator("#mainModal .modal-header button").click()
 
-    def _press_escape(self):
-        self.page.keyboard.press("Escape")
+    def _press_the_footers_close(self):
+        footer = self.page.locator("#mainModal .modal-footer")
+        footer.get_by_role("button", name="Uždaryti", exact=True).click()
 
-    def _take_no_way_out(self):
-        pass
+    # the pill of the page behind, by the keyboard: the modal covers it from a pointer
+    def _press_the_add_pill_behind(self):
+        self._add_pill().evaluate("pill => pill.focus()")
+        self.page.keyboard.press("Enter")
 
-    # (the modal's display, its forms) once the update form is open and a way out
-    # is taken, or none
+    # (whether the modal is open, its forms, the new forms asked for) once the update
+    # form is open and a way out is taken, or none
     @parameterized.expand(
         [
-            ("backdrop", _click_the_backdrop, ("none", 0)),
-            ("button", _press_the_close_button, ("none", 0)),
-            ("escape", _press_escape, ("none", 0)),
-            ("save", _press_close_submit, ("none", 0)),
-            ("opened", _take_no_way_out, ("block", 1)),
+            ("backdrop", _click_the_backdrop, (False, 0, [])),
+            ("button", _press_the_close_button, (False, 0, [])),
+            ("escape", _press_escape, (False, 0, [])),
+            ("save", _press_close_submit, (False, 0, [])),
+            ("opened", _do_nothing, (True, 1, [])),
+            ("behind", _press_the_add_pill_behind, (True, 1, [])),
+            ("footer", _press_the_footers_close, (False, 0, [])),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")
     def test_the_modal_stays_open_until_a_way_out_closes_it(self, _, act, expected):
         ExpenseFactory()
         self._open_update_form()
+        asked = self._watch_requests(reverse("expenses:new"))
 
         act(self)
         self.wait_until_idle()
 
         assert (
-            self._modal_display(),
+            self._modal_is_open(),
             self.page.locator("#mainModal .modal-form").count(),
+            asked,
         ) == expected
+
+    def _centre_of(self, locator):
+        box = locator.bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    # a click lands on the element around both of its ends: here the dialog itself
+    @parameterized.expand([("out_of_a_field", False), ("into_a_field", True)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_drag_over_a_dialogs_edge_keeps_its_form(self, _, is_inward):
+        self._open_an_insert_form()
+        remark = self.page.locator("#id_remark")
+        remark.fill("Rye")
+        ends = [self._centre_of(remark), (5, 5)]
+        start, end = reversed(ends) if is_inward else ends
+
+        self.page.mouse.move(*start)
+        self.page.mouse.down()
+        self.page.mouse.move(*end)
+        self.page.mouse.up()
+        self.wait_two_frames()
+
+        typed = remark.evaluate_all("fields => fields.map(field => field.value)")
+        assert (self._modal_is_open(), typed) == (True, ["Rye"])
+
+    def _click_nth(self, selector, nth):
+        """One click of a double click, the `nth`, on `selector`'s middle."""
+        self.page.mouse.move(*self._centre_of(self.page.locator(selector)))
+        self.page.mouse.down(click_count=nth)
+        self.page.mouse.up(click_count=nth)
+
+    # the form comes between the two clicks, and the second lands on what it brought:
+    # the backdrop, or a button drawn over the opener
+    @parameterized.expand(
+        [
+            ("the_backdrop", ".lead-cell__link", ".lead-cell__link", _do_nothing),
+            ("delete", ".lead-cell__bin", "#_close", _do_nothing),
+            (
+                "its_tab_drawn_anew",
+                ".lead-cell__link",
+                ".lead-cell__link",
+                Browser.reload_the_tab,
+            ),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_an_opener_leaves_its_form(
+        self, _, opener, under, between
+    ):
+        ExpenseFactory()
+        self.open(self._data_path())
+
+        self._click_nth(opener, 1)
+        self.page.locator("#mainModal .modal-form").wait_for()
+        between(self)
+        self._click_nth(under, 2)
+        self.wait_until_idle()
+
+        in_form = "() => document.activeElement.closest('.modal-form') !== null"
+        assert (
+            self._modal_is_open(),
+            Expense.objects.count(),
+            self.page.evaluate(in_form),
+        ) == (True, 1, True)
+
+    def _let_enter_go(self):
+        self.page.keyboard.up("Enter")
+
+    # the delete form opens with the focus on its button
+    @parameterized.expand(
+        [
+            ("held", _do_nothing, (True, 1)),
+            ("pressed_again", _let_enter_go, (False, 0)),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_only_a_second_press_of_enter_deletes_the_row(self, _, between, expected):
+        ExpenseFactory()
+        self.open(self._data_path())
+        self.page.locator(".lead-cell__bin").focus()
+
+        self.page.keyboard.down("Enter")
+        self.page.locator("#mainModal .modal-form").wait_for()
+        between(self)
+        self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (self._modal_is_open(), Expense.objects.count()) == expected
+
+    # the second click asks again
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_opens_its_form_after_a_failed_answer(self):
+        expense = ExpenseFactory()
+        self.open(self._data_path())
+        self.page.route(
+            f"**{reverse('expenses:update', args=[expense.pk])}",
+            lambda route: route.fulfill(status=500, body="error"),
+            times=1,
+        )
+
+        self._click_nth(".lead-cell__link", 1)
+        self.wait_until_idle()
+        self._click_nth(".lead-cell__link", 2)
+        self.wait_until_idle()
+
+        assert self._modal_is_open()
+
+    # only a dialog's coming takes the second click
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_acts_twice_though_its_tab_is_drawn_anew(self):
+        self.open(self._data_path())
+        self.page.evaluate(
+            "() => { window.clicks = 0;"
+            " document.addEventListener('click', () => window.clicks++); }"
+        )
+
+        self._click_nth("#tab_content", 1)
+        self.reload_the_tab()
+        self._click_nth("#tab_content", 2)
+
+        assert self.page.evaluate("() => window.clicks") == 2
+
+    # the opener's own press is over by then; a screen reader's click comes with no
+    # mouse or key before it
+    @parameterized.expand(
+        [
+            ("double_click", lambda box: box.dblclick(), 2),
+            ("screen_reader", lambda box: box.evaluate("box => box.click()"), 1),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_later_press_in_an_opened_form_lands(self, _, press, expected):
+        self._open_an_insert_form()
+        clicks = (
+            "window.clicks = 0; box.addEventListener('click', () => window.clicks++);"
+        )
+        box = self.page.locator("#id_exception")
+        box.evaluate(f"box => {{ {clicks} }}")
+
+        press(box)
+
+        assert self.page.evaluate("() => window.clicks") == expected
+
+    def _watch_requests(self, path):
+        """The requests to `path` from now on, each by its method."""
+        asked = []
+
+        def note(request):
+            if urlparse(request.url).path == path:
+                asked.append(request.method)
+
+        self.page.on("request", note)
+        return asked
+
+    @parameterized.expand(
+        [
+            ("button", _press_the_close_button),
+            ("backdrop", _click_the_backdrop),
+            ("escape", _press_escape),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_closed_after_an_insert_refreshes_the_table(self, _, leave):
+        self._open_insert_form_at_five()
+        self._submit_new()
+        asked = self._watch_requests(self._data_path())
+
+        leave(self)
+        self.wait_until_idle()
+
+        assert (
+            asked,
+            [row["price"] for row in self.listed_rows(COLUMNS)],
+        ) == (["GET"], ["5,00"])
+
+    # `close` is heard after the call: by then the dialog may hold the next form
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_modal_opened_again_at_once_keeps_its_form(self):
+        ExpenseFactory()
+        self._open_update_form()
+
+        self.page.locator("#mainModalContainer").evaluate(
+            "modal => { modal.close(); modal.showModal(); }"
+        )
+        self.wait_two_frames()
+
+        assert (
+            self._modal_is_open(),
+            self.page.locator("#mainModal .modal-form").count(),
+        ) == (True, 1)
+
+    def _scroll_the_dialog(self, to):
+        self.page.locator("#mainModalContainer").evaluate(
+            f"dialog => dialog.scrollTo(0, {to})"
+        )
+        self.wait_two_frames()
+
+    def _leave_the_price_out(self):
+        name = ExpenseName.objects.get()
+        self._select(name.parent, name, Account.objects.get())
+        self._scroll_the_dialog("0")
+
+    def _leave_every_field_out(self):
+        self._scroll_the_dialog("dialog.scrollHeight")
+
+    def _submit_and_leave(self):
+        self.race(
+            reverse("expenses:new"),
+            self.page.locator("#_new").click,
+            self._press_escape,
+            "() => !document.querySelector('#mainModalContainer').open",
+        )
+
+    # the late answer opens the closed dialog again
+    @parameterized.expand(
+        [
+            ("below", _leave_the_price_out, lambda self: self._submit_new()),
+            ("above", _leave_every_field_out, lambda self: self._submit_new()),
+            ("answered_late", _leave_the_price_out, _submit_and_leave),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_refused_save_shows_its_first_error(self, _, fill, save):
+        AccountFactory()
+        ExpenseNameFactory()
+        self.page.set_viewport_size({"width": 1280, "height": 400})
+        self._open_an_insert_form()
+        fill(self)
+
+        save(self)
+        self.wait_two_frames()
+
+        error = self.page.locator("#mainModal .invalid-feedback").first
+        assert error.evaluate(TOP_IS_SEEN)
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_opens_at_its_top_not_where_the_last_was_left(self):
+        ExpenseFactory()
+        self.page.set_viewport_size({"width": 1280, "height": 400})
+        self._open_update_form()
+        self._scroll_the_dialog("dialog.scrollHeight")
+        first_field = self.page.locator("#id_date")
+        left = first_field.evaluate(TOP_IS_SEEN)
+        self._press_escape()
+
+        self._press_edit()
+        self.wait_two_frames()
+
+        assert (left, first_field.evaluate(TOP_IS_SEEN)) == (False, True)
+
+    def _open_a_delete_form(self):
+        ExpenseFactory()
+        self.open(self._data_path())
+        self.page.locator(".lead-cell__bin").click()
+        self.wait_until_idle()
+
+    def _save_a_form_with_no_account_by_enter(self):
+        self._open_an_insert_form()
+        self.page.locator("#id_quantity").press("Enter")
+        self.wait_until_idle()
+        self.page.locator("#mainModal .invalid-feedback").first.wait_for()
+
+    # a new form's own box: a stray Enter presses nothing there, and no phone opens its
+    # keyboard
+    @parameterized.expand(
+        [
+            ("insert", _open_an_insert_form, "generic-form"),
+            ("delete", _open_a_delete_form, "_close"),
+            ("refused", _save_a_form_with_no_account_by_enter, "id_quantity"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_opened_form_holds_the_focus(self, _, open_form, focused):
+        self.focus_dialogs_as_firefox()
+
+        open_form(self)
+
+        assert self.page.evaluate("() => document.activeElement.id") == focused
 
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_double_click_on_insert_stores_one_row(self):
@@ -645,8 +1284,18 @@ class Expenses(Browser):
         stored = Expense.objects.values_list("price", "quantity")
         assert list(stored) == [(500, 1)]
 
-    def _open_an_insert_form(self):
-        self._open_add_expense(self._data_path())
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_delete_asks_once(self):
+        self._open_a_delete_form()
+        asked = self._watch_requests(
+            reverse("expenses:delete", args=[Expense.objects.get().pk])
+        )
+
+        # both clicks before the first one's answer
+        self.page.locator("#_close").evaluate("b => { b.click(); b.click(); }")
+        self.wait_until_idle()
+
+        assert (asked, Expense.objects.count()) == (["POST"], 0)
 
     def _open_an_insert_form_after_a_save(self):
         self._open_insert_form_at_five()
@@ -742,6 +1391,74 @@ class Expenses(Browser):
 
         assert (failed, self._stored_prices()) == ([], [500])
 
+    def _change_the_csrf_cookie(self):
+        self.page.context.add_cookies(
+            [
+                {
+                    "name": settings.CSRF_COOKIE_NAME,
+                    "value": "a" * 32,
+                    "url": self.live_server_url,
+                }
+            ]
+        )
+
+    def _fail_each_save(self):
+        self.page.route(
+            f"**{reverse('expenses:new')}", dict(FAILED_POSTS)["server_error"]
+        )
+
+    def _alerts_shown(self):
+        return [
+            alert.inner_text()
+            for alert in self.page.locator("#mainModal .alert").all()
+            if alert.is_visible()
+        ]
+
+    def _pick_no_type(self):
+        # the type's names arrive over htmx, an answer that is no save's
+        self.page.locator("#id_expense_type").select_option(value="")
+        self.wait_until_idle()
+
+    @parameterized.expand(
+        [
+            ("stale_token", _change_the_csrf_cookie, [STALE]),
+            ("server_error", _fail_each_save, []),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_stale_token_is_named_in_the_form(self, _, refuse, alerts):
+        self._open_insert_form_at_five()
+        refuse(self)
+
+        self._submit_new()
+        self._submit_new()
+        self._pick_no_type()
+
+        assert (
+            self._alerts_shown(),
+            self.page.locator("#id_price").input_value(),
+            self._stored_prices(),
+        ) == (alerts, "5.00", [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_save_stored_after_a_refused_token_drops_its_line(self):
+        self._open_insert_form_at_five()
+        self.page.route(
+            f"**{reverse('expenses:new')}",
+            lambda route: route.fulfill(status=403, body="refused"),
+            times=1,
+        )
+
+        self._submit_new()
+        refused = self._alerts_shown()
+        self._submit_new()
+
+        assert (refused, self._alerts_shown(), self._stored_prices()) == (
+            [STALE],
+            [],
+            [500],
+        )
+
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_field_emptied_after_a_refused_save_stays_empty(self):
         self._open_add_expense(self._data_path())
@@ -804,13 +1521,47 @@ class Expenses(Browser):
 
     def _open_the_data_tab_with_a_receipt(self):
         ExpenseFactory(attachment="receipt.jpg")
-        # from Apžvalga, so imgModal's container arrives with the Duomenys swap
+
         self.open(self._index_path())
         self.click_tab("data")
 
     def _press_image(self):
         self.page.locator('button[hx-target="#imgModal"]').click()
         self.wait_until_idle()
+
+    def _serve_the_image(self):
+        self.page.route(
+            "**/media/receipt.jpg",
+            lambda route: route.fulfill(content_type="image/svg+xml", body=IMAGE),
+        )
+
+    def _hold_the_image(self):
+        # never answered
+        self.page.route("**/media/receipt.jpg", lambda route: None)
+
+    # the tests' media folder holds no receipt
+    @parameterized.expand(
+        [
+            ("missing", _do_nothing, ["Paveikslėlio atidaryti nepavyko."], False),
+            ("on_its_way", _hold_the_image, ["Paveikslėlis įkeliamas…"], False),
+            ("drawn", _serve_the_image, [], True),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_image_dialog_says_why_it_shows_no_image(
+        self, _, answer, lines, is_drawn
+    ):
+        answer(self)
+        self._open_the_data_tab_with_a_receipt()
+
+        self._press_image()
+        self.wait_two_frames()
+
+        shown = self.page.locator("#imgModal p").and_(self.page.locator(":visible"))
+        assert (
+            shown.all_inner_texts(),
+            self.page.locator("#imgModal img").is_visible(),
+        ) == (lines, is_drawn)
 
     def _close_image(self):
         self.page.locator("#imgModal .modal-close").click()
@@ -849,13 +1600,175 @@ class Expenses(Browser):
 
         assert self._image_modal_state() == expected
 
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_closed_image_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self._open_the_data_tab_with_a_receipt()
+        self._press_image()
+
+        self._close_image()
+        self.wait_two_frames()
+
+        assert (self._image_modal_state()["shown"], errors) == (False, [])
+
+    # the page's first press: the dialog is still empty
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_failed_image_dialog_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self._open_the_data_tab_with_a_receipt()
+        self.page.route(
+            f"**{reverse('core:modal_image')}",
+            lambda route: route.fulfill(status=500, body="error"),
+        )
+
+        self._press_image()
+        self.wait_two_frames()
+
+        assert (self._open_dialogs(), errors) == ([], [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_the_last_receipt_pressed_is_the_one_shown(self):
+        for receipt in ("milk.jpg", "beer.jpg"):
+            ExpenseFactory(attachment=receipt)
+        self.open(self._index_path())
+        self.click_tab("data")
+
+        def press(receipt):
+            return lambda: self.page.locator(f'button[data-url$="{receipt}"]').click()
+
+        self.race(
+            reverse("core:modal_image"),
+            press("milk.jpg"),
+            press("beer.jpg"),
+            "() => document.querySelector('#imgModalContainer').open",
+        )
+
+        assert self._image_modal_state() == {"image": ["beer.jpg"], "shown": True}
+
+    # a save answered late redraws the Tab under the image
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_open_image_outlives_its_tab_drawn_anew(self):
+        self._open_the_data_tab_with_a_receipt()
+        self._press_image()
+        asked = self._watch_requests(self._data_path())
+
+        self.reload_the_tab()
+
+        assert (asked, self._image_modal_state()) == (
+            ["GET"],
+            {"image": ["receipt.jpg"], "shown": True},
+        )
+
+    def _press_the_date(self):
+        self.page.locator(".lead-cell__link").click()
+
+    def _open_dialogs(self):
+        return self.page.locator("dialog[open]").evaluate_all(
+            "dialogs => dialogs.map(dialog => dialog.id)"
+        )
+
+    # its answer comes after another act's: the Tab drawn anew, or a form opened,
+    # which was asked for last
+    @parameterized.expand(
+        [
+            (
+                "after_a_reload",
+                Browser.send_reload,
+                "() => !document.querySelector('#tab_content table[data-old]')",
+                (["imgModalContainer"], ["receipt.jpg"]),
+            ),
+            (
+                "after_a_form",
+                _press_the_date,
+                "() => document.querySelector('#mainModalContainer').open",
+                (["mainModalContainer"], []),
+            ),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_late_image_opens_unless_a_form_was_asked_for_since(
+        self, _, act, drawn, expected
+    ):
+        self._open_the_data_tab_with_a_receipt()
+
+        self.race(
+            reverse("core:modal_image"),
+            self.page.locator('button[hx-target="#imgModal"]').click,
+            lambda: act(self),
+            drawn,
+        )
+
+        assert (self._open_dialogs(), self._image_modal_state()["image"]) == expected
+
+    # the row's own double click opens its form
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_double_click_on_image_opens_it_alone(self):
+        self._open_the_data_tab_with_a_receipt()
+        asked = self._watch_requests(reverse("core:modal_image"))
+
+        # both clicks before the first one's answer
+        self.race(
+            reverse("core:modal_image"),
+            self.page.locator('button[hx-target="#imgModal"]').dblclick,
+            self.wait_two_frames,
+            "() => true",
+        )
+
+        assert (asked, self._open_dialogs()) == (["GET"], ["imgModalContainer"])
+
+    # on a phone an open date picker stops the page's scroll
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_form_closed_over_its_date_picker_lets_the_page_scroll(self):
+        self.open_at(self._data_path(), 360)
+        self.page.locator(
+            f'.quick-add__phone-pill[hx-get="{reverse("expenses:new")}"]'
+        ).click()
+        self.wait_until_idle()
+        self.page.locator("#id_date").click()
+        held = self.page.locator("body.litepicker-open")
+        opened = held.count()
+
+        # by a key: the phone picker's backdrop covers the button
+        self.page.locator("#mainModal .modal-header button").press("Enter")
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+
+        assert (opened, held.count()) == (1, 0)
+
+    # a save answered late closes the form, or draws it anew with its errors, over a
+    # picker no press or key has hidden
+    @parameterized.expand(
+        [("stored", "1", _do_nothing), ("refused", "", _press_escape)]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_late_save_over_an_open_date_picker_lets_the_page_scroll(
+        self, _, quantity, leave
+    ):
+        ExpenseFactory()
+        self.page.set_viewport_size({"width": 360, "height": 1000})
+        self._open_update_form()
+        self.page.locator("#id_quantity").fill(quantity)
+
+        self.race(
+            reverse("expenses:update", args=[Expense.objects.get().pk]),
+            lambda: self.page.locator("#_close").click(),
+            lambda: self.page.locator("#id_date").click(),
+            "() => document.body.classList.contains('litepicker-open')",
+        )
+        leave(self)
+        self.wait_two_frames()
+
+        assert (
+            self._open_dialogs(),
+            self.page.locator("body.litepicker-open").count(),
+        ) == ([], 0)
+
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
 
     def _open_the_review(self, shop):
         AccountFactory()
         self.open(reverse("expenses:import"))
-        self.page.locator("#id_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
+        self.page.locator("#id_receipt_pdf").set_input_files(FIXTURES / f"{shop}.pdf")
         self.page.locator("#upload button").click()
         self.wait_until_idle()
 
@@ -914,10 +1827,11 @@ class Expenses(Browser):
             (
                 "below_zero",
                 "maxima",
-                [(0, "-5,00"), (1, "-0,019")],
+                [(0, "-5,00"), (1, "-0,01")],
                 ("5,02", "", [True]),
             ),
-            # each text the server refuses counts nothing, and " 1,00 " it reads
+            # each text the server refuses counts nothing; it reads " 1,00 " and
+            # "5,00 €"
             (
                 "unread_by_the_server",
                 "maxima",
@@ -930,8 +1844,10 @@ class Expenses(Browser):
                     (5, "0B1"),
                     (6, "0o7"),
                 ],
-                ("1,00", "", [True]),
+                ("6,00", "", [True]),
             ),
+            ("an_exponent", "maxima", [(0, "1e1")], ("11,62", "", [True])),
+            ("a_third_decimal", "maxima", [(0, "1.500")], ("11,62", "", [True])),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(
@@ -944,11 +1860,12 @@ class Expenses(Browser):
 
         assert self._review_totals() == expected
 
-    # the field drops a stray key after the browser's `input`, and the total follows it;
-    # an amount with two marks stays whole, for the server to refuse
+    # the field drops the euro sign after the browser's `input`, and the total follows
+    # it; any other mark stays, for the server to refuse
     @parameterized.expand(
         [
-            ("a_letter", "12,80a", "12.80", "81,35"),
+            ("a_letter", "12,80a", "12.80a", "68,55"),
+            ("the_euro_sign", "€12,80", "12.80", "81,35"),
             ("a_thousands_dot", "1.500,50", "1.500.50", "68,55"),
         ]
     )
@@ -1136,14 +2053,6 @@ class Expenses(Browser):
                     "#tab_content .pagination a", has_text="2"
                 ).click(),
             ),
-            (
-                "reload",
-                "data",
-                lambda test: None,
-                lambda test: test.page.evaluate(
-                    "() => htmx.trigger(document.body, 'reload')"
-                ),
-            ),
         ]
     )
     def test_a_controls_answer_is_drawn_over_a_tabs_late_one(
@@ -1173,6 +2082,44 @@ class Expenses(Browser):
             )
             is False
         )
+
+    # the form carries its hx-sync for its buttons and for itself
+    def test_a_tab_pressed_last_opens_over_a_late_search(self):
+        ExpenseFactory()
+        self.open(self._index_path())
+        self.click_tab("data")
+        types = "() => !!document.querySelector('#tab_content .sorted-table')"
+        self.race(
+            "/expenses/index/",
+            lambda: self.page.locator("#tab-index").click(),
+            lambda: self.race(
+                "search=maistas",
+                lambda: self._send_search("maistas"),
+                lambda: self.page.locator("#tab-types").click(),
+                types,
+            ),
+            types,
+        )
+
+        assert self.page.evaluate(types) is True
+
+    # a save's reload waits for the sort asked before it, then keeps its order
+    def test_a_reload_is_drawn_after_a_late_sort_in_its_order(self):
+        ExpenseFactory()
+        self.open(self._index_path())
+        self.click_tab("types")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            "order=this_year",
+            lambda: self.page.locator("#types-sort-this_year").click(),
+            lambda: self.page.evaluate("() => htmx.trigger(document.body, 'reload')"),
+            "() => true",
+        )
+
+        sorted_types = f"{self.live_server_url}/expenses/types/?order=this_year"
+        assert (asked, self.page.url) == ([sorted_types] * 2, sorted_types)
 
     # a control in the shown Tab cancels the clicked Tab's load: the shown one stays
     # marked open

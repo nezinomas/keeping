@@ -9,6 +9,7 @@ from django.urls import reverse
 from ....accounts.tests.factories import AccountFactory
 from ....core.lib.money_cells import NOTHING
 from ....core.tests.utils import (
+    IMAGE_MODAL,
     OPEN_TAB,
     acts_both_ways,
     both_ways,
@@ -92,12 +93,6 @@ MONTH_STEP = re.compile(
 STEP_PLACE = re.compile(rf"<div {hook('month-subnav__(before|after)')}>(</div>)?")
 # the row's own wrapper, a fragment's swapped in out of band
 MONTH_SUBNAV = re.compile(r'<div id="month-subnav"[^>]*?( hx-swap-oob="true")?>')
-# the navbar's Month item: a fragment's swapped in out of band, lit, its link and name
-NAV_MONTH = re.compile(
-    r'<div id="nav-month"( hx-swap-oob="true")?'
-    + rf"(?: {hook('(active)')})?>\s*"
-    + r'<a href="([^"]*)">\s*([^<]*?)\s*</a>'
-)
 # a months line's element, or a Month step's id
 NO_MONTHS_LINE = re.compile(
     rf'{element("[a-z]+", "filter-line")}|id="(month-step-\w+)"'
@@ -117,8 +112,10 @@ PANEL_TITLE = re.compile(
     rf"<h2 {hook('panel__title')}>([^<]*)"
     rf"(?:<span {hook('panel__aside')}>([^<]*)</span>)?</h2>"
 )
-# an element that opens the modal, by its hx-target or by a script's htmx.ajax
-MODAL_ACT = re.compile(r"<\w+\b[^>]*#mainModal[^>]*>")
+# an element that opens the modal; an attribute's value may hold a `>`
+MODAL_ACT = re.compile(
+    r'<\w+(?:[^>"]|"[^"]*")*"[^"]*#mainModal[^"]*"(?:[^>"]|"[^"]*")*>'
+)
 # Planas' Card grid, then the Plan chart's data
 CARDS_THEN_CHART = re.compile(
     rf'<div\b[^>]*{hook("(stat-cards)")}|id="(chart-plan-data)"'
@@ -173,8 +170,8 @@ OPEN_TAB_ROWS = [
     pytest.param(url, fetch, 3, OPEN_TAB.findall, [tab], id=f"{page}_open_tab")
     for page, tab, url, fetch in MONTH_PAGES
 ]
-# a GET into the Tab content replaces the one in flight, so the last click wins; a
-# fragment draws its reload before the row it draws out of band
+# a clicked GET into the Tab content replaces the one in flight, so the last click wins;
+# a fragment draws its reload before the row it draws out of band
 TAB_CONTENT_ROWS = [
     pytest.param(
         url,
@@ -200,7 +197,7 @@ def _fragment_on(today):
     return fetch
 
 
-# heading, Month steps, navbar Month item follow the month; no months line; Dienos no
+# heading and Month steps follow the month; no months line; Dienos no
 # add buttons; Planas' chart titles, months, legends, Cards above the Plan chart
 @pytest.mark.parametrize(
     "url, fetch, month, read, drawn",
@@ -374,22 +371,6 @@ def _fragment_on(today):
             MONTH_SUBNAV.findall,
             [""],
             id="month_subnav_whole_page",
-        ),
-        pytest.param(
-            "/month/plan/3/",
-            tab_fragment,
-            5,
-            NAV_MONTH.findall,
-            [(SWAPPED_ROW, "active", "/month/", "Kovas")],
-            id="nav_month_a_month_picked",
-        ),
-        pytest.param(
-            "/month/plan/3/",
-            _whole_page,
-            5,
-            NAV_MONTH.findall,
-            [("", "active", "/month/", "Kovas")],
-            id="nav_month_whole_page",
         ),
         pytest.param(
             "/month/",
@@ -607,12 +588,6 @@ def _head_rows(head):
             lambda fragment: re.findall(r"<script\b", fragment),
             [[]],
             id="no_script_in_it",
-        ),
-        pytest.param(
-            r'<div (id="imgModalContainer")[^>]*>\s*<div (id="imgModal")',
-            tuple,
-            [('id="imgModalContainer"', 'id="imgModal"')],
-            id="one_image_modal",
         ),
     ],
 )
@@ -1315,7 +1290,7 @@ def test_an_opened_day_draws_each_of_its_parts(main_user, client_logged, part):
         ),
         # a day's list sums no rows: the Day table's row above holds its totals
         "foot": [],
-        # the Dienos tab holds the one image modal, so two opened days draw no second
+        # the page holds the one image modal, so two opened days draw no second
         "image_modal": [],
     }
 
@@ -1328,9 +1303,6 @@ CELL = re.compile(r"<td([^>]*)>(.*?)</td>")
 EXPENSE_ACTS = lead_cell_forms("expenses:update", "expenses:delete")
 PDF = re.compile(r'<a role="button"[^>]* href="([^"]*)" target="([^"]*)"')
 IMAGE = re.compile(r'<button type="button"([^>]*\bdata-url="([^"]*)"[^>]*)>')
-IMAGE_MODAL = re.compile(
-    r'<div (id="imgModalContainer")[^>]*><div (id="imgModal")[^>]*></div></div>'
-)
 
 
 def _opened_day(content):

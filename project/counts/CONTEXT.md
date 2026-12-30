@@ -211,13 +211,13 @@ would only ever draw that one.
 _Avoid_: timeline, barcode, sparkline, ruler
 
 **Counter menu**:
-The control beside the Add record pill, naming the open Counter — the same place
-and the same shape as the Drink type switcher in Drinks, in a bar fixed at the
-foot of the page. It lists every Counter the user has, and under a divider the
-three acts that are about a Counter rather than about a Record: rename this one,
-delete this one, make a new one. Named a menu and not a switcher because
-switching is only half of it, and someone looking for delete will not open a
-control called a switcher.
+The control beside the Add record pill, on a phone in a row of its own over the
+bar's pills, naming the open Counter — the same place and the same shape as the
+Drink type switcher in Drinks, in a bar fixed at the foot of the page. It lists every Counter the user has, and under a divider the
+two acts that are about the open Counter rather than about a Record: rename it,
+delete it. It makes no new one: the Launcher does ([core](../core/CONTEXT.md)), as on
+every page. Named a menu and not a switcher because switching is only half of it,
+and someone looking for delete will not open a control called a switcher.
 
 It is also **the only place the page names the Counter**. There is no page header
 and the Tab row holds nothing but Tabs: a site nav, the Tabs and the content,
@@ -240,7 +240,9 @@ _Avoid_: remove, archive, clear
 The pill in the core quick-add bar at the foot of the page that opens the record
 form, with the Counter menu beside it. Named for the act. It opens the modal that
 already exists rather than submitting on its own, the same call Books' **Add book**
-makes — so the bar holds a control and a pill, and no sheet above them.
+makes — so the bar holds a control and a pill beside the Launcher's button, and no sheet
+above them. On a phone the pill is in the sheet + opens
+([core](../core/CONTEXT.md), *Quick-add*).
 _Avoid_: new button, floating button
 
 **Paper skin**:

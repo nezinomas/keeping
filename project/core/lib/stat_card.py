@@ -17,7 +17,8 @@ SIGNS = (GAIN, LOSS, "")
 
 @dataclass(frozen=True)
 class StatCard:
-    """A figure that stands on its own: no threshold behind it, no baseline."""
+    """A figure, or a word, that stands on its own: no threshold behind it, no
+    baseline."""
 
     title: str
     note: str = ""
@@ -26,6 +27,7 @@ class StatCard:
 
     value: str = ""
     unit: str = ""
+    is_word: bool = False
     show_icon = False
     improving = False
     explanation: tuple[str, ...] = ()
@@ -46,6 +48,7 @@ class EmptyStatCard:
 
     value = ""
     unit = ""
+    is_word = False
     show_icon = False
     improving = False
     explanation = ()
@@ -66,6 +69,7 @@ class ComparisonStatCard:
 
     value: str = ""
     unit: str = ""
+    is_word = False
     show_icon = True
     improving: bool = False
     explanation: tuple[str, ...] = ()
@@ -90,6 +94,7 @@ class LevelStatCard:
 
     value: str = ""
     unit: str = ""
+    is_word = False
     show_icon: bool = False
     improving: bool = False
     explanation: tuple[str, ...] = ()
@@ -113,6 +118,7 @@ class DeltaStatCard:
     edit_url = ""
     edit_label = ""
     unit = ""
+    is_word = False
     show_icon = False
     improving = False
     explanation = ()

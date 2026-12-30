@@ -14,16 +14,3 @@ from ..tabs import TABS
 )
 def test_tab_derives_its_template(name, template_name):
     assert TABS[name].template_name == template_name
-
-
-@pytest.mark.parametrize(
-    "name, reload_trigger",
-    [
-        ("index", "reloadIndex"),
-        ("periodicity", "reloadPeriodicity"),
-        ("history", "reloadHistory"),
-        ("data", "reloadData"),
-    ],
-)
-def test_tab_derives_its_trigger(name, reload_trigger):
-    assert TABS[name].reload_trigger == reload_trigger

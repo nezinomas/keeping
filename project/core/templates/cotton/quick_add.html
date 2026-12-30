@@ -1,7 +1,25 @@
+{% load i18n quick_add %}<c-vars sheet="" controls="" quick="" />
 <div class="quick-add" {{ attrs }}>
     {{ sheet }}
     <div class="quick-add__bar">
-        <c-day-of-year />
+        <div class="year-rule" style="--day: {{ yday }}; --days: {{ ydays }}">
+            {% if year_is_current %}
+            <span class="year-rule__day">{% blocktranslate with day=yday %}<b>Day {{ day }}</b>{% endblocktranslate %}</span>
+            {% endif %}
+            <span class="year-rule__rest"><span class="year-rule__length">{{ ydays }}</span></span>
+        </div>
+        {% if controls.strip %}<div class="quick-add__controls">{{ controls }}</div>{% endif %}
         <div class="quick-add__pills">{{ slot }}</div>
+        {# what a phone keeps; a page's own quick pill, drawn at every width, takes the drink's place #}
+        <div class="quick-add__pair">
+            {% add_action 'expense' page=False short=True as expense %}
+            <button type="button" class="quick-add__phone-pill"{% include "core/includes/form_press.html" with url=expense.url %}>{{ expense.short }}</button>
+            {% if quick.strip %}{{ quick }}{% else %}
+            {% add_action 'drink' page=False short=True as drink %}
+            <button type="button" class="quick-add__phone-pill"{% include "core/includes/form_press.html" with url=drink.url %}>{{ drink.short }}</button>
+            {% endif %}
+        </div>
+        <button type="button" class="quick-add__launch glyph-plus" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">{% translate 'Add' %}<kbd aria-hidden="true">Ctrl K</kbd></button>
     </div>
+    <c-launcher>{{ slot }}</c-launcher>
 </div>

@@ -2,6 +2,7 @@ from datetime import date
 
 from .lib import date as lib_date
 from .lib.translation import month_name, month_names
+from .lib.year_boundary import YearBoundary
 
 
 def years(request):
@@ -17,25 +18,24 @@ def yday(request):
     if request.user.is_authenticated:
         year = request.user.selected_year()
 
-    _yday, _ydays = lib_date.yday(year, today)
+    boundary = YearBoundary(year, today)
 
-    return {"yday": _yday, "ydays": _ydays}
-
-
-def context_months(request):
-    if not request.user.is_authenticated:
-        return {"context_months": []}
-
-    return {"context_months": lib_date.year_month_list(request.user.selected_year())}
+    return {
+        "yday": boundary.days_elapsed,
+        "ydays": lib_date.ydays(year),
+        "year_is_current": boundary.is_current,
+    }
 
 
 def context_month(request):
     if not request.user.is_authenticated:
-        return {"remembered_month_name": "", "month_names": []}
+        return {"remembered_month_name": "", "month_names": [], "month_url_name": ""}
 
     return {
         "remembered_month_name": month_name(request.user.month),
         "month_names": list(month_names().values()),
+        # the Tab a month opens; Planas hands its own over it
+        "month_url_name": "bookkeeping:month_days",
     }
 
 

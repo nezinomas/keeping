@@ -14,32 +14,28 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from ....core.tests.utils import CSRF, REQUIRED, element
+from ....core.tests.utils import (
+    CSRF,
+    ONE_BUNDLE,
+    REQUIRED,
+    STALE_LINE,
+    bundles,
+    element,
+    field_errors,
+    form_alerts,
+)
 from ....expenses.tests.factories import ExpenseTypeFactory
 from ....journals.models import Journal
 from ...models import User
 from ..factories import UserFactory
-from .utils import SIGNUP, delete_url
+from .utils import ANN_LOGIN, SIGNUP, as_ann, delete_url, year_cover
 
 pytestmark = pytest.mark.django_db
 
 
-ANN_LOGIN = {"username": "ann", "password": "ann-pass"}
-
-
-def _as_ann(user):
-    user.username = "ann"
-    user.email = "ann@ann.lt"
-    user.set_password(ANN_LOGIN["password"])
-    user.save()
-    user.journal.title = "ann's books"
-    user.journal.save()
-    return user
-
-
 @pytest.fixture
 def ann(main_user):
-    return _as_ann(main_user)
+    return as_ann(main_user)
 
 
 @pytest.fixture
@@ -50,7 +46,7 @@ def ann_logged(client, ann):
 
 def _ann_logs_in_with(year, month):
     def act(client):
-        _as_ann(UserFactory(year=year, month=month))
+        as_ann(UserFactory(year=year, month=month))
         return client.post(reverse("users:login"), ANN_LOGIN, follow=True)
 
     return act
@@ -97,6 +93,15 @@ def test_a_login_or_signup_lands_on_the_overview_filling_an_empty_year_month(
 
 LOGIN_FOOTER = re.compile(element("div", "login-footer") + r"[^>]*>(.*?)</div>", re.S)
 LINK = re.compile(r'<a href="([^"]*)">([^<]*)</a>')
+
+
+def test_a_refused_login_says_why(client, ann):
+    response = client.post(reverse("users:login"), ANN_LOGIN | {"password": "xxx"})
+
+    assert form_alerts(response.content.decode()) == [
+        "Įveskite teisingą vartotojo vardas ir slaptažodį. Abiejuose laukuose didžiosios "
+        "mažosios raidės skiriasi."
+    ]
 
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
@@ -435,14 +440,10 @@ def test_an_empty_form_is_refused_naming_each_field_required(
     request, url_name, client_of, saved_nothing, fields
 ):
     response = client_of(request).post(reverse(url_name), {})
-    errors = re.findall(
-        r'<input\b[^>]*\sname="(\w+)"[^>]*>\s*'
-        + element("div", "invalid-feedback")
-        + r"[^>]*>([^<]*)</div>",
-        response.content.decode(),
-    )
 
-    assert errors == [(field, REQUIRED) for field in fields]
+    assert field_errors(response.content.decode()) == [
+        (field, REQUIRED) for field in fields
+    ]
     assert saved_nothing()
 
 
@@ -518,7 +519,17 @@ def _stale_confirm_url():
     return url
 
 
-CLOSE_BUTTON = element("button", "button-active", "modal-close")
+CLOSE_BUTTON = (
+    element("button", "button-active", "button-quiet", "modal-close")
+    + r'(?=[^>]*\stype="button")(?![^>]*\s(?:autofocus|disabled)\b)'
+    r"[^>]*>\s*Uždaryti\s*</button>"
+)
+# the invite's form from its tag to its footer's close button, no `</form>` between
+INVITE_TO_CLOSE = (
+    rf"{element('form', 'modal-form')}"
+    r'(?=[^>]*\sid="invite-form")(?=[^>]*\stabindex="-1")(?s:(?:(?!</form>).)*)'
+    rf"{element('div', 'modal-footer')}[^>]*>\s*{CLOSE_BUTTON}\s*"
+)
 # a control that submits its form: invite's submit (`id="submit"`), a button not
 # typed `button` or `reset` (a bare `<button>` submits), a submit or image input
 SUBMIT_CONTROL = (
@@ -541,7 +552,8 @@ def _card_text(text):
 
 
 def _submit(label):
-    return rf"{element('button', 'button-active')}[^>]*>{re.escape(label)}</button>"
+    button = element("button", "button-active", "button-primary")
+    return rf'{button}(?=[^>]*\stype="submit")[^>]*>{re.escape(label)}</button>'
 
 
 def _visitor(request):
@@ -609,6 +621,13 @@ def _member(request):
         ),
         pytest.param(
             _visitor,
+            lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
+            lambda: _submit("Keisti slaptažodį"),
+            1,
+            id="reset_confirm_submit",
+        ),
+        pytest.param(
+            _visitor,
             lambda: reverse("users:password_reset"),
             lambda: _card_text(
                 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad "
@@ -661,6 +680,16 @@ def _member(request):
             id="stale_reset_link_offers_a_new_one",
         ),
         pytest.param(
+            _visitor,
+            _stale_confirm_url,
+            lambda: (
+                rf"{element('div', 'alert-danger')}[^>]*>Atrodo, kad spustelėjote "
+                r"negaliojančią slaptažodžio atstatymo nuorodą\. "
+            ),
+            1,
+            id="stale_reset_link_says_so",
+        ),
+        pytest.param(
             _member,
             lambda: reverse("users:password_change"),
             lambda: _submit("Keisti slaptažodį"),
@@ -702,7 +731,7 @@ def _member(request):
             lambda: reverse("users:invite"),
             lambda: (
                 rf"{element('button', 'button-close', 'modal-close')}"
-                r'[^>]*\saria-label="Uždaryti"></button>'
+                r'(?=[^>]*\stype="button")[^>]*\saria-label="Uždaryti"></button>'
             ),
             1,
             id="invite_close_mark",
@@ -710,10 +739,7 @@ def _member(request):
         pytest.param(
             _member,
             lambda: reverse("users:invite"),
-            lambda: (
-                rf"{CLOSE_BUTTON}"
-                r"[^>]*>\s*Uždaryti\s*</button>"
-            ),
+            lambda: CLOSE_BUTTON,
             1,
             id="invite_close_button",
         ),
@@ -731,19 +757,25 @@ def _member(request):
             _member,
             lambda: reverse("users:invite"),
             lambda: (
-                r'<button\b[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
-                r"\s*Siųsti pakvietimą\s*</button>"
+                rf"{INVITE_TO_CLOSE}"
+                rf"{element('button', 'button-secondary', 'button-primary')}"
+                r'[^>]*\stype="submit"[^>]*\sid="submit"[^>]*>'
+                r"\s*Siųsti pakvietimą\s*</button>\s*</div>\s*</form>"
             ),
             1,
             id="invite_draws_its_submit",
         ),
         pytest.param(
             _member,
+            lambda: reverse("users:invite"),
+            lambda: STALE_LINE,
+            1,
+            id="invite_holds_the_stale_line_hidden",
+        ),
+        pytest.param(
+            _member,
             lambda: reverse("users:invite_done"),
-            lambda: (
-                rf"{element('div', 'modal-footer')}[^>]*>\s*"
-                rf"{CLOSE_BUTTON}[^>]*>\s*Uždaryti\s*</button>\s*</div>"
-            ),
+            lambda: rf"{INVITE_TO_CLOSE}</div>\s*</form>",
             1,
             id="invite_done_draws_no_submit",
         ),
@@ -754,12 +786,85 @@ def _member(request):
             0,
             id="invite_done_page_draws_no_submit",
         ),
+        pytest.param(
+            _member,
+            lambda: reverse("users:tab_journal"),
+            lambda: _submit("Atnaujinti"),
+            1,
+            id="settings_submit",
+        ),
     ],
 )
 def test_a_users_page_draws_its_parts(request, client_of, url, markup, count):
     content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
     assert len(re.findall(markup(), content)) == count
+
+
+PAPER_MAIN = re.compile(element("main", "paper-skin"))
+
+
+LOGIN_PAGES = [
+    pytest.param(_visitor, lambda: reverse("users:login"), id="login"),
+    pytest.param(_visitor, lambda: reverse("users:signup"), id="signup"),
+    pytest.param(
+        _visitor,
+        lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
+        id="invite_signup",
+    ),
+    pytest.param(_visitor, lambda: reverse("users:password_reset"), id="reset"),
+    pytest.param(
+        _visitor, lambda: reverse("users:password_reset_done"), id="reset_done"
+    ),
+    pytest.param(
+        _visitor,
+        lambda: _confirm_url_of(UserFactory(username="ana", email="ana@ana.lt")),
+        id="reset_confirm",
+    ),
+    pytest.param(
+        _visitor,
+        lambda: reverse("users:password_reset_complete"),
+        id="reset_complete",
+    ),
+    pytest.param(_member, lambda: reverse("users:password_change"), id="change"),
+    pytest.param(
+        _member, lambda: reverse("users:password_change_done"), id="change_done"
+    ),
+]
+
+
+@override_settings(ENV={"CAN_SIGN_UP": True})
+@pytest.mark.parametrize("client_of, url", LOGIN_PAGES)
+def test_a_login_page_wears_paper(request, client_of, url):
+    content = client_of(request).get(url(), follow=True).content.decode("utf-8")
+
+    assert (bundles(content), len(PAPER_MAIN.findall(content))) == (
+        ONE_BUNDLE,
+        1,
+    )
+
+
+@time_machine.travel("2004-02-29", tick=False)
+@override_settings(ENV={"CAN_SIGN_UP": True})
+@pytest.mark.parametrize(
+    "client_of, url",
+    [
+        *LOGIN_PAGES,
+        pytest.param(_visitor, _stale_confirm_url, id="stale_reset_link"),
+        pytest.param(_visitor, lambda: EDITED_INVITE_URL, id="edited_invite"),
+    ],
+)
+def test_a_login_page_wears_the_year(request, main_user, client_of, url):
+    main_user.year = 1974
+    main_user.save()
+
+    content = client_of(request).get(url(), follow=True).content.decode("utf-8")
+
+    assert year_cover(content) == (
+        ["2004"],
+        [("gone",)] * 59 + [("today",)] + [()] * 306,
+        ["Sausis", "60 / 366", "Gruodis"],
+    )
 
 
 FORM = re.compile(r"<form\b.*?</form>", re.S)
@@ -819,7 +924,7 @@ def _inputs(markup):
         "invite",
     ],
 )
-def test_form_inputs(client_logged, url, inputs):
+def test_a_page_draws_its_inputs_in_its_one_form(client_logged, url, inputs):
     content = client_logged.get(url(), follow=True).content.decode("utf-8")
 
     assert (
@@ -870,7 +975,8 @@ def test_a_password_change_post(ann_logged, seen, expected):
     assert seen(response, ann_logged) == expected
 
 
-SETTINGS_LINK = r'<a href="URL">([^<]*)</a>'
+# the user's menu and a phone's sheet each hold it, as the bar and its sheet the invite
+SETTINGS_LINK = r'<a\b[^>]*\shref="URL"[^>]*>([^<]*)</a>'
 INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
 
 
@@ -882,7 +988,7 @@ INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
             "bookkeeping:tab_overview",
             "users:settings_index",
             SETTINGS_LINK,
-            (["Nustatymai"], 1, True),
+            (["Nustatymai"] * 2, 2, True),
             id="settings-super",
         ),
         pytest.param(
@@ -898,16 +1004,8 @@ INVITE_BUTTON = r'<button\b[^>]*\shx-get="URL"[^>]*>([^<]*)</button>'
             "users:settings_index",
             "users:invite",
             INVITE_BUTTON,
-            (["Siųsti pakvietimo nuorodą"], 1, True),
+            (["Siųsti pakvietimo nuorodą"] * 2, 2, True),
             id="invite-super",
-        ),
-        pytest.param(
-            False,
-            "users:settings_index",
-            "users:invite",
-            INVITE_BUTTON,
-            ([], 0, False),
-            id="invite-ordinary",
         ),
     ],
 )

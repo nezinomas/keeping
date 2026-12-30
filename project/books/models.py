@@ -1,11 +1,8 @@
-from django.core.validators import (
-    MaxValueValidator,
-    MinLengthValidator,
-    MinValueValidator,
-)
+from django.core.validators import MinLengthValidator
 from django.db import models
 from django.urls import reverse_lazy
 
+from ..core.lib.balance_rows import YEAR_VALIDATORS
 from ..users.models import User
 
 
@@ -25,9 +22,7 @@ class Book(models.Model):
 
 
 class BookTarget(models.Model):
-    year = models.PositiveIntegerField(
-        validators=[MinValueValidator(1974), MaxValueValidator(2050)],
-    )
+    year = models.PositiveIntegerField(validators=YEAR_VALIDATORS)
     quantity = models.PositiveIntegerField()
     user = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="book_targets"

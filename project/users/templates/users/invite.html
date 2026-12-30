@@ -3,13 +3,11 @@
 <form method="post" id="invite-form" class="modal-content modal-form"{% if send %} data-done{% endif %} novalidate autocomplete="off" tabindex="-1" hx-sync="this:drop" hx-post="{% url 'users:invite' %}" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'>
     {% csrf_token %}
 
-    <div class="modal-header">
-        <h5 class="modal-title">{% translate 'Invitation' %}</h5>
-        <button type="button" class="button-close modal-close" aria-label="{% translate 'Close' %}"></button>
-    </div>
+    <c-modal-header>{% translate 'Invitation' %}</c-modal-header>
 
     <div class="modal-body">
         {% if not send %}
+            <c-modal-stale />
             <c-form-errors :errors="form.non_field_errors" />
             <c-form-body :form="form" />
         {% else %}
@@ -18,14 +16,12 @@
     </div>
 
     <div class="modal-footer">
+        <c-modal-close />
+
         {% if not send %}
-            <button type="submit" id="submit" class="button-secondary">
+            <button type="submit" id="submit" class="button-secondary button-primary">
                 {% translate 'Send invitation' %}
             </button>
         {% endif %}
-
-        <button type="button" class="button-active modal-close">
-            {% translate 'Close' %}
-        </button>
     </div>
 </form>

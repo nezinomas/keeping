@@ -10,7 +10,6 @@ from .services.model_services import PensionTypeModelService
 
 class PensionForm(
     UserTodayMixin,
-    # before the cents mixin, so it reads cents: a sum under one is empty
     PriceNeverEmptyFormMixin,
     PriceToCentsFormMixin,
     YearBetweenMixin,

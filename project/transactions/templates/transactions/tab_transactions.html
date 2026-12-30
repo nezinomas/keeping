@@ -2,6 +2,7 @@
 
 {% if object_list %}
 
+<div class="table-responsive">
 <c-paper-table>
     <c-slot name="head">
         <tr>
@@ -22,6 +23,7 @@
     </c-edit-row>
     {% endfor %}
 </c-paper-table>
+</div>
 
 {% else %}
 

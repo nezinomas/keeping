@@ -6,52 +6,68 @@ class Modal {
         this.id = id;
     }
 
-    // read on each call: imgModal's container arrives with Expenses' Duomenys tab
-    // or Month's Dienos tab
     get container() {
         return document.querySelector(`#${this.id}Container`);
     }
 
     get form() {
-        return this.container?.querySelector('.modal-form');
+        return this.container.querySelector('.modal-form');
     }
 
     get isOpen() {
-        return this.container?.hidden === false;
+        return this.container.open;
     }
 
     show() {
-        const container = this.container;
-        if (!container) {
+        // a refused save is drawn into the open dialog, its field keeping the focus
+        if (this.isOpen) {
+            this.#showFirstError();
             return;
         }
 
-        container.hidden = false;
-
-        // a pressed menu act keeps focus, and :focus-within would hold its menu open
-        if (document.activeElement?.closest('.dropdown__menu')) {
-            document.activeElement.blur();
-        }
+        // a menu gives the focus back to its button, which takes it again as the dialog
+        // closes; the act pressed would be hidden by then
+        document.activeElement?.closest('[popover]')?.hidePopover();
+        this.container.showModal();
+        this.#focusForm();
+        // the browser scrolls it back to where the last form was left
+        this.container.scrollTop = 0;
+        // a refusal answered after its form was closed
+        this.#showFirstError();
     }
 
-    hide() {
-        const container = this.container;
-        if (!container) {
+    // a field with its message, or a line about the whole form
+    #showFirstError() {
+        this.form?.querySelector('div:has(> .invalid-feedback), .alert-danger:not([hidden])')
+            ?.scrollIntoView({ block: 'nearest' });
+    }
+
+    // Firefox focuses the header's button, where Enter would close the form
+    #focusForm() {
+        const form = this.form;
+        (form?.querySelector('[autofocus]:enabled') ?? form)?.focus();
+    }
+
+    close() {
+        this.container.close();
+    }
+
+    // after every way out, Escape's too, which the browser closes by itself
+    dropForm() {
+        const form = this.form;
+        if (!form || this.isOpen) {
             return;
         }
 
-        container.hidden = true;
-
-        const form = this.form;
-        if (form) {
-            reloadAfterAnInsert(form);
-            // the next form opened starts with nothing inserted; this one, untied first,
-            // keeps its mark for a save answered late
-            const state = Alpine.$data(form);
-            Alpine.destroyTree(form);
-            state.inserted = false;
-            form.remove();
-        }
+        // a phone's page scrolls again only once its date picker hides
+        (window.datePickers ?? []).forEach((picker) => picker.hide());
+        reloadAfterAnInsert(form);
+        // the next form opened starts with nothing inserted; this one, untied first,
+        // keeps its mark for a save answered late
+        const state = Alpine.$data(form);
+        Alpine.destroyTree(form);
+        state.inserted = false;
+        form.remove();
     }
 
     resetForm() {
@@ -75,6 +91,16 @@ class Modal {
         form.querySelectorAll('.is-invalid').forEach(
             (el) => el.classList.remove('is-invalid')
         );
+    }
+
+    // whether the form's token is no longer the session's
+    markStale(isStale) {
+        const line = this.form.querySelector('.modal-stale');
+        line.hidden = !isStale;
+        if (isStale) {
+            // a long form may be scrolled past it
+            line.scrollIntoView({ block: 'nearest' });
+        }
     }
 
     #fieldSelectors(form) {
@@ -104,8 +130,8 @@ const MODALS = {
 };
 
 
-function hideModalIn(container) {
-    Object.values(MODALS).find((modal) => modal.container === container)?.hide();
+function modalIn(container) {
+    return Object.values(MODALS).find((modal) => modal.container === container);
 }
 
 
@@ -126,14 +152,13 @@ function readSwap(e) {
         left: !ctx?.sourceElement?.isConnected,
         targetId: ctx?.target?.id,
         text: ctx?.text,
-        url: ctx?.sourceElement?.dataset?.url,
         submitterId: ctx?.request?.submitter?.id,
     };
 }
 
 
-function opensMainModal(ctx) {
-    return ctx.request.method === 'GET' && ctx.target.id === MODALS.mainModal.id;
+function opensModal(ctx) {
+    return ctx.request.method === 'GET' && ctx.target.id in MODALS;
 }
 
 
@@ -142,68 +167,82 @@ function drawsDone(tasks) {
 }
 
 
-function showImage(e) {
-    const modal = MODALS.imgModal;
-    const { targetId, url } = readSwap(e);
-    if (targetId !== modal.id || !url) {
-        return;
-    }
+function closeOnAWayOut() {
+    // the backdrop's press lands on the container itself, as wide as the screen; so does
+    // the click of a drag out of a field or into one, though one end lies in the form
+    let isBeside = false;
+    document.addEventListener('mousedown', ({ target }) => {
+        isBeside = target.matches('.modal');
+    });
+    document.addEventListener('mouseup', ({ target }) => {
+        isBeside &&= target.matches('.modal');
+    });
+    document.addEventListener('click', ({ target }) => {
+        if (target.matches('.modal-close') || (isBeside && target.matches('.modal'))) {
+            modalIn(target.closest('.modal')).close();
+        }
+    });
 
-    const image = document.createElement('img');
-    image.src = url;
-    modal.container?.querySelector('.modal-body')?.replaceChildren(image);
+
+    // captured, as `close` does not bubble; the launcher's close is no modal's
+    document.addEventListener(
+        'close', (event) => modalIn(event.target)?.dropForm(), { capture: true }
+    );
 }
 
 
-function initializeModals() {
-    document.addEventListener('submit', (event) => {
-        if (event.target.matches('.modal-form')) {
-            event.preventDefault();
-        }
+// a dialog drawn while its opener is still pressed, by a double click or a held key: the
+// rest would press what came in its place, the backdrop or a button of the form
+function endThePressOfAnOpener() {
+    let hasOpened = false;
+    htmx.on('htmx:after:swap', (e) => {
+        hasOpened ||= opensModal(e.detail.ctx) && !readSwap(e).failed;
     });
 
 
-    // a backdrop click lands on the container itself, outside its dialog
-    document.addEventListener('click', (event) => {
-        if (event.target.matches('.modal, .modal-close')) {
-            hideModalIn(event.target.closest('.modal'));
-        }
-    });
+    function endTheRest(type, isNewPress) {
+        document.addEventListener(type, (event) => {
+            if (isNewPress(event)) {
+                hasOpened = false;
+                return;
+            }
+
+            if (hasOpened) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        }, { capture: true });
+    }
 
 
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            Object.values(MODALS).filter((modal) => modal.isOpen).forEach(
-                (modal) => modal.hide()
-            );
-        }
-    });
+    // the mouse's press too: it would take the focus out of the form
+    endTheRest('mousedown', ({ detail }) => detail < 2);
+    endTheRest('click', ({ detail }) => detail < 2);
+    endTheRest('keydown', ({ repeat }) => !repeat);
+}
 
 
+function drawTheLastPress() {
     // the last press picks the dialog, however late an earlier one is answered; kept by
-    // its element and url, as a double click's second request may be dropped
+    // its element, as a double click's second request may be dropped
     let lastOpener;
-    let lastAsked;
     htmx.on('htmx:config:request', ({ detail: { ctx } }) => {
-        if (opensMainModal(ctx)) {
+        if (opensModal(ctx)) {
             lastOpener = ctx.sourceElement;
-            ctx.asked = ctx.request.action;
-            lastAsked = ctx.asked;
         }
     });
 
 
     htmx.on('htmx:before:swap', (e) => {
         const { ctx } = e.detail;
-        const isLast = ctx.sourceElement === lastOpener && ctx.asked === lastAsked;
-        if (opensMainModal(ctx) && !isLast) {
+        if (opensModal(ctx) && ctx.sourceElement !== lastOpener) {
             e.preventDefault();
         }
     });
 
 
-    // an answer marked data-done never replaces a dialog opened since; any other text,
-    // a refused save's errors or the login page, does
+    // an answer marked data-done never replaces a dialog opened since; a refused save's
+    // errors do
     htmx.on('htmx:before:swap', (e) => {
         const { left } = readSwap(e);
         if (left && MODALS.mainModal.isOpen && drawsDone(e.detail.tasks)) {
@@ -214,8 +253,8 @@ function initializeModals() {
 
     htmx.on('htmx:after:swap', (e) => {
         const { targetId, text, failed } = readSwap(e);
-        // an empty response closed the modal in before:swap, but htmx 4 still
-        // fires this event for it and the dialog would reopen empty
+        // htmx 4 fires this event for an empty answer too, a save's: a dialog that
+        // `_close` closed in before:swap would reopen empty
         if (!text || failed) {
             return;
         }
@@ -224,7 +263,48 @@ function initializeModals() {
     });
 
 
-    htmx.on('htmx:after:swap', showImage);
+    htmx.on('htmx:after:swap', (e) => {
+        const { targetId, failed } = readSwap(e);
+        if (targetId !== MODALS.imgModal.id || failed) {
+            return;
+        }
+
+        // the opener's own url, though a Tab drawn anew has taken it off the page: htmx
+        // names the target in its place by now
+        MODALS.imgModal.container.querySelector('img').src = lastOpener.dataset.url;
+    });
+}
+
+
+function followASave() {
+    document.addEventListener('submit', (event) => {
+        if (event.target.matches('.modal-form')) {
+            event.preventDefault();
+        }
+    });
+
+
+    // each answer to a save, so a line shown goes once a later save's token is taken
+    htmx.on('htmx:after:request', ({ detail: { ctx } }) => {
+        // a load carries no token
+        if (ctx.request.method === 'GET') {
+            return;
+        }
+
+        const { mainModal } = MODALS;
+        const isStale = ctx.response.status === 403;
+        const isInTheModal = ctx.sourceElement === mainModal.form;
+        if (isInTheModal) {
+            mainModal.markStale(isStale);
+        }
+
+        // the open form's own line names its refusal
+        if (isInTheModal && isStale) {
+            return;
+        }
+
+        document.querySelector('.page-stale').hidden = !isStale;
+    });
 
 
     htmx.on('htmx:before:swap', (e) => {
@@ -243,9 +323,17 @@ function initializeModals() {
         MODALS.mainModal.resetForm();
 
         if (submitterId === '_close') {
-            MODALS.mainModal.hide();
+            MODALS.mainModal.close();
         }
     });
+}
+
+
+function initializeModals() {
+    closeOnAWayOut();
+    endThePressOfAnOpener();
+    drawTheLastPress();
+    followASave();
 }
 
 document.addEventListener('DOMContentLoaded', initializeModals);

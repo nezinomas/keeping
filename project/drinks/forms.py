@@ -4,11 +4,8 @@ from django.template.loader import render_to_string
 from django.utils.translation import gettext as _
 
 from ..core.lib.date import set_date_with_user_year
-from ..core.lib.form_fields import date_field, pin
-from ..core.lib.form_widgets import (
-    DecimalCommaWidget,
-    YearPickerWidget,
-)
+from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_widgets import YearPickerWidget
 from ..core.mixins.forms import OneTargetAYearMixin, UserTodayMixin, YearBetweenMixin
 from .lib.drink_quantity import DrinkQuantity
 from .lib.drinks_options import MAX_BOTTLES
@@ -21,9 +18,7 @@ class DrinkForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
         model = Drink
         fields = ["user", "date", "stdav", "option"]
 
-        widgets = {
-            "stdav": DecimalCommaWidget(),
-        }
+        field_classes = {"stdav": CommaFloatField}
 
     field_order = ["date", "option", "stdav"]
 
@@ -77,11 +72,20 @@ class QuickAddForm(DrinkForm):
                 "date": post.get("date") or set_date_with_user_year(user, today),
                 "option": post.get("option") or user.drink_type,
                 # the bar labels the box quantity; the model stores Std Av
-                "stdav": post.get("quantity"),
+                "stdav": post.get("quantity", ""),
             },
             user=user,
             today=today,
         )
+
+    @property
+    def refusal(self) -> str:
+        """Why an invalid form was refused, in one line."""
+        # the validator's own words name a least amount in Std Av, whatever was typed
+        if "stdav" in self.errors:
+            return _("Quantity must be greater than zero.")
+
+        return next(iter(self.errors.values()))[0]
 
 
 class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
@@ -93,8 +97,8 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
 
         widgets = {
             "year": YearPickerWidget(),
-            "quantity": DecimalCommaWidget(),
         }
+        field_classes = {"quantity": CommaFloatField}
 
     field_order = ["year", "drink_type", "quantity"]
 
@@ -165,10 +169,13 @@ class TypicalYearForm(UserTodayMixin, forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        year_from = cleaned.get("year_from")
-        year_to = cleaned.get("year_to")
 
         add_no_records_errors(self, ("year_from", "year_to"), self._years)
+
+        # read after the check above: a refused year has left cleaned_data, so it
+        # keeps its own error alone
+        year_from = cleaned.get("year_from")
+        year_to = cleaned.get("year_to")
 
         # a reversed range is a mistake to report, not one to correct: swapping
         # it would caption the chart with a range the user never asked for
@@ -195,15 +202,17 @@ class DrinkCompareForm(UserTodayMixin, forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        year1 = cleaned.get("year1")
-        year2 = cleaned.get("year2")
 
         add_no_records_errors(
             self, ("year1", "year2"), DrinkModelService(self.user).years(self.today)
         )
 
+        # read after the check above, as TypicalYearForm does
+        year1 = cleaned.get("year1")
+        year2 = cleaned.get("year2")
+
         msg_different = _("Years must be different")
-        if year1 == year2:
+        if year1 and year1 == year2:
             self.add_error("year1", msg_different)
             self.add_error("year2", msg_different)
 

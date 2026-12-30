@@ -9,7 +9,7 @@ from django.utils.translation import gettext as _
 from ..accounts.forms import AccountPriceFormMixin
 from ..accounts.services.model_services import AccountModelService
 from ..core.lib import table_columns
-from ..core.lib.form_fields import date_field, pin, posted_pk
+from ..core.lib.form_fields import MoneyField, date_field, pin, posted_pk
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.lib.utils import int_or_zero
 from ..core.mixins.forms import UserTodayMixin, YearNotLaterMixin
@@ -69,7 +69,10 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
     total_sum = forms.CharField(
         required=False,
         widget=forms.TextInput(attrs={"inputmode": "decimal"}),
-        error_messages={"invalid": forms.FloatField.default_error_messages["invalid"]},
+        error_messages={
+            "invalid": forms.FloatField.default_error_messages["invalid"],
+            "decimals": MoneyField.default_error_messages["decimals"],
+        },
     )
 
     class Meta:
@@ -148,14 +151,6 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self.fields["account"].label = _("Account")
         self.fields["total_sum"].label = _("Price")
         self.fields["attachment"].label = _("Attachment")
-
-    def clean_total_sum(self):
-        # expense_form.js adds a sum it reads to the price, and empties the box, before
-        # it posts: a text left here is not in the price
-        if self.cleaned_data["total_sum"]:
-            raise ValidationError(self.fields["total_sum"].error_messages["invalid"])
-
-        return ""
 
     def clean_exception(self):
         exception = self.cleaned_data["exception"]

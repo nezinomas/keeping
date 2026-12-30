@@ -9,7 +9,7 @@
         <div id="chart-summary-container"></div>
     </c-panel>
 
-    <c-panel id="historical-data" title="{% translate 'Year comparison' %}">
+    <c-panel id="historical-data" title="{% translate 'Year comparison' %}" hx-sync:inherited="#chart-history-container:replace">
         <div id="chart-history-container" hx-get="{% url 'drinks:compare' 2 %}" hx-trigger="load"></div>
 
         <div class="compare-controls">
@@ -28,8 +28,6 @@
 
 {% else %}
 
-    <div class="alert">
-        {% translate 'Data are missing. At least two years of data is required.' %}
-    </div>
+    <c-notice>{% translate 'Data are missing. At least two years of data is required.' %}</c-notice>
 
 {% endif %}

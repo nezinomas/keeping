@@ -1,10 +1,13 @@
 from datetime import date
+from urllib.parse import urlparse
 
 import pytest
+import time_machine
+from django.urls import reverse
 from parameterized import parameterized
 
 from ...core.tests.browser import Browser
-from ..tabs import TABS
+from ..models import CountType
 from .factories import CountFactory, CountTypeFactory
 from .urls import counter_url
 
@@ -19,22 +22,26 @@ def _links(test, selector):
     ]
 
 
+def _open_the_new_counter_form(test):
+    """The new Counter's form, from the launcher's list."""
+    test.page.keyboard.press("Control+k")
+    test.page.locator(
+        f"#launcher button[hx-get='{reverse('counts:type_new')}']"
+    ).click()
+    test.wait_until_idle()
+
+
 # the quick-add bar's Counter menu and the pill that opens it
 MENU_PILL = ".quick-add__bar .dropdown__btn"
 COUNTER_MENU = ".quick-add__bar .dropdown__menu"
 
 
-def _click_menu_act(test, url_part):
-    """Clicks the Counter menu's act whose URL holds /counts/type/<url_part>/.
-
-    The menu opens on focus, so its pill is clicked to open it.
-    """
+def _open_the_delete_form(test):
+    """The open Counter's delete form, from the Counter menu."""
     test.page.locator(MENU_PILL).click()
     test.wait_until_idle()
 
-    test.page.locator(
-        f"{COUNTER_MENU} button[hx-get*='/counts/type/{url_part}/']"
-    ).click()
+    test.page.locator(f"{COUNTER_MENU} button[hx-get*='/counts/type/delete/']").click()
     test.wait_until_idle()
 
 
@@ -50,13 +57,13 @@ class CountsIntegrationTests(Browser):
 
         self.open("/counts/")
 
-        _click_menu_act(self, "new")
+        _open_the_new_counter_form(self)
 
         self.page.locator("#id_title").fill("-XXX-")
         self.page.locator("#_close").click()
         self.wait_until_idle()
 
-        _click_menu_act(self, "delete")
+        _open_the_delete_form(self)
 
         self.page.locator("#delete-confirm").fill("-XXX-")
         self.page.locator("#_close").click()
@@ -70,10 +77,31 @@ class CountsIntegrationTests(Browser):
             _links(self, NAVBAR_MENU),
         ) == ("-AAA- | Apžvalga", [(url, "-AAA-")], [(url, "-AAA-")])
 
+    def test_a_counter_added_elsewhere_leaves_the_page_open(self):
+        self.open("/expenses/import/")
+        # gone once the page is loaded again
+        self.page.evaluate("() => { window.sameLoad = true; }")
+
+        # by script: the button sits in the launcher's closed list
+        self.page.locator(
+            f"button[hx-get='{reverse('counts:type_new')}']"
+        ).first.evaluate("button => button.click()")
+        self.wait_until_idle()
+        self.page.locator("#id_title").fill("-XXX-")
+        self.page.locator("#_close").click()
+        self.wait_until_idle()
+
+        assert (
+            urlparse(self.page.url).path,
+            self.page.evaluate("() => window.sameLoad === true"),
+            self.page.locator("#mainModalContainer").is_visible(),
+            list(CountType.objects.values_list("title", flat=True)),
+        ) == ("/expenses/import/", True, False, ["-XXX-"])
+
     def test_the_delete_button_waits_for_the_counter_s_title(self):
         CountTypeFactory(title="-XXX-")
         self.open("/counts/")
-        _click_menu_act(self, "delete")
+        _open_the_delete_form(self)
         delete = self.page.locator("#_close")
         untyped = delete.is_disabled()
 
@@ -83,6 +111,52 @@ class CountsIntegrationTests(Browser):
         self.page.locator("#delete-confirm").fill("-XXX-")
 
         assert (untyped, wrong, delete.is_disabled()) == (True, True, False)
+
+    def test_a_delete_form_that_waits_for_a_title_holds_the_focus(self):
+        CountTypeFactory(title="-XXX-")
+        self.focus_dialogs_as_firefox()
+        self.open("/counts/")
+
+        _open_the_delete_form(self)
+
+        assert self.page.evaluate("() => document.activeElement.id") == "delete-form"
+
+    def test_a_closed_delete_form_gives_the_focus_to_the_shut_menus_button(self):
+        CountTypeFactory(title="-XXX-")
+        self.open("/counts/")
+        _open_the_delete_form(self)
+
+        self.page.keyboard.press("Escape")
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+
+        assert (
+            self.page.locator(COUNTER_MENU).is_visible(),
+            self.page.evaluate(
+                "() => document.activeElement.getAttribute('popovertarget')"
+            ),
+        ) == (False, "counter-menu")
+
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_drawn_during_a_save_shows_the_record(self):
+        counter = CountTypeFactory(title="-XXX-")
+        self.open(counter_url("counts:index", counter))
+        form = counter_url("counts:new", counter)
+        self.page.locator(f'.quick-add__bar button[hx-get="{form}"]').click()
+        self.page.locator("#id_quantity").fill("7")
+        route = self.hold_request(form, self.page.locator("#_close").click)
+
+        # by script: the open dialog takes a real click
+        self.page.locator("#tab-data").evaluate("tab => tab.click()")
+        data = counter_url("counts:tab_data", counter)
+        self.page.locator(f'#tab-reload[hx-get="{data}"]').wait_for(state="attached")
+        route.continue_()
+        self.page.locator("#mainModalContainer").wait_for(state="hidden")
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator("#tab_content td.main__figure").all_text_contents(),
+            urlparse(self.page.url).path,
+        ) == (["7,0"], data)
 
 
 # each category a chart draws and the figure shown over it; a chart its script never
@@ -233,13 +307,6 @@ HELD_DRAWN_AND_BOXES = """() => [
 
 @pytest.mark.webtest
 class CountsChartsLeftBySwaps(Browser):
-    def _reload(self, tab):
-        # a Counts tab reloads on its own event, never on `reload_the_tab`'s
-        self.page.evaluate(
-            "name => htmx.trigger(document.body, name)", TABS[tab].reload_trigger
-        )
-        self.wait_until_idle()
-
     def test_a_swap_keeps_no_chart_or_hover_box_it_took_out(self):
         counter = CountTypeFactory()
         for day in TWO_FRIDAYS_AND_A_MONDAY:
@@ -250,7 +317,7 @@ class CountsChartsLeftBySwaps(Browser):
         left, boxes = {}, []
         for step, swap in (
             ("history", lambda: self.click_tab("history")),
-            ("a save's reload", lambda: self._reload("history")),
+            ("a save's reload", self.reload_the_tab),
             ("periodicity", lambda: self.click_tab("periodicity")),
             ("data", lambda: self.click_tab("data")),
         ):

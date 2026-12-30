@@ -1,0 +1,6 @@
+{# the box a button opens by `popovertarget`; tabindex: a press inside keeps the keyboard's place #}
+<c-vars id="" />
+<div class="dropdown__menu" tabindex="-1"{% include "core/includes/popover_shuts.html" %}
+     id="{{ id }}" popover>
+    {{ slot }}
+</div>

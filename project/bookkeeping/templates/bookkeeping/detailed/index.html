@@ -1,4 +1,14 @@
 {% extends 'core/paper_page.html' %}
 
+{% load static %}
+
+
+{% block head_scripts %}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/detailed_sorts.js' %}"></script>
+{% endblock head_scripts %}
+
 
 {% block page_name %}{{ view.app_title }}{% endblock page_name %}
+
+
+{% block quick_add %}<c-quick-add />{% endblock quick_add %}

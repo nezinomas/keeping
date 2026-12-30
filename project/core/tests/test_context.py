@@ -4,7 +4,7 @@ import pytest
 import time_machine
 from django.contrib.auth.models import AnonymousUser
 
-from ..context import context_month, context_months, nav_active, yday, years
+from ..context import context_month, nav_active, yday, years
 from .utils import MONTH_NAMES
 
 pytestmark = pytest.mark.django_db
@@ -30,10 +30,10 @@ def test_years_run_from_the_first_record_to_next_year(
 @pytest.mark.parametrize(
     "year, expect",
     [
-        (1999, {"yday": 365, "ydays": 365}),
-        (2016, {"yday": 366, "ydays": 366}),
-        (2020, {"yday": 158, "ydays": 366}),
-        (2021, {"yday": 0, "ydays": 365}),
+        (1999, {"yday": 365, "ydays": 365, "year_is_current": False}),
+        (2016, {"yday": 366, "ydays": 366, "year_is_current": False}),
+        (2020, {"yday": 158, "ydays": 366, "year_is_current": True}),
+        (2021, {"yday": 0, "ydays": 365, "year_is_current": False}),
     ],
 )
 def test_yday_follows_the_users_year(fake_request, year, expect):
@@ -42,27 +42,29 @@ def test_yday_follows_the_users_year(fake_request, year, expect):
     assert yday(fake_request) == expect
 
 
-# each context function reads the user's own year or remembered month
+# the user's own remembered month
 @time_machine.travel("2000-1-1")
 @pytest.mark.parametrize(
     "user, context, expect",
     [
         pytest.param(
-            {"year": 1998},
-            context_months,
-            {"context_months": [date(1998, m, 1) for m in range(1, 13)]},
-            id="months_of_the_year",
-        ),
-        pytest.param(
             {"month": 3},
             context_month,
-            {"remembered_month_name": "Kovas", "month_names": MONTH_NAMES},
+            {
+                "remembered_month_name": "Kovas",
+                "month_names": MONTH_NAMES,
+                "month_url_name": "bookkeeping:month_days",
+            },
             id="month_3",
         ),
         pytest.param(
             {"month": 12},
             context_month,
-            {"remembered_month_name": "Gruodis", "month_names": MONTH_NAMES},
+            {
+                "remembered_month_name": "Gruodis",
+                "month_names": MONTH_NAMES,
+                "month_url_name": "bookkeeping:month_days",
+            },
             id="month_12",
         ),
     ],
@@ -79,10 +81,9 @@ def test_a_users_context_reads_what_they_chose(main_user, rf, user, context, exp
     "context, expect",
     [
         pytest.param(years, {"years": []}, id="years"),
-        pytest.param(context_months, {"context_months": []}, id="context_months"),
         pytest.param(
             context_month,
-            {"remembered_month_name": "", "month_names": []},
+            {"remembered_month_name": "", "month_names": [], "month_url_name": ""},
             id="context_month",
         ),
     ],

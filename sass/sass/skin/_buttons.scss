@@ -1,15 +1,130 @@
 @use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
+@use "kinds";
 @use "tokens";
 
-// `.button-secondary` is still shared, so the skin adjusts it here, the signal
-// that it is ready to fork.
+// A role's look hangs on its own class; top-level, because #mainModal sits outside
+// `.paper-skin`.
 
-// Import's Nuskaityti and Išsaugoti at the height of the form-control inputs
-// beside them
-#upload .button-secondary,
-#review .button-secondary {
-    padding: 0.35rem 0.75rem;
+// A form's button; a page's keeps `tokens.button`'s compact box.
+@mixin form-size {
+    gap: 0.45rem;
+    height: 40px;
+    padding: 0 1.1rem;
+    font-size: 0.9375rem;
+
+    @include phone {
+        height: 46px;
+        padding: 0 0.6rem;
+    }
+}
+
+@mixin form-button {
+    @include tokens.button-frame;
+    @include tokens.face;
+    @include form-size;
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+}
+
+@mixin filled($fill, $hover) {
+    @include form-button;
+    border-color: $fill;
+    background: $fill;
+    color: $paper;
+
+    &:hover {
+        border-color: $hover;
+        background: $hover;
+    }
+}
+
+@mixin quiet {
+    @include form-button;
+    border-color: transparent;
+    background: none;
+    color: $ink-muted;
+
+    &:hover {
+        color: $ink;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+    }
+}
+
+// a primary keeps the old class beside its own, and is no plain button
+.button-secondary:where(:not(.button-primary)) {
+    @include tokens.button;
+}
+
+.modal-footer,
+#search-form,
+.import-upload,
+.import-save,
+.compare-controls,
+.pool-controls,
+.quick-add__sheet {
+    .button-secondary {
+        @include form-size;
+    }
+}
+
+// Import's Read, as high as the fields of its row
+.import-upload .button-secondary {
+    @include above-phone {
+        height: auto;
+    }
+}
+
+// beside a filter field on a phone too
+.quick-add__sheet .button-secondary {
+    height: 40px;
+}
+
+.button-primary {
+    @include filled($ink, $ink-hover);
+}
+
+.button-danger {
+    @include filled($harm, $harm-hover);
+
+    &::before {
+        @include kinds.glyph("trash");
+    }
+}
+
+.button-quiet {
+    @include quiet;
+}
+
+// after the roles: a button with nothing to press looks the same in each
+.button-secondary,
+.button-primary,
+.button-danger,
+.button-quiet {
+    &:disabled {
+        border-color: $hair;
+        background: $paper;
+        color: $ink-faint;
+        text-decoration: none;
+        cursor: not-allowed;
+
+        &::before {
+            @media (forced-colors: active) {
+                background: GrayText;
+            }
+        }
+    }
+}
+
+.glyph-check::before {
+    @include kinds.glyph("check");
+}
+
+.glyph-plus::before {
+    @include kinds.glyph("plus");
 }
 
 .paper-skin {

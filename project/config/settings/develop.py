@@ -4,10 +4,18 @@ DEBUG = True
 
 
 INSTALLED_APPS = [
+    # holds the dev `runserver`; before staticfiles, whose own would win
+    "project.config",
     *INSTALLED_APPS,
     "debug_toolbar",
     "django_extensions",
 ]
+
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "project.config.storage.VersionedStaticFilesStorage"},
+}
 
 
 SHELL_PLUS_PRINT_SQL = True

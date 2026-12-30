@@ -7,6 +7,7 @@ import pytest
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.db import IntegrityError, connection
 from django.template import engines
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django_cotton.compiler_regex import CottonCompiler
@@ -20,7 +21,10 @@ def edit_row_opening(url=r'[^"]*'):
     """The start tag of a list row whose double-click opens `url` in the modal.
     Its fixed text holds no regex character: given a url it is a literal, called
     bare a pattern of any url, and given `ANY_URL` a pattern capturing it."""
-    return f'<tr hx-get="{url}" hx-trigger="dblclick" hx-target="#mainModal"'
+    return (
+        f'<tr hx-get="{url}" hx-trigger="dblclick" hx-target="#mainModal"'
+        ' hx-sync="this:drop"'
+    )
 
 
 ANY_URL = r'([^"]*)'
@@ -45,6 +49,11 @@ def hook(name):
     return rf'class="(?:[^"]*\s)?{name}(?:\s[^"]*)?"'
 
 
+# the dialog a row's Image button opens, closed
+IMAGE_MODAL = re.compile(
+    rf'<dialog id="(imgModalContainer)" {hook("modal")}>\s*'
+    rf'<div id="(imgModal)" {hook("modal-dialog")}></div>\s*</dialog>'
+)
 # a Sort control's pick: its id, aria-pressed, url, target and label
 SORT_PICK = re.compile(
     rf'<button type="button" {hook("sort-control__pick")} id="([^"]*)"'
@@ -82,6 +91,24 @@ def element(tag, *hooks):
     """The start of a `<tag` carrying each of `hooks` as one of its classes, in any
     order: the caller writes what follows, its other attributes and the `>`."""
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
+
+
+# what a page and a modal form hold hidden, for `js/modal.js` to show once a save is
+# refused for its token
+STALE = "Perkraukite puslapį ir bandykite dar kartą"
+STALE_LINE = (
+    element("div", "alert-danger", "modal-stale")
+    + rf'(?=[^>]*\srole="alert")(?=[^>]*\shidden\b)[^>]*><strong>{STALE}</strong></div>'
+)
+
+
+def form_alerts(content):
+    """The text of each non-field error a form draws, its hidden line left out."""
+    return re.findall(
+        element("div", "alert", "alert-danger")
+        + r"(?![^>]*\shidden\b)[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
+        content,
+    )
 
 
 # a figure cell: its start tag, then its text up to the whitespace before its end tag
@@ -301,13 +328,23 @@ TAB_CONTENT_SYNC = 'hx-sync:inherited="#tab_content:replace"'
 # an htmx attribute that writes: one under a sync would join its queue of GETs
 WRITES = re.compile(r"hx-(?:post|put|patch|delete)=")
 
+# the page's own stylesheet: a library's lies outside css/ or has no .min
+BUNDLE = re.compile(r'<link\b[^>]*\shref="/static/css/[^"]*\.min\.css[^>]*>')
+ONE_BUNDLE = ['<link rel="stylesheet" href="/static/css/main.min.css">']
+
+
+def bundles(content):
+    """The whole tag of each link to a bundle in `content`, in order."""
+    return BUNDLE.findall(content)
+
+
 PAPER_PARTS = ("bundle", "subnav", "quick-add", "sticky headers", "tab panel")
 
 
 def paper_page_parts(content):
     """Whether `content` holds each part only a whole paper page draws."""
     holds = (
-        '<link rel="stylesheet" href="/static/css/paper.min.css">' in content,
+        bundles(content) == ONE_BUNDLE,
         bool(re.search(rf"<nav {hook('subnav')} {TAB_CONTENT_SYNC}>", content)),
         bool(re.search(rf"<div {hook('quick-add')}", content)),
         bool(re.search(STICKY_HEADERS, content)),
@@ -365,9 +402,9 @@ def field_value(content, name):
 
 
 def delete_question(content):
-    """What each delete form's question in its modal body names."""
+    """What each delete form's question, under its hidden line, names."""
     return re.findall(
-        rf"<div {hook('modal-body')}>\s*<p>\s*Ar tikrai norite ištrinti: "
+        rf"<div {hook('modal-body')}>\s*{STALE_LINE}\s*<p>\s*Ar tikrai norite ištrinti: "
         r"<strong>([^<]*)</strong>\?",
         content,
     )
@@ -423,21 +460,144 @@ def nav_tabs(content):
     )
 
 
-def pills_a_phone_hides(content):
-    """(tag, label) of each quick-add pill marked for a phone to hide."""
-    return re.findall(
-        rf"<(a|button)[^>]* data-phone=\"hidden\" {hook('quick-add__pill')}[^>]*>"
-        r"([^<]*)</\1>",
+def bar_parts(content):
+    """How many of each part of the Quick-add bar a page draws, and how many `<div>`s
+    are open where its first bar starts, from `.paper-skin` on."""
+    counts = {
+        name: len(re.findall(rf"<(?:div|button)\b[^>]*{hook(name)}", content))
+        for name in ("quick-add", "year-rule", "quick-add__launch")
+    }
+    above = re.search(
+        rf"<div {hook('paper-skin')}.*?(?=<div {hook('quick-add')})", content, re.S
+    )
+    before = above[0] if above else ""
+    return counts | {
+        "divs open": before.count("<div") - before.count("</div"),
+    }
+
+
+# a page's one bar, its `.paper-skin`'s own child
+ONE_BAR = {
+    "quick-add": 1,
+    "year-rule": 1,
+    "quick-add__launch": 1,
+    "divs open": 1,
+}
+
+
+def quick_add_bar(content):
+    """The Quick-add's bar, "" where a page draws none: the Launcher's list, which
+    draws the page's pills again for a phone, comes after it."""
+    found = re.search(
+        element("div", "quick-add__bar") + r'.*?(?=<dialog id="launcher")',
         content,
+        re.S,
+    )
+    return found[0] if found else ""
+
+
+# an element's attributes and its text, of one that holds no other
+PRESSED = re.compile(r"<(a|button)\b([^>]*)>\s*([^<]*?)\s*</\1>")
+
+
+def phone_pair(content):
+    """(whether it is the page's own quick pill, its form's url or "", label) of each
+    pill a phone's bar keeps."""
+    pairs = re.findall(
+        element("div", "quick-add__pair") + r"[^>]*>(.*?)</div>",
+        quick_add_bar(content),
+        re.S,
+    )
+    return [
+        (
+            split_class(attrs, "quick-add__pill")[0] != (),
+            dict(ATTRIBUTE.findall(attrs)).get("hx-get", ""),
+            label,
+        )
+        for pair in pairs
+        for _, attrs, label in PRESSED.findall(pair)
+    ]
+
+
+def named_groups(content, group, heading):
+    """(whether its heading names it, the heading, what is drawn after it) of each group
+    of links or buttons, by its class and its heading's."""
+    return [
+        (labelled_by == name_id, name, rest)
+        for labelled_by, name_id, name, rest in re.findall(
+            rf'<div role="group" aria-labelledby="([\w-]+)" {hook(group)}>\s*'
+            rf'<p id="([\w-]+)" {hook(heading)}>([^<]*)</p>(.*?)</div>',
+            content,
+            re.S,
+        )
+    ]
+
+
+def own_adds(content):
+    """(whether its heading names it, the heading, its pills) of each group of the
+    page's own adds the Launcher's list draws before its own groups, a pill (tag, the
+    tab it waits for or "", whether a group lists it too, url, label)."""
+    list_drawn = re.search(
+        r'<dialog id="launcher"(.*?)' + element("div", "launcher__group"), content, re.S
+    )
+    return [
+        (named, name, [_own_add(*pill) for pill in PRESSED.findall(pills)])
+        for named, name, pills in named_groups(
+            list_drawn[1] if list_drawn else "", "launcher__own", "launcher__heading"
+        )
+    ]
+
+
+def _own_add(tag, attrs, label):
+    named = dict(ATTRIBUTE.findall(attrs))
+    tab = re.sub(r"^tab === '(\w+)'$", r"\1", named.get("x-show", ""))
+    url = named.get("hx-get") or named.get("href", "")
+    return tag, tab, bool(re.search(r"\sdata-listed\b", attrs)), url, label
+
+
+def bar_controls(content):
+    """(whether it is a menu, its other attributes) of what each controls slot of
+    the Quick-add opens with, how many such menus the page draws, and the ids it draws
+    twice."""
+    slots = re.findall(
+        rf"<div {hook('quick-add__controls')}>\s*<div([^>]*)>", quick_add_bar(content)
+    )
+    return (
+        [split_class(attrs, "dropdown") for attrs in slots],
+        len(re.findall(rf"<div {hook('dropdown')}>", content)),
+        ids_drawn_twice(content),
     )
 
 
+def popover_menus(content):
+    """Each button's (menu it opens, name it goes by), then each menu's id."""
+    return {
+        "buttons": [
+            (target, (label or text).strip())
+            for target, label, text in re.findall(
+                element("button", "dropdown__btn")
+                + r'[^>]*\spopovertarget="([^"]+)"(?: aria-label="([^"]*)")?>([^<]*)<',
+                content,
+            )
+        ],
+        "menus": re.findall(
+            element("div", "dropdown__menu") + r'[^>]*\sid="([^"]+)" popover>', content
+        ),
+    }
+
+
+def ids_drawn_twice(content):
+    ids = re.findall(r'\sid="([^"]*)"', content)
+    return sorted({name for name in ids if ids.count(name) > 1})
+
+
 def quick_add_pills(content):
-    """(tag, the tab it waits for or "", its url attribute, label) of each pill."""
+    """(tag, the tab it waits for or "", its url attribute, label) of each pill of the
+    Quick-add's bar."""
     return re.findall(
         r"<(a|button)(?:[^>]*x-show=\"tab === '(\w+)'\" x-cloak)?[^>]*"
         rf" {hook('quick-add__pill')} ((?:href|hx-get)=\"[^\"]*\")[^>]*>([^<]*)</\1>",
-        content,
+        quick_add_bar(content),
     )
 
 
@@ -497,6 +657,8 @@ EXPANDS = "Pavadinime negali būti „½“."
 NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
 # a money field's refusal of an amount past core's MONEY_MAX
 MONEY_TOO_LARGE = "Suma negali būti didesnė nei 10.000.000."
+NOT_A_NUMBER = "Įveskite skaičių."
+TWO_DECIMALS = "Daugiausia du skaitmenys po kablelio."
 # the receipt import's refusals of what its lines add up to
 RECEIPT_TOO_LARGE = "Čekio suma negali būti didesnė nei 10.000.000."
 RECEIPT_TOO_MANY = "Čekio kiekis negali būti didesnis nei 2.147.483.647."
@@ -753,3 +915,8 @@ def assert_slug_unique_per_journal(model, first, second, journal):
         match=rf"^UNIQUE constraint failed: {table}\.journal_id, {table}\.slug$",
     ):
         model.objects.create(title=second, journal=journal)
+
+
+def refused_form():
+    """The answer to a login form sent without its CSRF token."""
+    return Client(enforce_csrf_checks=True).post(reverse("users:login"))

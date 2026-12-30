@@ -10,73 +10,24 @@ $gap: 0.75rem;
 // a paper table cell's side padding, where a row's name starts
 $cell-inset: $gap;
 $name-inset-phone: 0.5 * $cell-inset;
-$modal-border-radius: 0.25rem;
-$modal-header-bg: rgba(0, 0, 0, 0.02);
-$modal-border-color: rgba(0, 0, 0, 0.175);
-$modal-backdrop-bg: rgba(232, 234, 237, 0.75);
-$modal-text-color: #373c44;
 $transition: 280ms all 50ms ease-out;
 
 
 // --- 3. Core Palette ---
-$primary: hsl(206, 100%, 26%);
 $secondary: #0691ff;
-
 $black: #000;
-$black-muted: #333;
-$text-muted: #6c757d;
-
-$disabled: #E9ECEF;
 $border-color-light: #dee2e6;
 
 
-// --- 4. State Colors ---
-// Negative
-$negative: #db606d;
-$negative-bg: #ffcdd2;
-$negative-text: #c62828;
-$negative-border: #ef9a9a;
-
-// Warning
-$warning-text: #c18b03;
-$warning-bg: #fff3cd;
-$warning-border: #ffe69c;
-
-// Positive
-$positive: #3b873e;
-$positive-bg: #c8e6c9;
-$positive-text: #2e7532;
-$positive-border: #a5d6a7;
-
-// Active
-$active: #fff;
-$active-bg: #8a949d;
-$active-border: #545a60;
-
-
-// --- 5. Navigation ---
-// no nav uses this now — the grid and the legacy quick-add pill still do
-$nav-bg: color.adjust($primary, $lightness: 73.5%, $space: hsl);
-
-
-// --- 6. Tables ---
-$table-border-color: #cacac9;
-$table-header-bg: #f9f9f9;
-$table-dash-color: #d1d1d1;
-
-$table-thead: color.adjust($primary, $lightness: 72%, $space: hsl);
-$table-thead-text: $black-muted;
-
-$table-hover-bg: color.adjust($secondary, $lightness: 40%, $space: hsl);
-
-$title-col-width: 17rem;
-
-
-// --- 7. Paper skin ---
+// --- 4. Paper skin ---
 // The paper palette; its rules are sass/CLAUDE.md's *Colour*.
 $paper: #fff;
 $ink: #16222b;
+// a filled button under the pointer
+$ink-hover: #2c3b46;
 $ink-muted: #5a6a75;
+// a field's label, a step quieter: 4.4:1 on $paper
+$ink-label: #6b7a84;
 $ink-faint: #8b979f;
 $hair: #cfd6da;
 $hair-soft: #e1e6e8;
@@ -102,6 +53,8 @@ $second-ink: #8e57a5;
 // pair collapses into one colour in greyscale
 $harm: #7d2733;
 $harm-soft: #c47f86;
+// a filled delete button under the pointer
+$harm-hover: #5a1b24;
 // a step short of $harm-soft, mixed opaque on $paper: the Plan chart's up to 110 %
 $harm-pale: color.mix($harm-soft, $paper, 40%);
 // an alert's ground and a chart's over-limit band: $harm's hue kept clean, since an
@@ -134,6 +87,8 @@ $empty: color.mix($hair-soft, $paper, 45%);
 
 // the smallest a control may be pressed at on a phone
 $touch: 44px;
+// a phone's main menu bar: both its sheets open under it
+$phone-bar: 52px;
 
 // each Bahnschrift falls back to its self-hosted Barlow (skin/_fonts.scss), off Windows
 $display: "Bahnschrift SemiCondensed", "Bahnschrift", "Barlow Semi Condensed", "Archivo Narrow", "Roboto Condensed", "Arial Narrow", "Helvetica Neue", sans-serif;
@@ -141,5 +96,5 @@ $body: "Segoe UI Variable Text", "Segoe UI", -apple-system, "Helvetica Neue", Ar
 $figures: "Bahnschrift", "Barlow", $body;
 
 // a box opened over a paper page (a tip, the Search help's card): over a table's
-// pinned head and the quick-add dock (900), under the nav's menu (999)
+// pinned head and the quick-add dock (900); the menus open in the top layer
 $over-dock-layer: 950;

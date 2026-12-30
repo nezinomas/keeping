@@ -49,16 +49,16 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.mark.parametrize(
-    ("url_name", "kwargs", "reloaded_kwargs"),
+    ("url_name", "kwargs", "reloaded_kwargs", "tab"),
     [
-        ("books:tab_index", {}, {}),
-        ("books:tab_data", {"scope": "all"}, {"scope": "all"}),
-        ("books:tab_data", {"scope": "bogus"}, {"scope": "year"}),
+        ("books:tab_index", {}, {}, "index"),
+        ("books:tab_data", {"scope": "all"}, {"scope": "all"}, "data"),
+        ("books:tab_data", {"scope": "bogus"}, {"scope": "year"}, "data"),
     ],
     ids=["index", "data_all", "data_junk_reloads_the_year"],
 )
 def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
-    client_logged, url_name, kwargs, reloaded_kwargs
+    client_logged, url_name, kwargs, reloaded_kwargs, tab
 ):
     url = reverse(url_name, kwargs=kwargs)
     content = client_logged.get(url, headers={"HX-Request": "true"}).content.decode(
@@ -68,8 +68,8 @@ def test_only_the_open_tab_reloads_on_a_saved_book_or_goal(
     reload_url = reverse(url_name, kwargs=reloaded_kwargs)
     listener = (
         f'<div hx-get="{reload_url}" hx-target="#tab_content" '
-        'hx-trigger="reload from:body" hx-sync="#tab_content:replace" id="tab-reload">'
-        "</div>"
+        'hx-trigger="reload from:body" hx-sync="#tab_content:replace" '
+        f'id="tab-reload" data-tab="{tab}"></div>'
     )
     assert re.findall(r"<[^>]*reload from:body[^>]*>(?:</div>)?", content) == [listener]
 
@@ -129,6 +129,7 @@ SHELF_SPINE = re.compile(
     + r"[^>]*>\s*"
     + element("button", "reading-shelf__edit")
     + r'(?=[^>]*\btype="button")(?=[^>]*\bhx-target="#mainModal")'
+    + r'(?=[^>]*\bhx-sync="this:drop")'
     + r'[^>]*\bhx-get="(?P<update>[^"]*)"[^>]*>\s*'
     + element("span", "reading-shelf__book")
     + r'[^>]*\bid="(?P<title_id>[^"]*)"[^>]*>„(?P<title>[^<]*)”</span>\s*'
@@ -948,7 +949,6 @@ TABLE_HOOKS = ("book-table", *PAPER_TABLE_HOOKS)
 def _whole_paper_page(content):
     return {
         **paper_page_parts(content),
-        "legacy bundle": bool(re.search(r"<link[^>]*css/main\.min\.css", content)),
         "skin": bool(re.search(rf"<div {hook('paper-skin')}", content)),
     }
 
@@ -1018,7 +1018,6 @@ HEADS = [
             _whole_paper_page,
             lambda _: {
                 **dict.fromkeys(PAPER_PARTS, True),
-                "legacy bundle": False,
                 "skin": True,
             },
             id="index_is_the_whole_paper_page",

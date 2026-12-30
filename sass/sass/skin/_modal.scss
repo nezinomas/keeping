@@ -1,0 +1,235 @@
+@use "../abstracts/mixins" as *;
+@use "../abstracts/variables" as *;
+@use "kinds";
+@use "tokens";
+
+// The dialog a form or an image opens in, and its parts; top-level, because #mainModal
+// sits outside `.paper-skin`.
+
+$modal-room: 1rem;
+$bar-room: 4.5rem;
+
+// as wide as the screen, so a press beside its box is a press on it; it scrolls, not the
+// body, which would cut off a date picker
+.modal {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: calc(100dvh - 2 * #{$modal-room});
+    max-height: none;
+    margin: $modal-room 0;
+    padding: 0 $modal-room;
+    overflow-x: hidden;
+    overflow-y: auto;
+    // a field reached by Tab stops clear of the bars
+    scroll-padding-block: $bar-room;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: $ink;
+
+    @include phone {
+        height: 100dvh;
+        margin: 0;
+        padding: 0;
+    }
+
+    // a closed one keeps the browser's `display: none`
+    &[open] {
+        display: flex;
+    }
+
+    &::backdrop {
+        @include kinds.backdrop;
+    }
+}
+
+// no `transform`: it would hold a picker's fixed box in place of the screen. The auto
+// margins centre it, and leave a tall form's top in reach
+.modal-dialog {
+    width: 100%;
+    max-width: 34rem;
+    margin: auto;
+
+    &:has(.plans-form) {
+        max-width: 38rem;
+    }
+
+    &#imgModal {
+        width: fit-content;
+        max-width: min(56rem, 100%);
+    }
+
+    @include phone {
+        &#mainModal {
+            max-width: none;
+        }
+    }
+}
+
+.modal-content {
+    @include kinds.dropdown-frame;
+    outline: 0;
+}
+
+.modal-form {
+    display: flex;
+    flex-direction: column;
+
+    @include phone {
+        min-height: 100dvh;
+        box-sizing: border-box;
+        border: 0;
+    }
+
+    > .modal-header,
+    > .modal-footer {
+        position: sticky;
+        z-index: 1;
+        display: flex;
+        align-items: center;
+        background: $paper;
+
+        // always in view: a focus here scrolls nothing
+        > button {
+            scroll-margin-block: -$bar-room;
+        }
+    }
+
+    // each bar draws the frame's edge again, over it, and takes it along as it sticks
+    > .modal-header {
+        top: 0;
+        justify-content: space-between;
+        margin-top: -2px;
+        padding: 0.55rem 0.4rem 0.55rem 1.25rem;
+        border-top: 2px solid $ink;
+        border-bottom: 1px solid $hair-soft;
+
+        @include phone {
+            margin-top: 0;
+            padding-left: 1rem;
+            border-top: 0;
+        }
+    }
+
+    > .modal-footer {
+        bottom: 0;
+        justify-content: end;
+        gap: 0.5rem;
+        margin-bottom: -1px;
+        padding: 0.75rem 1.25rem;
+        border-top: 1px solid $hair-soft;
+        border-bottom: 1px solid $hair;
+
+        @include phone {
+            margin-bottom: 0;
+            padding: 0.6rem 1rem;
+            border-bottom: 0;
+        }
+
+        // one row at any width, or the bar outgrows its room: a long name takes two lines
+        > button {
+            line-height: 1.2;
+        }
+
+        // apart from the saves, its word under the fields' edge
+        > .modal-close:first-child {
+            margin-right: auto;
+
+            @include above-phone {
+                padding-left: 0;
+            }
+        }
+
+        @include phone {
+            > button {
+                flex: 1;
+                padding-inline: 0.3rem;
+            }
+
+            > .button-primary {
+                flex: 1.4;
+            }
+
+            // the header's is the way out
+            > .modal-close:not(:only-child) {
+                display: none;
+            }
+        }
+    }
+
+    > .modal-body {
+        flex: 1;
+        align-content: start;
+        padding: 1rem 1.25rem 1.25rem;
+
+        @include phone {
+            padding: 0.9rem 1rem 1.25rem;
+        }
+
+        > p {
+            margin: 0;
+            font-family: $body;
+            font-size: 0.9375rem;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        strong {
+            font-weight: 600;
+        }
+    }
+}
+
+.modal-title {
+    @include tokens.title;
+    margin: 0;
+}
+
+.button-close {
+    @include kinds.icon-button("close");
+}
+
+#imgModal {
+    .modal-content {
+        display: grid;
+        // until the image is there
+        min-width: $touch;
+        min-height: $touch;
+    }
+
+    img {
+        display: block;
+        max-width: 100%;
+    }
+
+    // clear of the button beside it
+    p {
+        margin: 0;
+        padding: 0.7rem calc(#{$touch} + 0.5rem) 0.7rem 1.25rem;
+        font-family: $body;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+    }
+
+    // one cell for the image and its button, which stays in view as a tall one scrolls
+    .modal-body,
+    .modal-footer {
+        grid-area: 1 / 1;
+    }
+
+    .modal-footer {
+        position: sticky;
+        top: 0;
+        place-self: start end;
+    }
+
+    .button-close {
+        background: rgba($paper, 0.92);
+
+        // inside the plate: the screen's edge would cut a ring around it
+        &:focus-visible {
+            outline-offset: -4px;
+        }
+    }
+}

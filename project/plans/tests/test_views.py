@@ -17,6 +17,7 @@ from ...core.tests.utils import (
     INVALID_CHOICE,
     OPTIONS,
     PAPER_PARTS,
+    SAVE_AND_CLOSE,
     acts_both_ways,
     both_ways,
     count_queries,
@@ -25,6 +26,7 @@ from ...core.tests.utils import (
     field_errors,
     field_value,
     flat_figure_cells,
+    form_alerts,
     form_posts_to,
     hook,
     hooks_of,
@@ -495,7 +497,7 @@ def _update_url_of_a_saved_plan(kind):
 
 
 @pytest.mark.parametrize(
-    "form_url, year",
+    "url_of, year",
     [
         pytest.param(_new_url, "1998", id="new"),
         pytest.param(_update_url_of_a_saved_plan, "2001", id="update"),
@@ -503,10 +505,10 @@ def _update_url_of_a_saved_plan(kind):
 )
 @pytest.mark.parametrize("kind", ALL_KINDS)
 def test_plan_form_loads_posting_to_its_own_url(
-    client_logged, main_user, kind, form_url, year
+    client_logged, main_user, kind, url_of, year
 ):
     select_year(main_user, 1998)
-    url = form_url(kind)
+    url = url_of(kind)
     actual = client_logged.get(url).content.decode()
 
     assert form_posts_to(actual, "generic-form") == url
@@ -592,14 +594,6 @@ def test_plan_new_invalid_data(client_logged, main_user, kind, make_data, error_
     assert (field_errors(content), kind.model.objects.count()) == (error_fields, 0)
 
 
-def _alerts(content):
-    return re.findall(
-        element("div", "alert", "alert-danger")
-        + r"[^>]*>\s*<strong>([^<]*)</strong>\s*</div>",
-        content,
-    )
-
-
 def test_a_new_plan_without_a_month_is_refused(client_logged):
     data = {
         "year": 1999,
@@ -611,7 +605,7 @@ def test_a_new_plan_without_a_month_is_refused(client_logged):
         reverse(INCOME.new), data, headers={"HX-Request": "true"}
     )
 
-    alerts = _alerts(response.content.decode())
+    alerts = form_alerts(response.content.decode())
     assert (_trigger(response), alerts, IncomePlan.objects.count()) == (
         {},
         ["Reikia įvesti bent vieno mėnesio sumą."],
@@ -755,7 +749,7 @@ def test_plan_new_prevents_duplicate_category_in_same_year(client_logged):
 
     message = "1999 metai su 'Expense Type ir XXX' jau turi planą."
     stored = NecessaryPlan.objects.values_list("month", "price")
-    assert (_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
+    assert (form_alerts(content), list(stored)) == ([escape(message)], [(1, 700)])
 
 
 @pytest.mark.parametrize(
@@ -987,7 +981,16 @@ def test_copy_load_form(client_logged):
 
     content = client_logged.get(url).content.decode()
 
-    assert form_posts_to(content, "generic-form") == url
+    titles = re.findall(rf"<h5 {hook('modal-title')}>([^<]*)</h5>", content)
+    submits = re.findall(r'<button type="submit" id="(\w+)"', content)
+    assert (form_posts_to(content, "generic-form"), titles) == (
+        url,
+        ["Kopijuoti planus"],
+    )
+    assert (submits, SAVE_AND_CLOSE.findall(content)) == (
+        ["_close"],
+        ["Įrašyti ir uždaryti"],
+    )
     fields = re.findall(r'<(?:input|select)[^>]* name="(\w+)"', content)
     assert [name for name in fields if name != "csrfmiddlewaretoken"] == [
         "year_from",

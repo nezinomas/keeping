@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -24,6 +26,8 @@ ORDER = TableOrder(
     ),
     default="total_col",
 )
+# a Type table's own order in the Tab's url: `order-maistas=title`
+TABLE_ORDER_PREFIX = "order-"
 
 
 @dataclass(frozen=True)
@@ -51,6 +55,15 @@ class SortControl:
         )
 
 
+def table_orders(params: Mapping[str, str]) -> dict[str, str]:
+    """The order each Type table asks for, by its slug."""
+    return {
+        name.removeprefix(TABLE_ORDER_PREFIX): order
+        for name, order in params.items()
+        if name.startswith(TABLE_ORDER_PREFIX)
+    }
+
+
 def build_context(
     title: str, url_title: str, dto: DetailedDto, year: int, order: str, url: str = ""
 ) -> dict:
@@ -68,6 +81,7 @@ def build_context(
         "data": ordered.rows,
         "total": builder.total_row,
         "order": ordered.active,
+        "order_name": f"{TABLE_ORDER_PREFIX}{url_title}",
         "columns": ORDER.columns,
     }
 
@@ -118,8 +132,14 @@ def _get_categories(
 
 
 def load_service(
-    user: User, category: str, order: str = "", type_slug: str = ""
+    user: User,
+    category: str,
+    order: str = "",
+    type_slug: str = "",
+    orders: Mapping[str, str] = MappingProxyType({}),
 ) -> list[dict]:
+    """The category's tables: a Type table at its own order of `orders`, any other, or
+    one with none there, at `order`."""
     provider = DetailedDataProvider(user)
     contexts = []
 
@@ -131,7 +151,8 @@ def load_service(
             url_title=url_title,
             dto=dto,
             year=provider.year,
-            order=order,
+            # a table with no url of its own is its whole Tab, sorted by `order`
+            order=orders.get(url_title, order) if url else order,
             url=url,
         ):
             contexts.append(context)

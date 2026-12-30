@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import date
 from functools import cached_property
@@ -19,6 +20,7 @@ from ..core.lib.utils import http_htmx_response
 from ..core.mixins.formset import FormsetMixin
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
+from ..core.mixins.tabs import sorted_tab_urls
 from ..core.mixins.views import (
     CreateViewMixin,
     TemplateViewMixin,
@@ -267,13 +269,19 @@ class TabPlan(MonthTabMixin, TemplateViewMixin):
 
 
 def _detailed_context(
-    user, today: date, category: str, order: str, type_slug: str = ""
+    user, today: date, category: str, params: Mapping[str, str], type_slug: str = ""
 ) -> dict:
     """What a Detailed tab and its sorted table both draw from."""
     return {
         "months": services.detailed.MONTHS,
         "sort": services.detailed.SortControl.of(today.month),
-        "tables": services.detailed.load_service(user, category, order, type_slug),
+        "tables": services.detailed.load_service(
+            user,
+            category,
+            params.get("order", ""),
+            type_slug,
+            services.detailed.table_orders(params),
+        ),
     }
 
 
@@ -285,13 +293,15 @@ class DetailedTabMixin(TodayMixin, CoreTabViewMixin):
     category = ""
 
     def get_context_data(self, **kwargs):
+        urls = {"sort_url": self.tab.url}
+        if order := self.request.GET.get("order"):
+            urls = sorted_tab_urls(self.tab, order)
+
         return {
             **super().get_context_data(**kwargs),
+            **urls,
             **_detailed_context(
-                self.request.user,
-                self.today,
-                self.category,
-                self.request.GET.get("order", ""),
+                self.request.user, self.today, self.category, self.request.GET
             ),
         }
 
@@ -312,7 +322,11 @@ class TabExpenses(DetailedTabMixin, TemplateViewMixin):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
-        return context | {"tables": with_subtitles(context["tables"])}
+        return context | {
+            "tables": with_subtitles(context["tables"]),
+            # a sort swaps one table alone, so each table on the page holds its order
+            "reload_fields": services.detailed.TABLE_ORDER_PREFIX,
+        }
 
 
 class DetailedTable(TodayMixin, TemplateViewMixin):
@@ -323,7 +337,7 @@ class DetailedTable(TodayMixin, TemplateViewMixin):
             self.request.user,
             self.today,
             self.kwargs["category"],
-            self.request.GET.get("order", ""),
+            self.request.GET,
             self.kwargs.get("type_slug", ""),
         )
         tables = detailed.pop("tables")

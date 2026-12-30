@@ -3,7 +3,6 @@
 
 
 {% block content %}
-<!-- main div start -->
 <div>
 {% if valid_link %}
     <div class="grid-one-col">
@@ -12,14 +11,13 @@
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
 
-            <c-form-errors :errors=form.non_field_errors />
-            <c-form-body :form=form />
+            <c-form-errors :errors="form.non_field_errors" />
+            <c-form-body :form="form" />
 
-            <button type="submit" class="button-active">{{ submit_button_text }}</button>
+            <button type="submit" class="button-active button-primary">{{ submit_button_text }}</button>
         </form>
     </div>
 
-    <!-- footer start -->
     <div class="login-footer">
     {% if form.errors %}
 
@@ -40,7 +38,6 @@
 
     {% endif %}
     </div>
-    <!-- footer end -->
 
 {% else %}
 
@@ -49,6 +46,4 @@
 {% endif %}
 
 </div>
-<!-- main div end -->
-
 {% endblock %}

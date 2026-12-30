@@ -21,7 +21,7 @@
 
         {% for object in object_list %}
 
-        <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
+        <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" hx-sync="this:drop" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
             {# cotton's lead_cell.html written out: a render per row would slow a year's list #}
             <td class="text-left main__date{% if object.exception %} exception{% endif %}">
                 <span class="lead-cell">
@@ -37,7 +37,7 @@
             <td>
                 {% if object.attachment %}
                 {% if not object.is_pdf %}
-                <button type="button" class="button-secondary transparent button-xs" hx-get="{{ modal_image_url }}" hx-trigger="click" hx-target="#imgModal" data-url="{{ media_url }}{{ object.attachment }}">{% translate 'Image' %}</button>
+                <button type="button" class="button-secondary transparent button-xs" hx-get="{{ modal_image_url }}" hx-trigger="click" hx-target="#imgModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" data-url="{{ media_url }}{{ object.attachment }}">{% translate 'Image' %}</button>
                 {% else %}
                 <a role="button" class="button-secondary transparent button-xs" href="{{ media_url }}{{ object.attachment }}" target="_blank" rel="noopener noreferrer">{% translate 'Pdf file' %}</a>
                 {% endif %}

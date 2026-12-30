@@ -1,4 +1,5 @@
 @use "../abstracts/variables" as *;
+@use "tokens";
 
 // The secondary nav a redesigned app wears under the site nav. Shared, so a rule
 // one app's row needs is written here for every app's, never in apps/.
@@ -29,6 +30,12 @@ $tab-underline: 2px;
             gap: 0 1.6rem;
             overflow-x: auto;
             scrollbar-width: none;
+
+            @include tokens.edge-fade;
+
+            // the open Tab's weight grows after the row scrolled to it, so the last one
+            // rests a few px short of the end, where the fade would sit on it
+            animation-range-end: calc(100% - 0.5rem);
         }
 
         .tab {

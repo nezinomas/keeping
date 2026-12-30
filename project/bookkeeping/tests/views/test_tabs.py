@@ -7,9 +7,11 @@ from django.test import Client
 from django.urls import reverse
 
 from ....core.tests.utils import (
+    ONE_BAR,
+    bar_parts,
     hook,
     paper_page_parts,
-    pills_a_phone_hides,
+    phone_pair,
     quick_add_pills,
 )
 from ...tabs import DETAILED_TABS, INDEX_TABS, MONTH_TABS, SUMMARY_TABS
@@ -62,16 +64,16 @@ def _parts(content):
     )
 
 
-def _drawn_parts(pins, own_subnav, whole, quick_add=True):
+def _drawn_parts(pins, own_subnav, whole):
     return (
         {
             "bundle": whole,
             "subnav": whole or own_subnav,
-            "quick-add": whole and quick_add,
+            "quick-add": whole,
             "sticky headers": whole and pins,
             "tab panel": whole,
         },
-        {"subnav": whole or own_subnav, "quick-add": whole and quick_add},
+        {"subnav": whole or own_subnav, "quick-add": whole},
         whole,
         whole,
         whole,
@@ -86,22 +88,20 @@ def _titled_as(page, title, whole):
     return [f"<title>{page} | {title}</title>"]
 
 
-# the open Tab: on the skin's element, on any element, as a fragment's mark
+# the open Tab: on the skin's element, on any element, on the reload's listener
 def _open_tab_marks(content):
     return (
         re.findall(
             rf"<div {hook('paper-skin')} x-data=\"\{{ tab: '(\w+)' \}}\">", content
         ),
         re.findall(r"x-data=\"\{ tab: '(\w+)' \}\"", content),
-        re.findall(r"<div hidden x-init=\"tab = '(\w+)'\">", content),
+        re.findall(r'id="tab-reload" data-tab="(\w+)"', content),
     )
 
 
 def _marked_open(tab, whole):
-    marks = ([], [], [tab.name])
-    if whole:
-        marks = ([tab.name], [tab.name], [])
-    return marks
+    page = [tab.name] if whole else []
+    return page, page, [tab.name]
 
 
 def _first_year_offered(content):
@@ -112,8 +112,7 @@ def _first_year_offered(content):
 
 def _legacy_hooks(content):
     return re.findall(
-        rf'id="month-page"|hx-target="body"|{hook("month-grid")}|/css/main\.min\.css',
-        content,
+        rf'id="month-page"|hx-target="body"|{hook("month-grid")}', content
     )
 
 
@@ -128,7 +127,7 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
 
 
 # each tab's page by request: its parts, its title (the year, the month or Detali), the
-# marks holding it open, the first year its menu offers, no legacy hook or bundle
+# names it is open by, the first year its menu offers, no legacy hook
 @pytest.mark.parametrize(
     "tab, read, expected_of",
     [
@@ -136,23 +135,13 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
             pytest.param(
                 tab, _parts, partial(_drawn_parts, False, False), id=f"parts-{tab.name}"
             )
-            for tab in INDEX_TABS
+            for tab in (*INDEX_TABS, *DETAILED_TABS)
         ),
         *(
             pytest.param(
                 tab, _parts, partial(_drawn_parts, True, True), id=f"parts-{tab.name}"
             )
             for tab in MONTH_TABS
-        ),
-        # Detailed has no quick add
-        *(
-            pytest.param(
-                tab,
-                _parts,
-                partial(_drawn_parts, False, False, quick_add=False),
-                id=f"parts-{tab.name}",
-            )
-            for tab in DETAILED_TABS
         ),
         *(
             pytest.param(
@@ -183,12 +172,12 @@ def fixture_drawn_tabs(django_db_setup, draw_once):
                 DETAILED_TABS, ("Pajamos", "Taupymas", "Išlaidos"), strict=True
             )
         ),
-        # the Summary has no quick add; a Span swap draws its row again out of band
+        # a Span swap draws the Summary's row again out of band
         *(
             pytest.param(
                 tab,
                 _parts,
-                partial(_drawn_parts, True, True, quick_add=False),
+                partial(_drawn_parts, True, True),
                 id=f"parts-{_row_name(tab)}",
             )
             for tab in SUMMARY_TABS
@@ -309,16 +298,23 @@ def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, path, url):
     assert listeners == [(url, "#tab_content", "reload from:body")]
 
 
-def pill(name, label, tab="", args=()):
-    return ("button", tab, f'hx-get="{reverse(name, args=args)}"', label)
+def pill(name, label, tab=""):
+    return ("button", tab, f'hx-get="{reverse(name)}"', label)
 
 
 def link(name, label):
     return ("a", "", f'href="{reverse(name)}"', label)
 
 
+# a phone's bar keeps these two on every page
+PHONE_PAIR = [
+    (False, "/expenses/new/", "Išlaidos"),
+    (False, "/drinks/new/", "Gėrimai"),
+]
+
+
 @pytest.mark.parametrize(
-    "url, pills, hidden",
+    "url, pills",
     [
         pytest.param(
             INDEX_TABS["overview"].url,
@@ -331,7 +327,6 @@ def link(name, label):
                 pill("bookkeeping:savings_worth_new", "Fondų faktas", "funds"),
                 pill("bookkeeping:pensions_worth_new", "Pensijų faktas", "funds"),
             ],
-            [],
             id="index",
         ),
         pytest.param(
@@ -342,24 +337,19 @@ def link(name, label):
                 pill("incomes:new", "Pajamos"),
                 pill("savings:new", "Taupymas"),
                 pill("transactions:new", "Pervedimai"),
-                pill("drinks:new", "Gertynės", args=["index"]),
-            ],
-            [
-                ("button", "Pajamos"),
-                ("button", "Taupymas"),
-                ("button", "Pervedimai"),
-                ("button", "Gertynės"),
+                pill("drinks:new", "Gertynės"),
             ],
             id="month",
         ),
+        pytest.param(reverse("bookkeeping:detailed"), [], id="detailed"),
+        pytest.param(reverse("bookkeeping:summary"), [], id="summary"),
     ],
 )
-def test_a_page_offers_its_quick_add_pills_in_order_with_their_marks(
-    client_logged, url, pills, hidden
-):
+def test_a_page_draws_its_quick_add_bar(client_logged, url, pills):
     content = client_logged.get(url).content.decode()
 
-    assert (quick_add_pills(content), pills_a_phone_hides(content)) == (
-        pills,
-        hidden,
-    )
+    assert (
+        bar_parts(content),
+        quick_add_pills(content),
+        phone_pair(content),
+    ) == (ONE_BAR, pills, PHONE_PAIR)

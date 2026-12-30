@@ -97,7 +97,7 @@ class TrendStats:
     def _calculate_pct(current: float, past: float) -> float:
         if not past:
             return 0.0
-        return round(abs(current - past) / past * 100, 1)
+        return abs(current - past) * 100 / past
 
     @property
     def days_elapsed(self) -> int:
@@ -217,8 +217,8 @@ class TrendStats:
             return EmptyRecentPeriodComparison()
 
         return RecentPeriodComparison(
-            round(recent_avg, 1),
-            round(previous_avg, 1),
+            recent_avg,
+            previous_avg,
             self._calculate_pct(recent_avg, previous_avg),
             improving=no_higher(recent_avg, previous_avg),
         )
@@ -248,16 +248,16 @@ class TrendStats:
         projected = self._converter.display_to_total(pace * days)
 
         if not self.limit.is_set:
-            return EmptyYearEndProjection(round(projected, 1))
+            return EmptyYearEndProjection(projected)
 
         allowed = self._converter.display_to_total(self.limit.amount * days)
         pct = 0.0
         if allowed:
-            pct = round((projected - allowed) / allowed * 100, 1)
+            pct = (projected - allowed) * 100 / allowed
 
         return YearEndProjection(
-            round(projected, 1),
-            round(allowed, 1),
+            projected,
+            allowed,
             pct,
             over=projected > allowed,
         )

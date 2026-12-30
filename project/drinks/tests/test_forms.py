@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import REQUIRED, at_least, at_most
+from ...core.tests.utils import NOT_A_NUMBER, REQUIRED, at_least, at_most
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -69,15 +69,13 @@ def test_quantity_rewrites_a_decimal_comma(main_user, form_class, field):
         'inputmode="decimal"',
         "@keyup=",
         "$el.value.replace(",
-        "[^0-9.]",
+        "/[\\s€]/g",
     ]
     assert [piece for piece in pieces if piece in element] == pieces
 
 
 @pytest.mark.parametrize("typed", ["1.", ".5"])
 def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
-    # the keyup filter leaves digits and dots, so a trailing or leading dot
-    # is reachable and has to parse
     form = DrinkForm(
         user=main_user,
         today=TODAY,
@@ -94,7 +92,7 @@ def test_drink_quantity_accepts_a_dot_at_either_end(main_user, typed):
 def test_a_quantity_with_two_marks_is_refused(main_user, form_class, field):
     form = form_class(user=main_user, today=TODAY, data={field: "1.500.50"})
 
-    assert form.errors[field] == ["Įveskite skaičių."]
+    assert form.errors[field] == [NOT_A_NUMBER]
 
 
 @pytest.mark.parametrize(
@@ -216,6 +214,7 @@ def test_blank_data(main_user, form_class, fields):
         (1974, "wine", 750, (1974, 8)),
         (1974, "vodka", 1000, (1974, 40)),
         (2000, "beer", 1, (2000, 0.005)),
+        (2000, "beer", "€ 1 500,50", (2000, 7.5025)),
         pytest.param(2000, "stdav", 0.5, (2000, 0.5), id="just_above_zero"),
     ],
 )
@@ -295,35 +294,35 @@ def test_year_forms_init_fields(main_user, form_class, fields):
             DrinkCompareForm,
             None,
             None,
-            {"year1": [REQUIRED, DIFFERENT], "year2": [REQUIRED, DIFFERENT]},
+            {"year1": [REQUIRED], "year2": [REQUIRED]},
             id="compare-none",
         ),
         pytest.param(
             DrinkCompareForm,
             None,
             1111,
-            {"year1": [REQUIRED, DIFFERENT], "year2": [AT_LEAST, DIFFERENT]},
+            {"year1": [REQUIRED], "year2": [AT_LEAST]},
             id="compare-first_none",
         ),
         pytest.param(
             DrinkCompareForm,
             1111,
             None,
-            {"year1": [AT_LEAST, DIFFERENT], "year2": [REQUIRED, DIFFERENT]},
+            {"year1": [AT_LEAST], "year2": [REQUIRED]},
             id="compare-second_none",
         ),
         pytest.param(
             DrinkCompareForm,
             11111,
             11111,
-            {"year1": [AT_MOST, DIFFERENT], "year2": [AT_MOST, DIFFERENT]},
+            {"year1": [AT_MOST], "year2": [AT_MOST]},
             id="compare-too_big",
         ),
         pytest.param(
             DrinkCompareForm,
             "xxx",
             "xxx",
-            {"year1": [WHOLE, DIFFERENT], "year2": [WHOLE, DIFFERENT]},
+            {"year1": [WHOLE], "year2": [WHOLE]},
             id="compare-text",
         ),
         pytest.param(
@@ -397,11 +396,15 @@ def test_typical_year_boxes_open_on_the_widest_pooled_range(main_user):
             DrinkCompareForm,
             2001,
             2001,
-            {
-                "year1": [_no_records(2001), DIFFERENT],
-                "year2": [_no_records(2001), DIFFERENT],
-            },
+            {"year1": [_no_records(2001)], "year2": [_no_records(2001)]},
             id="compare-same_year",
+        ),
+        pytest.param(
+            DrinkCompareForm,
+            2000,
+            2000,
+            {"year1": [DIFFERENT], "year2": [DIFFERENT]},
+            id="compare-same_real_year",
         ),
         pytest.param(
             DrinkCompareForm,
@@ -418,6 +421,7 @@ def test_typical_year_boxes_open_on_the_widest_pooled_range(main_user):
             id="compare-first_empty",
         ),
         pytest.param(DrinkCompareForm, 2000, 2003, {}, id="compare-valid"),
+        pytest.param(DrinkCompareForm, 2003, 2000, {}, id="compare-reversed"),
         pytest.param(TypicalYearForm, 2000, 2003, {}, id="typical_year-valid"),
         # pooling one year is a reading, not a mistake
         pytest.param(TypicalYearForm, 2000, 2000, {}, id="typical_year-one_year"),
@@ -428,6 +432,20 @@ def test_typical_year_boxes_open_on_the_widest_pooled_range(main_user):
             2000,
             {"year_from": ["Metai turi būti didėjimo tvarka"]},
             id="typical_year-reversed",
+        ),
+        pytest.param(
+            TypicalYearForm,
+            2004,
+            2003,
+            {"year_from": [_no_records(2004)]},
+            id="typical_year-reversed_from_empty",
+        ),
+        pytest.param(
+            TypicalYearForm,
+            2003,
+            2001,
+            {"year_to": [_no_records(2001)]},
+            id="typical_year-reversed_to_empty",
         ),
         pytest.param(
             TypicalYearForm,

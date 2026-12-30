@@ -12,12 +12,18 @@ from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
     ACCOUNT_CLOSED,
     INVALID_CHOICE,
+    ONE_BAR,
+    ONE_BUNDLE,
     RECEIPT_TOO_LARGE,
     REQUIRED,
     at_least,
+    bar_parts,
+    bundles,
     count_queries,
+    field_errors,
     flat_figure_cells,
     hook,
+    quick_add_pills,
 )
 from ..forms_import import ReviewFormSet, ReviewReceiptForm
 from ..models import Expense, ExpenseKeyword
@@ -132,16 +138,28 @@ _REFUSED_CHOICE = (
 @pytest.mark.parametrize(
     "element",
     [
-        pytest.param(
-            r'<link rel="stylesheet" href="[^"]*paper\.min\.css">', id="stylesheet"
-        ),
         pytest.param(_hook("div", "paper-skin"), id="skin"),
         pytest.param(
-            _hook("div", "import-upload") + r">\s*<div>\s*<label", id="labelled_fields"
+            _hook("div", "import-upload")
+            + r">\s*<div>\s*"
+            + _hook("div", "field")
+            + r">\s*"
+            + _hook("div", "file-input")
+            + r"(?s:(?:(?!</div>).)*)</div>\s*<label\b",
+            id="labelled_fields",
         ),
         pytest.param(
             r'<input type="file" name="pdf"[^>]*' + hook("visually-hidden"),
             id="file_input",
+        ),
+        # `id_date` is a modal form's, opened over the page
+        pytest.param(
+            rf'(?s)<label {hook("form-label")} for="id_receipt_pdf">.*'
+            r'<input type="text" name="date"[^>]*\sid="id_receipt_date".*'
+            rf'<label {hook("form-label")} for="id_receipt_date">.*'
+            r'<select name="account"[^>]*\sid="id_receipt_account".*'
+            rf'<label {hook("form-label")} for="id_receipt_account">',
+            id="ids_of_its_own",
         ),
         pytest.param(
             _hook("span", "file-input__button")
@@ -156,6 +174,19 @@ def test_import_page_draws_its_elements(client_logged, element):
     text = client_logged.get(reverse("expenses:import")).content.decode()
 
     assert re.search(element, text)
+
+
+def test_the_import_page_links_the_one_bundle(client_logged):
+    content = client_logged.get(reverse("expenses:import")).content.decode()
+
+    assert bundles(content) == ONE_BUNDLE
+
+
+# a bar inside `#import` would go with its every swap
+def test_the_import_page_draws_one_bar_with_no_pill(client_logged):
+    content = client_logged.get(reverse("expenses:import")).content.decode()
+
+    assert (bar_parts(content), quick_add_pills(content)) == (ONE_BAR, [])
 
 
 # the picker's script comes in the swapped form, so every swap initialises it again:
@@ -207,7 +238,8 @@ def test_import_post_unreadable_file_error(
     assert response.status_code == 200
     assert re.search(
         _hook("div", "file-input")
-        + r"[^>]*>(?:(?!</div>).)*</div>\s*"
+        + r"[^>]*>(?:(?!</div>).)*</div>\s*<label\b[^>]*>(?:(?!</label>).)*</label>"
+        + r"\s*</div>\s*"
         + _hook("div", "invalid-feedback")
         + rf"[^>]*>{message}</div>",
         text,
@@ -225,13 +257,7 @@ def test_import_post_dated_after_the_account_closed_draws_no_review(
 
     text = _post_review(client_logged, account, _receipt(), tmp_path, date(2000, 1, 5))
 
-    assert re.search(
-        r'<input type="text" name="date"[^>]*>\s*'
-        + _hook("div", "invalid-feedback")
-        + r"[^>]*>"
-        + re.escape(ACCOUNT_CLOSED),
-        text,
-    )
+    assert field_errors(text) == [("date", ACCOUNT_CLOSED)]
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
 
@@ -270,6 +296,62 @@ def test_import_post_jogurt_keyword_prefills_row(
     assert _is_selected(expense_type, pieno.parent.pk)
     assert _is_selected(expense_name, pieno.pk)
     assert 'name="form-1-keyword" value="jogurt"' in text
+
+
+def test_import_post_marks_a_deposit_line(client_logged, account, tmp_path):
+    receipt = _receipt(lines=(("A", 500), ("Skardinė UŽSTATAS", 10)), total=510)
+
+    text = _post_review(client_logged, account, receipt, tmp_path)
+
+    assert re.findall(
+        r'<input type="hidden" name="form-(\d)-is_deposit" value="(\w+)"', text
+    ) == [("0", "False"), ("1", "True")]
+
+
+# a line's controls, in the row's order; the management form's names have no line
+_LINE_CONTROL = re.compile(
+    r'<(?:input|select)\b(?=[^>]*\bname="(?:form-\d-|shop_money_line"))'
+    r'(?![^>]*type="hidden")[^>]*>'
+)
+
+
+def test_import_post_names_each_control_by_its_column(client_logged, account, tmp_path):
+    receipt = _receipt(total=400, shop_money=100)
+
+    text = _post_review(client_logged, account, receipt, tmp_path)
+
+    assert re.findall(
+        r'aria-label="([^"]*)"', "".join(_LINE_CONTROL.findall(text))
+    ) == [
+        "Praleisti",
+        "Prekė",
+        "Kiekis",
+        "Kaina",
+        "Tipas",
+        "Pavadinimas",
+        "Raktažodis",
+        "Parduotuvės pinigai",
+    ]
+
+
+def test_import_save_refused_marks_its_invalid_controls_alone(
+    client_logged, account, pieno
+):
+    rows = [_jogurt_row(pieno), _jogurt_row(pieno, amount="", price=""), _BLANK_LINE]
+
+    text = _post_save(client_logged, rows, account).content.decode()
+
+    marked = [tag for tag in _LINE_CONTROL.findall(text) if "is-invalid" in tag]
+    assert re.findall(r'\bname="([^"]*)"', "".join(marked)) == [
+        "form-1-amount",
+        "form-1-price",
+        "form-2-title",
+        "form-2-amount",
+        "form-2-price",
+        "form-2-expense_type",
+        "form-2-expense_name",
+        "form-2-keyword",
+    ]
 
 
 def test_import_post_unmatched_row_blank_option_selected(
@@ -703,7 +785,7 @@ _LINE_OFF_THE_RECEIPT = (
             id="shop_money_below_zero",
         ),
         pytest.param(
-            {"price": "-1e307"},
+            {"price": "-1" + "0" * 307},
             {},
             _error(at_least(-10000000)),
             id="price_far_below_zero",

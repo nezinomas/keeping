@@ -59,7 +59,8 @@ def test_debt_return_update(client_logged, debt_type, others, price, saved, retu
 
 
 RETURN_ROW = re.compile(
-    r'<tr(?: hx-get="([^"]+)" hx-trigger="([^"]*)" hx-target="([^"]*)")? '
+    r'<tr(?: hx-get="([^"]+)" hx-trigger="([^"]*)" hx-target="([^"]*)"'
+    r' hx-sync="this:drop")? '
     r'class="([^"]*)">(.*?)</tr>',
     re.DOTALL,
 )

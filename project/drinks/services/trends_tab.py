@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 
 from ...core.lib.stat_card import (
@@ -143,17 +144,21 @@ class TrendsBuilder:
             improving=stats.improving,
             value=value,
             unit=unit,
-            note=f"{current:.1f} / {previous:.1f} {self._stats.total_unit}",
+            note=self._pair(current, previous),
         )
+
+    def _pair(self, current: float, previous: float) -> str:
+        unit = self._stats.total_unit
+        return f"{floatformat(current, 1)} / {floatformat(previous, 1)} {unit}"
 
     @staticmethod
     def _change(percentage: float, current: float, previous: float) -> tuple[str, str]:
         """A card's value and unit: nothing drunk before leaves no percentage to
         show, so the card falls back to the level itself, and to no unit with it."""
         if not previous:
-            return f"{current:.1f}", ""
+            return floatformat(current, 1), ""
 
-        return f"{percentage:.1f}", "%"
+        return floatformat(percentage, 1), "%"
 
     def _build_ytd_card(self) -> Card:
         stats = self._stats.compare_year_to_date()
@@ -169,7 +174,7 @@ class TrendsBuilder:
         if not stats.has_past:
             return StatCard(
                 title=title,
-                value=f"{current:.1f}",
+                value=floatformat(current, 1),
                 note=f"{unit} / {_('No prior year')}",
             )
 
@@ -180,7 +185,7 @@ class TrendsBuilder:
             improving=stats.improving,
             value=value,
             unit=value_unit,
-            note=f"{current:.1f} / {previous:.1f} {unit}",
+            note=self._pair(current, previous),
             # the note is two figures with nothing naming them, and Risk already
             # owns that sentence for a note of the same shape
             explanation=(
@@ -197,7 +202,7 @@ class TrendsBuilder:
         if not stats.has_target:
             return StatCard(
                 title=title,
-                value=f"{stats.projected_total:.1f}",
+                value=floatformat(stats.projected_total, 1),
                 unit=unit,
                 note=_("No limit set"),
             )
@@ -207,10 +212,10 @@ class TrendsBuilder:
         return LevelStatCard(
             title,
             state=HIGH if stats.over else LOW,
-            value=f"{stats.projected_total:.1f}",
+            value=floatformat(stats.projected_total, 1),
             unit=unit,
             note=(
-                f"{_('Limit')}: {stats.target_total:.1f} {unit} / "
-                f"{stats.percentage_difference:.1f}%"
+                f"{_('Limit')}: {floatformat(stats.target_total, 1)} {unit} / "
+                f"{floatformat(stats.percentage_difference, 1)}%"
             ),
         )

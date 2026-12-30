@@ -1,6 +1,7 @@
 import time
 from datetime import date
 from unittest.mock import patch
+from urllib.parse import urlparse
 
 import pytest
 import time_machine
@@ -19,6 +20,7 @@ from ...core.tests.browser import (
     PlaywrightTimeoutError,
 )
 from ...core.tests.utils import MONTH_NAMES, select_year
+from ...expenses.models import Expense, ExpenseName, ExpenseType
 from ...expenses.tests.factories import (
     ExpenseFactory,
     ExpenseNameFactory,
@@ -159,6 +161,13 @@ PLAN_PLACES = (
     ("Snug", 30000, 2500),
     ("Unspent", 30000, 0),
 )
+# Safari gives a pressed button no focus: the body takes it
+PRESS_AS_SAFARI = """() => document.addEventListener('mousedown', event => {
+    if (event.target.closest('button')) {
+        event.preventDefault();
+        document.body.focus();
+    }
+})"""
 EXPENSE_PARTS = "#chart-expenses-container .highcharts-data-label text"
 TWO_BIG_TYPES = [("Big", 12345000), ("Small", 4115000)]
 # 51,25 % and 48,75 % of their 144,80: a float falls a hair short of both halves,
@@ -649,27 +658,144 @@ class BookkeepingIndex(_Webtest):
 
         assert read(self, raised, took) == expected
 
+    # the chevron opens the menu, the name its page, and a pointer over either nothing
     @parameterized.expand(
         [
-            ("opens_its_form", "forms", 1),
-            ("closes_its_menu", "menu_focused", False),
+            ("chevron_pressed", lambda test: None, ("/books/", "1999", True)),
+            (
+                "chevron_pressed_again",
+                lambda test: test._year_chevron().click(),
+                ("/books/", "1999", False),
+            ),
+            (
+                "escape",
+                lambda test: test.page.keyboard.press("Escape"),
+                ("/books/", "1999", False),
+            ),
+            (
+                "pressed_outside",
+                lambda test: test.page.mouse.click(700, 600),
+                ("/books/", "1999", False),
+            ),
+            (
+                "a_row_focused",
+                lambda test: test._press_keys("Tab", "Tab"),
+                ("/books/", "1999", True),
+            ),
+            (
+                "tabbed_past_its_end",
+                lambda test: test._leave_the_last_year(),
+                ("/books/", "1999", False),
+            ),
+            (
+                "chevron_pressed_with_a_row_focused",
+                lambda test: (test._press_keys("Tab"), test._year_chevron().click()),
+                ("/books/", "1999", False),
+            ),
+            (
+                "chevron_pressed_in_safari_with_a_row_focused",
+                lambda test: (
+                    test.page.evaluate(PRESS_AS_SAFARI),
+                    test._press_keys("Tab"),
+                    test._year_chevron().click(),
+                ),
+                ("/books/", "1999", False),
+            ),
+            # a press between the rows, or in Safari on one, focuses no row
+            (
+                "edge_pressed_with_a_row_focused",
+                lambda test: (
+                    test._press_keys("Tab"),
+                    test._year_menu().click(position={"x": 100, "y": 3}),
+                ),
+                ("/books/", "1999", True),
+            ),
+            (
+                "tabbed_on_from_a_pressed_edge",
+                lambda test: (
+                    test._year_menu().click(position={"x": 100, "y": 3}),
+                    test._press_keys("Tab", "Enter"),
+                ),
+                ("/books/", "2004", False),
+            ),
+            # the browser may keep the page whole for Back
+            (
+                "page_left",
+                lambda test: test.page.evaluate(
+                    "() => window.dispatchEvent(new PageTransitionEvent('pagehide'))"
+                ),
+                ("/books/", "1999", False),
+            ),
+            (
+                "a_year_picked",
+                lambda test: test._year_menu().get_by_text("2001").click(),
+                ("/books/", "2001", False),
+            ),
         ]
     )
-    def test_a_pressed_nav_act_opens_its_form_and_closes_its_menu(
-        self, _, role, expected
-    ):
-        url = reverse("incomes:new")
-        self.open("/")
-        act = self.page.locator(f"#main-nav button[hx-get='{url}']").first
-        menu = act.locator("xpath=ancestor::div[@class='dropdown']").first
-        menu.locator(".dropdown__btn").first.click()
-        act.wait_for(state="visible", timeout=2000)
-        act.click()
-        self.wait_until_idle()
-        forms = self.page.locator("#mainModal .modal-form").count()
-        menu_focused = menu.evaluate("(e) => e.matches(':focus-within')")
+    @time_machine.travel("2003-06-15")
+    def test_a_press_on_its_chevron_opens_the_year_menu(self, _, then, expected):
+        self.open("/books/")
+        self._year_chevron().click()
 
-        assert {"forms": forms, "menu_focused": menu_focused}[role] == expected
+        then(self)
+        self.wait_until_idle()
+
+        assert (
+            self.page.url.removeprefix(self.live_server_url),
+            self._year_name().text_content().strip(),
+            self._year_menu().is_visible(),
+        ) == expected
+
+    @parameterized.expand(
+        [
+            ("name", lambda test: test._year_name().hover(), ("/books/", False)),
+            ("chevron", lambda test: test._year_chevron().hover(), ("/books/", False)),
+            ("name_pressed", lambda test: test._year_name().click(), ("/", False)),
+        ]
+    )
+    @time_machine.travel("2003-06-15")
+    def test_the_year_menu_stays_shut(self, _, act, expected):
+        self.open("/books/")
+
+        act(self)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert (
+            self.page.url.removeprefix(self.live_server_url),
+            self._year_menu().is_visible(),
+        ) == expected
+
+    # another window takes the focus from a row, and no element of the page gets it
+    @time_machine.travel("2003-06-15")
+    def test_the_year_menu_outlasts_a_lost_focus(self):
+        errors = self.watch_page_errors()
+        self.open("/books/")
+        self._year_chevron().click()
+        self._press_keys("Tab")
+
+        self.page.evaluate("() => document.activeElement.blur()")
+        self.wait_two_frames()
+
+        assert (self._year_menu().is_visible(), errors) == (True, [])
+
+    def _press_keys(self, *keys):
+        for key in keys:
+            self.page.keyboard.press(key)
+
+    def _leave_the_last_year(self):
+        self._year_menu().locator("a").last.focus()
+        self._press_keys("Tab")
+
+    def _year_name(self):
+        return self.page.locator('#main-nav a[href="/"]')
+
+    def _year_chevron(self):
+        return self.page.locator('#main-nav [popovertarget="menu-bookkeeping"]')
+
+    def _year_menu(self):
+        return self.page.locator("#menu-bookkeeping")
 
     # its bars named biggest first; a year with no expenses draws no figure
     @parameterized.expand(
@@ -925,6 +1051,28 @@ class BookkeepingIndex(_Webtest):
         ]
         assert values == ["", ""]
 
+    def test_tab_on_a_phone_reaches_each_worth_row_s_name_first(self):
+        AccountFactory(title="Account 0")
+        AccountFactory(title="Account 1")
+        self.open_at(INDEX_TABS["overview"].url, 360)
+        self.page.locator(".quick-add__launch").click()
+        self.press_the_pill("bookkeeping:accounts_worth_new", drawn_in=".launcher__own")
+        self.page.evaluate(FOCUS_THE_STOP_BEFORE, "#id_form-0-date")
+
+        focused = []
+        for _ in range(6):
+            self.page.keyboard.press("Tab")
+            focused.append(self.page.evaluate("() => document.activeElement.id"))
+
+        assert focused == [
+            "id_form-0-account",
+            "id_form-0-date",
+            "id_form-0-price",
+            "id_form-1-account",
+            "id_form-1-date",
+            "id_form-1-price",
+        ]
+
     @parameterized.expand(
         [
             (f"{name}_{role}", tab, url_name, owner_factory, role, expected)
@@ -950,12 +1098,12 @@ class BookkeepingIndex(_Webtest):
             )
             for role, expected in (
                 ("tab_swaps", 1),
-                ("modal_hidden", True),
+                ("modal_open", False),
                 ("form", False),
             )
         ]
     )
-    def test_a_worth_saved_from_its_pill_reloads_the_tab_once_and_closes_the_modal(
+    def test_a_worth_saved_from_its_pill_leaves_only_the_reloaded_tab(
         self, _, tab, url_name, owner_factory, role, expected
     ):
         owner_factory()
@@ -972,7 +1120,7 @@ class BookkeepingIndex(_Webtest):
 
         saved = self.page.evaluate(
             "() => { return {tab_swaps: tabSwaps,"
-            " modal_hidden: document.getElementById('mainModalContainer').hidden,"
+            " modal_open: document.getElementById('mainModalContainer').open,"
             " form: !!document.querySelector('#mainModal .modal-form')}; }"
         )
         assert saved[role] == expected
@@ -1203,10 +1351,375 @@ class BookkeepingIndex(_Webtest):
         self.page.wait_for_timeout(100)
         return self.page.evaluate("(t) => document.timeline.currentTime > t", before)
 
-    def press_the_pill(self, url_name):
+    def press_the_pill(self, url_name, drawn_in=".quick-add__bar"):
         url = reverse(url_name)
-        self.page.locator(f".quick-add__pill[hx-get='{url}']").first.click()
+        self.page.locator(f"{drawn_in} .quick-add__pill[hx-get='{url}']").click()
         self.wait_until_idle()
+
+
+# what the launcher lists, whole and in order
+ENTRY_ROWS = [
+    "Išlaidas",
+    "Gėrimą",
+    "Pajamas",
+    "Pervedimą",
+    "Taupymą",
+    "Paskolinti",
+    "Pasiskolinti",
+]
+LINE_ROWS = [
+    "Sąskaitą",
+    "Pajamų rūšį",
+    "Išlaidų rūšį",
+    "Išlaidų pavadinimą",
+    "Fondą",
+    "Skaitiklį",
+]
+# counts each opening, and keeps whether the page took a key before the browser
+WATCH_THE_LAUNCHER = """
+window.launcherOpenings = 0;
+window.keysTaken = [];
+window.secondClicks = [];
+window.escapesHeard = 0;
+['click', 'dblclick'].forEach(type => document.addEventListener(type, event => {
+    if (event.detail === 2) secondClicks.push(type);
+}));
+document.addEventListener('beforetoggle', event => {
+    if (event.target.id === 'launcher' && event.newState === 'open') launcherOpenings++;
+}, true);
+window.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 'k') keysTaken.push(event.defaultPrevented);
+    if (event.key === 'Escape' && document.querySelector('#launcher').open) escapesHeard++;
+});
+"""
+LAUNCHER_STATE = """() => {
+    const dialog = document.querySelector('#launcher');
+    const form = document.querySelector('#mainModal .modal-form');
+    const shown = selector => [...dialog.querySelectorAll(selector)]
+        .filter(element => element.checkVisibility())
+        .map(element => element.textContent);
+    return {
+        open: dialog.open,
+        headings: shown('.launcher__heading'),
+        rows: shown('.launcher__row'),
+        typed: dialog.querySelector('input').value,
+        form: form?.checkVisibility() ? form.getAttribute('hx-post') : '',
+        title: form?.querySelector('[name=title]')?.value ?? '',
+        on_its_button: document.activeElement.matches('.quick-add__launch'),
+        openings: launcherOpenings,
+        keys_taken: keysTaken,
+        second_clicks: secondClicks,
+        escapes_heard: escapesHeard,
+    };
+}"""
+LAUNCHER_SHUT = {
+    "open": False,
+    "headings": [],
+    "rows": [],
+    "typed": "",
+    "form": "",
+    "title": "",
+    "on_its_button": False,
+    "openings": 1,
+    "keys_taken": [True],
+    "second_clicks": [],
+    "escapes_heard": 0,
+    "asked": [],
+    "errors": [],
+}
+LAUNCHER_OPEN = LAUNCHER_SHUT | {
+    "open": True,
+    "headings": ["Įrašą", "Sąrašo eilutę"],
+    "rows": ENTRY_ROWS + LINE_ROWS,
+}
+EXPENSE_FORM = "/expenses/new/"
+ACCOUNT_FORM = "/accounts/new/"
+FUND_FORM = "/savings/type/new/"
+
+
+def _keys(*keys):
+    def press(test):
+        for key in keys:
+            test.page.keyboard.press(key)
+
+    return press
+
+
+def _launcher_filtered(text, *keys):
+    def act(test):
+        _keys("Control+k")(test)
+        test.page.keyboard.type(text)
+        _keys(*keys)(test)
+        test.wait_until_idle()
+
+    return act
+
+
+def _hold_enter_in_the_filter(test):
+    _launcher_filtered("islaid")(test)
+    # the key's own repeat, on what its first press left focused
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.up("Enter")
+
+
+def _hold_enter_on_the_button(test):
+    test.page.locator(".quick-add__launch").focus()
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.down("Enter")
+    test.page.keyboard.up("Enter")
+
+
+def _launcher_under_a_form(test):
+    _launcher_filtered("fond", "Enter")(test)
+    test.page.locator("#mainModal [name=title]").fill("Swed")
+    _keys("Control+k")(test)
+
+
+def _press_a_row_twice(test):
+    _keys("Control+k")(test)
+    test.launcher_row(EXPENSE_FORM).evaluate("row => { row.click(); row.click(); }")
+
+
+def _double_click_a_row(test):
+    _keys("Control+k")(test)
+    row = test.launcher_row(EXPENSE_FORM)
+    test.hold_request(EXPENSE_FORM, row.dblclick).continue_()
+    test.page.locator("#mainModal .modal-form").wait_for()
+
+
+def _double_click_the_page_after_a_form(test):
+    _launcher_filtered("islaid")(test)
+    test.launcher_row(EXPENSE_FORM).click()
+    test.wait_until_idle()
+    _keys("Escape")(test)
+    test.page.locator("#tab_content").dblclick(position={"x": 1, "y": 1})
+
+
+def _hold_tab_past_the_button(test):
+    test.page.locator(".quick-add__launch").focus()
+    _keys("Shift+Tab")(test)
+    test.page.keyboard.down("Tab")
+    test.page.keyboard.down("Tab")
+    test.page.keyboard.up("Tab")
+
+
+def _ctrl_k_over_another_dialog(test):
+    test.page.evaluate(
+        "() => { const other = document.createElement('dialog');"
+        " document.body.append(other); other.showModal(); }"
+    )
+    _keys("Control+k")(test)
+
+
+def _drag_out_of_the_filter(test):
+    _launcher_filtered("fond")(test)
+    box = test.page.locator("#launcher input").bounding_box()
+    test.page.mouse.move(box["x"] + 30, box["y"] + 10)
+    test.page.mouse.down()
+    test.page.mouse.move(5, box["y"] + 10)
+    test.page.mouse.up()
+
+
+def _reopen_the_launcher_early(test):
+    _keys("Control+k")(test)
+    form = test.hold_request(ACCOUNT_FORM, test.launcher_row(ACCOUNT_FORM).click)
+    _keys("Control+k")(test)
+    form.continue_()
+    test.page.locator("#mainModal .modal-form").wait_for()
+
+
+@pytest.mark.webtest
+class BookkeepingLauncher(_Webtest):
+    @parameterized.expand(
+        [
+            ("ctrl_k", _keys("Control+k"), LAUNCHER_OPEN),
+            ("cmd_k", _keys("Meta+k"), LAUNCHER_OPEN),
+            ("ctrl_k_in_capitals", _keys("Control+K"), LAUNCHER_OPEN),
+            (
+                "button",
+                lambda test: test.page.locator(".quick-add__launch").click(),
+                LAUNCHER_OPEN | {"keys_taken": []},
+            ),
+            (
+                "k_alone",
+                _keys("k"),
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": [False]},
+            ),
+            (
+                "ctrl_shift_k",
+                _keys("Control+Shift+K"),
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": [False]},
+            ),
+            (
+                "ctrl_alt_k",
+                _keys("Control+Alt+k"),
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": [False]},
+            ),
+            (
+                "button_double_clicked",
+                lambda test: test.page.locator(".quick-add__launch").dblclick(),
+                LAUNCHER_OPEN | {"keys_taken": []},
+            ),
+            (
+                "over_another_dialog",
+                _ctrl_k_over_another_dialog,
+                LAUNCHER_SHUT | {"openings": 0},
+            ),
+            (
+                "tab_held_past_the_button",
+                _hold_tab_past_the_button,
+                LAUNCHER_SHUT | {"openings": 0, "keys_taken": []},
+            ),
+            (
+                "the_page_double_clicked_after",
+                _double_click_the_page_after_a_form,
+                LAUNCHER_SHUT
+                | {
+                    "typed": "islaid",
+                    "second_clicks": ["click", "dblclick"],
+                    "asked": [EXPENSE_FORM],
+                },
+            ),
+            (
+                "mid_word",
+                _launcher_filtered("rus"),
+                LAUNCHER_OPEN
+                | {
+                    "headings": ["Sąrašo eilutę"],
+                    "rows": ["Pajamų rūšį", "Išlaidų rūšį"],
+                    "typed": "rus",
+                },
+            ),
+            (
+                "text_dragged_out",
+                _drag_out_of_the_filter,
+                LAUNCHER_OPEN
+                | {"headings": ["Sąrašo eilutę"], "rows": ["Fondą"], "typed": "fond"},
+            ),
+            (
+                "ctrl_k_over_the_list",
+                _launcher_filtered("fond", "Control+k"),
+                LAUNCHER_OPEN
+                | {
+                    "headings": ["Sąrašo eilutę"],
+                    "rows": ["Fondą"],
+                    "typed": "fond",
+                    "keys_taken": [True, True],
+                },
+            ),
+            (
+                "filter_and_enter",
+                _launcher_filtered("islaid", "Enter"),
+                LAUNCHER_SHUT
+                | {"typed": "islaid", "form": EXPENSE_FORM, "asked": [EXPENSE_FORM]},
+            ),
+            (
+                "the_form_closed",
+                _launcher_filtered("islaid", "Enter"),
+                LAUNCHER_SHUT
+                | {"typed": "islaid", "on_its_button": True, "asked": [EXPENSE_FORM]},
+                _keys("Escape"),
+            ),
+            (
+                "enter_held",
+                _hold_enter_in_the_filter,
+                LAUNCHER_SHUT
+                | {"typed": "islaid", "form": EXPENSE_FORM, "asked": [EXPENSE_FORM]},
+            ),
+            (
+                "nothing_found",
+                _launcher_filtered("zzz", "Enter"),
+                LAUNCHER_OPEN | {"headings": [], "rows": [], "typed": "zzz"},
+            ),
+            (
+                "one_group",
+                _launcher_filtered(" FOND "),
+                LAUNCHER_OPEN
+                | {"headings": ["Sąrašo eilutę"], "rows": ["Fondą"], "typed": " FOND "},
+            ),
+            (
+                "reopened",
+                _launcher_filtered("fond", "Escape", "Control+k"),
+                LAUNCHER_OPEN | {"openings": 2, "keys_taken": [True, True]},
+            ),
+            ("escape", _keys("Control+k", "Escape"), LAUNCHER_SHUT),
+            (
+                "press_beside_it",
+                _keys("Control+k"),
+                LAUNCHER_SHUT,
+                lambda test: test.page.mouse.click(5, 5),
+            ),
+            (
+                "over_a_form",
+                _launcher_under_a_form,
+                LAUNCHER_SHUT
+                | {
+                    "typed": "fond",
+                    "form": FUND_FORM,
+                    "title": "Swed",
+                    "keys_taken": [True, True],
+                    "asked": [FUND_FORM],
+                },
+            ),
+            (
+                "twice",
+                _press_a_row_twice,
+                LAUNCHER_SHUT | {"form": EXPENSE_FORM, "asked": [EXPENSE_FORM]},
+            ),
+            # its second press lands on the page the closed list lay over
+            (
+                "double_clicked",
+                _double_click_a_row,
+                LAUNCHER_SHUT | {"on_its_button": True, "asked": [EXPENSE_FORM]},
+                _keys("Escape"),
+            ),
+            (
+                "reopened_early",
+                _reopen_the_launcher_early,
+                LAUNCHER_SHUT
+                | {
+                    "form": ACCOUNT_FORM,
+                    "openings": 2,
+                    "keys_taken": [True, True],
+                    "asked": [ACCOUNT_FORM],
+                },
+            ),
+            (
+                "enter_held_on_the_button",
+                _hold_enter_on_the_button,
+                LAUNCHER_OPEN | {"keys_taken": []},
+            ),
+        ]
+    )
+    def test_an_act_leaves_the_launcher_so(self, _, act, expected, then=_no_step):
+        errors = self.watch_page_errors()
+        self.page.add_init_script(WATCH_THE_LAUNCHER)
+        self.open(INDEX_TABS["balance"].url)
+        asked = []
+        self.page.on("request", lambda sent: asked.append(urlparse(sent.url).path))
+
+        act(self)
+        self.wait_until_idle()
+        then(self)
+
+        state = self.page.evaluate(LAUNCHER_STATE)
+        # a form's own scripts aside
+        forms = [path for path in asked if not path.startswith("/static/")]
+        assert state | {"asked": forms, "errors": errors} == expected
+
+    def test_ctrl_k_on_a_page_with_no_bar_stays_the_browsers(self):
+        errors = self.watch_page_errors()
+        self.page.context.clear_cookies()
+        self.page.add_init_script(WATCH_THE_LAUNCHER)
+        self.open(reverse("users:login"))
+
+        self.page.keyboard.press("Control+k")
+
+        assert (self.page.evaluate("() => keysTaken"), errors) == ([False], [])
+
+    def launcher_row(self, url):
+        return self.page.locator(f"#launcher [hx-get='{url}']")
 
 
 @pytest.mark.webtest
@@ -1545,6 +2058,22 @@ class BookkeepingMonth(_Webtest):
         assert self.page.evaluate(
             "() => [document.activeElement.id, window.errors]"
         ) == [focused, []]
+
+    # the first press's end must not use up the focus the second's answer needs
+    def test_two_quick_keys_on_a_step_to_the_years_edge_keep_the_focus(self):
+        self.open(reverse("bookkeeping:month_days", args=[11]))
+        self.page.locator("#month-step-after").focus()
+
+        self.race(
+            "/month/days/12/",
+            lambda: self.page.keyboard.press("Enter"),
+            lambda: self.page.keyboard.press("Enter"),
+            "() => !document.querySelector('#month-step-after')",
+        )
+
+        assert self.page.evaluate("() => document.activeElement.id") == (
+            "month-step-before"
+        )
 
     # the last click into the row wins: a step's answer is drawn, and the late answer
     # to a step or Tab clicked before it is not drawn over it
@@ -1951,6 +2480,19 @@ class BookkeepingMonth(_Webtest):
 JANUARY_HEADER = ".month-table thead tr:last-child > th:nth-child(2) > .sort-th"
 
 
+def _three_expenses_of(title: str):
+    """A type's: by Viso Zeta, Gama, Beta; by name Beta, Gama, Zeta; by March Gama,
+    Beta, Zeta."""
+    expense_type = ExpenseTypeFactory(title=title)
+    for name, month, price in (("Zeta", 1, 9), ("Gama", 3, 5), ("Beta", 3, 2)):
+        ExpenseFactory(
+            date=date(1999, month, 1),
+            price=price,
+            expense_type=expense_type,
+            expense_name=ExpenseNameFactory(title=name, parent=expense_type),
+        )
+
+
 def _tab_to(selector: str):
     """A row's act: the keyboard's Tab lands on `selector`."""
 
@@ -2064,6 +2606,35 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
             "  .map(pick => pick.textContent).join(),"
             " document.querySelector('#detailed-maistas-table-months').value]"
         ) == [1, rows, pressed, listed]
+
+    # a save's reload asks for each Type table at the order it shows, a new one's at the
+    # Tab's
+    @time_machine.travel("1999-06-15")
+    def test_a_saves_reload_keeps_each_expense_panels_order(self):
+        for title in ("Maistas", "Namai", "Sportas"):
+            _three_expenses_of(title)
+        self.open_at(f"{reverse('bookkeeping:detailed_expenses')}?order=3", 1500)
+
+        self.page.locator("#detailed-maistas-table-pick-total_col").click()
+        self.wait_until_idle()
+        self.page.locator("#detailed-sportas-table-sort-title").click()
+        self.wait_until_idle()
+        _three_expenses_of("Vaikas")
+        self.reload_the_tab()
+        # the listener the first reload drew
+        self.reload_the_tab()
+
+        assert self.page.evaluate(
+            "() => Object.fromEntries("
+            "[...document.querySelectorAll('.sorted-table')].map(table => [table.id,"
+            " [...table.querySelectorAll('tbody tr')]"
+            "  .map(tr => tr.children[0].textContent)]))"
+        ) == {
+            "detailed-maistas-table": ["Zeta", "Gama", "Beta"],
+            "detailed-namai-table": ["Gama", "Beta", "Zeta"],
+            "detailed-sportas-table": ["Beta", "Gama", "Zeta"],
+            "detailed-vaikas-table": ["Gama", "Beta", "Zeta"],
+        }
 
     # Q375: htmx gives focus back by id, so a keyboard sort stays on its control (no
     # pinned head's copy to strip: Detailed pins no table, unlike expenses' types tab)
@@ -2432,6 +3003,9 @@ TICKED = (
     "() => [...document.querySelectorAll('#expense-picker .picker__box:checked')]"
     ".map(box => box.nextElementSibling.dataset.title)"
 )
+RESULTS_REDRAWN = (
+    "() => !!document.querySelector('#expense-results thead:not([data-old])')"
+)
 SEARCH = "#expense-picker-search"
 SHOWN_ROWS = (
     "() => [...document.querySelectorAll('#expense-picker [data-title]')]"
@@ -2440,6 +3014,463 @@ SHOWN_ROWS = (
 
 
 PICKER_OPEN = "document.querySelector('details.picker').open"
+
+
+def _sorts(table: str, key: str):
+    return lambda test: test.page.locator(f"#detailed-{table}-table-sort-{key}").click()
+
+
+def _lists(table: str, month: str):
+    return lambda test: test.page.select_option(
+        f"#detailed-{table}-table-months", month
+    )
+
+
+# a step in the history loads the page again
+def _goes_back(test):
+    with test.page.expect_event("load"):
+        test.page.go_back(wait_until="commit")
+
+
+def _refreshes(test):
+    test.page.reload()
+
+
+def _opens_tab(name: str):
+    return lambda test: test.click_tab(name)
+
+
+def _saves_an_expense_of(title: str):
+    def act(test):
+        _three_expenses_of(title)
+        test.send_reload()
+
+    return act
+
+
+def _deletes_a_types_expenses_then_adds_one(test):
+    Expense.objects.filter(expense_type__title="Namai").delete()
+    test.reload_the_tab()
+    _three_expenses_of("Namai")
+    test.reload_the_tab()
+
+
+def _opens_another_tab_and_back_then_saves(test):
+    test.click_tab("incomes")
+    test.click_tab("expenses")
+    _saves_an_expense_of("Vaikas")(test)
+
+
+def _saves_an_expense_then(act):
+    """`act` after a new Type's expenses, which only a Tab asked for later draws."""
+
+    def save_then_act(test):
+        _three_expenses_of("Vaikas")
+        act(test)
+
+    return save_then_act
+
+
+def _opens_another_tab_slowly_then_the_open_one(test):
+    test.hold_request("/detailed/incomes/", test.page.locator("#tab-incomes").click)
+    test.page.locator("#tab-expenses").click()
+
+
+TWO_SORTS = (_sorts("maistas", "title"), _sorts("namai", "3"))
+TWO_SORTED = "/detailed/expenses/?order-maistas=title&order-namai=3"
+# (the address, the order of each table drawn)
+ADDRESS_AND_ORDERS = """() => [location.pathname + location.search,
+    Object.fromEntries([...document.querySelectorAll('th[aria-sort] > .sort-th')]
+        .map(header => header.id.match(/^detailed-(.*)-table-sort-(.*)$/).slice(1)))]"""
+
+
+@pytest.mark.webtest
+class BookkeepingDetailedSorts(_Webtest):
+    def _open_a_table_of_each_tab(self, tab: str) -> list[str]:
+        """The Tab `tab` open; the errors the page throws from then on."""
+        IncomeFactory(date=date(1999, 1, 1))
+        buy(SavingTypeFactory(), 1, when=date(1999, 1, 1))
+        for title in ("Maistas", "Namai"):
+            _three_expenses_of(title)
+        errors = self.watch_page_errors()
+        self.open_at(f"/detailed/{tab}/", 1500)
+        return errors
+
+    @parameterized.expand(
+        [
+            (
+                "one_table_refreshed",
+                "incomes",
+                (_sorts("income", "title"), _refreshes),
+                ["/detailed/incomes/?order=title", {"income": "title"}],
+            ),
+            (
+                "month_list_refreshed",
+                "savings",
+                (_lists("saving", "3"), _refreshes),
+                ["/detailed/savings/?order=3", {"saving": "3"}],
+            ),
+            (
+                "two_tables_refreshed",
+                "expenses",
+                (*TWO_SORTS, _refreshes),
+                [TWO_SORTED, {"maistas": "title", "namai": "3"}],
+            ),
+            (
+                "sorted_again",
+                "expenses",
+                (*TWO_SORTS, _sorts("maistas", "total_col"), _refreshes),
+                [
+                    "/detailed/expenses/?order-maistas=total_col&order-namai=3",
+                    {"maistas": "total_col", "namai": "3"},
+                ],
+            ),
+            (
+                "back",
+                "expenses",
+                (*TWO_SORTS, _goes_back),
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col"},
+                ],
+            ),
+            (
+                "back_to_a_table_never_sorted",
+                "incomes",
+                (_sorts("income", "title"), _goes_back),
+                ["/detailed/incomes/", {"income": "total_col"}],
+            ),
+            (
+                "its_rows_deleted_then_added",
+                "expenses",
+                (*TWO_SORTS, _deletes_a_types_expenses_then_adds_one),
+                [TWO_SORTED, {"maistas": "title", "namai": "3"}],
+            ),
+            (
+                "another_tab_and_back",
+                "expenses",
+                (*TWO_SORTS, _opens_tab("incomes"), _opens_tab("expenses")),
+                [TWO_SORTED, {"maistas": "title", "namai": "3"}],
+            ),
+            (
+                "refreshed_then_another_tab_and_back",
+                "incomes",
+                (
+                    _sorts("income", "title"),
+                    _refreshes,
+                    _opens_tab("savings"),
+                    _opens_tab("incomes"),
+                ),
+                ["/detailed/incomes/?order=title", {"income": "title"}],
+            ),
+            (
+                "another_tab_never_sorted",
+                "incomes",
+                (_sorts("income", "title"), _opens_tab("savings")),
+                ["/detailed/savings/", {"saving": "total_col"}],
+            ),
+        ]
+    )
+    # March is never this month, so the list holds it
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_stays_in_the_address(self, _, tab, acts, expected):
+        errors = self._open_a_table_of_each_tab(tab)
+
+        for act in acts:
+            act(self)
+            self.wait_until_idle()
+
+        assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (expected, [])
+
+    # `first`'s answer lands after `second`, whose own is drawn unless it waits for
+    # `first`'s; a Tab's load that waited is still sent, so a type saved is drawn
+    @parameterized.expand(
+        [
+            (
+                "sort_during_a_saves_reload",
+                "/detailed/expenses/?",
+                _saves_an_expense_of("Vaikas"),
+                _sorts("maistas", "title"),
+                "[aria-sort] > #detailed-maistas-table-sort-title",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "saves_reload_during_a_sort",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _saves_an_expense_of("Vaikas"),
+                "#tab_content",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "second_sort_of_one_table",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _sorts("maistas", "3"),
+                "[aria-sort] > #detailed-maistas-table-sort-3",
+                [
+                    "/detailed/expenses/?order-maistas=3",
+                    {"maistas": "3", "namai": "total_col"},
+                ],
+            ),
+            (
+                "sort_of_another_table",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _sorts("namai", "3"),
+                "[aria-sort] > #detailed-namai-table-sort-3",
+                [
+                    "/detailed/expenses/?order-namai=3&order-maistas=title",
+                    {"maistas": "title", "namai": "3"},
+                ],
+            ),
+            (
+                "sort_during_the_open_tabs_own_load",
+                "/detailed/expenses/",
+                lambda test: test.page.locator("#tab-expenses").click(),
+                _saves_an_expense_then(_sorts("maistas", "title")),
+                "[aria-sort] > #detailed-maistas-table-sort-title",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "open_tab_during_a_sort",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _saves_an_expense_then(
+                    lambda test: test.page.locator("#tab-expenses").click()
+                ),
+                "#tab_content",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "open_tab_over_another_tabs_load_during_a_sort",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _saves_an_expense_then(_opens_another_tab_slowly_then_the_open_one),
+                "#tab_content",
+                [
+                    "/detailed/expenses/?order-maistas=title",
+                    {"maistas": "title", "namai": "total_col", "vaikas": "total_col"},
+                ],
+            ),
+            (
+                "second_save_during_a_saves_reload",
+                "/detailed/expenses/?",
+                _saves_an_expense_of("Vaikas"),
+                _saves_an_expense_of("Sportas"),
+                "#detailed-sportas-table",
+                [
+                    "/detailed/expenses/",
+                    dict.fromkeys(
+                        ("maistas", "namai", "sportas", "vaikas"), "total_col"
+                    ),
+                ],
+            ),
+            # the save does not wait for the sort of a table no longer drawn
+            (
+                "save_during_a_sort_of_a_table_gone",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                _opens_another_tab_and_back_then_saves,
+                "#detailed-vaikas-table",
+                [
+                    "/detailed/expenses/",
+                    dict.fromkeys(("maistas", "namai", "vaikas"), "total_col"),
+                ],
+            ),
+            (
+                "another_tab_during_a_sort",
+                "/detailed/expenses/maistas/",
+                _sorts("maistas", "title"),
+                lambda test: test.page.locator("#tab-incomes").click(),
+                "#detailed-income-table-sort-title",
+                ["/detailed/incomes/", {"income": "total_col"}],
+            ),
+            (
+                "sort_during_another_tabs_load",
+                "/detailed/incomes/",
+                lambda test: test.page.locator("#tab-incomes").click(),
+                _sorts("maistas", "title"),
+                "[aria-sort] > #detailed-maistas-table-sort-title",
+                ["/detailed/incomes/", {"income": "total_col"}],
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_a_late_answer_leaves_what_was_pressed_after_it(
+        self, _, held, first, second, drawn, expected
+    ):
+        errors = self._open_a_table_of_each_tab("expenses")
+
+        self.race(
+            held,
+            lambda: first(self),
+            lambda: second(self),
+            f"() => !!document.querySelector('{drawn}')",
+        )
+
+        assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (expected, [])
+
+    # the open Tab, asked for before the sort was drawn, would answer with no order
+    @time_machine.travel("1999-06-15")
+    def test_the_open_tab_answered_after_a_sort_keeps_its_order(self):
+        self._open_a_table_of_each_tab("expenses")
+        answers = []
+        self.page.route(
+            "**/detailed/expenses/",
+            lambda route: answers.append((route, route.fetch())),
+        )
+        sort = self.hold_request(
+            "/detailed/expenses/maistas/*", lambda: _sorts("maistas", "title")(self)
+        )
+
+        self.page.locator("#tab-expenses").click()
+        sort.continue_()
+        self.page.locator("[aria-sort] > #detailed-maistas-table-sort-title").wait_for()
+        for route, response in answers:
+            route.fulfill(response=response)
+        self.wait_until_idle()
+
+        assert self.page.evaluate(ADDRESS_AND_ORDERS) == [
+            "/detailed/expenses/?order-maistas=title",
+            {"maistas": "title", "namai": "total_col"},
+        ]
+
+    # htmx keeps an old element's attributes on the new one of its id until it settles
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_settling_as_another_tab_is_drawn_leaves_its_tabs_address(self):
+        errors = self._open_a_table_of_each_tab("expenses")
+        self.page.evaluate("htmx.config.defaultSettleDelay = 1000")
+        sort = self.hold_request(
+            "/detailed/expenses/maistas/*", lambda: _sorts("maistas", "title")(self)
+        )
+        other_tab = self.hold_request(
+            "/detailed/incomes/", self.page.locator("#tab-incomes").click
+        )
+        sort.continue_()
+        self.page.locator("[aria-sort] > #detailed-maistas-table-sort-title").wait_for()
+        other_tab.continue_()
+        self.page.locator("#detailed-income-table-sort-title").wait_for()
+        self.wait_until_idle()
+
+        self.click_tab("expenses")
+        self.wait_until_idle()
+
+        assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (
+            [
+                "/detailed/expenses/?order-maistas=title",
+                {"maistas": "title", "namai": "total_col"},
+            ],
+            [],
+        )
+
+    # read while the Tab's answer is held, the sort's request ended
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_stays_marked_as_a_sort_is_drawn_before_it(self):
+        self._open_a_table_of_each_tab("expenses")
+        marked = []
+
+        def sort_then_read_the_mark():
+            _sorts("maistas", "title")(self)
+            self.page.locator(
+                "[aria-sort] > #detailed-maistas-table-sort-title"
+            ).wait_for()
+            self.wait_two_frames()
+            marked.extend(
+                self.page.locator("[role=tab].active").evaluate_all(
+                    "tabs => tabs.map(tab => tab.id)"
+                )
+            )
+
+        self.race(
+            "/detailed/incomes/",
+            self.page.locator("#tab-incomes").click,
+            sort_then_read_the_mark,
+            "() => true",
+        )
+
+        assert marked == ["tab-incomes"]
+
+    # held as a press during a sort is, it would be sent by the save's reload, which
+    # shows no loader
+    @time_machine.travel("1999-06-15")
+    def test_the_open_tab_pressed_twice_shows_the_loader(self):
+        self._open_a_table_of_each_tab("expenses")
+        press = self.page.locator("#tab-expenses").click
+        first = self.hold_request("/detailed/expenses/", press)
+
+        second = self.hold_request("/detailed/expenses/*", press)
+        self.wait_two_frames()
+        loading = self.page.locator("#indicator.htmx-request").count()
+        for route in (first, second):
+            route.continue_()
+
+        assert loading == 1
+
+    @time_machine.travel("1999-06-15")
+    def test_a_sort_pressed_once_logged_out_tells_the_login_the_address_left(self):
+        self._open_a_table_of_each_tab("expenses")
+        _sorts("namai", "3")(self)
+        self.wait_until_idle()
+        self.page.context.clear_cookies()
+
+        _sorts("maistas", "title")(self)
+        self.page.wait_for_url("**/login/**")
+
+        assert self.page.locator("input[name=next]").input_value() == (
+            "/detailed/expenses/?order-namai=3"
+        )
+
+    def _draw_a_page_without_a_tab(self) -> list[str]:
+        """An answer that is no Tab, drawn in its place; the errors the page throws."""
+        errors = self._open_a_table_of_each_tab("incomes")
+        self.page.route(
+            "**/detailed/savings/",
+            lambda route: route.fulfill(content_type="text/html", body="<p>-YYY-</p>"),
+            times=1,
+        )
+        self.click_tab("savings")
+        return errors
+
+    @time_machine.travel("1999-06-15")
+    def test_a_page_without_a_tab_drawn_into_the_tab_throws_nothing(self):
+        errors = self._draw_a_page_without_a_tab()
+
+        assert (self.page.locator("#tab_content > p").is_visible(), errors) == (
+            True,
+            [],
+        )
+
+    @time_machine.travel("1999-06-15")
+    def test_the_last_tab_pressed_on_a_page_without_one_is_drawn(self):
+        errors = self._draw_a_page_without_a_tab()
+
+        self.race(
+            "/detailed/incomes/",
+            self.page.locator("#tab-incomes").click,
+            self.page.locator("#tab-expenses").click,
+            "() => !!document.querySelector('#detailed-maistas-table')",
+        )
+
+        assert (self.page.evaluate(ADDRESS_AND_ORDERS), errors) == (
+            [
+                "/detailed/expenses/",
+                {"maistas": "total_col", "namai": "total_col"},
+            ],
+            [],
+        )
 
 
 def _untick(test, items, title):
@@ -2553,7 +3584,7 @@ class BookkeepingSummaryExpenses(_Webtest):
             f"types={items['Duona']}&",
             lambda: self.page.locator(PICKER_BOX.format(items["Kava"])).uncheck(),
             lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
-            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+            RESULTS_REDRAWN,
         )
 
         assert _drawn_and_url(self) == (
@@ -2562,22 +3593,50 @@ class BookkeepingSummaryExpenses(_Webtest):
             f"/summary/expenses/5/?types={items['Žaislai']}",
         )
 
-    # a tick cancels a clicked Tab's load: Išlaidos stays the one marked open
+    # a tick cancels the save's reload and redraws the results alone
+    @time_machine.travel("1999-06-15")
+    def test_a_tick_over_a_saves_reload_leaves_the_saved_total(self):
+        items = self._open()
+        ExpenseFactory(
+            date=date(1999, 1, 1),
+            expense_type=ExpenseType.objects.get(pk=items["Duona"]),
+            expense_name=ExpenseName.objects.get(title="Batonas"),
+            price=5000,
+        )
+
+        self.race(
+            "/summary/expenses/5/",
+            self.send_reload,
+            lambda: self.page.locator(PICKER_BOX.format(items["Kava"])).uncheck(),
+            RESULTS_REDRAWN,
+        )
+
+        assert (
+            self.page.locator("#expense-picker .picker__total").all_text_contents(),
+            self.page.evaluate(TICKED),
+        ) == (["350", "200", "100"], ["Duona", "Žaislai"])
+
+    # a tick cancels a clicked Tab's load: Išlaidos stays the one marked open, and is
+    # not asked for whole, which would empty its search box
     @time_machine.travel("1999-06-15")
     def test_a_tab_whose_load_a_tick_cancels_is_not_marked_open(self):
         items = self._open()
+        self.page.evaluate(
+            "() => document.querySelector('#expense-picker').dataset.kept = ''"
+        )
         self.race(
             "/summary/funds/5/",
             lambda: self.page.locator("#tab-funds").click(),
             lambda: self.page.locator(PICKER_BOX.format(items["Duona"])).uncheck(),
-            "() => !!document.querySelector('#expense-results thead:not([data-old])')",
+            RESULTS_REDRAWN,
         )
 
         assert self.page.evaluate(
             "() => [[...document.querySelectorAll('[role=tab].active')]"
             ".map(tab => tab.id),"
-            " document.querySelector('#tab_content').getAttribute('aria-labelledby')]"
-        ) == [["tab-expenses"], "tab-expenses"]
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby'),"
+            " document.querySelectorAll('#expense-picker[data-kept]').length]"
+        ) == [["tab-expenses"], "tab-expenses", 1]
 
     # from 992 px the Picker stands open whatever is pressed; under it, it folds
     @parameterized.expand(

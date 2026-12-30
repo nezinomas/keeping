@@ -1,3 +1,8 @@
+function withPoints(text) {
+    return text.replace(/,/g, ".").replace(/[\s€]/g, "");
+}
+
+
 // The figure a typed sum comes to, 0 for an empty box; NaN when it cannot be read.
 function readSum(text) {
     if (!text.trim()) {
@@ -10,10 +15,7 @@ function readSum(text) {
     }
 
     // eval reads a figure's leading nought as octal: 010 is 8, 05.50 an error
-    const sum = text
-        .replace(/,/g, ".")
-        .replace(/[\s€]/g, "")
-        .replace(/(?<![\d.])0+(?=\d)/g, "");
+    const sum = withPoints(text).replace(/(?<![\d.])0+(?=\d)/g, "");
     // to eval a comment starts here, and the rest would go unsaid
     if (/\/[/*]/.test(sum)) {
         return NaN;
@@ -27,20 +29,37 @@ function readSum(text) {
 }
 
 
-// The server's own error for the box, or none.
-function showSumError(box, unread) {
+// Whether a figure added as it stands has a third decimal: 1.500 may be a thousand and
+// a half. One multiplied or divided may have it, as a weight does: 0,345*12,99.
+function hasThirdDecimal(text) {
+    return /(?<![\d.*\/]|[*\/][+-])\d*\.\d{3,}(?![\d*\/])/.test(withPoints(text));
+}
+
+
+// The server's own words for what is wrong with the box, "" for nothing.
+function sumError(box, sum) {
+    const { invalid, decimals } = box.closest(".item-price").dataset;
+    if (Number.isNaN(sum)) {
+        return invalid;
+    }
+
+    return hasThirdDecimal(box.value) ? decimals : "";
+}
+
+
+function showSumError(box, message) {
     const row = box.closest(".item-price");
 
-    box.classList.toggle("is-invalid", unread);
+    box.classList.toggle("is-invalid", Boolean(message));
     box.removeAttribute("aria-invalid");
     if (row.nextElementSibling?.matches(".invalid-feedback")) {
         row.nextElementSibling.remove();
     }
-    if (unread) {
+    if (message) {
         box.setAttribute("aria-invalid", "true");
         const error = document.createElement("div");
         error.className = "invalid-feedback";
-        error.textContent = row.dataset.invalid;
+        error.textContent = message;
         row.after(error);
     }
 }
@@ -54,8 +73,9 @@ function sumPrices() {
     let totalValue = parseFloat(totalField.value) || 0;
     let priceValue = readSum(priceField.value);
 
-    showSumError(priceField, Number.isNaN(priceValue));
-    if (Number.isNaN(priceValue)) {
+    const error = sumError(priceField, priceValue);
+    showSumError(priceField, error);
+    if (error) {
         return;
     }
 
@@ -67,6 +87,20 @@ function sumPrices() {
     totalField.value = finalPrice.toFixed(2);
     priceField.value = "";
 };
+
+
+// A text typed since the save left is the next expense's, and stays.
+function resetSumBox(posted) {
+    const box = document.getElementById("id_total_sum");
+    if (!box) {
+        return;
+    }
+
+    showSumError(box, "");
+    if (box.value === posted) {
+        box.value = "";
+    }
+}
 
 
 /**
@@ -104,6 +138,8 @@ function resetFormFields(event) {
         field && (field.value = value);
     }
 
+    resetSumBox(event.detail.ctx.request.body.get("total_sum"));
+
     // Reset exception checkbox
     const exceptionCheckbox = document.getElementById("id_exception");
     exceptionCheckbox && (exceptionCheckbox.checked = false);
@@ -123,10 +159,6 @@ document.querySelector(".modal-form").addEventListener("keypress", (e) => {
         sumPrices();
     }
 });
-
-
-// a sum not added yet is part of the price; capture, to run before htmx reads the form
-document.querySelector(".modal-form").addEventListener("submit", sumPrices, { capture: true });
 
 
 htmx.on("htmx:before:swap", resetFormFields);

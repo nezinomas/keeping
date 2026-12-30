@@ -1,0 +1,26 @@
+{% load i18n quick_add %}
+{% translate 'What to add?' as question %}
+<dialog id="launcher" class="launcher" aria-label="{{ question }}">
+    {# a phone's: a sheet with a way out and the page's own adds, no filter #}
+    <div class="launcher__head">
+        <p class="launcher__title">{{ question }}</p>
+        <button type="button" class="button-close launcher__close" aria-label="{% translate 'Close' %}"></button>
+    </div>
+    <div class="launcher__filter">
+        <input type="text" class="form-control" autocomplete="off" placeholder="{{ question }}" aria-label="{{ question }}">
+    </div>
+    <div role="group" aria-labelledby="launcher-page" class="launcher__own">
+        <p id="launcher-page" class="launcher__heading">{% translate 'On this page' %}</p>
+        {{ slot }}
+    </div>
+    {% launcher_groups as groups %}
+    {% for key, title, rows in groups %}
+    <div role="group" aria-labelledby="launcher-{{ key }}" class="launcher__group">
+        <p id="launcher-{{ key }}" class="launcher__heading">{{ title }}</p>
+        {% for row in rows %}
+        <button type="button" class="launcher__row"{% include "core/includes/form_press.html" with url=row.url %}>{{ row.listed }}</button>
+        {% endfor %}
+    </div>
+    {% endfor %}
+    <p class="launcher__foot">{% translate 'Type to filter · ↵ opens · Esc closes' %}</p>
+</dialog>

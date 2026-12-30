@@ -102,7 +102,7 @@ def test_rolling_average_seeds_from_previous_december(converter):
                 _row(date(2026, 2, 1), 1),
                 _row(date(2026, 2, 2), 50),  # after today
             ],
-            (3, 9, 66.7, True),  # abs(3 - 9) / 9 * 100
+            (3, 9, pytest.approx(200 / 3), True),  # abs(3 - 9) / 9 * 100
             id="lower",
         ),
         pytest.param(
@@ -123,12 +123,12 @@ def test_rolling_average_seeds_from_previous_december(converter):
                 _row(date(2026, 1, 19), 0.1),
                 _row(date(2026, 1, 20), 0.2),  # 0.1 + 0.2 > 0.3 in floats
             ],
-            (0.3, 0.3, 0.0, True),
+            (pytest.approx(0.3), 0.3, pytest.approx(0.0), True),
             id="equal_split_over_other_days",
         ),
         pytest.param(
             [_row(date(2026, 1, 18), 100), _row(date(2026, 1, 19), 100.04)],
-            (100, 100, 0.0, False),
+            (100.04, 100, pytest.approx(0.04), False),
             id="a_rise_too_small_to_show",
         ),
         pytest.param(
@@ -198,13 +198,14 @@ def test_period_straddles_year_boundary(converter):
         pytest.param(
             [_row(date(2026, 1, 1), 100.04)],
             [_row(date(2025, 2, 1), 100)],
-            (100.04, 100, 0.0, False),
+            (100.04, 100, pytest.approx(0.04), False),
             id="a_rise_too_small_to_show",
         ),
         pytest.param(
             [_row(date(2026, 1, 1), 0.1), _row(date(2026, 1, 2), 0.2)],
             [_row(date(2025, 2, 1), 0.3)],
-            (pytest.approx(0.3), 0.3, 0.0, True),  # 0.1 + 0.2 > 0.3 in floats
+            # 0.1 + 0.2 > 0.3 in floats
+            (pytest.approx(0.3), 0.3, pytest.approx(0.0), True),
             id="equal_split_over_other_days",
         ),
         pytest.param(

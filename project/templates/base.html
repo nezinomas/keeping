@@ -1,11 +1,12 @@
 {% load static %}
-{% load i18n %}
+{% load i18n nav %}
 {% get_current_language as LANGUAGE_CODE %}
 
 <!DOCTYPE html>
 <html lang="{{LANGUAGE_CODE}}">
   <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     {# above htmx, which reads it at load: its indicator CSS would outrank the bundle's delayed reveal #}
     {# noSwap and morphIgnore replace htmx's own lists, so 204, 304 and data-htmx-powered stay; value: a field drawn empty took the text of the one it replaces; history reload: a Back restore fires no DOMContentLoaded #}
     <meta name="htmx-config" content='{"includeIndicatorCSS": false, "morphIgnore": ["data-htmx-powered", "value"], "noSwap": [204, 304, "4xx", "5xx"], "history": "reload"}'>
@@ -17,7 +18,7 @@
     <script nonce="{{ csp_nonce }}" src="{% static 'litepicker/translations/'|add:LANGUAGE_CODE|add:'.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'yearpicker/year_picker.min.js' %}"></script>
     <link rel="stylesheet" href="{% static 'yearpicker/year_picker.min.css' %}">
-    {% block css %}<link rel="stylesheet" href="{% static 'css/main.min.css' %}">{% endblock css %}
+    <link rel="stylesheet" href="{% static 'css/main.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/css-loader.css' %}">
 
     {% block head %}{% endblock head %}
@@ -27,93 +28,83 @@
   </head>
 
   <body tabindex="-1">
+    {# shown by js/modal.js once a save outside the modal is refused for its token #}
+    <div class="page-stale" role="alert" hidden>{% translate 'Reload the page and try again' %}</div>
     {% block body %}
+    {% nav_sections as sections %}
     <header>
       <nav id="main-nav">
-        <c-nav-item section="bookkeeping" url="{% url 'bookkeeping:tab_overview' %}">{{ request.user.selected_year|title }}
-          <c-slot name="menu">
-            {% for y in years %}
-            <a href="{% url 'core:set_year' y %}">{{ y|safe }}</a>
-            {% endfor %}
-          </c-slot>
-        </c-nav-item>
-        {% include "nav_month.html" %}
-        <c-nav-item section="detailed" url="{% url 'bookkeeping:detailed' %}">{% translate 'Detailed' %}</c-nav-item>
-        <c-nav-item section="expenses" url="{% url 'expenses:index' %}">{% translate 'Expenses' %}
-          <c-slot name="menu">
-            {% for m in context_months %}
-            <a href="{% url 'expenses:tab_data' forloop.counter %}">{{ m|date:'F'|title }}</a>
-            {% endfor %}
-            <span class="dropdown-divider"></span>
-            <a href="{% url 'expenses:tab_data' 'all' %}">{% translate 'All records' %}</a>
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item section="incomes" url="{% url 'incomes:index' %}">{% translate 'Incomes' %}</c-nav-item>
-        <c-nav-item section="transactions" url="{% url 'transactions:index' %}">{% translate 'Transactions' %}
-          <c-slot name="menu">
-            <c-tab-menu :tabs="nav_tab_menus.transactions" />
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item section="savings" url="{% url 'savings:index' %}">{% translate 'Savings' %}
-          <c-slot name="menu">
-            <c-tab-menu :tabs="nav_tab_menus.savings" />
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item section="debts" url="{% url 'debts:index' %}">{% translate 'Debts' %}
-          <c-slot name="menu">
-            <c-tab-menu :tabs="nav_tab_menus.debts" />
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item section="books" url="{% url 'books:index' %}">{% translate 'Books' %}
-          <c-slot name="menu">
-            <a href="{% url 'books:tab_data' 'all' %}">{% translate 'All records' %}</a>
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item section="drinks" url="{% url 'drinks:index' %}">{% translate 'Drinks' %}</c-nav-item>
-        <c-nav-item section="counts" url="{% url 'counts:redirect' %}">{% translate 'Counter' %}
-          <c-slot name="menu">
-            {% for counter in counts_menu %}
-            <a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
-            {% endfor %}
-            <span class="dropdown-divider"></span>
-            <button type="button" hx-get="{% url 'counts:type_new' %}" hx-target="#mainModal">{% translate 'Add count type' %}</button>
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item section="plans" url="{% url 'plans:index' %}">{% translate 'Plans' %}</c-nav-item>
-        <c-nav-item section="charts" url="{% url 'bookkeeping:summary' %}">{% translate 'Charts' %}
-          <c-slot name="menu">
-            <c-tab-menu :tabs="nav_tab_menus.charts" />
-          </c-slot>
-        </c-nav-item>
-        <c-nav-item>{% translate 'Add' %}
-          <c-slot name="menu">
-            <button type="button" hx-get="{% url 'incomes:new' %}" hx-target="#mainModal">{% translate 'Incomes' context 'incomes button' %}</button>
-            <button type="button" hx-get="{% url 'expenses:new' %}" hx-target="#mainModal">{% translate "Expenses" context "expenses button" %}</button>
-            <button type="button" hx-get="{% url 'transactions:new' %}" hx-target="#mainModal">{% translate 'Transactions' context "transactions button" %}</button>
-            <button type="button" hx-get="{% url 'savings:new' %}" hx-target="#mainModal">{% translate 'Savings' context "savings button" %}</button>
-            <button type="button" hx-get="{% url 'debts:new' 'lend' %}" hx-target="#mainModal">{% translate 'Lend' context 'lend button' %}</button>
-            <button type="button" hx-get="{% url 'debts:new' 'borrow' %}" hx-target="#mainModal">{% translate 'Borrow' context 'borrow button' %}</button>
-            <span class="dropdown-divider"></span>
-            <button type="button" hx-get="{% url 'accounts:new' %}" hx-target="#mainModal">{% translate 'Account' context 'account button' %}</button>
-            <button type="button" hx-get="{% url 'incomes:type_new' %}" hx-target="#mainModal">{% translate 'Incomes type' context 'income type button' %}</button>
-            <button type="button" hx-get="{% url 'expenses:type_new' %}" hx-target="#mainModal">{% translate "Expenses type" context "expenses type button" %}</button>
-            <button type="button" hx-get="{% url 'expenses:name_new' %}" hx-target="#mainModal">{% translate "Expenses name" context "expenses name button" %}</button>
-            <button type="button" hx-get="{% url 'savings:type_new' %}" hx-target="#mainModal">{% translate 'Fund' context 'fund button' %}</button>
-          </c-slot>
-        </c-nav-item>
-        <c-day-of-year />
-        <c-nav-item section="settings">{{ user.username }}
-          <c-slot name="menu">
-            <button type="submit" form="logout">{% translate 'Log out' %}</button>
-            <a href="{% url 'users:password_change' %}">{% translate 'Change password' %}</a>
-            {% if user.is_superuser %}
-            <span class="dropdown-divider"></span>
-            <a href="{% url 'users:settings_index' %}">{% translate 'Settings' %}</a>
-            {% endif %}
-          </c-slot>
-        </c-nav-item>
+        <div class="nav-tier">
+          <c-nav-item section="bookkeeping" url="{% url 'bookkeeping:tab_overview' %}">{{ request.user.selected_year }}
+            <c-slot name="menu">
+              <div class="year-grid">
+                {% for y in years %}
+                <a href="{% url 'core:set_year' y %}"{% if y == request.user.selected_year %} aria-current="true"{% endif %}>{{ y }}</a>
+                {% endfor %}
+              </div>
+            </c-slot>
+          </c-nav-item>
+          {% include "nav_month.html" %}
+        </div>
+        <div class="nav-tier">
+          <c-nav-item section="expenses" url="{{ sections.expenses.url }}">{{ sections.expenses.name }}
+            <c-slot name="menu">
+              {% for name in month_names %}
+              <a href="{% url 'expenses:tab_data' forloop.counter %}">{{ name }}</a>
+              {% endfor %}
+              <span class="dropdown-divider"></span>
+              <a href="{% url 'expenses:tab_data' 'all' %}">{% translate 'All records' %}</a>
+            </c-slot>
+          </c-nav-item>
+          <c-nav-item section="incomes" url="{{ sections.incomes.url }}">{{ sections.incomes.name }}</c-nav-item>
+          <c-nav-item section="transactions" url="{{ sections.transactions.url }}">{{ sections.transactions.name }}
+            <c-slot name="menu">
+              <c-tab-menu :tabs="nav_tab_menus.transactions" />
+            </c-slot>
+          </c-nav-item>
+          <c-nav-item section="drinks" url="{{ sections.drinks.url }}">{{ sections.drinks.name }}</c-nav-item>
+          <c-nav-item section="counts" url="{{ sections.counts.url }}">{{ sections.counts.name }}
+            <c-slot name="menu">
+              {% for counter in counts_menu %}
+              <a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
+              {% endfor %}
+            </c-slot>
+          </c-nav-item>
+          <c-nav-item section="books" url="{{ sections.books.url }}">{{ sections.books.name }}
+            <c-slot name="menu">
+              <a href="{% url 'books:tab_data' 'all' %}">{% translate 'All records' %}</a>
+            </c-slot>
+          </c-nav-item>
+        </div>
+        <div class="nav-tier">
+          <c-nav-item section="more" lit="{% for section in sections.sometimes %}{% if section.key in nav_active %}lit{% endif %}{% endfor %}">{% translate 'More' %}
+            <c-slot name="menu">
+              <div class="nav-more">
+                <c-nav-section section="detailed" url="{{ sections.detailed.url }}">{{ sections.detailed.name }}</c-nav-section>
+                <c-nav-section section="savings" url="{{ sections.savings.url }}" :tabs="nav_tab_menus.savings">{{ sections.savings.name }}</c-nav-section>
+                <c-nav-section section="debts" url="{{ sections.debts.url }}" :tabs="nav_tab_menus.debts">{{ sections.debts.name }}</c-nav-section>
+                <c-nav-section section="plans" url="{{ sections.plans.url }}">{{ sections.plans.name }}</c-nav-section>
+                <c-nav-section section="charts" url="{{ sections.charts.url }}" :tabs="nav_tab_menus.charts">{{ sections.charts.name }}</c-nav-section>
+              </div>
+            </c-slot>
+          </c-nav-item>
+        </div>
+        <div class="nav-tier">
+          <c-nav-item section="settings">{{ user.username }}
+            <c-slot name="menu">
+              <button type="submit" form="logout">{% translate 'Log out' %}</button>
+              <a href="{% url 'users:password_change' %}">{% translate 'Change password' %}</a>
+              {% if user.is_superuser %}
+              <span class="dropdown-divider"></span>
+              <a href="{{ sections.settings.url }}">{{ sections.settings.name }}</a>
+              {% endif %}
+            </c-slot>
+          </c-nav-item>
+        </div>
+        <button type="button" class="phone-menu-open" popovertarget="phone-menu" aria-label="{% translate 'Menu' %}"></button>
       </nav>
       <form id="logout" method="post" action="{% url 'users:logout' %}">{% csrf_token %}</form>
+      {% include "phone_menu.html" %}
 
       <div class="htmx-indicator loader loader-default is-active" id="indicator"></div>
 
@@ -124,12 +115,16 @@
     {% endblock body %}
 
     <footer>
-      <div id="mainModalContainer" class="modal" hidden>
+      <dialog id="mainModalContainer" class="modal">
         {# no hx-swap: an htmx.ajax without a source reads it off its target, and "outer" would replace this div and its x-data #}
         <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false }"></div>
-      </div>
+      </dialog>
+      <dialog id="imgModalContainer" class="modal">
+        <div id="imgModal" class="modal-dialog"></div>
+      </dialog>
 
       <script nonce="{{ csp_nonce }}" src="{% static 'js/modal.js' %}"></script>
+      <script nonce="{{ csp_nonce }}" src="{% static 'js/launcher.js' %}"></script>
       <script nonce="{{ csp_nonce }}">
         let pinnedTables = [];
         function pinTableHeads() {
@@ -180,6 +175,10 @@
             else holdPinnedHeadsInTheirBoxes();
         }, true);
         window.addEventListener('resize', () => afterThePinIsSizedAndPlaced(holdPinnedHeadsInTheirBoxes));
+        {# a press answered by another page leaves its loader on this one, which Back brings back as it was #}
+        window.addEventListener('pageshow', event => {
+            if (event.persisted && document.querySelector('.htmx-request')) location.reload();
+        });
       </script>
     </footer>
   </body>

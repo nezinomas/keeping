@@ -1,12 +1,42 @@
 import re
 
 import pytest
+import time_machine
+from django.urls import reverse
 
-from ..utils import hook, render_cotton, split_class
+from ...add_actions import ADD_ACTIONS, AddAction
+from ...context import yday
+from ..utils import (
+    count_queries,
+    hook,
+    named_groups,
+    own_adds,
+    phone_pair,
+    render_cotton,
+    split_class,
+)
 
-# a page's context may hold a `url`, a `tab` or a `phone`, which a pill without one
-# never reads
-PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
+# a page's context may hold each of these, which a pill without one never reads
+PAGE = {
+    "url": "/url/",
+    "tab": "data",
+    "action": "income",
+    "pk": 9,
+    "short": "short",
+    "row": {"url": "/row/", "label": "row", "short": "row"},
+}
+
+
+@pytest.fixture
+def sample_actions(monkeypatch):
+    rows = {
+        "form": AddAction("core:modal_image", "Pridėti", short="Trumpas"),
+        "page": AddAction("core:modal_image", "Eiti", page=True),
+        "wordy": AddAction("core:modal_image", "Ilgas"),
+        "grouped": AddAction("core:modal_image", "Sąrašo", group="line"),
+    }
+    for key, row in rows.items():
+        monkeypatch.setitem(ADD_ACTIONS, key, row)
 
 
 @pytest.mark.parametrize(
@@ -14,33 +44,55 @@ PAGE = {"url": "/url/", "tab": "data", "phone": "hidden"}
     [
         ("", ""),
         (' tab="types"', "x-show=\"tab === 'types'\" x-cloak "),
-        (' phone="hidden"', 'data-phone="hidden" '),
-        (
-            ' tab="types" phone="hidden"',
-            'x-show="tab === \'types\'" x-cloak data-phone="hidden" ',
-        ),
     ],
-    ids=["unmarked", "tab", "hidden-on-a-phone", "on-a-tab-and-hidden-on-a-phone"],
+    ids=["unmarked", "tab"],
 )
 @pytest.mark.parametrize(
-    "component, tag, label, attrs",
+    "component, naming, tag, label, attrs",
     [
         pytest.param(
             "pill",
+            'action="form"',
             "button",
-            "Naujas",
-            'type="button" {shown}hx-get="/url/" hx-target="#mainModal" '
+            "Pridėti",
+            'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
             'hx-sync="this:drop"',
-            id="pill",
+            id="pill-action",
         ),
-        pytest.param("link", "a", "Eiti", '{shown}href="/url/"', id="link"),
+        pytest.param(
+            "pill",
+            'action="form" short',
+            "button",
+            "Trumpas",
+            'type="button" {shown}hx-get="/modal/image/" hx-target="#mainModal" '
+            'hx-sync="this:drop"',
+            id="pill-short",
+        ),
+        # the Launcher lists it too, so a phone's sheet hides the pill's copy
+        pytest.param(
+            "pill",
+            'action="grouped"',
+            "button",
+            "Sąrašo",
+            'type="button" {shown}data-listed hx-get="/modal/image/" '
+            'hx-target="#mainModal" hx-sync="this:drop"',
+            id="pill-listed",
+        ),
+        pytest.param(
+            "link",
+            'action="page"',
+            "a",
+            "Eiti",
+            '{shown}href="/modal/image/"',
+            id="link-action",
+        ),
     ],
 )
 def test_a_quick_add_pill_or_link_draws_its_one_element(
-    component, tag, label, attrs, marks, shown
+    sample_actions, component, naming, tag, label, attrs, marks, shown
 ):
     source = (
-        f'<c-quick-add.{component} :url="url"{marks}>{label}</c-quick-add.{component}>'
+        f"<c-quick-add.{component} {naming}{marks}>Naujas</c-quick-add.{component}>"
     )
 
     content = render_cotton(source, **PAGE)
@@ -54,10 +106,59 @@ def test_a_quick_add_pill_or_link_draws_its_one_element(
 
 
 @pytest.mark.parametrize("component", ["pill", "link"])
-def test_a_quick_add_pill_or_link_without_a_url_fails_loudly(component):
-    source = f"<c-quick-add.{component}>Naujas</c-quick-add.{component}>"
+def test_a_quick_add_pill_or_link_without_an_action_fails_loudly(component):
+    source = f'<c-quick-add.{component} url="/url/">Naujas</c-quick-add.{component}>'
 
-    with pytest.raises(ValueError, match="the template value url is empty"):
+    with pytest.raises(ValueError, match="the template value action is empty"):
+        render_cotton(source, **PAGE)
+
+
+def test_an_unknown_add_action_key_raises():
+    with pytest.raises(KeyError, match="^'missing'$"):
+        render_cotton('<c-quick-add.pill action="missing" />', **PAGE)
+
+
+@pytest.mark.parametrize(
+    "component, naming, message",
+    [
+        pytest.param(
+            "pill",
+            'action="page"',
+            "the add-action page opens a page: draw it as a link",
+            id="page_row",
+        ),
+        pytest.param(
+            "link",
+            'action="form"',
+            "the add-action form opens a form: draw it as a pill",
+            id="form_row",
+        ),
+        pytest.param(
+            "pill",
+            'action="form" url="/url/"',
+            "the add-action form has its own url: pass no other",
+            id="both",
+        ),
+        pytest.param(
+            "link",
+            'action="page" url="/url/"',
+            "the add-action page has its own url: pass no other",
+            id="link_both",
+        ),
+        pytest.param(
+            "pill",
+            'action="wordy" short',
+            "the add-action wordy has no short word",
+            id="no_short",
+        ),
+    ],
+)
+def test_a_wrongly_named_add_action_fails_naming_it(
+    sample_actions, component, naming, message
+):
+    source = f"<c-quick-add.{component} {naming} />"
+
+    with pytest.raises(ValueError, match=message):
         render_cotton(source, **PAGE)
 
 
@@ -67,11 +168,11 @@ def test_the_attrs_land_on_the_bar_root():
     assert re.search(rf'<div {hook("quick-add")} id="x">', content)
 
 
-def test_the_slot_follows_the_count_inside_the_pills():
+def test_the_slot_follows_the_year_rule_inside_the_pills():
     content = render_cotton("<c-quick-add><i>slot</i></c-quick-add>")
 
     assert re.search(
-        rf"<div {hook('day-of-year')}>.*?</div>\s*"
+        rf"<div {hook('year-rule')}[^>]*>(?:(?!</div>).)*</div>\s*"
         rf"<div {hook('quick-add__pills')}><i>slot</i></div>",
         content,
         re.S,
@@ -90,7 +191,7 @@ def test_the_slot_follows_the_count_inside_the_pills():
     ],
 )
 def test_the_sheet_slot_sits_above_the_bar(source, expected):
-    content = render_cotton(source)
+    content = render_cotton(source, sheet="<p>the page's own</p>")
     above_the_bar = re.search(
         rf"<div {hook('quick-add')}[^>]*>(.*?)<div {hook('quick-add__bar')}>",
         content,
@@ -98,3 +199,218 @@ def test_the_sheet_slot_sits_above_the_bar(source, expected):
     )
 
     assert above_the_bar.group(1).strip() == expected
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "today, year, expect",
+    [
+        pytest.param("1999-02-03", 1999, ("34", "365", "34-oji", "365"), id="today"),
+        pytest.param("1999-01-01", 1999, ("1", "365", "1-oji", "365"), id="first"),
+        pytest.param("1999-12-31", 1999, ("365", "365", "365-oji", "365"), id="last"),
+        pytest.param("1999-02-03", 1996, ("366", "366", "", "366"), id="past_leap"),
+        pytest.param("1999-02-03", 2000, ("0", "366", "", "366"), id="coming"),
+    ],
+)
+def test_the_bar_draws_the_year_it_shows(fake_request, today, year, expect):
+    fake_request.user.year = year
+    with time_machine.travel(today):
+        content = render_cotton("<c-quick-add />", **yday(fake_request))
+
+    rules = re.findall(
+        rf'<div {hook("year-rule")} style="--day: (\d+); --days: (\d+)">(.*?)</div>',
+        content,
+        re.S,
+    )
+    day = rf"<span {hook('year-rule__day')}><b>([^<]*)</b> diena</span>"
+    length = rf"<span {hook('year-rule__length')}>(\d+)</span>"
+    parts = rf"\s*(?:{day})?\s*<span {hook('year-rule__rest')}>{length}</span>\s*"
+
+    assert [
+        (gone, days, *label_and_length)
+        for gone, days, rule in rules
+        for label_and_length in re.findall(rf"\A{parts}\Z", rule)
+    ] == [expect]
+
+
+@pytest.mark.django_db
+def test_the_launcher_lists_the_add_actions_by_group(client_logged):
+    content = client_logged.get(reverse("bookkeeping:tab_days")).content.decode()
+    launcher = re.search(r'<dialog id="launcher".*?</dialog>', content, re.S)
+    row = (
+        rf'<button type="button" {hook("launcher__row")}'
+        r' hx-get="([^"]*)"[^>]*>([^<]*)</button>'
+    )
+
+    assert [
+        (named, name, re.findall(row, rows))
+        for named, name, rows in named_groups(
+            launcher[0] if launcher else "", "launcher__group", "launcher__heading"
+        )
+    ] == [
+        (
+            True,
+            "Įrašą",
+            [
+                ("/expenses/new/", "Išlaidas"),
+                ("/drinks/new/", "Gėrimą"),
+                ("/incomes/new/", "Pajamas"),
+                ("/transactions/new/", "Pervedimą"),
+                ("/savings/new/", "Taupymą"),
+                ("/debts/lend/new/", "Paskolinti"),
+                ("/debts/borrow/new/", "Pasiskolinti"),
+            ],
+        ),
+        (
+            True,
+            "Sąrašo eilutę",
+            [
+                ("/accounts/new/", "Sąskaitą"),
+                ("/incomes/type/new/", "Pajamų rūšį"),
+                ("/expenses/type/new/", "Išlaidų rūšį"),
+                ("/expenses/name/new/", "Išlaidų pavadinimą"),
+                ("/savings/type/new/", "Fondą"),
+                ("/counts/type/new/", "Skaitiklį"),
+            ],
+        ),
+    ]
+
+
+def test_the_launcher_says_what_it_takes():
+    content = render_cotton("<c-quick-add />")
+
+    assert (
+        re.findall(
+            rf'<button type="button" {hook("quick-add__launch")}([^>]*)>([^<]*)'
+            r"<kbd([^>]*)>([^<]*)</kbd>",
+            content,
+        ),
+        re.findall(r'<dialog id="launcher"[^>]* aria-label="([^"]*)"', content),
+        re.findall(rf"<p {hook('launcher__title')}>([^<]*)</p>", content),
+        re.findall(r'<input type="text" class="[^"]*"([^>]*)>', content),
+        re.findall(rf"<p {hook('launcher__foot')}>([^<]*)</p>", content),
+    ) == (
+        [
+            (
+                ' aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K"',
+                "Pridėti",
+                ' aria-hidden="true"',
+                "Ctrl K",
+            )
+        ],
+        ["Ką pridėti?"],
+        ["Ką pridėti?"],
+        [' autocomplete="off" placeholder="Ką pridėti?" aria-label="Ką pridėti?"'],
+        ["Rašykite, kad atrinktumėte · ↵ atidaro · Esc uždaro"],
+    )
+
+
+IMPORT = ("a", "", False, "/expenses/import/", "Importuoti čekį")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "page, pills",
+    [
+        pytest.param(
+            "savings:index",
+            [
+                ("button", "savings", True, "/savings/new/", "Pridėti taupymą"),
+                ("button", "funds", True, "/savings/type/new/", "Pridėti fondą"),
+                ("button", "pensions", False, "/pensions/new/", "Pridėti įmoką"),
+                (
+                    "button",
+                    "pension_funds",
+                    False,
+                    "/pensions/type/new/",
+                    "Pridėti II pakopos fondą",
+                ),
+            ],
+            id="a_tabs_and_listed",
+        ),
+        pytest.param(
+            "bookkeeping:tab_days",
+            [
+                ("button", "", True, "/expenses/new/", "Išlaidos"),
+                IMPORT,
+                ("button", "", True, "/incomes/new/", "Pajamos"),
+                ("button", "", True, "/savings/new/", "Taupymas"),
+                ("button", "", True, "/transactions/new/", "Pervedimai"),
+                ("button", "", True, "/drinks/new/", "Gertynės"),
+            ],
+            id="month_imports_a_receipt",
+        ),
+        pytest.param(
+            "expenses:index",
+            [
+                IMPORT,
+                ("button", "", True, "/expenses/new/", "Pridėti išlaidas"),
+                (
+                    "button",
+                    "types",
+                    True,
+                    "/expenses/type/new/",
+                    "Pridėti išlaidų rūšį",
+                ),
+                (
+                    "button",
+                    "types",
+                    True,
+                    "/expenses/name/new/",
+                    "Pridėti išlaidų pavadinimą",
+                ),
+            ],
+            id="expenses_import_a_receipt",
+        ),
+    ],
+)
+def test_the_plus_sheet_draws_the_pages_own_adds_before_the_groups(
+    client_logged, page, pills
+):
+    content = client_logged.get(reverse(page)).content.decode()
+
+    assert own_adds(content) == [(True, "Šiame puslapyje", pills)]
+
+
+OWN_PILL = (
+    '<c-slot name="quick"><button class="quick-add__pill">Savas</button></c-slot>'
+)
+
+
+@pytest.mark.parametrize(
+    "slots, controls, second",
+    [
+        pytest.param("", 0, (False, "/drinks/new/", "Gėrimai"), id="neither"),
+        pytest.param(
+            '<c-slot name="controls"><i></i></c-slot>',
+            1,
+            (False, "/drinks/new/", "Gėrimai"),
+            id="controls",
+        ),
+        pytest.param(OWN_PILL, 0, (True, "", "Savas"), id="own_quick_pill"),
+    ],
+)
+def test_a_bar_draws_its_named_slots(slots, controls, second):
+    content = render_cotton(
+        f"<c-quick-add>{slots}</c-quick-add>", controls="page's", quick="page's"
+    )
+
+    assert (
+        len(re.findall(rf"<div {hook('quick-add__controls')}><i></i></div>", content)),
+        len(re.findall(rf"<div {hook('quick-add__controls')}>", content)),
+        phone_pair(content),
+    ) == (controls, controls, [(False, "/expenses/new/", "Išlaidos"), second])
+
+
+@pytest.mark.django_db
+def test_the_bars_queries_do_not_grow_with_its_pills():
+    pill = '<c-quick-add.pill action="{}" />'
+    keys = ["expense", "income", "saving", "transaction", "drink", "account"]
+    one, six = (
+        f"<c-quick-add>{''.join(map(pill.format, some))}</c-quick-add>"
+        for some in (keys[:1], keys)
+    )
+
+    counts = [count_queries(lambda bar=bar: render_cotton(bar)) for bar in (one, six)]
+
+    assert counts == [0, 0]

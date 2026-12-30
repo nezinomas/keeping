@@ -18,7 +18,7 @@
 
 {% block quick_add %}
 <c-quick-add>
-    <c-quick-add.pill url="{% url 'books:new' %}">{% translate 'Add book' %}</c-quick-add.pill>
+    <c-quick-add.pill action="book" />
 </c-quick-add>
 {% endblock quick_add %}
 

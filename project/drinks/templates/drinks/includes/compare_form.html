@@ -1,7 +1,2 @@
-{% load i18n %}
-
-<form id="compare-form" novalidate method="post" hx-post="{% url 'drinks:compare_two' %}" hx-target="#chart-history-container" hx-swap="innerHTML"{% if hx_swap_oob %} hx-swap-oob="true"{% endif %}>
-    {% csrf_token %}
-    <c-form-body :form=form />
-    <button type="submit" class="button-secondary" name="search">{% translate 'Filter' %}</button>
-</form>
+{% url 'drinks:compare_two' as url %}
+{% include 'drinks/includes/years_form.html' with url=url form_id="compare-form" chart_id="chart-history-container" button_id="compare-filter" %}

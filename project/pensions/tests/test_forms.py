@@ -8,6 +8,7 @@ from ...core.tests.utils import (
     NO_AMOUNT,
     NO_LATIN_LETTER_OR_DIGIT,
     REQUIRED,
+    TWO_DECIMALS,
     at_least,
     too_long,
     too_short,
@@ -183,8 +184,7 @@ NOT_NEGATIVE = at_least(0)
     "posted, errors",
     [
         ({"price": "0", "fee": "0"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
-        # a sum under a cent is saved as 0
-        ({"price": "0.009"}, {"price": [NO_AMOUNT], "fee": [NO_AMOUNT]}),
+        ({"price": "0.009"}, {"price": [TWO_DECIMALS]}),
         ({"price": "-10"}, {"price": [NOT_NEGATIVE]}),
         ({"fee": "-10"}, {"fee": [NOT_NEGATIVE]}),
     ],

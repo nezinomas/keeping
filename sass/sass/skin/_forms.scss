@@ -1,0 +1,498 @@
+@use "../abstracts/mixins" as *;
+@use "../abstracts/variables" as *;
+@use "kinds";
+@use "tokens";
+
+// A form's controls; top-level, because #mainModal sits outside `.paper-skin`.
+
+$field-height: 54px;
+$field-inset: 0.75rem;
+// a lifted label's line: its top edge and what the typed text leaves above itself
+$label-top: 7px;
+$label-room: 1.15rem;
+
+// the size of what a user types: under 16px iOS zooms the page to the field
+@mixin typed-size {
+    font-size: 0.9375rem;
+
+    @include phone {
+        font-size: 1rem;
+    }
+}
+
+// a label inside its control, over the text and past the frame's own line
+@mixin label-inside {
+    position: absolute;
+    top: $label-top;
+    left: calc($field-inset + 1px);
+    color: $ink-label;
+    font-family: $display;
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+// a plain button at its field's right end, one border between the two
+@mixin joined-button {
+    @include tokens.button;
+    gap: 0.45rem;
+    padding: 0 0.9rem;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+}
+
+input,
+select,
+textarea {
+    appearance: none;
+}
+
+fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+// The frame every control wears, at a filter field's height; a labelled
+// `.field` makes it a form's.
+.form-control,
+.form-select {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 40px;
+    padding: 0 $field-inset;
+    border: 1px solid $hair;
+    border-radius: 0;
+    background: $paper;
+    color: $ink;
+    font-family: $body;
+    @include typed-size;
+
+    &::placeholder {
+        color: $ink-muted;
+        opacity: 1;
+    }
+
+    &:disabled,
+    &[readonly] {
+        color: $ink-muted;
+        opacity: 1;
+        cursor: not-allowed;
+    }
+
+    &.is-invalid {
+        border-color: $harm;
+    }
+
+    // after the refused one: its focus shows as any field's
+    &:focus,
+    .file-input:focus-within > & {
+        border-color: $ink;
+        // forced colours draw this
+        outline: 2px solid transparent;
+    }
+}
+
+// A field in a table: its header row names it, so a rule under it is frame enough.
+.main :is(.form-control, .form-select) {
+    height: 42px;
+    padding-right: $field-inset;
+    border-width: 0 0 1px;
+    background: none;
+    text-overflow: ellipsis;
+}
+
+textarea.form-control {
+    height: auto;
+    min-height: 5rem;
+    padding-block: 0.5rem;
+    resize: vertical;
+}
+
+.select-wrapper {
+    position: relative;
+
+    &::after {
+        @include kinds.chevron;
+        position: absolute;
+        top: calc(50% - 5px);
+        right: 1rem;
+        pointer-events: none;
+    }
+
+    &:hover::after {
+        color: $ink;
+    }
+}
+
+.form-select {
+    padding-right: 2.4rem;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+// A control with its label inside: the label rests in the middle of an empty text
+// input, and stands at the top edge in every other state.
+.field {
+    position: relative;
+
+    > .form-label {
+        @include label-inside;
+        right: $field-inset;
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+        transition: top 0.12s;
+    }
+
+    // autofill: the browser's preview of a value leaves the placeholder "shown"
+    > input:placeholder-shown:not(:focus, :autofill) + .form-label {
+        top: calc(50% - 0.6em);
+    }
+
+    &:focus-within > .form-label {
+        color: $ink;
+    }
+
+    &:has(.is-invalid) > .form-label {
+        color: $harm;
+    }
+
+    // with no label it is a filter field
+    &:has(> .form-label) :is(.form-control, .form-select) {
+        height: $field-height;
+    }
+
+    &:has(> .form-label) > .form-control,
+    &:has(> .form-label) > .select-wrapper > .form-select {
+        padding-top: $label-room;
+    }
+
+    // the text scrolls under its label
+    &:has(> .form-label) > textarea.form-control {
+        height: auto;
+        padding-top: 1.7rem;
+
+        + .form-label {
+            // inside the frame's line
+            top: 1px;
+            right: 1.5rem;
+            padding-top: $label-top - 1px;
+            background: $paper;
+        }
+    }
+
+    &:has(> .form-label) > :is(.date-picker, .year-picker) {
+        padding-right: 2.4rem;
+    }
+
+    &:has(> .form-label):has(> :is(.date-picker, .year-picker))::after {
+        @include kinds.glyph("calendar");
+        position: absolute;
+        top: calc(50% - 7px);
+        right: $field-inset;
+        color: $ink-muted;
+        pointer-events: none;
+
+        @media (forced-colors: active) {
+            background: FieldText;
+        }
+    }
+}
+
+.asteriskField {
+    padding-left: 0.15rem;
+    color: $ink-faint;
+}
+
+.invalid-feedback {
+    margin: 0.25rem 0 0 $field-inset;
+    color: $harm;
+    font-family: $body;
+    font-size: 0.8125rem;
+}
+
+.form-text {
+    @include tokens.subtitle;
+    margin: 0.25rem 0 0 $field-inset;
+}
+
+.form-check {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+
+    label {
+        color: $ink;
+        font-family: $display;
+        font-size: 0.9375rem;
+    }
+}
+
+.form-check-input {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border: 1px solid $ink-muted;
+    vertical-align: middle;
+    border-radius: 0;
+    background: $paper;
+    cursor: pointer;
+
+    &:checked {
+        border-color: $ink;
+        background: $ink;
+
+        &[type="checkbox"]::before {
+            @include kinds.glyph("check");
+            color: $paper;
+        }
+    }
+
+    &[type="radio"] {
+        border-radius: 50%;
+
+        &:checked {
+            background: radial-gradient($ink 5px, $paper 5.5px);
+        }
+    }
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+
+    // forced colours drop the fills that tell a chosen box, so it draws its own
+    @media (forced-colors: active) {
+        &:checked {
+            forced-color-adjust: none;
+            border-color: CanvasText !important; // over a refused box's red, unseen on black
+            outline-color: CanvasText;
+            background: CanvasText;
+
+            &[type="checkbox"]::before {
+                background: Canvas;
+            }
+
+            &[type="radio"] {
+                background: radial-gradient(CanvasText 5px, Canvas 5.5px);
+            }
+        }
+    }
+
+    &.is-invalid,
+    .checkbox-list &[aria-invalid="true"] {
+        border-color: $harm;
+    }
+}
+
+// the native file input hidden: the browser draws its button and "no file" text
+// in its own language, not the app's, so a label stands in for both
+.file-input {
+    position: relative;
+
+    > .form-control {
+        display: flex;
+        flex-direction: row-reverse;
+        align-items: stretch;
+        padding: 0;
+        cursor: pointer;
+    }
+
+    &__button {
+        @include joined-button;
+        flex: none;
+        border-width: 0 0 0 1px;
+    }
+
+    &__name {
+        flex: 1;
+        align-self: center;
+        padding: $label-room $field-inset 0;
+        overflow: hidden;
+        color: $ink-muted;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+
+        &[data-chosen] {
+            color: $ink;
+        }
+    }
+}
+
+// the file a field holds: a field of its own above it, read and not typed
+.input-group {
+    position: relative;
+    margin-bottom: $gap;
+
+    .input-group-text {
+        @include label-inside;
+    }
+
+    > .form-control {
+        display: flex;
+        align-items: center;
+        gap: $field-inset;
+        height: $field-height;
+
+        > a {
+            @include kinds.link;
+            flex: 1;
+            min-width: 0;
+            padding-top: $label-room;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+}
+
+// Kaina: the sum's box and its Add, one frame
+.item-price {
+    display: flex;
+
+    > .field {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .button-secondary {
+        @include joined-button;
+        height: 100%;
+        margin-left: -1px;
+
+        &:hover,
+        &:focus {
+            position: relative;
+        }
+    }
+}
+
+// Visa kaina is read, not typed: its label at the left, the sum at the right, no box
+.field:has(> #id_price[readonly]) {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: $gap;
+    padding-top: 0.5rem;
+    border-top: 1px solid $ink;
+
+    > #id_price {
+        flex: 1;
+        min-width: 0;
+        height: auto;
+        padding: 0;
+        border: 0;
+        color: $ink;
+        font-family: $figures;
+        font-size: 1.5rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        cursor: default;
+
+        &:focus-visible {
+            @include tokens.focus-ring;
+        }
+    }
+
+    > .form-label {
+        position: static;
+        color: $ink;
+        font-size: 0.9375rem;
+    }
+
+    &:has(.is-invalid) {
+        border-color: $harm;
+
+        > .form-label {
+            color: $harm;
+        }
+    }
+}
+
+.modal-body,
+.settings-form,
+.login-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: $gap;
+}
+
+.settings-form,
+.login-form {
+    > button {
+        max-width: max-content;
+    }
+}
+
+// the year and what is planned on the first row, then a quarter to a row
+.plans-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+
+    > .alert {
+        grid-column: 1 / -1;
+    }
+
+    > :has(.form-select) {
+        grid-column: span 2;
+    }
+
+    // a year, a type and a title: a third each, on a phone the title on its own line
+    &:has(#id_title) > :has(.form-select) {
+        @include above-phone {
+            grid-column: span 1;
+        }
+    }
+
+    > :has(#id_title) {
+        @include phone {
+            grid-column: 1 / -1;
+        }
+    }
+
+    > :has(#id_january) {
+        grid-column-start: 1;
+    }
+
+    > :is(:has(#id_january), :has(#id_january) ~ *) .form-control {
+        font-family: $figures;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+    }
+}
+
+.worth-form {
+    @include phone {
+        row-gap: calc($gap * 2);
+    }
+
+    &__row {
+        display: grid;
+        grid-template-columns: 8.5rem minmax(0, 1fr) 7.5rem;
+        align-items: start;
+        gap: $gap;
+
+        // the owner's name whole, on a line of its own
+        @include phone {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.375rem;
+            // Tab and a screen reader follow the drawn order, not the markup's
+            reading-flow: grid-order;
+
+            > :has(.form-select) {
+                grid-column: 1 / -1;
+                order: -1;
+            }
+        }
+    }
+}

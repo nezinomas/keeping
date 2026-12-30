@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import date
 
+from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
 
 from ...core.lib import stat_card
@@ -89,7 +90,7 @@ class HabitsBuilder:
         return LevelStatCard(
             title,
             state=stat_card.HIGH if is_heavy(intensity) else stat_card.LOW,
-            value=f"{intensity:.1f}",
+            value=floatformat(intensity, 1),
             unit="Std Av",
             note=f"{_('Heavy day')}: > {HEAVY_DAY_STDAV:.0f} Std Av",
             explanation=(definition, unit_note),

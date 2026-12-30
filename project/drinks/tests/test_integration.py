@@ -11,6 +11,7 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
+from ...users.models import User
 from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
 
@@ -41,6 +42,14 @@ return {{
 
 # what `_rule_labels` reads where no chart is drawn, apart from a chart with no labels
 NO_CHART_DRAWN = "no chart drawn"
+UNIT_MENU = "#drink-type-menu"
+# the Tab drawn, the page's address, how many drinks the Tab lists
+OPEN_TAB_AND_ITS_DRINKS = """() => [
+    document.querySelector('#tab-reload').getAttribute('hx-get'),
+    location.pathname,
+    new Set([...document.querySelectorAll('#tab_content [hx-get*="/drinks/update/"]')]
+        .map(edit => edit.getAttribute('hx-get'))).size,
+]"""
 
 
 def _rule_labels(page, scope, read):
@@ -57,6 +66,10 @@ def _rule_labels(page, scope, read):
 
 @pytest.mark.webtest
 class DrinksQuickAdd(Browser):
+    @property
+    def unit(self):
+        return self.page.locator("#drink-type-control .dropdown__btn")
+
     def test_more_button_opens_the_modal_without_replacing_it(self):
         # an "outer" swap would replace #mainModal and the Alpine scope
         # every modal reads
@@ -82,6 +95,194 @@ class DrinksQuickAdd(Browser):
 
         assert (quantity.is_visible(), quantity.input_value()) == (True, "3")
 
+    def _escape(self):
+        self.page.keyboard.press("Escape")
+
+    # the key's repeat lands on the page, once the first press has closed the form
+    def _hold_escape(self):
+        self.page.keyboard.down("Escape")
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+        self.page.keyboard.down("Escape")
+
+    def _press_the_forms_close(self):
+        self.page.locator("#mainModal .modal-close").first.click()
+
+    # it shuts its dialog before the page hears the press; the form's button shuts the
+    # form after
+    def _press_the_launchers_close(self):
+        self.page.locator(".launcher__close").click()
+
+    def _open_the_form(self):
+        self.more.press("Enter")
+        self.page.wait_for_selector("#mainModal .modal-form")
+        self.wait_until_idle()
+
+    def _open_the_launcher(self):
+        # a phone's width, where its close button shows
+        self.page.set_viewport_size({"width": 360, "height": 800})
+        # the launcher shuts on a turn past its width
+        self.wait_two_frames()
+        self.more.press("Control+k")
+
+    def _click_the_page(self):
+        self.page.locator(".subnav").click(position={"x": 1, "y": 1})
+
+    @parameterized.expand(
+        [
+            ("escape", _open_the_form, _escape),
+            ("escape_held", _open_the_form, _hold_escape),
+            ("close_button", _open_the_form, _press_the_forms_close),
+            ("launchers_close_button", _open_the_launcher, _press_the_launchers_close),
+        ]
+    )
+    def test_the_sheet_outlives_a_dialog_over_it(self, _, open_over, leave):
+        self._open_the_sheet()
+        open_over(self)
+
+        leave(self)
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+
+        # the state, not the look: a closing sheet is in sight until it has faded
+        assert self.more.evaluate(
+            "b => [Alpine.$data(b).open, b === document.activeElement]"
+        ) == [True, True]
+
+    def test_a_refused_amount_says_why_until_one_is_taken(self):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        refusal = self.page.locator(".quick-add__refusal")
+
+        quantity.fill("0")
+        self.add.click()
+        self.wait_until_idle()
+        refused = (refusal.is_visible(), refusal.text_content(), quantity.input_value())
+
+        quantity.fill("1")
+        self.add.click()
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+        self.page.locator(".quick-add__pill").click()
+        self.more.wait_for()
+
+        assert (refused, refusal.is_visible(), Drink.objects.count()) == (
+            (True, "Kiekis turi būti didesnis už nulį.", "0"),
+            False,
+            1,
+        )
+
+    @parameterized.expand(
+        [
+            ("two_marks", "1.500,50"),
+            ("a_minus", "-5"),
+            ("a_dash", "\u20135"),
+            ("a_fraction", "1/2"),
+        ]
+    )
+    def test_an_amount_typed_is_refused_not_cut(self, _, typed):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+
+        quantity.fill("")
+        quantity.press_sequentially(typed)
+        self.add.click()
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator(".quick-add__refusal").is_visible(),
+            Drink.objects.count(),
+        ) == (True, 0)
+
+    @parameterized.expand(
+        [
+            ("unread", "1/2", "1/2"),
+            # pasted, so no key has cleaned the box
+            ("thousands_apart", "1 500,50", "1501.5"),
+            ("emptied", "", "1"),
+        ]
+    )
+    def test_an_arrow_steps_only_from_a_read_amount(self, _, typed, stepped):
+        self._open_the_sheet()
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        quantity.fill(typed)
+
+        quantity.press("ArrowUp")
+
+        assert quantity.input_value() == stepped
+
+    def _save_the_form(self, button):
+        with self.page.expect_response(
+            lambda r: r.request.method == "POST" and "/drinks/new/" in r.url
+        ):
+            self.page.locator(f"#mainModal {button}").click()
+        self.wait_until_idle()
+
+    @parameterized.expand(
+        [
+            ("closing", "1", "#_close", False),
+            ("adding_another", "1", "#_new", False),
+            ("refused", "0", "#_close", True),
+        ]
+    )
+    def test_the_sheet_after_a_save_through_more(self, _, stdav, button, is_open):
+        self._open_the_sheet()
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill(stdav)
+
+        self._save_the_form(button)
+        if button == "#_new" or is_open:
+            self._press_the_forms_close()
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+
+        assert (
+            self.more.evaluate("b => Alpine.$data(b).open"),
+            Drink.objects.count(),
+        ) == (is_open, 0 if is_open else 1)
+
+    # left before its answer, so the sheet holds the next drink by then
+    def test_a_late_save_through_more_leaves_the_sheet_as_it_was(self):
+        self._open_the_sheet()
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill("1")
+        quantity = self.page.locator("[name=quantity].quick-add__qty")
+        held = []
+        self.page.route(
+            "**/drinks/new/", lambda route: held.append((route, route.fetch()))
+        )
+
+        self.page.locator("#mainModal #_close").click()
+        self._escape()
+        self.page.wait_for_selector("#mainModal .modal-form", state="detached")
+        quantity.fill("7")
+        route, answer = held[0]
+        route.fulfill(response=answer)
+        self.wait_until_idle()
+
+        assert (
+            self.more.evaluate("b => Alpine.$data(b).open"),
+            quantity.input_value(),
+            Drink.objects.count(),
+        ) == (True, "7", 1)
+
+    def test_a_refusal_goes_with_its_amount_as_the_drink_type_changes(self):
+        self._open_the_sheet()
+        refusal = self.page.locator(".quick-add__refusal")
+        self.page.locator("[name=quantity].quick-add__qty").fill("0")
+        self.add.click()
+        refusal.wait_for()
+
+        self.page.locator(".quick-add__type select").select_option("wine")
+        self.wait_two_frames()
+
+        assert refusal.is_visible() is False
+
+    @parameterized.expand([("escape", _escape), ("click_outside", _click_the_page)])
+    def test_the_sheet_closes_by(self, _, leave):
+        self._open_the_sheet()
+
+        leave(self)
+
+        assert self.more.evaluate("b => Alpine.$data(b).open") is False
+
     # the drink form stops a post from a closing sheet, *More* is none
     def test_more_opens_the_modal_from_a_closing_sheet(self):
         self._open_the_sheet()
@@ -93,11 +294,13 @@ class DrinksQuickAdd(Browser):
 
         assert self.page.locator("#mainModal .modal-form").count() == 1
 
-    def _open_the_sheet(self):
-        self.open("/drinks/")
+    def _open_the_sheet(self, path="/drinks/"):
+        self.open(path)
         self.page.locator(".quick-add__pill").click()
         self.add = self.page.locator(".quick-add__sheet button[type=submit]")
         self.more = self.page.locator(".quick-add__sheet form > button[type=button]")
+        # a key pressed on it before it shows goes to the pill
+        self.more.wait_for()
 
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")
@@ -145,6 +348,173 @@ class DrinksQuickAdd(Browser):
 
         assert (failed, Drink.objects.count()) == (0, 1)
 
+    # the Tab is answered before the drink is stored, and drawn after the save's reload
+    @parameterized.expand([("shows_it", "data", 1), ("shows_none", "risk", 0)])
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_pressed_during_a_save_opens_with_the_drink(self, _, tab, drinks):
+        self._open_the_sheet()
+        save = reverse("drinks:quick_add")
+        route = self.hold_request(save, self.add.click)
+
+        def store():
+            with self.page.expect_response(f"**{save}"):
+                route.continue_()
+
+        self.race(
+            f"/drinks/{tab}/",
+            lambda: self.page.locator(f"#tab-{tab}").evaluate("b => b.click()"),
+            store,
+            "() => true",
+        )
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            f"/drinks/{tab}/",
+            f"/drinks/{tab}/",
+            drinks,
+        ]
+
+    def _draw_the_tab(self, tab):
+        """`tab` pressed and drawn, another request still held."""
+        self.page.locator(f"#tab-{tab}").evaluate("tab => tab.click()")
+        self.page.locator(f'#tab-reload[hx-get="/drinks/{tab}/"]').wait_for(
+            state="attached"
+        )
+
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_drawn_during_a_save_shows_the_drink(self):
+        self._open_the_sheet()
+        route = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+
+        self._draw_the_tab("data")
+        route.continue_()
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            "/drinks/data/",
+            "/drinks/data/",
+            1,
+        ]
+
+    def test_a_tab_drawn_during_a_units_pick_shows_the_unit(self):
+        self.open("/drinks/")
+        pick = reverse("drinks:set_drink_type", args=["wine"])
+        link = self.page.locator(f'[hx-get="{pick}"]')
+        route = self.hold_request(pick, lambda: link.evaluate("a => a.click()"))
+
+        self._draw_the_tab("trends")
+        # the drawn Tab took the link's .htmx-request away: idle would not wait
+        with self.page.expect_response(f"**{pick}"):
+            route.continue_()
+        self.wait_until_idle()
+
+        assert self.unit.text_content() == "Vynas"
+
+    def _pick_wine(self, pick):
+        """Wine picked from the units by `pick`, over a Tab marked as the one before."""
+        self.open("/drinks/")
+        self.page.locator("#tab-reload").evaluate("tab => { tab.dataset.old = ''; }")
+        self.unit.click()
+        pick(self.page.locator(UNIT_MENU).get_by_text("Vynas", exact=True))
+        self.wait_until_idle()
+
+    def test_a_unit_picked_redraws_the_tab(self):
+        self._pick_wine(lambda link: link.click())
+
+        assert (
+            self.unit.text_content(),
+            self.page.locator("#tab-reload[data-old]").count(),
+            self.page.locator(UNIT_MENU).is_visible(),
+        ) == ("Vynas", 0, False)
+
+    def test_the_units_open_again_after_a_pick(self):
+        self._pick_wine(lambda link: link.click())
+
+        self.unit.click()
+
+        assert self.page.locator(UNIT_MENU).is_visible()
+
+    def test_a_unit_picked_by_the_keyboard_gives_the_focus_to_the_button(self):
+        self._pick_wine(lambda link: link.press("Enter"))
+
+        assert self.unit.evaluate("button => button === document.activeElement")
+
+    def _walk(self, *tabs):
+        """The words of the unit control under each of `tabs`, opened in turn."""
+        User.objects.update(drink_type="vodka")
+        self.open("/drinks/")
+        words = []
+        for tab in tabs:
+            self.click_tab(tab)
+            words.append(
+                self.page.locator("#drink-type-control").text_content().split()
+            )
+        return words
+
+    # each Tab's control in the one before's place: Std Av fixed, none, the units again
+    def test_the_unit_control_follows_the_open_tab(self):
+        assert self._walk("habits", "data", "trends") == [
+            ["Duomenys", "rodomi[", "Std", "Av", "]"],
+            [],
+            ["Degtinė", "Alus", "Vynas", "Degtinė", "Std", "Av"],
+        ]
+
+    def test_the_units_drawn_again_shut_on_a_pick(self):
+        self._walk("data", "trends")
+
+        self.unit.click()
+        self.page.locator(UNIT_MENU).get_by_text("Vynas", exact=True).click()
+        self.wait_until_idle()
+
+        assert (
+            self.unit.text_content(),
+            self.page.locator(UNIT_MENU).is_visible(),
+        ) == ("Vynas", False)
+
+    # the press cancels the save's reload, then draws nothing itself
+    @parameterized.expand(FAILED_POSTS)
+    @time_machine.travel("1999-06-15")
+    def test_a_failed_tab_press_leaves_the_open_tab_with_the_drink(self, _, fail):
+        self._open_the_sheet("/drinks/data/")
+        self.page.route("**/drinks/risk/", fail, times=1)
+
+        self.race(
+            "/drinks/data/",
+            self.add.click,
+            lambda: self.page.locator("#tab-risk").evaluate("tab => tab.click()"),
+            "() => true",
+        )
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            "/drinks/data/",
+            "/drinks/data/",
+            1,
+        ]
+
+    # the reload waits for Tendencijos, whose load the failed press then cancels
+    @time_machine.travel("1999-06-15")
+    def test_a_failed_tab_press_keeps_the_reload_that_waits(self):
+        self.open("/drinks/data/")
+        self.page.route("**/drinks/risk/", lambda route: route.abort(), times=1)
+        DrinkFactory(date=date(1999, 1, 1))
+
+        def reload_then_press():
+            self.send_reload()
+            self.page.locator("#tab-risk").evaluate("tab => tab.click()")
+
+        self.race(
+            "/drinks/trends/",
+            self.page.locator("#tab-trends").click,
+            reload_then_press,
+            "() => true",
+        )
+
+        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
+            "/drinks/data/",
+            "/drinks/data/",
+            1,
+        ]
+
 
 @pytest.mark.webtest
 class DrinksChartRuleLabel(Browser):
@@ -186,16 +556,16 @@ class DrinksChartRuleLabel(Browser):
         )
 
         assert rules == [
-            [11.2, "Mažos rizikos riba: 11.2", "chart-rule-label--muted"],
-            [28, "Aukštos rizikos riba: 28.0", "chart-rule-label--harm"],
+            [11.2, "Mažos rizikos riba: 11,2", "chart-rule-label--muted"],
+            [28, "Aukštos rizikos riba: 28,0", "chart-rule-label--harm"],
         ]
 
     # a week of 200 Std Av leaves a label room between Weekly's rules, one of 400 does
     # not; in 1998, 1999 is a Coming year: Weekly holds no week, Heavy days still draws
     @parameterized.expand(
         [
-            ("midway", "2000-06-15", 200, "weekly", ["11.2", "28.0"]),
-            ("over_both", "2000-06-15", 400, "weekly", ["11.2", "28.0"]),
+            ("midway", "2000-06-15", 200, "weekly", ["11,2", "28,0"]),
+            ("over_both", "2000-06-15", 400, "weekly", ["11,2", "28,0"]),
             ("coming_year", "1998-06-15", 1, "heavy", ["3", "6"]),
         ]
     )
@@ -277,6 +647,421 @@ class DrinksHistoryFewYears(Browser):
             "  c.yAxis[0].max >= Math.max(...c.series[0].points.map(p => p.y))];",
         )
         assert (errors, drawn) == ([], [years_drunk, True])
+
+
+def _presses(url):
+    return lambda page: page.locator(f"[hx-get='/drinks/{url}/']").click()
+
+
+def _presses_twice(url):
+    return lambda page: page.locator(f"[hx-get='/drinks/{url}/']").dblclick()
+
+
+def _filters(form, years):
+    def act(page):
+        for field, year in years.items():
+            page.locator(f"#{form} [name={field}]").fill(str(year))
+        page.locator(f"#{form} [type=submit]").click()
+
+    return act
+
+
+def _opens(tab):
+    return lambda page: page.locator(f"#tab-{tab}").click()
+
+
+# what a race waits for: the last press' Tab drawn, or its chart or refused form
+TAB_REDRAWN = "() => !!document.querySelector('#tab_content :not([data-old])')"
+CHART_REDRAWN = (
+    "() => !!document.querySelector('#{} .highcharts-container:not([data-old]),"
+    " #tab_content .is-invalid')"
+)
+HISTORY = "chart-history-container"
+TYPICAL_YEAR = "chart-typical-year-container"
+
+
+@pytest.mark.webtest
+class DrinksLastPress(Browser):
+    def _press_in_turn(self, late, last, drawn):
+        """Each (held url, act) of `late`, then `last`, whose answer is `drawn` before
+        any of theirs lands."""
+        if not late:
+            last(self.page)
+            return
+
+        (held, act), *rest = late
+        self.race(
+            held,
+            lambda: act(self.page),
+            lambda: self._press_in_turn(rest, last, drawn),
+            drawn,
+        )
+
+    def _reloads(self, _page):
+        self.send_reload()
+
+    def _seed_four_years(self):
+        for year in (1996, 1997, 1998, 1999):
+            DrinkFactory(date=date(year, 1, 1), stdav=5)
+
+    # a chart's layers are read back to front
+    @parameterized.expand(
+        [
+            (
+                "history_button_over_button",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/3/", _presses("compare/3"))],
+                _presses("compare/7"),
+                (["1996", "1997", "1998", "1999"], []),
+            ),
+            (
+                "history_form_over_button",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/3/", _presses("compare/3"))],
+                _filters("compare-form", {"year1": 1996, "year2": 1999}),
+                (["1996", "1999"], []),
+            ),
+            (
+                "history_button_over_form",
+                HISTORY,
+                "/drinks/history/",
+                [
+                    (
+                        "/compare/",
+                        _filters("compare-form", {"year1": 1996, "year2": 1999}),
+                    )
+                ],
+                _presses("compare/3"),
+                (["1997", "1998", "1999"], []),
+            ),
+            (
+                "history_button_over_load",
+                HISTORY,
+                "/drinks/",
+                [("/compare/2/", _opens("history"))],
+                _presses("compare/3"),
+                (["1997", "1998", "1999"], []),
+            ),
+            # htmx forgets the second once the first has ended
+            (
+                "history_third_over_two",
+                HISTORY,
+                "/drinks/history/",
+                [
+                    ("/compare/3/", _presses("compare/3")),
+                    ("/compare/7/", _presses("compare/7")),
+                ],
+                _filters("compare-form", {"year1": 1996, "year2": 1999}),
+                (["1996", "1999"], []),
+            ),
+            # a button's second press waits in no queue of its own
+            (
+                "history_button_over_a_double_press",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/7/", _presses_twice("compare/7"))],
+                _presses("compare/3"),
+                (["1997", "1998", "1999"], []),
+            ),
+            # the refused form leaves the chart it found, its error in sight
+            (
+                "history_refused_form_over_button",
+                HISTORY,
+                "/drinks/history/",
+                [("/compare/3/", _presses("compare/3"))],
+                _filters("compare-form", {"year1": 1980, "year2": 1999}),
+                (["1998", "1999"], ["1980 metais įrašų nėra."]),
+            ),
+            (
+                "typical_year_button_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                _presses("typical_year/2"),
+                (["Apjungti 1998–1999 m.", "1999"], []),
+            ),
+            (
+                "typical_year_clear_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                lambda page: page.get_by_role("button", name="Išvalyti").click(),
+                (["1999"], []),
+            ),
+            (
+                "typical_year_form_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                _filters("typical-year-form", {"year_from": 1996, "year_to": 1998}),
+                (["Apjungti 1996–1998 m.", "1999"], []),
+            ),
+            (
+                "typical_year_button_over_form",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [
+                    (
+                        "/typical_year/",
+                        _filters(
+                            "typical-year-form", {"year_from": 1996, "year_to": 1998}
+                        ),
+                    )
+                ],
+                _presses("typical_year/2"),
+                (["Apjungti 1998–1999 m.", "1999"], []),
+            ),
+            (
+                "typical_year_button_over_load",
+                TYPICAL_YEAR,
+                "/drinks/",
+                [("/typical_year/", _opens("habits"))],
+                _presses("typical_year/2"),
+                (["Apjungti 1998–1999 m.", "1999"], []),
+            ),
+            (
+                "typical_year_refused_form_over_button",
+                TYPICAL_YEAR,
+                "/drinks/habits/",
+                [("/typical_year/3/", _presses("typical_year/3"))],
+                _filters("typical-year-form", {"year_from": 1980, "year_to": 1999}),
+                (["1999"], ["1980 metais įrašų nėra."]),
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_the_last_press_decides_the_chart(
+        self, _, container, page, late, last, expected
+    ):
+        self._seed_four_years()
+        self.open(page)
+
+        self._press_in_turn(
+            late,
+            last,
+            CHART_REDRAWN.format(container),
+        )
+
+        drawn = self.read_chart(
+            container,
+            "return [...new Set(c.series.map("
+            "s => String(s.name).split(' · ').pop()))];",
+        )
+        errors = [
+            error.inner_text()
+            for error in self.page.locator("#tab_content .invalid-feedback").all()
+            if error.is_visible()
+        ]
+        assert (drawn, errors) == expected
+
+    # the first's end must not let the second go unwatched; the Tab reload carries its
+    # hx-sync itself, a Tab takes it from the row
+    @parameterized.expand(
+        [
+            ("tabs", ("/drinks/trends/", "trends"), ("/drinks/risk/", "risk")),
+            ("reloads", ("/drinks/index/", "reload"), ("/drinks/index/", "reload")),
+        ]
+    )
+    def test_the_last_tab_pressed_opens_over_two_late_ones(self, _, *late):
+        self.open("/drinks/")
+
+        self._press_in_turn(
+            [
+                (url, self._reloads if tab == "reload" else _opens(tab))
+                for url, tab in late
+            ],
+            _opens("data"),
+            TAB_REDRAWN,
+        )
+
+        assert (
+            self.page.evaluate(
+                "() => document.querySelector('#tab-reload').getAttribute('hx-get')"
+            )
+            == "/drinks/data/"
+        )
+
+    # a 500 page carries a title of its own
+    def test_a_refused_tab_press_leaves_the_title(self):
+        self.open("/drinks/data/")
+        self.click_tab("trends")
+        self.page.route(
+            "**/drinks/risk/",
+            lambda route: route.fulfill(
+                status=500,
+                content_type="text/html",
+                body="<title>-YYY-</title><p>-XXX-</p>",
+            ),
+            times=1,
+        )
+
+        self.click_tab("risk")
+
+        assert self.page.title() == "Gėrimai | Tendencijos"
+
+    # sent after the save's reload, the pressed Tab's load has read the saved row
+    def test_a_tab_pressed_over_a_reload_is_loaded_once(self):
+        self.open("/drinks/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self._press_in_turn(
+            [("/drinks/index/", self._reloads)],
+            _opens("risk"),
+            TAB_REDRAWN,
+        )
+
+        assert asked == [
+            f"{self.live_server_url}/drinks/{tab}/" for tab in ("index", "risk")
+        ]
+
+    # the chart's end is no end of the Tab's own load
+    @time_machine.travel("1999-06-15")
+    def test_a_chart_drawn_as_a_tab_loads_leaves_the_tab_loaded_once(self):
+        self._seed_four_years()
+        self.open("/drinks/history/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+        chart = self.hold_request(
+            "/drinks/compare/3/", lambda: _presses("compare/3")(self.page)
+        )
+        self.hold_request("/drinks/history/", self.send_reload)
+
+        self.race(
+            "/drinks/risk/",
+            lambda: _opens("risk")(self.page),
+            chart.continue_,
+            CHART_REDRAWN.format(HISTORY),
+        )
+
+        assert asked.count(f"{self.live_server_url}/drinks/risk/") == 1
+
+    # this page's reload sends no fields for the chart to change
+    @time_machine.travel("1999-06-15")
+    def test_a_chart_pressed_during_a_saves_reload_leaves_it_running(self):
+        self._seed_four_years()
+        self.open("/drinks/history/")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self.race(
+            "/drinks/history/",
+            self.send_reload,
+            lambda: _presses("compare/3")(self.page),
+            CHART_REDRAWN.format(HISTORY),
+        )
+
+        assert asked.count(f"{self.live_server_url}/drinks/history/") == 1
+
+    # an answer that is no Tab, drawn in its place: nothing is left to mark
+    def test_a_page_without_a_tab_drawn_into_the_tab_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self.open("/drinks/data/")
+        self.page.route(
+            "**/drinks/risk/",
+            lambda route: route.fulfill(content_type="text/html", body="<p>-YYY-</p>"),
+            times=1,
+        )
+
+        self.click_tab("risk")
+
+        assert (self.page.locator("#tab_content > p").is_visible(), errors) == (
+            True,
+            [],
+        )
+
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_failed_tab_press_leaves_the_address_and_the_open_mark(self, _, fail):
+        self.open("/drinks/data/")
+        self.page.route("**/drinks/risk/", fail, times=1)
+
+        self.click_tab("risk")
+        self.wait_two_frames()
+
+        assert self.page.evaluate(
+            "() => [location.pathname,"
+            " [...document.querySelectorAll('[role=tab].active')].map(tab => tab.id),"
+            " document.querySelector('#tab_content').getAttribute('aria-labelledby')]"
+        ) == ["/drinks/data/", ["tab-data"], "tab-data"]
+
+    # an overtaken load still out would hold the scrim over the open Tab
+    def test_the_loader_goes_with_the_last_tab_drawn(self):
+        self.open("/drinks/")
+        held = []
+        for tab in ("trends", "risk"):
+            self.page.route(f"**/drinks/{tab}/", lambda route: held.append(route))
+
+        for tab in ("trends", "risk", "data"):
+            self.page.locator(f"#tab-{tab}").evaluate("tab => tab.click()")
+            self.wait_two_frames()
+        self.page.locator('#tab-reload[hx-get="/drinks/data/"]').wait_for(
+            state="attached"
+        )
+        self.wait_two_frames()
+        loading = self.page.locator("#indicator.htmx-request").count()
+        for route in held:
+            route.continue_()
+
+        assert loading == 0
+
+    # a chart's queue is not the Tab's: its press leaves the Tab's load running
+    @time_machine.travel("1999-06-15")
+    def test_a_tab_opens_over_a_chart_pressed_after_it(self):
+        self._seed_four_years()
+        self.open("/drinks/history/")
+
+        self.race(
+            "/drinks/data/",
+            lambda: _opens("data")(self.page),
+            lambda: _presses("compare/3")(self.page),
+            f"() => !!document.querySelector('#{HISTORY}"
+            " .highcharts-container:not([data-old])')",
+        )
+
+        assert self.page.locator(f"#{HISTORY}").count() == 0
+
+    # the old answer's form is swapped in by id, so it would land in the new Tab
+    @time_machine.travel("1999-06-15")
+    def test_a_reloaded_tab_keeps_its_own_years(self):
+        self._seed_four_years()
+        self.open("/drinks/habits/")
+
+        self.race(
+            "/typical_year/3/",
+            lambda: _presses("typical_year/3")(self.page),
+            lambda: _opens("habits")(self.page),
+            f"() => !!document.querySelector('#{TYPICAL_YEAR}"
+            " .highcharts-container:not([data-old])')",
+        )
+
+        assert [
+            self.page.locator(f"#typical-year-form [name={field}]").input_value()
+            for field in ("year_from", "year_to")
+        ] == ["1996", "1999"]
+
+    # a swap redraws the form, the focused button in it
+    @parameterized.expand(
+        [
+            ("history", "/drinks/history/", "compare-form", "compare-filter"),
+            (
+                "typical_year",
+                "/drinks/habits/",
+                "typical-year-form",
+                "typical-year-filter",
+            ),
+        ]
+    )
+    @time_machine.travel("1999-06-15")
+    def test_a_filter_keeps_the_focus(self, _, page, form, button):
+        DrinkFactory(date=date(1998, 1, 1))
+        self.open(page)
+
+        self.page.locator(f"#{form} [type=submit]").press("Enter")
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => document.activeElement.id") == button
 
 
 @pytest.mark.webtest

@@ -4,7 +4,7 @@ from django.db.models import Min
 from django.shortcuts import redirect
 from django.urls import reverse, reverse_lazy
 from django.utils.translation import gettext_lazy as _
-from django.utils.translation import pgettext_lazy
+from django.utils.translation import ngettext, pgettext_lazy
 
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
@@ -13,6 +13,7 @@ from ..core.mixins.views import (
     DeleteViewMixin,
     ListViewMixin,
     RedirectViewMixin,
+    RouteKwargsUrlMixin,
     TemplateViewMixin,
     UpdateViewMixin,
 )
@@ -38,6 +39,12 @@ class Redirect(RedirectViewMixin):
 class Empty(TemplateViewMixin):
     template_name = "counts/empty.html"
 
+    def get(self, request, *args, **kwargs):
+        if CountTypeModelService(request.user).objects.exists():
+            return redirect("counts:redirect")
+
+        return super().get(request, *args, **kwargs)
+
 
 class TabViewMixin(TodayMixin, CoreTabViewMixin):
     tabs = TABS
@@ -53,7 +60,7 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
         try:
             self.object = self.get_object()
         except CountType.DoesNotExist:
-            return redirect(reverse("counts:redirect"))
+            return redirect("counts:redirect")
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -124,35 +131,28 @@ class TabHistory(TabViewMixin, TemplateViewMixin):
         }
 
 
-class New(CountUrlMixin, CreateViewMixin):
+class New(CountUrlMixin, RouteKwargsUrlMixin, CreateViewMixin):
     form_class = CountForm
+    url_name = "counts:new"
+    hx_trigger_django = "reload"
     modal_form_title = _("Record")
 
     def get_form(self, data=None, files=None, **kwargs):
         kwargs["counter_pk"] = self.kwargs["pk"]
         return super().get_form(data, files, **kwargs)
 
-    def get_hx_trigger_django(self):
-        return TABS.resolve(self.kwargs["tab"], "data").reload_trigger
-
-    def url(self):
-        tab = TABS.resolve(self.kwargs["tab"], "index").name
-
-        return reverse("counts:new", kwargs={"pk": self.kwargs["pk"], "tab": tab})
-
 
 class Update(CountUrlMixin, UpdateViewMixin):
     service_class = CountModelService
     form_class = CountForm
     url_name = "counts:update"
-    hx_trigger_django = TABS["data"].reload_trigger
+    hx_trigger_django = "reload"
     modal_form_title = _("Record")
 
 
 class Delete(CountUrlMixin, DeleteViewMixin):
     service_class = CountModelService
     url_name = "counts:delete"
-    hx_trigger_django = TABS["data"].reload_trigger
     modal_form_title = _("Delete record")
 
 
@@ -173,6 +173,18 @@ class CounterFormMixin(HxSuccessRedirectMixin):
 
 class CounterNew(CounterFormMixin, CreateViewMixin):
     url_name = "counts:type_new"
+
+    # added from another app's page, a Counter leaves it open: it may hold a receipt
+    # under review
+    def get_hx_redirect(self):
+        counts_root = reverse("counts:redirect")
+        # None with no header or from another origin: the new Counter opens
+        page = self.request.htmx.current_url_abs_path or counts_root
+
+        if not page.startswith(counts_root):
+            return ""
+
+        return super().get_hx_redirect()
 
 
 class CounterUpdate(CounterFormMixin, UpdateViewMixin):
@@ -220,10 +232,13 @@ class CounterDelete(HxSuccessRedirectMixin, DeleteViewMixin):
         if not first:
             return ""
 
-        return _(
-            "Deleting %(counter)s also deletes %(count)s records made since %(year)s."
+        count = records.count()
+        return ngettext(
+            "Deleting %(counter)s also deletes %(count)s record made since %(year)s.",
+            "Deleting %(counter)s also deletes %(count)s records made since %(year)s.",
+            count,
         ) % {
             "counter": self.object.title,
-            "count": records.count(),
+            "count": count,
             "year": first.year,
         }

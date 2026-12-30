@@ -10,14 +10,16 @@ from unittest import mock
 from urllib.parse import urlparse
 
 import pytest
+from django.conf import settings
 from django.urls import reverse
 from parameterized import parameterized
 from playwright.sync_api import BrowserContext, expect
 from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
+from ...users.models import User
 from . import browser
-from .utils import LOG_OUT
+from .utils import LOG_OUT, STALE
 
 TWO_TABLES = "<table></table><table></table>"
 
@@ -54,16 +56,422 @@ class OneTable(browser.Browser):
 
 @pytest.mark.webtest
 class LogOut(browser.Browser):
-    def test_the_user_menus_log_out_lands_on_the_login_page(self):
+    @parameterized.expand(
+        [
+            ("user_menu", 1500, 900, "#main-nav", lambda: User.objects.get().username),
+            ("phone_menu", 360, 900, "#phone-menu", lambda: "Meniu"),
+            # the sheet is taller than the screen, so its foot is scrolled to
+            ("phone_on_its_side", 640, 360, "#phone-menu", lambda: "Meniu"),
+        ]
+    )
+    def test_a_menus_log_out_lands_on_the_login_page(
+        self, _, width, height, menu, opener
+    ):
         self.open("/")
-        # the user menu, the navbar's last item
-        user_menu = self.page.locator("#main-nav > :last-child")
-        user_menu.locator(".dropdown__btn").click()
-        user_menu.get_by_role("button", name=LOG_OUT).click()
+        self.page.set_viewport_size({"width": width, "height": height})
+        self.page.get_by_role("button", name=opener(), exact=True).click()
+        self.page.locator(menu).get_by_role("button", name=LOG_OUT).click()
         # a wait for the post's redirect: an AssertionError when nothing posts
         expect(self.page).not_to_have_url(f"{self.live_server_url}/")
 
         assert urlparse(self.page.url).path == reverse("users:login")
+
+
+@pytest.mark.webtest
+class BackToAPage(browser.Browser):
+    def _press_a_tab_logged_out(self):
+        # answered 204, the login page never opens, and the page stays as Back finds it
+        self.page.route("**/login/**", lambda route: route.fulfill(status=204))
+        self.page.context.clear_cookies()
+        with self.page.expect_request("**/login/**"):
+            self.page.locator("#tab-funds").click()
+
+    def _press_a_tab(self):
+        self.click_tab("funds")
+
+    @parameterized.expand(
+        [
+            ("left_loading", _press_a_tab_logged_out, True, 1),
+            ("left_idle", _press_a_tab, True, 0),
+            ("shown_first", _press_a_tab_logged_out, False, 0),
+        ]
+    )
+    def test_back_to_a_page_reloads_one_left_loading(
+        self, _, press, persisted, reloads
+    ):
+        self.open("/")
+        press(self)
+        loads = []
+        self.page.route(
+            self.page.url,
+            lambda route: (loads.append(route.request.url), route.fulfill(status=204)),
+        )
+
+        # the webtests' Chrome keeps no page for Back
+        self.page.evaluate(
+            "(persisted) =>"
+            " dispatchEvent(new PageTransitionEvent('pageshow', { persisted }))",
+            persisted,
+        )
+        self.wait_two_frames()
+
+        assert len(loads) == reloads
+
+
+@pytest.mark.webtest
+class StaleToken(browser.Browser):
+    def _set_the_csrf_cookie(self, value):
+        self.page.context.add_cookies(
+            [
+                {
+                    "name": settings.CSRF_COOKIE_NAME,
+                    "value": value,
+                    "url": self.live_server_url,
+                }
+            ]
+        )
+
+    def _make_the_token_stale(self):
+        self._set_the_csrf_cookie("a" * 32)
+
+    def _fail_each_post(self):
+        fail = dict(browser.FAILED_POSTS)["server_error"]
+        self.page.route(
+            "**/*",
+            lambda route: (
+                fail(route) if route.request.method == "POST" else route.fallback()
+            ),
+        )
+
+    def _type_a_journal_title(self):
+        self.open("/settings/journal/")
+        self.page.locator("#id_title").fill("Typed")
+
+    def _type_an_income_type(self):
+        self.open("/incomes/types/")
+        self._open_the_type_form()
+
+    def _open_the_type_form(self):
+        self.page.locator(
+            f'.quick-add__bar [hx-get="{reverse("incomes:type_new")}"]'
+        ).click()
+        self.wait_until_idle()
+        self.page.locator("#id_title").fill("Typed")
+
+    def _save_the_settings(self):
+        self.page.locator("#settings-save").click()
+        self.wait_until_idle()
+
+    def _save_the_type(self):
+        self.page.locator("#_new").click()
+        self.wait_until_idle()
+
+    def _leave_the_type_before_its_answer(self):
+        save = self.hold_request(
+            reverse("incomes:type_new"), self.page.locator("#_new").click
+        )
+        self.page.keyboard.press("Escape")
+        expect(self.page.locator("#mainModal form")).to_have_count(0)
+        save.continue_()
+        self.wait_until_idle()
+        # the form's next load has the same address, and would be held too
+        self.page.unroute(f"**{reverse('incomes:type_new')}")
+
+    def _shown(self, selector):
+        return [
+            line.inner_text()
+            for line in self.page.locator(selector).all()
+            if line.is_visible()
+        ]
+
+    def _journal_title(self):
+        return User.objects.get().journal.title
+
+    def _typed(self):
+        return [field.input_value() for field in self.page.locator("#id_title").all()]
+
+    @parameterized.expand(
+        [
+            (
+                "outside_the_modal",
+                _type_a_journal_title,
+                _make_the_token_stale,
+                (_save_the_settings, _save_the_settings),
+                ([STALE], [], ["Typed"]),
+            ),
+            (
+                "a_server_error",
+                _type_a_journal_title,
+                _fail_each_post,
+                (_save_the_settings,),
+                ([], [], ["Typed"]),
+            ),
+            (
+                "in_the_modal",
+                _type_an_income_type,
+                _make_the_token_stale,
+                (_save_the_type,),
+                ([], [STALE], ["Typed"]),
+            ),
+            (
+                "a_modal_left_before_its_answer",
+                _type_an_income_type,
+                _make_the_token_stale,
+                (_leave_the_type_before_its_answer,),
+                ([STALE], [], []),
+            ),
+        ]
+    )
+    def test_a_refused_token_is_named_where_its_form_is(
+        self, _, fill, refuse, saves, expected
+    ):
+        journal_title = self._journal_title()
+        fill(self)
+        refuse(self)
+
+        for save in saves:
+            save(self)
+
+        assert (
+            (
+                self._shown(".page-stale"),
+                self._shown("#mainModal .modal-stale"),
+                self._typed(),
+            ),
+            self._journal_title(),
+        ) == (expected, journal_title)
+
+    def _open_another_tab(self):
+        self.click_tab("users")
+
+    # a load carries no token, so it does not tell the page's is taken again
+    @parameterized.expand(
+        [
+            ("a_save", _save_the_settings, []),
+            ("a_load", _open_another_tab, [STALE]),
+        ]
+    )
+    def test_the_strip_goes_once_a_save_is_not_refused(self, _, act, strips):
+        # the Journal tab's save loads the page anew, and the strip with it
+        self.open("/settings/unnecessary/")
+        token = next(
+            cookie["value"]
+            for cookie in self.page.context.cookies()
+            if cookie["name"] == settings.CSRF_COOKIE_NAME
+        )
+        self._make_the_token_stale()
+        self._save_the_settings()
+        refused = self._shown(".page-stale")
+        self._set_the_csrf_cookie(token)
+
+        act(self)
+
+        assert (refused, self._shown(".page-stale")) == ([STALE], strips)
+
+    # a page may hold no form outside the modal, whose save would hide it
+    def test_the_strip_goes_once_a_modal_save_is_stored(self):
+        self._type_an_income_type()
+        self._make_the_token_stale()
+        self._leave_the_type_before_its_answer()
+        refused = self._shown(".page-stale")
+
+        self._open_the_type_form()
+        self._save_the_type()
+
+        assert (
+            refused,
+            self._shown(".page-stale"),
+            self._shown("#mainModal .invalid-feedback"),
+            self._typed(),
+        ) == ([STALE], [], [], [""])
+
+
+# the pills of the bar at the page's foot, in sight alone
+BAR_PILLS = """() => [...document.querySelectorAll(
+        '.quick-add__bar :is(.quick-add__pill, .quick-add__phone-pill)')]
+    .filter(pill => pill.checkVisibility())
+    .map(pill => pill.textContent.trim())"""
+
+
+@pytest.mark.webtest
+class QuickAddBar(browser.Browser):
+    @parameterized.expand(
+        [
+            ("a_phone", "/books/", 767, ["Išlaidos", "Gėrimai"]),
+            ("a_wide_screen", "/books/", 768, ["Pridėti knygą"]),
+            (
+                "a_phone_with_a_quick_pill",
+                "/drinks/",
+                767,
+                ["Išlaidos", "Įrašyti gėrimą"],
+            ),
+            (
+                "a_wide_screen_with_a_quick_pill",
+                "/drinks/",
+                768,
+                ["Įrašyti gėrimą"],
+            ),
+        ]
+    )
+    def test_the_bar_shows_the_pills_of_its_width(self, _, path, width, pills):
+        self.open_at(path, width)
+
+        assert self.page.evaluate(BAR_PILLS) == pills
+
+
+# what the + sheet draws of the page's own adds, in sight alone
+OWN_ADDS = """() => {
+    const shown = selector => [...document.querySelectorAll(`.launcher__own ${selector}`)]
+        .filter(element => element.checkVisibility())
+        .map(element => element.textContent.trim());
+    return [shown('.launcher__heading'), shown('.quick-add__pill')];
+}"""
+NO_OWN_ADDS = [[], []]
+
+
+@pytest.mark.webtest
+class PlusSheet(browser.Browser):
+    def _open_the_sheet(self, path, *tabs):
+        self.open_at(path, 360)
+        for tab in tabs:
+            self.click_tab(tab)
+        self.page.locator(".quick-add__launch").click()
+        self.wait_two_frames()
+
+    @parameterized.expand(
+        [
+            ("listed_alone_on_its_tab", "/savings/", (), NO_OWN_ADDS),
+            (
+                "the_open_tabs",
+                "/savings/",
+                ("pensions",),
+                [["Šiame puslapyje"], ["Pridėti įmoką"]],
+            ),
+            ("back_on_a_listed_tab", "/savings/", ("pensions", "savings"), NO_OWN_ADDS),
+            ("listed_alone", "/incomes/", (), NO_OWN_ADDS),
+            ("no_pill", "/detailed/", (), NO_OWN_ADDS),
+            (
+                "beside_a_listed_one",
+                "/expenses/",
+                (),
+                [["Šiame puslapyje"], ["Importuoti čekį"]],
+            ),
+            ("a_pill", "/books/", (), [["Šiame puslapyje"], ["Pridėti knygą"]]),
+        ]
+    )
+    def test_the_sheet_shows_the_open_tabs_own_adds(self, _, path, tabs, expected):
+        self._open_the_sheet(path, *tabs)
+
+        assert self.page.evaluate(OWN_ADDS) == expected
+
+    # shut as it is pressed, not as its form comes, or Back brings the sheet up open
+    def test_an_own_add_gives_way_to_its_form(self):
+        self._open_the_sheet("/savings/", "pensions")
+        url = reverse("pensions:new")
+
+        answer = self.hold_request(
+            url, self.page.locator(f".launcher__own [hx-get='{url}']").click
+        )
+        open_as_it_waits = self.page.locator("#launcher").is_visible()
+        answer.continue_()
+        self.wait_until_idle()
+
+        assert (
+            open_as_it_waits,
+            self.page.locator("#mainModal form").get_attribute("hx-post"),
+        ) == (False, url)
+
+    # the sheet fills the screen under the menu's bar, past its last row
+    @parameterized.expand(
+        [
+            ("close_button", lambda test: test._close_button().click(), False),
+            ("its_blank_foot", lambda test: test._press_at(browser.HEIGHT - 5), True),
+            ("the_bar_over_it", lambda test: test._press_at(5), False),
+            ("a_turn_past_a_phones_width", lambda test: test._widen(), False),
+        ]
+    )
+    def test_an_act_leaves_the_sheet_open_or_shut(self, _, act, is_open):
+        self._open_the_sheet("/detailed/")
+
+        act(self)
+
+        assert self.page.locator("#launcher").is_visible() == is_open
+
+    # the key's own repeat goes to what the opening sheet focuses, its close button
+    def test_enter_held_on_the_plus_leaves_the_sheet_open(self):
+        self.open_at("/detailed/", 360)
+        self.page.locator(".quick-add__launch").focus()
+        self.page.keyboard.down("Enter")
+        self.page.keyboard.down("Enter")
+        self.page.keyboard.up("Enter")
+
+        assert self.page.locator("#launcher").is_visible()
+
+    # the second press would land on the page under the shut sheet
+    @parameterized.expand(
+        [
+            ("close_button", "/books/", lambda test: test._close_button()),
+            ("own_add", "/books/", lambda test: test._own_add("Pridėti knygą")),
+            ("a_link", "/expenses/", lambda test: test._own_add("Importuoti čekį")),
+        ]
+    )
+    def test_a_double_click_ends_where_it_began(self, _, path, button):
+        self._open_the_sheet(path)
+        # the link stays on the page, whose count would go with it
+        self.page.evaluate(
+            "() => { window.seconds = 0; document.addEventListener("
+            "'click', event => { window.seconds += event.detail === 2;"
+            " if (event.target.closest('a')) event.preventDefault(); }); }"
+        )
+
+        button(self).dblclick()
+        self.wait_until_idle()
+
+        assert self.page.evaluate("() => window.seconds") == 0
+
+    def _close_button(self):
+        return self.page.locator("#launcher").get_by_label("Uždaryti")
+
+    def _own_add(self, name):
+        return self.page.locator(".launcher__own").get_by_text(name)
+
+    def _press_at(self, y):
+        self.page.mouse.click(180, y)
+
+    def _widen(self):
+        self.page.set_viewport_size({"width": 900, "height": browser.HEIGHT})
+        self.wait_two_frames()
+
+
+@pytest.mark.webtest
+class PhoneMenu(browser.Browser):
+    def _open_the_menu(self):
+        self.open_at("/detailed/", 360)
+        self.page.get_by_role("button", name="Meniu", exact=True).click()
+
+    def test_a_turn_past_a_phones_width_shuts_the_menu(self):
+        self._open_the_menu()
+
+        for width in (900, 360):
+            self.page.set_viewport_size({"width": width, "height": browser.HEIGHT})
+            self.wait_two_frames()
+
+        assert not self.page.locator("#phone-menu").is_visible()
+
+    # the list opens over the menu, whose link then has no focus to take back
+    def test_the_launcher_shut_over_the_menu_gives_the_focus_to_its_button(self):
+        self._open_the_menu()
+        for key in ("Tab", "Control+k"):
+            self.page.keyboard.press(key)
+        opened = self.page.locator("#launcher").is_visible()
+        self.page.keyboard.press("Escape")
+
+        assert (
+            opened,
+            self.page.evaluate(
+                "() => document.activeElement.getAttribute('popovertarget')"
+            ),
+        ) == (True, "phone-menu")
 
 
 # each launch of a process fails, the second being the next class's: a missing

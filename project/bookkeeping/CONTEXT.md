@@ -25,14 +25,15 @@ Expenses-by-type table; *Grafikai*: the expenses-by-type chart beside the
 balance-per-month chart (above it below 1200px), then the incomes-and-expenses chart
 under both. Each is fetched and reloaded
 whole, on every event that changes it; a closed tab reads fresh data when opened.
-The Quick-add bar offers each Worth form as a pill on its own tab: *Sąskaitų faktas* on
+The Quick-add bar, on a phone the sheet its + opens, offers each Worth form as a pill
+on its own tab: *Sąskaitų faktas* on
 Apžvalga, *Fondų faktas* and *Pensijų faktas* on Fondai. The refresh button in
 Apžvalga's and Fondai's Check line syncs every balance row of every year and reloads
 the tab, the app's loading overlay shown meanwhile. The three syncs commit together or
 not at all: a database failure changes nothing and swaps the Check line for its failed
 state, the failure's sentence and the button, with no reload. The first load of a
 balance Tab after a refresh that committed says that it ran (*Check line*).
-*Grafikai* also names a navbar item, a different page (*Summary*).
+*Grafikai* also names a section in the Main menu's *Daugiau*, a different page (*Summary*).
 _Avoid_: section, panel, page, Summary Tab (the Summary's four)
 
 **Charts**:
@@ -392,8 +393,12 @@ _Avoid_: breakdown, details, report
 One expense type's table on the Išlaidos tab: a Table Panel titled with the type
 alone, a row per expense name. The Type tables come by their Total column, biggest
 first, equal totals by type title. Its rows open by the Total column too, biggest
-first; each re-sorts its rows on its own, independently of the others.
-Pajamos and Taupymas each have one table and no Type table.
+first; each re-sorts its rows on its own, independently of the others, and keeps its
+order through a save (`order-<slug>`, which its table carries for the Tab's reload).
+The page's address holds the order of each table sorted (`js/detailed_sorts.js`), and
+the open Tab's button and its reload load that address, so a refresh, Back and a switch to another Tab
+and back keep it. Pajamos and Taupymas each have one table, sorted by `order`, and no
+Type table.
 _Avoid_: category, category table, group
 
 **Month table**:
@@ -421,7 +426,7 @@ _Avoid_: percentage, weight, portion
 ### Summary
 
 **Summary**:
-The page at `/summary/` (navbar *Grafikai*, its menu the four Summary Tabs): every
+The page at `/summary/` (*Grafikai* in the Main menu's *Daugiau*, the four Summary Tabs under it): every
 year's money, the app's one all-years view, in four Summary Tabs, the Span beside them.
 *Summary* is the word in code and urls (the navbar's section key and its rule in
 `core/context.py` say `charts` today); *Grafikai* is its Lithuanian label alone. Core's
