@@ -148,16 +148,16 @@ body:has(> .user-grid) {
 
         > i {
             aspect-ratio: 1;
-            background: $hair-soft;
+            background: $empty;
         }
 
-        > .gone,
-        > .today {
-            background: $ink;
+        > .gone {
+            background: $hair;
         }
 
         // over the days after it, which would paint on its ring
         > .today {
+            background: $ink;
             position: relative;
             box-shadow: 0 0 0 2px $paper, 0 0 0 3px $ink;
         }
