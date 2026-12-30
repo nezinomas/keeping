@@ -20,14 +20,13 @@ def test_each_add_action_is_a_whole_row():
         for key, action in ADD_ACTIONS.items()
     }
 
-    # (key, url, the pill's word, the launcher's, the short one, group, opens a page)
+    # (key, url, the pill's word, the launcher's, group, opens a page)
     assert [
         (
             key,
             row.url,
             str(row.label),
             str(row.listed),
-            str(row.short),
             row.group,
             row.page,
         )
@@ -38,16 +37,14 @@ def test_each_add_action_is_a_whole_row():
             "/expenses/new/",
             "Pridėti išlaidas",
             "Išlaidas",
-            "Išlaidos",
             "entry",
             False,
         ),
         (
             "drink",
             "/drinks/new/",
-            "Gertynės",
             "Gėrimą",
-            "Gėrimai",
+            "Gėrimą",
             "entry",
             False,
         ),
@@ -56,7 +53,6 @@ def test_each_add_action_is_a_whole_row():
             "/incomes/new/",
             "Pridėti pajamas",
             "Pajamas",
-            "Pajamos",
             "entry",
             False,
         ),
@@ -65,7 +61,6 @@ def test_each_add_action_is_a_whole_row():
             "/transactions/new/",
             "Pridėti pervedimą",
             "Pervedimą",
-            "Pervedimai",
             "entry",
             False,
         ),
@@ -74,17 +69,15 @@ def test_each_add_action_is_a_whole_row():
             "/savings/new/",
             "Pridėti taupymą",
             "Taupymą",
-            "Taupymas",
             "entry",
             False,
         ),
-        ("lend", "/debts/lend/new/", "Paskolinti", "Paskolinti", "", "entry", False),
+        ("lend", "/debts/lend/new/", "Paskolinti", "Paskolinti", "entry", False),
         (
             "borrow",
             "/debts/borrow/new/",
             "Pasiskolinti",
             "Pasiskolinti",
-            "",
             "entry",
             False,
         ),
@@ -93,7 +86,6 @@ def test_each_add_action_is_a_whole_row():
             "/accounts/new/",
             "Pridėti sąskaitą",
             "Sąskaitą",
-            "",
             "line",
             False,
         ),
@@ -102,7 +94,6 @@ def test_each_add_action_is_a_whole_row():
             "/incomes/type/new/",
             "Pridėti pajamų rūšį",
             "Pajamų rūšį",
-            "",
             "line",
             False,
         ),
@@ -111,7 +102,6 @@ def test_each_add_action_is_a_whole_row():
             "/expenses/type/new/",
             "Pridėti išlaidų rūšį",
             "Išlaidų rūšį",
-            "",
             "line",
             False,
         ),
@@ -120,7 +110,6 @@ def test_each_add_action_is_a_whole_row():
             "/expenses/name/new/",
             "Pridėti išlaidų pavadinimą",
             "Išlaidų pavadinimą",
-            "",
             "line",
             False,
         ),
@@ -129,7 +118,6 @@ def test_each_add_action_is_a_whole_row():
             "/savings/type/new/",
             "Pridėti fondą",
             "Fondą",
-            "",
             "line",
             False,
         ),
@@ -138,7 +126,6 @@ def test_each_add_action_is_a_whole_row():
             "/counts/type/new/",
             "Pridėti skaitiklį",
             "Skaitiklį",
-            "",
             "line",
             False,
         ),
@@ -146,7 +133,6 @@ def test_each_add_action_is_a_whole_row():
             "import_receipt",
             "/expenses/import/",
             "Importuoti čekį",
-            "",
             "",
             "",
             True,
@@ -157,14 +143,12 @@ def test_each_add_action_is_a_whole_row():
             "Sąskaitų faktas",
             "",
             "",
-            "",
             False,
         ),
         (
             "savings_worth",
             "/bookkeeping/savings_worth/new/",
             "Fondų faktas",
-            "",
             "",
             "",
             False,
@@ -175,15 +159,13 @@ def test_each_add_action_is_a_whole_row():
             "Pensijų faktas",
             "",
             "",
-            "",
             False,
         ),
-        ("book", "/books/new/", "Pridėti knygą", "", "", "", False),
+        ("book", "/books/new/", "Pridėti knygą", "", "", False),
         (
             "lend_return",
             "/debts/lend/return/new/",
             "Pridėti grąžinimą",
-            "",
             "",
             "",
             False,
@@ -194,14 +176,12 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti grąžinimą",
             "",
             "",
-            "",
             False,
         ),
         (
             "expenses_plan",
             "/plans/expenses/new/",
             "Pridėti išlaidų planą",
-            "",
             "",
             "",
             False,
@@ -212,14 +192,12 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti būtinų išlaidų planą",
             "",
             "",
-            "",
             False,
         ),
         (
             "incomes_plan",
             "/plans/incomes/new/",
             "Pridėti pajamų planą",
-            "",
             "",
             "",
             False,
@@ -230,7 +208,6 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti taupymo planą",
             "",
             "",
-            "",
             False,
         ),
         (
@@ -239,15 +216,13 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti dienos planą",
             "",
             "",
-            "",
             False,
         ),
-        ("copy_plans", "/plans/copy/", "Kopijuoti planus", "", "", "", False),
+        ("copy_plans", "/plans/copy/", "Kopijuoti planus", "", "", False),
         (
             "pension",
             "/pensions/new/",
             "Pridėti įmoką",
-            "",
             "",
             "",
             False,
@@ -258,14 +233,12 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti II pakopos fondą",
             "",
             "",
-            "",
             False,
         ),
         (
             "fund_sale",
             "/savings_close/new/",
             "Pridėti pardavimą",
-            "",
             "",
             "",
             False,
@@ -276,7 +249,6 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti keitimą",
             "",
             "",
-            "",
             False,
         ),
         (
@@ -285,14 +257,12 @@ def test_each_add_action_is_a_whole_row():
             "Pridėti įrašą",
             "",
             "",
-            "",
             False,
         ),
         (
             "invite",
             "/invite/",
             "Siųsti pakvietimo nuorodą",
-            "",
             "",
             "",
             False,
@@ -304,16 +274,16 @@ def test_an_actions_words_follow_the_readers_language():
     action = ADD_ACTIONS["expense"]
 
     with translation.override("en"):
-        words = [str(action.label), str(action.listed), str(action.short)]
+        words = [str(action.label), str(action.listed)]
 
-    assert words == ["Add expense", "Expenses", "Expenses"]
+    assert words == ["Add expense", "Expenses"]
 
 
 def test_no_word_is_read_at_import():
     words = [
         (key, word)
         for key, action in ADD_ACTIONS.items()
-        for word in (action.label, action.listed, action.short)
+        for word in (action.label, action.listed)
         if word
     ]
 
