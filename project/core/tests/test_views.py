@@ -137,7 +137,8 @@ def fixture_base_page(django_db_setup, draw_once):
             id="log_out_button",
         ),
         pytest.param(
-            r'</nav>\s*<form id="logout" method="post" '
+            r'</nav>\s*<script nonce="[^"]+">startMainMenu\(\);</script>\s*'
+            r'<form id="logout" method="post" '
             rf'action="{reverse("users:logout")}">\s*'
             rf'<input {re.escape(CSRF)} value="\w+">\s*</form>',
             1,

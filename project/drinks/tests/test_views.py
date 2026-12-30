@@ -169,7 +169,7 @@ def test_index_quick_add_carries(index_page, pattern):
         pytest.param(
             r"<script(?![^>]* src=)[^>]*>(?:(?!</script>).)*input\.value\.replace",
             r"<script(?![^>]* src=)[^>]*>",
-            4,
+            5,
             id="inline_separator_script",
         ),
         # the page's own control is not an out-of-band copy of itself

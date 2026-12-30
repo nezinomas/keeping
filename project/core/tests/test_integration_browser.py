@@ -471,6 +471,149 @@ class PhoneMenu(browser.Browser):
         ) == (True, "phone-menu")
 
 
+# *Rugpjūtis* takes the room of a section *Liepa* leaves
+MONTH_WIDTH = 912
+
+SELDOM = ["Detali", "Taupymas", "Skolos", "Planai", "Grafikai"]
+
+# what shows of the menu's third tier: its sections, those *Daugiau* lists once
+# opened, and the items that hold the open section
+MAIN_MENU = """() => {
+    const more = document.querySelector('[popovertarget="menu-more"]').parentElement;
+    const items = [...more.parentElement.children].filter(item => item.checkVisibility());
+    const name = item => item.firstElementChild.textContent.trim();
+    const isMarked = item =>
+        item.matches('.active, :has(.nav-more > :not([hidden]) > .active)');
+    const listed = more.checkVisibility()
+        ? [...more.querySelectorAll('.nav-more > :not([hidden])')] : [];
+    return {
+        bar: items.filter(item => item !== more).map(name),
+        more: listed.map(name),
+        marked: items.filter(isMarked).map(name),
+    };
+}"""
+
+# an observer's loop reaches `window` alone, not Playwright's `pageerror`
+WINDOW_ERRORS = """
+window.errors = [];
+addEventListener('error', event => window.errors.push(event.message));
+"""
+
+
+@pytest.mark.webtest
+class MainMenu(browser.Browser):
+    def _menu_at(self, path: str, *widths: int) -> dict[str, list[str]]:
+        self.open(path)
+        for width in widths:
+            self.page.set_viewport_size({"width": width, "height": browser.HEIGHT})
+            self.wait_two_frames()
+        return self.page.evaluate(MAIN_MENU)
+
+    @parameterized.expand(
+        [
+            ("all_fit", [1920], False, ["Grafikai"]),
+            ("some_fit", [900], True, ["Daugiau"]),
+            ("made_wide_again", [900, 1920], False, ["Grafikai"]),
+        ]
+    )
+    def test_daugiau_holds_the_sections_the_bar_has_no_room_for(
+        self, _, widths, some_left, marked
+    ):
+        menu = self._menu_at("/summary/", *widths)
+
+        assert (
+            menu["bar"] + menu["more"],
+            menu["bar"] != [],
+            menu["more"] != [],
+            menu["marked"],
+        ) == (SELDOM, True, some_left, marked)
+
+    # a menu in the page before its script could be painted with every section in it
+    def test_the_menu_is_not_in_the_page_before_its_script(self):
+        held = []
+        self.page.route("**/js/main_menu.js", lambda route: held.append(route))
+        self.page.goto(f"{self.live_server_url}/", wait_until="commit")
+        # the page is read down to the held script
+        self.page.locator('script[src$="/main_menu.js"]').wait_for(state="attached")
+        menus = self.page.locator("#main-nav").count()
+        held[0].continue_()
+        self.wait_until_idle()
+
+        assert (menus, self.page.locator("#main-nav").count()) == (0, 1)
+
+    def test_a_longer_month_leaves_the_bar_less_room(self):
+        self.page.add_init_script(WINDOW_ERRORS)
+        shown = self._menu_at("/month/days/7/", MONTH_WIDTH)["bar"]
+
+        self.page.locator("#month-step-after").click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert (
+            shown != [],
+            self.page.evaluate(MAIN_MENU)["bar"],
+            self.page.evaluate("window.errors"),
+        ) == (True, shown[:-1], [])
+
+    # as a webfont that arrives late does
+    def test_a_wider_section_opened_often_leaves_the_bar_less_room(self):
+        shown = self._menu_at("/", 900)["bar"]
+
+        self.page.evaluate(
+            "() => document.querySelector('#main-nav a[href=\"/books/\"]')"
+            ".append(' '.padEnd(12, 'x'))"
+        )
+        self.wait_two_frames()
+
+        assert (
+            shown != [],
+            len(self.page.evaluate(MAIN_MENU)["bar"]) < len(shown),
+        ) == (
+            True,
+            True,
+        )
+
+    def test_a_section_that_leaves_an_open_daugiau_hands_its_focus_to_the_next(self):
+        self._menu_at("/", 800)
+        self.page.locator('[popovertarget="menu-more"]').click()
+        first, second, *_ = self.page.evaluate(MAIN_MENU)["more"]
+        self.page.locator(".nav-more").get_by_role("link", name=first).first.focus()
+
+        self.page.set_viewport_size({"width": 880, "height": browser.HEIGHT})
+        self.wait_two_frames()
+
+        assert (
+            self.page.evaluate(MAIN_MENU)["more"][0],
+            self.page.evaluate("() => document.activeElement.textContent.trim()"),
+            self.page.locator(":popover-open").count(),
+        ) == (second, second, 1)
+
+    @parameterized.expand(
+        [
+            # *Grafikai*, whose button is its chevron
+            ("a_section", 1920, "charts", 900, 0, "Daugiau"),
+            ("daugiau", 900, "more", 1920, 0, "Grafikai"),
+            # its chevron, which has no text
+            ("none_when_it_stays", 900, "savings", 880, 1, ""),
+        ]
+    )
+    def test_an_item_that_leaves_the_bar_hands_on_its_menus_focus(
+        self, _, before, menu, after, still_open, focused
+    ):
+        self._menu_at("/", before)
+        self.page.locator(f'[popovertarget="menu-{menu}"]').click()
+        opened = self.page.locator(":popover-open").count()
+
+        self.page.set_viewport_size({"width": after, "height": browser.HEIGHT})
+        self.wait_two_frames()
+
+        assert (
+            opened,
+            self.page.locator(":popover-open").count(),
+            self.page.evaluate("() => document.activeElement.textContent.trim()"),
+        ) == (1, still_open, focused)
+
+
 # each launch of a process fails, the second being the next class's: a missing
 # headless shell skips its class naming the install, any other failure raises
 LAUNCH_TWICE = """

@@ -1,8 +1,8 @@
 {# defaults, so a page's own url, id or oob in the context fills no item that passes none #}
-{# optional: url, since a name with no page opens its menu itself; lit, for a menu that holds the open section #}
-<c-vars section="" url="" menu="" id="" oob="" lit="" />
+{# optional: url, since a name with no page opens its menu itself #}
+<c-vars section="" url="" menu="" id="" oob="" />
 
-<div{% if id %} id="{{ id }}"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}{% if section in nav_active or lit %} class="active"{% endif %}>
+<div{% if id %} id="{{ id }}"{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}{% if section in nav_active %} class="active"{% endif %}>
     {% if url %}<a href="{{ url }}">{{ slot }}</a>{% else %}<button class="dropdown__btn" popovertarget="menu-{{ section }}">{{ slot }}</button>{% endif %}
     {# a menu with no row, a user's with no Counter, has nothing to open #}
     {% if menu.strip %}

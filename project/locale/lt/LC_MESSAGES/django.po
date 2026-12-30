@@ -91,7 +91,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:38 .\project\savings\views.py:25
 #: .\project\savings\views.py:42 .\project\savings\views.py:51
-#: .\project\core\nav_sections.py:32
+#: .\project\core\nav_sections.py:33
 msgid "Savings"
 msgstr "Taupymas"
 
@@ -492,7 +492,7 @@ msgstr "Liko"
 
 #: .\project\bookkeeping\templates\bookkeeping\tab_balance.html:4
 #: .\project\bookkeeping\templates\cotton\year_balance.html:8
-#: .\project\core\nav_sections.py:33
+#: .\project\core\nav_sections.py:34
 msgid "Debts"
 msgstr "Skolos"
 
@@ -1607,7 +1607,7 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:93 .\project\templates\base.html:80
+#: .\project\drinks\templates\drinks\includes\quick_add.html:93 .\project\templates\base.html:100
 msgid "More"
 msgstr "Daugiau"
 
@@ -1808,7 +1808,7 @@ msgstr "Paveikslėlis"
 msgid "Pdf file"
 msgstr "Pdf failas"
 
-#: .\project\templates\base.html:75 .\project\templates\base.html:56
+#: .\project\templates\base.html:77 .\project\templates\base.html:58
 msgid "All records"
 msgstr "Visi įrašai"
 
@@ -2090,7 +2090,7 @@ msgstr "Serveris perėjo į tamsiąją pusę"
 msgid "Back to the light side"
 msgstr "Grįžti į šviesiąją pusę"
 
-#: .\project\core\nav_sections.py:31
+#: .\project\core\nav_sections.py:32
 msgid "Detailed"
 msgstr "Detali"
 
@@ -2102,11 +2102,11 @@ msgstr "Pervedimai"
 msgid "Books"
 msgstr "Knygos"
 
-#: .\project\core\nav_sections.py:34
+#: .\project\core\nav_sections.py:35
 msgid "Plans"
 msgstr "Planai"
 
-#: .\project\core\nav_sections.py:35
+#: .\project\core\nav_sections.py:36
 msgid "Charts"
 msgstr "Grafikai"
 
@@ -2115,19 +2115,19 @@ msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:95
+#: .\project\templates\base.html:115
 #: .\project\templates\phone_menu.html:22
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:96
+#: .\project\templates\base.html:116
 #: .\project\templates\phone_menu.html:21
 #: .\project\users\templates\users\password_reset_confirm.html:14
 #: .\project\users\views.py:166
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
-#: .\project\core\nav_sections.py:38
+#: .\project\core\nav_sections.py:39
 msgid "Settings"
 msgstr "Nustatymai"
 

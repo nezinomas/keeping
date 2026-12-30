@@ -52,7 +52,8 @@ def _section(path, url_name):
 
 
 def _section_of_more(path, url_name):
-    return pytest.param(path, {}, ["Daugiau", reverse(url_name)], id=path)
+    # its item in the bar, then its link in the menu
+    return pytest.param(path, {}, [reverse(url_name)] * 2, id=path)
 
 
 class _Names(HTMLParser):
@@ -108,7 +109,14 @@ def _sections_of_more(nav: str) -> list[tuple[str, str]]:
                     ("Kiek", "/counts/"),
                     ("Knygos", "/books/"),
                 ],
-                [("Daugiau", "")],
+                [
+                    ("Detali", "/detailed/"),
+                    ("Taupymas", "/savings/"),
+                    ("Skolos", "/debts/"),
+                    ("Planai", "/plans/"),
+                    ("Grafikai", "/summary/"),
+                    ("Daugiau", ""),
+                ],
                 [("ona", "")],
             ],
             id="names_by_tier",
@@ -285,6 +293,9 @@ MENUS = [
     ("menu-transactions", "Pervedimai"),
     ("menu-counts", "Kiek"),
     ("menu-books", "Knygos"),
+    ("menu-savings", "Taupymas"),
+    ("menu-debts", "Skolos"),
+    ("menu-charts", "Grafikai"),
     ("menu-more", "Daugiau"),
     ("menu-settings", "ona"),
 ]
@@ -323,10 +334,12 @@ def _menu(nav: str, section: str) -> str:
 
 
 @pytest.mark.parametrize(
-    "item_url, tabs",
+    # drawn in the bar, in *Daugiau* or in both places
+    "item_url, places, tabs",
     [
         (
             "/transactions/",
+            1,
             [
                 (reverse("transactions:tab_transactions"), "Pervedimai"),
                 (reverse("transactions:tab_sales"), "Fondų pardavimai"),
@@ -336,6 +349,7 @@ def _menu(nav: str, section: str) -> str:
         ),
         (
             "/savings/",
+            2,
             [
                 (reverse("savings:tab_savings"), "Taupymas"),
                 (reverse("savings:tab_funds"), "Fondai"),
@@ -345,6 +359,7 @@ def _menu(nav: str, section: str) -> str:
         ),
         (
             "/debts/",
+            2,
             [
                 (reverse("debts:tab_lend"), "Paskolinta"),
                 (reverse("debts:tab_lend_returns"), "Grąžino"),
@@ -355,6 +370,7 @@ def _menu(nav: str, section: str) -> str:
         # no Tabs: each month's records, then the year's
         (
             "/expenses/",
+            1,
             [
                 *(
                     (f"/expenses/data/{month}/", name)
@@ -363,11 +379,12 @@ def _menu(nav: str, section: str) -> str:
                 ("/expenses/data/all/", "Visi įrašai"),
             ],
         ),
-        # a section with one page
-        ("/detailed/", []),
-        ("/plans/", []),
+        # a section with one page, listed in *Daugiau* alone
+        ("/detailed/", 1, []),
+        ("/plans/", 1, []),
         (
             "settings",
+            1,
             [
                 (reverse("users:password_change"), "Keisti slaptažodį"),
                 (reverse("users:settings_index"), "Nustatymai"),
@@ -376,6 +393,7 @@ def _menu(nav: str, section: str) -> str:
         # the Summary's Tabs at 5 years
         (
             "/summary/",
+            2,
             [
                 ("/summary/balance/5/", "Pajamos ir išlaidos"),
                 ("/summary/saved/5/", "Pajamos ir taupymas"),
@@ -385,14 +403,21 @@ def _menu(nav: str, section: str) -> str:
         ),
     ],
 )
-def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, tabs):
+def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, places, tabs):
     nav = _nav(client_logged, "/")
-    menus = {url: links for url, _, links in _more(nav)}
-    menus["/expenses/"] = _menu(nav, "expenses")
-    menus["/transactions/"] = _menu(nav, "transactions")
-    menus["settings"] = _menu(nav, "settings")
+    in_more = {url: links for url, _, links in _more(nav)}
+    in_the_bar = {
+        "/expenses/": "expenses",
+        "/transactions/": "transactions",
+        "/savings/": "savings",
+        "/debts/": "debts",
+        "/summary/": "charts",
+        "settings": "settings",
+    }
+    drawn = [in_more[item_url]] if item_url in in_more else []
+    drawn += [_menu(nav, in_the_bar[item_url])] if item_url in in_the_bar else []
 
-    assert _links(menus[item_url]) == tabs
+    assert [_links(menu) for menu in drawn] == [tabs] * places
 
 
 @pytest.mark.parametrize(
@@ -542,7 +567,6 @@ def test_a_navbar_item_takes_none_of_the_pages_own_values():
         '<c-nav-item section="month">Kovas</c-nav-item>',
         oob=True,
         id="page-id",
-        lit="lit",
         nav_active=frozenset(),
     )
 

@@ -33,7 +33,7 @@ the tab, the app's loading overlay shown meanwhile. The three syncs commit toget
 not at all: a database failure changes nothing and swaps the Check line for its failed
 state, the failure's sentence and the button, with no reload. The first load of a
 balance Tab after a refresh that committed says that it ran (*Check line*).
-*Grafikai* also names a section in the Main menu's *Daugiau*, a different page (*Summary*).
+*Grafikai* also names a section in the Main menu, a different page (*Summary*).
 _Avoid_: section, panel, page, Summary Tab (the Summary's four)
 
 **Charts**:
@@ -427,7 +427,7 @@ _Avoid_: percentage, weight, portion
 ### Summary
 
 **Summary**:
-The page at `/summary/` (*Grafikai* in the Main menu's *Daugiau*, the four Summary Tabs under it): every
+The page at `/summary/` (*Grafikai* in the Main menu, the four Summary Tabs under it): every
 year's money, the app's one all-years view, in four Summary Tabs, the Span beside them.
 *Summary* is the word in code and urls (the navbar's section key and its rule in
 `core/context.py` say `charts` today); *Grafikai* is its Lithuanian label alone. Core's
