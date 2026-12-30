@@ -19,7 +19,8 @@ def load_service(user: User, today: date, wealth: Wealth, months: int = 6) -> di
     cuts = marked_titles
     savings = 0
     if user.journal.unnecessary_savings:
-        cuts = [*marked_titles, str(_("Savings"))]
+        # a type may be titled as Savings: the tip names the two once
+        cuts = list(dict.fromkeys([*marked_titles, str(_("Savings"))]))
         savings = SavingModelService(user).spent_last_months(today, months)["sum"]
 
     data = Data(
