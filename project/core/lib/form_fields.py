@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.forms.models import ModelChoiceIterator
 from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _l
 
 from ...users.models import User
 from .balance_rows import FIRST_ROW_YEAR, LAST_ROW_YEAR
@@ -59,6 +60,17 @@ def validate_money(value):
 
 class MoneyField(CommaFloatField):
     default_validators = [validate_money]
+    default_error_messages = {
+        "decimals": _l("At most two digits after the decimal comma."),
+    }
+
+    def to_python(self, value):
+        amount = super().to_python(value)
+        # 1.500 may be a thousand and a half, and cents would cut a third digit unsaid
+        if isinstance(value, str) and re.search(r"[.,](?:\s*\d){3}", value):
+            raise ValidationError(self.error_messages["decimals"], code="decimals")
+
+        return amount
 
 
 def validate_year_between(year: int, years: Sequence[int]):

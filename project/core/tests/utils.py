@@ -658,6 +658,7 @@ NO_AMOUNT = "Laukeliai `Suma` ir `Mokestis` abu negali būti tušti."
 # a money field's refusal of an amount past core's MONEY_MAX
 MONEY_TOO_LARGE = "Suma negali būti didesnė nei 10.000.000."
 NOT_A_NUMBER = "Įveskite skaičių."
+TWO_DECIMALS = "Daugiausia du skaitmenys po kablelio."
 # the receipt import's refusals of what its lines add up to
 RECEIPT_TOO_LARGE = "Čekio suma negali būti didesnė nei 10.000.000."
 RECEIPT_TOO_MANY = "Čekio kiekis negali būti didesnis nei 2.147.483.647."

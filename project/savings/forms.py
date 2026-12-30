@@ -47,7 +47,6 @@ class SavingTypeForm(UserTodayMixin, CloseNotBeforeRowsMixin, forms.ModelForm):
 class SavingForm(
     UserTodayMixin,
     ClosedYearMixin,
-    # before the cents mixin, so it reads cents: a sum under one is empty
     PriceNeverEmptyFormMixin,
     PriceToCentsFormMixin,
     YearBetweenMixin,

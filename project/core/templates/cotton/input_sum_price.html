@@ -3,7 +3,7 @@
 {% load widget_tweaks %}
 
 <div>
-    <div class="item-price" data-invalid="{{ field.field.error_messages.invalid }}">
+    <div class="item-price" data-invalid="{{ field.field.error_messages.invalid }}" data-decimals="{{ field.field.error_messages.decimals }}">
         <div class="field">
             {{ field|attr:"placeholder: "|add_class:"form-control"|add_error_class:"is-invalid" }}
             <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>

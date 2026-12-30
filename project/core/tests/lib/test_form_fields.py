@@ -5,7 +5,7 @@ from ....accounts.models import Account
 from ....accounts.tests.factories import AccountFactory
 from ...lib.form_fields import MoneyField, PreloadedModelChoiceField
 from ...lib.form_widgets import DecimalCommaWidget
-from ..utils import INVALID_CHOICE
+from ..utils import INVALID_CHOICE, TWO_DECIMALS
 
 pytestmark = pytest.mark.django_db
 
@@ -37,8 +37,8 @@ def test_renders_as_text_input_with_a_dot():
         # pasted, so no key has cleaned the box
         ("€ 1\u00a0500,50", 1500.5),
         (12.1, 12.1),
-        # either mark is a decimal one, three digits after it too
-        ("1,500", 1.5),
+        # a number is no typed text: a sum of floats can carry a tail
+        (0.1 + 0.2, 0.1 + 0.2),
     ],
 )
 def test_accepts_a_decimal_comma(value, expected):
@@ -53,6 +53,14 @@ def test_accepts_a_decimal_comma(value, expected):
 @pytest.mark.parametrize("value", ["abc", "1_000", "1e3", "1E3", "1.500,50"])
 def test_rejects_a_non_number(value):
     assert Form(data={"price": value}).errors == {"price": ["Įveskite skaičių."]}
+
+
+# "1.500" may be a thousand and a half, and a third decimal would be cut
+@pytest.mark.parametrize(
+    "value", ["1.500", "1,500", "12,345", "-0,019", "1 500,5 00", "0.0000"]
+)
+def test_refuses_a_third_decimal(value):
+    assert Form(data={"price": value}).errors == {"price": [TWO_DECIMALS]}
 
 
 # ----------------------------------------------------------------------------

@@ -5,7 +5,7 @@ from parameterized import parameterized
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.browser import CHART_ARRIVALS, Browser
-from ...core.tests.utils import NOT_A_NUMBER, at_least
+from ...core.tests.utils import NOT_A_NUMBER, TWO_DECIMALS, at_least
 from ..models import Income
 from .factories import IncomeFactory, IncomeTypeFactory
 
@@ -145,7 +145,7 @@ class Incomes(Browser):
             ("a_minus", "-5", [], [at_least("0.01")]),
             ("a_fraction", "1/2", [], [NOT_A_NUMBER]),
             ("thousands_apart", "€ 1 500,50", [150050], []),
-            ("decimals", "1,500", [150], []),
+            ("third_decimal", "1,500", [], [TWO_DECIMALS]),
         ]
     )
     @time_machine.travel("1999-1-1")

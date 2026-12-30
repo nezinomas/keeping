@@ -18,7 +18,13 @@ from ...core.tests.browser import (
     TOP_IS_SEEN,
     Browser,
 )
-from ...core.tests.utils import MONEY_TOO_LARGE, REQUIRED, STALE, at_least
+from ...core.tests.utils import (
+    MONEY_TOO_LARGE,
+    REQUIRED,
+    STALE,
+    TWO_DECIMALS,
+    at_least,
+)
 from ...journals.models import Journal
 from ..models import Expense, ExpenseName
 from .factories import ExpenseFactory, ExpenseNameFactory, ExpenseTypeFactory
@@ -228,6 +234,20 @@ class Expenses(Browser):
             for text in ("1.500,50", "-5/0", "5//3", "abc", "3x2,50", "5;3", "€", "5+")
         ]
 
+    def test_a_sum_with_a_third_decimal_stays_in_its_box(self):
+        self._open_add_expense(self._index_path())
+        self._add_to_the_price("5")
+
+        read = []
+        for text in ("1.500", "12,345", "5+1.500", "1.500-1"):
+            self._add_to_the_price(text)
+            read.append(self._sum_read())
+
+        assert read == [
+            (text, (True, True), "5.00", [TWO_DECIMALS])
+            for text in ("1.500", "12,345", "5+1.500", "1.500-1")
+        ]
+
     def _stored_prices(self):
         return list(Expense.objects.values_list("price", flat=True))
 
@@ -347,6 +367,12 @@ class Expenses(Browser):
             "010",
             "5*3",
             "5/0,5",
+            # a weight times a price per kilogram: 4,48155
+            "0,345*12,99",
+            "12,99*0,345",
+            "2*-1,125",
+            "3,375/1,5",
+            "1,5/0,125",
             "1 500 €",
             "",
         ):
@@ -363,8 +389,13 @@ class Expenses(Browser):
                 "33.30",
                 "48.30",
                 "58.30",
-                "1558.30",
-                "1558.30",
+                "62.78",
+                "67.26",
+                "65.01",
+                "67.26",
+                "79.26",
+                "1579.26",
+                "1579.26",
             )
         ]
 
@@ -1796,7 +1827,7 @@ class Expenses(Browser):
             (
                 "below_zero",
                 "maxima",
-                [(0, "-5,00"), (1, "-0,019")],
+                [(0, "-5,00"), (1, "-0,01")],
                 ("5,02", "", [True]),
             ),
             # each text the server refuses counts nothing; it reads " 1,00 " and
@@ -1816,6 +1847,7 @@ class Expenses(Browser):
                 ("6,00", "", [True]),
             ),
             ("an_exponent", "maxima", [(0, "1e1")], ("11,62", "", [True])),
+            ("a_third_decimal", "maxima", [(0, "1.500")], ("11,62", "", [True])),
         ]
     )
     def test_the_import_review_lines_total_follows_a_typed_price(

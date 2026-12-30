@@ -133,7 +133,7 @@ def test_view_new_form_initial(client_logged, main_user):
         _inputs(actual, "date", "quantity"),
         re.findall(r'<select name="([^"]*)"', actual),
     ) == (
-        {"date": ("text", "1997-01-01"), "quantity": ("number", "1")},
+        {"date": ("text", "1997-01-01"), "quantity": ("text", "1")},
         ["count_type"],
     )
 
