@@ -481,6 +481,42 @@ def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
     assert read.findall(content) == landing
 
 
+# htmx draws a followed 302 in the open page, under the missing Counter's title
+@pytest.mark.parametrize(
+    "url_of, headers, landing",
+    [
+        pytest.param(
+            _deleted_counter,
+            {"HX-Request": "true"},
+            (200, "", "/counts/", True),
+            id="deleted_htmx",
+        ),
+        pytest.param(
+            _another_users_counter,
+            {"HX-Request": "true"},
+            (200, "", "/counts/", True),
+            id="another_users_htmx",
+        ),
+        pytest.param(
+            _deleted_counter, {}, (302, "/counts/", "", True), id="deleted_page_load"
+        ),
+    ],
+)
+def test_a_missing_counters_tab_sends_the_whole_browser_away(
+    client_logged, second_user, url_of, headers, landing
+):
+    CountTypeFactory(title="AAA")
+
+    response = client_logged.get(url_of(second_user), headers=headers)
+
+    assert (
+        response.status_code,
+        response.get("Location", ""),
+        response.get("HX-Redirect", ""),
+        "HX-Request" in response.get("Vary", "").split(", "),
+    ) == landing
+
+
 @pytest.mark.no_main_user
 @pytest.mark.parametrize(
     "url_of",
