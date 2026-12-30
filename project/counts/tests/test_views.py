@@ -1362,6 +1362,44 @@ def test_a_new_counter_opens_only_from_a_counters_page(
     ) == (status, landing(), ["Kava", "XXX"])
 
 
+# a Counters page opens the Counter added on it
+@pytest.mark.parametrize(
+    "path, listeners",
+    [
+        pytest.param("/incomes/", ["/counts/menu/"], id="another_page"),
+        pytest.param("/counts/none/", [], id="a_counters_page"),
+    ],
+)
+def test_another_apps_page_waits_for_a_new_counter(client_logged, path, listeners):
+    content = client_logged.get(path).content.decode()
+
+    assert (
+        re.findall(r'<div hx-get="([^"]*)" hx-trigger="afterType\b', content)
+        == listeners
+    )
+
+
+# the bar's item, then the column of *Daugiau*: each its name's link, then its Counters
+def test_the_main_menus_counters_are_fetched_unlit(
+    client_logged, main_user, second_user
+):
+    mine = CountTypeFactory(title="<b>Kava</b>", user=main_user)
+    CountTypeFactory(title="Theirs", user=second_user)
+
+    content = client_logged.get(reverse("counts:menu")).content.decode()
+
+    parts = re.findall(r"<hx-partial\b.*?</hx-partial>", content, re.S)
+    link = r'<a[^>]*\shref="([^"]*)"[^>]*>\s*([^<]*?)\s*</a>'
+    listed = [
+        ("/counts/", "Kiek"),
+        (counter_url("counts:index", mine), "&lt;b&gt;Kava&lt;/b&gt;"),
+    ]
+    assert (
+        [re.findall(link, part) for part in parts],
+        re.findall(hook("active"), content),
+    ) == ([listed, listed], [])
+
+
 def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):
     url, data = _type_delete()
 
