@@ -248,6 +248,18 @@ def test_import_post_unreadable_file_error(
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
 
+# the page's submit buttons, each with the roles its classes name
+def test_import_post_fills_the_reviews_save_alone(client_logged, account, tmp_path):
+    text = _post_review(client_logged, account, _receipt(), tmp_path)
+
+    buttons = re.findall(r'<button type="submit"([^>]*)>([^<]*)<', text)
+    roles = {"button-primary", "glyph-check"}
+    assert [(label, roles & set(_classes(attrs))) for attrs, label in buttons] == [
+        ("Nuskaityti", set()),
+        ("Išsaugoti", roles),
+    ]
+
+
 def test_import_post_dated_after_the_account_closed_draws_no_review(
     main_user, client_logged, tmp_path
 ):
