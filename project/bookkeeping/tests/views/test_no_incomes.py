@@ -84,6 +84,14 @@ def _cuts_a_type_titled_savings(main_user):
     _cut(*_mark(main_user, ["Taupymas"]))
 
 
+def _cuts_savings_and_a_type_titled_savings(main_user):
+    """Both marked and spent on, a neighbour marked too."""
+    _, titled_savings = _mark(main_user, ["XXX", "Taupymas"], savings=True)
+    _cut(titled_savings)
+    with quiet_build(main_user):
+        buy(SavingTypeFactory(), 60000, when=date(1999, 5, 1))
+
+
 def _spends_on_a_type_titled_savings(main_user):
     """Savings marked; an expense type the journal does not mark, titled as the
     Savings label, spent on."""
@@ -160,6 +168,14 @@ HINTED = [("bottom", "hint", "tip")]
             _cut_figure,
             "200",
             id="cut-a-marked-type-titled-savings",
+        ),
+        # 1200 of the type and 600 of Savings: the name they share is one word in the
+        # tip, never one sum
+        pytest.param(
+            _cuts_savings_and_a_type_titled_savings,
+            _cut_figure,
+            "300",
+            id="cut-savings-and-a-type-titled-savings",
         ),
         pytest.param(_marks_nothing, _tips, [], id="tips-nothing-marked"),
         pytest.param(
@@ -250,6 +266,21 @@ def test_no_incomes_table_pins_no_head(client_logged):
 
     # a paper table, its head not pinned: three rows under their Panel's title
     assert hooks_of(classes, "main", "sticky-table") == ("main",)
+
+
+@time_machine.travel("1999-06-15")
+def test_no_incomes_tip_names_savings_once_beside_a_type_so_titled(
+    main_user, client_logged
+):
+    _cuts_savings_and_a_type_titled_savings(main_user)
+
+    content = tab_fragment(client_logged, reverse("bookkeeping:tab_overview"))
+    tips = [_said(attrs) for attrs in re.findall(HINT, content)]
+
+    cuts = "Nebūtinos išlaidos, kurių galima atsisakyti"
+    assert [
+        (tip.splitlines()[1:], said) for _, tip, _, said in tips if tip.startswith(cuts)
+    ] == [(["- Taupymas", "- XXX"], f"{cuts}: Taupymas, XXX")]
 
 
 def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessary):
@@ -371,9 +402,9 @@ def test_a_worth_counts_by_its_fund_type_and_year_until_it_goes_stale(
     account_sum = accounts.load_service(main_user, 1999).total_row.balance
 
     wealth = Wealth.load(main_user, 1999, account_sum)
-    actual = no_incomes.load_service(main_user, date(1999, 6, 1), wealth)["no_incomes"][
-        0
-    ]
+    marks = no_incomes.Marks.of_journal(main_user.journal)
+    today = date(1999, 6, 1)
+    actual = no_incomes.load_service(main_user, today, wealth, marks)["no_incomes"][0]
 
     assert (actual["money_fund"], actual["money_fund_pension"]) == (
         money_fund,

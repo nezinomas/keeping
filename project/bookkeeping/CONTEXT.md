@@ -185,7 +185,11 @@ cuts. A journal that marks nothing unnecessary draws a
 muted "–" for the sum, the table's empty figure, and no "?"; one whose marked expenses
 cost nothing in the six months draws the "–" and the "?". A months row reads the
 months to one decimal, "–" when they read 0, and is blank over no spending left
-(none at all, or none once the cuts are taken off).
+(none at all, or none once the cuts are taken off). A type titled as *Taupymas* and the
+Savings are one word in the tip and two sums in the cut. Settings' part *Nebūtinos
+išlaidos* shows its two months rows and its cut for the ticks not yet saved, beside
+what each expense type and *Taupymas* cost a month over the same six months, ticked or
+not; none spent draws the "–".
 _Avoid_: no_incomes (that is the module), survival table
 
 **Debts table**:

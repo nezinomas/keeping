@@ -52,4 +52,9 @@ urlpatterns = [
     ),
     path("settings/unnecessary/", views.OldUnnecessaryTab.as_view()),
     path("settings/journal/", views.SettingsJournal.as_view(), name="tab_journal"),
+    path(
+        "settings/journal/months/",
+        views.SettingsCutMonths.as_view(),
+        name="settings_cut_months",
+    ),
 ]

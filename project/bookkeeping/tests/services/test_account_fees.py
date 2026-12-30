@@ -9,6 +9,7 @@ from ....savings.tests.factories import SavingTypeFactory
 from ...services.forecast.presenters import load_service as forecast_load_service
 from ...services.month.presenters import PlanasPresenter, load_days, load_plan
 from ...services.month.providers import MonthDataProvider
+from ...services.no_incomes import Marks
 from ...services.no_incomes import load_service as no_incomes_load_service
 from ...services.wealth import Wealth
 from ..helper import quiet_build
@@ -57,7 +58,8 @@ def _forecast_end_balance(user):
 def _no_incomes_spend(user):
     user.journal.unnecessary_savings = True
     user.journal.save()
-    actual = no_incomes_load_service(user, NO_INCOMES_TODAY, NO_WEALTH, months=1)
+    marks = Marks.of_journal(user.journal)
+    actual = no_incomes_load_service(user, NO_INCOMES_TODAY, NO_WEALTH, marks, months=1)
     return [actual["avg_expenses"], actual["save_sum"]]
 
 
@@ -121,7 +123,9 @@ def test_a_fee_counts_only_when_the_account_is_charged(
             id="forecast",
         ),
         pytest.param(
-            lambda user: no_incomes_load_service(user, NO_INCOMES_TODAY, NO_WEALTH),
+            lambda user: no_incomes_load_service(
+                user, NO_INCOMES_TODAY, NO_WEALTH, Marks.of_journal(user.journal)
+            ),
             date(1999, 5, 10),
             12,
             True,

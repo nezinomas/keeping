@@ -323,6 +323,12 @@ def _state_of(journal):
             id="tab_journal",
         ),
         pytest.param(
+            lambda client, seed, headers: client.get(
+                "/settings/journal/months/", headers=headers
+            ),
+            id="cut_months",
+        ),
+        pytest.param(
             lambda client, seed, headers: client.post(
                 delete_url(seed.boss), headers=headers
             ),

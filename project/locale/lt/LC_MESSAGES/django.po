@@ -85,7 +85,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\detailed\presenters.py:94
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
-#: .\project\bookkeeping\services\no_incomes.py:22
+#: .\project\bookkeeping\services\no_incomes.py:105
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:122
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
@@ -352,19 +352,19 @@ msgstr "Data"
 msgid "Day"
 msgstr "Diena"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:3
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:2
 msgid "Unnecessary expenses that can be avoided"
 msgstr "Nebūtinos išlaidos, kurių galima atsisakyti"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:6
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:4
 msgid "Money in accounts"
 msgstr "Sąskaitose esantys pinigai"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:7
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:5
 msgid "Funds/Stocks"
 msgstr "Fondai/Akcijos"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:8
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:6
 msgid "Pension funds"
 msgstr "Pensijų fondai"
 
@@ -529,15 +529,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:170
+#: .\project\bookkeeping\views.py:171
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:180
+#: .\project\bookkeeping\views.py:181
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:190
+#: .\project\bookkeeping\views.py:191
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
@@ -2138,7 +2138,7 @@ msgstr "Išsiregistruoti"
 #: .\project\templates\base.html:74
 #: .\project\templates\phone_menu.html:25
 #: .\project\users\templates\users\password_reset_confirm.html:14
-#: .\project\users\views.py:167
+#: .\project\users\views.py:169
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
@@ -2185,7 +2185,7 @@ msgstr "Įvedėte savo Email."
 msgid "User with this Email already exists."
 msgstr "Vartotojas su šiuo Email jau egzistuoja."
 
-#: .\project\users\templates\users\includes\settings_form.html:39
+#: .\project\users\templates\users\includes\settings_form.html:68
 msgid "Update"
 msgstr "Atnaujinti"
 
@@ -2221,7 +2221,7 @@ msgstr "Pamiršai slaptažodį?"
 msgid "New to this site?"
 msgstr "Pirmą kartą šioje svetainėje?"
 
-#: .\project\users\templates\users\login.html:31 .\project\users\views.py:77
+#: .\project\users\templates\users\login.html:31 .\project\users\views.py:79
 msgid "Sign up"
 msgstr "Užsiregistruoti"
 
@@ -2229,7 +2229,7 @@ msgstr "Užsiregistruoti"
 msgid "Already have an account?"
 msgstr "Jau turite paskyrą?"
 
-#: .\project\users\templates\users\login.html:36 .\project\users\views.py:83
+#: .\project\users\templates\users\login.html:36 .\project\users\views.py:85
 msgid "Log in"
 msgstr "Prisijungti"
 
@@ -2293,19 +2293,19 @@ msgstr "Svetainė"
 msgid "Its language and title, for all its users."
 msgstr "Kalba ir pavadinimas visiems jos vartotojams."
 
-#: .\project\users\templates\users\includes\settings_form.html:32
+#: .\project\users\templates\users\includes\settings_form.html:61
 msgid "Often used menu sections"
 msgstr "Dažnai naudojami meniu skyriai"
 
-#: .\project\users\templates\users\includes\settings_form.html:33
+#: .\project\users\templates\users\includes\settings_form.html:62
 msgid ""
 "Ticked sections stand first in the menu, on a phone in the group “Often”. "
 "The others follow, in the group “Sometimes”. Yours alone."
 msgstr ""
-"Pažymėti skyriai meniu stovi pirmi, telefone – grupėje „Dažnai“. Kiti – po "
-"jų, grupėje „Kartais“. Galioja tik jums."
+"Pažymėti skyriai meniu yra rodomi pirmi, telefone – grupėje „Dažnai“. Kiti – "
+"po jų, grupėje „Kartais“. Galioja tik jums."
 
-#: .\project\users\templates\users\includes\settings_form.html:19
+#: .\project\users\templates\users\includes\settings_form.html:23
 msgid ""
 "Tick what you would give up if your incomes stopped. The table “Without "
 "incomes” on the start page counts by it how long the money lasts."
@@ -2313,7 +2313,7 @@ msgstr ""
 "Pažymėkite, ko atsisakytumėte netekę pajamų. Pagal tai pradžios puslapio "
 "lentelė „Be pajamų“ skaičiuoja, kiek laiko užteks pinigų."
 
-#: .\project\users\templates\users\includes\settings_form.html:23
+#: .\project\users\templates\users\includes\settings_form.html:38
 msgid "No expense types yet."
 msgstr "Išlaidų rūšių dar nėra."
 
@@ -2329,11 +2329,11 @@ msgstr "Vartotojai"
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"
 
-#: .\project\users\views.py:138
+#: .\project\users\views.py:140
 msgid "Send password reset email"
 msgstr "Siųsti slaptažodžio atstatymo nuorodą"
 
-#: .\project\users\views.py:140
+#: .\project\users\views.py:142
 msgid ""
 "Enter your email address and system will send you a link to reset your "
 "pasword."
@@ -2341,7 +2341,7 @@ msgstr ""
 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad atstatytumėte "
 "slaptažodį."
 
-#: .\project\users\views.py:154
+#: .\project\users\views.py:156
 msgid ""
 "Check your email for a link to reset your password. If it doesn't appear "
 "within a few minutes, check your spam folder."
@@ -2350,7 +2350,7 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:287
+#: .\project\users\views.py:289
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
@@ -2886,16 +2886,16 @@ msgctxt "borrow button"
 msgid "Borrow"
 msgstr "Pasiskolinti"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:13
-#: .\project\users\templates\users\includes\settings_form.html:18
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:7
+#: .\project\users\templates\users\includes\settings_form.html:22
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:4
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:2
 msgid "€ + F"
 msgstr "€ + F"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:5
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:3
 msgid "€ + F + P"
 msgstr "€ + F + P"
 
@@ -3141,3 +3141,19 @@ msgstr "Paveikslėlio atidaryti nepavyko."
 #: core/templates/core/modal_image.html
 msgid "The attached image"
 msgstr "Čekio paveikslėlis"
+
+#: users/templates/users/includes/settings_form.html
+msgid "The money lasts, months"
+msgstr "Pinigų užteks, mėn."
+
+#: users/templates/users/includes/cut_months.html
+msgid "No change in spending"
+msgstr "Nekeičiant išlaidų"
+
+#: users/templates/users/includes/cut_months.html
+msgid "After spending cuts"
+msgstr "Sumažinus išlaidas"
+
+#: users/templates/users/includes/cut_months.html
+msgid "Given up a month"
+msgstr "Atsisakoma per mėnesį"

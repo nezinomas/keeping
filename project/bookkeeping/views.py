@@ -63,6 +63,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
         index = services.index.load_service(user, self.year, self.today)
         debts = services.index.DebtsTable.load(user)
         wealth = services.wealth.Wealth.load(user, self.year, index.accounts_total)
+        marks = services.no_incomes.Marks.of_journal(user.journal)
 
         return {
             **super().get_context_data(**kwargs),
@@ -70,7 +71,7 @@ class TabOverview(TodayMixin, IndexTabMixin, TemplateViewMixin):
             "cash_flow_check": index.check_cash_flow(),
             "refreshed": pop_refreshed(self.request.session),
             "year_strip": index.year_strip(),
-            **services.no_incomes.load_service(user, self.today, wealth),
+            **services.no_incomes.load_service(user, self.today, wealth, marks),
             "cards": index.cards(wealth),
             "forecast": services.forecast.load_service(user, self.year, self.today),
             "debts": debts.debts_context(),
