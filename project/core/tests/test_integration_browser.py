@@ -482,6 +482,7 @@ MONTH_WIDTH = 912
 
 OFTEN = ["Išlaidos", "Pajamos", "Pervedimai", "Gėrimai", "Kiek", "Knygos"]
 SELDOM = ["Detali", "Taupymas", "Skolos", "Planai", "Grafikai"]
+SELDOM_KEYS = ["detailed", "savings", "debts", "plans", "charts"]
 
 # what shows of the menu's tier that ends in *Daugiau*: its sections, those *Daugiau*
 # lists once opened, and the items that hold the open section
@@ -597,7 +598,7 @@ class MainMenu(browser.Browser):
 
     @parameterized.expand(
         [
-            ("the_apps_groups", ["detailed", "savings", "debts", "plans", "charts"]),
+            ("the_apps_groups", SELDOM_KEYS),
             ("all_in_the_first", []),
         ]
     )
@@ -652,15 +653,17 @@ class MainMenu(browser.Browser):
     @parameterized.expand(
         [
             # *Grafikai*, whose button is its chevron
-            ("a_section", 1920, "charts", 900, 0, "Daugiau"),
-            ("daugiau", 900, "more", 1920, 0, "Grafikai"),
+            ("a_section", SELDOM_KEYS, 1920, "charts", 900, 0, "Daugiau"),
+            ("one_opened_often", ["charts"], 1920, "debts", 900, 0, "Daugiau"),
+            ("daugiau", SELDOM_KEYS, 900, "more", 1920, 0, "Grafikai"),
             # its chevron, which has no text
-            ("none_when_it_stays", 900, "savings", 880, 1, ""),
+            ("none_when_it_stays", SELDOM_KEYS, 900, "savings", 880, 1, ""),
         ]
     )
     def test_an_item_that_leaves_the_bar_hands_on_its_menus_focus(
-        self, _, before, menu, after, still_open, focused
+        self, _, sometimes, before, menu, after, still_open, focused
     ):
+        User.objects.update(menu_sometimes=sometimes)
         self._menu_at("/", before)
         self.page.locator(f'[popovertarget="menu-{menu}"]').click()
         opened = self.page.locator(":popover-open").count()

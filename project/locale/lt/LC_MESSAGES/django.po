@@ -1803,6 +1803,7 @@ msgstr "Paveikslėlis"
 msgid "Pdf file"
 msgstr "Pdf failas"
 
+#: .\project\templates\nav_section_item.html:9
 #: .\project\templates\nav_section_item.html:11
 msgid "All records"
 msgstr "Visi įrašai"
@@ -2273,11 +2274,11 @@ msgstr "Svetainė"
 msgid "Its language and title, for all its users."
 msgstr "Kalba ir pavadinimas visiems jos vartotojams."
 
-#: .\project\users\templates\users\includes\settings_form.html
+#: .\project\users\templates\users\includes\settings_form.html:32
 msgid "Often used menu sections"
 msgstr "Dažnai naudojami meniu skyriai"
 
-#: .\project\users\templates\users\includes\settings_form.html
+#: .\project\users\templates\users\includes\settings_form.html:33
 msgid ""
 "Ticked sections stand first in the menu, on a phone in the group “Often”. "
 "The others follow, in the group “Sometimes”. Yours alone."

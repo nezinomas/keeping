@@ -248,10 +248,10 @@ nav#main-nav {
     overflow-wrap: anywhere;
 }
 
-// a menu too wide for either side of its item, as *Daugiau* with a larger browser font
+// *Daugiau* alone: with a larger browser font it is too wide for either side of its item
 @position-try --at-the-right-edge {
     inset: anchor(bottom) $gap auto auto;
-    max-height: calc(100vh - #{$bar});
+    max-height: calc(100vh - #{$bar} - 1px);
     margin: 1px 0 0;
 }
 
@@ -300,7 +300,7 @@ nav#main-nav .nav-tier {
         @include kinds.dropdown-frame;
         position: absolute;
         position-anchor: --nav-item;
-        position-try-fallbacks: flip-inline, --at-the-right-edge;
+        position-try-fallbacks: flip-inline;
         // a browser without anchors opens it under the bar, at the left
         inset: $bar auto auto (2 * $row-side);
         inset: anchor(bottom) auto auto anchor(left);
@@ -350,11 +350,12 @@ nav#main-nav .nav-tier {
         }
     }
 
-    // each section's name over its Tabs
     .dropdown__menu:has(> .nav-more) {
+        position-try-fallbacks: flip-inline, --at-the-right-edge;
         overflow-y: auto;
     }
 
+    // each section's name over its Tabs or Counters
     .nav-more {
         display: grid;
 

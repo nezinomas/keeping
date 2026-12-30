@@ -62,8 +62,8 @@ class MainMenu {
         this.nav.querySelector('.nav-tier > [hidden] > :popover-open')?.hidePopover();
     }
 
-    // from a section to *Daugiau*, inside an open *Daugiau* to the first section left there,
-    // and from one no longer drawn to its last section
+    // from a section or a turned phone's ☰ to *Daugiau*, inside an open *Daugiau* to the
+    // first section left there, and from one no longer drawn to its last section
     #handOnTheFocus(lost) {
         let heir = this.more;
         if (heir.contains(lost)) {

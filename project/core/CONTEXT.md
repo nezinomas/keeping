@@ -51,9 +51,9 @@ _Avoid_: toggle, checkbox, show/hide link
 
 **Main menu**:
 The row at the top of every page, `nav#main-nav`, in tiers: the Selected year and the
-remembered month; what is opened often; what is opened seldom; the user at the right. Each
-user sorts the sections into the two middle ones in Settings (`User.menu_sometimes`), and
-one left empty is not drawn. *Daugiau*, after the last section, lists with their Tabs or
+remembered month; what is opened often; what is opened seldom; the user at the right. A
+superuser sorts the sections into the two middle ones in Settings, for themselves alone
+(`User.menu_sometimes`); an invited user keeps the app's. One left empty is not drawn. *Daugiau*, after the last section, lists with their Tabs or
 Counters the sections the bar has no room for, the last ones first to go, and is not drawn
 when all fit (`js/main_menu.js`). A name opens its page and
 the chevron beside it its menu, a Dropdown; a name with no page (*Daugiau*, the user's)
