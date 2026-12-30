@@ -122,12 +122,159 @@
         }
     }
 
-    // Taupymas, a row of its own under the types
-    .field:has(> .checkbox-list) {
-        margin-bottom: 0.375rem;
+}
 
-        @include phone {
-            margin-bottom: 0;
+// The unnecessary expenses: a row to a type, its monthly cost at the right, a ticked
+// one struck through.
+.settings-form .cuts {
+    .checkbox-list,
+    .cuts__savings {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+        gap: 0 2rem;
+    }
+
+    .cuts__row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 34px;
+        border-bottom: 1px solid $hair-soft;
+
+        > :first-child {
+            flex: 1;
+            min-width: 0;
+        }
+
+        &:has(:checked) :is(.form-label, .cuts__sum:not([data-cell="empty"])) {
+            color: $ink-muted;
+            text-decoration: line-through;
+        }
+    }
+
+    // apart from the types, as wide as one of their columns
+    .cuts__savings {
+        margin-top: 0.75rem;
+
+        .cuts__row {
+            border-top: 1px solid $hair;
+        }
+    }
+
+    // a focused box, or the error over it, clear of the months stuck at the top
+    @include phone {
+        .form-check-input {
+            scroll-margin-top: 11rem;
+        }
+
+        [autofocus] {
+            scroll-margin-top: 14rem;
+        }
+    }
+
+    .cuts__sum {
+        color: $ink;
+        font-family: $display;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        white-space: nowrap;
+
+        &[data-cell="empty"] {
+            color: $ink-muted;
+        }
+    }
+}
+
+// how long the money lasts, in view beside a long list of types
+.cuts-head {
+    @include above-phone {
+        position: sticky;
+        top: 1rem;
+        // its tips open over the types
+        z-index: 1;
+        align-self: start;
+    }
+
+    // no box of its own: the months stick for the whole part, not for the note
+    @include phone {
+        display: contents;
+
+        // the part's gap, less what parts a name from its note elsewhere
+        .settings-part__note {
+            margin-top: calc(0.25rem - #{$gap});
+        }
+    }
+}
+
+.cut-months {
+    width: 100%;
+    margin-top: 1.1rem;
+    border-collapse: collapse;
+    border-top: 2px solid $ink;
+    background: $paper;
+
+    @include phone {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        margin-top: 0;
+    }
+
+    // a phone in a large browser font: its rows wrap, and stuck it hides the types
+    @media only screen and (max-width: 19.99rem) {
+        position: static;
+    }
+
+    th,
+    td {
+        padding: 0.4rem 0;
+        border-bottom: 1px solid $hair-soft;
+        vertical-align: baseline;
+    }
+
+    th {
+        color: $ink-muted;
+        font-family: $body;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        text-align: left;
+    }
+
+    td,
+    thead th + th {
+        padding-left: 0.75rem;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    thead th + th {
+        @media only screen and (max-width: 19.99rem) {
+            white-space: normal;
+        }
+    }
+
+    td {
+        color: $ink;
+        font-family: $display;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.9375rem;
+        font-weight: 600;
+
+        &[data-cell="empty"] {
+            color: $ink-muted;
+        }
+    }
+
+    .cut-months__after {
+        th {
+            color: $ink;
+            font-weight: 600;
+        }
+
+        td {
+            font-size: 1.5rem;
+            line-height: 1.3;
         }
     }
 }

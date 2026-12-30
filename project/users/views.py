@@ -16,8 +16,10 @@ from django_htmx.http import HttpResponseClientRedirect
 
 from project.users import models
 
+from ..bookkeeping.services import no_incomes
 from ..core.lib.date import year_cover
 from ..core.lib.translation import month_name
+from ..core.lib.utils import int_or_zero
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
@@ -294,10 +296,28 @@ class OldUnnecessaryTab(SuperuserOnlyMixin, RedirectViewMixin):
     url = reverse_lazy("users:settings_index")
 
 
+def _ticked_marks(form: SettingsForm) -> no_incomes.Marks:
+    """The unnecessary expenses as the form draws them, sent or the journal's own; no
+    other field is read, and none refused."""
+    return no_incomes.Marks(
+        expense_types=frozenset(map(int_or_zero, form["choices"].value())),
+        savings=form["savings"].value(),
+    )
+
+
 class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
     form_class = SettingsForm
     tab = TABS["journal"]
     success_url = reverse_lazy("users:settings_index")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        marks = _ticked_marks(context["form"])
+        return {
+            **context,
+            **no_incomes.load_settings(user, self.today, marks),
+        }
 
     def form_valid(self, form):
         form.save()
@@ -307,3 +327,17 @@ class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
         _set_language_cookie(response, form.cleaned_data["lang"])
 
         return response
+
+
+class SettingsCutMonths(SuperuserOnlyMixin, TodayMixin, TemplateViewMixin):
+    """The months the money lasts for the ticks sent, which it does not save."""
+
+    template_name = "users/includes/cut_months.html"
+
+    def get_context_data(self, **kwargs):
+        user = self.request.user
+        form = SettingsForm(self.request.GET, user=user, today=self.today)
+        return {
+            **super().get_context_data(**kwargs),
+            **no_incomes.load_months(user, self.today, _ticked_marks(form)),
+        }

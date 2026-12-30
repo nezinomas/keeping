@@ -402,9 +402,9 @@ def test_a_worth_counts_by_its_fund_type_and_year_until_it_goes_stale(
     account_sum = accounts.load_service(main_user, 1999).total_row.balance
 
     wealth = Wealth.load(main_user, 1999, account_sum)
-    actual = no_incomes.load_service(main_user, date(1999, 6, 1), wealth)["no_incomes"][
-        0
-    ]
+    marks = no_incomes.Marks.of_journal(main_user.journal)
+    today = date(1999, 6, 1)
+    actual = no_incomes.load_service(main_user, today, wealth, marks)["no_incomes"][0]
 
     assert (actual["money_fund"], actual["money_fund_pension"]) == (
         money_fund,

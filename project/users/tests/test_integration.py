@@ -1,16 +1,21 @@
 from datetime import date
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+import time_machine
 from django.core import mail
 from django.urls import reverse
 from parameterized import parameterized
 
 from ...books.tests.factories import BookFactory
-from ...core.tests.browser import Browser
+from ...core.tests.browser import FAILED_POSTS, Browser
 from ...counts.tests.factories import CountTypeFactory
 from ...expenses.models import ExpenseType
-from ...expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
+from ...expenses.tests.factories import (
+    ExpenseFactory,
+    ExpenseNameFactory,
+    ExpenseTypeFactory,
+)
 from ...savings.models import SavingType
 from ..models import User
 from .factories import UserFactory
@@ -106,7 +111,9 @@ class SettingsForms(Browser):
             "() => true",
         )
 
-        assert asked == [f"{self.live_server_url}/settings/journal/"]
+        # the form's "?" icons load their font too
+        pages = [url for url in asked if "/static/" not in url]
+        assert pages == [f"{self.live_server_url}/settings/journal/"]
 
     def _press_enter_on_the_button(self):
         self.page.locator("#settings-save").focus()
@@ -162,6 +169,152 @@ class SettingsForms(Browser):
         self.reload_the_tab()
 
         assert self.page.locator("#id_title").input_value() == "Half typed"
+
+
+@pytest.mark.webtest
+@time_machine.travel("1999-07-15")
+class CutMonths(Browser):
+    """The months beside the unnecessary expenses, following their ticks."""
+
+    MONTHS = "/settings/journal/months/"
+
+    def setUp(self):
+        super().setUp()
+        # 10, 20 and 30 a month over the six whole months before July
+        spent = date(1999, 6, 30)
+        for title, price in (("AAA", 60_00), ("BBB", 120_00), ("CCC", 180_00)):
+            kind = ExpenseTypeFactory(title=title)
+            name = ExpenseNameFactory(parent=kind)
+            ExpenseFactory(
+                expense_type=kind, expense_name=name, price=price, date=spent
+            )
+
+    def _tick(self, *boxes):
+        """Each box pressed by script, all before the first one's answer."""
+        self.page.evaluate(
+            "boxes => boxes.forEach(id => document.getElementById(id).click())",
+            [f"id_choices_{box}" for box in boxes],
+        )
+
+    def _given_up(self):
+        figure = self.page.locator("#settings-cut-months tr:last-child td")
+        return figure.inner_text(), figure.is_visible()
+
+    def _ticked(self):
+        return self.page.locator("[name=choices]").evaluate_all(
+            "boxes => boxes.map(box => box.checked)"
+        )
+
+    @parameterized.expand(
+        [
+            ("one", (0,), "10"),
+            ("two", (0, 1), "30"),
+            ("three", (0, 1, 2), "60"),
+            ("on_and_off", (0, 2, 0), "30"),
+        ]
+    )
+    def test_the_months_end_on_the_last_tick(self, _, boxes, given_up):
+        self.open("/settings/journal/")
+        self.page.locator("#id_title").fill("Half typed")
+        asked = []
+        self.page.on("request", lambda request: asked.append(request.url))
+
+        self._tick(*boxes)
+        self.wait_until_idle()
+
+        assert self._given_up() == (given_up, True)
+        assert self._ticked() == [boxes.count(box) == 1 for box in range(3)]
+        assert self.page.locator("#id_title").input_value() == "Half typed"
+        # neither the title nor the form's token is in an address
+        assert {name for url in asked for name in parse_qs(urlparse(url).query)} == {
+            "choices"
+        }
+
+    def test_a_tick_answered_late_loses_to_the_next_one(self):
+        self.open("/settings/journal/")
+
+        self.race(
+            self.MONTHS,
+            lambda: self._tick(0),
+            lambda: self._tick(1),
+            "() => document.querySelector('#settings-cut-months tr:last-child td')"
+            ".innerText === '30'",
+        )
+
+        assert self._given_up() == ("30", True)
+
+    def _months(self):
+        return self.page.locator("#settings-cut-months td").all_inner_texts()
+
+    def _answer(self, handler):
+        self.page.route(f"**{self.MONTHS}*", handler, times=1)
+
+    def _never_answer(self):
+        self._answer(lambda route: None)
+        self.page.evaluate("() => { htmx.config.defaultTimeout = 300; }")
+
+    def _cut_the_answer_off(self):
+        # a route answers whole or not at all
+        self.page.evaluate(
+            """() => {
+                const fetch = window.fetch;
+                window.fetch = async () => {
+                    window.fetch = fetch;
+                    const cut = { start: body => body.error(new Error('cut off')) };
+                    return new Response(new ReadableStream(cut));
+                };
+            }"""
+        )
+
+    # the last answer's months would read as these ticks'
+    @parameterized.expand(
+        [
+            *[
+                (name, lambda self, f=fail: self._answer(f))
+                for name, fail in FAILED_POSTS
+            ],
+            ("timed_out", _never_answer),
+            ("cut_off", _cut_the_answer_off),
+        ]
+    )
+    def test_a_tick_with_no_answer_blanks_the_months_until_the_next(self, _, fail):
+        self.open("/settings/journal/")
+        fail(self)
+
+        self._tick(0)
+        self.wait_until_idle()
+        blank = self._months()
+        self._tick(1)
+        self.wait_until_idle()
+
+        assert (blank, self._given_up()) == ([""] * 5, ("30", True))
+
+    def test_a_tick_the_next_one_cancels_blanks_nothing(self):
+        self.open("/settings/journal/")
+        held = []
+        self.page.route(f"**{self.MONTHS}*", lambda route: held.append(route))
+
+        for box in (0, 1):
+            with self.page.expect_request(f"**{self.MONTHS}*"):
+                self._tick(box)
+            self.wait_two_frames()
+        waiting = self._months()
+        held[-1].continue_()
+        self.wait_until_idle()
+
+        assert (waiting[-1], self._given_up()) == ("–", ("30", True))
+
+    def test_a_save_pressed_while_an_answer_is_out_is_sent(self):
+        self.open("/settings/journal/")
+        held = self.hold_request(f"{self.MONTHS}*", lambda: self._tick(0))
+
+        with self.page.expect_navigation():
+            self.page.locator("#settings-save").click()
+        held.abort()
+        self.wait_until_idle()
+
+        marked = User.objects.get().journal.unnecessary_expenses
+        assert marked == f"[{ExpenseType.objects.get(title='AAA').pk}]"
 
 
 @pytest.mark.webtest
