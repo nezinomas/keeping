@@ -255,6 +255,7 @@ def row_acts(content):
 
 # a row's cell, whole: a list row's cell holds no other cell
 ROW_CELL = re.compile(r"<td\b(?:(?!</td>)[\s\S])*</td>")
+BIN_CELL = re.compile(rf"<td {hook('bin-cell')}>[\s\S]*")
 
 
 def first_cell(cells):
@@ -269,15 +270,20 @@ def last_cell(cells):
 
 def placed_acts(content, lead=0):
     """`row_acts`, read from two cells alone: the edit links of each row's Lead cell,
-    its column `lead`, then the bins of its last cell."""
+    its column `lead`, then the bins of its last cell, when that is a Bin cell."""
     return [
         (
             url,
-            ROW_ACT.findall(ROW_CELL.findall(cells)[lead])
-            + [act for act in ROW_ACT.findall(last_cell(cells)) if act[1] == DELETE],
+            _titled(ROW_CELL.findall(cells)[lead], EDIT)
+            + _titled("".join(BIN_CELL.findall(last_cell(cells))), DELETE),
         )
         for url, cells in ROW.findall(content)
     ]
+
+
+def _titled(cell, title):
+    """The acts of a `cell` whose title is `title`."""
+    return [act for act in ROW_ACT.findall(cell) if act[1] == title]
 
 
 # a table holding no other: an opened day's list, not the Day table around it

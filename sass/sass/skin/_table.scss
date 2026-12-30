@@ -482,6 +482,13 @@
 
             // a control reached by the keyboard stops short of the bins
             scroll-padding-right: $bin-column;
+
+            // a focused bin's ring reaches past a phone's column, where the fade would cut it
+            @include phone {
+                &:has(.bin-cell__bin:focus-visible) {
+                    animation: none;
+                }
+            }
         }
     }
 }

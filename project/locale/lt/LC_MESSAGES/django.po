@@ -880,6 +880,7 @@ msgstr "Ar tikrai norite ištrinti"
 
 #: .\project\core\templates\core\generic_delete_form.html:21
 #: .\project\core\templates\cotton\bin_cell.html:7
+#: .\project\expenses\templates\expenses\includes\expense_table.html:47
 msgid "Delete"
 msgstr "Trinti"
 

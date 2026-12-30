@@ -73,7 +73,7 @@ DATE_CELL = re.compile(lead_link("main__date", r"(\d{4}-\d\d-\d\d)"))
 EXPENSE_ACTS = lead_cell_forms("expenses:update", "expenses:delete")
 TYPE_ACTS = lead_cell_forms("expenses:type_update")
 NAME_ACTS = lead_cell_forms("expenses:name_update")
-# a Lead cell's content with no bin, its edit link's inner markup captured
+# a Lead cell's content, its edit link's inner markup captured
 LEAD_CONTENT = re.compile(rf"\s*{lead_content(r'(.*?)')}\s*", re.S)
 
 
