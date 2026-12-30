@@ -337,6 +337,23 @@ def test_expense_form_leaves_a_sum_in_its_box_out_of_the_price(
     assert form.save().price == 500
 
 
+def test_expense_form_draws_the_full_price_right_after_the_price(main_user):
+    form = _expense_form(main_user)
+
+    assert [field.name for field in form] == [
+        "date",
+        "account",
+        "expense_type",
+        "expense_name",
+        "total_sum",
+        "price",
+        "quantity",
+        "remark",
+        "attachment",
+        "exception",
+    ]
+
+
 def test_expense_form_quantity_starts_at_one(main_user):
     form = _expense_form(main_user)
 

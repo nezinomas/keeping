@@ -95,9 +95,9 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         "expense_type",
         "expense_name",
         "total_sum",
+        "price",
         "quantity",
         "remark",
-        "price",
         "attachment",
         "exception",
     ]

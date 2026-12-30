@@ -373,15 +373,20 @@ textarea.form-control {
     }
 }
 
-// Visa kaina is read, not typed: its label at the left, the sum at the right, no box
+// Visa kaina is read, not typed: the second line of Kaina's frame, its label at the
+// left, the sum at the right
 .field:has(> #id_price[readonly]) {
+    // under Kaina, whose focus shows on the line the two share
+    position: static;
     display: flex;
     flex-direction: row-reverse;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: $gap;
-    padding-top: 0.5rem;
-    border-top: 1px solid $ink;
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 $field-inset;
+    border: 1px solid $hair;
 
     > #id_price {
         flex: 1;
@@ -391,9 +396,10 @@ textarea.form-control {
         border: 0;
         color: $ink;
         font-family: $figures;
-        font-size: 1.5rem;
+        font-size: 1.25rem;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
+        line-height: 1;
         text-align: right;
         cursor: default;
 
@@ -404,17 +410,23 @@ textarea.form-control {
 
     > .form-label {
         position: static;
-        color: $ink;
-        font-size: 0.9375rem;
     }
 
+    // the user cannot fill it in
+    .asteriskField {
+        display: none;
+    }
+
+    // refused, its own colour takes the shared line
     &:has(.is-invalid) {
+        position: relative;
         border-color: $harm;
-
-        > .form-label {
-            color: $harm;
-        }
     }
+}
+
+// one line between the two frames, until Kaina's message parts them
+:has(> .item-price):not(:has(> .invalid-feedback)) + :has(> .field > #id_price[readonly]) {
+    margin-top: calc(-1 * $gap - 1px);
 }
 
 .modal-body,
