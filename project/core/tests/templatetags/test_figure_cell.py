@@ -240,7 +240,7 @@ def test_a_number_cell_draws_its_figure_as_it_is(number, cell):
     [
         pytest.param("lt", 1234, "de-DE", "12,34", id="figure"),
         pytest.param("lt", 0, "de-DE", NOTHING, id="reads-0"),
-        pytest.param("en", 1234, "en", "12.34", id="english"),
+        pytest.param("en", 123450, "en", "1,234.50", id="english"),
     ],
 )
 def test_a_live_cell_hands_its_figure_to_the_page(language, figure, locale, text):
