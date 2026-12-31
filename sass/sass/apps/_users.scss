@@ -93,7 +93,8 @@
 
     &__fields {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        // one under the other where a large browser font would cut their labels
+        grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
         gap: $gap;
         align-items: start;
 
