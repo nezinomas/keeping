@@ -226,6 +226,7 @@ textarea.form-control {
     font-family: $body;
     font-size: 0.8125rem;
     line-height: 1.35;
+    overflow-wrap: break-word;
 
     // a cell's field has no line at its sides
     .main & {

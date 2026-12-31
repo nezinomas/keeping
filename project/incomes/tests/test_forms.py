@@ -4,13 +4,13 @@ import pytest
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     CONTROL,
     INVALID_CHOICE,
     NO_LATIN_LETTER_OR_DIGIT,
     OPTIONS,
     PICK,
     REQUIRED,
+    account_closed,
     at_least,
     too_long,
     too_short,
@@ -252,7 +252,7 @@ def test_income_rejects_an_account_or_type_of_another_journal(
         ("1999-12-31", {}),
         (
             "2000-03-01",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("Kasa", 1999)]},
         ),
     ],
     ids=["last_open_day", "after_close"],
@@ -265,7 +265,7 @@ def test_income_date_is_valid_up_to_the_accounts_closed_year(main_user, posted, 
         data={
             "date": posted,
             "price": 0.01,
-            "account": AccountFactory(closed=1999).pk,
+            "account": AccountFactory(title="Kasa", closed=1999).pk,
             "income_type": IncomeTypeFactory().pk,
         },
     )

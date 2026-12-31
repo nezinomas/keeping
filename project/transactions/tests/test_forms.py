@@ -13,13 +13,13 @@ from ...bookkeeping import balance_sources
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_build
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     CONTROL,
     FUND_CLOSED,
     INVALID_CHOICE,
     OPTIONS,
     PICK,
     REQUIRED,
+    account_closed,
     at_least,
 )
 from ...plans.tests.factories import SavingPlanFactory
@@ -261,76 +261,83 @@ def test_form_invalid_date(main_user, name, year):
 
 
 @pytest.mark.parametrize(
-    "name, fields, posted, errors",
+    "name, closes, posted, errors",
     [
         pytest.param(
             "switch",
-            ["to_account"],
+            {"to_account": 1999},
             "2000-03-01",
             {"to_account": [FUND_CLOSED]},
             id="switch_into",
         ),
         pytest.param(
             "switch",
-            ["from_account"],
+            {"from_account": 1999},
             "2000-03-01",
             {"date": [FUND_CLOSED]},
             id="switch_out_of",
         ),
         pytest.param(
             "sale",
-            ["from_account"],
+            {"from_account": 1999},
             "2000-03-01",
             {"date": [FUND_CLOSED]},
             id="sell_out_of",
         ),
         pytest.param(
             "sale",
-            ["to_account"],
+            {"to_account": 1999},
             "2000-03-01",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("To", 1999)]},
             id="sell_into",
         ),
         pytest.param(
             "transaction",
-            ["from_account"],
+            {"from_account": 1999},
             "2000-03-01",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("From", 1999)]},
             id="transfer_from",
         ),
         pytest.param(
             "transaction",
-            ["to_account"],
+            {"to_account": 1999},
             "2000-03-01",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("To", 1999)]},
             id="transfer_to",
         ),
         pytest.param(
             "transaction",
-            ["from_account", "to_account"],
+            {"from_account": 1999, "to_account": 1999},
             "2000-03-01",
-            {"date": [ACCOUNT_CLOSED, ACCOUNT_CLOSED]},
+            {"date": [account_closed("From", 1999), account_closed("To", 1999)]},
             id="transfer_both",
         ),
         pytest.param(
-            "sale", ["to_account"], "1999-12-31", {}, id="sell_into_closed_year"
+            "transaction",
+            {"from_account": 1998, "to_account": 1999},
+            "2000-03-01",
+            {"date": [account_closed("From", 1998), account_closed("To", 1999)]},
+            id="transfer_both_closed_in_different_years",
+        ),
+        pytest.param(
+            "sale", {"to_account": 1999}, "1999-12-31", {}, id="sell_into_closed_year"
         ),
         pytest.param(
             "transaction",
-            ["from_account", "to_account"],
+            {"from_account": 1999, "to_account": 1999},
             "1999-12-31",
             {},
             id="transfer_closed_year",
         ),
     ],
 )
-def test_form_date_after_the_parent_closed(main_user, name, fields, posted, errors):
+def test_form_date_after_the_parent_closed(main_user, name, closes, posted, errors):
     main_user.year = 1999
     kind = KINDS[name]
     a_from, a_to = _parents(kind)
-    for field in fields:
+    for field, year in closes.items():
         closed = {"from_account": a_from, "to_account": a_to}[field]
-        closed.closed = 1999
+        closed.closed = year
         closed.save()
 
     form = kind.form(

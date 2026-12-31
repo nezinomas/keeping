@@ -9,7 +9,6 @@ from PIL import Image
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     ENTER_THE_PRICE,
     EXPANDS,
     INVALID_CHOICE,
@@ -17,6 +16,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
+    account_closed,
     hook,
     slug_taken,
     too_long,
@@ -249,7 +249,7 @@ def test_a_posted_expense_form_offers_the_accounts_open_in_its_year(
     [
         pytest.param(
             "own",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("Uždaryta", 1999)]},
             [("", PICK), ("", "Kasa"), (" selected", "Uždaryta")],
             id="own",
         ),
@@ -312,7 +312,7 @@ def test_expense_form_reads_a_decimal_comma(main_user, account, expense_name):
         ("", {"date": [REQUIRED]}),
         (
             "2000-06-01",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("Kasa", 1999)]},
         ),
     ],
 )
@@ -322,7 +322,9 @@ def test_expense_date_is_valid_up_to_the_accounts_closed_year(
     main_user.year = 1999
     form = _expense_form(
         main_user,
-        data=_expense_data(AccountFactory(closed=1999), expense_name, date=posted),
+        data=_expense_data(
+            AccountFactory(title="Kasa", closed=1999), expense_name, date=posted
+        ),
     )
 
     assert form.errors == errors

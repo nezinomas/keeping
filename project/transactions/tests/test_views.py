@@ -21,6 +21,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PAPER_PARTS,
     PICK,
+    account_closed,
     acts_both_ways,
     both_ways,
     closed_fold,
@@ -566,6 +567,21 @@ def test_save_invalid_data(client_logged, kind):
             ("price", "Įveskite skaičių."),
         ],
     )
+
+
+def test_a_closed_accounts_title_is_drawn_as_text(client_logged):
+    data = {
+        "date": "2000-03-01",
+        "price": "1",
+        "from_account": AccountFactory(title="<b>Kasa</b>", closed=1999).pk,
+        "to_account": AccountFactory(title="To").pk,
+    }
+
+    response = client_logged.post(reverse("transactions:new"), data)
+
+    assert field_errors(response.content.decode()) == [
+        ("date", account_closed("&lt;b&gt;Kasa&lt;/b&gt;", 1999))
+    ]
 
 
 UNPICKED = (PICK, False)
