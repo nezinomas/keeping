@@ -7,7 +7,9 @@ from django.urls import reverse
 
 from ...core.tests.utils import (
     ATTRIBUTE,
+    NOT_A_NUMBER,
     OPTIONS,
+    TWO_DECIMALS,
     element,
     hook,
     parts_in_order,
@@ -16,6 +18,8 @@ from ...core.tests.utils import (
 from .. import models
 
 pytestmark = pytest.mark.django_db
+
+NOT_OVER_ZERO = "Kiekis turi būti didesnis už nulį."
 
 
 @pytest.mark.parametrize(
@@ -36,12 +40,12 @@ pytestmark = pytest.mark.django_db
             ("beer", 6.25, date(1999, 1, 1)),
             id="a_decimal_comma",
         ),
-        # either mark is a decimal one, three digits after it too
+        # either mark is a decimal one, three digits after a nought too
         pytest.param(
             "beer",
             1999,
-            {"quantity": "1.500", "option": "beer", "date": "1999-01-01"},
-            ("beer", 3.75, date(1999, 1, 1)),
+            {"quantity": "0.500", "option": "beer", "date": "1999-01-01"},
+            ("beer", 1.25, date(1999, 1, 1)),
             id="three_decimals",
         ),
         pytest.param(
@@ -105,21 +109,22 @@ def test_quick_add_post_stores_the_drink(
 
 
 @pytest.mark.parametrize(
-    "quantity",
+    "quantity, words",
     [
-        pytest.param({}, id="missing"),
-        pytest.param({"quantity": ""}, id="empty"),
-        pytest.param({"quantity": "invalid"}, id="invalid"),
-        pytest.param({"quantity": "0"}, id="zero"),
-        pytest.param({"quantity": "-5"}, id="negative"),
+        pytest.param({}, NOT_OVER_ZERO, id="missing"),
+        pytest.param({"quantity": ""}, NOT_OVER_ZERO, id="empty"),
+        pytest.param({"quantity": "invalid"}, NOT_A_NUMBER, id="invalid"),
+        pytest.param({"quantity": "0"}, NOT_OVER_ZERO, id="zero"),
+        pytest.param({"quantity": "-5"}, NOT_OVER_ZERO, id="negative"),
         # as the box posts a typed 1.500,50
-        pytest.param({"quantity": "1.500.50"}, id="two_marks"),
-        pytest.param({"quantity": "inf"}, id="infinite"),
-        pytest.param({"quantity": "nan"}, id="not_a_number"),
-        pytest.param({"quantity": "9" * 400}, id="too_long_for_a_float"),
+        pytest.param({"quantity": "1.500.50"}, NOT_A_NUMBER, id="two_marks"),
+        pytest.param({"quantity": "10.000"}, TWO_DECIMALS, id="maybe_thousands"),
+        pytest.param({"quantity": "inf"}, NOT_A_NUMBER, id="infinite"),
+        pytest.param({"quantity": "nan"}, NOT_A_NUMBER, id="not_a_number"),
+        pytest.param({"quantity": "9" * 400}, NOT_A_NUMBER, id="too_long_for_a_float"),
     ],
 )
-def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
+def test_quick_add_post_unusable_quantity_returns_422(quantity, words, client_logged):
     data = {"option": "beer", "date": "1999-01-01", **quantity}
 
     url = reverse("drinks:quick_add")
@@ -129,7 +134,7 @@ def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
         response.status_code,
         response.content.decode("utf-8"),
         models.Drink.objects.count(),
-    ) == (422, "Kiekis turi būti didesnis už nulį.", 0)
+    ) == (422, words, 0)
 
 
 @pytest.mark.parametrize("lang", ["lt", "en"])

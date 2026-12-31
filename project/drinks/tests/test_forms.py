@@ -3,7 +3,13 @@ from datetime import date
 
 import pytest
 
-from ...core.tests.utils import NOT_A_NUMBER, REQUIRED, at_least, at_most
+from ...core.tests.utils import (
+    NOT_A_NUMBER,
+    REQUIRED,
+    TWO_DECIMALS,
+    at_least,
+    at_most,
+)
 from ..forms import (
     DrinkCompareForm,
     DrinkForm,
@@ -93,6 +99,66 @@ def test_a_quantity_with_two_marks_is_refused(main_user, form_class, field):
     form = form_class(user=main_user, today=TODAY, data={field: "1.500.50"})
 
     assert form.errors[field] == [NOT_A_NUMBER]
+
+
+# 1.500 may be a thousand and a half: the page groups thousands so
+@pytest.mark.parametrize(
+    "typed", ["10.000", "1.500", "1,500", "1 0.000", "+1.500", "01.500"]
+)
+@pytest.mark.parametrize(
+    "form_class, field",
+    [(DrinkForm, "stdav"), (DrinkTargetForm, "quantity")],
+)
+def test_a_quantity_that_may_be_thousands_is_refused(
+    main_user, form_class, field, typed
+):
+    form = form_class(user=main_user, today=TODAY, data={field: typed})
+
+    assert form.errors[field] == [TWO_DECIMALS]
+
+
+# stored before 1.125 was refused
+@pytest.mark.parametrize(
+    "form_class, factory, field, others",
+    [
+        pytest.param(
+            DrinkForm,
+            DrinkFactory,
+            "stdav",
+            {"date": "1999-01-01", "option": "stdav"},
+            id="drink",
+        ),
+        pytest.param(
+            DrinkTargetForm,
+            DrinkTargetFactory,
+            "quantity",
+            {"year": 1999, "drink_type": "stdav"},
+            id="target",
+        ),
+    ],
+)
+def test_a_stored_third_decimal_is_saved_untouched(
+    main_user, form_class, factory, field, others
+):
+    kind = "option" if field == "stdav" else "drink_type"
+    row = factory(user=main_user, **{field: 1.125, kind: "stdav"})
+    opened = str(form_class(instance=row, user=main_user, today=TODAY)[field].value())
+
+    data = others | {field: opened}
+    form = form_class(data=data, instance=row, user=main_user, today=TODAY)
+
+    assert (form.errors, getattr(form.save(), field)) == ({}, 1.125)
+
+
+@pytest.mark.parametrize(
+    "typed, read",
+    [("0.125", 0.125), ("0,5", 0.5), ("1.25", 1.25), ("1500,50", 1500.5)],
+)
+def test_a_quantity_with_a_decimal_mark_is_read(main_user, typed, read):
+    data = {"year": 1999, "drink_type": "beer", "quantity": typed}
+    form = DrinkTargetForm(user=main_user, today=TODAY, data=data)
+
+    assert (form.errors, form.cleaned_data["quantity"]) == ({}, read)
 
 
 @pytest.mark.parametrize(
