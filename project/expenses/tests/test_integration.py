@@ -21,6 +21,7 @@ from ...core.tests.browser import (
 from ...core.tests.utils import (
     ENTER_THE_PRICE,
     MONEY_TOO_LARGE,
+    PRICE_NOT_ADDED,
     REQUIRED,
     STALE,
     TWO_DECIMALS,
@@ -313,9 +314,148 @@ class Expenses(Browser):
         assert refused == (
             [],
             ("12,80", (False, False), "0.00", []),
-            (True, ENTER_THE_PRICE),
+            (True, PRICE_NOT_ADDED),
         )
         assert self._stored_prices() == [1280]
+
+    def _full_price_read(self):
+        """The full price, its marks as invalid, its messages, each with whether it
+        shows."""
+        price = self.page.locator("#id_price")
+        errors = self._feedback("price").all()
+        return (
+            price.input_value(),
+            "is-invalid" in price.get_attribute("class").split(),
+            price.get_attribute("aria-invalid") == "true",
+            [(error.inner_text(), error.is_visible()) for error in errors],
+        )
+
+    def _press_add(self):
+        self.page.locator("#add_price").click()
+
+    def _press_enter_in_the_sum(self):
+        self.page.locator("#id_total_sum").press("Enter")
+
+    @parameterized.expand([("button", _press_add), ("enter", _press_enter_in_the_sum)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_added_price_clears_the_full_prices_refusal(self, _, add):
+        self._fill_selects()
+        self.page.locator("#id_total_sum").fill("12,80")
+        self._press_close_submit()
+        refused = self._full_price_read()
+
+        add(self)
+
+        assert refused == ("0.00", True, True, [(PRICE_NOT_ADDED, True)])
+        assert self._full_price_read() == ("12.80", False, False, [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_press_that_adds_no_price_leaves_the_full_prices_refusal(self):
+        self._fill_selects()
+        self._press_close_submit()
+
+        read = []
+        # the last comes to 0.001, drawn as 0.00
+        for text in ("5+", "", "-5", "0,001*1"):
+            self._add_to_the_price(text)
+            read.append(self._full_price_read())
+
+        assert read == [("0.00", True, True, [(ENTER_THE_PRICE, True)])] * 4
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_empty_box_leaves_a_too_large_full_prices_refusal(self):
+        self._open_insert_form_at_five()
+        self._add_to_the_price("10000000")
+        self._press_close_submit()
+
+        self._press_add()
+
+        assert self._full_price_read() == (
+            "10000005.00",
+            True,
+            True,
+            [(MONEY_TOO_LARGE, True)],
+        )
+
+    def _add_while_a_save_is_out(self, end):
+        """The price box and the full price: with the save out, answered, then added."""
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        self._add_to_the_price("7")
+        self._press_enter_in_the_sum()
+        read = [self._sum_read()]
+
+        end(save)
+        self.wait_until_idle()
+        read.append(self._sum_read())
+        self._press_add()
+
+        return [(box, price) for box, _, price, _ in [*read, self._sum_read()]]
+
+    @parameterized.expand(
+        [
+            ("stored", lambda save: save.continue_(), "0.00", "7.00"),
+            ("failed", dict(FAILED_POSTS)["server_error"], "5.00", "12.00"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_sum_typed_during_a_save_waits_in_its_box(self, _, end, answered, added):
+        self._open_insert_form_at_five()
+
+        read = self._add_while_a_save_is_out(end)
+
+        assert read == [("7", "5.00"), ("7", answered), ("", added)]
+
+    def _press_during_a_save_of_eight(self, press, end):
+        """The save sent with 8 left in the box, `press` made, then answered."""
+        self._open_insert_form_at_five()
+        self.page.locator("#id_total_sum").fill("8")
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        press(self)
+        end(save)
+        self.wait_until_idle()
+
+    @parameterized.expand([("button", _press_add), ("enter", _press_enter_in_the_sum)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_posted_sum_pressed_during_its_save_waits_in_its_box(self, _, press):
+        self._press_during_a_save_of_eight(press, lambda save: save.continue_())
+
+        assert self._stored_prices() == [500]
+        assert self._sum_read() == ("8", (False, False), "0.00", [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_press_during_a_failed_save_keeps_no_sum_from_the_next(self):
+        self._press_during_a_save_of_eight(
+            Expenses._press_add, dict(FAILED_POSTS)["server_error"]
+        )
+        self.page.unroute_all()
+
+        self._submit_new()
+
+        assert self._stored_prices() == [500]
+        assert self._sum_read() == ("", (False, False), "0.00", [])
+
+    def test_a_form_shut_before_its_script_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self.open(self._data_path())
+        script = self.hold_request("/expense_form*.js", self._press_the_add_pill)
+        self.page.locator("#add_price").wait_for()
+        self._press_escape()
+        self.page.locator("#add_price").wait_for(state="detached")
+
+        with self.page.expect_event("requestfinished"):
+            script.continue_()
+        self.page.unroute_all()
+        self.wait_until_idle()
+        self.wait_two_frames()
+        self._press_add_expense()
+        self._add_to_the_price("5")
+        self._add_to_the_price("5")
+
+        assert (errors, self._sum_read()[2]) == ([], "10.00")
 
     @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
     @time_machine.travel("1999-1-1 10:11:12")
@@ -332,7 +472,7 @@ class Expenses(Browser):
         self.wait_until_idle()
 
         assert self._stored_prices() == [500]
-        assert self._sum_read() == (left, (False, False), "0.0", [])
+        assert self._sum_read() == (left, (False, False), "0.00", [])
 
     @parameterized.expand(
         [
@@ -1154,7 +1294,7 @@ class Expenses(Browser):
         self.wait_until_idle()
         self.page.locator("#mainModal .invalid-feedback").first.wait_for()
 
-    # the first insert set the price back to 0.0
+    # the first insert set the price back to 0.00
     def _leave_a_refused_next_one(self):
         self._press_a_refused("#_new")
         self._press_escape()
@@ -1621,7 +1761,7 @@ class Expenses(Browser):
         self._fill_and_insert()
 
         assert self._insert_form_state() == {
-            "price": "0.0",
+            "price": "0.00",
             "quantity": "1",
             "remark": "",
             "exception": False,

@@ -687,6 +687,7 @@ LOG_OUT = "Išsiregistruoti"
 # Django's translated refusal of an empty required field
 REQUIRED = "Šis laukas yra privalomas."
 ENTER_THE_PRICE = "Įveskite kainą."
+PRICE_NOT_ADDED = "Kaina nepridėta: paspauskite „Pridėti“."
 # Django's translated placeholder of an unpicked select
 PICK = "- Pasirinkti -"
 # Django's translated refusal of a choice the field does not offer

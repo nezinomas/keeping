@@ -124,6 +124,9 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
     def _set_price_errors(self):
         # nobody types in it: its sum is what was added from the price above it
         message = _("Enter the price.")
+        if self.data.get(self.add_prefix("total_sum"), "").strip():
+            message = _('The price is not added: press "Add".')
+
         self.fields["price"].error_messages.update(required=message, min_value=message)
 
     def _initial_fields_values(self):
