@@ -457,6 +457,37 @@ class Expenses(Browser):
 
         assert (errors, self._sum_read()[2]) == ([], "10.00")
 
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_enter_in_the_sum_before_the_forms_script_waits_to_be_added(self):
+        ExpenseFactory(price=1280)
+        saves = []
+        self.page.on(
+            "request", lambda request: request.method == "POST" and saves.append(1)
+        )
+        self.open(self._data_path())
+        script = self.hold_request(
+            "/expense_form*.js", self.page.locator(".lead-cell__link").first.click
+        )
+        self.page.locator("#id_total_sum").fill("5")
+
+        self._press_enter_in_the_sum()
+        self.wait_two_frames()
+        early = (len(saves), self._sum_read())
+        with self.page.expect_event("requestfinished"):
+            script.continue_()
+        self.page.unroute_all()
+        self.wait_until_idle()
+        self.wait_two_frames()
+        self._press_enter_in_the_sum()
+        added = (len(saves), self._sum_read())
+        self._press_close_submit()
+
+        assert (early, added, self._stored_prices()) == (
+            (0, ("5", (False, False), "12.80", [])),
+            (0, ("", (False, False), "17.80", [])),
+            [1780],
+        )
+
     @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_stored_save_empties_the_sum_it_posted(self, _, held, left):

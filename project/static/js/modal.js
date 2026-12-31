@@ -517,11 +517,23 @@ function followASave() {
 }
 
 
+// Enter in the expense form's price box adds it, once expense_form.js has come with the
+// form; until then it would save the full price without it
+function keepEnterFromSavingThePrice() {
+    document.addEventListener('keypress', (event) => {
+        if (event.key === 'Enter' && event.target.matches('#id_total_sum')) {
+            event.preventDefault();
+        }
+    });
+}
+
+
 function initializeModals() {
     closeOnAWayOut();
     endAnAnsweredPress();
     drawTheLastPress();
     followASave();
+    keepEnterFromSavingThePrice();
 }
 
 document.addEventListener('DOMContentLoaded', initializeModals);
