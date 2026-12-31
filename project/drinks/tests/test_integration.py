@@ -1509,7 +1509,7 @@ class DrinksChartTooltip(Browser):
                     "rules": [HEAVY_DAY],
                     "tooltip": [
                         "Pirmadienis",
-                        "● Vartojimo dienų dalis: 1.9 %",
+                        "● Vartojimo dienų dalis: 1,9 %",
                         "● Vienai vartojimo dienai: 4 Std Av",
                     ],
                 },
@@ -1530,10 +1530,10 @@ class DrinksChartTooltip(Browser):
                     "tooltip": [
                         "Sausis",
                         "1999",
-                        "● Vartojimo dienų dalis: 3.2 %",
+                        "● Vartojimo dienų dalis: 3,2 %",
                         "● Vienai vartojimo dienai: 4 Std Av",
                         "Apjungti 1998–1999 m.",
-                        "● Vartojimo dienų dalis: 4.8 %",
+                        "● Vartojimo dienų dalis: 4,8 %",
                         "● Vienai vartojimo dienai: 6 Std Av",
                     ],
                 },
@@ -1553,6 +1553,21 @@ class DrinksChartTooltip(Browser):
         self.wait_until_idle()
 
         assert self.read_chart(container, FIRST_READING) == expected
+
+    # the same Monday, 1 of 1999's 52
+    def test_a_profile_reads_the_decimal_mark_of_the_journals_language(self):
+        DrinkFactory(date=date(1999, 1, 4), stdav=4)
+        Journal.objects.update(lang="en")
+        self.open("/drinks/")
+        self.click_tab("habits")
+
+        tooltip = self.read_chart("chart-weekday-container", FIRST_READING)["tooltip"]
+
+        assert tooltip == [
+            "Monday",
+            "● Drinking-day rate: 1.9 %",
+            "● Per drinking day: 4 Std Av",
+        ]
 
     # over January's 31 days: 186 Std Av of beer is 37 200 ml, 1200 a day and 74.4
     # bottles of 500 ml; 46.5 Std Av is 1.5 a day
