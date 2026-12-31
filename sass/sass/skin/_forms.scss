@@ -5,7 +5,7 @@
 
 // A form's controls; top-level, because #mainModal sits outside `.paper-skin`.
 
-$field-height: 54px;
+$field-height: 3.375rem;
 $field-inset: 0.75rem;
 // past the frame's own line
 $text-inset: calc($field-inset + 1px);
