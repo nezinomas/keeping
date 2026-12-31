@@ -1,6 +1,7 @@
 import re
 
 import pytest
+from django.utils import translation
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -235,16 +236,18 @@ def test_a_number_cell_draws_its_figure_as_it_is(number, cell):
 # a total the page's Alpine keeps (the import review's Lines total): drawn as the
 # server sums it, then as the expression, in cents, reads on the page
 @pytest.mark.parametrize(
-    "figure, text",
+    "language, figure, locale, text",
     [
-        pytest.param(1234, "12,34", id="figure"),
-        pytest.param(0, NOTHING, id="reads-0"),
+        pytest.param("lt", 1234, "de-DE", "12,34", id="figure"),
+        pytest.param("lt", 0, "de-DE", NOTHING, id="reads-0"),
+        pytest.param("en", 1234, "en", "12.34", id="english"),
     ],
 )
-def test_a_live_cell_hands_its_figure_to_the_page(figure, text):
-    content = _drawn(
-        '<c-figure-cell :value="figure" live="linesTotal" />', figure=figure
-    )
+def test_a_live_cell_hands_its_figure_to_the_page(language, figure, locale, text):
+    with translation.override(language):
+        content = _drawn(
+            '<c-figure-cell :value="figure" live="linesTotal" />', figure=figure
+        )
 
     assert re.findall(
         r'<td\b[^>]* :data-cell="([^"]*)" data-cell="[^"]*">'
@@ -254,7 +257,7 @@ def test_a_live_cell_hands_its_figure_to_the_page(figure, text):
         (
             "linesTotal ? '' : 'empty'",
             # the attribute's own line break, valid between the call's arguments
-            "linesTotal ? (linesTotal / 100).toLocaleString('de-DE',\n "
+            f"linesTotal ? (linesTotal / 100).toLocaleString('{locale}',\n "
             "{minimumFractionDigits: 2, maximumFractionDigits: 2}) : "
             f"'{NOTHING}'",
             text,
