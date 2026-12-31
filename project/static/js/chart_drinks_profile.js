@@ -225,11 +225,13 @@ function drinksProfileTooltipBlock(group) {
     const heading = group.label ? `<br/><b>${group.label}</b>` : "";
     const lines = group.points.map(function (point) {
         const options = point.series.userOptions;
+        // -1: the decimals the figure has
+        const figure = Highcharts.numberFormat(point.y, -1);
         // a line's figure names no class: it is the tooltip's own ink
         const valueClass = options.valueClass ? ` class="${options.valueClass}"` : "";
         return `<br/><span style="color: ${options.dotColor}">●</span> `
             + `${options.metric}: <span${valueClass}>`
-            + `<b>${point.y} ${options.unit}</b></span>`;
+            + `<b>${figure} ${options.unit}</b></span>`;
     });
     return heading + lines.join("");
 }

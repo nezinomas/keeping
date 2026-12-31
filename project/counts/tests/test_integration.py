@@ -396,7 +396,7 @@ LABEL_AND_HOVER = """return c.series[0].points.filter(p => p.y).map(p => {
 FRACTIONS_AND_WHOLES = (
     (date(1999, 1, 1), 0.1),
     (date(1999, 1, 8), 0.35),
-    (date(1999, 3, 2), 1200),
+    (date(1994, 3, 1), 1200.5),
     (date(1998, 2, 2), 4.75),
     (date(1997, 4, 3), 0.1),
     (date(1997, 4, 10), 0.2),
@@ -411,46 +411,67 @@ class CountsChartFigures(Browser):
     @parameterized.expand(
         [
             (
+                "lt",
                 "years",
                 "history",
                 {
-                    "1995": "1.0",
+                    "1994": "1200,5",
+                    "1995": "1,0",
                     "1996": "165033",
                     "1997": "1",
-                    "1998": "4.8",
-                    "1999": "1200.5",
+                    "1998": "4,8",
+                    "1999": "0,5",
                 },
             ),
             (
+                "lt",
                 "weekdays",
                 "periodicity",
                 {
-                    "Pr": "4.8",
-                    "A": "1200",
+                    "Pr": "4,8",
+                    "A": "1200,5",
                     "Tr": "165033",
                     "K": "1",
-                    "Pn": "0.5",
-                    "Š": "1.0",
+                    "Pn": "0,5",
+                    "Š": "1,0",
                 },
             ),
             (
+                "lt",
                 "months",
                 "periodicity",
                 {
-                    "Saus.": "0.5",
-                    "Vas.": "4.8",
-                    "Kov.": "1200",
+                    "Saus.": "0,5",
+                    "Vas.": "4,8",
+                    "Kov.": "1200,5",
                     "Bal.": "1",
                     "Geg.": "165033",
-                    "Birž.": "1.0",
+                    "Birž.": "1,0",
+                },
+            ),
+            (
+                "en",
+                "weekdays",
+                "periodicity",
+                {
+                    "Mon": "4.8",
+                    "Tue": "1200.5",
+                    "Wed": "165033",
+                    "Thu": "1",
+                    "Fri": "0.5",
+                    "Sat": "1.0",
                 },
             ),
         ]
     )
-    def test_a_bar_reads_one_decimal_only_for_a_fraction(self, chart, tab, figures):
+    def test_a_bar_reads_one_decimal_only_for_a_fraction(
+        self, lang, chart, tab, figures
+    ):
         counter = CountTypeFactory()
         for day, quantity in FRACTIONS_AND_WHOLES:
             CountFactory(count_type=counter, date=day, quantity=quantity)
+        # after the factories, which write the journal's language
+        Journal.objects.update(lang=lang)
         self.open(counter_url("counts:index", counter))
         self.click_tab(tab)
 

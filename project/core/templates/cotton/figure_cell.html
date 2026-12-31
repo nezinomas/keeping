@@ -11,7 +11,7 @@
 {% elif "percent" in attrs %}{% if value and not percent|percent_state %} data-sign="{{ value|sign }}"{% endif %}
 {% elif signed and value or worth_check and value %} data-sign="{{ value|sign }}"
 {% endif %}
-{# live: the page's Alpine expression, in cents, that redraws the value (de-DE: the server's "." and ",") #}
+{# live: the page's Alpine expression, in cents, that redraws the value (de-DE on a Lithuanian page: a browser's lt groups by a space) #}
 {% if live %} :data-cell="{{ live }} ? '' : 'empty'"{% endif %}
 {% if worth_check %}
 {% elif empty %} data-cell="empty"
@@ -30,7 +30,7 @@
 {% elif drawn %}{{ drawn }}
 {% elif worth_check == "match" %}<i class="bi bi-check-lg" role="img" aria-label="{% translate 'Matches' %}"></i>
 {% elif worth_check and not value %}0
-{% elif live %}<span x-text="{{ live }} ? ({{ live }} / 100).toLocaleString('de-DE',
+{% elif live %}{% get_current_language as language %}<span x-text="{{ live }} ? ({{ live }} / 100).toLocaleString('{% if language == "lt" %}de-DE{% else %}en{% endif %}',
  {minimumFractionDigits: 2, maximumFractionDigits: 2}) : '{% empty_mark %}'">{{ value|price|cellformat }}</span>
 {% else %}{{ value|price|cellformat }}
 {% endif %}</td>

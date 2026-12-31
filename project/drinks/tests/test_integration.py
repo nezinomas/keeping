@@ -12,6 +12,7 @@ from ...core.tests.browser import (
     Browser,
 )
 from ...core.tests.utils import NOT_OPENED, NOT_SAVED, UNSURE
+from ...journals.models import Journal
 from ...users.models import User
 from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -1370,8 +1371,9 @@ class DrinksLimitRule(Browser):
     # the Overview's axis over the Limit of 150; over 1999's 365 days the average is 200
     @parameterized.expand(
         [
-            ("trends", "chart-trend-container", "beer", 1, False, []),
+            ("lt", "trends", "chart-trend-container", "beer", 1, False, []),
             (
+                "lt",
                 "trends",
                 "chart-trend-container",
                 "beer",
@@ -1380,6 +1382,7 @@ class DrinksLimitRule(Browser):
                 [[0, 150, "Riba: 150"]],
             ),
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "beer",
@@ -1388,6 +1391,7 @@ class DrinksLimitRule(Browser):
                 [[0, 200, "Vidurkis: 200"]],
             ),
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "beer",
@@ -1396,6 +1400,7 @@ class DrinksLimitRule(Browser):
                 [[0, 150, "Riba: 150"], [0, 200, "Vidurkis: 200"]],
             ),
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "beer",
@@ -1405,6 +1410,7 @@ class DrinksLimitRule(Browser):
             ),
             # Std Av keeps its decimal: 150 ml of beer is 0.75, 365 over 365 days 1
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "stdav",
@@ -1412,14 +1418,34 @@ class DrinksLimitRule(Browser):
                 True,
                 [[0, 0.75, "Riba: 0,8"], [0, 1, "Vidurkis: 1,0"]],
             ),
+            (
+                "en",
+                "index",
+                "chart-overview-container",
+                "stdav",
+                365,
+                True,
+                [[0, 0.75, "Limit: 0.8"], [0, 1, "Average: 1.0"]],
+            ),
+            (
+                "en",
+                "index",
+                "chart-overview-container",
+                "beer",
+                1825,
+                False,
+                [[0, 1000, "Average: 1,000"]],
+            ),
         ]
     )
     def test_a_chart_draws_its_rules_the_limit_only_with_a_drink_target(
-        self, tab, container, drink_type, stdav, has_target, expected
+        self, lang, tab, container, drink_type, stdav, has_target, expected
     ):
         DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
         if has_target:
             DrinkTargetFactory(year=1999, quantity=150)
+        # after the factories, which write the journal's language
+        Journal.objects.update(lang=lang)
         self.open(f"/drinks/drink_type/{drink_type}/")
         self.click_tab(tab)
 
@@ -1483,7 +1509,7 @@ class DrinksChartTooltip(Browser):
                     "rules": [HEAVY_DAY],
                     "tooltip": [
                         "Pirmadienis",
-                        "● Vartojimo dienų dalis: 1.9 %",
+                        "● Vartojimo dienų dalis: 1,9 %",
                         "● Vienai vartojimo dienai: 4 Std Av",
                     ],
                 },
@@ -1504,10 +1530,10 @@ class DrinksChartTooltip(Browser):
                     "tooltip": [
                         "Sausis",
                         "1999",
-                        "● Vartojimo dienų dalis: 3.2 %",
+                        "● Vartojimo dienų dalis: 3,2 %",
                         "● Vienai vartojimo dienai: 4 Std Av",
                         "Apjungti 1998–1999 m.",
-                        "● Vartojimo dienų dalis: 4.8 %",
+                        "● Vartojimo dienų dalis: 4,8 %",
                         "● Vienai vartojimo dienai: 6 Std Av",
                     ],
                 },
@@ -1527,6 +1553,21 @@ class DrinksChartTooltip(Browser):
         self.wait_until_idle()
 
         assert self.read_chart(container, FIRST_READING) == expected
+
+    # the same Monday, 1 of 1999's 52
+    def test_a_profile_reads_the_decimal_mark_of_the_journals_language(self):
+        DrinkFactory(date=date(1999, 1, 4), stdav=4)
+        Journal.objects.update(lang="en")
+        self.open("/drinks/")
+        self.click_tab("habits")
+
+        tooltip = self.read_chart("chart-weekday-container", FIRST_READING)["tooltip"]
+
+        assert tooltip == [
+            "Monday",
+            "● Drinking-day rate: 1.9 %",
+            "● Per drinking day: 4 Std Av",
+        ]
 
     # over January's 31 days: 186 Std Av of beer is 37 200 ml, 1200 a day and 74.4
     # bottles of 500 ml; 46.5 Std Av is 1.5 a day

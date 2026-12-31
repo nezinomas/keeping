@@ -1875,8 +1875,10 @@ class Expenses(Browser):
     def _type_price(self, line, value):
         self.page.locator(f'[name="form-{line}-price"]').fill(value)
 
-    def _open_the_review(self, shop):
+    def _open_the_review(self, shop, lang="lt"):
         AccountFactory()
+        # after the factory, which writes the journal's language
+        Journal.objects.update(lang=lang)
         self.open(reverse("expenses:import"))
         self._read_the_receipt(shop)
 
@@ -2263,6 +2265,19 @@ class Expenses(Browser):
         self.wait_until_idle()
 
         assert self._review_totals() == ("30.000.011,62", "", [True])
+
+    # Barbora's 71,35 with its 2,80 line typed anew
+    def test_the_lines_total_reads_the_separators_of_the_journals_language(self):
+        self._open_the_review("barbora", "en")
+        total = self.page.locator("#review tfoot span")
+        drawn = (total.is_visible(), total.inner_text())
+
+        self._type_price(1, "1165.95")
+
+        assert (drawn, (total.is_visible(), total.inner_text())) == (
+            (True, "71.35"),
+            (True, "1,234.50"),
+        )
 
     # Q382: htmx gives the focus back by id; the sticky head's placeholder keeps none
     def test_a_keyboard_sort_on_a_type_header_keeps_its_focus(self):
