@@ -195,11 +195,15 @@ class CountsIntegrationTests(Browser):
         _open_the_new_counter_form(self)
         self.page.locator("#id_title").fill("-AAA-")
         held = []
-        self.page.route(
-            f"**{reverse('counts:menu')}",
-            lambda route: held.append((route, route.fetch())),
-            times=1,
-        )
+
+        # no times=1: as a page's only route goes, a request sent just then hangs
+        def hold_the_first(route):
+            if held:
+                route.fallback()
+            else:
+                held.append((route, route.fetch()))
+
+        self.page.route(f"**{reverse('counts:menu')}", hold_the_first)
         with self.page.expect_request(f"**{reverse('counts:menu')}"):
             self.page.locator("#_close").click()
 
