@@ -108,10 +108,9 @@ Highcharts.theme = {
 // Apply the theme
 Highcharts.setOptions(Highcharts.theme);
 
-// Set decimal point format
+// The separators of the page's language, as the server writes its figures
 Highcharts.setOptions({
-    lang: {
-        thousandsSep: ".",
-        decimalPoint: ",",
-    }
+    lang: document.documentElement.lang === "lt"
+        ? { thousandsSep: ".", decimalPoint: "," }
+        : { thousandsSep: ",", decimalPoint: "." },
 });
