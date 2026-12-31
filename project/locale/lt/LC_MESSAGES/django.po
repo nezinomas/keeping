@@ -86,7 +86,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
 #: .\project\bookkeeping\services\no_incomes.py:105
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:122
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:139
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
 #: .\project\journals\forms.py:57 .\project\savings\views.py:25
@@ -110,7 +110,7 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\chart_summary.py:127
 #: .\project\bookkeeping\services\detailed\presenters.py:90
 #: .\project\bookkeeping\services\index\presenters.py:222
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:121
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:138
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94

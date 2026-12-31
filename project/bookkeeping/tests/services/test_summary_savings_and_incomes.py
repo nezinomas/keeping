@@ -116,6 +116,29 @@ def test_a_year_row_holds_its_sums_their_share_and_if_it_earned(
     assert _figures(rows) == expected
 
 
+# B32: each year's (incomes, savings), then its share on the bar and in the tooltip
+SHARE_YEARS = [
+    # 77.000 / 3.200 = 24,0625 %
+    ((1996, 320_000, 77_000), ("24%", "24,1%")),
+    ((1997, 100_000, 0), ("", "")),
+    ((1998, 0, 30_000), ("", "")),
+    ((1999, 100_000, 400), ("< 1%", "0,4%")),
+    ((2000, 100_000, 99_700), ("> 99%", "99,7%")),
+    ((2001, 100_000, 120_000), ("120%", "120,0%")),
+]
+
+
+def test_each_year_says_its_share_whole_and_to_one_decimal():
+    years = [year for year, _ in SHARE_YEARS]
+
+    rows = _service(*_year_sums(*years), range(1996, 2002)).chart_data(ALL, RUNNING)
+
+    assert [
+        ((row.year, row.incomes, row.savings), (row.share_label, row.share_figure))
+        for row in rows
+    ] == SHARE_YEARS
+
+
 ELEVEN_YEARS = list(range(1991, 2002))
 
 

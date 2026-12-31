@@ -513,8 +513,11 @@ _Avoid_: Share (Detailed's), types chart
 
 **Saved chart**:
 *Pajamos ir taupymas*' chart, one pane on the money axis: each year's incomes, the
-light tint, with its Savings inside it, the heavy tint (Q21.3). It draws no share: the
-Cards read it (Q25.1).
+light tint, with its Savings inside it, the heavy tint (Q21.3). Just above the Savings
+it prints the year's Saved share, a whole percent (`< 1%` and `> 99%` at the ends),
+and the tooltip says it to one decimal on a line of its own, *Dalis* (B32, Q23.1); a
+year with no Savings or no incomes has none, and under 30 px a year the tooltip alone
+says it.
 _Avoid_: savings chart, Fund chart (Taupymas')
 
 **Fund chart**:

@@ -302,6 +302,15 @@ def _summary_years():
         ExpenseFactory(date=date(year, 1, 1), price=50000 + year)
 
 
+def _savings_each_year():
+    """1.000,00 of incomes and 250,00 of savings in each of the 12 years up to
+    today's."""
+    fund = SavingTypeFactory(title="Fondas A")
+    for year in range(date.today().year - 11, date.today().year + 1):
+        IncomeFactory(date=date(year, 1, 1), price=100000)
+        buy(fund, 25000, when=date(year, 1, 1))
+
+
 def _monthly_incomes():
     """1998 over 12 months: 1.200,00 of salary is 100 a month, and with 1.200,00 other
     all incomes are 200; 1999 over its 6 months reached: 720,00 of salary is 120, with
@@ -2767,7 +2776,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                     ["Kita", [100, 200, 300], []],
                 ],
             ),
-            # Q39: incomes alone, savings alone, neither; Q25.1: no share
+            # Q39: incomes alone, savings alone, neither; B32: a share where both
             (
                 "saved",
                 _saved_years,
@@ -2775,7 +2784,7 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 SUMMARY_FIGURES,
                 [
                     ["Pajamos", [0, 1000, 2000, 0], []],
-                    ["Taupymas", [0, 0, 500, 300], []],
+                    ["Taupymas", [0, 0, 500, 300], ["25%"]],
                 ],
             ),
             # A2, A9: a bar as high as its Value, a loss year's fill stopped at it and
@@ -2877,7 +2886,23 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 _saved_years,
                 "chart-saved-container",
                 tooltip_at(2) + " return tip;",
-                ["1998", "Pajamos: 2.000€", "Taupymas: 500€"],
+                ["1998", "Pajamos: 2.000€", "Taupymas: 500€", "Dalis: 25,0%"],
+            ),
+            (
+                "tooltip_saved_savings_hidden",
+                _saved_years,
+                "chart-saved-container",
+                "c.series[1].setVisible(false);"
+                " c.tooltip.refresh([c.series[0].points[2]]);"
+                f"{TIP_LINES} return tip;",
+                ["1998", "Pajamos: 2.000€"],
+            ),
+            (
+                "tooltip_saved_no_incomes",
+                _saved_years,
+                "chart-saved-container",
+                tooltip_at(3) + " return tip;",
+                ["1999", "Pajamos: 0€", "Taupymas: 300€"],
             ),
             # Q25.1: one pane, the money axis
             (
@@ -2909,6 +2934,14 @@ class BookkeepingMonthDetailedAndSummary(_Webtest):
                 "chart-balance-container",
                 _as_opened,
                 [[], [], []],
+            ),
+            (
+                "saved_shares_crowded",
+                _savings_each_year,
+                360,
+                "chart-saved-container",
+                _as_opened,
+                [[], []],
             ),
             (
                 "shares_wider_than_bars",
