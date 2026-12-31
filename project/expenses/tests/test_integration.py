@@ -24,6 +24,7 @@ from ...core.tests.utils import (
     REQUIRED,
     STALE,
     TWO_DECIMALS,
+    UNSURE,
 )
 from ...journals.models import Journal
 from ..models import Expense, ExpenseName
@@ -1531,7 +1532,7 @@ class Expenses(Browser):
     @parameterized.expand(
         [
             ("stale_token", _change_the_csrf_cookie, [STALE]),
-            ("server_error", _fail_each_save, []),
+            ("server_error", _fail_each_save, [UNSURE]),
         ]
     )
     @time_machine.travel("1999-1-1 10:11:12")

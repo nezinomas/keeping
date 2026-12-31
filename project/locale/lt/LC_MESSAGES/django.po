@@ -620,6 +620,7 @@ msgid "Undo"
 msgstr "Atšaukti"
 
 #: .\project\books\templates\books\reading_shelf.html
+#: templates/base.html
 msgid "Could not save. Try again."
 msgstr "Nepavyko išsaugoti. Bandykite dar kartą."
 
@@ -750,7 +751,7 @@ msgstr "Įrašyti"
 #: .\project\counts\templates\counts\tab_data.html:10
 #: .\project\drinks\forms.py:40 .\project\drinks\forms.py:127
 #: .\project\drinks\services\index_tab.py:150
-#: .\project\drinks\templates\drinks\includes\quick_add.html:74
+#: .\project\drinks\templates\drinks\includes\quick_add.html:85
 #: .\project\drinks\templates\drinks\tab_data.html:12
 msgid "Quantity"
 msgstr "Kiekis"
@@ -934,7 +935,7 @@ msgid "Clear"
 msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
-#: .\project\drinks\templates\drinks\includes\quick_add.html:88
+#: .\project\drinks\templates\drinks\includes\quick_add.html:99
 #: core/templates/cotton/quick_add.html
 msgid "Add"
 msgstr "Pridėti"
@@ -1599,11 +1600,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:93 .\project\templates\nav_more.html:3
+#: .\project\drinks\templates\drinks\includes\quick_add.html:104 .\project\templates\nav_more.html:3
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:104
+#: .\project\drinks\templates\drinks\includes\quick_add.html:115
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -2125,12 +2126,12 @@ msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:73
+#: .\project\templates\base.html:74
 #: .\project\templates\phone_menu.html:26
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:74
+#: .\project\templates\base.html:75
 #: .\project\templates\phone_menu.html:25
 #: .\project\users\templates\users\password_reset_confirm.html:14
 #: .\project\users\views.py:169
@@ -3124,6 +3125,15 @@ msgstr "Meniu"
 #: core/templates/cotton/modal_stale.html
 msgid "Reload the page and try again"
 msgstr "Perkraukite puslapį ir bandykite dar kartą"
+
+#: templates/base.html
+msgid "It may or may not be saved. Check the list before trying again."
+msgstr ""
+"Nežinia, ar išsaugota. Prieš bandydami dar kartą patikrinkite sąrašą."
+
+#: templates/base.html
+msgid "Could not open. Try again."
+msgstr "Nepavyko atidaryti. Bandykite dar kartą."
 
 #: core/templates/core/modal_image.html
 msgid "Loading the image…"

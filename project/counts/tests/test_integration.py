@@ -244,6 +244,23 @@ class CountsIntegrationTests(Browser):
             (counter_url("counts:index", CountType.objects.get()), "-XXX-")
         ]
 
+    # stored, it would open; its page unopened, the menu alone can show it
+    def test_a_counters_page_lists_one_whose_save_got_no_answer(self):
+        self.open_at(counter_url("counts:index", CountTypeFactory(title="-AAA-")), 1500)
+        _open_the_new_counter_form(self)
+        CountTypeFactory(title="-XXX-")
+        self.page.route(f"**{reverse('counts:type_new')}", lambda route: route.abort())
+        self.page.locator("#id_title").fill("-XXX-")
+        self.page.locator("#_close").click()
+        self.wait_until_idle()
+
+        self.page.keyboard.press("Escape")
+        # the menu loads on the dialog's close event, which waits for a frame
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
+        self.wait_until_idle()
+
+        assert [title for _, title in _links(self, NAVBAR_MENU)] == ["-AAA-", "-XXX-"]
+
     def test_the_delete_button_waits_for_the_counter_s_title(self):
         CountTypeFactory(title="-XXX-")
         self.open("/counts/")

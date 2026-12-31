@@ -21,6 +21,16 @@
              this.open = false;
              this.updateQuantity();
          },
+         notSaved(ctx) {
+             const failure = failureOf(ctx);
+             this.refusal = '';
+             if (failure === 'unsure') readTheListsAnew();
+             // the page's own line names a stale token
+             if (failure === 'stale') return;
+             if (!this.open) return showOnThePage('save', failure);
+             const isRefused = failure === 'refused' && ctx.response.status === 422;
+             this.refusal = isRefused ? ctx.text : failureWords(failure);
+         },
          cleaned(text) {
              return text.replace(/,/g, '.').replace(/[\s€]/g, '');
          },
@@ -45,8 +55,9 @@
               hx-sync="this:drop"
               {# a second click on the sheet as it fades out would add a second drink #}
               @htmx:before:request="open || $event.preventDefault()"
-              {# a stale token or a failure answers with a whole page #}
-              hx-on::after:request="const { response, text } = event.detail.ctx, sheet = Alpine.$data(this); if (response.raw.ok) { sheet.drinkSaved(); } else { sheet.refusal = response.status === 422 ? text : ''; }">
+              hx-on::after:request="const { ctx } = event.detail, { response } = ctx, sheet = Alpine.$data(this); if (response.raw.ok) { sheet.drinkSaved(); } else { sheet.notSaved(ctx); }"
+              {# *More*'s failed opening bubbles here too #}
+              hx-on::error="const { ctx } = event.detail; if (ctx?.sourceElement === this) Alpine.$data(this).notSaved(ctx)">
             {% csrf_token %}
 
             <div class="select-wrapper quick-add__day">

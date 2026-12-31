@@ -40,7 +40,7 @@
     @include kinds.alert;
 }
 
-// The page's line once a save's token is refused. Sticky, not fixed: at the page's top it
+// The page's line once a save or an opening fails. Sticky, not fixed: at the page's top it
 // pushes the menu down, where a fixed one would cover it.
 .page-stale {
     position: sticky;
