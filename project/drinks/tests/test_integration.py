@@ -658,12 +658,16 @@ class DrinksQuickAdd(Browser):
 
     @parameterized.expand(
         [
-            ("typed", lambda _: None),
+            ("typed", False, lambda _: None),
+            ("typed_on_a_phone", True, lambda _: None),
             # dropped while the first drink is out
-            ("entered_too_soon", _enter_the_amount),
+            ("entered_too_soon", False, _enter_the_amount),
         ]
     )
-    def test_a_late_drink_leaves_the_sheet_opened_again_with_the_amount(self, _, act):
+    def test_a_late_drink_leaves_the_sheet_opened_again_with_the_amount(
+        self, _, touch, act
+    ):
+        self.cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": touch})
         self._open_the_sheet()
         held = self._open_the_sheet_again_before_the_answer()
         self.quantity.fill("7")
@@ -677,6 +681,29 @@ class DrinksQuickAdd(Browser):
             ),
             Drink.objects.count(),
         ) == ([True, "7", True], 1)
+
+    @parameterized.expand(
+        [("refused", 422, "Per daug.", "Per daug."), ("unsure", 500, "error", UNSURE)]
+    )
+    def test_a_late_failure_is_told_in_the_sheet_opened_again(
+        self, _, status, body, words
+    ):
+        self._open_the_sheet()
+        held = self._open_the_sheet_again_before_the_answer()
+        self.quantity.fill("7")
+
+        held.fulfill(status=status, body=body)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        line = self.page.locator(".quick-add__refusal")
+        assert (
+            self.add.is_visible(),
+            self.quantity.input_value(),
+            line.is_visible(),
+            line.text_content(),
+            self.page.locator(".page-stale:not([hidden])").all_inner_texts(),
+        ) == (True, "7", True, words, [])
 
     def test_enter_after_a_late_drink_adds_the_next_one(self):
         self._open_the_sheet()
