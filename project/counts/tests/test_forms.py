@@ -6,9 +6,11 @@ import pytest
 from ...core.tests.utils import (
     EXPANDS,
     NO_LATIN_LETTER_OR_DIGIT,
+    NOT_A_NUMBER,
     OPTIONS,
     PICK,
     REQUIRED,
+    at_least,
     field_value,
     slug_taken,
 )
@@ -94,8 +96,8 @@ def test_form_saves_its_data_for_its_user(main_user, form_class, make):
 
 @pytest.mark.parametrize(
     "typed, stored",
-    [("2,5", 2.5), ("2.5", 2.5), ("1 500,50", 1500.5)],
-    ids=["comma", "point", "thousands_space"],
+    [("2,5", 2.5), ("2.5", 2.5), (" 1 0,50", 10.5), ("100", 100)],
+    ids=["comma", "point", "spaces", "at_the_limit"],
 )
 def test_count_quantity_is_stored_as_typed(main_user, typed, stored):
     data, _ = _count_data()
@@ -104,6 +106,22 @@ def test_count_quantity_is_stored_as_typed(main_user, typed, stored):
 
     assert form.errors == {}
     assert form.save().quantity == stored
+
+
+@pytest.mark.parametrize(
+    "typed, error",
+    [
+        pytest.param("0", at_least("0.1"), id="zero"),
+        pytest.param("-1", at_least("0.1"), id="below_zero"),
+        pytest.param("1.500,50", NOT_A_NUMBER, id="two_marks"),
+    ],
+)
+def test_an_unusable_count_quantity_is_refused(main_user, typed, error):
+    data, _ = _count_data()
+
+    form = CountForm(user=main_user, today=TODAY, data={**data, "quantity": typed})
+
+    assert form.errors == {"quantity": [error]}
 
 
 @pytest.mark.parametrize("year", [1996, 2000])

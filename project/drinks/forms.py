@@ -4,7 +4,12 @@ from django.template.loader import render_to_string
 from django.utils.translation import gettext as _
 
 from ..core.lib.date import set_date_with_user_year
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import (
+    CommaFloatField,
+    MaxQuantityValidator,
+    date_field,
+    pin,
+)
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.mixins.forms import OneTargetAYearMixin, UserTodayMixin, YearBetweenMixin
 from .lib.drink_quantity import DrinkQuantity
@@ -12,13 +17,20 @@ from .lib.drinks_options import MAX_BOTTLES
 from .models import Drink, DrinkTarget
 from .services.model_services import DrinkModelService, DrinkTargetModelService
 
+# of the figure typed, be it pieces, millilitres or Std Av
+QUANTITY_MAX = 10_000
+
+
+class QuantityField(CommaFloatField):
+    default_validators = [MaxQuantityValidator(QUANTITY_MAX)]
+
 
 class DrinkForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
     class Meta:
         model = Drink
         fields = ["user", "date", "stdav", "option"]
 
-        field_classes = {"stdav": CommaFloatField}
+        field_classes = {"stdav": QuantityField}
 
     field_order = ["date", "option", "stdav"]
 
@@ -81,6 +93,9 @@ class QuickAddForm(DrinkForm):
     @property
     def refusal(self) -> str:
         """Why an invalid form was refused, in one line."""
+        if self.has_error("stdav", "max_value"):
+            return self.errors["stdav"][0]
+
         # the validator's own words name a least amount in Std Av, whatever was typed
         if "stdav" in self.errors:
             return _("Quantity must be greater than zero.")
@@ -98,7 +113,7 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         widgets = {
             "year": YearPickerWidget(),
         }
-        field_classes = {"quantity": CommaFloatField}
+        field_classes = {"quantity": QuantityField}
 
     field_order = ["year", "drink_type", "quantity"]
 

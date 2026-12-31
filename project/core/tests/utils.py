@@ -895,6 +895,14 @@ def view_for(rf, user, view_class, path="/", **kwargs):
     return setup_view(view_class(), request, **kwargs)
 
 
+def quantity_at_most(limit, lang="lt"):
+    """A quantity field's refusal of an amount over `limit`."""
+    return {
+        "lt": f"Kiekis negali būti didesnis nei {limit}.",
+        "en": f"The quantity cannot be more than {limit}.",
+    }[lang]
+
+
 def at_least(limit):
     """Django's `MinValueValidator` message, as the Lithuanian locale words it."""
     return f"Įsitikinkite, kad reikšmė yra didesnė arba lygi {limit}."

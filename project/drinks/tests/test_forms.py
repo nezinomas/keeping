@@ -179,6 +179,17 @@ def test_drink_form_saves_the_users_drink(
     )
 
 
+@pytest.mark.parametrize("qty", ["0", "-1"], ids=["zero", "below_zero"])
+def test_drink_quantity_must_be_at_least_a_tenth(main_user, qty):
+    form = DrinkForm(
+        user=main_user,
+        today=TODAY,
+        data={"date": "1999-01-01", "option": "beer", "stdav": qty},
+    )
+
+    assert form.errors == {"stdav": [at_least("0.1")]}
+
+
 @pytest.mark.parametrize("year", [1997, 2001])
 def test_drink_invalid_date(main_user, year):
     main_user.journal.first_record = date(1998, 5, 5)

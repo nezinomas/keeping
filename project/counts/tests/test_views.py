@@ -29,6 +29,7 @@ from ...core.tests.utils import (
     count_queries,
     delete_question,
     element,
+    field_errors,
     field_value,
     form_posts_to,
     head_cells,
@@ -40,6 +41,7 @@ from ...core.tests.utils import (
     panel_heads,
     paper_page_parts,
     popover_menus,
+    quantity_at_most,
     quick_add_bar,
     select_year,
     stat_cards,
@@ -137,6 +139,26 @@ def test_view_new_form_initial(client_logged, main_user):
         {"date": ("text", "1997-01-01"), "quantity": ("text", "1")},
         ["count_type"],
     )
+
+
+@pytest.mark.parametrize("lang", ["lt", "en"])
+@pytest.mark.parametrize("quantity", ["100,5", "9" * 60])
+def test_a_quantity_past_the_limit_is_refused_on_its_field(
+    client_logged, main_user, quantity, lang
+):
+    counter = CountTypeFactory(title=TITLE)
+    main_user.journal.lang = lang
+    main_user.journal.save()
+    data = {"date": "1999-01-01", "quantity": quantity, "count_type": counter.pk}
+
+    response = client_logged.post(counter_url("counts:new", counter), data)
+
+    content = response.content.decode()
+    assert (
+        field_errors(content),
+        field_value(content, "quantity"),
+        Count.objects.count(),
+    ) == ([("quantity", quantity_at_most(100, lang))], quantity, 0)
 
 
 def _post_new(client, count_type):

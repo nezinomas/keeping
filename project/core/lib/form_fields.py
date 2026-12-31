@@ -4,6 +4,7 @@ from datetime import date
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.forms.models import ModelChoiceIterator
 from django.template.defaultfilters import floatformat
 from django.utils.translation import gettext as _
@@ -48,6 +49,11 @@ class CommaFloatField(forms.FloatField):
             value = re.sub(r"[\s€]", "", value).replace(",", ".")
 
         return super().to_python(value)
+
+
+class MaxQuantityValidator(MaxValueValidator):
+    # the limit is a bare number: "10.000" typed back as the page groups it is a 10
+    message = _l("The quantity cannot be more than %(limit_value)s.")
 
 
 def validate_money(value):

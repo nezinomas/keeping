@@ -5,7 +5,14 @@ import pytest
 import time_machine
 from django.urls import reverse
 
-from ...core.tests.utils import ATTRIBUTE, OPTIONS, element, hook, parts_in_order
+from ...core.tests.utils import (
+    ATTRIBUTE,
+    OPTIONS,
+    element,
+    hook,
+    parts_in_order,
+    quantity_at_most,
+)
 from .. import models
 
 pytestmark = pytest.mark.django_db
@@ -58,6 +65,27 @@ pytestmark = pytest.mark.django_db
             ("beer", 6.25, date(2000, 1, 15)),
             id="no_date_takes_todays_day_in_the_header_year",
         ),
+        pytest.param(
+            "beer",
+            1999,
+            {"quantity": "10000", "option": "beer", "date": "1999-01-01"},
+            ("beer", 50, date(1999, 1, 1)),
+            id="at_the_limit",
+        ),
+        pytest.param(
+            "beer",
+            1999,
+            {"quantity": "500", "option": "beer", "date": "1999-01-01"},
+            ("beer", 2.5, date(1999, 1, 1)),
+            id="a_bottle_of_beer_in_ml",
+        ),
+        pytest.param(
+            "beer",
+            1999,
+            {"quantity": "150", "option": "wine", "date": "1999-01-01"},
+            ("wine", 1.6, date(1999, 1, 1)),
+            id="a_glass_of_wine_in_ml",
+        ),
     ],
 )
 @time_machine.travel("1999-01-15")
@@ -86,6 +114,9 @@ def test_quick_add_post_stores_the_drink(
         pytest.param({"quantity": "-5"}, id="negative"),
         # as the box posts a typed 1.500,50
         pytest.param({"quantity": "1.500.50"}, id="two_marks"),
+        pytest.param({"quantity": "inf"}, id="infinite"),
+        pytest.param({"quantity": "nan"}, id="not_a_number"),
+        pytest.param({"quantity": "9" * 400}, id="too_long_for_a_float"),
     ],
 )
 def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
@@ -99,6 +130,33 @@ def test_quick_add_post_unusable_quantity_returns_422(quantity, client_logged):
         response.content.decode("utf-8"),
         models.Drink.objects.count(),
     ) == (422, "Kiekis turi būti didesnis už nulį.", 0)
+
+
+@pytest.mark.parametrize("lang", ["lt", "en"])
+@pytest.mark.parametrize("quantity", ["10000,5", "9" * 60])
+@pytest.mark.parametrize(
+    "day",
+    [
+        pytest.param("1999-01-01", id="a_day_in_range"),
+        # the quantity's refusal is the one told, as for an unusable quantity
+        pytest.param("1980-01-01", id="a_day_refused_too"),
+    ],
+)
+@time_machine.travel("1999-01-15")
+def test_quick_add_post_past_the_limit_names_the_limit(
+    client_logged, main_user, day, quantity, lang
+):
+    main_user.journal.lang = lang
+    main_user.journal.save()
+    data = {"option": "beer", "date": day, "quantity": quantity}
+
+    response = client_logged.post(reverse("drinks:quick_add"), data)
+
+    assert (
+        response.status_code,
+        response.content.decode("utf-8"),
+        models.Drink.objects.count(),
+    ) == (422, quantity_at_most(10000, lang), 0)
 
 
 @time_machine.travel("2010-01-15")

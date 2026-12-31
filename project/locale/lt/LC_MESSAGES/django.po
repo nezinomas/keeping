@@ -324,11 +324,11 @@ msgid "Fees"
 msgstr "Mokesčiai"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:29
-#: .\project\counts\forms.py:47
+#: .\project\counts\forms.py:58
 #: .\project\counts\templates\counts\tab_data.html:9
 #: .\project\debts\forms.py:42
 #: .\project\debts\templates\debts\tab_debts.html:8 .\project\debts\templates\debts\tab_returns.html:8
-#: .\project\drinks\forms.py:38
+#: .\project\drinks\forms.py:50
 #: .\project\drinks\templates\drinks\tab_data.html:10
 #: .\project\expenses\forms.py:154
 #: .\project\incomes\forms.py:37
@@ -476,7 +476,7 @@ msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
 #: .\project\books\forms.py:82
-#: .\project\drinks\forms.py:126
+#: .\project\drinks\forms.py:141
 msgid "Year"
 msgstr "Metai"
 
@@ -552,7 +552,7 @@ msgstr "Baigta skaityti"
 
 #: .\project\books\forms.py:29
 #: .\project\books\templates\books\book_list.html:10
-#: .\project\counts\forms.py:62 .\project\expenses\forms.py:205
+#: .\project\counts\forms.py:73 .\project\expenses\forms.py:205
 #: .\project\plans\templates\cotton\plans_table.html:13
 msgid "Title"
 msgstr "Pavadinimas"
@@ -576,7 +576,7 @@ msgstr "Autorius"
 msgid "Remark"
 msgstr "Pastaba"
 
-#: .\project\core\lib\form_fields.py:79
+#: .\project\core\lib\form_fields.py:85
 #, python-format
 msgid "Year must be between %(year1)s and %(year2)s"
 msgstr "Metai turi būti tarp %(year1)s ir %(year2)s"
@@ -751,9 +751,9 @@ msgid "Insert"
 msgstr "Įrašyti"
 
 #: .\project\core\lib\calendar_grid.py:156
-#: .\project\counts\forms.py:48
+#: .\project\counts\forms.py:59
 #: .\project\counts\templates\counts\tab_data.html:10
-#: .\project\drinks\forms.py:40 .\project\drinks\forms.py:127
+#: .\project\drinks\forms.py:52 .\project\drinks\forms.py:142
 #: .\project\drinks\services\index_tab.py:150
 #: .\project\drinks\templates\drinks\includes\quick_add.html:136
 #: .\project\drinks\templates\drinks\tab_data.html:12
@@ -1156,7 +1156,7 @@ msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\counts\forms.py:49 .\project\counts\views.py:183
+#: .\project\counts\forms.py:60 .\project\counts\views.py:183
 msgctxt "counter form"
 msgid "Counter"
 msgstr "Skaitiklis"
@@ -1248,7 +1248,7 @@ msgstr "Skolos grąžinimas"
 msgid "Delete debt return"
 msgstr "Trinti skolos grąžinimą"
 
-#: .\project\drinks\forms.py:39 .\project\drinks\forms.py:128
+#: .\project\drinks\forms.py:51 .\project\drinks\forms.py:143
 msgid "Drink type"
 msgstr "Gėrimo tipas"
 
@@ -1257,11 +1257,11 @@ msgstr "Gėrimo tipas"
 msgid "%(year)s already has a goal."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\drinks\forms.py:183
+#: .\project\drinks\forms.py:198
 msgid "Years must be in order"
 msgstr "Metai turi būti didėjimo tvarka"
 
-#: .\project\drinks\forms.py:214
+#: .\project\drinks\forms.py:229
 msgid "Years must be different"
 msgstr "Metai turi būti skirtingi"
 
@@ -2433,6 +2433,11 @@ msgid "The amount cannot be more than %(limit)s."
 msgstr "Suma negali būti didesnė nei %(limit)s."
 
 #: core/lib/form_fields.py
+#, python-format
+msgid "The quantity cannot be more than %(limit_value)s."
+msgstr "Kiekis negali būti didesnis nei %(limit_value)s."
+
+#: core/lib/form_fields.py
 msgid "At most two digits after the decimal comma."
 msgstr "Daugiausia du skaitmenys po kablelio."
 
@@ -2446,7 +2451,7 @@ msgstr "Čekio suma negali būti didesnė nei %(limit)s."
 msgid "The receipt's quantity cannot be more than %(limit)s."
 msgstr "Čekio kiekis negali būti didesnis nei %(limit)s."
 
-#: .\project\drinks\forms.py:121
+#: .\project\drinks\forms.py:101
 #: .\project\expenses\forms_import.py:238
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."

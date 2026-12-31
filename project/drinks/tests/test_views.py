@@ -4,6 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+import time_machine
 from django.template.loader import render_to_string
 from django.urls import reverse
 
@@ -24,6 +25,7 @@ from ...core.tests.utils import (
     delete_question,
     divider,
     element,
+    field_errors,
     field_value,
     flat_figure_cells,
     form_posts_to,
@@ -37,9 +39,11 @@ from ...core.tests.utils import (
     paper_page_parts,
     phone_pair,
     popover_menus,
+    quantity_at_most,
     quick_add_bar,
     select_year,
     stat_card_edit_urls,
+    stat_card_figures,
     stat_card_values,
     stat_cards,
     view_for,
@@ -1586,6 +1590,80 @@ def test_another_users_object_is_not_found(
         response.status_code,
         PAGE_TITLE.findall(response.content.decode()),
     ) == NOT_FOUND
+
+
+def _drink(drink_type, quantity):
+    return {"date": "1999-01-01", "option": drink_type, "stdav": quantity}
+
+
+def _target(drink_type, quantity):
+    return {"year": "1999", "drink_type": drink_type, "quantity": quantity}
+
+
+@pytest.mark.parametrize("lang", ["lt", "en"])
+@pytest.mark.parametrize("quantity", ["10000,5", "9" * 60])
+@pytest.mark.parametrize(
+    "url_name, data, field, model",
+    [
+        pytest.param("drinks:new", _drink, "stdav", models.Drink, id="drink"),
+        pytest.param(
+            "drinks:target_new", _target, "quantity", models.DrinkTarget, id="target"
+        ),
+    ],
+)
+def test_a_quantity_past_the_limit_is_refused_on_its_field(
+    client_logged, main_user, url_name, data, field, model, quantity, lang
+):
+    main_user.journal.lang = lang
+    main_user.journal.save()
+
+    response = client_logged.post(reverse(url_name), data("beer", quantity))
+
+    content = response.content.decode()
+    assert (
+        field_errors(content),
+        field_value(content, field),
+        model.objects.count(),
+    ) == ([(field, quantity_at_most(10000, lang))], quantity, 0)
+
+
+@pytest.mark.parametrize(
+    "drink_type, stdav",
+    [pytest.param("beer", 50, id="ml"), pytest.param("stdav", 10_000, id="stdav")],
+)
+@pytest.mark.parametrize(
+    "url_name, data, stored",
+    [
+        pytest.param(
+            "drinks:new",
+            _drink,
+            lambda: models.Drink.objects.values_list("stdav", flat=True),
+            id="drink",
+        ),
+        pytest.param(
+            "drinks:target_new",
+            _target,
+            lambda: models.DrinkTarget.objects.values_list("quantity", flat=True),
+            id="target",
+        ),
+    ],
+)
+def test_a_quantity_at_the_limit_is_stored(
+    client_logged, url_name, data, stored, drink_type, stdav
+):
+    client_logged.post(reverse(url_name), data(drink_type, "10000"))
+
+    assert list(stored()) == [stdav]
+
+
+@time_machine.travel("1999-01-02")
+def test_a_drink_at_the_limit_is_drawn_on_the_index(client_logged, main_user):
+    select_year(main_user, 1999)
+    DrinkFactory(date=date(1999, 1, 1), option="stdav", stdav=10_000)
+
+    content = client_logged.get(reverse("drinks:index")).content.decode()
+
+    assert stat_card_figures(content)["Std vnt."] == "10000"
 
 
 # Drink Delete
