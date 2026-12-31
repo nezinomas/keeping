@@ -21,6 +21,7 @@ from ...core.tests.browser import (
 from ...core.tests.utils import (
     ENTER_THE_PRICE,
     MONEY_TOO_LARGE,
+    PRICE_NOT_ADDED,
     REQUIRED,
     STALE,
     TWO_DECIMALS,
@@ -313,7 +314,7 @@ class Expenses(Browser):
         assert refused == (
             [],
             ("12,80", (False, False), "0.00", []),
-            (True, ENTER_THE_PRICE),
+            (True, PRICE_NOT_ADDED),
         )
         assert self._stored_prices() == [1280]
 

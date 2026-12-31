@@ -5,6 +5,7 @@ from io import BytesIO
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import translation
 from PIL import Image
 
 from ...accounts.tests.factories import AccountFactory
@@ -12,9 +13,11 @@ from ...core.tests.utils import (
     ENTER_THE_PRICE,
     EXPANDS,
     INVALID_CHOICE,
+    MONEY_TOO_LARGE,
     NO_LATIN_LETTER_OR_DIGIT,
     OPTIONS,
     PICK,
+    PRICE_NOT_ADDED,
     REQUIRED,
     account_closed,
     hook,
@@ -357,14 +360,45 @@ def test_expense_form_draws_the_full_price_right_after_the_price(main_user):
     ]
 
 
-@pytest.mark.parametrize("price", ["0.00", "-5"])
+@pytest.mark.parametrize(
+    "posted",
+    [
+        {"price": "0.00"},
+        {"price": "-5"},
+        {"price": "0.00", "total_sum": ""},
+        {"price": "0.00", "total_sum": "  "},
+    ],
+)
 def test_expense_form_asks_for_the_price_when_the_full_price_is_not_above_zero(
-    main_user, account, expense_name, price
+    main_user, account, expense_name, posted
 ):
-    data = _expense_data(account, expense_name, price=price)
+    data = _expense_data(account, expense_name, **posted)
     form = _expense_form(main_user, data=data)
 
     assert form.errors == {"price": [ENTER_THE_PRICE]}
+
+
+@pytest.mark.parametrize(
+    ("lang", "price", "total_sum", "error"),
+    [
+        ("lt", "0.00", "12,80", PRICE_NOT_ADDED),
+        ("lt", "-5", "12,80", PRICE_NOT_ADDED),
+        ("lt", "", "12,80", PRICE_NOT_ADDED),
+        ("lt", "0.00", "abc", PRICE_NOT_ADDED),
+        ("en", "0.00", "12.80", 'The price is not added: press "Add".'),
+        ("lt", "10000001", "12,80", MONEY_TOO_LARGE),
+    ],
+)
+def test_expense_form_names_a_price_typed_and_not_added(
+    main_user, account, expense_name, lang, price, total_sum, error
+):
+    data = _expense_data(account, expense_name, price=price, total_sum=total_sum)
+
+    with translation.override(lang):
+        form = _expense_form(main_user, data=data)
+        errors = form.errors
+
+    assert errors == {"price": [error]}
 
 
 def test_expense_form_quantity_starts_at_one(main_user):
