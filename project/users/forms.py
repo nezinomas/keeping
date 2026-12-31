@@ -37,6 +37,14 @@ class SignUpForm(UserCreationForm):
         return email
 
 
+class InviteSignUpForm(SignUpForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        # Django reads a disabled field from the initial, never from the post
+        self.fields["email"].disabled = True
+
+
 class InviteForm(UserTodayMixin, forms.Form):
     email = forms.EmailField(max_length=User._meta.get_field("email").max_length)
 

@@ -709,6 +709,16 @@ def _member(request):
         pytest.param(
             _visitor,
             lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
+            lambda: (
+                r'<input\b(?=[^>]*\sname="email")(?=[^>]*\sdisabled\b)'
+                rf'[^>]*\svalue="{re.escape(INVITED)}"'
+            ),
+            1,
+            id="invite_signup_locks_its_address",
+        ),
+        pytest.param(
+            _visitor,
+            lambda: _invite_url(UserFactory(username="ana", email="ana@ana.lt")),
             lambda: _link("users:login", "Prisijungti"),
             1,
             id="invite_signup_login_link",
@@ -1055,7 +1065,14 @@ def _signed_url(payload):
     return reverse("users:invite_signup", kwargs={"token": token})
 
 
+INVITED = "john@test.com"
+
+
 def _invite_url(user):
+    return _signed_url({"jrn": user.journal.pk, "usr": user.pk, "email": INVITED})
+
+
+def _invite_without_an_address(user):
     return _signed_url({"jrn": user.journal.pk, "usr": user.pk})
 
 
@@ -1091,6 +1108,7 @@ def _invite_signed_at(moment):
         pytest.param(_invite_signed_at("1974-1-1 1:0:1"), 1, 0, id="three_days_old"),
         pytest.param(_invite_signed_at(EXPIRED_SIGNING), 0, 1, id="expired"),
         pytest.param(lambda user: EDITED_INVITE_URL, 0, 1, id="edited"),
+        pytest.param(_invite_without_an_address, 0, 1, id="without_an_address"),
     ],
 )
 def test_an_invite_link_draws_the_sign_up_form_unless_it_is_bad(
@@ -1133,7 +1151,7 @@ def _another_journal(request):
             lambda: (302, reverse("bookkeeping:tab_overview"), 0),
             ["john"],
             {"ann", "john"},
-            {"john": (True, "john Journal")},
+            {"john": ("john@dot.com", True, "john Journal")},
             ["ann's books", "john Journal"],
             id="signup",
         ),
@@ -1143,7 +1161,7 @@ def _another_journal(request):
             lambda: (302, reverse("users:login"), 0),
             [],
             {"ann", "john"},
-            {"john": (False, "ann's books")},
+            {"john": (INVITED, False, "ann's books")},
             ["ann's books"],
             id="invite_signup",
         ),
@@ -1153,7 +1171,7 @@ def _another_journal(request):
             lambda: (302, reverse("bookkeeping:tab_overview"), 0),
             ["john"],
             {"ann", "other", "john"},
-            {"john": (True, "john Journal")},
+            {"john": ("john@dot.com", True, "john Journal")},
             ["ann's books", "john Journal", "other Journal"],
             id="signup_posting_a_journal",
         ),
@@ -1163,13 +1181,17 @@ def _another_journal(request):
             lambda: (302, reverse("users:login"), 0),
             [],
             {"ann", "other", "john"},
-            {"john": (False, "ann's books")},
+            {"john": (INVITED, False, "ann's books")},
             ["ann's books", "other Journal"],
             id="invite_signup_posting_a_journal",
         ),
         pytest.param(
             lambda request, user: _signed_url(
-                {"jrn": _other(request).journal.pk, "usr": user.pk}
+                {
+                    "jrn": _other(request).journal.pk,
+                    "usr": user.pk,
+                    "email": INVITED,
+                }
             ),
             _no_journal,
             lambda: (302, reverse("users:login"), 0),
@@ -1181,7 +1203,7 @@ def _another_journal(request):
         ),
         pytest.param(
             lambda request, user: _signed_url(
-                {"jrn": user.journal.pk, "usr": user.pk + 100}
+                {"jrn": user.journal.pk, "usr": user.pk + 100, "email": INVITED}
             ),
             _no_journal,
             lambda: (302, reverse("users:login"), 0),
@@ -1211,6 +1233,16 @@ def _another_journal(request):
             ["ann's books"],
             id="invite_edited",
         ),
+        pytest.param(
+            lambda request, user: _invite_without_an_address(user),
+            _no_journal,
+            lambda: (200, "", 1),
+            [],
+            {"ann"},
+            {},
+            ["ann's books"],
+            id="invite_without_an_address",
+        ),
     ],
 )
 def test_a_sign_up_post_creates_the_user_unless_its_invite_is_bad(
@@ -1230,10 +1262,49 @@ def test_a_sign_up_post_creates_the_user_unless_its_invite_is_bad(
     )
     assert set(User.objects.values_list("username", flat=True)) == users
     assert {
-        user.username: (user.is_superuser, user.journal.title)
+        user.username: (user.email, user.is_superuser, user.journal.title)
         for user in User.objects.filter(username="john")
     } == johns
     assert sorted(Journal.objects.values_list("title", flat=True)) == journals
+
+
+def _sign_up_through(client, url, username, posted):
+    account = {key: value for key, value in SIGNUP.items() if key != "email"}
+    return client.post(url, account | {"username": username} | posted)
+
+
+# a browser leaves a locked field out of its post
+POSTED_ADDRESSES = pytest.mark.parametrize(
+    "posted",
+    [
+        pytest.param({}, id="no_address"),
+        pytest.param({"email": "kim@kim.lt"}, id="another_address"),
+    ],
+)
+
+
+@POSTED_ADDRESSES
+def test_an_invite_signs_up_its_own_address(client, ann, posted):
+    _sign_up_through(client, _invite_url(ann), "john", posted)
+
+    assert list(
+        User.objects.exclude(pk=ann.pk).values_list(
+            "username", "email", "journal__title"
+        )
+    ) == [("john", INVITED, "ann's books")]
+
+
+@POSTED_ADDRESSES
+def test_a_used_invite_makes_no_second_user(client, ann, posted):
+    url = _invite_url(ann)
+    _sign_up_through(client, url, "john", {})
+
+    response = _sign_up_through(client, url, "kim", posted)
+
+    assert response.context["form"].errors == {
+        "email": ["Vartotojas su šiuo Email jau egzistuoja."]
+    }
+    assert set(User.objects.values_list("username", flat=True)) == {"ann", "john"}
 
 
 @pytest.mark.parametrize(

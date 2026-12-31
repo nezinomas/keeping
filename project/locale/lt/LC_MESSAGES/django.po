@@ -2167,16 +2167,16 @@ msgstr "Pinigų pervedimas"
 msgid "Delete transaction"
 msgstr "Trint pervedimą"
 
-#: .\project\users\forms.py:20 .\project\users\forms.py:33
+#: .\project\users\forms.py:32 .\project\users\forms.py:54
 #: .\project\users\templates\users\tab_users.html:9
 msgid "Email"
 msgstr "El. paštas"
 
-#: .\project\users\forms.py:40
+#: .\project\users\forms.py:61
 msgid "You entered your own Email."
 msgstr "Įvedėte savo Email."
 
-#: .\project\users\forms.py:44
+#: .\project\users\forms.py:21
 msgid "User with this Email already exists."
 msgstr "Vartotojas su šiuo Email jau egzistuoja."
 
@@ -2345,7 +2345,7 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:289
+#: .\project\users\views.py:297
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 

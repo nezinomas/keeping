@@ -193,8 +193,9 @@ class Invite(SuperuserOnlyMixin, FormViewMixin):
 
     def form_valid(self, form):
         user = self.request.user
+        email = form.cleaned_data["email"]
         token = TimestampSigner(salt=settings.SALT).sign_object(
-            {"jrn": user.journal.pk, "usr": user.pk}
+            {"jrn": user.journal.pk, "usr": user.pk, "email": email}
         )
         link = self.request.build_absolute_uri(
             reverse("users:invite_signup", kwargs={"token": token})
@@ -207,7 +208,7 @@ class Invite(SuperuserOnlyMixin, FormViewMixin):
             subject=f"{user.username} invitation",
             body=body,
             from_email=user.email,
-            to=[form.cleaned_data["email"]],
+            to=[email],
         ).send()
 
         return super().form_valid(form)
@@ -224,7 +225,7 @@ class InviteDone(TemplateViewMixin):
 
 class InviteSignup(YearCoverMixin, CreateView):
     template_name = "users/login.html"
-    form_class = forms.SignUpForm
+    form_class = forms.InviteSignUpForm
     extra_context = SIGN_UP_CARD
     valid_days = 3
 
@@ -237,7 +238,14 @@ class InviteSignup(YearCoverMixin, CreateView):
                 kwargs["token"], max_age=timedelta(days=self.valid_days)
             )
 
+        # a link signed before invites held their address
+        if "email" not in self.invite:
+            self.invite = {}
+
         return super().dispatch(request, *args, **kwargs)
+
+    def get_initial(self):
+        return {"email": self.invite.get("email", "")}
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
