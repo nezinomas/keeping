@@ -609,7 +609,8 @@ class FailedRequest(browser.Browser):
         self.page.keyboard.press("Escape")
         self.wait_until_idle()
 
-        assert self._opener(url).inner_text() == "Newer"
+        row = self._opener(url)
+        assert (row.is_visible(), row.inner_text()) == (True, "Newer")
 
     def test_the_list_is_read_once_when_an_unsure_edit_is_then_stored(self):
         url = reverse("incomes:type_update", args=[IncomeTypeFactory(title="Old").pk])

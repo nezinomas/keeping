@@ -388,11 +388,11 @@ class DrinksQuickAdd(Browser):
         self.add.click()
         self.wait_until_idle()
 
-        assert self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS) == [
-            "/drinks/data/",
-            "/drinks/data/",
-            1,
-        ]
+        # the sheet still open: no stored drink's answer read the list anew
+        assert (
+            self.add.is_visible(),
+            self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS),
+        ) == (True, ["/drinks/data/", "/drinks/data/", 1])
 
     # the first drink may be stored, whatever the next one's answer
     def test_a_refused_amount_leaves_the_line_of_an_unsure_add(self):
@@ -426,10 +426,12 @@ class DrinksQuickAdd(Browser):
         held.fulfill(status=500, body="error")
         self.wait_until_idle()
 
+        line = self.page.locator(".page-stale")
         assert (
-            self.page.locator(".page-stale:not([hidden])").all_inner_texts(),
+            line.is_visible(),
+            line.inner_text(),
             self.page.locator(".quick-add__refusal").text_content(),
-        ) == ([UNSURE], "")
+        ) == (True, UNSURE, "")
 
     # *More* sits in the sheet's form: its failure is no drink's
     @parameterized.expand(FAILED_POSTS)
