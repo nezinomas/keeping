@@ -9,13 +9,14 @@
 // A form's button; a page's keeps `tokens.button`'s compact box.
 @mixin form-size {
     gap: 0.45rem;
-    height: 40px;
-    padding: 0 1.1rem;
+    // a phone's label takes a second line in a large browser font
+    min-height: 40px;
+    padding: 0.2rem 1.1rem;
     font-size: 0.9375rem;
 
     @include phone {
-        height: 46px;
-        padding: 0 0.6rem;
+        min-height: 46px;
+        padding: 0.2rem 0.6rem;
     }
 }
 
@@ -73,13 +74,13 @@
 // Import's Read, as high as the fields of its row
 .import-upload .button-secondary {
     @include above-phone {
-        height: auto;
+        min-height: 0;
     }
 }
 
 // beside a filter field on a phone too
 .quick-add__sheet .button-secondary {
-    height: 40px;
+    min-height: 40px;
 }
 
 .button-primary {
