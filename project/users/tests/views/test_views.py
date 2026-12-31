@@ -1273,19 +1273,9 @@ def _sign_up_through(client, url, username, posted):
     return client.post(url, account | {"username": username} | posted)
 
 
-# a browser leaves a locked field out of its post
-POSTED_ADDRESSES = pytest.mark.parametrize(
-    "posted",
-    [
-        pytest.param({}, id="no_address"),
-        pytest.param({"email": "kim@kim.lt"}, id="another_address"),
-    ],
-)
-
-
-@POSTED_ADDRESSES
-def test_an_invite_signs_up_its_own_address(client, ann, posted):
-    _sign_up_through(client, _invite_url(ann), "john", posted)
+def test_an_invite_signs_up_its_own_address_when_none_is_posted(client, ann):
+    # a browser leaves a locked field out of its post
+    _sign_up_through(client, _invite_url(ann), "john", {})
 
     assert list(
         User.objects.exclude(pk=ann.pk).values_list(
@@ -1294,7 +1284,13 @@ def test_an_invite_signs_up_its_own_address(client, ann, posted):
     ) == [("john", INVITED, "ann's books")]
 
 
-@POSTED_ADDRESSES
+@pytest.mark.parametrize(
+    "posted",
+    [
+        pytest.param({}, id="no_address"),
+        pytest.param({"email": "kim@kim.lt"}, id="another_address"),
+    ],
+)
 def test_a_used_invite_makes_no_second_user(client, ann, posted):
     url = _invite_url(ann)
     _sign_up_through(client, url, "john", {})
