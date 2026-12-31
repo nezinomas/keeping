@@ -176,12 +176,13 @@ _Avoid_: projection (the Free money chart's dashed line), estimate, plan
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:
 the money, the months it lasts with spending unchanged, and after cutting the
 unnecessary expenses: the expense types the journal marks, plus *Taupymas* when it
-marks Savings, whose last six months then count in the unchanged spending too; columns
+marks Savings, whose last six months (the six whole months before today's) then count
+in the unchanged spending too; columns
 € + F and € + F + P, each header ending in a "?" whose tip explains that header's
 letters, one line a letter (€ – money in accounts, F – funds and stocks, P – pension
 funds), the header and its "?" on one line. Its first header cell reads *Nebūtinos
 išlaidos*, then the monthly sum those cuts save, muted, then a "?" whose tip lists the
-cuts. A journal that marks nothing unnecessary draws a
+cuts and ends by saying which months the sum averages. A journal that marks nothing unnecessary draws a
 muted "–" for the sum, the table's empty figure, and no "?"; one whose marked expenses
 cost nothing in the six months draws the "–" and the "?". A months row reads the
 months to one decimal, "–" when they read 0, and is blank over no spending left

@@ -351,6 +351,10 @@ msgstr "Diena"
 msgid "Unnecessary expenses that can be avoided"
 msgstr "Nebūtinos išlaidos, kurių galima atsisakyti"
 
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:3
+msgid "Average of the last 6 whole months, this month not counted."
+msgstr "Paskutinių 6 pilnų mėnesių vidurkis, šis mėnuo neįskaičiuotas."
+
 #: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:4
 msgid "Money in accounts"
 msgstr "Sąskaitose esantys pinigai"
@@ -2882,7 +2886,7 @@ msgctxt "borrow button"
 msgid "Borrow"
 msgstr "Pasiskolinti"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:7
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:8
 #: .\project\users\templates\users\includes\settings_form.html:22
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"

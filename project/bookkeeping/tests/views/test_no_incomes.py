@@ -60,6 +60,9 @@ def _said(attrs):
     )
 
 
+# what the cuts' sum is: their tip's last line, and the end of its spoken sentence
+AVERAGE = "Paskutinių 6 pilnų mėnesių vidurkis, šis mėnuo neįskaičiuotas."
+
 PANEL_TITLE_OF = rf"<h2 {hook('panel__title')}>{{}}</h2>"
 
 
@@ -126,6 +129,15 @@ def _hints(label, cut, after):
     )
 
 
+def _closing_words(label, cut, after):
+    """Each "?"'s last line in the bubble, and the last sentence a screen reader is
+    given."""
+    return [
+        (tip.splitlines()[-1], said.split(". ")[-1])
+        for _, tip, _, said in map(_said, re.findall(HINT, after))
+    ]
+
+
 HINTED = [("bottom", "hint", "tip")]
 
 
@@ -187,6 +199,12 @@ HINTED = [("bottom", "hint", "tip")]
         pytest.param(_marks_a_type_never_spent_on, _hints, 1, id="hints-nothing-cut"),
         pytest.param(_cuts_an_expense, _hints, 1, id="hints-a-cut"),
         pytest.param(_cuts_a_cent, _hints, 1, id="hints-a-cut-rounding-to-0"),
+        pytest.param(
+            _marks_a_type_never_spent_on,
+            _closing_words,
+            [(AVERAGE, AVERAGE)],
+            id="closing-words-nothing-cut",
+        ),
     ],
 )
 def test_no_incomes_head_reads_its_parts_in_order(
@@ -280,7 +298,7 @@ def test_no_incomes_tip_names_savings_once_beside_a_type_so_titled(
     cuts = "Nebūtinos išlaidos, kurių galima atsisakyti"
     assert [
         (tip.splitlines()[1:], said) for _, tip, _, said in tips if tip.startswith(cuts)
-    ] == [(["- Taupymas", "- XXX"], f"{cuts}: Taupymas, XXX")]
+    ] == [(["- Taupymas", "- XXX", AVERAGE], f"{cuts}: Taupymas, XXX. {AVERAGE}")]
 
 
 def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessary):
@@ -296,9 +314,9 @@ def test_no_incomes_tip_lists_the_unnecessary_expenses(client_logged, unnecessar
     ] == [
         (
             "0",
-            [f"{cuts}:", "- XXX", "- YYY", "- Taupymas"],
+            [f"{cuts}:", "- XXX", "- YYY", "- Taupymas", AVERAGE],
             cuts,
-            f"{cuts}: XXX, YYY, Taupymas",
+            f"{cuts}: XXX, YYY, Taupymas. {AVERAGE}",
         )
     ]
 
