@@ -167,14 +167,15 @@ function resetFormFields(event) {
 }
 
 
-document.getElementById("add_price").addEventListener("click", sumPrices);
+// the form may be shut before this script arrives
+document.getElementById("add_price")?.addEventListener("click", sumPrices);
 
 
 /*
 Enter on id_total_sum input calls sumPrices()
 Enter on the rest of form inputs saves the form
 */
-document.querySelector(".modal-form").addEventListener("keypress", (e) => {
+document.querySelector(".modal-form")?.addEventListener("keypress", (e) => {
     if (e.key === "Enter" && e.target.id === "id_total_sum") {
         e.preventDefault();
         sumPrices();

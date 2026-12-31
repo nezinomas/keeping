@@ -438,6 +438,25 @@ class Expenses(Browser):
         assert self._stored_prices() == [500]
         assert self._sum_read() == ("", (False, False), "0.00", [])
 
+    def test_a_form_shut_before_its_script_throws_nothing(self):
+        errors = self.watch_page_errors()
+        self.open(self._data_path())
+        script = self.hold_request("/expense_form*.js", self._press_the_add_pill)
+        self.page.locator("#add_price").wait_for()
+        self._press_escape()
+        self.page.locator("#add_price").wait_for(state="detached")
+
+        with self.page.expect_event("requestfinished"):
+            script.continue_()
+        self.page.unroute_all()
+        self.wait_until_idle()
+        self.wait_two_frames()
+        self._press_add_expense()
+        self._add_to_the_price("5")
+        self._add_to_the_price("5")
+
+        assert (errors, self._sum_read()[2]) == ([], "10.00")
+
     @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_stored_save_empties_the_sum_it_posted(self, _, held, left):
