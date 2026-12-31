@@ -331,7 +331,7 @@ class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
         marks = _ticked_marks(context["form"])
         return {
             **context,
-            **no_incomes.load_settings(user, self.today, marks),
+            **no_incomes.load_settings(user, user.selected_year(), self.today, marks),
         }
 
     def form_valid(self, form):
@@ -354,5 +354,7 @@ class SettingsCutMonths(SuperuserOnlyMixin, TodayMixin, TemplateViewMixin):
         form = SettingsForm(self.request.GET, user=user, today=self.today)
         return {
             **super().get_context_data(**kwargs),
-            **no_incomes.load_months(user, self.today, _ticked_marks(form)),
+            **no_incomes.load_months(
+                user, user.selected_year(), self.today, _ticked_marks(form)
+            ),
         }

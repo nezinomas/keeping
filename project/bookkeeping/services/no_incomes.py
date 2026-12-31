@@ -61,19 +61,19 @@ def load_service(
     return _table(Spending(user, today, months), wealth, marks)
 
 
-def load_months(user: User, today: date, marks: Marks) -> dict:
-    """The table's two months rows and the sum its cuts save, in the user's year, for
-    `marks` the journal may not hold."""
-    return _months(Spending(user, today), marks)
+def load_months(user: User, year: int, today: date, marks: Marks) -> dict:
+    """The table's two months rows and the sum its cuts save, in `year`, for `marks` the
+    journal may not hold."""
+    return _months(Spending(user, today), year, marks)
 
 
-def load_settings(user: User, today: date, marks: Marks) -> dict:
+def load_settings(user: User, year: int, today: date, marks: Marks) -> dict:
     """The months, and what each expense type, by its title, and Savings cost a month,
     marked or not."""
     spending = Spending(user, today)
 
     return {
-        **_months(spending, marks),
+        **_months(spending, year, marks),
         "type_averages": {
             row["title"]: row["sum"] / spending.months for row in spending.expenses
         },
@@ -81,9 +81,8 @@ def load_settings(user: User, today: date, marks: Marks) -> dict:
     }
 
 
-def _months(spending: Spending, marks: Marks) -> dict:
+def _months(spending: Spending, year: int, marks: Marks) -> dict:
     user = spending.user
-    year = user.selected_year()
     account_sum = accounts.load_service(user, year).total_row.balance
     table = _table(spending, Wealth.load(user, year, account_sum), marks)
     _money, unchanged, after_cuts = table["no_incomes"]

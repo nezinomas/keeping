@@ -80,7 +80,7 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\detailed\presenters.py:94
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
-#: .\project\bookkeeping\services\no_incomes.py:105
+#: .\project\bookkeeping\services\no_incomes.py:104
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py:139
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
