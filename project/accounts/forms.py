@@ -14,7 +14,7 @@ from .services.model_services import AccountModelService
 
 ACCOUNT_CLOSED = gettext_lazy(
     "The date cannot be later than the account closure date. "
-    "The account was closed in %(year)s."
+    "The account “%(title)s” was closed in %(year)s."
 )
 
 

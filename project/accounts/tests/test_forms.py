@@ -8,7 +8,6 @@ import pytest
 from ...bookkeeping.tests.factories import AccountWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     CONTROL,
     FUND_CLOSED,
     INVALID_CHOICE,
@@ -16,6 +15,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PICK,
     REQUIRED,
+    account_closed,
     count_queries,
 )
 from ...debts.forms import DebtForm, DebtReturnForm
@@ -461,7 +461,8 @@ def test_a_date_after_its_owner_closed_is_refused_the_owner_still_chosen(
         user=main_user, today=MONEY_TODAY, data=_data(owner_form, owners, "2000-07-01")
     )
 
-    assert form.errors == FUND_REFUSALS.get((name, field), {"date": [ACCOUNT_CLOSED]})
+    refusal = {"date": [account_closed(f"Owner {field}", 1999)]}
+    assert form.errors == FUND_REFUSALS.get((name, field), refusal)
     assert _chosen(form[field]) == [f"Owner {field}"]
 
 

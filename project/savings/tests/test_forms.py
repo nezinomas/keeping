@@ -6,7 +6,6 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.factories import SavingWorthFactory
 from ...bookkeeping.tests.helper import quiet_syncs
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     CONTROL,
     EXPANDS,
     FUND_CLOSED,
@@ -17,6 +16,7 @@ from ...core.tests.utils import (
     PICK,
     REQUIRED,
     TWO_DECIMALS,
+    account_closed,
     at_least,
     count_queries,
     not_a_choice,
@@ -414,7 +414,7 @@ def test_saving_invalid_date(main_user, year):
 
 
 @pytest.mark.parametrize(
-    "fund_closed, account_closed, posted, errors",
+    "fund_year, account_year, posted, errors",
     [
         pytest.param(
             1999, None, "2000-01-01", {"date": [FUND_CLOSED]}, id="fund_after_closed"
@@ -425,7 +425,7 @@ def test_saving_invalid_date(main_user, year):
             None,
             1999,
             "2000-03-01",
-            {"date": [ACCOUNT_CLOSED]},
+            {"date": [account_closed("Kasa", 1999)]},
             id="account_after_closed",
         ),
         pytest.param(None, 1999, "1999-12-31", {}, id="account_closed_year"),
@@ -433,21 +433,21 @@ def test_saving_invalid_date(main_user, year):
             1999,
             1999,
             "2000-03-01",
-            {"date": [FUND_CLOSED, ACCOUNT_CLOSED]},
+            {"date": [FUND_CLOSED, account_closed("Kasa", 1999)]},
             id="fund_and_account_after_closed",
         ),
     ],
 )
 def test_saving_date_after_the_parent_closed(
-    main_user, fund_closed, account_closed, posted, errors
+    main_user, fund_year, account_year, posted, errors
 ):
     main_user.year = 1999
     main_user.journal.first_record = date(1998, 1, 1)
     main_user.journal.save()
     # first, so the account and the Fund share no pk: a lookup of the other's is seen
     AccountFactory(title="Spare")
-    a = AccountFactory(closed=account_closed)
-    t = SavingTypeFactory(closed=fund_closed)
+    a = AccountFactory(title="Kasa", closed=account_year)
+    t = SavingTypeFactory(closed=fund_year)
 
     form = SavingForm(
         user=main_user,

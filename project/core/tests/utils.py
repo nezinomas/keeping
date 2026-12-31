@@ -706,17 +706,16 @@ RECEIPT_TOO_LARGE = "Čekio suma negali būti didesnė nei 10.000.000."
 RECEIPT_TOO_MANY = "Čekio kiekis negali būti didesnis nei 2.147.483.647."
 
 
-def account_closed(year: int) -> str:
-    """A dated form's refusal of an account closed in `year`."""
+def account_closed(title: str, year: int) -> str:
+    """A dated form's refusal of the account `title`, closed in `year`."""
     return (
         "Data negali būti vėlesnė nei sąskaitos uždarymo data. "
-        f"Sąskaita buvo uždaryta {year}."
+        f"Sąskaita „{title}“ buvo uždaryta {year}."
     )
 
 
-# a dated form's refusal of a fund, and of an account, closed in 1999
+# a dated form's refusal of a fund closed in 1999
 FUND_CLOSED = "Fondas uždarytas 1999."
-ACCOUNT_CLOSED = account_closed(1999)
 
 
 def switch_attributes(model):

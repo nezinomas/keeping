@@ -10,12 +10,12 @@ from django.urls import reverse
 from ...accounts.tests.factories import AccountFactory
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     INVALID_CHOICE,
     ONE_BAR,
     ONE_BUNDLE,
     RECEIPT_TOO_LARGE,
     REQUIRED,
+    account_closed,
     at_least,
     bar_parts,
     bundles,
@@ -297,11 +297,11 @@ def test_import_post_dated_after_the_account_closed_draws_no_review(
 ):
     main_user.year = 1999
     main_user.save()
-    account = AccountFactory(closed=1999)
+    account = AccountFactory(title="Kasa", closed=1999)
 
     text = _post_review(client_logged, account, _receipt(), tmp_path, date(2000, 1, 5))
 
-    assert field_errors(text) == [("date", ACCOUNT_CLOSED)]
+    assert field_errors(text) == [("date", account_closed("Kasa", 1999))]
     assert not re.search(r'<input[^>]*name="form-0-title"', text)
 
 
@@ -747,7 +747,11 @@ def _saved():
             id="date_unreadable",
         ),
         pytest.param(
-            {"date": "2000-03-05"}, 2000, 1999, [ACCOUNT_CLOSED], id="account_closed"
+            {"date": "2000-03-05"},
+            2000,
+            1999,
+            [account_closed("Kasa", 1999)],
+            id="account_closed",
         ),
         pytest.param(
             {"date": "9000-03-05"},
@@ -764,7 +768,7 @@ def test_import_save_refused_draws_the_names_of_its_year(
 ):
     main_user.year = 1999
     main_user.save()
-    account = AccountFactory(closed=1999)
+    account = AccountFactory(title="Kasa", closed=1999)
     parent = ExpenseTypeFactory()
     ExpenseNameFactory(title="Another year's", parent=parent, valid_for=other_year)
     name = ExpenseNameFactory(title="Pieno produktai", parent=parent, valid_for=year)

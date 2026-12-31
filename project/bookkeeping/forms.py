@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from django import forms
 from django.utils.translation import gettext_lazy
 
+from ..accounts.forms import ACCOUNT_CLOSED
 from ..accounts.models import Account
 from ..core.lib.convert_price import PriceToCentsFormMixin
 from ..core.lib.form_fields import (
@@ -65,9 +66,7 @@ class SavingWorthForm(ClosedYearMixin, WorthForm):
 
 
 class AccountWorthForm(ClosedYearMixin, WorthForm):
-    closed_fields = {
-        "account": (gettext_lazy("Account was closed in %(year)s."), "date")
-    }
+    closed_fields = {"account": (ACCOUNT_CLOSED, "date")}
     duplicate_message = gettext_lazy("The same accounts are selected.")
     account = PreloadedModelChoiceField(
         queryset=Account.objects.none(), label=gettext_lazy("Account")

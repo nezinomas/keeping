@@ -60,11 +60,6 @@ msgstr "Sąskaitos"
 msgid "Account"
 msgstr "Sąskaita"
 
-#: .\project\bookkeeping\forms.py:69
-#, python-format
-msgid "Account was closed in %(year)s."
-msgstr "Sąskaita uždaryta %(year)s."
-
 #: .\project\bookkeeping\templates\bookkeeping\summary\expenses_results.html:18
 msgid "At least one category has to be selected."
 msgstr "Reikia pasirinkti bent vieną kategoriją."
@@ -861,7 +856,7 @@ msgstr "Šeštadienis"
 msgid "Sunday"
 msgstr "Sekmadienis"
 
-#: .\project\bookkeeping\forms.py:71
+#: .\project\bookkeeping\forms.py:70
 msgid "The same accounts are selected."
 msgstr "Pasirinktos vienodos sąskaitos."
 
@@ -1788,7 +1783,7 @@ msgstr "%(title)s yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimti
 msgid "Image file too large ( > 4Mb )"
 msgstr "Per didelis vaizdo failas ( > 4Mb)"
 
-#: .\project\core\mixins\forms.py:123
+#: .\project\core\mixins\forms.py:125
 #, python-format
 msgid "Year cannot be later than %(year)s"
 msgstr "Metai negali būti vėlesni nei %(year)s"
@@ -1796,11 +1791,11 @@ msgstr "Metai negali būti vėlesni nei %(year)s"
 #: .\project\accounts\forms.py:16
 #, python-format
 msgid ""
-"The date cannot be later than the account closure date. The account was "
-"closed in %(year)s."
+"The date cannot be later than the account closure date. The account "
+"“%(title)s” was closed in %(year)s."
 msgstr ""
-"Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta "
-"%(year)s."
+"Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita "
+"„%(title)s“ buvo uždaryta %(year)s."
 
 #: .\project\expenses\forms.py:202
 msgid "Necessary"
@@ -1915,7 +1910,7 @@ msgid "Fund title"
 msgstr "Fondo pavadinimas"
 
 #: .\project\pensions\views.py:28 .\project\pensions\views.py:19
-#: .\project\bookkeeping\forms.py:84
+#: .\project\bookkeeping\forms.py:83
 msgid "Pension"
 msgstr "Pensija"
 
