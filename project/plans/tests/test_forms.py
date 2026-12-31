@@ -896,7 +896,7 @@ def test_edit_shows_a_stored_zero_month_as_empty_field(
     )
 
     drawn = {month: field_value(str(form), month) for month in ("january", "february")}
-    assert drawn == {"january": "150.0", "february": ""}
+    assert drawn == {"january": "150.00", "february": ""}
 
 
 @pytest.mark.parametrize(

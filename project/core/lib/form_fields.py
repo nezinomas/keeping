@@ -19,6 +19,8 @@ from .utils import int_or_zero
 # in euros; a balance's column holds 21 474 836,47, so the limit leaves room beside it
 MONEY_MAX = 10_000_000
 
+TWO_DECIMALS = _l("At most two digits after the decimal comma.")
+
 
 def date_field(field, user: User, today: date):
     field.widget = DatePickerWidget()
@@ -67,8 +69,15 @@ def validate_money(value):
 class MoneyField(CommaFloatField):
     default_validators = [validate_money]
     default_error_messages = {
-        "decimals": _l("At most two digits after the decimal comma."),
+        "decimals": TWO_DECIMALS,
     }
+
+    def prepare_value(self, value):
+        # an edit opens on the stored amount; a text is what the user typed
+        if isinstance(value, float):
+            return f"{value:.2f}"
+
+        return super().prepare_value(value)
 
     def to_python(self, value):
         amount = super().to_python(value)

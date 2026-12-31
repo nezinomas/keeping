@@ -54,7 +54,7 @@ msgstr "Sąskaitos"
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:6
 #: .\project\debts\forms.py:43
 #: .\project\debts\templates\debts\includes\tail_heads.html:2
-#: .\project\expenses\forms.py:161
+#: .\project\expenses\forms.py:160
 #: .\project\incomes\forms.py:38
 #: .\project\incomes\templates\incomes\income_list.html:10
 msgid "Account"
@@ -330,7 +330,7 @@ msgstr "Mokesčiai"
 #: .\project\debts\templates\debts\tab_debts.html:8 .\project\debts\templates\debts\tab_returns.html:8
 #: .\project\drinks\forms.py:50
 #: .\project\drinks\templates\drinks\tab_data.html:10
-#: .\project\expenses\forms.py:154
+#: .\project\expenses\forms.py:153
 #: .\project\incomes\forms.py:37
 #: .\project\incomes\templates\incomes\income_list.html:8
 #: .\project\pensions\forms.py:39
@@ -552,7 +552,7 @@ msgstr "Baigta skaityti"
 
 #: .\project\books\forms.py:29
 #: .\project\books\templates\books\book_list.html:10
-#: .\project\counts\forms.py:73 .\project\expenses\forms.py:205
+#: .\project\counts\forms.py:73 .\project\expenses\forms.py:204
 #: .\project\plans\templates\cotton\plans_table.html:13
 msgid "Title"
 msgstr "Pavadinimas"
@@ -566,7 +566,7 @@ msgstr "Autorius"
 #: .\project\books\templates\books\book_list.html:11
 #: .\project\debts\forms.py:45
 #: .\project\debts\templates\debts\includes\tail_heads.html:3
-#: .\project\expenses\forms.py:159
+#: .\project\expenses\forms.py:158
 #: .\project\incomes\forms.py:40
 #: .\project\incomes\templates\incomes\income_list.html:11
 #: .\project\pensions\forms.py:42
@@ -576,7 +576,7 @@ msgstr "Autorius"
 msgid "Remark"
 msgstr "Pastaba"
 
-#: .\project\core\lib\form_fields.py:85
+#: .\project\core\lib\form_fields.py:94
 #, python-format
 msgid "Year must be between %(year1)s and %(year2)s"
 msgstr "Metai turi būti tarp %(year1)s ir %(year2)s"
@@ -589,7 +589,7 @@ msgstr "Data negali būti ateityje"
 msgid "Finished reading cannot precede start reading."
 msgstr "Baigta skaityti negali būti anksčiau nei pradėta skaityti."
 
-#: .\project\books\forms.py:83 .\project\expenses\forms.py:156
+#: .\project\books\forms.py:83 .\project\expenses\forms.py:155
 msgid "How many"
 msgstr "Kiek"
 
@@ -1748,7 +1748,7 @@ msgstr "Degtinė"
 msgid "Delete drinks"
 msgstr "Trinti gėrimus"
 
-#: .\project\expenses\forms.py:155
+#: .\project\expenses\forms.py:154
 msgid "Full price"
 msgstr "Visa kaina"
 
@@ -1760,35 +1760,35 @@ msgstr "Įveskite kainą."
 msgid "The price is not added: press \"Add\"."
 msgstr "Kaina nepridėta: paspauskite „Pridėti“."
 
-#: .\project\expenses\forms.py:157 .\project\expenses\forms.py:236
+#: .\project\expenses\forms.py:156 .\project\expenses\forms.py:235
 #: .\project\expenses\views\expenses_type.py:37 .\project\plans\forms.py:236
 msgid "Expense type"
 msgstr "Išlaidų rūšis"
 
-#: .\project\expenses\forms.py:158 .\project\expenses\forms.py:237
+#: .\project\expenses\forms.py:157 .\project\expenses\forms.py:236
 #: .\project\expenses\views\expenses_name.py:17
 #: .\project\expenses\views\expenses_name.py:25
 msgid "Expense name"
 msgstr "Išlaidų pavadinimas"
 
-#: .\project\expenses\forms.py:160
+#: .\project\expenses\forms.py:159
 msgid "Exception"
 msgstr "Išimtis"
 
-#: .\project\expenses\forms.py:162
+#: .\project\expenses\forms.py:161
 msgid "Price"
 msgstr "Kaina"
 
-#: .\project\expenses\forms.py:163
+#: .\project\expenses\forms.py:162
 msgid "Attachment"
 msgstr "Failas"
 
-#: .\project\expenses\forms.py:174
+#: .\project\expenses\forms.py:173
 #, python-format
 msgid "The %(title)s is 'Necessary', so it can't be marked as 'Exeption'"
 msgstr "%(title)s yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimtis'"
 
-#: .\project\expenses\forms.py:185
+#: .\project\expenses\forms.py:184
 msgid "Image file too large ( > 4Mb )"
 msgstr "Per didelis vaizdo failas ( > 4Mb)"
 
@@ -1806,11 +1806,11 @@ msgstr ""
 "Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita "
 "„%(title)s“ buvo uždaryta %(year)s."
 
-#: .\project\expenses\forms.py:206
+#: .\project\expenses\forms.py:205
 msgid "Necessary"
 msgstr "Būtina"
 
-#: .\project\expenses\forms.py:238
+#: .\project\expenses\forms.py:237
 msgid "Valid for"
 msgstr "Galioja"
 
