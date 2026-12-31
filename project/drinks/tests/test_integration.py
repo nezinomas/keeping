@@ -394,6 +394,27 @@ class DrinksQuickAdd(Browser):
             1,
         ]
 
+    # the first drink may be stored, whatever the next one's answer
+    def test_a_refused_amount_leaves_the_line_of_an_unsure_add(self):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        self.page.route(
+            f"**{reverse('drinks:quick_add')}",
+            lambda route: route.fulfill(status=500, body="error"),
+            times=1,
+        )
+        self.add.click()
+        self.wait_until_idle()
+
+        self.page.locator("[name=quantity].quick-add__qty").fill("0")
+        self.add.click()
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator(".quick-add__refusal").text_content()
+            == f"{UNSURE} · Kiekis turi būti didesnis už nulį."
+        )
+
     # shut, the sheet shows no line of its own
     def test_an_add_left_before_it_fails_is_told_on_the_page(self):
         self._open_the_sheet()

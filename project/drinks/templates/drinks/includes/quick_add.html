@@ -8,28 +8,36 @@
          option: '{{ drink_types.selected|default:'beer' }}',
          quantity: '',
          refusal: '',
+         unsure: false,
          defaults: { beer: '1', wine: '150', vodka: '40', stdav: '1' },
          steps: { beer: 1, wine: 50, vodka: 10, stdav: 1 },
          init() {
              this.updateQuantity();
          },
+         {# a drink that may be stored stays named until one is #}
+         refuse(words) {
+             this.refusal = [this.unsure && failureWords(['unsure']), words].filter(Boolean).join(' · ');
+         },
          updateQuantity() {
-             this.refusal = '';
+             this.refuse('');
              this.quantity = this.defaults[this.option] || '1';
          },
          drinkSaved() {
              this.open = false;
+             this.unsure = false;
              this.updateQuantity();
          },
          notSaved(ctx) {
              const failure = failureOf(ctx);
-             this.refusal = '';
              if (failure === 'unsure') readTheListsAnew();
+             if (failure !== 'stale' && !this.open) {
+                 this.refuse('');
+                 return tellOnThePage(ctx);
+             }
+             this.unsure ||= failure === 'unsure';
              // the page's own line names a stale token
-             if (failure === 'stale') return;
-             if (!this.open) return showOnThePage('save', failure);
-             const isRefused = failure === 'refused' && ctx.response.status === 422;
-             this.refusal = isRefused ? ctx.text : failureWords(failure);
+             if (failure !== 'refused') return this.refuse('');
+             this.refuse(ctx.response.status === 422 ? ctx.text : failureWords([failure]));
          },
          cleaned(text) {
              return text.replace(/,/g, '.').replace(/[\s€]/g, '');

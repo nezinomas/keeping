@@ -73,7 +73,10 @@ What says that a save or an opening failed. An open form's stands in its Modal
 its answer, of a Modal that did not open and of a stale token outside one, and holds the
 words of them all. A server's error or no answer leaves it unknown whether the row is
 stored: the line sends the user to the list, which is read anew once the form is left. The
-next save taken removes it, as the next Modal opened does a failed opening's.
+next save stored from a Modal's form or the quick-add sheet removes it: a refused form, a
+balance refresh or the late answer to a save sent before the failed one does not. A later
+failure stands beside the unknown one. Any save taken removes a stale token's words, and
+the next Modal opened a failed opening's.
 _Avoid_: toast, error banner
 
 **Dropdown**:
