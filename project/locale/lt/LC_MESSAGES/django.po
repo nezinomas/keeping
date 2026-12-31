@@ -750,7 +750,7 @@ msgstr "Vėlesni metai"
 msgid "Insert"
 msgstr "Įrašyti"
 
-#: .\project\core\lib\calendar_grid.py:153
+#: .\project\core\lib\calendar_grid.py:156
 #: .\project\counts\forms.py:48
 #: .\project\counts\templates\counts\tab_data.html:10
 #: .\project\drinks\forms.py:40 .\project\drinks\forms.py:127
@@ -760,7 +760,7 @@ msgstr "Įrašyti"
 msgid "Quantity"
 msgstr "Kiekis"
 
-#: .\project\core\lib\calendar_grid.py:134
+#: .\project\core\lib\calendar_grid.py:136
 #: .\project\counts\services\cards.py:67
 msgid "Gap"
 msgstr "Tarpas"

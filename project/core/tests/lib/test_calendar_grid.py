@@ -83,20 +83,20 @@ def test_a_days_level_counts_the_thresholds_its_value_reaches(daily, kwargs, lev
     "earlier, day, gap, label",
     [
         pytest.param(
-            NoPastRecord(), 0, 0, "1999-01-01\nKiekis: 0.4\nTarpas: 0d.", id="first"
+            NoPastRecord(), 0, 0, "1999-01-01\nKiekis: 0,4\nTarpas: 0d.", id="first"
         ),
         pytest.param(
             NoPastRecord(),
             3,
             3,
-            "1999-01-04\nKiekis: 0.8\nTarpas: 3d.",
+            "1999-01-04\nKiekis: 0,8\nTarpas: 3d.",
             id="the_record_before",
         ),
         pytest.param(
             PastRecord(date(1998, 12, 27)),
             0,
             5,
-            "1999-01-01\nKiekis: 0.4\nTarpas: 5d.",
+            "1999-01-01\nKiekis: 0,4\nTarpas: 5d.",
             id="an_earlier_record",
         ),
     ],
@@ -200,7 +200,7 @@ def test_a_days_speech_is_its_label_on_one_line():
     daily = [{"date": date(1999, 1, 1), "stdav": 1.0, "qty": 0.4}]
     grid = CalendarGrid.build(YearBoundary(1999, date(1999, 12, 31)), daily_data=daily)
 
-    assert grid.months[0].days[0].speech == "1999-01-01, Kiekis: 0.4, Tarpas: 0d."
+    assert grid.months[0].days[0].speech == "1999-01-01, Kiekis: 0,4, Tarpas: 0d."
 
 
 @pytest.mark.parametrize(
@@ -254,8 +254,8 @@ def test_a_coming_years_days_are_future_and_carry_no_dry_day_label():
 @pytest.mark.parametrize(
     "language, kwargs, expect",
     [
-        pytest.param("lt", {"quantity_title": "Count"}, "Count: 5.0", id="custom"),
-        pytest.param("lt", {}, "Kiekis: 5.0", id="default_lithuanian"),
+        pytest.param("lt", {"quantity_title": "Count"}, "Count: 5,0", id="custom"),
+        pytest.param("lt", {}, "Kiekis: 5,0", id="default_lithuanian"),
         pytest.param("en", {}, "Quantity: 5.0", id="default_english"),
     ],
 )
@@ -269,3 +269,21 @@ def test_the_quantity_title_is_the_one_handed_or_the_active_languages(
         label = CalendarGrid.build(boundary, daily, **kwargs).months[0].days[0].label
 
     assert expect in label
+
+
+@pytest.mark.parametrize(
+    "language, qty, line",
+    [
+        pytest.param("lt", 1200.5, "Kiekis: 1.200,5", id="lithuanian_thousands"),
+        pytest.param("en", 1200.5, "Quantity: 1,200.5", id="english_thousands"),
+        pytest.param("lt", 0.05, "Kiekis: 0,1", id="rounded_not_cut"),
+    ],
+)
+def test_a_days_quantity_is_a_tenth_written_in_the_active_language(language, qty, line):
+    daily = [{"date": date(1999, 1, 1), "qty": qty}]
+    boundary = YearBoundary(1999, date(1999, 12, 31))
+
+    with translation.override(language):
+        label = CalendarGrid.build(boundary, daily).months[0].days[0].label
+
+    assert label.split("\n")[1] == line

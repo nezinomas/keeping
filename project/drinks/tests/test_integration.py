@@ -22,7 +22,7 @@ pytestmark = pytest.mark.django_db
 HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
-DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
+DAY_LABEL = ["1999-01-01", "Kiekis: 0,4", "Tarpas: 0d."]
 # the open tooltip's lines, none while it is hidden
 TOOLTIP_LINES = (
     "(tip => tip.checkVisibility() ? tip.innerText.trim().split('\\n') : [])"

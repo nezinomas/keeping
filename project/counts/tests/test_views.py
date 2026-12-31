@@ -1015,13 +1015,14 @@ def _calendar(client_logged, counter):
 
 
 @time_machine.travel(datetime(1999, 1, 1))
-def test_index_calendar_gap_from_previous_year(client_logged):
+def test_index_calendar_gap_from_previous_year(client_logged, main_user):
+    select_year(main_user, 1999)
     record = _count(date=date(1998, 1, 1), quantity=1)
     _count(date=date(1999, 1, 2), quantity=1)
 
     day = _calendar_day(_calendar(client_logged, record.count_type), "1999-01-02")
 
-    assert day[1] == "1999-01-02, Kiekis: 1.0, Tarpas: 366d."
+    assert day[1] == "1999-01-02, Kiekis: 1,0, Tarpas: 366d."
 
 
 def _calendar_levels(content: str) -> list:
