@@ -250,6 +250,19 @@ class DrinksQuickAdd(Browser):
             Drink.objects.count(),
         ) == (is_open, 0 if is_open else 1)
 
+    def test_a_second_enter_after_a_save_through_more_adds_no_drink(self):
+        self._open_the_sheet()
+        self._open_the_form()
+        amount = self.page.locator("#mainModal [name=stdav]")
+        amount.fill("2")
+
+        for _ in range(2):
+            with self.page.expect_response("**/drinks/new/"):
+                amount.press("Enter")
+            self.wait_until_idle()
+
+        assert (amount.input_value(), Drink.objects.count()) == ("", 1)
+
     # left before its answer, so the sheet holds the next drink by then
     def test_a_late_save_through_more_leaves_the_sheet_as_it_was(self):
         self._open_the_sheet()

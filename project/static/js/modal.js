@@ -1,4 +1,4 @@
-const FORM_FIELDS = ['price', 'fee', 'quantity', 'title', 'remark', 'attachment'];
+const FORM_FIELDS = ['price', 'fee', 'quantity', 'stdav', 'title', 'remark', 'attachment'];
 
 
 class Modal {
