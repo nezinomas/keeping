@@ -284,10 +284,8 @@ $chevron-turns: (
 
 // The key that presses a control, beside its word.
 @mixin key-hint {
-    padding: 0 4px;
-    border: 1px solid $hair;
     font-family: $display;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 400;
     color: $ink-muted;
 }

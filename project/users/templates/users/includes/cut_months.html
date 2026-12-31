@@ -1,0 +1,15 @@
+{% load i18n %}
+<tr>
+    <th scope="row">{% translate 'No change in spending' %}</th>
+    {% include 'bookkeeping/includes/no_incomes_figure.html' with value=unchanged.money_fund unit=unchanged.unit %}
+    {% include 'bookkeeping/includes/no_incomes_figure.html' with value=unchanged.money_fund_pension unit=unchanged.unit %}
+</tr>
+<tr class="cut-months__after">
+    <th scope="row">{% translate 'After spending cuts' %}</th>
+    {% include 'bookkeeping/includes/no_incomes_figure.html' with value=after_cuts.money_fund unit=after_cuts.unit %}
+    {% include 'bookkeeping/includes/no_incomes_figure.html' with value=after_cuts.money_fund_pension unit=after_cuts.unit %}
+</tr>
+<tr>
+    <th scope="row">{% translate 'Given up a month' %}</th>
+    <td colspan="2" class="main__figure"{% if not save_sum %} data-cell="empty"{% endif %}>{% include 'bookkeeping/includes/monthly_sum.html' with sum=save_sum %}</td>
+</tr>

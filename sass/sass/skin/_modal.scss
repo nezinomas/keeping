@@ -132,13 +132,9 @@ $bar-room: 4.5rem;
             line-height: 1.2;
         }
 
-        // apart from the saves, its word under the fields' edge
+        // apart from the saves
         > .modal-close:first-child {
             margin-right: auto;
-
-            @include above-phone {
-                padding-left: 0;
-            }
         }
 
         @include phone {

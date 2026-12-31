@@ -51,18 +51,33 @@ _Avoid_: toggle, checkbox, show/hide link
 
 **Main menu**:
 The row at the top of every page, `nav#main-nav`, in tiers: the Selected year and the
-remembered month; what is opened often; *Daugiau*, which holds the rest with their Tabs;
-the user at the right. A name opens its page and the chevron beside it its menu, a
-Dropdown; a name with no page (*Daugiau*, the user's) opens its menu itself. A menu with
-no row has no chevron. A phone keeps the first tier and ☰, which opens the rest as a
-sheet: the sections of [`core/nav_sections.py`](nav_sections.py) under *Dažnai* and
-*Kartais*, then the user's.
+remembered month; what is opened often; what is opened seldom; the user at the right. A
+superuser sorts the sections into the two middle ones in Settings, for themselves alone
+(`User.menu_sometimes`); an invited user keeps the app's. One left empty is not drawn. *Daugiau*, after the last section, lists with their Tabs or
+Counters the sections the bar has no room for, the last ones first to go, and is not drawn
+when all fit (`js/main_menu.js`). A name opens its page and
+the chevron beside it its menu, a Dropdown; a name with no page (*Daugiau*, the user's)
+opens its menu itself. A menu with no row has no chevron. A phone keeps the first tier and
+☰, which opens the rest as a sheet: the sections of
+[`core/nav_sections.py`](nav_sections.py) under *Dažnai* and *Kartais*, then the user's.
 _Avoid_: toolbar
 
 **Modal**:
 The `<dialog>` a form or an image opens in, over the page, and `js/modal.js`, which opens
 and closes it.
 _Avoid_: popup, window
+
+**Failure line**:
+What says that a save or an opening failed. An open form's stands in its Modal
+(`.modal-stale`); the page's, over the menu (`.page-stale`), tells of a form left before
+its answer, of a Modal that did not open and of a stale token outside one, and holds the
+words of them all. A server's error or no answer leaves it unknown whether the row is
+stored: the line sends the user to the list, which is read anew once the form is left. The
+next save stored from a Modal's form or the quick-add sheet removes it: a refused form, a
+balance refresh or the late answer to a save sent before the failed one does not. A later
+failure stands beside the unknown one. Any save taken removes a stale token's words, and
+the next Modal opened a failed opening's.
+_Avoid_: toast, error banner
 
 **Dropdown**:
 The box a click opens over a page: a menu, a picker's calendar.
@@ -99,19 +114,25 @@ the order to the address, as the *Rūšys* head does.
 _Avoid_: sort bar, sort chips, sort dropdown
 
 **Lead cell**:
-A row's first cell, which carries the row's acts: `<c-lead-cell url="…"
-delete_url="…" class="…">text</c-lead-cell>`. With a `url` its text opens the row's edit
-form, a button in `$ink` on a dotted `$ink-faint` underline, with `title` *Redaguoti*.
-With a `delete_url` the bin, in `$harm`, sits at the cell's right end and opens the
-delete confirmation; a table that only edits (an Owner table) passes none. A row that
-can be deleted and not edited passes no `url`: its text is plain beside the bin. A cell
-with neither is refused. The double-click of a row that can be edited (`<c-edit-row>`,
-written out by hand in the Expenses list) opens the edit form too, the cell's free area
-beside the text included; a double-click on the text button or the bin opens that
-button's form once and never reaches the row. Every paper table whose rows open a form,
-edit or delete, draws it; a row that opens neither (a Closed Debt's Return) keeps a
-plain cell.
+The cell of a row whose text opens the row's edit form: `<c-lead-cell url="…"
+class="…">text</c-lead-cell>`, a button in `$ink` on a dotted `$ink-faint` underline,
+with `title` *Redaguoti*. It is the row's first cell, but a Book's, which is its title. A
+cell with no `url` is refused: a row that opens no edit form (a Closed Debt's Return, a
+user in the Users list) keeps a plain cell. The double-click of a row that can be edited
+(`<c-edit-row>`, written out by hand in the Expenses list) opens the edit form too, the
+cell's free area beside the text included; a double-click on the text button opens that
+form once and never reaches the row. Every paper table whose rows open an edit form
+draws it.
 _Avoid_: edit link, name cell, action cell, edit-col
+
+**Bin cell**:
+The last cell of a row in a table whose rows can be deleted: `<c-bin-cell url="…" />`,
+its bin opening the delete confirmation, with `title` *Trinti*. The bin is `$ink-faint`,
+and `$harm` while its row is pointed at or it has keyboard focus. With no `url` the cell
+is empty and keeps the row's column (a Closed Debt's Return, Plans' Calculations). A
+double-click on the bin opens its form once; one beside it in the cell is the row's. The
+column's head is blank. A table that only edits (an Owner table) has no such column.
+_Avoid_: delete column, action cell, delete-col
 
 **Empty mark**:
 The faint "–" (`money_cells.NOTHING`) a paper table's cell draws for a figure that
@@ -164,10 +185,12 @@ _Avoid_: tooltip, popover, hover text
 The bar at the foot of every page with the main menu, outside the swapped tab: the Year
 rule, the pills that open the page's own add forms, where it has any
 (`<c-quick-add.pill>`, or `<c-quick-add.link>` for a page of its own), and the Launcher's
-button at its right. A pill shown on one tab only takes `tab="<name>"`. What is no pill,
+button at its right. Its one line is the Year rule: its buttons are words with no frame,
+a wash under the pointer alone, a ring on keyboard focus. A link stands last and apart,
+as it opens a page. A pill shown on one tab only takes `tab="<name>"`. What is no pill,
 the Counter menu and Drinks' units, goes in the `controls` slot. A phone keeps those, in a
-row of their own, *Išlaidos*, *Gėrimai* and +, on every page; a page's own pill for a drink
-(`quick` slot) takes *Gėrimai*'s place. The page's pills are in the sheet + opens (the
+row of their own, *Išlaidas*, *Gėrimą* and +, on every page; a page's own pill for a drink
+(`quick` slot) takes *Gėrimą*'s place. The page's pills are in the sheet + opens (the
 Launcher).
 _Avoid_: add buttons, action bar, FAB
 
@@ -182,7 +205,8 @@ _Avoid_: day count, progress bar, day of year
 **Add-action**:
 What one button adds: a row of `ADD_ACTIONS` ([`core/add_actions.py`](add_actions.py))
 holding its words and its url. A Quick-add pill names it by key, `<c-quick-add.pill
-action="expense">`, and draws its short word with `short`; one that opens a page, not a
+action="expense">`, and draws the Launcher's word (*Išlaidas*, not *Pridėti išlaidas*)
+with `listed`, as Month's pills and a phone's pair do; one that opens a page, not a
 form (*Importuoti čekį*), is a `<c-quick-add.link>`. A url that names the page's object
 takes it as `:pk`.
 _Avoid_: add button, shortcut

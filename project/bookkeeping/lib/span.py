@@ -12,6 +12,7 @@ class Span:
 
     path: str
     label: str
+    average_title: str
     length: int
 
     def cut(self, years: Iterable[int], running: int) -> list[int]:
@@ -24,6 +25,7 @@ class AllYears:
 
     path: str
     label: str
+    average_title: str
 
     def cut(self, years: Iterable[int], running: int) -> list[int]:
         return list(years)
@@ -31,9 +33,9 @@ class AllYears:
 
 AnySpan = Span | AllYears
 
-FIVE = Span("5", pgettext_lazy("span", "5 years"), 5)
-TEN = Span("10", _("10 years"), 10)
-ALL = AllYears("all", _("All years"))
+FIVE = Span("5", pgettext_lazy("span", "5 years"), _("5-year average"), 5)
+TEN = Span("10", _("10 years"), _("10-year average"), 10)
+ALL = AllYears("all", _("All years"), _("All-years average"))
 SPANS = (FIVE, TEN, ALL)
 
 

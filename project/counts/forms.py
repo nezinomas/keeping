@@ -2,10 +2,21 @@ from django import forms
 from django.utils.translation import gettext as _
 from django.utils.translation import pgettext
 
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import (
+    CommaFloatField,
+    MaxQuantityValidator,
+    date_field,
+    pin,
+)
 from ..core.mixins.forms import UserTodayMixin, YearBetweenMixin
 from .models import Count, CountType
 from .services.model_services import CountTypeModelService
+
+QUANTITY_MAX = 100
+
+
+class QuantityField(CommaFloatField):
+    default_validators = [MaxQuantityValidator(QUANTITY_MAX)]
 
 
 class CountForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
@@ -13,7 +24,7 @@ class CountForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
         model = Count
         fields = ["user", "date", "quantity", "count_type"]
 
-        field_classes = {"quantity": CommaFloatField}
+        field_classes = {"quantity": QuantityField}
 
     field_order = ["date", "count_type", "quantity"]
 

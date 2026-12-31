@@ -2,6 +2,8 @@ from dataclasses import asdict, dataclass, field
 
 from django.utils.translation import gettext as _
 
+from ...core.lib.money_cells import PERCENT_PLACES, rounded
+
 
 @dataclass(frozen=True)
 class ProfileLayer:
@@ -15,7 +17,9 @@ class ProfileLayer:
     @classmethod
     def from_points(cls, points, label: str = "") -> "ProfileLayer":
         return cls(
-            drinking_day_share=[round(p.drinking_day_share * 100, 1) for p in points],
+            drinking_day_share=[
+                float(rounded(p.drinking_day_share, PERCENT_PLACES)) for p in points
+            ],
             intensity=[round(p.intensity, 1) for p in points],
             label=label,
         )

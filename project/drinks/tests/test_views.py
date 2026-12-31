@@ -4,12 +4,14 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+import time_machine
 from django.template.loader import render_to_string
 from django.urls import reverse
 
 from ...core.lib.money_cells import NOTHING
 from ...core.mixins import kwargs as core_kwargs
 from ...core.tests.utils import (
+    BIN_HEAD,
     FIGURE_STATE,
     FILLED_FIGURE,
     NOT_FOUND,
@@ -23,6 +25,7 @@ from ...core.tests.utils import (
     delete_question,
     divider,
     element,
+    field_errors,
     field_value,
     flat_figure_cells,
     form_posts_to,
@@ -36,8 +39,11 @@ from ...core.tests.utils import (
     paper_page_parts,
     phone_pair,
     popover_menus,
+    quantity_at_most,
     quick_add_bar,
+    select_year,
     stat_card_edit_urls,
+    stat_card_figures,
     stat_card_values,
     stat_cards,
     view_for,
@@ -91,7 +97,11 @@ def test_only_the_open_tab_reloads_on_its_trigger(client_logged, headers):
         'hx-trigger="reload from:body" hx-sync="#tab_content:replace" '
         'id="tab-reload" data-tab="data"></div>'
     )
-    assert (content.count(listener), content.count(" from:body")) == (1, 1)
+    assert (
+        content.count(listener),
+        content.count(" from:body"),
+        len(re.findall(r'hx-trigger="[^"]*\breload[^"]* from:', content)),
+    ) == (1, 1, 1)
 
 
 @pytest.mark.no_main_user
@@ -152,7 +162,7 @@ def test_index_takes_its_legend_position_from_the_paper_charts(index_page):
         pytest.param(
             rf'<div {hook("quick-add")} id="quick-add" x-data="[^"]*" '
             r'@keydown\.window\.escape="\$event\.repeat \|\| '
-            r"document\.querySelector\(':modal'\) \|\| \(open = false\)\"",
+            r"document\.querySelector\(':modal'\) \|\| close\(\)\"",
             id="escape_closes",
         ),
     ],
@@ -169,7 +179,7 @@ def test_index_quick_add_carries(index_page, pattern):
         pytest.param(
             r"<script(?![^>]* src=)[^>]*>(?:(?!</script>).)*input\.value\.replace",
             r"<script(?![^>]* src=)[^>]*>",
-            4,
+            5,
             id="inline_separator_script",
         ),
         # the page's own control is not an out-of-band copy of itself
@@ -255,7 +265,7 @@ def test_index_units_are_a_control_of_the_bar_drawn_once(index_page):
 @pytest.mark.no_main_user
 def test_a_phone_keeps_the_pages_own_quick_pill_in_the_drinks_place(index_page):
     assert phone_pair(index_page) == [
-        (False, "/expenses/new/", "Išlaidos"),
+        (False, "/expenses/new/", "Išlaidas"),
         (True, "", "Įrašyti gėrimą"),
     ]
 
@@ -1124,6 +1134,7 @@ def test_tab_data_heads_its_columns(client_logged):
         ((), "Data"),
         ((), "Gėrimo tipas"),
         ((), "Kiekis"),
+        BIN_HEAD,
     ]
 
 
@@ -1133,7 +1144,7 @@ DRINK_ROW = re.compile(
     lead_text("main__date") + rf"\s*<td {hook('text-left')}>([^<]*)</td>\s*"
     rf"<td {hook('main__figure')}>([^<]*)</td>"
 )
-# a Drink row's double click and its Lead cell's acts
+# a Drink row's double click, its edit link and its bin
 DRINK_ACTS = lead_cell_forms("drinks:update", "drinks:delete")
 
 
@@ -1174,9 +1185,10 @@ def _posted_update(client, drink):
         pytest.param(_posted_update, {"stdav": 0.68}, "Alus", "0,7 vnt", id="update"),
     ],
 )
-def test_a_drink_draws_its_row_whose_first_cell_opens_its_forms(
-    client_logged, act, drink, drink_type, figure
+def test_a_drink_draws_its_row_whose_date_and_bin_open_its_forms(
+    client_logged, main_user, act, drink, drink_type, figure
 ):
+    select_year(main_user, 1999)
     actual = act(client_logged, drink).content.decode("utf-8")
 
     pk = models.Drink.objects.get().pk
@@ -1578,6 +1590,80 @@ def test_another_users_object_is_not_found(
         response.status_code,
         PAGE_TITLE.findall(response.content.decode()),
     ) == NOT_FOUND
+
+
+def _drink(drink_type, quantity):
+    return {"date": "1999-01-01", "option": drink_type, "stdav": quantity}
+
+
+def _target(drink_type, quantity):
+    return {"year": "1999", "drink_type": drink_type, "quantity": quantity}
+
+
+@pytest.mark.parametrize("lang", ["lt", "en"])
+@pytest.mark.parametrize("quantity", ["10000,5", "9" * 60])
+@pytest.mark.parametrize(
+    "url_name, data, field, model",
+    [
+        pytest.param("drinks:new", _drink, "stdav", models.Drink, id="drink"),
+        pytest.param(
+            "drinks:target_new", _target, "quantity", models.DrinkTarget, id="target"
+        ),
+    ],
+)
+def test_a_quantity_past_the_limit_is_refused_on_its_field(
+    client_logged, main_user, url_name, data, field, model, quantity, lang
+):
+    main_user.journal.lang = lang
+    main_user.journal.save()
+
+    response = client_logged.post(reverse(url_name), data("beer", quantity))
+
+    content = response.content.decode()
+    assert (
+        field_errors(content),
+        field_value(content, field),
+        model.objects.count(),
+    ) == ([(field, quantity_at_most(10000, lang))], quantity, 0)
+
+
+@pytest.mark.parametrize(
+    "drink_type, stdav",
+    [pytest.param("beer", 50, id="ml"), pytest.param("stdav", 10_000, id="stdav")],
+)
+@pytest.mark.parametrize(
+    "url_name, data, stored",
+    [
+        pytest.param(
+            "drinks:new",
+            _drink,
+            lambda: models.Drink.objects.values_list("stdav", flat=True),
+            id="drink",
+        ),
+        pytest.param(
+            "drinks:target_new",
+            _target,
+            lambda: models.DrinkTarget.objects.values_list("quantity", flat=True),
+            id="target",
+        ),
+    ],
+)
+def test_a_quantity_at_the_limit_is_stored(
+    client_logged, url_name, data, stored, drink_type, stdav
+):
+    client_logged.post(reverse(url_name), data(drink_type, "10000"))
+
+    assert list(stored()) == [stdav]
+
+
+@time_machine.travel("1999-01-02")
+def test_a_drink_at_the_limit_is_drawn_on_the_index(client_logged, main_user):
+    select_year(main_user, 1999)
+    DrinkFactory(date=date(1999, 1, 1), option="stdav", stdav=10_000)
+
+    content = client_logged.get(reverse("drinks:index")).content.decode()
+
+    assert stat_card_figures(content)["Std vnt."] == "10000"
 
 
 # Drink Delete

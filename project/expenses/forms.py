@@ -95,9 +95,9 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         "expense_type",
         "expense_name",
         "total_sum",
+        "price",
         "quantity",
         "remark",
-        "price",
         "attachment",
         "exception",
     ]
@@ -112,6 +112,7 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         self._set_htmx_attributes()
         self._translate_fields()
         self._set_widgets()
+        self._set_price_errors()
 
     def names_year(self):
         return self.row_year()
@@ -119,6 +120,14 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
     def _set_widgets(self):
         self.fields["price"].widget = forms.TextInput(attrs={"readonly": True})
         self.fields["remark"].widget.attrs["rows"] = 3
+
+    def _set_price_errors(self):
+        # nobody types in it: its sum is what was added from the price above it
+        message = _("Enter the price.")
+        if self.data.get(self.add_prefix("total_sum"), "").strip():
+            message = _('The price is not added: press "Add".')
+
+        self.fields["price"].error_messages.update(required=message, min_value=message)
 
     def _initial_fields_values(self):
         date_field(self.fields["date"], self.user, self.today)

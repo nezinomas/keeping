@@ -17,7 +17,9 @@ from ..core.mixins.views import (
     TemplateViewMixin,
     UpdateViewMixin,
 )
+from ..core.nav_sections import NAV_SECTIONS
 from ..core.tabs import Tab
+from ..users.redirects import redirect_the_browser
 from . import services
 from .forms import CountForm, CountTypeForm
 from .lib.views_helper import CountUrlMixin
@@ -26,6 +28,13 @@ from .services.cards import HistoryCards, OverviewCards, PeriodicityCards
 from .services.counter_life import CounterLife
 from .services.model_services import CountModelService, CountTypeModelService
 from .tabs import TABS
+
+
+def is_asked_from_a_counters_page(request) -> bool:
+    # None with no header or from another origin
+    page = request.htmx.current_url_abs_path or ""
+
+    return page.startswith(reverse("counts:redirect"))
 
 
 class Redirect(RedirectViewMixin):
@@ -46,6 +55,24 @@ class Empty(TemplateViewMixin):
         return super().get(request, *args, **kwargs)
 
 
+class Menu(TemplateViewMixin):
+    """The Counters in the main menu, drawn anew over an open page's."""
+
+    template_name = "counts/menu.html"
+
+    def get_context_data(self, **kwargs):
+        # this address would light *Kiek* on every page
+        nav_active = frozenset()
+        if is_asked_from_a_counters_page(self.request):
+            nav_active = frozenset({"counts"})
+
+        return {
+            **super().get_context_data(**kwargs),
+            "section": next(s for s in NAV_SECTIONS if s.key == "counts"),
+            "nav_active": nav_active,
+        }
+
+
 class TabViewMixin(TodayMixin, CoreTabViewMixin):
     tabs = TABS
     default_tab = TABS["index"]
@@ -60,7 +87,7 @@ class TabViewMixin(TodayMixin, CoreTabViewMixin):
         try:
             self.object = self.get_object()
         except CountType.DoesNotExist:
-            return redirect("counts:redirect")
+            return redirect_the_browser(request, reverse("counts:redirect"))
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -164,7 +191,6 @@ class HxSuccessRedirectMixin:
 
 class CounterFormMixin(HxSuccessRedirectMixin):
     form_class = CountTypeForm
-    hx_trigger_django = "afterType"
     modal_form_title = pgettext_lazy("counter form", "Counter")
 
     def get_success_url(self):
@@ -173,6 +199,8 @@ class CounterFormMixin(HxSuccessRedirectMixin):
 
 class CounterNew(CounterFormMixin, CreateViewMixin):
     url_name = "counts:type_new"
+    # templates/base.html fetches the main menu's Counters on it
+    hx_trigger_form = "afterType"
 
     # added from another app's page, a Counter leaves it open: it may hold a receipt
     # under review

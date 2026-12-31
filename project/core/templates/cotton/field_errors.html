@@ -1,2 +1,2 @@
-<c-vars errors="" />
-{% for error in errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+<c-vars errors="" id="" />
+{% if id and errors %}<div id="{{ id }}">{% endif %}{% for error in errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}{% if id and errors %}</div>{% endif %}

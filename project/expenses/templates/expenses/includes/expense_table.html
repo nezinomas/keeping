@@ -14,6 +14,7 @@
             <th class="text-left">{% translate 'Remark' %}</th>
             <th>{% translate 'Attachment' %}</th>
             <th>{% translate 'Account' %}</th>
+            <th class="bin-cell"></th>
         </tr>
     </c-slot>
         {% url 'core:modal_image' as modal_image_url %}
@@ -24,10 +25,7 @@
         <tr hx-get="{{ object.url_update }}" hx-trigger="dblclick" hx-target="#mainModal" hx-sync="this:drop" class="{% ifchanged object.date.year object.date.month %}{{ forloop.first|yesno:",table-group-divider" }}{% endifchanged %}">
             {# cotton's lead_cell.html written out: a render per row would slow a year's list #}
             <td class="text-left main__date{% if object.exception %} exception{% endif %}">
-                <span class="lead-cell">
-                    <button type="button" class="lead-cell__link" hx-get="{{ object.url_update }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Edit' %}">{{ object.date|date:"Y-m-d" }}</button>
-                    <button type="button" class="lead-cell__bin" hx-get="{{ object.url_delete }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></button>
-                </span>
+                <button type="button" class="lead-cell__link" hx-get="{{ object.url_update }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Edit' %}">{{ object.date|date:"Y-m-d" }}</button>
             </td>
             <td class="text-left">{{ object.expense_type__title }}</td>
             <td class="text-left">{{ object.expense_name__title }}</td>
@@ -44,6 +42,10 @@
                 {% endif %}
             </td>
             <td>{{ object.account__title }}</td>
+            {# and its bin_cell.html #}
+            <td class="bin-cell">
+                <button type="button" class="bin-cell__bin" hx-get="{{ object.url_delete }}" hx-target="#mainModal" hx-sync="this:drop" hx-on:dblclick="event.stopPropagation()" title="{% translate 'Delete' %}" aria-label="{% translate 'Delete' %}"><i class="bi bi-trash-fill"></i></button>
+            </td>
         </tr>
         {% endfor %}
     {# the rows a caller adds under the table: the search's totals #}

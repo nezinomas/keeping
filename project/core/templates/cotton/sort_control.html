@@ -9,11 +9,13 @@
     {% if months %}
     {% translate 'Other month' as other_month %}
     {# the list's own label shows until a month is chosen: a later selected option wins #}
-    <select class="sort-control__month"{% if prefix %} id="{{ prefix }}-months"{% endif %} name="order" aria-label="{{ other_month }}" hx-get="{{ url|required:"url" }}" hx-trigger="change" hx-target="{{ target }}">
-        <option value="" disabled selected>{{ other_month }}</option>
-        {% for month in months %}
-        <option value="{{ month.key }}"{% if month.key == active %} selected{% endif %}>{{ month.label }}</option>
-        {% endfor %}
-    </select>
+    <div class="select-wrapper">
+        <select class="sort-control__month"{% if prefix %} id="{{ prefix }}-months"{% endif %} name="order" aria-label="{{ other_month }}" hx-get="{{ url|required:"url" }}" hx-trigger="change" hx-target="{{ target }}">
+            <option value="" disabled selected>{{ other_month }}</option>
+            {% for month in months %}
+            <option value="{{ month.key }}"{% if month.key == active %} selected{% endif %}>{{ month.label }}</option>
+            {% endfor %}
+        </select>
+    </div>
     {% endif %}
 </div>

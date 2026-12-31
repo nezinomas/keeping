@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 import time_machine
@@ -11,6 +11,8 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
+from ...core.tests.utils import NOT_OPENED, NOT_SAVED, UNSURE
+from ...journals.models import Journal
 from ...users.models import User
 from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -20,7 +22,7 @@ pytestmark = pytest.mark.django_db
 HEAVY_DAY = "Rizikingo vartojimo diena: > 6 Std Av"
 # a day's label: its date, its quantity in bottles (1 Std Av of beer) and the days
 # since the drink before
-DAY_LABEL = ["1999-01-01", "Kiekis: 0.4", "Tarpas: 0d."]
+DAY_LABEL = ["1999-01-01", "Kiekis: 0,4", "Tarpas: 0d."]
 # the open tooltip's lines, none while it is hidden
 TOOLTIP_LINES = (
     "(tip => tip.checkVisibility() ? tip.innerText.trim().split('\\n') : [])"
@@ -69,6 +71,14 @@ class DrinksQuickAdd(Browser):
     @property
     def unit(self):
         return self.page.locator("#drink-type-control .dropdown__btn")
+
+    @property
+    def pill(self):
+        return self.page.locator(".quick-add__pill")
+
+    @property
+    def quantity(self):
+        return self.page.locator("[name=quantity].quick-add__qty")
 
     def test_more_button_opens_the_modal_without_replacing_it(self):
         # an "outer" swap would replace #mainModal and the Alpine scope
@@ -155,6 +165,7 @@ class DrinksQuickAdd(Browser):
         quantity.fill("0")
         self.add.click()
         self.wait_until_idle()
+        self.wait_two_frames()
         refused = (refusal.is_visible(), refusal.text_content(), quantity.input_value())
 
         quantity.fill("1")
@@ -186,6 +197,7 @@ class DrinksQuickAdd(Browser):
         quantity.press_sequentially(typed)
         self.add.click()
         self.wait_until_idle()
+        self.wait_two_frames()
 
         assert (
             self.page.locator(".quick-add__refusal").is_visible(),
@@ -238,23 +250,34 @@ class DrinksQuickAdd(Browser):
             Drink.objects.count(),
         ) == (is_open, 0 if is_open else 1)
 
+    def test_a_second_enter_after_a_save_through_more_adds_no_drink(self):
+        self._open_the_sheet()
+        self._open_the_form()
+        amount = self.page.locator("#mainModal [name=stdav]")
+        amount.fill("2")
+
+        for _ in range(2):
+            with self.page.expect_response("**/drinks/new/"):
+                amount.press("Enter")
+            self.wait_until_idle()
+
+        assert (amount.input_value(), Drink.objects.count()) == ("", 1)
+
     # left before its answer, so the sheet holds the next drink by then
     def test_a_late_save_through_more_leaves_the_sheet_as_it_was(self):
         self._open_the_sheet()
         self._open_the_form()
         self.page.locator("#mainModal [name=stdav]").fill("1")
         quantity = self.page.locator("[name=quantity].quick-add__qty")
-        held = []
-        self.page.route(
-            "**/drinks/new/", lambda route: held.append((route, route.fetch()))
-        )
 
-        self.page.locator("#mainModal #_close").click()
+        save = self.hold_request(
+            "/drinks/new/", self.page.locator("#mainModal #_close").click
+        )
         self._escape()
         self.page.wait_for_selector("#mainModal .modal-form", state="detached")
         quantity.fill("7")
-        route, answer = held[0]
-        route.fulfill(response=answer)
+        with self.page.expect_response("**/drinks/new/"):
+            save.continue_()
         self.wait_until_idle()
 
         assert (
@@ -283,6 +306,198 @@ class DrinksQuickAdd(Browser):
 
         assert self.more.evaluate("b => Alpine.$data(b).open") is False
 
+    def _has_the_focus(self, locator):
+        # the sheet takes it once it is drawn, a dialog gives it back once it is shut
+        self.wait_until_idle()
+        self.wait_two_frames()
+        return locator.evaluate("e => e === document.activeElement")
+
+    @parameterized.expand(
+        [
+            ("enter", False, lambda pill: pill.press("Enter"), "3"),
+            ("a_click", False, lambda pill: pill.click(), "3"),
+            # the third lands while the second one's sheet fades out
+            ("a_triple_click", False, lambda pill: pill.click(click_count=3), "3"),
+            ("enter_on_a_phone", True, lambda pill: pill.press("Enter"), "3"),
+            # the keyboard would open over the sheet
+            ("a_tap_on_a_phone", True, lambda pill: pill.click(), "1"),
+        ]
+    )
+    def test_a_figure_typed_as_the_sheet_opens_by(self, _, touch, press, amount):
+        self.cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": touch})
+        self.open("/drinks/")
+        press(self.pill)
+        self.quantity.wait_for()
+        self.wait_two_frames()
+
+        self.page.keyboard.type("3")
+
+        assert self.quantity.input_value() == amount
+
+    # pasted, so no key has cleaned the box before the one that opens the sheet again
+    def test_a_figure_typed_replaces_a_pasted_one_as_the_sheet_opens_again(self):
+        self._open_the_sheet()
+        self.quantity.select_text()
+        self.page.keyboard.insert_text("1 500")
+        self._click_the_page()
+        self.pill.press("Enter")
+        self._has_the_focus(self.quantity)
+
+        self.page.keyboard.type("3")
+
+        assert self.quantity.input_value() == "3"
+
+    def _at_second(self, second):
+        # the page's clock alone: a loaded machine makes no press late
+        self.page.clock.set_fixed_time(datetime(1999, 1, 1, 12, 0, second))
+
+    def _enter_again(self):
+        self.page.keyboard.press("Enter")
+
+    def _enter_a_second_later(self):
+        self._at_second(1)
+        self.page.keyboard.press("Enter")
+
+    def _enter_a_figure(self):
+        self.page.keyboard.type("3")
+        self.page.keyboard.press("Enter")
+
+    @parameterized.expand(
+        [
+            ("a_double_press", _enter_again, 0),
+            ("a_press_on_purpose", _enter_a_second_later, 1),
+            ("a_figure_typed_fast", _enter_a_figure, 1),
+        ]
+    )
+    def test_drinks_added_after_enter_on_the_button_by(self, _, act, drinks):
+        self.open("/drinks/")
+        self._at_second(0)
+        self.pill.press("Enter")
+        in_the_amount = self._has_the_focus(self.quantity)
+
+        act(self)
+        self.wait_until_idle()
+
+        assert (in_the_amount, Drink.objects.count()) == (True, drinks)
+
+    def test_enter_pressed_on_after_a_drink_opens_no_sheet(self):
+        self._open_the_sheet()
+        self._at_second(0)
+        self.quantity.press("Enter")
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+
+        self.page.keyboard.press("Enter")
+
+        assert (
+            self._has_the_focus(self.pill),
+            self.pill.evaluate("b => Alpine.$data(b).open"),
+        ) == (True, False)
+
+    def test_enter_held_on_the_button_adds_no_drink(self):
+        self.open("/drinks/")
+        self._at_second(0)
+        self.pill.focus()
+        self.page.keyboard.down("Enter")
+        self.quantity.wait_for()
+        in_the_amount = self._has_the_focus(self.quantity)
+
+        self._at_second(1)
+        self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (
+            in_the_amount,
+            self.pill.evaluate("b => Alpine.$data(b).open"),
+            Drink.objects.count(),
+        ) == (True, True, 0)
+
+    def _escape_the_amount(self):
+        self.quantity.press("Escape")
+
+    def _enter_the_amount(self):
+        self.quantity.press("Enter")
+
+    # the key's repeat lands on the button, which would open the sheet again
+    def _hold_enter_in_the_amount(self):
+        self._at_second(0)
+        self.quantity.focus()
+        self.page.keyboard.down("Enter")
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+        self._at_second(1)
+        self.page.keyboard.down("Enter")
+
+    def _add_through_more(self):
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill("1")
+        self._save_the_form("#_close")
+
+    def _add_another_through_more(self):
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill("1")
+        self._save_the_form("#_new")
+        self._press_the_forms_close()
+
+    @parameterized.expand(
+        [
+            ("escape", _escape_the_amount, 0),
+            ("a_drink", _enter_the_amount, 1),
+            ("a_drink_by_enter_held", _hold_enter_in_the_amount, 1),
+            ("a_drink_through_more", _add_through_more, 1),
+            ("another_through_more", _add_another_through_more, 1),
+        ]
+    )
+    def test_the_button_has_the_focus_back_after(self, _, leave, drinks):
+        self._open_the_sheet()
+
+        leave(self)
+        self.more.wait_for(state="hidden")
+
+        assert (self._has_the_focus(self.pill), Drink.objects.count()) == (True, drinks)
+
+    def _click_another_tab(self):
+        self.page.locator("#tab-data").click()
+
+    def _escape_from_another_tab(self):
+        self.page.locator("#tab-data").focus()
+        self._escape()
+
+    def _go_to_another_tab_before_the_answer(self):
+        held = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+        self.page.locator("#tab-data").focus()
+        held.continue_()
+
+    @parameterized.expand(
+        [
+            ("a_click", _click_another_tab),
+            ("escape", _escape_from_another_tab),
+            ("a_late_drink", _go_to_another_tab_before_the_answer),
+        ]
+    )
+    def test_the_focus_moved_off_the_sheet_stays_after(self, _, leave):
+        self._open_the_sheet()
+
+        leave(self)
+        self.more.wait_for(state="hidden")
+
+        assert self._has_the_focus(self.page.locator("#tab-data"))
+
+    def test_the_button_keeps_the_focus_as_a_double_click_shuts_the_sheet(self):
+        self.open("/drinks/")
+
+        self.pill.dblclick()
+        self.quantity.wait_for(state="hidden")
+
+        assert self._has_the_focus(self.pill)
+
+    def test_escape_over_a_shut_sheet_leaves_the_button_without_the_focus(self):
+        self.open("/drinks/")
+
+        self._escape()
+
+        assert not self._has_the_focus(self.pill)
+
     # the drink form stops a post from a closing sheet, *More* is none
     def test_more_opens_the_modal_from_a_closing_sheet(self):
         self._open_the_sheet()
@@ -301,6 +516,11 @@ class DrinksQuickAdd(Browser):
         self.more = self.page.locator(".quick-add__sheet form > button[type=button]")
         # a key pressed on it before it shows goes to the pill
         self.more.wait_for()
+
+    def _keep_intercepting(self):
+        # once the last route is used up, Playwright stops intercepting as its answer
+        # goes out, and the reload a failed add sends just then hangs
+        self.page.route("**/*", lambda route: route.fallback())
 
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")
@@ -337,6 +557,7 @@ class DrinksQuickAdd(Browser):
     @parameterized.expand(FAILED_POSTS)
     def test_a_drink_after_a_failed_double_click_is_added(self, _, fail):
         self._open_the_sheet()
+        self._keep_intercepting()
         self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
 
         self._click_twice_before_the_answer()
@@ -347,6 +568,233 @@ class DrinksQuickAdd(Browser):
         self.wait_until_idle()
 
         assert (failed, Drink.objects.count()) == (0, 1)
+
+    @parameterized.expand(
+        [
+            *[(name, fail, UNSURE) for name, fail in FAILED_POSTS],
+            ("gone", lambda route: route.fulfill(status=404, body="gone"), NOT_SAVED),
+        ]
+    )
+    def test_a_failed_add_says_so_in_the_sheet(self, _, fail, line):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
+
+        self.add.click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        refusal = self.page.locator(".quick-add__refusal")
+        assert (refusal.is_visible(), refusal.text_content()) == (True, line)
+
+    # the line sends the user to the list, which must hold what was stored
+    @time_machine.travel("1999-06-15")
+    def test_the_list_is_read_anew_after_an_unsure_add(self):
+        self._open_the_sheet("/drinks/data/")
+        self._keep_intercepting()
+
+        def store_then_fail(route):
+            route.fetch()
+            route.fulfill(status=500, body="error")
+
+        self.page.route(f"**{reverse('drinks:quick_add')}", store_then_fail, times=1)
+
+        self.add.click()
+        self.wait_until_idle()
+
+        # the sheet still open: no stored drink's answer read the list anew
+        assert (
+            self.add.is_visible(),
+            self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS),
+        ) == (True, ["/drinks/data/", "/drinks/data/", 1])
+
+    # the first drink may be stored, whatever the next one's answer
+    def test_a_refused_amount_leaves_the_line_of_an_unsure_add(self):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        self.page.route(
+            f"**{reverse('drinks:quick_add')}",
+            lambda route: route.fulfill(status=500, body="error"),
+            times=1,
+        )
+        self.add.click()
+        self.wait_until_idle()
+
+        self.page.locator("[name=quantity].quick-add__qty").fill("0")
+        self.add.click()
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator(".quick-add__refusal").text_content()
+            == f"{UNSURE} · Kiekis turi būti didesnis už nulį."
+        )
+
+    # shut, the sheet shows no line of its own
+    def test_an_add_left_before_it_fails_is_told_on_the_page(self):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        held = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+        self._escape()
+        self.add.wait_for(state="hidden")
+
+        held.fulfill(status=500, body="error")
+        self.wait_until_idle()
+
+        line = self.page.locator(".page-stale")
+        assert (
+            line.is_visible(),
+            line.inner_text(),
+            self.page.locator(".quick-add__refusal").text_content(),
+        ) == (True, UNSURE, "")
+
+    def _open_the_sheet_again_before_the_answer(self):
+        """The held request of a drink of 1, its sheet shut and opened again."""
+        self._at_second(0)
+        held = self.hold_request(
+            reverse("drinks:quick_add"), lambda: self.quantity.press("Enter")
+        )
+        self._escape()
+        self.add.wait_for(state="hidden")
+        self.pill.click()
+        self.add.wait_for()
+        self.wait_two_frames()
+        return held
+
+    def _answer(self, held):
+        save = f"**{reverse('drinks:quick_add')}"
+        # the next drink is not held
+        self.page.route(save, lambda route: route.continue_())
+        with self.page.expect_response(save):
+            held.continue_()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+    @parameterized.expand(
+        [
+            ("typed", False, lambda _: None),
+            ("typed_on_a_phone", True, lambda _: None),
+            # dropped while the first drink is out
+            ("entered_too_soon", False, _enter_the_amount),
+        ]
+    )
+    def test_a_late_drink_leaves_the_sheet_opened_again_with_the_amount(
+        self, _, touch, act
+    ):
+        self.cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": touch})
+        self._open_the_sheet()
+        held = self._open_the_sheet_again_before_the_answer()
+        self.quantity.fill("7")
+        act(self)
+
+        self._answer(held)
+
+        assert (
+            self.quantity.evaluate(
+                "a => [Alpine.$data(a).open, a.value, a === document.activeElement]"
+            ),
+            Drink.objects.count(),
+        ) == ([True, "7", True], 1)
+
+    @parameterized.expand(
+        [("refused", 422, "Per daug.", "Per daug."), ("unsure", 500, "error", UNSURE)]
+    )
+    def test_a_late_failure_is_told_in_the_sheet_opened_again(
+        self, _, status, body, words
+    ):
+        self._open_the_sheet()
+        held = self._open_the_sheet_again_before_the_answer()
+        self.quantity.fill("7")
+
+        held.fulfill(status=status, body=body)
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        line = self.page.locator(".quick-add__refusal")
+        assert (
+            self.add.is_visible(),
+            self.quantity.input_value(),
+            line.is_visible(),
+            line.text_content(),
+            self.page.locator(".page-stale:not([hidden])").all_inner_texts(),
+        ) == (True, "7", True, words, [])
+
+    def test_enter_after_a_late_drink_adds_the_next_one(self):
+        self._open_the_sheet()
+        held = self._open_the_sheet_again_before_the_answer()
+        self.quantity.fill("7")
+        self._answer(held)
+
+        self._enter_the_amount()
+        self.wait_until_idle()
+
+        # a bottle of beer is 2.5 Std Av
+        assert sorted(Drink.objects.values_list("stdav", flat=True)) == [2.5, 17.5]
+
+    def _add_a_zero(self):
+        self.quantity.fill("0")
+        self.add.click()
+
+    def _add_one_unsure(self):
+        self._keep_intercepting()
+        _, fail = FAILED_POSTS[0]
+        self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
+        self.add.click()
+
+    # the line named an add before the one stored
+    @parameterized.expand([("refused", _add_a_zero), ("unsure", _add_one_unsure)])
+    def test_a_late_drink_takes_the_line_from_the_sheet_opened_again(self, _, add):
+        self._open_the_sheet()
+        add(self)
+        line = self.page.locator(".quick-add__refusal")
+        line.wait_for()
+        self.quantity.fill("1")
+        held = self._open_the_sheet_again_before_the_answer()
+
+        self._answer(held)
+
+        assert (self.add.is_visible(), line.is_visible()) == (True, False)
+
+    def _shut_the_sheet_opened_again(self):
+        self._escape()
+        self.add.wait_for(state="hidden")
+        self.pill.click()
+        self.add.wait_for()
+        self._escape()
+
+    @parameterized.expand(
+        [
+            ("left_open", lambda _: None),
+            ("shut", _escape),
+            ("opened_again_and_shut", _shut_the_sheet_opened_again),
+        ]
+    )
+    def test_a_late_drink_leaves_the_default_in_the_sheet(self, _, leave):
+        self._open_the_sheet()
+        self.quantity.fill("3")
+        held = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+        leave(self)
+
+        self._answer(held)
+
+        assert self.quantity.evaluate("a => [Alpine.$data(a).open, a.value]") == [
+            False,
+            "1",
+        ]
+
+    # *More* sits in the sheet's form: its failure is no drink's
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_failed_more_is_told_on_the_page_alone(self, _, fail):
+        self._open_the_sheet()
+        self.page.route(f"**{reverse('drinks:new')}", fail, times=1)
+
+        self.more.click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert (
+            self.page.locator(".page-stale:not([hidden])").all_inner_texts(),
+            self.page.locator(".quick-add__refusal").is_visible(),
+        ) == ([NOT_OPENED], False)
 
     # the Tab is answered before the drink is stored, and drawn after the save's reload
     @parameterized.expand([("shows_it", "data", 1), ("shows_none", "risk", 0)])
@@ -1067,11 +1515,12 @@ class DrinksLastPress(Browser):
 @pytest.mark.webtest
 class DrinksLimitRule(Browser):
     # 365 Std Av of beer (200 ml) on 1 January: January's 73 000 ml over 31 days lift
-    # the Overview's axis over the Limit of 150, and over 1999's 365 days its Avg is 200
+    # the Overview's axis over the Limit of 150; over 1999's 365 days the average is 200
     @parameterized.expand(
         [
-            ("trends", "chart-trend-container", "beer", 1, False, []),
+            ("lt", "trends", "chart-trend-container", "beer", 1, False, []),
             (
+                "lt",
                 "trends",
                 "chart-trend-container",
                 "beer",
@@ -1080,38 +1529,70 @@ class DrinksLimitRule(Browser):
                 [[0, 150, "Riba: 150"]],
             ),
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "beer",
                 365,
                 False,
-                [[0, 200, "Avg: 200"]],
+                [[0, 200, "Vidurkis: 200"]],
             ),
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "beer",
                 365,
                 True,
-                [[0, 150, "Riba: 150"], [0, 200, "Avg: 200"]],
+                [[0, 150, "Riba: 150"], [0, 200, "Vidurkis: 200"]],
+            ),
+            (
+                "lt",
+                "index",
+                "chart-overview-container",
+                "beer",
+                1825,
+                False,
+                [[0, 1000, "Vidurkis: 1.000"]],
             ),
             # Std Av keeps its decimal: 150 ml of beer is 0.75, 365 over 365 days 1
             (
+                "lt",
                 "index",
                 "chart-overview-container",
                 "stdav",
                 365,
                 True,
-                [[0, 0.75, "Riba: 0.8"], [0, 1, "Avg: 1.0"]],
+                [[0, 0.75, "Riba: 0,8"], [0, 1, "Vidurkis: 1,0"]],
+            ),
+            (
+                "en",
+                "index",
+                "chart-overview-container",
+                "stdav",
+                365,
+                True,
+                [[0, 0.75, "Limit: 0.8"], [0, 1, "Average: 1.0"]],
+            ),
+            (
+                "en",
+                "index",
+                "chart-overview-container",
+                "beer",
+                1825,
+                False,
+                [[0, 1000, "Average: 1,000"]],
             ),
         ]
     )
     def test_a_chart_draws_its_rules_the_limit_only_with_a_drink_target(
-        self, tab, container, drink_type, stdav, has_target, expected
+        self, lang, tab, container, drink_type, stdav, has_target, expected
     ):
         DrinkFactory(date=date(1999, 1, 1), option="beer", stdav=stdav)
         if has_target:
             DrinkTargetFactory(year=1999, quantity=150)
+        # after the factories, which write the journal's language
+        Journal.objects.update(lang=lang)
         self.open(f"/drinks/drink_type/{drink_type}/")
         self.click_tab(tab)
 
@@ -1175,7 +1656,7 @@ class DrinksChartTooltip(Browser):
                     "rules": [HEAVY_DAY],
                     "tooltip": [
                         "Pirmadienis",
-                        "● Vartojimo dienų dalis: 1.9 %",
+                        "● Vartojimo dienų dalis: 1,9 %",
                         "● Vienai vartojimo dienai: 4 Std Av",
                     ],
                 },
@@ -1196,10 +1677,10 @@ class DrinksChartTooltip(Browser):
                     "tooltip": [
                         "Sausis",
                         "1999",
-                        "● Vartojimo dienų dalis: 3.2 %",
+                        "● Vartojimo dienų dalis: 3,2 %",
                         "● Vienai vartojimo dienai: 4 Std Av",
                         "Apjungti 1998–1999 m.",
-                        "● Vartojimo dienų dalis: 4.8 %",
+                        "● Vartojimo dienų dalis: 4,8 %",
                         "● Vienai vartojimo dienai: 6 Std Av",
                     ],
                 },
@@ -1219,6 +1700,21 @@ class DrinksChartTooltip(Browser):
         self.wait_until_idle()
 
         assert self.read_chart(container, FIRST_READING) == expected
+
+    # the same Monday, 1 of 1999's 52
+    def test_a_profile_reads_the_decimal_mark_of_the_journals_language(self):
+        DrinkFactory(date=date(1999, 1, 4), stdav=4)
+        Journal.objects.update(lang="en")
+        self.open("/drinks/")
+        self.click_tab("habits")
+
+        tooltip = self.read_chart("chart-weekday-container", FIRST_READING)["tooltip"]
+
+        assert tooltip == [
+            "Monday",
+            "● Drinking-day rate: 1.9 %",
+            "● Per drinking day: 4 Std Av",
+        ]
 
     # over January's 31 days: 186 Std Av of beer is 37 200 ml, 1200 a day and 74.4
     # bottles of 500 ml; 46.5 Std Av is 1.5 a day
@@ -1279,7 +1775,7 @@ class DrinksChartTooltip(Browser):
                         ["Per dieną", 6],
                     ],
                     "axes": ["Std Av", "Per dieną, Std Av"],
-                    "rules": ["Riba: 0.8"],
+                    "rules": ["Riba: 0,8"],
                     "tooltip": [
                         "1999-01-01",
                         "Per dieną: 6,0 Std Av",

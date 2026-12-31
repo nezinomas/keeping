@@ -142,7 +142,7 @@ _Avoid_: Weeks (the Risk tab owns weekly vocabulary), Patterns, Rhythm
 **Drink type switcher**:
 The control beside the quick-add pill, on a phone in a row over it, naming the unit
 the open Tab reads its amounts in. Overview, Trends and History offer the choice;
-Habits and Risk name Std Av in one box that says so, and offer nothing, because a
+Habits and Risk name Std Av in muted words, and offer nothing, because a
 harm metric is defined there; Data lists what was typed and draws no control at all. Which of
 the three a Tab wears is the Tab's own fact, so it arrives with the Tab and is
 swapped in out of band.
@@ -180,7 +180,7 @@ _Avoid_: theme, style, look, design system
 **Data hue**:
 The one colour a reading is drawn in. Chrome carries no hue at all, so the only
 colour on a Tab is the data's. Two measures on one chart — the Weekday profile's
-rate and Intensity — take the Data hue and one second hue; several spans of the
+rate and Intensity — take the Data hue and ink; several spans of the
 *same* measure, like a 7-day average against a 30-day one or one year against
 the next, take steps of the Data hue rather than hues of their own, because they
 are one metric read over ordered spans.

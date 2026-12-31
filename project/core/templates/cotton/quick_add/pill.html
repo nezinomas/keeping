@@ -1,2 +1,2 @@
-{% load quick_add required %}<c-vars action="" pk="" short="" url="" tab="" />
-{% add_action action|required:"action" pk page=False short=short url=url as row %}<button type="button"{% include "core/includes/quick_add_marks.html" %} class="quick-add__pill"{% include "core/includes/form_press.html" with url=row.url %}>{% if short %}{{ row.short }}{% else %}{{ row.label }}{% endif %}</button>
+{% load quick_add required %}<c-vars action="" pk="" listed="" phone="" url="" tab="" />
+{% add_action action|required:"action" pk page=False listed=listed url=url as row %}<button type="button"{% include "core/includes/quick_add_marks.html" %} class="quick-add__{% if phone %}phone-{% endif %}pill"{% include "core/includes/form_press.html" with url=row.url %}>{% if listed %}{{ row.listed }}{% else %}{{ row.label }}{% endif %}</button>

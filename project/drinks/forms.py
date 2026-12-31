@@ -1,10 +1,18 @@
+import re
+
 from django import forms
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.template.loader import render_to_string
 from django.utils.translation import gettext as _
 
 from ..core.lib.date import set_date_with_user_year
-from ..core.lib.form_fields import CommaFloatField, date_field, pin
+from ..core.lib.form_fields import (
+    TWO_DECIMALS,
+    CommaFloatField,
+    MaxQuantityValidator,
+    date_field,
+    pin,
+)
 from ..core.lib.form_widgets import YearPickerWidget
 from ..core.mixins.forms import OneTargetAYearMixin, UserTodayMixin, YearBetweenMixin
 from .lib.drink_quantity import DrinkQuantity
@@ -12,13 +20,38 @@ from .lib.drinks_options import MAX_BOTTLES
 from .models import Drink, DrinkTarget
 from .services.model_services import DrinkModelService, DrinkTargetModelService
 
+# 1.500 may be a thousand and a half: the page groups thousands so
+MAY_BE_THOUSANDS = re.compile(r"\+?0*[1-9]\d{0,2}[.,]\d{3}")
+
+# of the figure typed, be it pieces, millilitres or Std Av
+QUANTITY_MAX = 10_000
+
+
+class QuantityField(CommaFloatField):
+    default_validators = [MaxQuantityValidator(QUANTITY_MAX)]
+
+    def prepare_value(self, value):
+        # a stored 1.125 opens as 1.1250, or its edit would refuse its own text
+        if isinstance(value, float) and MAY_BE_THOUSANDS.fullmatch(str(value)):
+            return f"{value:.4f}"
+
+        return super().prepare_value(value)
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            typed = re.sub(r"[\s€]", "", value)
+            if MAY_BE_THOUSANDS.fullmatch(typed):
+                raise forms.ValidationError(TWO_DECIMALS, code="decimals")
+
+        return super().to_python(value)
+
 
 class DrinkForm(UserTodayMixin, YearBetweenMixin, forms.ModelForm):
     class Meta:
         model = Drink
         fields = ["user", "date", "stdav", "option"]
 
-        field_classes = {"stdav": CommaFloatField}
+        field_classes = {"stdav": QuantityField}
 
     field_order = ["date", "option", "stdav"]
 
@@ -82,8 +115,11 @@ class QuickAddForm(DrinkForm):
     def refusal(self) -> str:
         """Why an invalid form was refused, in one line."""
         # the validator's own words name a least amount in Std Av, whatever was typed
-        if "stdav" in self.errors:
+        if self.has_error("stdav", "min_value") or self.has_error("stdav", "required"):
             return _("Quantity must be greater than zero.")
+
+        if "stdav" in self.errors:
+            return self.errors["stdav"][0]
 
         return next(iter(self.errors.values()))[0]
 
@@ -98,7 +134,7 @@ class DrinkTargetForm(UserTodayMixin, OneTargetAYearMixin, forms.ModelForm):
         widgets = {
             "year": YearPickerWidget(),
         }
-        field_classes = {"quantity": CommaFloatField}
+        field_classes = {"quantity": QuantityField}
 
     field_order = ["year", "drink_type", "quantity"]
 

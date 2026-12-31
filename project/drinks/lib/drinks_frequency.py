@@ -33,7 +33,8 @@ class ProfilePoint:
         return self.stdav / self.drinking_days if self.drinking_days else 0.0
 
     def share_of(self, days: int) -> float:
-        return days / self.calendar_days if self.calendar_days else 0.0
+        """In percent. Multiplied first: 23 / 40 * 100 falls a hair short of 57.5."""
+        return days * 100 / self.calendar_days if self.calendar_days else 0.0
 
 
 @dataclass(frozen=True)

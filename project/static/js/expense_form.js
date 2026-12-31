@@ -65,10 +65,26 @@ function showSumError(box, message) {
 }
 
 
+// The server's refusal of the full price, drawn beside its field.
+function clearTotalError(totalField) {
+    totalField.classList.remove("is-invalid");
+    totalField.removeAttribute("aria-invalid");
+    totalField.closest(".field").parentElement
+        .querySelectorAll(":scope > .invalid-feedback")
+        .forEach((error) => error.remove());
+}
+
+
 /* sum prices */
 function sumPrices() {
     let totalField = document.getElementById("id_price");
     let priceField = document.getElementById("id_total_sum");
+
+    // a stored save's answer sets the total back, and a sum added meanwhile with it
+    if (priceField.form.classList.contains("htmx-request")) {
+        priceField.dataset.pressedAt = performance.now();
+        return;
+    }
 
     let totalValue = parseFloat(totalField.value) || 0;
     let priceValue = readSum(priceField.value);
@@ -85,19 +101,24 @@ function sumPrices() {
     }
 
     totalField.value = finalPrice.toFixed(2);
+    // read as written: 0.001 is still 0.00
+    if (priceField.value.trim() && Number(totalField.value) > 0) {
+        clearTotalError(totalField);
+    }
     priceField.value = "";
 };
 
 
-// A text typed since the save left is the next expense's, and stays.
-function resetSumBox(posted) {
+// A text typed, or pressed to be added, since the save left waits for the next expense.
+function resetSumBox({ request, sentAt }) {
     const box = document.getElementById("id_total_sum");
     if (!box) {
         return;
     }
 
     showSumError(box, "");
-    if (box.value === posted) {
+    const isPressedSince = Number(box.dataset.pressedAt) > sentAt;
+    if (box.value === request.body.get("total_sum") && !isPressedSince) {
         box.value = "";
     }
 }
@@ -129,7 +150,7 @@ function resetFormFields(event) {
     // Define default field values
     const defaultValues = {
         quantity: "1",
-        price: "0.0"
+        price: "0.00"
     };
 
     // Reset form fields
@@ -138,7 +159,7 @@ function resetFormFields(event) {
         field && (field.value = value);
     }
 
-    resetSumBox(event.detail.ctx.request.body.get("total_sum"));
+    resetSumBox(event.detail.ctx);
 
     // Reset exception checkbox
     const exceptionCheckbox = document.getElementById("id_exception");
@@ -146,14 +167,15 @@ function resetFormFields(event) {
 }
 
 
-document.getElementById("add_price").addEventListener("click", sumPrices);
+// the form may be shut before this script arrives
+document.getElementById("add_price")?.addEventListener("click", sumPrices);
 
 
 /*
 Enter on id_total_sum input calls sumPrices()
 Enter on the rest of form inputs saves the form
 */
-document.querySelector(".modal-form").addEventListener("keypress", (e) => {
+document.querySelector(".modal-form")?.addEventListener("keypress", (e) => {
     if (e.key === "Enter" && e.target.id === "id_total_sum") {
         e.preventDefault();
         sumPrices();

@@ -1,4 +1,5 @@
 from datetime import date
+from urllib.parse import urlsplit
 
 import pytest
 import time_machine
@@ -113,6 +114,7 @@ class Books(Browser):
 FINISH_DAY = date(1999, 6, 15)
 NOTE = ".reading-shelf__note"
 UNDO = f"{NOTE} button"
+TAB_DATA = "/books/data/year/"
 FAILURE = "Nepavyko išsaugoti. Bandykite dar kartą."
 # a request the server never answers well: it answers 500, or the connection drops
 FAILED_REQUESTS = [
@@ -158,6 +160,22 @@ class ReadingShelf(Browser):
     def _undo(self):
         self.page.locator(UNDO).click()
         self._settle()
+
+    # the first request `act` sends to `url`, unanswered; any later one is let through
+    def _hold_the_first(self, url, act):
+        route = self.hold_request(url, act)
+        self.page.route(f"**{url}", lambda route: route.continue_())
+        return route
+
+    # the note's undo out and unanswered while `title` is finished
+    def _hold_the_undo_and_finish(self, title):
+        route = self._hold_the_first("/undo/", self.page.locator(UNDO).click)
+        spine = self.page.locator(".reading-shelf__spine", has_text=title)
+        with self.page.expect_response("**/books/finish/*/"):
+            spine.get_by_role("button", name="Perskaičiau").click()
+        self.page.locator(NOTE, has_text=title).wait_for()
+        self.wait_two_frames()
+        return route
 
     def _run_for(self, milliseconds):
         self.page.clock.run_for(milliseconds)
@@ -296,6 +314,94 @@ class ReadingShelf(Browser):
         self._undo()
 
         assert read(self, first) == expected
+
+    # a second click while the undo is posting is dropped: one post, one Tab reload
+    def test_a_double_click_undoes_its_book_once(self):
+        first = self._open_the_shelf("Pirma", "Antra")[0]
+        self._finish("Pirma")
+        requests = []
+        self.page.on(
+            "request",
+            lambda request: requests.append(
+                (request.method, urlsplit(request.url).path)
+            ),
+        )
+        route = self._hold_the_first("/undo/", self.page.locator(UNDO).dblclick)
+
+        route.continue_()
+        self._settle()
+
+        assert (requests, self._ended(first)) == (
+            [
+                ("POST", reverse("books:finish_undo", args=[first.pk])),
+                ("GET", TAB_DATA),
+            ],
+            None,
+        )
+
+    # the undo is answered and the Tab not yet drawn: a second click there posts nothing
+    def test_a_click_after_an_answered_undo_posts_nothing(self):
+        first = self._open_the_shelf("Pirma", "Antra")[0]
+        self._finish("Pirma")
+        posts = []
+        self.page.on(
+            "request",
+            lambda request: (
+                request.method == "POST" and posts.append(urlsplit(request.url).path)
+            ),
+        )
+        box = self.page.locator(UNDO).bounding_box()
+        reload = self._hold_the_first(TAB_DATA, self.page.locator(UNDO).click)
+        self.wait_two_frames()
+
+        self.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        reload.continue_()
+        self._settle()
+
+        assert posts == [reverse("books:finish_undo", args=[first.pk])]
+
+    # a Book finished while another's undo was out keeps its own once that is answered
+    def test_an_answered_undo_leaves_the_undo_of_a_book_finished_since(self):
+        books = self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        route = self._hold_the_undo_and_finish("Antra")
+        reload = self._hold_the_first(TAB_DATA, route.continue_)
+        self.wait_two_frames()
+
+        undo = self.page.locator(UNDO)
+        kept = undo.is_visible(), undo.get_attribute("hx-post")
+        reload.continue_()
+        self._settle()
+
+        assert kept == (True, reverse("books:finish_undo", args=[books[1].pk]))
+
+    # one button undoes every Book: a second Book's undo is not the first's second click
+    def test_an_undo_pressed_during_another_books_undo_is_posted(self):
+        books = self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        route = self._hold_the_undo_and_finish("Antra")
+        held = reverse("books:finish_undo", args=[books[0].pk])
+
+        self.page.locator(UNDO).click()
+        # the second's reload takes the button away, and the page reads as idle
+        with self.page.expect_response(f"**{held}"):
+            route.continue_()
+        self._settle()
+
+        assert [self._ended(book) for book in books] == [None, None]
+
+    # the failed undo's Atšaukti tries its own Book again, not the one finished since
+    @parameterized.expand(FAILED_REQUESTS)
+    def test_an_undo_failing_after_another_finish_is_tried_again(self, _, fail):
+        books = self._open_the_shelf("Pirma", "Antra")
+        self._finish("Pirma")
+        route = self._hold_the_undo_and_finish("Antra")
+        fail(route)
+        self._settle()
+
+        self._undo()
+
+        assert [self._ended(book) for book in books] == [None, FINISH_DAY]
 
     # the undo's answer comes once the drawn Tab has taken its button off the page
     def test_a_tab_drawn_during_an_undo_shows_the_book_unfinished(self):

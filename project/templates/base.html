@@ -17,6 +17,10 @@
     <script nonce="{{ csp_nonce }}" src="{% static 'litepicker/litepicker.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'litepicker/translations/'|add:LANGUAGE_CODE|add:'.js' %}"></script>
     <script nonce="{{ csp_nonce }}" src="{% static 'yearpicker/year_picker.min.js' %}"></script>
+    {# here, not beside the menu: a late one there let the menu paint before it was fitted #}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/main_menu.js' %}"></script>
+    {# here, not at the foot: a sign-up drawn anew takes a held Enter before the foot is read #}
+    <script nonce="{{ csp_nonce }}" src="{% static 'js/launcher.js' %}"></script>
     <link rel="stylesheet" href="{% static 'yearpicker/year_picker.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/main.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/css-loader.css' %}">
@@ -28,10 +32,11 @@
   </head>
 
   <body tabindex="-1">
-    {# shown by js/modal.js once a save outside the modal is refused for its token #}
-    <div class="page-stale" role="alert" hidden>{% translate 'Reload the page and try again' %}</div>
+    {# shown by js/modal.js; it holds the words of each failure, the dialog's and Drinks' sheet's too #}
+    {% translate 'Reload the page and try again' as stale_words %}
+    <div class="page-stale" role="alert" hidden data-stale="{{ stale_words }}" data-unsure="{% translate 'It may or may not be saved. Check the list before trying again.' %}" data-refused="{% translate 'Could not save. Try again.' %}" data-unopened="{% translate 'Could not open. Try again.' %}">{{ stale_words }}</div>
     {% block body %}
-    {% nav_sections as sections %}
+    {% nav_sections user.menu_sometimes as sections %}
     <header>
       <nav id="main-nav">
         <div class="nav-tier">
@@ -46,49 +51,25 @@
           </c-nav-item>
           {% include "nav_month.html" %}
         </div>
+        {# a group with no section draws no tier, whose divider would stand alone #}
+        {% if sections.often %}
         <div class="nav-tier">
-          <c-nav-item section="expenses" url="{{ sections.expenses.url }}">{{ sections.expenses.name }}
-            <c-slot name="menu">
-              {% for name in month_names %}
-              <a href="{% url 'expenses:tab_data' forloop.counter %}">{{ name }}</a>
-              {% endfor %}
-              <span class="dropdown-divider"></span>
-              <a href="{% url 'expenses:tab_data' 'all' %}">{% translate 'All records' %}</a>
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="incomes" url="{{ sections.incomes.url }}">{{ sections.incomes.name }}</c-nav-item>
-          <c-nav-item section="transactions" url="{{ sections.transactions.url }}">{{ sections.transactions.name }}
-            <c-slot name="menu">
-              <c-tab-menu :tabs="nav_tab_menus.transactions" />
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="drinks" url="{{ sections.drinks.url }}">{{ sections.drinks.name }}</c-nav-item>
-          <c-nav-item section="counts" url="{{ sections.counts.url }}">{{ sections.counts.name }}
-            <c-slot name="menu">
-              {% for counter in counts_menu %}
-              <a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
-              {% endfor %}
-            </c-slot>
-          </c-nav-item>
-          <c-nav-item section="books" url="{{ sections.books.url }}">{{ sections.books.name }}
-            <c-slot name="menu">
-              <a href="{% url 'books:tab_data' 'all' %}">{% translate 'All records' %}</a>
-            </c-slot>
-          </c-nav-item>
+          {% for section in sections.often %}
+          {% include "nav_section_item.html" %}
+          {% endfor %}
+          {% if not sections.sometimes %}
+          {% include "nav_more.html" %}
+          {% endif %}
         </div>
+        {% endif %}
+        {% if sections.sometimes %}
         <div class="nav-tier">
-          <c-nav-item section="more" lit="{% for section in sections.sometimes %}{% if section.key in nav_active %}lit{% endif %}{% endfor %}">{% translate 'More' %}
-            <c-slot name="menu">
-              <div class="nav-more">
-                <c-nav-section section="detailed" url="{{ sections.detailed.url }}">{{ sections.detailed.name }}</c-nav-section>
-                <c-nav-section section="savings" url="{{ sections.savings.url }}" :tabs="nav_tab_menus.savings">{{ sections.savings.name }}</c-nav-section>
-                <c-nav-section section="debts" url="{{ sections.debts.url }}" :tabs="nav_tab_menus.debts">{{ sections.debts.name }}</c-nav-section>
-                <c-nav-section section="plans" url="{{ sections.plans.url }}">{{ sections.plans.name }}</c-nav-section>
-                <c-nav-section section="charts" url="{{ sections.charts.url }}" :tabs="nav_tab_menus.charts">{{ sections.charts.name }}</c-nav-section>
-              </div>
-            </c-slot>
-          </c-nav-item>
+          {% for section in sections.sometimes %}
+          {% include "nav_section_item.html" %}
+          {% endfor %}
+          {% include "nav_more.html" %}
         </div>
+        {% endif %}
         <div class="nav-tier">
           <c-nav-item section="settings">{{ user.username }}
             <c-slot name="menu">
@@ -103,10 +84,14 @@
         </div>
         <button type="button" class="phone-menu-open" popovertarget="phone-menu" aria-label="{% translate 'Menu' %}"></button>
       </nav>
+      <script nonce="{{ csp_nonce }}">startMainMenu();</script>
       <form id="logout" method="post" action="{% url 'users:logout' %}">{% csrf_token %}</form>
       {% include "phone_menu.html" %}
 
       <div class="htmx-indicator loader loader-default is-active" id="indicator"></div>
+      {# a Counter added here is in the menu once its form closes; a Counters page opens it instead, unless the save's answer was lost #}
+      {# on the document: the body's one listener is the open Tab's, which a save reloads #}
+      <div hx-get="{% url 'counts:menu' %}" hx-trigger="{% if "counts" not in nav_active %}afterType from:document, {% endif %}unsureSave from:document" hx-swap="none"></div>
 
     </header>
 
@@ -117,14 +102,13 @@
     <footer>
       <dialog id="mainModalContainer" class="modal">
         {# no hx-swap: an htmx.ajax without a source reads it off its target, and "outer" would replace this div and its x-data #}
-        <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false }"></div>
+        <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false, unsure: false }"></div>
       </dialog>
       <dialog id="imgModalContainer" class="modal">
         <div id="imgModal" class="modal-dialog"></div>
       </dialog>
 
       <script nonce="{{ csp_nonce }}" src="{% static 'js/modal.js' %}"></script>
-      <script nonce="{{ csp_nonce }}" src="{% static 'js/launcher.js' %}"></script>
       <script nonce="{{ csp_nonce }}">
         let pinnedTables = [];
         function pinTableHeads() {

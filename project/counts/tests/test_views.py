@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from ...core.tests.utils import (
     ATTRIBUTE,
+    BIN_HEAD,
     MONTH_NAMES,
     NOT_FOUND,
     ONE_BAR,
@@ -28,6 +29,7 @@ from ...core.tests.utils import (
     count_queries,
     delete_question,
     element,
+    field_errors,
     field_value,
     form_posts_to,
     head_cells,
@@ -39,6 +41,7 @@ from ...core.tests.utils import (
     panel_heads,
     paper_page_parts,
     popover_menus,
+    quantity_at_most,
     quick_add_bar,
     select_year,
     stat_cards,
@@ -138,6 +141,26 @@ def test_view_new_form_initial(client_logged, main_user):
     )
 
 
+@pytest.mark.parametrize("lang", ["lt", "en"])
+@pytest.mark.parametrize("quantity", ["100,5", "9" * 60])
+def test_a_quantity_past_the_limit_is_refused_on_its_field(
+    client_logged, main_user, quantity, lang
+):
+    counter = CountTypeFactory(title=TITLE)
+    main_user.journal.lang = lang
+    main_user.journal.save()
+    data = {"date": "1999-01-01", "quantity": quantity, "count_type": counter.pk}
+
+    response = client_logged.post(counter_url("counts:new", counter), data)
+
+    content = response.content.decode()
+    assert (
+        field_errors(content),
+        field_value(content, "quantity"),
+        Count.objects.count(),
+    ) == ([("quantity", quantity_at_most(100, lang))], quantity, 0)
+
+
 def _post_new(client, count_type):
     url = counter_url("counts:new", count_type)
     return client.post(url, {**SAVED, "count_type": count_type.pk}, follow=True)
@@ -162,7 +185,10 @@ def _list_the_data(client, count_type):
         pytest.param(_list_the_data, id="data"),
     ],
 )
-def test_a_count_draws_its_row_whose_first_cell_opens_its_forms(client_logged, act):
+def test_a_count_draws_its_row_whose_date_and_bin_open_its_forms(
+    client_logged, main_user, act
+):
+    select_year(main_user, 1999)
     count_type = CountTypeFactory(title="Xxx")
 
     actual = act(client_logged, count_type).content.decode("utf-8")
@@ -216,12 +242,15 @@ def test_a_form_titles_its_modal_with_what_it_edits(client_logged, url, title):
     ) == [title]
 
 
-def test_the_data_tab_heads_only_its_date_and_quantity(client_logged):
+def test_the_data_tab_heads_only_its_date_its_quantity_and_its_bins(
+    client_logged, main_user
+):
+    select_year(main_user, 1999)
     count_type = CountTypeFactory(title="Xxx")
 
     actual = _list_the_data(client_logged, count_type).content.decode("utf-8")
 
-    assert head_cells(actual) == [((), "Data"), ((), "Kiekis")]
+    assert head_cells(actual) == [((), "Data"), ((), "Kiekis"), BIN_HEAD]
 
 
 NO_TYPE = ("", "", PICK)
@@ -472,6 +501,42 @@ def test_a_missing_counter_lands_on_the_first_counter_or_on_empty(
     content = client_logged.get(url, follow=True).content.decode("utf-8")
 
     assert read.findall(content) == landing
+
+
+# htmx draws a followed 302 in the open page, under the missing Counter's title
+@pytest.mark.parametrize(
+    "url_of, headers, landing",
+    [
+        pytest.param(
+            _deleted_counter,
+            {"HX-Request": "true"},
+            (200, "", "/counts/", True),
+            id="deleted_htmx",
+        ),
+        pytest.param(
+            _another_users_counter,
+            {"HX-Request": "true"},
+            (200, "", "/counts/", True),
+            id="another_users_htmx",
+        ),
+        pytest.param(
+            _deleted_counter, {}, (302, "/counts/", "", True), id="deleted_page_load"
+        ),
+    ],
+)
+def test_a_missing_counters_tab_sends_the_whole_browser_away(
+    client_logged, second_user, url_of, headers, landing
+):
+    CountTypeFactory(title="AAA")
+
+    response = client_logged.get(url_of(second_user), headers=headers)
+
+    assert (
+        response.status_code,
+        response.get("Location", ""),
+        response.get("HX-Redirect", ""),
+        "HX-Request" in response.get("Vary", "").split(", "),
+    ) == landing
 
 
 @pytest.mark.no_main_user
@@ -784,8 +849,8 @@ def fixture_counters_overview(django_db_setup, draw_once):
         ),
         pytest.param(
             _counter_titles,
-            # above it, the navbar's link and the heading only a reader hears
-            lambda opened, other: ([], ["a", "h1"], ["button", "a"]),
+            # above it, the navbar's two links and the heading only a reader hears
+            lambda opened, other: ([], ["a", "a", "h1"], ["button", "a"]),
             id="the_counter_named_in_the_navbar_the_heading_and_the_bar",
         ),
         pytest.param(
@@ -972,13 +1037,14 @@ def _calendar(client_logged, counter):
 
 
 @time_machine.travel(datetime(1999, 1, 1))
-def test_index_calendar_gap_from_previous_year(client_logged):
+def test_index_calendar_gap_from_previous_year(client_logged, main_user):
+    select_year(main_user, 1999)
     record = _count(date=date(1998, 1, 1), quantity=1)
     _count(date=date(1999, 1, 2), quantity=1)
 
     day = _calendar_day(_calendar(client_logged, record.count_type), "1999-01-02")
 
-    assert day[1] == "1999-01-02, Kiekis: 1.0, Tarpas: 366d."
+    assert day[1] == "1999-01-02, Kiekis: 1,0, Tarpas: 366d."
 
 
 def _calendar_levels(content: str) -> list:
@@ -1317,6 +1383,61 @@ def test_a_new_counter_opens_only_from_a_counters_page(
         response.headers.get("HX-Redirect", ""),
         sorted(CountType.objects.values_list("title", flat=True)),
     ) == (status, landing(), ["Kava", "XXX"])
+
+
+# a Counters page opens the Counter added on it
+@pytest.mark.parametrize(
+    "path, listeners",
+    [
+        pytest.param("/incomes/", ["/counts/menu/"], id="another_page"),
+        pytest.param("/counts/none/", [], id="a_counters_page"),
+    ],
+)
+def test_another_apps_page_waits_for_a_new_counter(client_logged, path, listeners):
+    content = client_logged.get(path).content.decode()
+
+    assert (
+        re.findall(r'<div hx-get="([^"]*)" hx-trigger="afterType\b', content)
+        == listeners
+    )
+
+
+# in the bar and in *Daugiau*: it is drawn over a menu that marks the open section
+@pytest.mark.parametrize(
+    "page, marks",
+    [
+        pytest.param("/counts/7/", 2, id="a_counters_page"),
+        pytest.param("/incomes/", 0, id="another_page"),
+    ],
+)
+def test_the_fetched_menu_marks_the_open_section(client_logged, page, marks):
+    CountTypeFactory(title="Kava")
+    headers = {"HX-Request": "true", "HX-Current-URL": f"http://testserver{page}"}
+
+    response = client_logged.get(reverse("counts:menu"), headers=headers)
+
+    assert len(re.findall(hook("active"), response.content.decode())) == marks
+
+
+# the bar's item, then the column of *Daugiau*: each its name's link, then its Counters
+def test_the_main_menus_counters_are_fetched_unlit(
+    client_logged, main_user, second_user
+):
+    mine = CountTypeFactory(title="<b>Kava</b>", user=main_user)
+    CountTypeFactory(title="Theirs", user=second_user)
+
+    content = client_logged.get(reverse("counts:menu")).content.decode()
+
+    parts = re.findall(r"<hx-partial\b.*?</hx-partial>", content, re.S)
+    link = r'<a[^>]*\shref="([^"]*)"[^>]*>\s*([^<]*?)\s*</a>'
+    listed = [
+        ("/counts/", "Kiek"),
+        (counter_url("counts:index", mine), "&lt;b&gt;Kava&lt;/b&gt;"),
+    ]
+    assert (
+        [re.findall(link, part) for part in parts],
+        re.findall(hook("active"), content),
+    ) == ([listed, listed], [])
 
 
 def test_a_confirmed_counter_delete_reads_its_counter_once(client_logged):

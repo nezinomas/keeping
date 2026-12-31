@@ -9,24 +9,29 @@ from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
+from django.utils.decorators import method_decorator
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 from django.views.generic import CreateView
 from django_htmx.http import HttpResponseClientRedirect
 
 from project.users import models
 
+from ..bookkeeping.services import no_incomes
 from ..core.lib.date import year_cover
 from ..core.lib.translation import month_name
+from ..core.lib.utils import int_or_zero
 from ..core.mixins.kwargs import TodayMixin
 from ..core.mixins.tabs import TabViewMixin as CoreTabViewMixin
 from ..core.mixins.views import (
     DeleteViewMixin,
     FormViewMixin,
     ListViewMixin,
+    RedirectViewMixin,
     TemplateViewMixin,
 )
-from ..journals.forms import SettingsForm, UnnecessaryForm
+from ..journals.forms import SettingsForm
 from . import forms
 from .redirects import redirect_the_browser
 from .services.model_services import UserModelService
@@ -101,6 +106,8 @@ class Login(YearCoverMixin, auth_views.LoginView):
         return response
 
 
+# Back asks the server again: the kept form's token is refused after the log-in
+@method_decorator(never_cache, name="dispatch")
 class Signup(YearCoverMixin, CreateView):
     template_name = "users/login.html"
     success_url = reverse_lazy("bookkeeping:tab_overview")
@@ -108,6 +115,9 @@ class Signup(YearCoverMixin, CreateView):
     extra_context = SIGN_UP_CARD | {"valid_link": True}
 
     def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            return redirect(self.success_url)
+
         if not settings.ENV["CAN_SIGN_UP"]:
             return redirect("users:login")
 
@@ -190,8 +200,9 @@ class Invite(SuperuserOnlyMixin, FormViewMixin):
 
     def form_valid(self, form):
         user = self.request.user
+        email = form.cleaned_data["email"]
         token = TimestampSigner(salt=settings.SALT).sign_object(
-            {"jrn": user.journal.pk, "usr": user.pk}
+            {"jrn": user.journal.pk, "usr": user.pk, "email": email}
         )
         link = self.request.build_absolute_uri(
             reverse("users:invite_signup", kwargs={"token": token})
@@ -204,7 +215,7 @@ class Invite(SuperuserOnlyMixin, FormViewMixin):
             subject=f"{user.username} invitation",
             body=body,
             from_email=user.email,
-            to=[form.cleaned_data["email"]],
+            to=[email],
         ).send()
 
         return super().form_valid(form)
@@ -221,7 +232,7 @@ class InviteDone(TemplateViewMixin):
 
 class InviteSignup(YearCoverMixin, CreateView):
     template_name = "users/login.html"
-    form_class = forms.SignUpForm
+    form_class = forms.InviteSignUpForm
     extra_context = SIGN_UP_CARD
     valid_days = 3
 
@@ -234,7 +245,14 @@ class InviteSignup(YearCoverMixin, CreateView):
                 kwargs["token"], max_age=timedelta(days=self.valid_days)
             )
 
+        # a link signed before invites held their address
+        if "email" not in self.invite:
+            self.invite = {}
+
         return super().dispatch(request, *args, **kwargs)
+
+    def get_initial(self):
+        return {"email": self.invite.get("email", "")}
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -287,20 +305,34 @@ class SettingsUsersDelete(SuperuserOnlyMixin, SettingsQueryMixin, DeleteViewMixi
     url_name = "users:settings_users_delete"
 
 
-class SettingsUnnecessary(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
-    form_class = UnnecessaryForm
-    tab = TABS["unnecessary"]
-    success_url = reverse_lazy("users:tab_unnecessary")
+class OldUnnecessaryTab(SuperuserOnlyMixin, RedirectViewMixin):
+    # RedirectView would redirect a POST too, an old page's save among them
+    http_method_names = ["get", "head", "options"]
+    url = reverse_lazy("users:settings_index")
 
-    def form_valid(self, form):
-        form.save()
-        return super().form_valid(form)
+
+def _ticked_marks(form: SettingsForm) -> no_incomes.Marks:
+    """The unnecessary expenses as the form draws them, sent or the journal's own; no
+    other field is read, and none refused."""
+    return no_incomes.Marks(
+        expense_types=frozenset(map(int_or_zero, form["choices"].value())),
+        savings=form["savings"].value(),
+    )
 
 
 class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
     form_class = SettingsForm
     tab = TABS["journal"]
     success_url = reverse_lazy("users:settings_index")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        user = self.request.user
+        marks = _ticked_marks(context["form"])
+        return {
+            **context,
+            **no_incomes.load_settings(user, user.selected_year(), self.today, marks),
+        }
 
     def form_valid(self, form):
         form.save()
@@ -310,3 +342,19 @@ class SettingsJournal(SuperuserOnlyMixin, TabViewMixin, FormViewMixin):
         _set_language_cookie(response, form.cleaned_data["lang"])
 
         return response
+
+
+class SettingsCutMonths(SuperuserOnlyMixin, TodayMixin, TemplateViewMixin):
+    """The months the money lasts for the ticks sent, which it does not save."""
+
+    template_name = "users/includes/cut_months.html"
+
+    def get_context_data(self, **kwargs):
+        user = self.request.user
+        form = SettingsForm(self.request.GET, user=user, today=self.today)
+        return {
+            **super().get_context_data(**kwargs),
+            **no_incomes.load_months(
+                user, user.selected_year(), self.today, _ticked_marks(form)
+            ),
+        }

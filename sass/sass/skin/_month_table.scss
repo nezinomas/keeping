@@ -68,10 +68,10 @@
         @include table.group-rule($hair-soft);
     }
 
-    // the first column after December, from the band down
-    .month-table__quarter + :not(.month-table__quarter),
-    thead tr:last-child > :nth-child(14),
-    :is(tbody, tfoot) td:nth-child(14) {
+    // the first column after December, from the band down; a bin's is no column to part
+    .month-table__quarter + :not(.month-table__quarter, .bin-cell),
+    thead tr:last-child > :nth-child(14):not(.bin-cell),
+    :is(tbody, tfoot) td:nth-child(14):not(.bin-cell) {
         @include table.group-rule($hair);
     }
 }

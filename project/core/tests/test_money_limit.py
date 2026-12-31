@@ -111,7 +111,7 @@ MONEY_FORMS = {
     "debt_return": MoneyForm(
         "debts:return_new",
         DebtReturn,
-        lambda: _on_an_account(debt=LendFactory(price=LIMIT_CENTS).pk),
+        lambda: _on_an_account(debt=LendFactory(date=DAY, price=LIMIT_CENTS).pk),
         kwargs={"debt_type": "lend"},
     ),
     "saving": MoneyForm(
@@ -198,6 +198,56 @@ def test_an_amount_past_the_limit_is_refused_on_its_field(client_logged, money):
     assert field_errors(text) == [(name, MONEY_TOO_LARGE) for name in money.amounts]
     assert {field_value(text, name) for name in money.amounts} == {"10000000,01"}
     assert _stored(money.model) == before
+
+
+def _edit_url(money, others):
+    """The edit form's address: a plan's names its year and category."""
+    kwargs = money.kwargs | {"pk": money.model.objects.latest("pk").pk}
+    if money.url.startswith("plans:"):
+        kwargs = {
+            key if key in ("year", "title") else f"{key}_id": value
+            for key, value in others.items()
+        }
+
+    return reverse(money.url.replace("new", "update"), kwargs=kwargs)
+
+
+@pytest.mark.parametrize(
+    "money",
+    [
+        pytest.param(money, id=name)
+        for name, money in MONEY_FORMS.items()
+        # a Worth has no edit form
+        if not name.endswith("_worth")
+    ],
+)
+@pytest.mark.parametrize(
+    "typed, cents, shown",
+    [
+        pytest.param("1500,50", 150_050, "1500.50", id="tenths"),
+        pytest.param("12", 1200, "12.00", id="whole"),
+    ],
+)
+@time_machine.travel(DAY)
+def test_an_untouched_edit_keeps_the_cents(
+    client_logged, main_user, money, typed, cents, shown
+):
+    main_user.year = 1999
+    main_user.save()
+    others = money.others()
+    _post(client_logged, money, others, typed)
+    url = _edit_url(money, others)
+
+    text = client_logged.get(url).content.decode()
+    opened = {name: field_value(text, name) for name in money.amounts}
+    saved = client_logged.post(url, others | opened, headers={"HX-Request": "true"})
+
+    rows = money.model.objects.values_list(*money.columns)
+    assert (opened, saved.status_code, list(chain(*rows))) == (
+        dict.fromkeys(money.amounts, shown),
+        204,
+        [cents] * len(money.amounts),
+    )
 
 
 @_each_form

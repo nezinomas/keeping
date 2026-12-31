@@ -1,12 +1,15 @@
 {% load i18n %}
 {# x-init: shut on a turn past a phone's width, or it waits there unseen, open #}
 <div id="phone-menu" class="phone-menu" tabindex="-1"{% include "core/includes/popover_shuts.html" %} x-init="matchMedia('(min-width: 768px)').addEventListener('change', () => $el.hidePopover())" popover>
+  {% if sections.often %}
   <div role="group" aria-labelledby="phone-menu-often" class="phone-menu__group">
     <p id="phone-menu-often" class="phone-menu__heading">{% translate 'Often' %}</p>
     {% for section in sections.often %}
     {% include "phone_menu_row.html" %}
     {% endfor %}
   </div>
+  {% endif %}
+  {% if sections.sometimes or user.is_superuser %}
   <div role="group" aria-labelledby="phone-menu-sometimes" class="phone-menu__group">
     <p id="phone-menu-sometimes" class="phone-menu__heading">{% translate 'Sometimes' %}</p>
     {% for section in sections.sometimes %}
@@ -16,6 +19,7 @@
     {% include "phone_menu_row.html" with section=sections.settings %}
     {% endif %}
   </div>
+  {% endif %}
   <div class="phone-menu__foot">
     <span class="phone-menu__user">{{ user.username }}</span>
     <a class="phone-menu__row" href="{% url 'users:password_change' %}">{% translate 'Change password' %}</a>

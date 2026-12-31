@@ -13,6 +13,7 @@ from ...accounts.tests.factories import AccountFactory
 from ...bookkeeping.tests.helper import quiet_build
 from ...core.lib.money_cells import NOTHING
 from ...core.tests.utils import (
+    BIN_HEAD,
     FILLED_FIGURE,
     FOLD_SWITCH,
     FOLDED,
@@ -20,6 +21,7 @@ from ...core.tests.utils import (
     OPTIONS,
     PAPER_PARTS,
     PICK,
+    account_closed,
     acts_both_ways,
     both_ways,
     closed_fold,
@@ -194,6 +196,7 @@ def _head(from_header, to_header, fees=()):
         (("main__name",), to_header),
         ((), "Suma"),
         *fees,
+        BIN_HEAD,
     ]
 
 
@@ -381,7 +384,7 @@ ROW_FORMS = {
 @pytest.mark.parametrize(
     "tab_url, factory, forms", ROW_FORMS.values(), ids=ROW_FORMS.keys()
 )
-def test_a_rows_first_cell_opens_its_own_forms(client_logged, tab_url, factory, forms):
+def test_a_rows_acts_open_its_own_forms(client_logged, tab_url, factory, forms):
     record = factory()
 
     content = tab_fragment(client_logged, reverse(tab_url))
@@ -564,6 +567,21 @@ def test_save_invalid_data(client_logged, kind):
             ("price", "Įveskite skaičių."),
         ],
     )
+
+
+def test_a_closed_accounts_title_is_drawn_as_text(client_logged):
+    data = {
+        "date": "2000-03-01",
+        "price": "1",
+        "from_account": AccountFactory(title="<b>Kasa</b>", closed=1999).pk,
+        "to_account": AccountFactory(title="To").pk,
+    }
+
+    response = client_logged.post(reverse("transactions:new"), data)
+
+    assert field_errors(response.content.decode()) == [
+        ("date", account_closed("&lt;b&gt;Kasa&lt;/b&gt;", 1999))
+    ]
 
 
 UNPICKED = (PICK, False)

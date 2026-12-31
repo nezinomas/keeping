@@ -110,6 +110,16 @@ def test_a_share_rounds_to_nothing_or_the_whole_only_when_it_is(cents_and_total)
     assert share(cents, total) in PARTS
 
 
+@given(
+    total=st.integers(min_value=1, max_value=10**9),
+    over=st.integers(min_value=1, max_value=10**9),
+)
+@example(total=100_000, over=1)
+@example(total=100_000, over=400)
+def test_a_share_over_the_whole_reads_no_number_of_its_own(total, over):
+    assert share(total + over, total) == "> 99%"
+
+
 # from half a percent to under 99,5 %, where a share draws its own number
 @given(
     cents_and_total=st.integers(min_value=2, max_value=10**8).flatmap(

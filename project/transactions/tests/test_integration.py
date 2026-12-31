@@ -129,7 +129,7 @@ class Transactions(Browser):
                 else None
             ),
         )
-        lead = self.page.locator("#tab_content .lead-cell").first
+        lead = self.page.locator("#tab_content td:has(.lead-cell__link)").first
 
         double_click(lead, lead.bounding_box())
         self.wait_until_idle()

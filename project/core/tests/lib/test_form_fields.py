@@ -24,7 +24,11 @@ def test_default_widget_is_decimal_comma():
 
 def test_renders_as_text_input_with_a_dot():
     assert 'type="text"' in str(Form(initial={"price": 12.1})["price"])
-    assert 'value="12.1"' in str(Form(initial={"price": 12.1})["price"])
+    assert 'value="12.10"' in str(Form(initial={"price": 12.1})["price"])
+
+
+def test_a_refused_text_is_drawn_as_it_was_typed():
+    assert 'value="1.500"' in str(Form(data={"price": "1.500"})["price"])
 
 
 @pytest.mark.parametrize(

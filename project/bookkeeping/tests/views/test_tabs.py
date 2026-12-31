@@ -292,7 +292,7 @@ def test_a_tab_reloads_what_it_shows_on_reload_alone(client_logged, path, url):
     listeners = [
         (tag.get("hx-get", ""), tag.get("hx-target", ""), tag["hx-trigger"])
         for tag in tags
-        if "from:body" in tag.get("hx-trigger", "")
+        if re.search(r"from:body|\breload.* from:", tag.get("hx-trigger", ""))
     ]
 
     assert listeners == [(url, "#tab_content", "reload from:body")]
@@ -308,8 +308,8 @@ def link(name, label):
 
 # a phone's bar keeps these two on every page
 PHONE_PAIR = [
-    (False, "/expenses/new/", "Išlaidos"),
-    (False, "/drinks/new/", "Gėrimai"),
+    (False, "/expenses/new/", "Išlaidas"),
+    (False, "/drinks/new/", "Gėrimą"),
 ]
 
 
@@ -332,12 +332,12 @@ PHONE_PAIR = [
         pytest.param(
             MONTH_TABS["days"].url,
             [
-                pill("expenses:new", "Išlaidos"),
+                pill("expenses:new", "Išlaidas"),
+                pill("incomes:new", "Pajamas"),
+                pill("savings:new", "Taupymą"),
+                pill("transactions:new", "Pervedimą"),
+                pill("drinks:new", "Gėrimą"),
                 link("expenses:import", "Importuoti čekį"),
-                pill("incomes:new", "Pajamos"),
-                pill("savings:new", "Taupymas"),
-                pill("transactions:new", "Pervedimai"),
-                pill("drinks:new", "Gertynės"),
             ],
             id="month",
         ),

@@ -33,7 +33,7 @@ the tab, the app's loading overlay shown meanwhile. The three syncs commit toget
 not at all: a database failure changes nothing and swaps the Check line for its failed
 state, the failure's sentence and the button, with no reload. The first load of a
 balance Tab after a refresh that committed says that it ran (*Check line*).
-*Grafikai* also names a section in the Main menu's *Daugiau*, a different page (*Summary*).
+*Grafikai* also names a section in the Main menu, a different page (*Summary*).
 _Avoid_: section, panel, page, Summary Tab (the Summary's four)
 
 **Charts**:
@@ -48,19 +48,26 @@ by core's money Card rule (`CARD_PLACES`, `money_cells.py`), but for the Summary
 share Cards, one decimal. One figure differs: a
 profit under 0,50 EUR either way keeps its cents ("0,30", "-0,30"), so it never reads
 "0". No Index Card is a new figure: each is one the Index drew before it went to paper.
-The Summary's Cards do not follow the Span. *Pajamos ir taupymas*:
+Of the Summary's Cards one follows the Span, the average Saved share; every other
+one reads the same at each Span. *Pajamos ir taupymas*:
 *Sutaupyta `<year>`*, the Index's Saved share Card under that title, for the running
 year (not the header's selected year); and two new
-figures, *5 metų vidurkis*, the five years ending at the running year's Savings over
-their incomes (a sum over a sum, not a mean of shares; its note the years), and
-*Didžiausia dalis*, the year to the running one with the largest Saved share (a
+figures, the average, titled by the Span (*5 metų vidurkis*, *10 metų vidurkis*,
+*Visų metų vidurkis*), the Savings of the Span's years over their incomes (a sum over
+a sum, not a mean of shares; a Coming year never; its note the years), and
+*Didžiausia dalis*, of every year to the running one the largest Saved share (a
 year with no incomes skipped, a tie to the later year, a Coming year never: Q06.20;
 its note the year). *Taupymas*: *Vertė*,
 *Investuota* and *Pelnas* (Value, Invested, Profit) of the last year with rows of the
 *Fondai, Akcijos, Pensijos III* group (Q40), even one the Fund chart leaves out: a Value
 of 0 with rows prints 0 €; *Vertė*'s
-and *Investuota*'s notes name that year when it is not the running one, *Pelnas*' note
-is its percent, then that year in brackets ("30,0% (2009)", Q07.1). A user with no fund rows
+and *Investuota*'s notes say how much that year changed them ("+6.000"): its figure
+less the calendar year before's, both as drawn (`drawn_cents`: 100,40 to 200,60 reads
+"+101"), in the note's ink, its plus or minus alone telling the way; the Card's
+explanation, behind its ⓘ, names the year (*Pokytis per `<year>` metus*). With no row
+for the year before, the note is the year alone, unexplained. *Pelnas*' note
+is its percent, then that year in brackets when it is not the running one
+("30,0% (2009)", Q07.1). A user with no fund rows
 draws *Vertė* and *Investuota* empty. Apžvalga: *Pinigai*
 and *Turtas* (the wealth service's, its accounts part the Account balances table's total), *Vidutinės
 pajamos* and *Vidutinės išlaidos* (the year's averages, as the Month balance table's
@@ -77,8 +84,8 @@ started, *Fondų pelnas* and *Pensijų pelnas* when their table's total profit i
 (no rows, no row with a fresh worth, or gains and losses that cancel); a loss draws its
 figure with its minus. Fondai
 always draws its three Cards. On the Summary a user with no rows draws empty Cards,
-*Didžiausia dalis* is empty when no year has incomes, and a base of 0 draws *5 metų
-vidurkis*' percent as `NO_BASE_PERCENT` (Q18, Q19, Q29).
+*Didžiausia dalis* is empty when no year has incomes, and a base of 0 draws the
+average's percent as `NO_BASE_PERCENT` (Q18, Q19, Q29).
 _Avoid_: banner, tile, widget, KPI
 
 **Worth check**:
@@ -169,16 +176,21 @@ _Avoid_: projection (the Free money chart's dashed line), estimate, plan
 Apžvalga's Table Panel *Be pajamų*: how long the money lasts without incomes. Rows:
 the money, the months it lasts with spending unchanged, and after cutting the
 unnecessary expenses: the expense types the journal marks, plus *Taupymas* when it
-marks Savings, whose last six months then count in the unchanged spending too; columns
+marks Savings, whose last six months (the six whole months before today's) then count
+in the unchanged spending too; columns
 € + F and € + F + P, each header ending in a "?" whose tip explains that header's
 letters, one line a letter (€ – money in accounts, F – funds and stocks, P – pension
 funds), the header and its "?" on one line. Its first header cell reads *Nebūtinos
 išlaidos*, then the monthly sum those cuts save, muted, then a "?" whose tip lists the
-cuts. A journal that marks nothing unnecessary draws a
+cuts and ends by saying which months the sum averages. A journal that marks nothing unnecessary draws a
 muted "–" for the sum, the table's empty figure, and no "?"; one whose marked expenses
 cost nothing in the six months draws the "–" and the "?". A months row reads the
 months to one decimal, "–" when they read 0, and is blank over no spending left
-(none at all, or none once the cuts are taken off).
+(none at all, or none once the cuts are taken off). A type titled as *Taupymas* and the
+Savings are one word in the tip and two sums in the cut. Settings' part *Nebūtinos
+išlaidos* shows its two months rows and its cut for the ticks not yet saved, beside
+what each expense type and *Taupymas* cost a month over the same six months, ticked or
+not; none spent draws the "–".
 _Avoid_: no_incomes (that is the module), survival table
 
 **Debts table**:
@@ -254,10 +266,11 @@ _Avoid_: selected month (the year is selected in the header, the month is not),
 current month, `?month=`
 
 **Month steps**:
-The two buttons beside Month's Tabs, the month before and the month after the one
-shown, each named by its month in faint `$display` beside its chevron; each opens the
-open Tab at its month and remembers it; none before *Sausis* or after *Gruodis*, where
-its place stays empty so the Tabs do not move. A swap draws the row again out of band.
+The two buttons at the ends of the row of Month's Tabs, over the Day table's edges: the
+month before and the month after the one shown, each named by its month in faint
+`$display` beside its chevron; each opens the open Tab at its month and remembers it;
+none before *Sausis* or after *Gruodis*, where its place stays empty so the Tabs do not
+move. A swap draws the row again out of band.
 _Avoid_: Months line (the twelve months' filter line it replaced), month buttons (the
 legacy page's), pager, arrows, prev/next, Month filter (Expenses', which has *Visi
 įrašai*)
@@ -426,7 +439,7 @@ _Avoid_: percentage, weight, portion
 ### Summary
 
 **Summary**:
-The page at `/summary/` (*Grafikai* in the Main menu's *Daugiau*, the four Summary Tabs under it): every
+The page at `/summary/` (*Grafikai* in the Main menu, the four Summary Tabs under it): every
 year's money, the app's one all-years view, in four Summary Tabs, the Span beside them.
 *Summary* is the word in code and urls (the navbar's section key and its rule in
 `core/context.py` say `charts` today); *Grafikai* is its Lithuanian label alone. Core's
@@ -439,7 +452,7 @@ Overview), summary table (core's Type table), dashboard, report
 One of the Summary's four views, in this order: *Pajamos ir išlaidos* (`summary/balance/<span>/`,
 also opened by `/summary/` at 5 years): the Incomes and expenses chart across the width, then the
 Monthly incomes chart beside the Income types chart from 1200 px; *Pajamos ir taupymas*
-(`summary/saved/<span>/`): three Cards (*Sutaupyta `<year>`*, *5 metų vidurkis*, *Didžiausia dalis*),
+(`summary/saved/<span>/`): three Cards (*Sutaupyta `<year>`*, the Span's average, *Didžiausia dalis*),
 the Saved chart; *Taupymas* (`summary/funds/<span>/`): three Cards (*Vertė*,
 *Investuota*, *Pelnas*), the six Fund charts; *Išlaidos* (`summary/expenses/<span>/`): the Picker, the
 Chips, a Small chart per chosen item, the Expenses-by-year table. Each is fetched and
@@ -457,7 +470,8 @@ years draws what it has, and every year after it (core's *Coming year*, Q04.6);
 Read once from the path (`5`, `10`, `all`; any other value answers 404), carried from
 Tab to Tab; not saved on the user, so a fresh visit opens on 5. A service cuts its years to it after each year's figure is computed, so a year's
 figure is the same at every Span; no template or script slices. A table's total row sums
-the rows shown. The Cards do not follow it (*Card*).
+the rows shown. Of the Cards only *Pajamos ir taupymas*' average follows it, less the
+Coming years (*Card*).
 _Avoid_: period, range, filter (the line, not the value), Year boundary (core's, a year
 to today), Selected year (core's, the header's)
 
@@ -500,8 +514,11 @@ _Avoid_: Share (Detailed's), types chart
 
 **Saved chart**:
 *Pajamos ir taupymas*' chart, one pane on the money axis: each year's incomes, the
-light tint, with its Savings inside it, the heavy tint (Q21.3). It draws no share: the
-Cards read it (Q25.1).
+light tint, with its Savings inside it, the heavy tint (Q21.3). Just above the Savings
+it prints the year's Saved share, a whole percent (`< 1%` and `> 99%` at the ends),
+and the tooltip says it to one decimal on a line of its own, *Dalis* (B32, Q23.1); a
+year with no Savings or no incomes has none, and under 30 px a year the tooltip alone
+says it.
 _Avoid_: savings chart, Fund chart (Taupymas')
 
 **Fund chart**:

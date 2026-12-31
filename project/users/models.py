@@ -1,8 +1,13 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+from ..core.nav_sections import NAV_SOMETIMES
 from ..drinks.lib.drink_types import DrinkType
 from ..journals.models import Journal
+
+
+def sections_opened_seldom() -> list[str]:
+    return [section.key for section in NAV_SOMETIMES]
 
 
 class User(AbstractUser):
@@ -15,6 +20,9 @@ class User(AbstractUser):
         default=DrinkType.BEER,
     )
     email = models.EmailField(unique=True)
+    # the keys of core/nav_sections.py in the main menu's second group: a section the
+    # app gains later stands in the first
+    menu_sometimes = models.JSONField(default=sections_opened_seldom)
 
     def __str__(self):
         return str(self.username)

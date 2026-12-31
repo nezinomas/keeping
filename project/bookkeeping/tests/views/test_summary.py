@@ -528,14 +528,21 @@ FOUR_YEARS = (
     (2001, 400_000, 100_000),
 )
 # 1990–2001: each year 1.000,00 of incomes and (year − 1989) × 10,00 of savings
+# so 500 / 5.000 over five years, 750 / 10.000 over ten, 780 / 12.000 over all
 TWELVE_YEARS = tuple(
     (year, 100_000, (year - 1989) * 1000) for year in range(1990, 2002)
 )
-SAVED_CARDS = [
-    ("Sutaupyta 2001", "120", "12,0%", "neutral"),
-    ("5 metų vidurkis", "10,0%", "1997–2001", "neutral"),
-    ("Didžiausia dalis", "12,0%", "2001", "neutral"),
-]
+
+
+def _saved_cards(average, share, years):
+    """`TWELVE_YEARS`' Cards: only the average's title, share and years differ."""
+    return [
+        ("Sutaupyta 2001", "120", "12,0%", "neutral"),
+        (average, share, years, "neutral"),
+        ("Didžiausia dalis", "12,0%", "2001", "neutral"),
+    ]
+
+
 NEWEST_YEAR = [100_000, 12_000]
 
 
@@ -559,8 +566,8 @@ def _twelve_years(path, read, expected, name):
     return pytest.param(_saved, TWELVE_YEARS, path, read, expected, id=name)
 
 
-# A2, A6, C8: Cards read every year, the chart the Span's, each year alike at every
-# Span; the years come from the rows too, a Coming year's (Q04.6) and a Saving's
+# A2, A6, C8: the average Card and the chart read the Span's years, the other two
+# every year; a year comes from the rows too, a Coming one (Q04.6) or a Saving's
 @pytest.mark.no_main_user
 @pytest.mark.parametrize(
     "seed, rows, path, read, expected",
@@ -585,7 +592,7 @@ def _twelve_years(path, read, expected, name):
             [0, 0],
             "chart_neither",
         ),
-        # Q25.1: the chart is its incomes and savings, no share
+        # B32: the chart is its incomes and savings and each year's Saved share
         _four_years(
             lambda content: sorted(script_json(content, "chart-saved-data")),
             [
@@ -595,15 +602,31 @@ def _twelve_years(path, read, expected, name):
                 "incomes_title",
                 "savings",
                 "savings_title",
+                "share_figures",
+                "share_labels",
+                "share_title",
             ],
             "chart_keys",
         ),
         _four_years(
             lambda content: [
-                script_json(content, "chart-saved-data").get(key, "")
-                for key in ("incomes_title", "savings_title", "amounts_title")
+                script_json(content, "chart-saved-data").get(key, [])
+                for key in ("share_labels", "share_figures")
             ],
-            ["Pajamos", "Taupymas", "€ per metus"],
+            [["", "", "", "25%"], ["", "", "", "25,0%"]],
+            "chart_shares",
+        ),
+        _four_years(
+            lambda content: [
+                script_json(content, "chart-saved-data").get(key, "")
+                for key in (
+                    "incomes_title",
+                    "savings_title",
+                    "share_title",
+                    "amounts_title",
+                )
+            ],
+            ["Pajamos", "Taupymas", "Dalis", "€ per metus"],
             "chart_names",
         ),
         # Q25.1: the Tab draws no table
@@ -612,9 +635,24 @@ def _twelve_years(path, read, expected, name):
             [],
             "no_table",
         ),
-        _twelve_years("/summary/saved/5/", tab_cards, SAVED_CARDS, "cards_5"),
-        _twelve_years("/summary/saved/10/", tab_cards, SAVED_CARDS, "cards_10"),
-        _twelve_years("/summary/saved/all/", tab_cards, SAVED_CARDS, "cards_all"),
+        _twelve_years(
+            "/summary/saved/5/",
+            tab_cards,
+            _saved_cards("5 metų vidurkis", "10,0%", "1997–2001"),
+            "cards_5",
+        ),
+        _twelve_years(
+            "/summary/saved/10/",
+            tab_cards,
+            _saved_cards("10 metų vidurkis", "7,5%", "1992–2001"),
+            "cards_10",
+        ),
+        _twelve_years(
+            "/summary/saved/all/",
+            tab_cards,
+            _saved_cards("Visų metų vidurkis", "6,5%", "1990–2001"),
+            "cards_all",
+        ),
         # the largest share before the Span's years
         pytest.param(
             _saved,

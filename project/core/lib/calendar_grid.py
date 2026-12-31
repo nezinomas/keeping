@@ -3,11 +3,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
+from django.template.defaultfilters import floatformat
 from django.utils.functional import Promise
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 
 from .day_stats import NoPastRecord, PastRecord, Stats
+from .money_cells import TENTH_PLACES
 from .translation import month_names
 from .year_boundary import YearBoundary
 
@@ -134,7 +136,8 @@ def _label(cell: DayCell, titles: CalendarTitles) -> str:
     gap_title = _("Gap")
 
     if cell.level:
-        return f"{stamp}\n{titles.quantity}: {cell.qty:.1f}\n{gap_title}: {cell.gap}d."
+        quantity = floatformat(cell.qty, TENTH_PLACES)
+        return f"{stamp}\n{titles.quantity}: {quantity}\n{gap_title}: {cell.gap}d."
     if cell.is_future:
         return ""
     if cell.is_today:

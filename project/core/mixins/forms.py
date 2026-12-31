@@ -55,7 +55,8 @@ class OneTargetAYearMixin:
 
 
 class ClosedYearMixin:
-    # closed_fields = {field: (message with %(year)s, error field)}; core names no app.
+    # closed_fields = {field: (message, error field)}; the message may name %(title)s
+    # and %(year)s; core names no app.
 
     def row_year(self) -> int:
         """The posted date's year, else the date it opens with, else the selected
@@ -92,7 +93,8 @@ class ClosedYearMixin:
             if not value or not value.closed:
                 continue
             if year > value.closed:
-                self.add_error(error_field, message % {"year": value.closed})
+                closed = {"title": value.title, "year": value.closed}
+                self.add_error(error_field, message % closed)
 
 
 class CloseNotBeforeRowsMixin:

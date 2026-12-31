@@ -93,7 +93,8 @@
                         <c-field-errors :errors=form.expense_name.errors />
                     </td>
                     <td>
-                        {% render_field form.keyword class="form-control" aria-label=form.keyword.label %}
+                        {# :placeholder-shown reads an empty field, and needs a placeholder #}
+                        {% render_field form.keyword class="form-control" placeholder=" " aria-label=form.keyword.label %}
                         <c-field-errors :errors=form.keyword.errors />
                     </td>
                     {% if has_shop_money %}
@@ -129,7 +130,7 @@
     <p :hidden="!disagree"{% if not totals_disagree %} hidden{% endif %}>{% translate 'The totals differ — check the prices before saving.' %}</p>
 
     <div class="import-save">
-        <button type="submit" class="button-secondary">{% translate 'Save' %}</button>
+        <button type="submit" class="button-secondary button-primary glyph-check">{% translate 'Save' %}</button>
     </div>
 </form>
 {% endwith %}

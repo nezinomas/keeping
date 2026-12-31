@@ -74,6 +74,18 @@ def whole_percent(figure: float) -> str:
     return floatformat(figure, "0")
 
 
+def share_percent(part: float) -> str:
+    """A part's percent in whole numbers, with no "%": one that is not nothing never
+    reads 0, nor one short of the whole 100."""
+    if part < 0.5:
+        return "< 1"
+
+    if 99.5 <= part < 100:
+        return "> 99"
+
+    return whole_percent(part)
+
+
 def day(when: date) -> str:
     return f"{when:%Y-%m-%d}"
 
@@ -82,16 +94,10 @@ def share(cents: int, total: int) -> str:
     if not cents or not total:
         return NOTHING
 
-    if cents == total:
-        return "100%"
-
     # multiplied first: 2300 / 4000 * 100 falls a hair short of its half
     part = cents * 100 / total
 
-    if part < 0.5:
-        return "< 1%"
-
-    if part >= 99.5:
+    if part > 100:
         return "> 99%"
 
-    return f"{whole_percent(part)}%"
+    return f"{share_percent(part)}%"

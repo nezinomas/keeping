@@ -4,6 +4,8 @@ from html.parser import HTMLParser
 
 import pytest
 import time_machine
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ....core.tests.utils import (
@@ -52,7 +54,8 @@ def _section(path, url_name):
 
 
 def _section_of_more(path, url_name):
-    return pytest.param(path, {}, ["Daugiau", reverse(url_name)], id=path)
+    # its item in the bar, then its link in the menu
+    return pytest.param(path, {}, [reverse(url_name)] * 2, id=path)
 
 
 class _Names(HTMLParser):
@@ -108,7 +111,14 @@ def _sections_of_more(nav: str) -> list[tuple[str, str]]:
                     ("Kiek", "/counts/"),
                     ("Knygos", "/books/"),
                 ],
-                [("Daugiau", "")],
+                [
+                    ("Detali", "/detailed/"),
+                    ("Taupymas", "/savings/"),
+                    ("Skolos", "/debts/"),
+                    ("Planai", "/plans/"),
+                    ("Grafikai", "/summary/"),
+                    ("Daugiau", ""),
+                ],
                 [("ona", "")],
             ],
             id="names_by_tier",
@@ -205,6 +215,158 @@ def test_the_phone_menu_lists_every_section_then_the_user(
     )
 
 
+# a column of *Daugiau*: whether it is drawn hidden, then its links
+COLUMN = re.compile(r"<div( hidden)?>\s*(<a .*?)</div>", re.S)
+
+
+def _columns(nav: str) -> list[tuple[bool, list[str]]]:
+    """(hidden, its name and its links' names) of each column of *Daugiau*."""
+    menu = nav[re.search(element("div", "nav-more"), nav).start() :]
+    return [
+        (bool(hidden), re.findall(r"<a [^>]*>([^<]*)</a>", links))
+        for hidden, links in COLUMN.findall(menu)
+    ]
+
+
+TRANSACTIONS = [
+    "Pervedimai",
+    "Pervedimai",
+    "Fondų pardavimai",
+    "Fondų keitimai",
+    "Sąskaitos",
+]
+SAVINGS = ["Taupymas", "Taupymas", "Fondai", "II pakopa", "II pakopos fondai"]
+DEBTS = ["Skolos", "Paskolinta", "Grąžino", "Pasiskolinta", "Grąžinau"]
+CHARTS = [
+    "Grafikai",
+    "Pajamos ir išlaidos",
+    "Pajamos ir taupymas",
+    "Taupymas",
+    "Išlaidos",
+]
+
+
+# *Knygos* moved to the second group and *Taupymas* to the first, each group in the
+# app's order; a key the app no longer has is no section
+@pytest.mark.parametrize(
+    "read, expect",
+    [
+        pytest.param(
+            lambda page: [
+                [name for name, _ in tier]
+                for tier in _names_by_tier(MAIN_NAV.search(page)[0])
+            ],
+            [
+                ["2004", "Kovas"],
+                ["Išlaidos", "Pajamos", "Pervedimai", "Gėrimai", "Kiek", "Taupymas"],
+                ["Knygos", "Detali", "Skolos", "Planai", "Grafikai", "Daugiau"],
+                ["ona"],
+            ],
+            id="the_bar",
+        ),
+        pytest.param(
+            lambda page: _columns(MAIN_NAV.search(page)[0]),
+            [
+                (True, ["Išlaidos"]),
+                (True, ["Pajamos"]),
+                (True, TRANSACTIONS),
+                (True, ["Gėrimai"]),
+                (True, ["Kiek", "Tea"]),
+                (True, SAVINGS),
+                (False, ["Knygos"]),
+                (False, ["Detali"]),
+                (False, DEBTS),
+                (False, ["Planai"]),
+                (False, CHARTS),
+            ],
+            id="daugiau",
+        ),
+        pytest.param(
+            _phone_menu_groups,
+            [
+                (True, "Dažnai", [*OFTEN[:5], SOMETIMES[1]]),
+                (True, "Kartais", [OFTEN[5], SOMETIMES[0], *SOMETIMES[2:]]),
+            ],
+            id="the_phones_sheet",
+        ),
+    ],
+)
+def test_the_main_menu_follows_the_users_groups(client_logged, main_user, read, expect):
+    main_user.year, main_user.month, main_user.username = 2004, 3, "ona"
+    main_user.is_superuser = False
+    main_user.menu_sometimes = ["charts", "gone", "plans", "debts", "detailed", "books"]
+    main_user.save()
+    CountTypeFactory(title="Tea", user=main_user)
+
+    assert read(_page(client_logged, "/")) == expect
+
+
+ALL = OFTEN + SOMETIMES
+ALL_KEYS = [
+    "expenses",
+    "incomes",
+    "transactions",
+    "drinks",
+    "counts",
+    "books",
+    "detailed",
+    "savings",
+    "debts",
+    "plans",
+    "charts",
+]
+SETTINGS = [("/settings/", "Nustatymai")]
+
+
+@pytest.mark.parametrize(
+    "sometimes, is_superuser, sheet",
+    [
+        pytest.param([], False, [(True, "Dažnai", ALL)], id="all_often"),
+        pytest.param(
+            [],
+            True,
+            [(True, "Dažnai", ALL), (True, "Kartais", SETTINGS)],
+            id="all_often_with_the_settings",
+        ),
+        pytest.param(ALL_KEYS, False, [(True, "Kartais", ALL)], id="all_sometimes"),
+    ],
+)
+def test_a_group_left_empty_is_not_drawn(
+    client_logged, main_user, sometimes, is_superuser, sheet
+):
+    main_user.year, main_user.month, main_user.username = 2004, 3, "ona"
+    main_user.is_superuser, main_user.menu_sometimes = is_superuser, sometimes
+    main_user.save()
+
+    page = _page(client_logged, "/")
+
+    # a tier draws the divider before it, so one tier is one divider
+    assert (_names_by_tier(MAIN_NAV.search(page)[0]), _phone_menu_groups(page)) == (
+        [
+            [("2004", "/"), ("Kovas", "/month/")],
+            [*((name, url) for url, name in ALL), ("Daugiau", "")],
+            [("ona", "")],
+        ],
+        sheet,
+    )
+
+
+def test_the_menus_queries_do_not_grow_with_the_sections_moved(
+    client_logged, main_user
+):
+    counts = []
+    for moved in (2, 6):
+        main_user.menu_sometimes = ALL_KEYS[:moved]
+        main_user.save()
+        with CaptureQueriesContext(connection) as queries:
+            tiers = _names_by_tier(_nav(client_logged, "/"))
+        # the group's own sections and *Daugiau*
+        counts.append((len(tiers[2]) - 1, len(queries)))
+
+    (two, few), (six, many) = counts
+    assert (two, six, many) == (2, 6, few)
+
+
 @pytest.mark.parametrize(
     "path, marked",
     [
@@ -231,15 +393,15 @@ def test_the_phone_menu_marks_the_open_section(client_logged, main_user, path, m
         _section("/month/days/3/", "bookkeeping:tab_days"),
         _section("/month/plan/", "bookkeeping:tab_days"),
         _section_of_more("/detailed/", "bookkeeping:detailed"),
-        _section("/expenses/", "expenses:index"),
-        _section("/incomes/", "incomes:index"),
-        _section("/transactions/", "transactions:index"),
+        _section_of_more("/expenses/", "expenses:index"),
+        _section_of_more("/incomes/", "incomes:index"),
+        _section_of_more("/transactions/", "transactions:index"),
         _section_of_more("/savings/", "savings:index"),
         _section_of_more("/debts/", "debts:index"),
-        _section("/books/", "books:index"),
-        _section("/drinks/", "drinks:index"),
+        _section_of_more("/books/", "books:index"),
+        _section_of_more("/drinks/", "drinks:index"),
         # {counter} is the test's Counter's pk
-        _section("/counts/{counter}/", "counts:redirect"),
+        _section_of_more("/counts/{counter}/", "counts:redirect"),
         _section_of_more("/plans/", "plans:index"),
         *(
             _section_of_more(path, "bookkeeping:summary")
@@ -257,6 +419,12 @@ def test_the_phone_menu_marks_the_open_section(client_logged, main_user, path, m
                 "/summary/expenses/10/",
                 "/summary/expenses/all/",
             )
+        ),
+        pytest.param(
+            "/books/",
+            {"menu_sometimes": ["books"]},
+            [reverse("books:index")] * 2,
+            id="a_moved_section",
         ),
         # Settings lights the user menu, which has no link: its name
         pytest.param(
@@ -285,6 +453,9 @@ MENUS = [
     ("menu-transactions", "Pervedimai"),
     ("menu-counts", "Kiek"),
     ("menu-books", "Knygos"),
+    ("menu-savings", "Taupymas"),
+    ("menu-debts", "Skolos"),
+    ("menu-charts", "Grafikai"),
     ("menu-more", "Daugiau"),
     ("menu-settings", "ona"),
 ]
@@ -323,10 +494,12 @@ def _menu(nav: str, section: str) -> str:
 
 
 @pytest.mark.parametrize(
-    "item_url, tabs",
+    # drawn in the bar, in *Daugiau* or in both places
+    "item_url, places, tabs",
     [
         (
             "/transactions/",
+            1,
             [
                 (reverse("transactions:tab_transactions"), "Pervedimai"),
                 (reverse("transactions:tab_sales"), "Fondų pardavimai"),
@@ -336,6 +509,7 @@ def _menu(nav: str, section: str) -> str:
         ),
         (
             "/savings/",
+            2,
             [
                 (reverse("savings:tab_savings"), "Taupymas"),
                 (reverse("savings:tab_funds"), "Fondai"),
@@ -345,6 +519,7 @@ def _menu(nav: str, section: str) -> str:
         ),
         (
             "/debts/",
+            2,
             [
                 (reverse("debts:tab_lend"), "Paskolinta"),
                 (reverse("debts:tab_lend_returns"), "Grąžino"),
@@ -355,6 +530,7 @@ def _menu(nav: str, section: str) -> str:
         # no Tabs: each month's records, then the year's
         (
             "/expenses/",
+            1,
             [
                 *(
                     (f"/expenses/data/{month}/", name)
@@ -363,11 +539,12 @@ def _menu(nav: str, section: str) -> str:
                 ("/expenses/data/all/", "Visi įrašai"),
             ],
         ),
-        # a section with one page
-        ("/detailed/", []),
-        ("/plans/", []),
+        # a section with one page, listed in *Daugiau* alone
+        ("/detailed/", 1, []),
+        ("/plans/", 1, []),
         (
             "settings",
+            1,
             [
                 (reverse("users:password_change"), "Keisti slaptažodį"),
                 (reverse("users:settings_index"), "Nustatymai"),
@@ -376,6 +553,7 @@ def _menu(nav: str, section: str) -> str:
         # the Summary's Tabs at 5 years
         (
             "/summary/",
+            2,
             [
                 ("/summary/balance/5/", "Pajamos ir išlaidos"),
                 ("/summary/saved/5/", "Pajamos ir taupymas"),
@@ -385,25 +563,35 @@ def _menu(nav: str, section: str) -> str:
         ),
     ],
 )
-def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, tabs):
+def test_the_tab_menus_name_their_tabs_in_order(client_logged, item_url, places, tabs):
     nav = _nav(client_logged, "/")
-    menus = {url: links for url, _, links in _more(nav)}
-    menus["/expenses/"] = _menu(nav, "expenses")
-    menus["/transactions/"] = _menu(nav, "transactions")
-    menus["settings"] = _menu(nav, "settings")
+    in_more = {url: links for url, _, links in _more(nav)}
+    in_the_bar = {
+        "/expenses/": "expenses",
+        "/transactions/": "transactions",
+        "/savings/": "savings",
+        "/debts/": "debts",
+        "/summary/": "charts",
+        "settings": "settings",
+    }
+    drawn = [in_more[item_url]] if item_url in in_more else []
+    drawn += [_menu(nav, in_the_bar[item_url])] if item_url in in_the_bar else []
 
-    assert _links(menus[item_url]) == tabs
+    assert [_links(menu) for menu in drawn] == [tabs] * places
 
 
 @pytest.mark.parametrize(
     "path, item_url, month, expect",
     [
-        pytest.param("/month/", "/", 3, "2004", id="the_selected_year"),
-        pytest.param("/month/", "/month/", 3, "Kovas", id="month_on_the_month_page"),
-        pytest.param("/expenses/", "/month/", 3, "Kovas", id="month_off_it"),
-        pytest.param("/expenses/", "/month/", 12, "Gruodis", id="another_month"),
-        # Q23.10 renamed counts' forms, not the app the navbar names
-        pytest.param("/", reverse("counts:redirect"), 3, "Kiek", id="the_counts_app"),
+        pytest.param("/month/", "/", 3, ["2004"], id="the_selected_year"),
+        pytest.param("/month/", "/month/", 3, ["Kovas"], id="month_on_the_month_page"),
+        pytest.param("/expenses/", "/month/", 3, ["Kovas"], id="month_off_it"),
+        pytest.param("/expenses/", "/month/", 12, ["Gruodis"], id="another_month"),
+        # Q23.10 renamed counts' forms, not the app the navbar names, in the bar and
+        # in *Daugiau*
+        pytest.param(
+            "/", reverse("counts:redirect"), 3, ["Kiek"] * 2, id="the_counts_app"
+        ),
     ],
 )
 def test_the_navbar_names_each_item_by_what_it_holds(
@@ -414,7 +602,7 @@ def test_the_navbar_names_each_item_by_what_it_holds(
 
     nav = _nav(client_logged, path)
 
-    assert re.findall(rf'<a href="{item_url}">\s*([^<]+?)\s*</a>', nav) == [expect]
+    assert re.findall(rf'<a href="{item_url}">\s*([^<]+?)\s*</a>', nav) == expect
 
 
 @time_machine.travel("2006-01-01")
@@ -542,7 +730,6 @@ def test_a_navbar_item_takes_none_of_the_pages_own_values():
         '<c-nav-item section="month">Kovas</c-nav-item>',
         oob=True,
         id="page-id",
-        lit="lit",
         nav_active=frozenset(),
     )
 

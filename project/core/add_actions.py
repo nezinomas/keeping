@@ -7,15 +7,14 @@ from django.utils.translation import pgettext_lazy
 
 @dataclass(frozen=True)
 class AddAction:
-    """What one button adds: `label` is its pill's word, `listed` the launcher's,
-    `short` the one for a narrow place. `group` is its launcher group, "" when the
-    launcher leaves it out; `page` marks a page's link, not a form."""
+    """What one button adds: `label` is its pill's word, `listed` the launcher's, which
+    a pill may draw too. `group` is its launcher group, "" when the launcher leaves it
+    out; `page` marks a page's link, not a form."""
 
     url_name: str
     label: str | Promise
     args: tuple[str, ...] = ()
     listed: str | Promise = ""
-    short: str | Promise = ""
     group: str = ""
     page: bool = False
     # reversed by the `add_action` tag, which has the page's args
@@ -28,35 +27,30 @@ ADD_ACTIONS = {
         "expenses:new",
         _("Add expense"),
         listed=pgettext_lazy("expenses button", "Expenses"),
-        short=_("Expenses"),
         group="entry",
     ),
     "drink": AddAction(
         "drinks:new",
-        pgettext_lazy("drinks button", "Drinks"),
+        pgettext_lazy("drink button", "Drinks"),
         listed=pgettext_lazy("drink button", "Drinks"),
-        short=_("Drinks"),
         group="entry",
     ),
     "income": AddAction(
         "incomes:new",
         _("Add income"),
         listed=pgettext_lazy("incomes button", "Incomes"),
-        short=_("Incomes"),
         group="entry",
     ),
     "transaction": AddAction(
         "transactions:new",
         _("Add transaction"),
         listed=pgettext_lazy("transactions button", "Transactions"),
-        short=_("Transactions"),
         group="entry",
     ),
     "saving": AddAction(
         "savings:new",
         _("Add saving"),
         listed=pgettext_lazy("savings button", "Savings"),
-        short=_("Savings"),
         group="entry",
     ),
     "lend": AddAction(

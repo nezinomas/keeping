@@ -1,5 +1,6 @@
+@use "../abstracts/mixins" as *;
 @use "../abstracts/variables" as *;
-@use "../skin/tokens";
+@use "../skin/quick_add";
 
 .paper-skin {
     #drink-type-control {
@@ -7,16 +8,20 @@
         align-items: center;
 
         &:empty { display: none; }
+
+        // in line with the row of pills under it, as a Dropdown there
+        @include phone {
+            justify-content: center;
+        }
     }
 
     .drink-type-fixed {
-        @include tokens.button($hover: false);
+        @include quick_add.bar-word;
 
-        display: inline-flex;
         flex-wrap: wrap;
-        justify-content: center;
         align-items: baseline;
         gap: 0 0.5rem;
+        color: $ink-muted;
     }
 
     .drink-type-note {

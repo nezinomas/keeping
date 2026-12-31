@@ -4,13 +4,52 @@
 @use "sheet";
 @use "tokens";
 
-// what a focused control keeps clear below it: the dock at its tallest, then with the
-// Drinks sheet open over it, which stays open as the focus leaves it; the bar's menus
-// stand over the first
+// what a focused control keeps clear below it: the dock, a Counter's name on up to two
+// lines of a phone's, then with Drinks' sheet open, which stays as the focus leaves it
 $dock-room: 6rem;
-$dock-room-phone: 8rem;
+$dock-room-phone: 8.5rem;
 $sheet-room: 10rem;
-$sheet-room-phone: 16rem;
+$sheet-room-phone: 17.5rem;
+
+// A word of the bar, whether it can be pressed or not.
+@mixin bar-word {
+    @include tokens.face;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.875rem;
+
+    @include phone {
+        font-size: 0.9375rem;
+    }
+}
+
+// A button of the bar: a word with no frame.
+@mixin bar-button {
+    @include bar-word;
+    // over the rule's labels, whose paper would cover a focus ring's top
+    position: relative;
+    z-index: 1;
+    // transparent, not none: forced colours paint it, so the frame is back there
+    border: 1px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: $ink;
+    cursor: pointer;
+    transition: $transition;
+
+    // the pointer's alone: a form closed gives the focus back to its button
+    @media (hover: hover) {
+        &:hover {
+            background: $hair-soft;
+        }
+    }
+
+    &:focus-visible {
+        @include tokens.focus-ring;
+    }
+}
 
 body:has(.paper-skin) {
     // at least a screen tall, so a short page's dock still sits at the screen's foot
@@ -132,28 +171,25 @@ body:has(.paper-skin) {
 
     .quick-add__bar .quick-add__pill,
     .quick-add__phone-pill,
-    .quick-add__launch {
-        @include tokens.button;
-
-        cursor: pointer;
-        transition: $transition;
-    }
-
-    // over the rule's labels, whose paper would cover a focus ring's top
-    .quick-add__bar .quick-add__pill,
-    .quick-add__phone-pill,
     .quick-add__launch,
-    .dropdown__btn {
-        position: relative;
-        z-index: 1;
+    .quick-add__bar .dropdown__btn {
+        @include bar-button;
     }
 
     .quick-add__launch {
+        // Ctrl K is smaller than the word: centred, it would stand above its line
+        align-items: baseline;
         gap: 0.4rem;
         white-space: nowrap;
 
+        &::before {
+            align-self: center;
+        }
+
         kbd {
             @include kinds.key-hint;
+            // + and its word stay a pair, the key stands apart
+            margin-left: 0.6rem;
         }
 
         // the glyph alone, its word kept for a screen reader; a phone has no key to press
@@ -187,7 +223,6 @@ body:has(.paper-skin) {
         margin-bottom: 0.5rem;
         padding: 1rem;
         background: $paper;
-        border: 1px solid $hair;
 
         form {
             display: flex;
@@ -266,7 +301,6 @@ body:has(.paper-skin) {
     .quick-add__bar {
         display: grid;
         align-items: center;
-        gap: 0 1rem;
         width: 100%;
         box-sizing: border-box;
         padding: 0 1rem;
@@ -278,6 +312,7 @@ body:has(.paper-skin) {
 
             &:has(> .quick-add__controls) {
                 grid-template-columns: 1fr auto auto 1fr;
+                column-gap: 1rem;
             }
 
             // the pills and a page's own quick pill share a column, each page drawing one
@@ -291,9 +326,10 @@ body:has(.paper-skin) {
             grid-template-columns: minmax(0, 1fr) $touch;
             gap: 0.5rem;
 
-            // a label wraps inside its pill rather than being cut
+            // a label wraps inside its button rather than being cut
             .quick-add__pill,
-            .quick-add__phone-pill {
+            .quick-add__phone-pill,
+            .dropdown__btn {
                 min-height: $touch;
                 text-align: center;
             }
@@ -318,8 +354,13 @@ body:has(.paper-skin) {
             display: flex;
             flex-wrap: wrap;
             align-items: center;
-            gap: 0.5rem 1rem;
+            gap: 0.25rem;
             min-width: 0;
+
+            // a link opens a page, so it stands apart
+            > a {
+                margin-left: 1.25rem;
+            }
 
             @include above-phone {
                 grid-column: -3;
@@ -364,26 +405,21 @@ body:has(.paper-skin) {
         }
 
         .dropdown__btn {
-            @include tokens.button;
-
-            justify-content: space-between;
-            min-width: 9.5rem;
-            padding-right: 0.5rem;
+            overflow-wrap: anywhere;
 
             @include phone {
                 width: 100%;
-                min-width: 0;
-                text-align: left;
-                overflow-wrap: anywhere;
             }
 
             &::after {
                 @include kinds.chevron;
-                margin: -3px 0.25rem 0 0.5rem;
+                margin: -3px 0 0 0.5rem;
             }
 
-            &:hover::after {
-                color: $ink;
+            @media (hover: hover) {
+                &:hover::after {
+                    color: $ink;
+                }
             }
         }
 
@@ -398,8 +434,10 @@ body:has(.paper-skin) {
             inset: auto anchor(right) anchor(top) auto;
             box-sizing: border-box;
             min-width: 13rem;
-            // a long list scrolls in itself, clear of the screen's top
+            // a long list scrolls in itself, its top on the screen: clear of the button,
+            // taller by a long name, and of what stands below it
             max-height: calc(100% - var(--room));
+            max-height: calc(100% - 1.5rem - anchor-size(height));
             margin: 0 0 0.15rem;
             padding: 0.4rem 0;
             overscroll-behavior: contain;
@@ -408,6 +446,7 @@ body:has(.paper-skin) {
 
             @include phone {
                 --room: #{$dock-room-phone};
+                max-height: calc(100% - 5rem - anchor-size(height));
             }
 
             > a,

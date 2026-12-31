@@ -1,0 +1,11 @@
+{% load i18n %}
+{% translate '€ + F' as money_fund_head %}
+{% translate '€ + F + P' as money_fund_pension_head %}
+{% translate 'Money in accounts' as money %}
+{% translate 'Funds/Stocks' as funds %}
+{% translate 'Pension funds' as pensions %}
+<th class="main__unbroken">{{ money_fund_head }} <c-tip class="hint" side="bottom" text="€ – {{ money }}
+F – {{ funds }}" label="{{ money_fund_head }}" description="€ – {{ money }}, F – {{ funds }}"><i class="bi bi-question-circle"></i></c-tip></th>
+<th class="main__unbroken">{{ money_fund_pension_head }} <c-tip class="hint" side="bottom" text="€ – {{ money }}
+F – {{ funds }}
+P – {{ pensions }}" label="{{ money_fund_pension_head }}" description="€ – {{ money }}, F – {{ funds }}, P – {{ pensions }}"><i class="bi bi-question-circle"></i></c-tip></th>

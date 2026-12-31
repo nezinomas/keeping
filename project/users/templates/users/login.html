@@ -31,11 +31,10 @@
             {% translate 'New to this site?' %} <a href="{% url 'users:signup' %}">{% translate 'Sign up' %}</a>
         {% endif %}
 
+    {% endif %}
 
-        {% if login_link %}
-            {% translate 'Already have an account?' %} <a href="{% url 'users:login' %}">{% translate 'Log in' %}</a>
-        {% endif %}
-
+    {% if login_link %}
+        {% translate 'Already have an account?' %} <a href="{% url 'users:login' %}">{% translate 'Log in' %}</a>
     {% endif %}
     </div>
 

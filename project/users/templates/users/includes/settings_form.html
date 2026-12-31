@@ -1,8 +1,69 @@
-{% load i18n %}
+{% load i18n get_item %}
 
 <form method="POST" class="settings-form" novalidate autocomplete="off" tabindex="-1" hx-post="{{ tab_url }}" hx-target="#tab_content" hx-sync="#tab_content:drop" hx-headers:inherited='{"X-CSRFToken":"{{ csrf_token }}"}'>
     {% csrf_token %}
     <c-form-errors :errors="form.non_field_errors" />
-    <c-form-body :form="form" />
+    <div class="settings-part" role="group" aria-labelledby="settings-journal-name" aria-describedby="settings-journal-note{% if form.lang.errors %} {{ form.lang.auto_id }}_error{% endif %}{% if form.title.errors %} {{ form.title.auto_id }}_error{% endif %}">
+        <div>
+            <h2 id="settings-journal-name" class="settings-part__name">{% translate 'Journal' %}</h2>
+            <p id="settings-journal-note" class="settings-part__note">{% translate 'Its language and title, for all its users.' %}</p>
+        </div>
+        <div class="settings-part__fields">
+            <c-input-select :field="form.lang" errors_id="{{ form.lang.auto_id }}_error" />
+            <c-input-text :field="form.title" errors_id="{{ form.title.auto_id }}_error" />
+        </div>
+    </div>
+    <div class="settings-part" role="group" aria-labelledby="settings-cuts-name" aria-describedby="settings-cuts-note{% if form.choices.errors %} {{ form.choices.auto_id }}_error{% endif %}"
+         hx-get="{% url 'users:settings_cut_months' %}" hx-trigger="change" hx-include="this" hx-target="#settings-cut-months" hx-sync="#settings-cut-months:replace"
+         hx-on::config:request="this.lastTick = event.detail.ctx"
+         hx-on::finally:request="const { ctx } = event.detail, isAnswered = ctx.status === 'swapped' && ctx.response.raw.ok; if (ctx === this.lastTick && !isAnswered) { this.querySelectorAll('tbody td').forEach(cell => cell.replaceChildren()); }">
+        {# with no answer the last ticks' months would read as these ones' #}
+        <div class="cuts-head">
+            <h2 id="settings-cuts-name" class="settings-part__name">{% translate 'Unnecessary expenses' %}</h2>
+            <p id="settings-cuts-note" class="settings-part__note">{% translate 'Tick what you would give up if your incomes stopped. The table “Without incomes” on the start page counts by it how long the money lasts.' %}</p>
+            <table class="cut-months">
+                <thead>
+                    <tr>
+                        <th scope="col">{% translate 'The money lasts, months' %}</th>
+                        {% include 'bookkeeping/includes/money_heads.html' %}
+                    </tr>
+                </thead>
+                <tbody id="settings-cut-months" aria-live="polite">
+                    {% include 'users/includes/cut_months.html' %}
+                </tbody>
+            </table>
+        </div>
+        <div class="cuts">
+            {% if not form.choices|length %}
+            <p id="settings-cuts-empty" class="settings-part__empty"{% if form.choices.errors %} tabindex="-1" autofocus{% endif %}>{% translate 'No expense types yet.' %}</p>
+            {% endif %}
+            {# with no types too: a tick on one deleted since is refused here #}
+            <c-field-wrapper :field="form.choices" errors_id="{{ form.choices.auto_id }}_error">
+                <div id="{{ form.choices.auto_id }}" class="checkbox-list">
+                    {% for box in form.choices %}
+                        <div class="cuts__row">
+                            <c-checkbox-item :box="box" :field="form.choices" :first="forloop.first" />
+                            {% include 'users/includes/cut_cost.html' with average=type_averages|get_item:box.choice_label %}
+                        </div>
+                    {% endfor %}
+                </div>
+            </c-field-wrapper>
+            <div class="cuts__savings">
+                <div class="cuts__row">
+                    <c-input-checkbox :field="form.savings" />
+                    {% include 'users/includes/cut_cost.html' with average=savings_average %}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="settings-part" role="group" aria-labelledby="settings-menu-name" aria-describedby="settings-menu-note{% if form.menu.errors %} {{ form.menu.auto_id }}_error{% endif %}">
+        <div>
+            <h2 id="settings-menu-name" class="settings-part__name">{% translate 'Often used menu sections' %}</h2>
+            <p id="settings-menu-note" class="settings-part__note">{% translate 'Ticked sections stand first in the menu, on a phone in the group “Often”. The others follow, in the group “Sometimes”. Yours alone.' %}</p>
+        </div>
+        <div class="settings-part__sections">
+            <c-input-checkbox-list :field="form.menu" />
+        </div>
+    </div>
     <button type="submit" id="settings-save" class="button-active button-primary">{% translate 'Update' %}</button>
 </form>

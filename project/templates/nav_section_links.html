@@ -1,0 +1,11 @@
+{% load get_item %}
+{# a section's Counters or Tabs, the same in the bar and in *Daugiau* #}
+{% if section.key == "counts" %}
+{% for counter in counts_menu %}
+<a href="{% url 'counts:index' counter.pk %}">{{ counter.title }}</a>
+{% endfor %}
+{% elif section.key in nav_tab_menus %}
+{% with tabs=nav_tab_menus|get_item:section.key %}
+<c-tab-menu :tabs="tabs" />
+{% endwith %}
+{% endif %}

@@ -102,7 +102,7 @@ def test_rolling_average_seeds_from_previous_december(converter):
                 _row(date(2026, 2, 1), 1),
                 _row(date(2026, 2, 2), 50),  # after today
             ],
-            (3, 9, pytest.approx(200 / 3), True),  # abs(3 - 9) / 9 * 100
+            (3, 9, 66.7, True),  # abs(3 - 9) * 100 / 9
             id="lower",
         ),
         pytest.param(
@@ -123,12 +123,12 @@ def test_rolling_average_seeds_from_previous_december(converter):
                 _row(date(2026, 1, 19), 0.1),
                 _row(date(2026, 1, 20), 0.2),  # 0.1 + 0.2 > 0.3 in floats
             ],
-            (pytest.approx(0.3), 0.3, pytest.approx(0.0), True),
+            (pytest.approx(0.3), 0.3, 0.0, True),
             id="equal_split_over_other_days",
         ),
         pytest.param(
             [_row(date(2026, 1, 18), 100), _row(date(2026, 1, 19), 100.04)],
-            (100.04, 100, pytest.approx(0.04), False),
+            (100.04, 100, 0.0, False),
             id="a_rise_too_small_to_show",
         ),
         pytest.param(
@@ -152,6 +152,21 @@ def test_period_compares_the_recent_window_with_the_one_before(
         p.improving,
     ) == expected
     assert p.has_data is True
+
+
+@pytest.mark.parametrize(
+    "past, current",
+    [
+        pytest.param(16, 17, id="6.25"),
+        # 6.25 too, which the floats fall a hair short of
+        pytest.param(1.6, 1.7, id="a_half_no_float_has"),
+    ],
+)
+def test_period_percent_reads_a_half_up(converter, past, current):
+    rows = [_row(date(2026, 1, 18), past), _row(date(2026, 1, 19), current)]
+    stats = TrendStats(converter, current_daily=rows, year=2026, today=date(2026, 2, 1))
+
+    assert stats.compare_recent_period(14).percentage_change == 6.3
 
 
 def test_period_no_data(converter):
@@ -198,14 +213,14 @@ def test_period_straddles_year_boundary(converter):
         pytest.param(
             [_row(date(2026, 1, 1), 100.04)],
             [_row(date(2025, 2, 1), 100)],
-            (100.04, 100, pytest.approx(0.04), False),
+            (100.04, 100, 0.0, False),
             id="a_rise_too_small_to_show",
         ),
         pytest.param(
             [_row(date(2026, 1, 1), 0.1), _row(date(2026, 1, 2), 0.2)],
             [_row(date(2025, 2, 1), 0.3)],
             # 0.1 + 0.2 > 0.3 in floats
-            (pytest.approx(0.3), 0.3, pytest.approx(0.0), True),
+            (pytest.approx(0.3), 0.3, 0.0, True),
             id="equal_split_over_other_days",
         ),
         pytest.param(
@@ -368,6 +383,19 @@ def test_projection_over_target(drink_type, daily_target, expected):
     assert projection.percentage_difference == 100.0
     assert projection.over is True
     assert projection.has_target is True
+
+
+def test_projection_percent_reads_a_half_up():
+    stats = TrendStats(
+        DrinkConverter("stdav"),
+        current_daily=[_row(date(2026, 1, 1), 170)],
+        limit=DailyLimit(16),
+        year=2026,
+        today=date(2026, 1, 10),
+    )
+
+    # 17 a day against 16 is 6.25 %
+    assert stats.calculate_projection().percentage_difference == 6.3
 
 
 def test_projection_without_target(converter):

@@ -1,12 +1,9 @@
 <c-vars field="" />
 
-<c-field-wrapper :field="field">
+<c-field-wrapper :field="field" errors_id="{{ field.auto_id }}_error">
     <div id="{{ field.auto_id }}" class="checkbox-list">
         {% for box in field %}
-            <div class="form-check">
-                <input type="checkbox" name="{{ box.data.name }}" value="{{ box.data.value }}" id="{{ box.id_for_label }}" class="form-check-input"{% if box.data.selected %} checked{% endif %}{% if field.errors %} aria-invalid="true"{% endif %}>
-                <label class="form-label" for="{{ box.id_for_label }}">{{ box.choice_label }}</label>
-            </div>
+            <c-checkbox-item :box="box" :field="field" :first="forloop.first" />
         {% endfor %}
     </div>
 </c-field-wrapper>

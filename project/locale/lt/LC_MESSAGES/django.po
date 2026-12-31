@@ -54,16 +54,11 @@ msgstr "Sąskaitos"
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:6
 #: .\project\debts\forms.py:43
 #: .\project\debts\templates\debts\includes\tail_heads.html:2
-#: .\project\expenses\forms.py:151
+#: .\project\expenses\forms.py:160
 #: .\project\incomes\forms.py:38
 #: .\project\incomes\templates\incomes\income_list.html:10
 msgid "Account"
 msgstr "Sąskaita"
-
-#: .\project\bookkeeping\forms.py:69
-#, python-format
-msgid "Account was closed in %(year)s."
-msgstr "Sąskaita uždaryta %(year)s."
 
 #: .\project\bookkeeping\templates\bookkeeping\summary\expenses_results.html:18
 msgid "At least one category has to be selected."
@@ -85,11 +80,11 @@ msgstr "Sumažinus išlaidas, mėn"
 #: .\project\bookkeeping\services\detailed\presenters.py:94
 #: .\project\bookkeeping\services\month\builders.py:117
 #: .\project\bookkeeping\services\month\builders.py:212
-#: .\project\bookkeeping\services\no_incomes.py:22
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:121
+#: .\project\bookkeeping\services\no_incomes.py:104
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:139
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:19
 #: .\project\bookkeeping\templates\cotton\year_balance.html:7
-#: .\project\journals\forms.py:38 .\project\savings\views.py:25
+#: .\project\journals\forms.py:57 .\project\savings\views.py:25
 #: .\project\savings\views.py:42 .\project\savings\views.py:51
 #: .\project\core\nav_sections.py:32
 msgid "Savings"
@@ -110,12 +105,12 @@ msgstr "iki šiol"
 #: .\project\bookkeeping\services\chart_summary.py:127
 #: .\project\bookkeeping\services\detailed\presenters.py:90
 #: .\project\bookkeeping\services\index\presenters.py:222
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py:120
+#: .\project\bookkeeping\services\summary_savings_and_incomes.py:138
 #: .\project\bookkeeping\templates\bookkeeping\includes\account_worth_list.html:8
 #: .\project\bookkeeping\templates\cotton\year_balance.html:13
 #: .\project\incomes\views.py:31 .\project\incomes\views.py:94
 #: .\project\incomes\views.py:103
-#: .\project\core\nav_sections.py:22
+#: .\project\core\nav_sections.py:23
 msgid "Incomes"
 msgstr "Pajamos"
 
@@ -125,7 +120,7 @@ msgstr "Pajamos"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:14
 #: .\project\expenses\views\expenses.py:45
 #: .\project\expenses\views\expenses.py:126
-#: .\project\expenses\views\expenses.py:135 .\project\core\nav_sections.py:21
+#: .\project\expenses\views\expenses.py:135 .\project\core\nav_sections.py:22
 #: .\project\bookkeeping\templates\bookkeeping\includes\day_table.html:11
 msgid "Expenses"
 msgstr "Išlaidos"
@@ -133,6 +128,7 @@ msgstr "Išlaidos"
 #: .\project\bookkeeping\templates\cotton\year_balance.html:33
 #: .\project\bookkeeping\templates\cotton\year_expenses.html:19
 #: .\project\bookkeeping\services\index\presenters.py:232
+#: .\project\drinks\services\index_tab.py:164
 msgid "Average"
 msgstr "Vidurkis"
 
@@ -203,18 +199,18 @@ msgid "Fact"
 msgstr "Faktas"
 
 #: .\project\bookkeeping\services\pensions.py:18
-#: .\project\bookkeeping\services\summary_funds.py:116
-#: .\project\bookkeeping\services\summary_funds.py:121
-#: .\project\bookkeeping\services\summary_funds.py:122
+#: .\project\bookkeeping\services\summary_funds.py:124
+#: .\project\bookkeeping\services\summary_funds.py:129
+#: .\project\bookkeeping\services\summary_funds.py:130
 #: .\project\pensions\templates\pensions\pensiontype_list.html:3
 #: .\project\savings\models.py:16
 msgid "Pensions"
 msgstr "Pensijos"
 
 #: .\project\bookkeeping\services\savings.py:89
-#: .\project\bookkeeping\services\summary_funds.py:114
-#: .\project\bookkeeping\services\summary_funds.py:116
-#: .\project\bookkeeping\services\summary_funds.py:119
+#: .\project\bookkeeping\services\summary_funds.py:122
+#: .\project\bookkeeping\services\summary_funds.py:124
+#: .\project\bookkeeping\services\summary_funds.py:127
 #: .\project\savings\models.py:15
 msgid "Funds"
 msgstr "Fondai"
@@ -231,12 +227,12 @@ msgstr "Fondai"
 msgid "Total"
 msgstr "Viso"
 
-#: .\project\bookkeeping\services\summary_funds.py:170
+#: .\project\bookkeeping\services\summary_funds.py:179
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:12
 msgid "Profit"
 msgstr "Pelnas"
 
-#: .\project\bookkeeping\services\summary_funds.py:170
+#: .\project\bookkeeping\services\summary_funds.py:178
 #: .\project\bookkeeping\templates\cotton\year_balance.html:16
 msgid "Invested"
 msgstr "Investuota"
@@ -245,9 +241,9 @@ msgstr "Investuota"
 msgid "Value"
 msgstr "Vertė"
 
-#: .\project\bookkeeping\services\summary_funds.py:114
-#: .\project\bookkeeping\services\summary_funds.py:116
-#: .\project\bookkeeping\services\summary_funds.py:120
+#: .\project\bookkeeping\services\summary_funds.py:122
+#: .\project\bookkeeping\services\summary_funds.py:124
+#: .\project\bookkeeping\services\summary_funds.py:128
 #: .\project\savings\models.py:14
 msgid "Shares"
 msgstr "Akcijos"
@@ -328,13 +324,13 @@ msgid "Fees"
 msgstr "Mokesčiai"
 
 #: .\project\bookkeeping\templates\bookkeeping\includes\funds_table.html:29
-#: .\project\counts\forms.py:47
+#: .\project\counts\forms.py:58
 #: .\project\counts\templates\counts\tab_data.html:9
 #: .\project\debts\forms.py:42
 #: .\project\debts\templates\debts\tab_debts.html:8 .\project\debts\templates\debts\tab_returns.html:8
-#: .\project\drinks\forms.py:38
+#: .\project\drinks\forms.py:71
 #: .\project\drinks\templates\drinks\tab_data.html:10
-#: .\project\expenses\forms.py:144
+#: .\project\expenses\forms.py:153
 #: .\project\incomes\forms.py:37
 #: .\project\incomes\templates\incomes\income_list.html:8
 #: .\project\pensions\forms.py:39
@@ -351,19 +347,23 @@ msgstr "Data"
 msgid "Day"
 msgstr "Diena"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:3
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:2
 msgid "Unnecessary expenses that can be avoided"
 msgstr "Nebūtinos išlaidos, kurių galima atsisakyti"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:6
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:3
+msgid "Average of the last 6 whole months, this month not counted."
+msgstr "Paskutinių 6 pilnų mėnesių vidurkis, šis mėnuo neįskaičiuotas."
+
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:4
 msgid "Money in accounts"
 msgstr "Sąskaitose esantys pinigai"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:7
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:5
 msgid "Funds/Stocks"
 msgstr "Fondai/Akcijos"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:8
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:6
 msgid "Pension funds"
 msgstr "Pensijų fondai"
 
@@ -376,15 +376,15 @@ msgstr "Per dieną"
 msgid "Filter"
 msgstr "Filtruoti"
 
-#: .\project\core\add_actions.py:113
+#: .\project\core\add_actions.py:107
 msgid "Accounts fact"
 msgstr "Sąskaitų faktas"
 
-#: .\project\core\add_actions.py:114
+#: .\project\core\add_actions.py:108
 msgid "Funds fact"
 msgstr "Fondų faktas"
 
-#: .\project\core\add_actions.py:115
+#: .\project\core\add_actions.py:109
 msgid "Pensions fact"
 msgstr "Pensijų faktas"
 
@@ -433,37 +433,32 @@ msgstr ""
 "Likučiai atnaujinami patys, kai išsaugote įrašą. Spauskite, jei skaičiai "
 "atrodo neteisingi."
 
-#: .\project\core\add_actions.py:30
+#: .\project\core\add_actions.py:29
 msgctxt "expenses button"
 msgid "Expenses"
 msgstr "Išlaidas"
 
-#: .\project\core\add_actions.py:44
+#: .\project\core\add_actions.py:41
 msgctxt "incomes button"
 msgid "Incomes"
 msgstr "Pajamas"
 
-#: .\project\core\add_actions.py:58
+#: .\project\core\add_actions.py:53
 msgctxt "savings button"
 msgid "Savings"
 msgstr "Taupymą"
 
-#: .\project\core\add_actions.py:51
+#: .\project\core\add_actions.py:47
 msgctxt "transactions button"
 msgid "Transactions"
 msgstr "Pervedimą"
 
-#: .\project\core\add_actions.py:36
-msgctxt "drinks button"
-msgid "Drinks"
-msgstr "Gertynės"
-
-#: .\project\core\add_actions.py:37
+#: .\project\core\add_actions.py:35
 msgctxt "drink button"
 msgid "Drinks"
 msgstr "Gėrimą"
 
-#: .\project\core\add_actions.py:109
+#: .\project\core\add_actions.py:103
 msgctxt "counter button"
 msgid "Counter"
 msgstr "Skaitiklį"
@@ -481,7 +476,7 @@ msgid "Pension profit"
 msgstr "Pensijų pelnas"
 
 #: .\project\books\forms.py:82
-#: .\project\drinks\forms.py:126
+#: .\project\drinks\forms.py:162
 msgid "Year"
 msgstr "Metai"
 
@@ -516,8 +511,8 @@ msgstr "Paskolinta"
 msgid "Lend return"
 msgstr "Grąžino"
 
-#: .\project\core\add_actions.py:118
-#: .\project\core\add_actions.py:117
+#: .\project\core\add_actions.py:112
+#: .\project\core\add_actions.py:111
 msgid "Add return"
 msgstr "Pridėti grąžinimą"
 
@@ -533,15 +528,15 @@ msgstr "Metų pabaigoje"
 msgid "Expenses statistic"
 msgstr "Išlaidų statistika"
 
-#: .\project\bookkeeping\views.py:170
+#: .\project\bookkeeping\views.py:171
 msgid "Worth of accounts"
 msgstr "Sąskaitų vertė"
 
-#: .\project\bookkeeping\views.py:180
+#: .\project\bookkeeping\views.py:181
 msgid "Worth of savings"
 msgstr "Fondų vertė"
 
-#: .\project\bookkeeping\views.py:190
+#: .\project\bookkeeping\views.py:191
 msgid "Worth of pensions"
 msgstr "Pensijų vertė"
 
@@ -557,8 +552,8 @@ msgstr "Baigta skaityti"
 
 #: .\project\books\forms.py:29
 #: .\project\books\templates\books\book_list.html:10
-#: .\project\counts\forms.py:62 .\project\expenses\forms.py:195
-#: .\project\plans\templates\cotton\plans_table.html:12
+#: .\project\counts\forms.py:73 .\project\expenses\forms.py:204
+#: .\project\plans\templates\cotton\plans_table.html:13
 msgid "Title"
 msgstr "Pavadinimas"
 
@@ -571,7 +566,7 @@ msgstr "Autorius"
 #: .\project\books\templates\books\book_list.html:11
 #: .\project\debts\forms.py:45
 #: .\project\debts\templates\debts\includes\tail_heads.html:3
-#: .\project\expenses\forms.py:149
+#: .\project\expenses\forms.py:158
 #: .\project\incomes\forms.py:40
 #: .\project\incomes\templates\incomes\income_list.html:11
 #: .\project\pensions\forms.py:42
@@ -581,7 +576,7 @@ msgstr "Autorius"
 msgid "Remark"
 msgstr "Pastaba"
 
-#: .\project\core\lib\form_fields.py:79
+#: .\project\core\lib\form_fields.py:94
 #, python-format
 msgid "Year must be between %(year1)s and %(year2)s"
 msgstr "Metai turi būti tarp %(year1)s ir %(year2)s"
@@ -594,7 +589,7 @@ msgstr "Data negali būti ateityje"
 msgid "Finished reading cannot precede start reading."
 msgstr "Baigta skaityti negali būti anksčiau nei pradėta skaityti."
 
-#: .\project\books\forms.py:83 .\project\expenses\forms.py:146
+#: .\project\books\forms.py:83 .\project\expenses\forms.py:155
 msgid "How many"
 msgstr "Kiek"
 
@@ -607,7 +602,7 @@ msgstr "Perskaitytos"
 msgid "Reading"
 msgstr "Skaitomos"
 
-#: .\project\books\templates\books\book_list.html:29
+#: .\project\books\templates\books\book_list.html:30
 msgid "reading"
 msgstr "skaitoma"
 
@@ -629,6 +624,7 @@ msgid "Undo"
 msgstr "Atšaukti"
 
 #: .\project\books\templates\books\reading_shelf.html
+#: templates/base.html
 msgid "Could not save. Try again."
 msgstr "Nepavyko išsaugoti. Bandykite dar kartą."
 
@@ -658,7 +654,7 @@ msgstr "Perskaitytos knygos"
 msgid "Book list"
 msgstr "Knygų sąrašas"
 
-#: .\project\core\add_actions.py:116
+#: .\project\core\add_actions.py:110
 msgid "Add book"
 msgstr "Pridėti knygą"
 
@@ -754,17 +750,17 @@ msgstr "Vėlesni metai"
 msgid "Insert"
 msgstr "Įrašyti"
 
-#: .\project\core\lib\calendar_grid.py:153
-#: .\project\counts\forms.py:48
+#: .\project\core\lib\calendar_grid.py:156
+#: .\project\counts\forms.py:59
 #: .\project\counts\templates\counts\tab_data.html:10
-#: .\project\drinks\forms.py:40 .\project\drinks\forms.py:127
-#: .\project\drinks\services\index_tab.py:149
-#: .\project\drinks\templates\drinks\includes\quick_add.html:74
+#: .\project\drinks\forms.py:73 .\project\drinks\forms.py:163
+#: .\project\drinks\services\index_tab.py:150
+#: .\project\drinks\templates\drinks\includes\quick_add.html:136
 #: .\project\drinks\templates\drinks\tab_data.html:12
 msgid "Quantity"
 msgstr "Kiekis"
 
-#: .\project\core\lib\calendar_grid.py:134
+#: .\project\core\lib\calendar_grid.py:136
 #: .\project\counts\services\cards.py:67
 msgid "Gap"
 msgstr "Tarpas"
@@ -865,7 +861,7 @@ msgstr "Šeštadienis"
 msgid "Sunday"
 msgstr "Sekmadienis"
 
-#: .\project\bookkeeping\forms.py:71
+#: .\project\bookkeeping\forms.py:70
 msgid "The same accounts are selected."
 msgstr "Pasirinktos vienodos sąskaitos."
 
@@ -884,7 +880,8 @@ msgid "Are you sure you want to delete"
 msgstr "Ar tikrai norite ištrinti"
 
 #: .\project\core\templates\core\generic_delete_form.html:21
-#: .\project\core\templates\cotton\lead_cell.html:8
+#: .\project\core\templates\cotton\bin_cell.html:7
+#: .\project\expenses\templates\expenses\includes\expense_table.html:47
 msgid "Delete"
 msgstr "Trinti"
 
@@ -942,7 +939,7 @@ msgid "Clear"
 msgstr "Išvalyti"
 
 #: .\project\core\templates\cotton\input_sum_price.html:12
-#: .\project\drinks\templates\drinks\includes\quick_add.html:88
+#: .\project\drinks\templates\drinks\includes\quick_add.html:153
 #: core/templates/cotton/quick_add.html
 msgid "Add"
 msgstr "Pridėti"
@@ -981,7 +978,7 @@ msgstr "Ieškoti"
 msgid "Reset"
 msgstr "Išvalyti"
 
-#: .\project\core\templates\cotton\lead_cell.html:6
+#: .\project\core\templates\cotton\lead_cell.html:5
 #: .\project\expenses\templates\expenses\includes\expense_table.html:28
 msgid "Edit"
 msgstr "Redaguoti"
@@ -989,7 +986,7 @@ msgstr "Redaguoti"
 #: .\project\core\tests\lib\test_calendar_grid.py:187
 #: .\project\core\tests\lib\test_calendar_grid.py:248
 #: .\project\drinks\services\index_tab.py:119
-#: .\project\drinks\services\index_tab.py:118
+#: .\project\drinks\services\index_tab.py:120
 msgid "No drink"
 msgstr "Negerta"
 
@@ -1121,8 +1118,8 @@ msgstr "Mėnesiai"
 msgid "Frequency of gaps, in days"
 msgstr "Tarpų dažnis, dienomis"
 
-#: .\project\counts\services\index.py:42 .\project\counts\views.py:138
-#: .\project\counts\views.py:150
+#: .\project\counts\services\index.py:42 .\project\counts\views.py:165
+#: .\project\counts\views.py:177
 msgid "Record"
 msgstr "Įrašas"
 
@@ -1142,7 +1139,7 @@ msgstr "Istorija"
 msgid "Data"
 msgstr "Duomenys"
 
-#: .\project\core\add_actions.py:108
+#: .\project\core\add_actions.py:102
 msgid "Add counter"
 msgstr "Pridėti skaitiklį"
 
@@ -1159,33 +1156,33 @@ msgctxt "counter menu"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\counts\forms.py:49 .\project\counts\views.py:168
+#: .\project\counts\forms.py:60 .\project\counts\views.py:194
 msgctxt "counter form"
 msgid "Counter"
 msgstr "Skaitiklis"
 
-#: .\project\counts\views.py:199
+#: .\project\counts\views.py:227
 msgctxt "counter form"
 msgid "Delete counter"
 msgstr "Ištrinti skaitiklį"
 
-#: .\project\core\add_actions.py:130
+#: .\project\core\add_actions.py:124
 msgid "Add record"
 msgstr "Pridėti įrašą"
 
-#: .\project\core\nav_sections.py:25
+#: .\project\core\nav_sections.py:26
 msgid "Counter"
 msgstr "Kiek"
 
-#: .\project\counts\views.py:156
+#: .\project\counts\views.py:183
 msgid "Delete record"
 msgstr "Trinti įrašą"
 
-#: .\project\counts\views.py:208
+#: .\project\counts\views.py:236
 msgid "Type the counter's title to confirm"
 msgstr "Įrašykite skaitiklio pavadinimą"
 
-#: .\project\counts\views.py:237
+#: .\project\counts\views.py:265
 #, python-format
 msgid ""
 "Deleting %(counter)s also deletes %(count)s record made since %(year)s."
@@ -1251,7 +1248,7 @@ msgstr "Skolos grąžinimas"
 msgid "Delete debt return"
 msgstr "Trinti skolos grąžinimą"
 
-#: .\project\drinks\forms.py:39 .\project\drinks\forms.py:128
+#: .\project\drinks\forms.py:72 .\project\drinks\forms.py:164
 msgid "Drink type"
 msgstr "Gėrimo tipas"
 
@@ -1260,11 +1257,11 @@ msgstr "Gėrimo tipas"
 msgid "%(year)s already has a goal."
 msgstr "%(year)s metai jau turi tikslą."
 
-#: .\project\drinks\forms.py:183
+#: .\project\drinks\forms.py:219
 msgid "Years must be in order"
 msgstr "Metai turi būti didėjimo tvarka"
 
-#: .\project\drinks\forms.py:214
+#: .\project\drinks\forms.py:250
 msgid "Years must be different"
 msgstr "Metai turi būti skirtingi"
 
@@ -1285,7 +1282,7 @@ msgstr "vnt"
 msgid "Weekday profile"
 msgstr "Savaitės dienų profilis"
 
-#: .\project\drinks\services\profile_chart.py:41
+#: .\project\drinks\services\profile_chart.py:45
 #: .\project\drinks\tests\services\test_habits.py:91
 msgid "Drinking-day rate"
 msgstr "Vartojimo dienų dalis"
@@ -1296,14 +1293,14 @@ msgid "Per drinking day"
 msgstr "Vienai vartojimo dienai"
 
 #: .\project\drinks\services\habits_tab.py:95
-#: .\project\drinks\services\index_tab.py:120
+#: .\project\drinks\services\index_tab.py:121
 #: .\project\drinks\services\risk_tab.py:109
 #: .\project\drinks\tests\services\test_habits.py:93
 msgid "Heavy day"
 msgstr "Rizikingo vartojimo diena"
 
 #: .\project\drinks\services\habits_tab.py:78
-#: .\project\drinks\services\index_tab.py:200
+#: .\project\drinks\services\index_tab.py:202
 #: .\project\drinks\services\risk_tab.py:129
 #: .\project\drinks\services\trends_tab.py:135
 #: .\project\drinks\templates\drinks\includes\tbl_std_av.html:29
@@ -1323,7 +1320,7 @@ msgid "Always in Std Av, because the Heavy day threshold is defined there."
 msgstr "Visada Std Av, nes rizikingo vartojimo dienos riba nustatyta Std Av."
 
 #: .\project\drinks\views.py:227
-#: .\project\drinks\views.py:236 .\project\core\nav_sections.py:24
+#: .\project\drinks\views.py:236 .\project\core\nav_sections.py:25
 msgid "Drinks"
 msgstr "Gėrimai"
 
@@ -1335,95 +1332,95 @@ msgstr "Vidutiniškai per dieną"
 msgid "Pure alcohol per year, L"
 msgstr "Per metus gryno alkoholio, L"
 
-#: .\project\drinks\services\index_tab.py:162
+#: .\project\drinks\services\index_tab.py:163
 #: .\project\drinks\services\trends_tab.py:92
 #: .\project\drinks\services\trends_tab.py:218
 msgid "Limit"
 msgstr "Riba"
 
-#: .\project\drinks\services\index_tab.py:163
+#: .\project\drinks\services\index_tab.py:165
 msgid "Alcohol consumption per day"
 msgstr "Alkoholio kiekis per dieną"
 
-#: .\project\drinks\services\index_tab.py:180
+#: .\project\drinks\services\index_tab.py:182
 #: .\project\drinks\services\trends_tab.py:105
 msgid "Last year"
 msgstr "Pernai"
 
-#: .\project\drinks\services\index_tab.py:184
+#: .\project\drinks\services\index_tab.py:186
 #: .\project\drinks\services\trends_tab.py:168
 msgid "The arrow compares with last year, up to the same date."
 msgstr "Rodyklė lygina su pernai iki tos pačios datos."
 
-#: .\project\drinks\services\index_tab.py:203
+#: .\project\drinks\services\index_tab.py:205
 msgid "Days dry"
 msgstr "Blaivios dienos"
 
-#: .\project\drinks\services\index_tab.py:217
+#: .\project\drinks\services\index_tab.py:219
 msgid "Drinking days"
 msgstr "Vartojimo dienos"
 
-#: .\project\drinks\services\index_tab.py:248
+#: .\project\drinks\services\index_tab.py:250
 #, python-format
 msgid "%(share)s%% of the year so far"
 msgstr "%(share)s%% metų dienų iki šiandien"
 
-#: .\project\drinks\services\index_tab.py:250
+#: .\project\drinks\services\index_tab.py:252
 #, python-format
 msgid "%(share)s%% of the year"
 msgstr "%(share)s%% metų dienų"
 
-#: .\project\drinks\services\index_tab.py:224
+#: .\project\drinks\services\index_tab.py:226
 msgid "Calendar days with at least one Drink recorded."
 msgstr "Kalendorinės dienos, kuriomis užfiksuotas bent vienas vartojimas."
 
-#: .\project\drinks\services\index_tab.py:256
+#: .\project\drinks\services\index_tab.py:258
 msgid "Std drinks"
 msgstr "Std vnt."
 
-#: .\project\drinks\services\index_tab.py:259
+#: .\project\drinks\services\index_tab.py:261
 msgid "Std Av this year"
 msgstr "Std Av šiais metais"
 
-#: .\project\drinks\services\index_tab.py:263
+#: .\project\drinks\services\index_tab.py:265
 msgid "Avg per day"
 msgstr "Vidutiniškai per dieną"
 
-#: .\project\drinks\services\index_tab.py:310
+#: .\project\drinks\services\index_tab.py:312
 msgid "per calendar day"
 msgstr "per kalendorinę dieną"
 
-#: .\project\drinks\services\index_tab.py:299
-#: .\project\drinks\services\index_tab.py:368
+#: .\project\drinks\services\index_tab.py:301
+#: .\project\drinks\services\index_tab.py:370
 #: .\project\drinks\services\trends_tab.py:207
 msgid "No limit set"
 msgstr "Riba nenustatyta"
 
-#: .\project\drinks\services\index_tab.py:303
+#: .\project\drinks\services\index_tab.py:305
 msgid "under the limit"
 msgstr "mažiau nei riba"
 
-#: .\project\drinks\services\index_tab.py:305
+#: .\project\drinks\services\index_tab.py:307
 msgid "over the limit"
 msgstr "daugiau nei riba"
 
-#: .\project\drinks\services\index_tab.py:325
+#: .\project\drinks\services\index_tab.py:327
 msgid "Pure alcohol"
 msgstr "Grynas alkoholis"
 
-#: .\project\drinks\services\index_tab.py:328
+#: .\project\drinks\services\index_tab.py:330
 msgid "this year"
 msgstr "šiais metais"
 
-#: .\project\drinks\services\index_tab.py:362
+#: .\project\drinks\services\index_tab.py:364
 msgid "Daily limit"
 msgstr "Dienos riba"
 
-#: .\project\drinks\services\index_tab.py:363
+#: .\project\drinks\services\index_tab.py:365
 msgid "Goal for the year"
 msgstr "Tikslas metams"
 
-#: .\project\drinks\services\index_tab.py:377
+#: .\project\drinks\services\index_tab.py:379
 #, python-format
 msgid "%(amount)s per year"
 msgstr "%(amount)s per metus"
@@ -1607,11 +1604,11 @@ msgstr ""
 msgid "Data shown as"
 msgstr "Duomenys rodomi"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:93 .\project\templates\base.html:80
+#: .\project\drinks\templates\drinks\includes\quick_add.html:158 .\project\templates\nav_more.html:3
 msgid "More"
 msgstr "Daugiau"
 
-#: .\project\drinks\templates\drinks\includes\quick_add.html:104
+#: .\project\drinks\templates\drinks\includes\quick_add.html:171
 msgid "Log a drink"
 msgstr "Įrašyti gėrimą"
 
@@ -1657,12 +1654,12 @@ msgstr "5 metų"
 msgid "7 years"
 msgstr "7 metų"
 
-#: .\project\bookkeeping\lib\span.py:34
+#: .\project\bookkeeping\lib\span.py:36
 msgctxt "span"
 msgid "5 years"
 msgstr "5 metai"
 
-#: .\project\bookkeeping\lib\span.py:35
+#: .\project\bookkeeping\lib\span.py:37
 msgid "10 years"
 msgstr "10 metų"
 
@@ -1681,9 +1678,22 @@ msgstr "Pajamos ir taupymas"
 msgid "Saved in %(year)s"
 msgstr "Sutaupyta %(year)s"
 
-#: .\project\bookkeeping\services\summary_savings_and_incomes.py
+#: .\project\bookkeeping\services\summary_funds.py
+#, python-format
+msgid "Change during %(year)s"
+msgstr "Pokytis per %(year)s metus"
+
+#: .\project\bookkeeping\lib\span.py:36
 msgid "5-year average"
 msgstr "5 metų vidurkis"
+
+#: .\project\bookkeeping\lib\span.py:37
+msgid "10-year average"
+msgstr "10 metų vidurkis"
+
+#: .\project\bookkeeping\lib\span.py:38
+msgid "All-years average"
+msgstr "Visų metų vidurkis"
 
 #: .\project\bookkeeping\services\summary_savings_and_incomes.py
 msgid "Largest share"
@@ -1738,43 +1748,51 @@ msgstr "Degtinė"
 msgid "Delete drinks"
 msgstr "Trinti gėrimus"
 
-#: .\project\expenses\forms.py:145
+#: .\project\expenses\forms.py:154
 msgid "Full price"
 msgstr "Visa kaina"
 
-#: .\project\expenses\forms.py:147 .\project\expenses\forms.py:226
+#: expenses/forms.py
+msgid "Enter the price."
+msgstr "Įveskite kainą."
+
+#: expenses/forms.py
+msgid "The price is not added: press \"Add\"."
+msgstr "Kaina nepridėta: paspauskite „Pridėti“."
+
+#: .\project\expenses\forms.py:156 .\project\expenses\forms.py:235
 #: .\project\expenses\views\expenses_type.py:37 .\project\plans\forms.py:236
 msgid "Expense type"
 msgstr "Išlaidų rūšis"
 
-#: .\project\expenses\forms.py:148 .\project\expenses\forms.py:227
+#: .\project\expenses\forms.py:157 .\project\expenses\forms.py:236
 #: .\project\expenses\views\expenses_name.py:17
 #: .\project\expenses\views\expenses_name.py:25
 msgid "Expense name"
 msgstr "Išlaidų pavadinimas"
 
-#: .\project\expenses\forms.py:150
+#: .\project\expenses\forms.py:159
 msgid "Exception"
 msgstr "Išimtis"
 
-#: .\project\expenses\forms.py:152
+#: .\project\expenses\forms.py:161
 msgid "Price"
 msgstr "Kaina"
 
-#: .\project\expenses\forms.py:153
+#: .\project\expenses\forms.py:162
 msgid "Attachment"
 msgstr "Failas"
 
-#: .\project\expenses\forms.py:164
+#: .\project\expenses\forms.py:173
 #, python-format
 msgid "The %(title)s is 'Necessary', so it can't be marked as 'Exeption'"
 msgstr "%(title)s yra 'Būtina', todėl ji negali būti pažymėta kaip 'Išimtis'"
 
-#: .\project\expenses\forms.py:175
+#: .\project\expenses\forms.py:184
 msgid "Image file too large ( > 4Mb )"
 msgstr "Per didelis vaizdo failas ( > 4Mb)"
 
-#: .\project\core\mixins\forms.py:123
+#: .\project\core\mixins\forms.py:125
 #, python-format
 msgid "Year cannot be later than %(year)s"
 msgstr "Metai negali būti vėlesni nei %(year)s"
@@ -1782,17 +1800,17 @@ msgstr "Metai negali būti vėlesni nei %(year)s"
 #: .\project\accounts\forms.py:16
 #, python-format
 msgid ""
-"The date cannot be later than the account closure date. The account was "
-"closed in %(year)s."
+"The date cannot be later than the account closure date. The account "
+"“%(title)s” was closed in %(year)s."
 msgstr ""
-"Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita buvo uždaryta "
-"%(year)s."
+"Data negali būti vėlesnė nei sąskaitos uždarymo data. Sąskaita "
+"„%(title)s“ buvo uždaryta %(year)s."
 
-#: .\project\expenses\forms.py:196
+#: .\project\expenses\forms.py:205
 msgid "Necessary"
 msgstr "Būtina"
 
-#: .\project\expenses\forms.py:228
+#: .\project\expenses\forms.py:237
 msgid "Valid for"
 msgstr "Galioja"
 
@@ -1800,24 +1818,25 @@ msgstr "Galioja"
 msgid "Average unit price"
 msgstr "Vidutinė vieneto kaina"
 
-#: .\project\expenses\templates\expenses\includes\expense_table.html:40
+#: .\project\expenses\templates\expenses\includes\expense_table.html:38
 msgid "Image"
 msgstr "Paveikslėlis"
 
-#: .\project\expenses\templates\expenses\includes\expense_table.html:42
+#: .\project\expenses\templates\expenses\includes\expense_table.html:40
 msgid "Pdf file"
 msgstr "Pdf failas"
 
-#: .\project\templates\base.html:75 .\project\templates\base.html:56
+#: .\project\templates\nav_section_item.html:9
+#: .\project\templates\nav_section_item.html:11
 msgid "All records"
 msgstr "Visi įrašai"
 
-#: .\project\core\add_actions.py:97
+#: .\project\core\add_actions.py:91
 msgctxt "expenses name button"
 msgid "Expenses name"
 msgstr "Išlaidų pavadinimą"
 
-#: .\project\core\add_actions.py:91
+#: .\project\core\add_actions.py:85
 msgctxt "expenses type button"
 msgid "Expenses type"
 msgstr "Išlaidų rūšį"
@@ -1866,7 +1885,7 @@ msgstr "Dividendai"
 msgid "Other"
 msgstr "Kita"
 
-#: .\project\core\add_actions.py:85
+#: .\project\core\add_actions.py:79
 msgctxt "income type button"
 msgid "Incomes type"
 msgstr "Pajamų rūšį"
@@ -1875,15 +1894,15 @@ msgstr "Pajamų rūšį"
 msgid "Delete income"
 msgstr "Trinti pajamas"
 
-#: .\project\journals\forms.py:62
+#: .\project\journals\forms.py:54
 msgid "Journal language"
 msgstr "Svetainės kalba"
 
-#: .\project\journals\forms.py:63
+#: .\project\journals\forms.py:55
 msgid "Journal title"
 msgstr "Svetainės pavadinimas"
 
-#: .\project\journals\forms.py:47
+#: .\project\journals\forms.py:69
 msgid "Too many expense types selected."
 msgstr "Pažymėta per daug išlaidų rūšių."
 
@@ -1900,7 +1919,7 @@ msgid "Fund title"
 msgstr "Fondo pavadinimas"
 
 #: .\project\pensions\views.py:28 .\project\pensions\views.py:19
-#: .\project\bookkeeping\forms.py:84
+#: .\project\bookkeeping\forms.py:83
 msgid "Pension"
 msgstr "Pensija"
 
@@ -2006,7 +2025,7 @@ msgstr "Nieko nerasta."
 msgid "Daily"
 msgstr "Dienai"
 
-#: .\project\core\add_actions.py:124
+#: .\project\core\add_actions.py:118
 #: .\project\plans\views.py:236
 msgid "Copy plans"
 msgstr "Kopijuoti planus"
@@ -2045,7 +2064,7 @@ msgstr "Pridėti įmoką"
 msgid "Add II stage fund"
 msgstr "Pridėti II pakopos fondą"
 
-#: .\project\core\add_actions.py:103
+#: .\project\core\add_actions.py:97
 msgctxt "fund button"
 msgid "Fund"
 msgstr "Fondą"
@@ -2094,11 +2113,11 @@ msgstr "Grįžti į šviesiąją pusę"
 msgid "Detailed"
 msgstr "Detali"
 
-#: .\project\core\nav_sections.py:23
+#: .\project\core\nav_sections.py:24
 msgid "Transactions"
 msgstr "Pervedimai"
 
-#: .\project\core\nav_sections.py:26
+#: .\project\core\nav_sections.py:27
 msgid "Books"
 msgstr "Knygos"
 
@@ -2110,24 +2129,24 @@ msgstr "Planai"
 msgid "Charts"
 msgstr "Grafikai"
 
-#: .\project\core\add_actions.py:79
+#: .\project\core\add_actions.py:73
 msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:95
-#: .\project\templates\phone_menu.html:22
+#: .\project\templates\base.html:76
+#: .\project\templates\phone_menu.html:26
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:96
-#: .\project\templates\phone_menu.html:21
+#: .\project\templates\base.html:77
+#: .\project\templates\phone_menu.html:25
 #: .\project\users\templates\users\password_reset_confirm.html:14
-#: .\project\users\views.py:166
+#: .\project\users\views.py:176
 msgid "Change password"
 msgstr "Keisti slaptažodį"
 
-#: .\project\core\nav_sections.py:38
+#: .\project\core\nav_sections.py:40
 msgid "Settings"
 msgstr "Nustatymai"
 
@@ -2157,20 +2176,20 @@ msgstr "Pinigų pervedimas"
 msgid "Delete transaction"
 msgstr "Trint pervedimą"
 
-#: .\project\users\forms.py:20 .\project\users\forms.py:33
+#: .\project\users\forms.py:32 .\project\users\forms.py:54
 #: .\project\users\templates\users\tab_users.html:9
 msgid "Email"
 msgstr "El. paštas"
 
-#: .\project\users\forms.py:40
+#: .\project\users\forms.py:61
 msgid "You entered your own Email."
 msgstr "Įvedėte savo Email."
 
-#: .\project\users\forms.py:44
+#: .\project\users\forms.py:21
 msgid "User with this Email already exists."
 msgstr "Vartotojas su šiuo Email jau egzistuoja."
 
-#: .\project\users\templates\users\includes\settings_form.html:7
+#: .\project\users\templates\users\includes\settings_form.html:68
 msgid "Update"
 msgstr "Atnaujinti"
 
@@ -2182,7 +2201,7 @@ msgstr "Vartotojas"
 msgid "Admin"
 msgstr "Administratorius"
 
-#: .\project\users\templates\users\tab_users.html:24
+#: .\project\users\templates\users\tab_users.html:26
 msgid "There are no additional users."
 msgstr "Nėra papildomų vartotojų."
 
@@ -2206,19 +2225,19 @@ msgstr "Pamiršai slaptažodį?"
 msgid "New to this site?"
 msgstr "Pirmą kartą šioje svetainėje?"
 
-#: .\project\users\templates\users\login.html:31 .\project\users\views.py:76
+#: .\project\users\templates\users\login.html:31 .\project\users\views.py:81
 msgid "Sign up"
 msgstr "Užsiregistruoti"
 
-#: .\project\users\templates\users\login.html:36
+#: .\project\users\templates\users\login.html:37
 msgid "Already have an account?"
 msgstr "Jau turite paskyrą?"
 
-#: .\project\users\templates\users\login.html:36 .\project\users\views.py:82
+#: .\project\users\templates\users\login.html:37 .\project\users\views.py:87
 msgid "Log in"
 msgstr "Prisijungti"
 
-#: .\project\users\templates\users\login.html:44
+#: .\project\users\templates\users\login.html:43
 msgid ""
 "It seems that your invitation is no longer valid. Ask a friend to provide a "
 "new link."
@@ -2270,6 +2289,38 @@ msgstr ""
 msgid "Request a new password reset link"
 msgstr "Prašyti naujos slaptažodžio atstatymo nuorodos"
 
+#: .\project\users\templates\users\includes\settings_form.html:8
+msgid "Journal"
+msgstr "Svetainė"
+
+#: .\project\users\templates\users\includes\settings_form.html:9
+msgid "Its language and title, for all its users."
+msgstr "Kalba ir pavadinimas visiems jos vartotojams."
+
+#: .\project\users\templates\users\includes\settings_form.html:61
+msgid "Often used menu sections"
+msgstr "Dažnai naudojami meniu skyriai"
+
+#: .\project\users\templates\users\includes\settings_form.html:62
+msgid ""
+"Ticked sections stand first in the menu, on a phone in the group “Often”. "
+"The others follow, in the group “Sometimes”. Yours alone."
+msgstr ""
+"Pažymėti skyriai meniu yra rodomi pirmi, telefone – grupėje „Dažnai“. Kiti – "
+"po jų, grupėje „Kartais“. Galioja tik jums."
+
+#: .\project\users\templates\users\includes\settings_form.html:23
+msgid ""
+"Tick what you would give up if your incomes stopped. The table “Without "
+"incomes” on the start page counts by it how long the money lasts."
+msgstr ""
+"Pažymėkite, ko atsisakytumėte netekę pajamų. Pagal tai pradžios puslapio "
+"lentelė „Be pajamų“ skaičiuoja, kiek laiko užteks pinigų."
+
+#: .\project\users\templates\users\includes\settings_form.html:38
+msgid "No expense types yet."
+msgstr "Išlaidų rūšių dar nėra."
+
 #: .\project\users\tabs.py:17
 msgid "Journal settings"
 msgstr "Svetainės nustatymai"
@@ -2278,15 +2329,15 @@ msgstr "Svetainės nustatymai"
 msgid "Users"
 msgstr "Vartotojai"
 
-#: .\project\core\add_actions.py:131
+#: .\project\core\add_actions.py:125
 msgid "Send invite link"
 msgstr "Siųsti pakvietimo nuorodą"
 
-#: .\project\users\views.py:137
+#: .\project\users\views.py:147
 msgid "Send password reset email"
 msgstr "Siųsti slaptažodžio atstatymo nuorodą"
 
-#: .\project\users\views.py:139
+#: .\project\users\views.py:149
 msgid ""
 "Enter your email address and system will send you a link to reset your "
 "pasword."
@@ -2294,7 +2345,7 @@ msgstr ""
 "Įveskite savo el. pašto adresą ir sistema atsiųs nuorodą, kad atstatytumėte "
 "slaptažodį."
 
-#: .\project\users\views.py:153
+#: .\project\users\views.py:163
 msgid ""
 "Check your email for a link to reset your password. If it doesn't appear "
 "within a few minutes, check your spam folder."
@@ -2303,11 +2354,11 @@ msgstr ""
 "atstatymo nuoroda. Jei laiško negausite per kelias minutes, patikrinkite "
 "šlamšto aplanką."
 
-#: .\project\users\views.py:286
+#: .\project\users\views.py:304
 msgid "Delete user"
 msgstr "Trinti vartotoją"
 
-#: .\project\core\add_actions.py:112
+#: .\project\core\add_actions.py:106
 #: .\project\expenses\templates\expenses\import.html:6 .\project\expenses\templates\expenses\import.html:12 .\project\expenses\templates\expenses\includes\import_review.html:48
 msgid "Import receipt"
 msgstr "Importuoti čekį"
@@ -2316,7 +2367,7 @@ msgstr "Importuoti čekį"
 msgid "PDF file"
 msgstr "PDF failas"
 
-#: .\project\expenses\templates\expenses\includes\import_upload.html:14
+#: .\project\expenses\templates\expenses\includes\import_upload.html:22
 msgid "Read"
 msgstr "Nuskaityti"
 
@@ -2336,15 +2387,15 @@ msgstr "Raktažodis"
 msgid "Shop money"
 msgstr "Parduotuvės pinigai"
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:109
+#: .\project\expenses\templates\expenses\includes\import_review.html:110
 msgid "Lines total"
 msgstr "Eilučių suma"
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:114
+#: .\project\expenses\templates\expenses\includes\import_review.html:115
 msgid "Receipt total"
 msgstr "Čekio suma"
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:129
+#: .\project\expenses\templates\expenses\includes\import_review.html:130
 msgid "The totals differ — check the prices before saving."
 msgstr "Sumos nesutampa — patikrinkite kainas prieš išsaugodami."
 
@@ -2382,6 +2433,11 @@ msgid "The amount cannot be more than %(limit)s."
 msgstr "Suma negali būti didesnė nei %(limit)s."
 
 #: core/lib/form_fields.py
+#, python-format
+msgid "The quantity cannot be more than %(limit_value)s."
+msgstr "Kiekis negali būti didesnis nei %(limit_value)s."
+
+#: core/lib/form_fields.py
 msgid "At most two digits after the decimal comma."
 msgstr "Daugiausia du skaitmenys po kablelio."
 
@@ -2395,7 +2451,7 @@ msgstr "Čekio suma negali būti didesnė nei %(limit)s."
 msgid "The receipt's quantity cannot be more than %(limit)s."
 msgstr "Čekio kiekis negali būti didesnis nei %(limit)s."
 
-#: .\project\drinks\forms.py:121
+#: .\project\drinks\forms.py:119
 #: .\project\expenses\forms_import.py:238
 msgid "Quantity must be greater than zero."
 msgstr "Kiekis turi būti didesnis už nulį."
@@ -2417,7 +2473,7 @@ msgstr "Tas pats raktažodis naudojamas skirtingiems išlaidų pavadinimams."
 msgid "The expense name belongs to another journal."
 msgstr "Išlaidų pavadinimas priklauso kitam žurnalui."
 
-#: .\project\expenses\templates\expenses\includes\import_review.html:132
+#: .\project\expenses\templates\expenses\includes\import_review.html:133
 msgid "Save"
 msgstr "Išsaugoti"
 
@@ -2839,16 +2895,16 @@ msgctxt "borrow button"
 msgid "Borrow"
 msgstr "Pasiskolinti"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:13
-#: .\project\users\tabs.py:19
+#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:8
+#: .\project\users\templates\users\includes\settings_form.html:22
 msgid "Unnecessary expenses"
 msgstr "Nebūtinos išlaidos"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:4
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:2
 msgid "€ + F"
 msgstr "€ + F"
 
-#: .\project\bookkeeping\templates\bookkeeping\includes\no_incomes.html:5
+#: .\project\bookkeeping\templates\bookkeeping\includes\money_heads.html:3
 msgid "€ + F + P"
 msgstr "€ + F + P"
 
@@ -3083,6 +3139,15 @@ msgstr "Meniu"
 msgid "Reload the page and try again"
 msgstr "Perkraukite puslapį ir bandykite dar kartą"
 
+#: templates/base.html
+msgid "It may or may not be saved. Check the list before trying again."
+msgstr ""
+"Nežinia, ar išsaugota. Prieš bandydami dar kartą patikrinkite sąrašą."
+
+#: templates/base.html
+msgid "Could not open. Try again."
+msgstr "Nepavyko atidaryti. Bandykite dar kartą."
+
 #: core/templates/core/modal_image.html
 msgid "Loading the image…"
 msgstr "Paveikslėlis įkeliamas…"
@@ -3094,3 +3159,19 @@ msgstr "Paveikslėlio atidaryti nepavyko."
 #: core/templates/core/modal_image.html
 msgid "The attached image"
 msgstr "Čekio paveikslėlis"
+
+#: users/templates/users/includes/settings_form.html
+msgid "The money lasts, months"
+msgstr "Pinigų užteks, mėn."
+
+#: users/templates/users/includes/cut_months.html
+msgid "No change in spending"
+msgstr "Nekeičiant išlaidų"
+
+#: users/templates/users/includes/cut_months.html
+msgid "After spending cuts"
+msgstr "Sumažinus išlaidas"
+
+#: users/templates/users/includes/cut_months.html
+msgid "Given up a month"
+msgstr "Atsisakoma per mėnesį"

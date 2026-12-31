@@ -3,10 +3,22 @@
 @use "../skin/kinds";
 @use "../skin/tokens";
 
-// The cap is on the fields: on the form it would cut the checkbox columns to two.
+// A part to a band: its name at the left, its controls at the right.
 .settings-form {
-    .field:has(> .form-label) {
-        max-width: 30rem;
+    gap: 0;
+    width: 100%;
+    max-width: 79.5rem;
+    margin-inline: auto;
+
+    > button {
+        justify-self: center;
+        margin-block: 1.1rem;
+    }
+
+    .form-check {
+        @include phone {
+            min-height: 44px;
+        }
     }
 
     .checkbox-list {
@@ -21,6 +33,249 @@
             align-items: start;
             flex-wrap: nowrap;
             overflow-wrap: anywhere;
+
+            @include phone {
+                align-items: center;
+            }
+        }
+
+        @include phone {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0;
+        }
+    }
+
+    // over the boxes, beside the first one's focus: on a phone their end is a screen below
+    div:has(> .field > .checkbox-list) {
+        display: flex;
+        flex-direction: column;
+
+        > .field + div {
+            order: -1;
+            margin-bottom: 0.6rem;
+
+            > .invalid-feedback {
+                margin: 0;
+            }
+        }
+
+        // the focus scrolls the error over it into view too
+        [autofocus] {
+            scroll-margin-top: 7rem;
+        }
+    }
+}
+
+.settings-part {
+    display: grid;
+    grid-template-columns: 17rem minmax(0, 1fr);
+    gap: $gap 2.5rem;
+    padding-block: 1.4rem;
+    border-bottom: 1px solid $hair;
+
+    &:first-of-type {
+        padding-top: 0.25rem;
+    }
+
+    @include phone {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    &__name {
+        @include tokens.title;
+        margin: 0;
+    }
+
+    &__note {
+        @include tokens.subtitle;
+        margin: 0.25rem 0 0;
+    }
+
+    &__fields {
+        display: grid;
+        // one under the other where a large browser font would cut their labels
+        grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+        gap: $gap;
+        align-items: start;
+
+        @include phone {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    &__empty {
+        margin: 0 0 0.6rem;
+        color: $ink-muted;
+        font-size: 0.9375rem;
+
+        // it takes a refusal's focus, with no box to give it to
+        &:focus-visible {
+            width: fit-content;
+            @include tokens.focus-ring;
+        }
+    }
+
+    // the menu's sections: short names, two a row on a phone too
+    &__sections .checkbox-list {
+        @include phone {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0 1rem;
+        }
+    }
+
+}
+
+// The unnecessary expenses: a row to a type, its monthly cost at the right, a ticked
+// one struck through.
+.settings-form .cuts {
+    .checkbox-list,
+    .cuts__savings {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+        gap: 0 2rem;
+    }
+
+    .cuts__row {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 34px;
+        border-bottom: 1px solid $hair-soft;
+
+        > :first-child {
+            flex: 1;
+            min-width: 0;
+        }
+
+        &:has(:checked) :is(.form-label, .cuts__sum:not([data-cell="empty"])) {
+            color: $ink-muted;
+            text-decoration: line-through;
+        }
+    }
+
+    // apart from the types, as wide as one of their columns
+    .cuts__savings {
+        margin-top: 0.75rem;
+
+        .cuts__row {
+            border-top: 1px solid $hair;
+        }
+    }
+
+    // a focused box, or the error over it, clear of the months stuck at the top
+    @include phone {
+        .form-check-input {
+            scroll-margin-top: 11rem;
+        }
+
+        [autofocus] {
+            scroll-margin-top: 14rem;
+        }
+    }
+
+    .cuts__sum {
+        color: $ink;
+        font-family: $display;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        white-space: nowrap;
+
+        &[data-cell="empty"] {
+            color: $ink-muted;
+        }
+    }
+}
+
+// how long the money lasts, in view beside a long list of types
+.cuts-head {
+    @include above-phone {
+        position: sticky;
+        top: 1rem;
+        // its tips open over the types
+        z-index: 1;
+        align-self: start;
+    }
+
+    // no box of its own: the months stick for the whole part, not for the note
+    @include phone {
+        display: contents;
+
+        // the part's gap, less what parts a name from its note elsewhere
+        .settings-part__note {
+            margin-top: calc(0.25rem - #{$gap});
+        }
+    }
+}
+
+.cut-months {
+    width: 100%;
+    margin-top: 1.1rem;
+    border-collapse: collapse;
+    border-top: 2px solid $ink;
+    background: $paper;
+
+    @include phone {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        margin-top: 0;
+    }
+
+    // a phone in a large browser font: its rows wrap, and stuck it hides the types
+    @media only screen and (max-width: 19.99rem) {
+        position: static;
+    }
+
+    th,
+    td {
+        padding: 0.4rem 0;
+        border-bottom: 1px solid $hair-soft;
+        vertical-align: baseline;
+    }
+
+    th {
+        color: $ink-muted;
+        font-family: $body;
+        font-size: 0.8125rem;
+        font-weight: 400;
+        text-align: left;
+    }
+
+    td,
+    thead th + th {
+        padding-left: 0.75rem;
+        text-align: right;
+        white-space: nowrap;
+    }
+
+    thead th + th {
+        @media only screen and (max-width: 19.99rem) {
+            white-space: normal;
+        }
+    }
+
+    td {
+        color: $ink;
+        font-family: $display;
+        font-variant-numeric: tabular-nums;
+        font-size: 0.9375rem;
+        font-weight: 600;
+
+        &[data-cell="empty"] {
+            color: $ink-muted;
+        }
+    }
+
+    .cut-months__after {
+        th {
+            color: $ink;
+            font-weight: 600;
+        }
+
+        td {
+            font-size: 1.5rem;
+            line-height: 1.3;
         }
     }
 }
@@ -148,16 +403,16 @@ body:has(> .user-grid) {
 
         > i {
             aspect-ratio: 1;
-            background: $hair-soft;
+            background: $empty;
         }
 
-        > .gone,
-        > .today {
-            background: $ink;
+        > .gone {
+            background: $hair;
         }
 
         // over the days after it, which would paint on its ring
         > .today {
+            background: $ink;
             position: relative;
             box-shadow: 0 0 0 2px $paper, 0 0 0 3px $ink;
         }

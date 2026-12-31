@@ -6,7 +6,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from ...accounts.tests.factories import AccountFactory
 from ...core.tests.utils import (
-    ACCOUNT_CLOSED,
     INVALID_CHOICE,
     MONEY_TOO_LARGE,
     OPTIONS,
@@ -93,7 +92,10 @@ def test_a_form_refuses_another_journals_account(main_user, second_user, build):
     [
         pytest.param("1998-06-01", {}, [("", "Iki 1998")], id="open_on_its_date"),
         pytest.param(
-            "1999-06-01", {"date": [account_closed(1998)]}, [], id="closed_on_its_date"
+            "1999-06-01",
+            {"date": [account_closed("Kasa", 1998)]},
+            [],
+            id="closed_on_its_date",
         ),
     ],
 )
@@ -117,7 +119,10 @@ def test_a_form_keeps_an_account_closed_before_the_selected_year(
     [
         pytest.param(1999, "1999-12-31", {}, id="closing_year"),
         pytest.param(
-            1999, "2000-01-01", {"date": [ACCOUNT_CLOSED]}, id="after_closing_year"
+            1999,
+            "2000-01-01",
+            {"date": [account_closed("Kasa", 1999)]},
+            id="after_closing_year",
         ),
         pytest.param(None, "2001-12-31", {}, id="latest_year"),
         pytest.param(
@@ -137,7 +142,7 @@ def test_a_form_keeps_an_account_closed_before_the_selected_year(
 def test_a_form_takes_a_date_up_to_its_last_year(main_user, build, closed, on, errors):
     main_user.year = 1999
 
-    form = build(main_user, AccountFactory(closed=closed), on)
+    form = build(main_user, AccountFactory(title="Kasa", closed=closed), on)
 
     assert form.errors == errors
 

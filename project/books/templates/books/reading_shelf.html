@@ -26,6 +26,10 @@
         this.note = '{{ failed|escapejs }}';
         this.undo = undo;
     },
+    undone(undo) {
+        this.leave();
+        if (this.undo === undo) this.undo = '';
+    },
     leave() {
         if (this.$root.contains(document.activeElement)) document.getElementById('id_search').focus();
     },
@@ -60,7 +64,8 @@
                 <span x-text="note"></span>
                 <span class="reading-shelf__undo" :hidden="!undo">
                     {# a bare hx-post, as htmx binds a swapped shelf before Alpine sets it #}
-                    <button type="button" class="ink-act" x-ref="undo" hx-post="" :hx-post="undo" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}' @htmx:after:request="saved($event) && leave()" @htmx:response:error="failed(undo)" @htmx:error="failed(undo)">{% translate 'Undo' %}</button>
+                    {# one button for every Book, so it queues on its Book's own button #}
+                    <button type="button" class="ink-act" x-ref="undo" hx-post="" :hx-post="undo" hx-sync="this:drop" :hx-sync="`[data-undo='${undo}']:drop`" hx-headers='{"X-CSRFToken":"{{ csrf_token }}"}' @htmx:after:request="saved($event) && undone($event.detail.ctx.request.action)" @htmx:response:error="failed($event.detail.ctx.request.action)" @htmx:error="failed($event.detail.ctx.request.action)">{% translate 'Undo' %}</button>
                     <template x-for="n in [drain]" :key="n"><span class="reading-shelf__drain"></span></template>
                 </span>
             </c-notice>

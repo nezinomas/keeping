@@ -462,6 +462,66 @@ def test_a_refused_checkbox_list_shows_its_error_alone():
     )
 
 
+AUTOFOCUSED = re.compile(r'<input\b[^>]*\sid="([^"]*)"[^>]*\sautofocus\b')
+
+
+@pytest.mark.parametrize(
+    "attrs, focused",
+    [
+        pytest.param({"autofocus": True}, ["id_picks_0"], id="autofocus"),
+        pytest.param({}, [], id="none"),
+    ],
+)
+def test_a_checkbox_lists_autofocus_is_its_first_boxs(attrs, focused):
+    form = PicksForm()
+    form.fields["picks"].widget.attrs.update(attrs)
+
+    content = render_cotton('<c-form-body :form="page_form" />', page_form=form)
+
+    assert AUTOFOCUSED.findall(content) == focused
+
+
+@pytest.mark.parametrize(
+    "component, field, drawn",
+    [
+        pytest.param(
+            '<c-input-checkbox-list :field="field" />',
+            "picks",
+            [("id_picks_error", [not_a_choice(8)])],
+            id="checkbox_list",
+        ),
+        pytest.param(
+            '<c-input-text :field="field" errors_id="named" />',
+            "title",
+            [("named", [REQUIRED])],
+            id="text_given_an_id",
+        ),
+        pytest.param('<c-input-text :field="field" />', "title", [], id="text"),
+    ],
+)
+def test_an_errors_id_holds_the_fields_messages(component, field, drawn):
+    class TitledForm(PicksForm):
+        title = forms.CharField()
+
+    form = TitledForm(data={"picks": ["8"], "title": ""})
+
+    content = render_cotton(component, field=form[field])
+
+    boxes = re.findall(
+        rf'<div id="([^"]*)">((?:<div {hook("invalid-feedback")}>[^<]*</div>)+)</div>',
+        content,
+    )
+    assert [(id_, re.findall(r">([^<]+)<", errors)) for id_, errors in boxes] == drawn
+
+
+def test_a_list_with_no_error_draws_no_errors_id():
+    content = render_cotton(
+        '<c-input-checkbox-list :field="field" />', field=PicksForm()["picks"]
+    )
+
+    assert "id_picks_error" not in content
+
+
 def test_a_prefixed_checkbox_list_draws_its_fields_id_and_names():
     form = PicksForm(prefix="a")
 

@@ -5,11 +5,11 @@ from django.forms.models import model_to_dict
 
 from ....accounts.tests.factories import AccountFactory
 from ....core.tests.utils import (
-    ACCOUNT_CLOSED,
     CONTROL,
     OPTIONS,
     PICK,
     REQUIRED,
+    account_closed,
     at_least,
     count_queries,
     too_long,
@@ -128,7 +128,9 @@ def _dated_form(form_class, user, today, day, account):
 @pytest.mark.parametrize(
     "posted, errors",
     [
-        pytest.param("2000-03-01", {"date": [ACCOUNT_CLOSED]}, id="after_closed"),
+        pytest.param(
+            "2000-03-01", {"date": [account_closed("Kasa", 1999)]}, id="after_closed"
+        ),
         pytest.param("1999-12-31", {}, id="closed_year"),
     ],
 )
@@ -137,7 +139,7 @@ def test_debt_forms_date_after_the_account_closed(
     main_user, form_class, posted, errors
 ):
     main_user.year = 1999
-    account = AccountFactory(closed=1999)
+    account = AccountFactory(title="Kasa", closed=1999)
 
     form = _dated_form(form_class, main_user, TODAY, posted, account)
 

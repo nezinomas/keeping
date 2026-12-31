@@ -31,10 +31,12 @@ from ...core.tests.utils import (
     edit_row_opening,
     element,
     field_errors,
+    first_cell,
     flat_figure_cells,
     form_posts_to,
     hook,
     hooks_of,
+    last_cell,
     lead_cell_forms,
     lead_content,
     lead_link,
@@ -45,6 +47,7 @@ from ...core.tests.utils import (
     paper_page_parts,
     quick_add_pills,
     render_cotton,
+    row_widths,
     select_year,
     split_class,
     stat_card_figures,
@@ -70,8 +73,8 @@ DATE_CELL = re.compile(lead_link("main__date", r"(\d{4}-\d\d-\d\d)"))
 EXPENSE_ACTS = lead_cell_forms("expenses:update", "expenses:delete")
 TYPE_ACTS = lead_cell_forms("expenses:type_update")
 NAME_ACTS = lead_cell_forms("expenses:name_update")
-# a Lead cell's content with no bin, its edit link's inner markup captured
-LEAD_CONTENT = re.compile(rf"\s*{lead_content(r'(.*?)')}\s*</span>\s*", re.S)
+# a Lead cell's content, its edit link's inner markup captured
+LEAD_CONTENT = re.compile(rf"\s*{lead_content(r'(.*?)')}\s*", re.S)
 
 
 def _active_tab(name):
@@ -668,7 +671,6 @@ MONTHS_PANEL_TITLE = re.compile(
         pytest.param(
             quick_add_pills,
             [
-                ("a", "", 'href="/expenses/import/"', "Importuoti čekį"),
                 ("button", "", 'hx-get="/expenses/new/"', "Pridėti išlaidas"),
                 (
                     "button",
@@ -682,6 +684,7 @@ MONTHS_PANEL_TITLE = re.compile(
                     'hx-get="/expenses/name/new/"',
                     "Pridėti išlaidų pavadinimą",
                 ),
+                ("a", "", 'href="/expenses/import/"', "Importuoti čekį"),
             ],
             id="quick_add_offers_its_pills",
         ),
@@ -1214,6 +1217,21 @@ def test_a_posted_expense_is_stored_as_posted(
     )
 
 
+@pytest.mark.parametrize(
+    "cents, shown", [(150_050, "1500.50"), (1200, "12.00")], ids=["tenths", "whole"]
+)
+def test_an_update_form_saved_untouched_keeps_its_price(client_logged, cents, shown):
+    expense = ExpenseFactory(price=cents)
+    url = _update_url(expense)
+
+    _, price = _form_values(client_logged.get(url).content.decode())["price"]
+    client_logged.post(url, _update_data(expense, price=price))
+
+    # the posted quantity shows the save was taken
+    stored = models.Expense.objects.values_list("price", "quantity").get()
+    assert (price, stored) == (shown, (cents, 33))
+
+
 NAME_REFUSED = [("expense_name", INVALID_CHOICE)]
 BEFORE_THE_UPDATE = (date(1998, 6, 1), 555, "N-1998")
 
@@ -1743,11 +1761,12 @@ def _two_pages_of_maistas(_):
     models.Expense.objects.bulk_create(expenses)
 
 
-# the search list's footer: Viso, two empty cells, the quantity and the price
+# the search list's footer: Viso, two empty cells, the quantity and the price, the
+# columns past them left blank, the bins' too
 TOTALS_ROW = re.compile(
     rf"<tfoot>\s*<tr {hook('main__total')}>\s*<td\b[^>]*>Viso</td>"
     r"\s*<td></td>\s*<td></td>\s*" + QUANTITY_AND_PRICE + r"\s*"
-    r'<td colspan="3"></td>\s*</tr>'
+    r'<td colspan="4"></td>\s*</tr>'
 )
 CAPTION = re.compile(r"<caption>([^<]*)</caption>")
 SEARCH_CHART_DATA = re.compile(r'<script id="chart-search-data"[^>]*>(.*?)</script>')
@@ -1771,6 +1790,15 @@ def _statistic(content):
             [("", "5", "", "5,00")],
             2,
             id="search_totals",
+        ),
+        # the head, the rows and the total row span the same columns
+        pytest.param(
+            reverse_lazy("expenses:search"),
+            {"search": "xxx"},
+            row_widths,
+            [[9]],
+            2,
+            id="search_columns",
         ),
         # rows summing to 0 still draw the total row, its price the empty mark
         pytest.param(
@@ -2201,11 +2229,11 @@ def test_a_user_with_no_year_raises(rf, main_user, call):
             lambda expense: [reverse("expenses:update", kwargs={"pk": expense.pk})],
             id="row_opens_its_update_form",
         ),
-        # the date's Lead cell holds each act, and no other control is drawn
+        # the date and the bin hold the acts, and no other control is drawn
         pytest.param(
             acts_both_ways,
             lambda expense: both_ways(EXPENSE_ACTS(expense.pk)),
-            id="row_first_cell_opens_its_own_forms",
+            id="row_date_and_bin_open_its_own_forms",
         ),
     ],
 )
@@ -2224,13 +2252,14 @@ def _markup(html):
     return re.sub(r"\s+", " ", re.sub(r"\s*([<>])\s*", r"\1", html)).strip()
 
 
-# the list writes its first cell by hand (permitted-deviations.md, One obvious way)
+# the list writes its first and last cells by hand (permitted-deviations.md, One obvious
+# way)
 @pytest.mark.parametrize(
     "exception, cell_class",
     [(False, "text-left main__date"), (True, "text-left main__date exception")],
     ids=["plain", "exception"],
 )
-def test_a_listed_expense_draws_its_first_cell_as_the_lead_cell_would(
+def test_a_listed_expense_draws_its_acts_cells_as_the_components_would(
     client_logged, main_user, exception, cell_class
 ):
     select_year(main_user, 1999)
@@ -2239,15 +2268,20 @@ def test_a_listed_expense_draws_its_first_cell_as_the_lead_cell_would(
     url = reverse("expenses:list", kwargs={"month": "1"})
     content = client_logged.get(url).content.decode("utf-8")
 
-    drawn = re.search(r"<tbody>\s*<tr\b[^>]*>(\s*<td\b.*?</td>)", content, re.S)[1]
-    component = render_cotton(
-        '<c-lead-cell :url="update" :delete_url="delete" :class="cell_class">'
-        "1999-01-03</c-lead-cell>",
-        update=reverse("expenses:update", kwargs={"pk": expense.pk}),
-        delete=reverse("expenses:delete", kwargs={"pk": expense.pk}),
+    row = re.search(r"<tbody>(.*?)</tr>", content, re.S)[1]
+    lead = render_cotton(
+        '<c-lead-cell :url="url" :class="cell_class">1999-01-03</c-lead-cell>',
+        url=reverse("expenses:update", kwargs={"pk": expense.pk}),
         cell_class=cell_class,
     )
-    assert _markup(drawn) == _markup(component)
+    bin_ = render_cotton(
+        '<c-bin-cell :url="url" />',
+        url=reverse("expenses:delete", kwargs={"pk": expense.pk}),
+    )
+    assert (_markup(first_cell(row)), _markup(last_cell(row))) == (
+        _markup(lead),
+        _markup(bin_),
+    )
 
 
 TABLE_HOOKS = ("expenses-table", *PAPER_TABLE_HOOKS)

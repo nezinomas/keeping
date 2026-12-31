@@ -417,10 +417,13 @@ def _cards(year=TODAY.year, span=ALL, switched=NO_SWITCHES, earlier=(), **source
     return tab_context(data, TODAY, span, {"funds_shares_pensions": switched})["cards"]
 
 
-def _card_row(value, invested, profit, note=""):
+def _card_row(value, invested, profit, notes=("2010", "2010"), explanation=()):
+    value_note, invested_note = notes
     return [
-        StatCard("Vertė", value=value, note=note),
-        StatCard("Investuota", value=invested, note=note),
+        StatCard("Vertė", value=value, note=value_note, explanation=explanation),
+        StatCard(
+            "Investuota", value=invested, note=invested_note, explanation=explanation
+        ),
         profit,
     ]
 
@@ -428,8 +431,8 @@ def _card_row(value, invested, profit, note=""):
 ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
 
 
-# A4 (Q8, Q10, Q29, Q40): the sum chart's last year with rows, whole euros; Pelnas is
-# Fondai's profit Card
+# A4 (Q8, Q10, Q29, Q40): the sum chart's last year with rows, whole euros, and its
+# change from the calendar year before; Pelnas is Fondai's profit Card
 @pytest.mark.parametrize(
     "seed, expected",
     [
@@ -485,7 +488,7 @@ ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
                 "1.300",
                 "1.000",
                 StatCard("Pelnas", value="300", note="30,0% (2009)"),
-                note="2009",
+                notes=("2009", "2009"),
             ),
             id="a_last_year_before_the_running_one",
         ),
@@ -508,8 +511,75 @@ ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
                 ],
                 funds=ABOVE,
             ),
-            _card_row("1.300", "1.000", StatCard("Pelnas", value="300", note="30,0%")),
+            _card_row(
+                "1.300",
+                "1.000",
+                StatCard("Pelnas", value="300", note="30,0%"),
+                notes=("+600", "0"),
+                explanation=("Pokytis per 2010 metus",),
+            ),
             id="the_last_of_two_years",
+        ),
+        # 1.301 less 6.000: a half rounds before the change is taken, not after
+        pytest.param(
+            dict(
+                earlier=[
+                    (2009, {"incomes": 500_000, "profit": 100_000, "total": 600_000})
+                ],
+                funds={"incomes": 100_000, "profit": 30_050, "total": 130_050},
+            ),
+            _card_row(
+                "1.301",
+                "1.000",
+                StatCard("Pelnas", value="301", note="30,1%"),
+                notes=("-4.699", "-4.000"),
+                explanation=("Pokytis per 2010 metus",),
+            ),
+            id="a_fall",
+        ),
+        # 1.300 less 701, the earlier year's half rounded first too
+        pytest.param(
+            dict(
+                year=2009,
+                earlier=[
+                    (2008, {"incomes": 60_000, "profit": 10_050, "total": 70_050})
+                ],
+                funds=ABOVE,
+            ),
+            _card_row(
+                "1.300",
+                "1.000",
+                StatCard("Pelnas", value="300", note="30,0% (2009)"),
+                notes=("+599", "+400"),
+                explanation=("Pokytis per 2009 metus",),
+            ),
+            id="a_change_before_the_running_year",
+        ),
+        # the row before is not the year before
+        pytest.param(
+            dict(
+                earlier=[
+                    (2008, {"incomes": 60_000, "profit": 10_000, "total": 70_000})
+                ],
+                funds=ABOVE,
+            ),
+            _card_row("1.300", "1.000", StatCard("Pelnas", value="300", note="30,0%")),
+            id="a_gap_year",
+        ),
+        # 201 less 100, where the cents' difference reads +100
+        pytest.param(
+            dict(
+                earlier=[(2009, {"incomes": 10_040, "profit": 0, "total": 10_040})],
+                funds={"incomes": 20_060, "profit": 0, "total": 20_060},
+            ),
+            _card_row(
+                "201",
+                "201",
+                EmptyStatCard("Pelnas"),
+                notes=("+101", "+101"),
+                explanation=("Pokytis per 2010 metus",),
+            ),
+            id="the_change_of_the_drawn_figures",
         ),
         # the sum of the three groups, Pensijos II left out
         pytest.param(
@@ -535,7 +605,7 @@ ABOVE = {"incomes": 100_000, "profit": 30_000, "total": 130_000}
                 "1.300",
                 "1.000",
                 StatCard("Pelnas", value="300", note="30,0% (2001)"),
-                note="2001",
+                notes=("2001", "2001"),
             ),
             id="a_year_before_the_span",
         ),
