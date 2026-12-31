@@ -2220,15 +2220,15 @@ msgstr "Pirmą kartą šioje svetainėje?"
 msgid "Sign up"
 msgstr "Užsiregistruoti"
 
-#: .\project\users\templates\users\login.html:36
+#: .\project\users\templates\users\login.html:37
 msgid "Already have an account?"
 msgstr "Jau turite paskyrą?"
 
-#: .\project\users\templates\users\login.html:36 .\project\users\views.py:85
+#: .\project\users\templates\users\login.html:37 .\project\users\views.py:85
 msgid "Log in"
 msgstr "Prisijungti"
 
-#: .\project\users\templates\users\login.html:44
+#: .\project\users\templates\users\login.html:43
 msgid ""
 "It seems that your invitation is no longer valid. Ask a friend to provide a "
 "new link."

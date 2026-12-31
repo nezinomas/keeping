@@ -125,6 +125,20 @@ def test_a_refused_login_says_why(client, ann):
             lambda: [(reverse("users:login"), "Prisijungti")],
             id="signup",
         ),
+        pytest.param(
+            lambda client: client.post(
+                reverse("users:signup"), SIGNUP | {"password2": "xxx"}
+            ),
+            lambda: [(reverse("users:login"), "Prisijungti")],
+            id="signup_errors",
+        ),
+        pytest.param(
+            lambda client: client.post(
+                _invite_url(UserFactory(username="ana", email=INVITED)), SIGNUP
+            ),
+            lambda: [(reverse("users:login"), "Prisijungti")],
+            id="used_invite",
+        ),
     ],
 )
 def test_page_links(client, visit, links):
