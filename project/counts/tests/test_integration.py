@@ -231,12 +231,13 @@ class CountsIntegrationTests(Browser):
         self.open_at("/incomes/", 1500)
         _open_the_new_counter_form(self)
         CountTypeFactory(title="-XXX-")
-        self.page.route(
-            f"**{reverse('counts:type_new')}", lambda route: route.abort(), times=1
-        )
+        # no times=1: as a page's only route goes, a request sent just then hangs
+        self.page.route(f"**{reverse('counts:type_new')}", lambda route: route.abort())
 
         _store_a_counter(self, "-XXX-")
         self.page.keyboard.press("Escape")
+        # the menu loads on the dialog's close event, which waits for a frame
+        self.page.locator("#mainModal .modal-form").wait_for(state="detached")
         self.wait_until_idle()
 
         assert _links(self, NAVBAR_MENU) == [
