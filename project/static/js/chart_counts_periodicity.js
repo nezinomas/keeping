@@ -2,7 +2,7 @@
 // millionth first, as on the Cards: float noise is no fraction
 function countFigure(value) {
     const figure = Number(value.toFixed(6));
-    return Highcharts.numberFormat(figure, Number.isInteger(figure) ? 0 : 1, ".", "");
+    return Highcharts.numberFormat(figure, Number.isInteger(figure) ? 0 : 1, undefined, "");
 }
 
 // `chart_paper.js` supplies the ground, the faces, the axes and the gridlines.
