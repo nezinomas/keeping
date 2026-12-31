@@ -39,10 +39,11 @@ $sheet-room-phone: 17.5rem;
     cursor: pointer;
     transition: $transition;
 
-    &:hover,
-    &:focus {
-        background: $hair-soft;
-        color: $ink;
+    // the pointer's alone: a form closed gives the focus back to its button
+    @media (hover: hover) {
+        &:hover {
+            background: $hair-soft;
+        }
     }
 
     &:focus-visible {
@@ -415,8 +416,10 @@ body:has(.paper-skin) {
                 margin: -3px 0 0 0.5rem;
             }
 
-            &:hover::after {
-                color: $ink;
+            @media (hover: hover) {
+                &:hover::after {
+                    color: $ink;
+                }
             }
         }
 

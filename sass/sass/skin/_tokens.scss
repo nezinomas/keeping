@@ -128,11 +128,13 @@ $edge-fade: 2rem;
     color: $ink-muted;
 
     @if $hover {
-        &:hover,
-        &:focus {
-            background: $hair-soft;
-            border-color: $ink-muted;
-            color: $ink;
+        // the pointer's alone: a form closed gives the focus back to its button
+        @media (hover: hover) {
+            &:hover {
+                background: $hair-soft;
+                border-color: $ink-muted;
+                color: $ink;
+            }
         }
 
         &:focus-visible {

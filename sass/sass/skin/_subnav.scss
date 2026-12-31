@@ -139,9 +139,15 @@ $tab-underline: 2px;
         touch-action: manipulation;
         transition: $transition;
 
-        &:hover,
-        &:focus {
+        &:focus-visible {
             color: $ink;
+        }
+
+        // a phone keeps a tapped step hovered
+        @media (hover: hover) {
+            &:hover {
+                color: $ink;
+            }
         }
     }
 

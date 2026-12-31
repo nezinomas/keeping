@@ -186,8 +186,8 @@ The bar at the foot of every page with the main menu, outside the swapped tab: t
 rule, the pills that open the page's own add forms, where it has any
 (`<c-quick-add.pill>`, or `<c-quick-add.link>` for a page of its own), and the Launcher's
 button at its right. Its one line is the Year rule: its buttons are words with no frame,
-a wash under the pointer and the focus. A link stands last and apart, as it opens a page.
-A pill shown on one tab only takes `tab="<name>"`. What is no pill,
+a wash under the pointer alone, a ring on keyboard focus. A link stands last and apart,
+as it opens a page. A pill shown on one tab only takes `tab="<name>"`. What is no pill,
 the Counter menu and Drinks' units, goes in the `controls` slot. A phone keeps those, in a
 row of their own, *Išlaidas*, *Gėrimą* and +, on every page; a page's own pill for a drink
 (`quick` slot) takes *Gėrimą*'s place. The page's pills are in the sheet + opens (the
