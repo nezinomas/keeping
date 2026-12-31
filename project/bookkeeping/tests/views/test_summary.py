@@ -592,7 +592,7 @@ def _twelve_years(path, read, expected, name):
             [0, 0],
             "chart_neither",
         ),
-        # Q25.1: the chart is its incomes and savings, no share
+        # B32: the chart is its incomes and savings and each year's Saved share
         _four_years(
             lambda content: sorted(script_json(content, "chart-saved-data")),
             [
@@ -602,15 +602,31 @@ def _twelve_years(path, read, expected, name):
                 "incomes_title",
                 "savings",
                 "savings_title",
+                "share_figures",
+                "share_labels",
+                "share_title",
             ],
             "chart_keys",
         ),
         _four_years(
             lambda content: [
-                script_json(content, "chart-saved-data").get(key, "")
-                for key in ("incomes_title", "savings_title", "amounts_title")
+                script_json(content, "chart-saved-data").get(key, [])
+                for key in ("share_labels", "share_figures")
             ],
-            ["Pajamos", "Taupymas", "€ per metus"],
+            [["", "", "", "25%"], ["", "", "", "25,0%"]],
+            "chart_shares",
+        ),
+        _four_years(
+            lambda content: [
+                script_json(content, "chart-saved-data").get(key, "")
+                for key in (
+                    "incomes_title",
+                    "savings_title",
+                    "share_title",
+                    "amounts_title",
+                )
+            ],
+            ["Pajamos", "Taupymas", "Dalis", "€ per metus"],
             "chart_names",
         ),
         # Q25.1: the Tab draws no table

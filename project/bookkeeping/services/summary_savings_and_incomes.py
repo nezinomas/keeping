@@ -4,6 +4,7 @@ from datetime import date
 from django.utils.translation import gettext as _
 
 from ...core.lib.date import years_to_date
+from ...core.lib.money_cells import percent, share_percent
 from ...core.lib.stat_card import Card, EmptyStatCard, StatCard
 from ...core.templatetags.cell_format import percentformat
 from ...incomes.services.model_services import IncomeModelService
@@ -40,6 +41,20 @@ class SavedYear:
     @property
     def has_incomes(self) -> bool:
         return self.incomes != 0
+
+    @property
+    def has_share(self) -> bool:
+        return self.has_incomes and self.savings != 0
+
+    @property
+    def share_label(self) -> str:
+        """The share in whole numbers, as the chart prints it on the bar."""
+        return f"{share_percent(self.share)}%" if self.has_share else ""
+
+    @property
+    def share_figure(self) -> str:
+        """The share to one decimal, as the chart's tooltip says it."""
+        return percent(self.share) if self.has_share else ""
 
 
 def _years_note(years: list[int]) -> str:
@@ -118,8 +133,11 @@ def _chart(rows: list[SavedYear]) -> dict:
         "categories": [row.year for row in rows],
         "incomes": [row.incomes for row in rows],
         "savings": [row.savings for row in rows],
+        "share_labels": [row.share_label for row in rows],
+        "share_figures": [row.share_figure for row in rows],
         "incomes_title": _("Incomes"),
         "savings_title": _("Savings"),
+        "share_title": _("Share"),
         "amounts_title": _("€ a year"),
     }
 

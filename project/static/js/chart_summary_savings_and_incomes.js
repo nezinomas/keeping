@@ -1,11 +1,5 @@
 // The Summary's Saved chart.
 
-// it prints no figure, so its render drops none
-function savedChartEdges() {
-    paperFixEdges.call(this);
-    paperLegendEdges.call(this);
-}
-
 function drawSummarySaved() {
     const chartData = JSON.parse(
         document.getElementById("chart-saved-data").textContent
@@ -24,9 +18,16 @@ function drawSummarySaved() {
     });
 
     Highcharts.chart("chart-saved-container", Highcharts.merge(paper.base, {
-        chart: { events: { render: savedChartEdges } },
+        chart: { events: { render: paperFixEdgesLabelsAndLegend } },
         legend: { enabled: true },
-        tooltip: { formatter: summaryTooltip },
+        tooltip: {
+            formatter() {
+                const savings = this.points.find((point) => point.series.options.id === "savings");
+                const share = savings ? chartData.share_figures[savings.point.index] : "";
+                const shareLine = share ? `<br>${chartData.share_title}: <b>${share}</b>` : "";
+                return summaryTooltip.call(this) + shareLine;
+            },
+        },
         xAxis: paper.xAxis(chartData.categories),
         yAxis: Highcharts.merge(paperMoneyAxis(), {
             min: 0,
@@ -36,7 +37,18 @@ function drawSummarySaved() {
         }),
         series: [
             bar(chartData.incomes_title, chartData.incomes, PAPER_MARK_COLOURS.data),
-            bar(chartData.savings_title, chartData.savings, PAPER_MARK_COLOURS.heavy),
+            {
+                id: "savings",
+                ...bar(chartData.savings_title, chartData.savings, PAPER_MARK_COLOURS.heavy),
+                dataLabels: {
+                    enabled: true,
+                    crop: false,
+                    overflow: "allow",
+                    formatter() {
+                        return chartData.share_labels[this.point.index];
+                    },
+                },
+            },
         ],
     }));
 }
