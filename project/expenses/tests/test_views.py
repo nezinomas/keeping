@@ -1217,6 +1217,21 @@ def test_a_posted_expense_is_stored_as_posted(
     )
 
 
+@pytest.mark.parametrize(
+    "cents, shown", [(150_050, "1500.50"), (1200, "12.00")], ids=["tenths", "whole"]
+)
+def test_an_update_form_saved_untouched_keeps_its_price(client_logged, cents, shown):
+    expense = ExpenseFactory(price=cents)
+    url = _update_url(expense)
+
+    _, price = _form_values(client_logged.get(url).content.decode())["price"]
+    client_logged.post(url, _update_data(expense, price=price))
+
+    # the posted quantity shows the save was taken
+    stored = models.Expense.objects.values_list("price", "quantity").get()
+    assert (price, stored) == (shown, (cents, 33))
+
+
 NAME_REFUSED = [("expense_name", INVALID_CHOICE)]
 BEFORE_THE_UPDATE = (date(1998, 6, 1), 555, "N-1998")
 

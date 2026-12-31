@@ -133,6 +133,7 @@ class ExpenseForm(ExpenseNameChoicesMixin, YearNotLaterMixin, AccountPriceFormMi
         date_field(self.fields["date"], self.user, self.today)
 
         if self.instance.pk:
+            self.initial["price"] = f"{self.initial['price']:.2f}"
             return
 
         accounts = AccountModelService(self.user).items()
