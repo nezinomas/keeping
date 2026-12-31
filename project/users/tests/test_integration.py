@@ -834,6 +834,21 @@ class AuthForms(Browser):
 
         assert posts == [url] * sent
 
+    def test_back_after_a_sign_up_leads_to_the_overview(self):
+        self._open_signup()
+        with self.page.expect_navigation():
+            self.page.keyboard.press("Enter")
+        self.wait_until_idle()
+
+        self.page.go_back()
+        self.wait_until_idle()
+
+        assert (
+            urlparse(self.page.url).path,
+            self.page.locator(".login-form").count(),
+            self.page.locator("#logout").count(),
+        ) == (reverse("bookkeeping:tab_overview"), 0, 1)
+
     @parameterized.expand([("enter", _enter), ("click", _pointer)])
     def test_the_log_in_is_sent(self, _, by):
         user = User.objects.get()
