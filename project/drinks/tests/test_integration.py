@@ -634,6 +634,113 @@ class DrinksQuickAdd(Browser):
             self.page.locator(".quick-add__refusal").text_content(),
         ) == (True, UNSURE, "")
 
+    def _open_the_sheet_again_before_the_answer(self):
+        """The held request of a drink of 1, its sheet shut and opened again."""
+        self._at_second(0)
+        held = self.hold_request(
+            reverse("drinks:quick_add"), lambda: self.quantity.press("Enter")
+        )
+        self._escape()
+        self.add.wait_for(state="hidden")
+        self.pill.click()
+        self.add.wait_for()
+        self.wait_two_frames()
+        return held
+
+    def _answer(self, held):
+        save = f"**{reverse('drinks:quick_add')}"
+        # the next drink is not held
+        self.page.route(save, lambda route: route.continue_())
+        with self.page.expect_response(save):
+            held.continue_()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+    @parameterized.expand(
+        [
+            ("typed", lambda _: None),
+            # dropped while the first drink is out
+            ("entered_too_soon", _enter_the_amount),
+        ]
+    )
+    def test_a_late_drink_leaves_the_sheet_opened_again_with_the_amount(self, _, act):
+        self._open_the_sheet()
+        held = self._open_the_sheet_again_before_the_answer()
+        self.quantity.fill("7")
+        act(self)
+
+        self._answer(held)
+
+        assert (
+            self.quantity.evaluate(
+                "a => [Alpine.$data(a).open, a.value, a === document.activeElement]"
+            ),
+            Drink.objects.count(),
+        ) == ([True, "7", True], 1)
+
+    def test_enter_after_a_late_drink_adds_the_next_one(self):
+        self._open_the_sheet()
+        held = self._open_the_sheet_again_before_the_answer()
+        self.quantity.fill("7")
+        self._answer(held)
+
+        self._enter_the_amount()
+        self.wait_until_idle()
+
+        # a bottle of beer is 2.5 Std Av
+        assert sorted(Drink.objects.values_list("stdav", flat=True)) == [2.5, 17.5]
+
+    def _add_a_zero(self):
+        self.quantity.fill("0")
+        self.add.click()
+
+    def _add_one_unsure(self):
+        self._keep_intercepting()
+        _, fail = FAILED_POSTS[0]
+        self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
+        self.add.click()
+
+    # the line named an add before the one stored
+    @parameterized.expand([("refused", _add_a_zero), ("unsure", _add_one_unsure)])
+    def test_a_late_drink_takes_the_line_from_the_sheet_opened_again(self, _, add):
+        self._open_the_sheet()
+        add(self)
+        line = self.page.locator(".quick-add__refusal")
+        line.wait_for()
+        self.quantity.fill("1")
+        held = self._open_the_sheet_again_before_the_answer()
+
+        self._answer(held)
+
+        assert (self.add.is_visible(), line.is_visible()) == (True, False)
+
+    def _shut_the_sheet_opened_again(self):
+        self._escape()
+        self.add.wait_for(state="hidden")
+        self.pill.click()
+        self.add.wait_for()
+        self._escape()
+
+    @parameterized.expand(
+        [
+            ("left_open", lambda _: None),
+            ("shut", _escape),
+            ("opened_again_and_shut", _shut_the_sheet_opened_again),
+        ]
+    )
+    def test_a_late_drink_leaves_the_default_in_the_sheet(self, _, leave):
+        self._open_the_sheet()
+        self.quantity.fill("3")
+        held = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+        leave(self)
+
+        self._answer(held)
+
+        assert self.quantity.evaluate("a => [Alpine.$data(a).open, a.value]") == [
+            False,
+            "1",
+        ]
+
     # *More* sits in the sheet's form: its failure is no drink's
     @parameterized.expand(FAILED_POSTS)
     def test_a_failed_more_is_told_on_the_page_alone(self, _, fail):

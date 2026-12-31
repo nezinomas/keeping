@@ -9,6 +9,7 @@
          quantity: '',
          refusal: '',
          unsure: false,
+         openedSinceSent: false,
          pressedAt: 0,
          defaults: { beer: '1', wine: '150', vodka: '40', stdav: '1' },
          steps: { beer: 1, wine: 50, vodka: 10, stdav: 1 },
@@ -27,6 +28,7 @@
              this.open = !this.open;
              // on a phone a tap would open the keyboard over the sheet; a key has no detail
              const byTouch = press.detail > 0 && !matchMedia('(pointer: fine)').matches;
+             this.openedSinceSent = this.open;
              if (!this.open || byTouch) return;
              this.pressedAt = press.detail ? 0 : Date.now();
              this.$nextTick(() => {
@@ -54,11 +56,17 @@
              if (event.key !== 'Enter') this.pressedAt = 0;
              else if (event.repeat || Date.now() - this.pressedAt < 500) event.preventDefault();
          },
-         drinkSaved() {
+         startAnew() {
              this.close();
              this.pressedAt = Date.now();
              this.unsure = false;
              this.updateQuantity();
+         },
+         drinkSaved() {
+             if (!this.open || !this.openedSinceSent) return this.startAnew();
+             // opened again before the answer, the sheet holds the next drink
+             this.unsure = false;
+             this.refuse('');
          },
          notSaved(ctx) {
              const failure = failureOf(ctx);
@@ -86,7 +94,7 @@
          }
      }"
      @keydown.window.escape="$event.repeat || document.querySelector(':modal') || close()"
-     @htmx:after:request.window="$event.detail.ctx.response.status === 204 && $event.detail.ctx.sourceElement.matches?.('[hx-post=&quot;{% url 'drinks:new' %}&quot;]') && $event.detail.ctx.sourceElement.isConnected && drinkSaved()">
+     @htmx:after:request.window="$event.detail.ctx.response.status === 204 && $event.detail.ctx.sourceElement.matches?.('[hx-post=&quot;{% url 'drinks:new' %}&quot;]') && $event.detail.ctx.sourceElement.isConnected && startAnew()">
 
     <c-slot name="sheet">
     <div class="quick-add__sheet" x-ref="sheet" x-show="open" x-cloak x-transition
@@ -96,7 +104,7 @@
               hx-swap="none"
               hx-sync="this:drop"
               {# a second click on the sheet as it fades out would add a second drink #}
-              @htmx:before:request="open || $event.preventDefault()"
+              @htmx:before:request="open ? openedSinceSent = false : $event.preventDefault()"
               hx-on::after:request="const { ctx } = event.detail, { response } = ctx, sheet = Alpine.$data(this); if (response.raw.ok) { sheet.drinkSaved(); } else { sheet.notSaved(ctx); }"
               {# *More*'s failed opening bubbles here too #}
               hx-on::error="const { ctx } = event.detail; if (ctx?.sourceElement === this) Alpine.$data(this).notSaved(ctx)">
