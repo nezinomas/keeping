@@ -1402,6 +1402,23 @@ def test_another_apps_page_waits_for_a_new_counter(client_logged, path, listener
     )
 
 
+# in the bar and in *Daugiau*: it is drawn over a menu that marks the open section
+@pytest.mark.parametrize(
+    "page, marks",
+    [
+        pytest.param("/counts/7/", 2, id="a_counters_page"),
+        pytest.param("/incomes/", 0, id="another_page"),
+    ],
+)
+def test_the_fetched_menu_marks_the_open_section(client_logged, page, marks):
+    CountTypeFactory(title="Kava")
+    headers = {"HX-Request": "true", "HX-Current-URL": f"http://testserver{page}"}
+
+    response = client_logged.get(reverse("counts:menu"), headers=headers)
+
+    assert len(re.findall(hook("active"), response.content.decode())) == marks
+
+
 # the bar's item, then the column of *Daugiau*: each its name's link, then its Counters
 def test_the_main_menus_counters_are_fetched_unlit(
     client_logged, main_user, second_user

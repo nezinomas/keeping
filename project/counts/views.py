@@ -30,6 +30,13 @@ from .services.model_services import CountModelService, CountTypeModelService
 from .tabs import TABS
 
 
+def is_asked_from_a_counters_page(request) -> bool:
+    # None with no header or from another origin
+    page = request.htmx.current_url_abs_path or ""
+
+    return page.startswith(reverse("counts:redirect"))
+
+
 class Redirect(RedirectViewMixin):
     def get_redirect_url(self, *args, **kwargs):
         if counter := CountTypeModelService(self.request.user).objects.first():
@@ -49,16 +56,20 @@ class Empty(TemplateViewMixin):
 
 
 class Menu(TemplateViewMixin):
-    """The Counters in the main menu, for another app's page one was added from."""
+    """The Counters in the main menu, drawn anew over an open page's."""
 
     template_name = "counts/menu.html"
 
     def get_context_data(self, **kwargs):
+        # this address would light *Kiek* on every page
+        nav_active = frozenset()
+        if is_asked_from_a_counters_page(self.request):
+            nav_active = frozenset({"counts"})
+
         return {
             **super().get_context_data(**kwargs),
             "section": next(s for s in NAV_SECTIONS if s.key == "counts"),
-            # this address would light *Kiek* on that page
-            "nav_active": frozenset(),
+            "nav_active": nav_active,
         }
 
 
