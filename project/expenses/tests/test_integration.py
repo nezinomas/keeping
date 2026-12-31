@@ -392,7 +392,7 @@ class Expenses(Browser):
         self.wait_until_idle()
 
         assert self._stored_prices() == [500]
-        assert self._sum_read() == (left, (False, False), "0.0", [])
+        assert self._sum_read() == (left, (False, False), "0.00", [])
 
     @parameterized.expand(
         [
@@ -1214,7 +1214,7 @@ class Expenses(Browser):
         self.wait_until_idle()
         self.page.locator("#mainModal .invalid-feedback").first.wait_for()
 
-    # the first insert set the price back to 0.0
+    # the first insert set the price back to 0.00
     def _leave_a_refused_next_one(self):
         self._press_a_refused("#_new")
         self._press_escape()
@@ -1681,7 +1681,7 @@ class Expenses(Browser):
         self._fill_and_insert()
 
         assert self._insert_form_state() == {
-            "price": "0.0",
+            "price": "0.00",
             "quantity": "1",
             "remark": "",
             "exception": False,

@@ -143,7 +143,7 @@ function resetFormFields(event) {
     // Define default field values
     const defaultValues = {
         quantity: "1",
-        price: "0.0"
+        price: "0.00"
     };
 
     // Reset form fields
