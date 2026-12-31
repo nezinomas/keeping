@@ -65,6 +65,16 @@ function showSumError(box, message) {
 }
 
 
+// The server's refusal of the full price, drawn beside its field.
+function clearTotalError(totalField) {
+    totalField.classList.remove("is-invalid");
+    totalField.removeAttribute("aria-invalid");
+    totalField.closest(".field").parentElement
+        .querySelectorAll(":scope > .invalid-feedback")
+        .forEach((error) => error.remove());
+}
+
+
 /* sum prices */
 function sumPrices() {
     let totalField = document.getElementById("id_price");
@@ -85,6 +95,10 @@ function sumPrices() {
     }
 
     totalField.value = finalPrice.toFixed(2);
+    // read as written: 0.001 is still 0.00
+    if (priceField.value.trim() && Number(totalField.value) > 0) {
+        clearTotalError(totalField);
+    }
     priceField.value = "";
 };
 

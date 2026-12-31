@@ -318,6 +318,65 @@ class Expenses(Browser):
         )
         assert self._stored_prices() == [1280]
 
+    def _full_price_read(self):
+        """The full price, its marks as invalid, its messages, each with whether it
+        shows."""
+        price = self.page.locator("#id_price")
+        errors = self._feedback("price").all()
+        return (
+            price.input_value(),
+            "is-invalid" in price.get_attribute("class").split(),
+            price.get_attribute("aria-invalid") == "true",
+            [(error.inner_text(), error.is_visible()) for error in errors],
+        )
+
+    def _press_add(self):
+        self.page.locator("#add_price").click()
+
+    def _press_enter_in_the_sum(self):
+        self.page.locator("#id_total_sum").press("Enter")
+
+    @parameterized.expand([("button", _press_add), ("enter", _press_enter_in_the_sum)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_added_price_clears_the_full_prices_refusal(self, _, add):
+        self._fill_selects()
+        self.page.locator("#id_total_sum").fill("12,80")
+        self._press_close_submit()
+        refused = self._full_price_read()
+
+        add(self)
+
+        assert refused == ("0.00", True, True, [(PRICE_NOT_ADDED, True)])
+        assert self._full_price_read() == ("12.80", False, False, [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_press_that_adds_no_price_leaves_the_full_prices_refusal(self):
+        self._fill_selects()
+        self._press_close_submit()
+
+        read = []
+        # the last comes to 0.001, drawn as 0.00
+        for text in ("5+", "", "-5", "0,001*1"):
+            self._add_to_the_price(text)
+            read.append(self._full_price_read())
+
+        assert read == [("0.00", True, True, [(ENTER_THE_PRICE, True)])] * 4
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_an_empty_box_leaves_a_too_large_full_prices_refusal(self):
+        self._open_insert_form_at_five()
+        self._add_to_the_price("10000000")
+        self._press_close_submit()
+
+        self._press_add()
+
+        assert self._full_price_read() == (
+            "10000005.00",
+            True,
+            True,
+            [(MONEY_TOO_LARGE, True)],
+        )
+
     @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_stored_save_empties_the_sum_it_posted(self, _, held, left):
