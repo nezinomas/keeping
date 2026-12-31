@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 import time_machine
@@ -70,6 +70,14 @@ class DrinksQuickAdd(Browser):
     @property
     def unit(self):
         return self.page.locator("#drink-type-control .dropdown__btn")
+
+    @property
+    def pill(self):
+        return self.page.locator(".quick-add__pill")
+
+    @property
+    def quantity(self):
+        return self.page.locator("[name=quantity].quick-add__qty")
 
     def test_more_button_opens_the_modal_without_replacing_it(self):
         # an "outer" swap would replace #mainModal and the Alpine scope
@@ -283,6 +291,194 @@ class DrinksQuickAdd(Browser):
         leave(self)
 
         assert self.more.evaluate("b => Alpine.$data(b).open") is False
+
+    def _has_the_focus(self, locator):
+        # the sheet takes it once it is drawn, a dialog gives it back once it is shut
+        self.wait_until_idle()
+        self.wait_two_frames()
+        return locator.evaluate("e => e === document.activeElement")
+
+    @parameterized.expand(
+        [
+            ("enter", False, lambda pill: pill.press("Enter"), "3"),
+            ("a_click", False, lambda pill: pill.click(), "3"),
+            # the third lands while the second one's sheet fades out
+            ("a_triple_click", False, lambda pill: pill.click(click_count=3), "3"),
+            ("enter_on_a_phone", True, lambda pill: pill.press("Enter"), "3"),
+            # the keyboard would open over the sheet
+            ("a_tap_on_a_phone", True, lambda pill: pill.click(), "1"),
+        ]
+    )
+    def test_a_figure_typed_as_the_sheet_opens_by(self, _, touch, press, amount):
+        self.cdp.send("Emulation.setTouchEmulationEnabled", {"enabled": touch})
+        self.open("/drinks/")
+        press(self.pill)
+        self.quantity.wait_for()
+        self.wait_two_frames()
+
+        self.page.keyboard.type("3")
+
+        assert self.quantity.input_value() == amount
+
+    # pasted, so no key has cleaned the box before the one that opens the sheet again
+    def test_a_figure_typed_replaces_a_pasted_one_as_the_sheet_opens_again(self):
+        self._open_the_sheet()
+        self.quantity.select_text()
+        self.page.keyboard.insert_text("1 500")
+        self._click_the_page()
+        self.pill.press("Enter")
+        self._has_the_focus(self.quantity)
+
+        self.page.keyboard.type("3")
+
+        assert self.quantity.input_value() == "3"
+
+    def _at_second(self, second):
+        # the page's clock alone: a loaded machine makes no press late
+        self.page.clock.set_fixed_time(datetime(1999, 1, 1, 12, 0, second))
+
+    def _enter_again(self):
+        self.page.keyboard.press("Enter")
+
+    def _enter_a_second_later(self):
+        self._at_second(1)
+        self.page.keyboard.press("Enter")
+
+    def _enter_a_figure(self):
+        self.page.keyboard.type("3")
+        self.page.keyboard.press("Enter")
+
+    @parameterized.expand(
+        [
+            ("a_double_press", _enter_again, 0),
+            ("a_press_on_purpose", _enter_a_second_later, 1),
+            ("a_figure_typed_fast", _enter_a_figure, 1),
+        ]
+    )
+    def test_drinks_added_after_enter_on_the_button_by(self, _, act, drinks):
+        self.open("/drinks/")
+        self._at_second(0)
+        self.pill.press("Enter")
+        in_the_amount = self._has_the_focus(self.quantity)
+
+        act(self)
+        self.wait_until_idle()
+
+        assert (in_the_amount, Drink.objects.count()) == (True, drinks)
+
+    def test_enter_pressed_on_after_a_drink_opens_no_sheet(self):
+        self._open_the_sheet()
+        self._at_second(0)
+        self.quantity.press("Enter")
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+
+        self.page.keyboard.press("Enter")
+
+        assert self.pill.evaluate("b => Alpine.$data(b).open") is False
+
+    def test_enter_held_on_the_button_adds_no_drink(self):
+        self.open("/drinks/")
+        self._at_second(0)
+        self.pill.focus()
+        self.page.keyboard.down("Enter")
+        self.quantity.wait_for()
+        in_the_amount = self._has_the_focus(self.quantity)
+
+        self._at_second(1)
+        self.page.keyboard.down("Enter")
+        self.wait_until_idle()
+
+        assert (
+            in_the_amount,
+            self.pill.evaluate("b => Alpine.$data(b).open"),
+            Drink.objects.count(),
+        ) == (True, True, 0)
+
+    def _escape_the_amount(self):
+        self.quantity.press("Escape")
+
+    def _enter_the_amount(self):
+        self.quantity.press("Enter")
+
+    # the key's repeat lands on the button, which would open the sheet again
+    def _hold_enter_in_the_amount(self):
+        self._at_second(0)
+        self.quantity.focus()
+        self.page.keyboard.down("Enter")
+        self.add.wait_for(state="hidden")
+        self.wait_until_idle()
+        self._at_second(1)
+        self.page.keyboard.down("Enter")
+
+    def _add_through_more(self):
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill("1")
+        self._save_the_form("#_close")
+
+    def _add_another_through_more(self):
+        self._open_the_form()
+        self.page.locator("#mainModal [name=stdav]").fill("1")
+        self._save_the_form("#_new")
+        self._press_the_forms_close()
+
+    @parameterized.expand(
+        [
+            ("escape", _escape_the_amount, 0),
+            ("a_drink", _enter_the_amount, 1),
+            ("a_drink_by_enter_held", _hold_enter_in_the_amount, 1),
+            ("a_drink_through_more", _add_through_more, 1),
+            ("another_through_more", _add_another_through_more, 1),
+        ]
+    )
+    def test_the_button_has_the_focus_back_after(self, _, leave, drinks):
+        self._open_the_sheet()
+
+        leave(self)
+        self.more.wait_for(state="hidden")
+
+        assert (self._has_the_focus(self.pill), Drink.objects.count()) == (True, drinks)
+
+    def _click_another_tab(self):
+        self.page.locator("#tab-data").click()
+
+    def _escape_from_another_tab(self):
+        self.page.locator("#tab-data").focus()
+        self._escape()
+
+    def _go_to_another_tab_before_the_answer(self):
+        held = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+        self.page.locator("#tab-data").focus()
+        held.continue_()
+
+    @parameterized.expand(
+        [
+            ("a_click", _click_another_tab),
+            ("escape", _escape_from_another_tab),
+            ("a_late_drink", _go_to_another_tab_before_the_answer),
+        ]
+    )
+    def test_the_focus_moved_off_the_sheet_stays_after(self, _, leave):
+        self._open_the_sheet()
+
+        leave(self)
+        self.more.wait_for(state="hidden")
+
+        assert self._has_the_focus(self.page.locator("#tab-data"))
+
+    @parameterized.expand(
+        [
+            ("opened_and_shut", lambda test: test.pill.dblclick(), True),
+            ("escape_on_the_page", _escape, False),
+        ]
+    )
+    def test_the_button_has_the_focus_over_a_shut_sheet(self, _, press, expected):
+        self.open("/drinks/")
+
+        press(self)
+        self.quantity.wait_for(state="hidden")
+
+        assert self._has_the_focus(self.pill) is expected
 
     # the drink form stops a post from a closing sheet, *More* is none
     def test_more_opens_the_modal_from_a_closing_sheet(self):

@@ -158,7 +158,7 @@ def test_index_takes_its_legend_position_from_the_paper_charts(index_page):
         pytest.param(
             rf'<div {hook("quick-add")} id="quick-add" x-data="[^"]*" '
             r'@keydown\.window\.escape="\$event\.repeat \|\| '
-            r"document\.querySelector\(':modal'\) \|\| \(open = false\)\"",
+            r"document\.querySelector\(':modal'\) \|\| close\(\)\"",
             id="escape_closes",
         ),
     ],
