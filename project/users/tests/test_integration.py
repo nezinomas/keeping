@@ -3,8 +3,14 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 import time_machine
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
+from django.core.signing import TimestampSigner
+from django.test import override_settings
 from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from parameterized import parameterized
 
 from ...books.tests.factories import BookFactory
@@ -627,3 +633,250 @@ class ModalOpeners(Browser):
         self.wait_until_idle()
 
         assert not self.page.locator("#mainModalContainer").is_visible()
+
+
+@pytest.mark.webtest
+@override_settings(ENV={"CAN_SIGN_UP": True})
+class AuthForms(Browser):
+    """The forms a visitor sends before a log-in, each a plain post."""
+
+    PASSWORD = "Kx7-winter-lake"
+
+    def setUp(self):
+        super().setUp()
+        self.page.context.clear_cookies()
+
+    def _posts(self):
+        """The path of each POST the page sends from now on."""
+        posts = []
+        self.page.on(
+            "request",
+            lambda request: (
+                request.method == "POST" and posts.append(urlparse(request.url).path)
+            ),
+        )
+        return posts
+
+    def _open_signup(self):
+        self.open(reverse("users:signup"))
+        self.page.locator("#id_username").fill("guest")
+        self.page.locator("#id_email").fill("guest@example.com")
+        self._fill_passwords(self.PASSWORD)
+        return reverse("users:signup")
+
+    def _open_invite(self):
+        inviter = User.objects.get()
+        token = TimestampSigner(salt=settings.SALT).sign_object(
+            {
+                "jrn": inviter.journal.pk,
+                "usr": inviter.pk,
+                "email": "guest@example.com",
+            }
+        )
+        url = reverse("users:invite_signup", kwargs={"token": token})
+        self.open(url)
+        self.page.locator("#id_username").fill("guest")
+        self._fill_passwords(self.PASSWORD)
+        return url
+
+    def _open_reset(self):
+        guest = UserFactory(username="guest", email="guest@example.com")
+        self.open(
+            reverse(
+                "users:password_reset_confirm",
+                kwargs={
+                    "uidb64": urlsafe_base64_encode(force_bytes(guest.pk)),
+                    "token": default_token_generator.make_token(guest),
+                },
+            )
+        )
+        self.page.locator("#id_new_password1").fill(self.PASSWORD)
+        self.page.locator("#id_new_password2").fill(self.PASSWORD)
+        # the link's token is moved into the session, and out of the address
+        return urlparse(self.page.url).path
+
+    def _fill_passwords(self, second):
+        self.page.locator("#id_password1").fill(self.PASSWORD)
+        self.page.locator("#id_password2").fill(second)
+
+    def _enter(self):
+        return lambda: self.page.keyboard.press("Enter")
+
+    # its place is read first: a locator waits for the answer to the first press
+    def _pointer(self):
+        button = self.page.locator(".login-form button").bounding_box()
+        return lambda: self.page.mouse.click(button["x"] + 5, button["y"] + 5)
+
+    @parameterized.expand(
+        [
+            ("enter", _open_signup, _enter, "bookkeeping:tab_overview"),
+            ("click", _open_signup, _pointer, "bookkeeping:tab_overview"),
+            ("invite_enter", _open_invite, _enter, "users:login"),
+            ("invite_click", _open_invite, _pointer, "users:login"),
+            ("reset_enter", _open_reset, _enter, "users:password_reset_complete"),
+        ]
+    )
+    def test_a_sign_up_pressed_twice_is_sent_once(self, _, fill, by, landing):
+        url, press = fill(self), by(self)
+        posts, held = self._posts(), []
+        self.page.route(f"**{url}", lambda route: held.append(route))
+
+        with self.page.expect_request(f"**{url}"):
+            press()
+        # its request is out: two presses before that, the browser joins by itself
+        press()
+        self.page.wait_for_timeout(200)
+        with self.page.expect_navigation():
+            held[-1].continue_()
+        self.wait_until_idle()
+
+        assert (
+            posts,
+            urlparse(self.page.url).path,
+            User.objects.filter(username="guest").count(),
+        ) == ([url], reverse(landing), 1)
+
+    def _repeat_enter(self):
+        # the `down` of a key not let go is its repeat
+        self.page.keyboard.down("Enter")
+        self.page.keyboard.down("Enter")
+
+    def _hold_enter(self):
+        """Enter kept down through the post, the redraw's load and its end."""
+        # a script at the page's foot, so the form is there and the load is not done
+        held, script = [], "/js/modal.js"
+        self.page.route(f"**{script}", lambda route: held.append(route), times=1)
+        self.page.keyboard.down("Enter")
+        self._wait_for_route(script, held)
+        self.page.wait_for_function("() => document.activeElement.form")
+        self._repeat_enter()
+        self.page.wait_for_timeout(200)
+        held[0].continue_()
+        self.wait_until_idle()
+        self._repeat_enter()
+        self.wait_until_idle()
+
+    def _hold_enter_on_two_passwords(self):
+        """The posts sent from now on, Enter held on a sign-up it refuses."""
+        self._open_signup()
+        self._fill_passwords("another")
+        posts = self._posts()
+        self._hold_enter()
+        return posts
+
+    def test_enter_held_on_a_refused_sign_up_keeps_its_reason(self):
+        posts = self._hold_enter_on_two_passwords()
+
+        errors = self.page.locator(".login-form .invalid-feedback").all()
+        assert (
+            posts,
+            [(error.inner_text(), error.is_visible()) for error in errors],
+        ) == ([reverse("users:signup")], [("Slaptažodžiai nesutampa.", True)])
+
+    def test_a_new_press_sends_a_refused_sign_up_again(self):
+        posts = self._hold_enter_on_two_passwords()
+        self.page.keyboard.up("Enter")
+        self._fill_passwords(self.PASSWORD)
+
+        with self.page.expect_navigation():
+            self.page.keyboard.press("Enter")
+        self.wait_until_idle()
+
+        assert (posts, User.objects.filter(username="guest").count()) == (
+            [reverse("users:signup")] * 2,
+            1,
+        )
+
+    # Chrome answers a Ctrl press in a new tab, and the form's own page stays
+    def test_a_form_sent_to_a_new_tab_is_sent_again(self):
+        self.open(reverse("users:login"))
+        button = self.page.locator(".login-form button")
+
+        for _ in range(2):
+            button.click(modifiers=["Control"])
+            self.page.wait_for_timeout(500)
+        tabs = self.page.context.pages
+        for tab in tabs:
+            tab.wait_for_load_state()
+
+        assert len(tabs) == 3
+
+    def test_a_sign_up_whose_load_was_stopped_is_sent_again(self):
+        url = self._open_signup()
+        posts = self._posts()
+        self.hold_request(url, lambda: self.page.keyboard.press("Enter"))
+
+        self.cdp.send("Page.stopLoading")
+        self.page.wait_for_timeout(200)
+        self.page.keyboard.press("Enter")
+        self.page.wait_for_timeout(200)
+
+        assert posts == [url, url]
+
+    # Playwright turns the browser's page cache off, so its event is sent by hand
+    @parameterized.expand(
+        [("brought_back_by_back", True, 2), ("still_loading_as_it_left", False, 1)]
+    )
+    def test_a_sign_up_shown_after_its_post(self, _, persisted, sent):
+        url = self._open_signup()
+        posts = self._posts()
+        self.page.route(f"**{url}", lambda route: route.fulfill(status=204))
+        self.page.keyboard.press("Enter")
+        self.wait_two_frames()
+
+        self.page.evaluate(
+            "persisted => window.dispatchEvent("
+            "new PageTransitionEvent('pageshow', { persisted }))",
+            persisted,
+        )
+        self.page.keyboard.press("Enter")
+        self.wait_two_frames()
+
+        assert posts == [url] * sent
+
+    @parameterized.expand([("enter", _enter), ("click", _pointer)])
+    def test_the_log_in_is_sent(self, _, by):
+        user = User.objects.get()
+        user.set_password(self.PASSWORD)
+        user.save()
+        self.open(reverse("users:login"))
+        self.page.locator("#id_username").fill(user.username)
+        self.page.locator("#id_password").fill(self.PASSWORD)
+
+        with self.page.expect_navigation():
+            by(self)()
+        self.wait_until_idle()
+
+        assert urlparse(self.page.url).path == reverse("bookkeeping:tab_overview")
+
+
+@pytest.mark.webtest
+class FormsBesideTheVisitors(Browser):
+    """What the rule on a visitor's form leaves to every other one."""
+
+    # refused, as a stored save loads the page anew
+    def test_a_log_out_after_a_refused_save_is_sent(self):
+        self.open("/settings/journal/")
+        self.page.locator("#id_title").fill("xx")
+        self.page.locator("#settings-save").click()
+        self.wait_until_idle()
+
+        with self.page.expect_navigation():
+            self.page.locator("#logout").evaluate("form => form.requestSubmit()")
+        self.wait_until_idle()
+
+        assert urlparse(self.page.url).path == reverse("users:login")
+
+    def test_a_held_enter_goes_on_pressing_a_tab(self):
+        self.open("/settings/journal/")
+        tab = self.page.locator("#tab-journal")
+        tab.evaluate(
+            "tab => { window.presses = 0;"
+            " tab.addEventListener('click', () => { window.presses += 1; }); }"
+        )
+        tab.focus()
+
+        self.page.keyboard.down("Enter")
+        self.page.keyboard.down("Enter")
+
+        assert self.page.evaluate("() => window.presses") == 2

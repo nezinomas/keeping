@@ -2126,12 +2126,12 @@ msgctxt "account button"
 msgid "Account"
 msgstr "Sąskaitą"
 
-#: .\project\templates\base.html:74
+#: .\project\templates\base.html:76
 #: .\project\templates\phone_menu.html:26
 msgid "Log out"
 msgstr "Išsiregistruoti"
 
-#: .\project\templates\base.html:75
+#: .\project\templates\base.html:77
 #: .\project\templates\phone_menu.html:25
 #: .\project\users\templates\users\password_reset_confirm.html:14
 #: .\project\users\views.py:169

@@ -199,6 +199,49 @@ function endDoubleClicksWhereTheyBegan() {
 }
 
 
+// two sign-ups sent together both find the name free, and the second fails to save
+function sendAVisitorsFormOnce() {
+    let isSent = false;
+
+    // a refused form comes back with the focus in it, under the key still held
+    document.addEventListener('keydown', (event) => {
+        if (event.target.closest('.login-form')) {
+            stopHeldEnter(event);
+        }
+    });
+
+    document.addEventListener('submit', (event) => {
+        if (!event.target.matches('.login-form')) {
+            return;
+        }
+
+        if (isSent) {
+            event.preventDefault();
+            return;
+        }
+        // a browser that tells of no `navigate` is taken to leave the page
+        isSent = !window.navigation;
+    });
+
+    // Chrome answers a Ctrl or Shift press in a new tab: this page stays
+    window.navigation?.addEventListener('navigate', ({ formData }) => {
+        isSent ||= formData !== null;
+    });
+
+    // the browser's Stop leaves the form on the page
+    window.navigation?.addEventListener('navigateerror', () => {
+        isSent = false;
+    });
+
+    // Back may bring the page from the browser's memory, still marked as sent
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            isSent = false;
+        }
+    });
+}
+
+
 function initializeLauncher() {
     const dialog = document.querySelector('#launcher');
     if (!dialog) {
@@ -211,3 +254,5 @@ function initializeLauncher() {
 document.addEventListener('DOMContentLoaded', initializeLauncher);
 document.addEventListener('DOMContentLoaded', keepAMenuOpenUnderAHeldEnter);
 document.addEventListener('DOMContentLoaded', endDoubleClicksWhereTheyBegan);
+// at once: a form still loading takes the held key
+sendAVisitorsFormOnce();
