@@ -1,12 +1,13 @@
 {% load i18n %}
 {% translate 'Unnecessary expenses that can be avoided' as cuts %}
+{% translate 'Average of the last 6 whole months, this month not counted.' as average %}
 
 <c-paper-table class="main striped hover">
     <c-slot name="head">
         <tr>
             <th>{% translate 'Unnecessary expenses' %} <span class="main__figure main__figure--muted">{% include 'bookkeeping/includes/monthly_sum.html' with sum=save_sum %}</span>{% if not_use %} <c-tip class="hint" side="bottom" text="{{ cuts }}:
 {% for i in not_use %}- {{ i }}
-{% endfor %}" label="{{ cuts }}" description="{{ cuts }}: {{ not_use|join:', ' }}"><i class="bi bi-question-circle"></i></c-tip>{% endif %}</th>
+{% endfor %}{{ average }}" label="{{ cuts }}" description="{{ cuts }}: {{ not_use|join:', ' }}. {{ average }}"><i class="bi bi-question-circle"></i></c-tip>{% endif %}</th>
             {% include 'bookkeeping/includes/money_heads.html' %}
         </tr>
     </c-slot>
