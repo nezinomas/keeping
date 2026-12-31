@@ -377,6 +377,67 @@ class Expenses(Browser):
             [(MONEY_TOO_LARGE, True)],
         )
 
+    def _add_while_a_save_is_out(self, end):
+        """The price box and the full price: with the save out, answered, then added."""
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        self._add_to_the_price("7")
+        self._press_enter_in_the_sum()
+        read = [self._sum_read()]
+
+        end(save)
+        self.wait_until_idle()
+        read.append(self._sum_read())
+        self._press_add()
+
+        return [(box, price) for box, _, price, _ in [*read, self._sum_read()]]
+
+    @parameterized.expand(
+        [
+            ("stored", lambda save: save.continue_(), "0.00", "7.00"),
+            ("failed", dict(FAILED_POSTS)["server_error"], "5.00", "12.00"),
+        ]
+    )
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_sum_typed_during_a_save_waits_in_its_box(self, _, end, answered, added):
+        self._open_insert_form_at_five()
+
+        read = self._add_while_a_save_is_out(end)
+
+        assert read == [("7", "5.00"), ("7", answered), ("", added)]
+
+    def _press_during_a_save_of_eight(self, press, end):
+        """The save sent with 8 left in the box, `press` made, then answered."""
+        self._open_insert_form_at_five()
+        self.page.locator("#id_total_sum").fill("8")
+        save = self.hold_request(
+            reverse("expenses:new"), self.page.locator("#_new").click
+        )
+        press(self)
+        end(save)
+        self.wait_until_idle()
+
+    @parameterized.expand([("button", _press_add), ("enter", _press_enter_in_the_sum)])
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_posted_sum_pressed_during_its_save_waits_in_its_box(self, _, press):
+        self._press_during_a_save_of_eight(press, lambda save: save.continue_())
+
+        assert self._stored_prices() == [500]
+        assert self._sum_read() == ("8", (False, False), "0.00", [])
+
+    @time_machine.travel("1999-1-1 10:11:12")
+    def test_a_press_during_a_failed_save_keeps_no_sum_from_the_next(self):
+        self._press_during_a_save_of_eight(
+            Expenses._press_add, dict(FAILED_POSTS)["server_error"]
+        )
+        self.page.unroute_all()
+
+        self._submit_new()
+
+        assert self._stored_prices() == [500]
+        assert self._sum_read() == ("", (False, False), "0.00", [])
+
     @parameterized.expand([("as_posted", "5+", ""), ("typed_since", "12,", "12,")])
     @time_machine.travel("1999-1-1 10:11:12")
     def test_a_stored_save_empties_the_sum_it_posted(self, _, held, left):

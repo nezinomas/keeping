@@ -80,6 +80,12 @@ function sumPrices() {
     let totalField = document.getElementById("id_price");
     let priceField = document.getElementById("id_total_sum");
 
+    // a stored save's answer sets the total back, and a sum added meanwhile with it
+    if (priceField.form.classList.contains("htmx-request")) {
+        priceField.dataset.pressedAt = performance.now();
+        return;
+    }
+
     let totalValue = parseFloat(totalField.value) || 0;
     let priceValue = readSum(priceField.value);
 
@@ -103,15 +109,16 @@ function sumPrices() {
 };
 
 
-// A text typed since the save left is the next expense's, and stays.
-function resetSumBox(posted) {
+// A text typed, or pressed to be added, since the save left waits for the next expense.
+function resetSumBox({ request, sentAt }) {
     const box = document.getElementById("id_total_sum");
     if (!box) {
         return;
     }
 
     showSumError(box, "");
-    if (box.value === posted) {
+    const isPressedSince = Number(box.dataset.pressedAt) > sentAt;
+    if (box.value === request.body.get("total_sum") && !isPressedSince) {
         box.value = "";
     }
 }
@@ -152,7 +159,7 @@ function resetFormFields(event) {
         field && (field.value = value);
     }
 
-    resetSumBox(event.detail.ctx.request.body.get("total_sum"));
+    resetSumBox(event.detail.ctx);
 
     // Reset exception checkbox
     const exceptionCheckbox = document.getElementById("id_exception");
