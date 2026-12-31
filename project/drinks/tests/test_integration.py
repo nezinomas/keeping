@@ -11,6 +11,7 @@ from ...core.tests.browser import (
     TOOLTIP_SPAN,
     Browser,
 )
+from ...core.tests.utils import NOT_OPENED, NOT_SAVED, UNSURE
 from ...users.models import User
 from ..models import Drink
 from .factories import DrinkFactory, DrinkTargetFactory
@@ -302,6 +303,11 @@ class DrinksQuickAdd(Browser):
         # a key pressed on it before it shows goes to the pill
         self.more.wait_for()
 
+    def _keep_intercepting(self):
+        # once the last route is used up, Playwright stops intercepting as its answer
+        # goes out, and the reload a failed add sends just then hangs
+        self.page.route("**/*", lambda route: route.fallback())
+
     def _click_twice_before_the_answer(self):
         self.add.evaluate("b => { b.click(); b.click(); }")
 
@@ -337,6 +343,7 @@ class DrinksQuickAdd(Browser):
     @parameterized.expand(FAILED_POSTS)
     def test_a_drink_after_a_failed_double_click_is_added(self, _, fail):
         self._open_the_sheet()
+        self._keep_intercepting()
         self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
 
         self._click_twice_before_the_answer()
@@ -347,6 +354,99 @@ class DrinksQuickAdd(Browser):
         self.wait_until_idle()
 
         assert (failed, Drink.objects.count()) == (0, 1)
+
+    @parameterized.expand(
+        [
+            *[(name, fail, UNSURE) for name, fail in FAILED_POSTS],
+            ("gone", lambda route: route.fulfill(status=404, body="gone"), NOT_SAVED),
+        ]
+    )
+    def test_a_failed_add_says_so_in_the_sheet(self, _, fail, line):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        self.page.route(f"**{reverse('drinks:quick_add')}", fail, times=1)
+
+        self.add.click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        refusal = self.page.locator(".quick-add__refusal")
+        assert (refusal.is_visible(), refusal.text_content()) == (True, line)
+
+    # the line sends the user to the list, which must hold what was stored
+    @time_machine.travel("1999-06-15")
+    def test_the_list_is_read_anew_after_an_unsure_add(self):
+        self._open_the_sheet("/drinks/data/")
+        self._keep_intercepting()
+
+        def store_then_fail(route):
+            route.fetch()
+            route.fulfill(status=500, body="error")
+
+        self.page.route(f"**{reverse('drinks:quick_add')}", store_then_fail, times=1)
+
+        self.add.click()
+        self.wait_until_idle()
+
+        # the sheet still open: no stored drink's answer read the list anew
+        assert (
+            self.add.is_visible(),
+            self.page.evaluate(OPEN_TAB_AND_ITS_DRINKS),
+        ) == (True, ["/drinks/data/", "/drinks/data/", 1])
+
+    # the first drink may be stored, whatever the next one's answer
+    def test_a_refused_amount_leaves_the_line_of_an_unsure_add(self):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        self.page.route(
+            f"**{reverse('drinks:quick_add')}",
+            lambda route: route.fulfill(status=500, body="error"),
+            times=1,
+        )
+        self.add.click()
+        self.wait_until_idle()
+
+        self.page.locator("[name=quantity].quick-add__qty").fill("0")
+        self.add.click()
+        self.wait_until_idle()
+
+        assert (
+            self.page.locator(".quick-add__refusal").text_content()
+            == f"{UNSURE} · Kiekis turi būti didesnis už nulį."
+        )
+
+    # shut, the sheet shows no line of its own
+    def test_an_add_left_before_it_fails_is_told_on_the_page(self):
+        self._open_the_sheet()
+        self._keep_intercepting()
+        held = self.hold_request(reverse("drinks:quick_add"), self.add.click)
+        self._escape()
+        self.add.wait_for(state="hidden")
+
+        held.fulfill(status=500, body="error")
+        self.wait_until_idle()
+
+        line = self.page.locator(".page-stale")
+        assert (
+            line.is_visible(),
+            line.inner_text(),
+            self.page.locator(".quick-add__refusal").text_content(),
+        ) == (True, UNSURE, "")
+
+    # *More* sits in the sheet's form: its failure is no drink's
+    @parameterized.expand(FAILED_POSTS)
+    def test_a_failed_more_is_told_on_the_page_alone(self, _, fail):
+        self._open_the_sheet()
+        self.page.route(f"**{reverse('drinks:new')}", fail, times=1)
+
+        self.more.click()
+        self.wait_until_idle()
+        self.wait_two_frames()
+
+        assert (
+            self.page.locator(".page-stale:not([hidden])").all_inner_texts(),
+            self.page.locator(".quick-add__refusal").is_visible(),
+        ) == ([NOT_OPENED], False)
 
     # the Tab is answered before the drink is stored, and drawn after the save's reload
     @parameterized.expand([("shows_it", "data", 1), ("shows_none", "risk", 0)])

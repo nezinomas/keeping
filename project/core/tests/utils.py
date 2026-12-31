@@ -95,6 +95,11 @@ def element(tag, *hooks):
     return rf"<{tag}\b" + "".join(rf"(?=[^>]*\s{hook(name)})" for name in hooks)
 
 
+# `js/modal.js`'s lines for a save with no clear answer, for one the server refused, and
+# for a form or an image that did not open
+UNSURE = "Nežinia, ar išsaugota. Prieš bandydami dar kartą patikrinkite sąrašą."
+NOT_SAVED = "Nepavyko išsaugoti. Bandykite dar kartą."
+NOT_OPENED = "Nepavyko atidaryti. Bandykite dar kartą."
 # what a page and a modal form hold hidden, for `js/modal.js` to show once a save is
 # refused for its token
 STALE = "Perkraukite puslapį ir bandykite dar kartą"

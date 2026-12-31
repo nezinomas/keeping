@@ -8,16 +8,18 @@ from urllib.parse import urlparse
 
 import pytest
 from django.conf import settings
-from django.urls import reverse
+from django.urls import reverse, reverse_lazy
 from parameterized import parameterized
 from playwright.sync_api import BrowserContext, expect
 from playwright.sync_api._generated import Tracing  # no public import
 
 from ...bookkeeping.tabs import INDEX_TABS
 from ...expenses.tests.factories import ExpenseFactory, ExpenseTypeFactory
+from ...incomes.models import IncomeType
+from ...incomes.tests.factories import IncomeTypeFactory
 from ...users.models import User
 from . import browser
-from .utils import LOG_OUT, STALE
+from .utils import LOG_OUT, NOT_OPENED, NOT_SAVED, STALE, UNSURE
 
 TWO_TABLES = "<table></table><table></table>"
 
@@ -288,6 +290,405 @@ class StaleToken(browser.Browser):
             self._shown("#mainModal .invalid-feedback"),
             self._typed(),
         ) == ([STALE], [], [], [""])
+
+
+FAILED_SAVES = [
+    *[(name, fail, UNSURE) for name, fail in browser.FAILED_POSTS],
+    ("gone", lambda route: route.fulfill(status=404, body="gone"), NOT_SAVED),
+]
+
+
+def _store_then_fail(route):
+    route.fetch()
+    route.fulfill(status=500, body="error")
+
+
+@pytest.mark.webtest
+class FailedRequest(browser.Browser):
+    NEW = reverse_lazy("incomes:type_new")
+
+    def _opener(self, url):
+        return self.page.locator(f'#tab_content .lead-cell__link[hx-get="{url}"]')
+
+    def _press_the_pill(self):
+        # by script: a line over the page moves the bar as it comes and goes
+        self._press_an_opener(self.NEW)
+
+    def _press_an_opener(self, url):
+        self.page.locator(f'button[hx-get="{url}"]').first.evaluate(
+            "opener => opener.click()"
+        )
+
+    def _open_the_form(self, path="/incomes/types/"):
+        self.open(path)
+        self._press_the_pill()
+        self.wait_until_idle()
+
+    def _save(self, title):
+        self.page.locator("#id_title").fill(title)
+        self.page.locator("#_new").click()
+        self.wait_until_idle()
+
+    def _lines(self):
+        """The lines in sight: the page's, then the dialog's."""
+        return [
+            [
+                line.inner_text()
+                for line in self.page.locator(selector).all()
+                if line.is_visible()
+            ]
+            for selector in (".page-stale", "#mainModal .modal-stale")
+        ]
+
+    def _titles(self):
+        return list(IncomeType.objects.values_list("title", flat=True))
+
+    @parameterized.expand(FAILED_SAVES)
+    def test_a_failed_save_says_so_until_one_is_stored(self, _, fail, line):
+        self._open_the_form()
+        self.page.route(f"**{self.NEW}", fail, times=1)
+
+        self._save("Typed")
+        failed = (
+            self._lines(),
+            self.page.locator("#id_title").input_value(),
+            self._titles(),
+        )
+        self._save("Typed")
+
+        assert (failed, self._lines(), self._titles()) == (
+            ([[], [line]], "Typed", []),
+            [[], []],
+            ["Typed"],
+        )
+
+    def test_a_refused_form_shows_its_own_errors_alone(self):
+        self._open_the_form()
+
+        self._save("")
+
+        assert (
+            self._lines(),
+            self.page.locator("#mainModal .invalid-feedback").count(),
+        ) == ([[], []], 1)
+
+    def _leave_a_save(self):
+        self.page.locator("#id_title").fill("Typed")
+        return self._leave_as_it_saves(self.NEW, "#_new")
+
+    def _leave_as_it_saves(self, url, button):
+        """The held request of the open form's save; the next to `url`, its next load,
+        is let through."""
+        held = []
+        # with no route left, a request sent just then hangs
+        self.page.route("**/*", lambda route: route.fallback())
+        self.page.route(f"**{url}", lambda route: held.append(route), times=1)
+        self.page.locator(button).click()
+        self._wait_for_route(url, held)
+        self.page.keyboard.press("Escape")
+        expect(self.page.locator("#mainModal form")).to_have_count(0)
+        return held[0]
+
+    def _leave_a_save_that(self, fail, path="/incomes/types/"):
+        self._open_the_form(path)
+        fail(self._leave_a_save())
+        self.wait_until_idle()
+
+    @parameterized.expand(FAILED_SAVES)
+    def test_a_save_left_before_it_fails_is_told_on_the_page(self, _, fail, line):
+        self._leave_a_save_that(fail)
+
+        assert self._lines() == [[line], []]
+
+    def _save_a_refused_form(self):
+        self._press_the_pill()
+        self.wait_until_idle()
+        self._save("")
+
+    def _store_one(self):
+        self._press_the_pill()
+        self.wait_until_idle()
+        self._save("Typed")
+
+    def _open_one(self):
+        self._press_the_pill()
+        self.wait_until_idle()
+
+    def _fail_an_opening(self):
+        self.page.route("**/*", lambda route: route.fallback())
+        self.page.route(f"**{self.NEW}", lambda route: route.abort(), times=1)
+        self._open_one()
+
+    def _fail_an_opening_then_open(self):
+        self._fail_an_opening()
+        self._open_one()
+
+    def _leave_a_gone_one(self):
+        self._open_one()
+        self._leave_a_save().fulfill(status=404, body="gone")
+        self.wait_until_idle()
+
+    def _leave_a_stale_one(self):
+        self._open_one()
+        self._leave_a_save().fulfill(status=403, body="refused")
+        self.wait_until_idle()
+
+    @parameterized.expand(
+        [
+            ("a_refused_form", _save_a_refused_form, [UNSURE]),
+            ("an_opening", _open_one, [UNSURE]),
+            ("a_failed_opening", _fail_an_opening, [f"{UNSURE} · {NOT_OPENED}"]),
+            ("an_opening_after_it", _fail_an_opening_then_open, [UNSURE]),
+            ("another_gone", _leave_a_gone_one, [f"{UNSURE} · {NOT_SAVED}"]),
+            ("another_stale", _leave_a_stale_one, [f"{UNSURE} · {STALE}"]),
+            ("a_stored_save", _store_one, []),
+        ]
+    )
+    def test_the_pages_line_after(self, _, act, lines):
+        self._leave_a_save_that(dict(browser.FAILED_POSTS)["server_error"])
+
+        act(self)
+
+        assert self._lines()[0] == lines
+
+    # it answers as a stored save does, and stores no row of the user's
+    def test_the_pages_line_outlives_a_balance_refresh(self):
+        fail = dict(browser.FAILED_POSTS)["server_error"]
+        self._leave_a_save_that(fail, path="/")
+
+        with self.page.expect_response(
+            f"**{reverse('bookkeeping:regenerate_balances')}"
+        ):
+            self.page.locator("#refresh-accounts").click()
+        self.wait_until_idle()
+
+        assert self._lines()[0] == [UNSURE]
+
+    # it answers with a page, as a refused form does
+    def test_a_sent_invitation_ends_the_pages_line(self):
+        invite = reverse("users:invite")
+        self.open("/settings/journal/")
+        self._press_an_opener(invite)
+        self.wait_until_idle()
+        self.page.locator("#id_email").fill("typed@example.com")
+        held = self._leave_as_it_saves(invite, "#submit")
+        held.fulfill(status=500, body="error")
+        self.wait_until_idle()
+        failed = self._lines()[0]
+
+        self._press_an_opener(invite)
+        self.wait_until_idle()
+        self.page.locator("#id_email").fill("typed@example.com")
+        self.page.locator("#submit").click()
+        self.wait_until_idle()
+
+        assert (failed, self._lines()[0]) == ([UNSURE], [])
+
+    def test_a_late_answer_leaves_the_line_of_a_save_sent_after_it(self):
+        self._open_the_form()
+        early = self._leave_a_save()
+        self._open_one()
+        self._leave_a_save().fulfill(status=500, body="error")
+        self.wait_two_frames()
+
+        with self.page.expect_response(f"**{self.NEW}"):
+            early.continue_()
+        self.wait_until_idle()
+
+        assert (self._lines()[0], self._titles()) == ([UNSURE], ["Typed"])
+
+    def _answer_the_next(self, status):
+        self.page.route(
+            f"**{self.NEW}",
+            lambda route: route.fulfill(status=status, body="error"),
+            times=1,
+        )
+        self._save("Typed")
+
+    # the first save may be stored, whatever the next one's answer
+    @parameterized.expand(
+        [
+            (
+                "a_gone_one",
+                lambda self: self._answer_the_next(404),
+                [f"{UNSURE} · {NOT_SAVED}"],
+            ),
+            (
+                "a_stale_one",
+                lambda self: self._answer_the_next(403),
+                [f"{UNSURE} · {STALE}"],
+            ),
+            ("a_refused_form", lambda self: self._save(""), [UNSURE]),
+            ("another_unsure", lambda self: self._answer_the_next(500), [UNSURE]),
+            ("a_stored_one", lambda self: self._save("Typed"), []),
+        ]
+    )
+    def test_the_dialogs_line_after_an_unsure_save_and(self, _, act, line):
+        self._open_the_form()
+        self._answer_the_next(500)
+
+        act(self)
+
+        assert self._lines() == [[], line]
+
+    def test_an_answer_cut_off_may_be_a_stored_save(self):
+        self._open_the_form()
+        # a route answers whole or not at all
+        self.page.evaluate(
+            "() => { window.fetch = async () => new Response(new ReadableStream("
+            "{ start: body => body.error(new Error('cut off')) })); }"
+        )
+
+        self._save("Typed")
+
+        assert self._lines() == [[], [UNSURE]]
+
+    @staticmethod
+    def _hold_enter(page):
+        page.keyboard.down("Enter")
+        page.locator("#mainModal .modal-stale").wait_for()
+        for _ in range(3):
+            page.keyboard.down("Enter")
+
+    # the second click after the first one's answer, as a slow hand's lands
+    @staticmethod
+    def _double_click_the_save(page):
+        box = page.locator("#_new").bounding_box()
+        page.mouse.click(box["x"] + 5, box["y"] + 5)
+        page.locator("#mainModal .modal-stale").wait_for()
+        # the line may have moved the button
+        box = page.locator("#_new").bounding_box()
+        page.mouse.move(box["x"] + 5, box["y"] + 5)
+        page.mouse.down(click_count=2)
+        page.mouse.up(click_count=2)
+
+    # the row may be stored by the first answer, and again by each press after it
+    @parameterized.expand(
+        [
+            ("held_enter", _hold_enter),
+            ("double_click", _double_click_the_save),
+        ]
+    )
+    def test_one_press_sends_a_failing_save_once(self, _, press):
+        self._open_the_form()
+        self.page.locator("#id_title").fill("Typed")
+        posts = []
+
+        def fail(route):
+            posts.append(route.request.method)
+            route.fulfill(status=500, body="error")
+
+        self.page.route(f"**{self.NEW}", fail)
+
+        press(self.page)
+        self.wait_until_idle()
+
+        assert posts == ["POST"]
+
+    def _press_close_with(self, title):
+        self.page.locator("#id_title").fill(title)
+        self.page.locator("#_close").click()
+        self.wait_until_idle()
+
+    def _refuse_the_next(self):
+        self._press_close_with("")
+
+    # the line sends the user to the list, which must hold what was stored
+    @parameterized.expand(
+        [("at_once", lambda self: None), ("after_a_refused_one", _refuse_the_next)]
+    )
+    def test_the_list_is_read_anew_once_an_unsure_edit_is_left(self, _, act):
+        url = reverse("incomes:type_update", args=[IncomeTypeFactory(title="Old").pk])
+        self.open("/incomes/types/")
+        self._opener(url).click()
+        self.wait_until_idle()
+        self.page.route(f"**{url}", _store_then_fail, times=1)
+        self._press_close_with("Newer")
+        act(self)
+
+        self.page.keyboard.press("Escape")
+        self.wait_until_idle()
+
+        row = self._opener(url)
+        assert (row.is_visible(), row.inner_text()) == (True, "Newer")
+
+    def test_the_list_is_read_once_when_an_unsure_edit_is_then_stored(self):
+        url = reverse("incomes:type_update", args=[IncomeTypeFactory(title="Old").pk])
+        self.open("/incomes/types/")
+        self._opener(url).click()
+        self.wait_until_idle()
+        self.page.route(f"**{url}", _store_then_fail, times=1)
+        self._press_close_with("Newer")
+        reads = []
+        self.page.on(
+            "request",
+            lambda r: reads.append(r.url) if "/incomes/types/" in r.url else None,
+        )
+
+        self._press_close_with("Newer")
+
+        assert len(reads) == 1
+
+    def test_the_list_waits_for_the_network_to_be_read_anew(self):
+        self._open_the_form()
+        self.page.context.set_offline(True)
+        self._save("Typed")
+        self.page.keyboard.press("Escape")
+        self.wait_until_idle()
+        # as if its answer alone was lost
+        stored = IncomeTypeFactory(title="Typed")
+
+        self.page.context.set_offline(False)
+        self.wait_until_idle()
+
+        url = reverse("incomes:type_update", args=[stored.pk])
+        assert self._opener(url).count() == 1
+
+    @parameterized.expand(browser.FAILED_POSTS)
+    def test_a_failed_opening_says_so_until_one_opens(self, _, fail):
+        self.open("/incomes/types/")
+        self.page.route(f"**{self.NEW}", fail, times=1)
+
+        self._press_the_pill()
+        self.wait_until_idle()
+        failed = (self._lines(), self.page.locator("#mainModal form").count())
+        self._press_the_pill()
+        self.wait_until_idle()
+
+        assert (
+            failed,
+            self._lines(),
+            self.page.locator("#mainModal form").count(),
+        ) == (([[NOT_OPENED], []], 0), [[], []], 1)
+
+    @parameterized.expand(browser.FAILED_POSTS)
+    def test_a_failed_opening_a_newer_press_overtook_says_nothing(self, _, fail):
+        url = reverse("incomes:type_update", args=[IncomeTypeFactory(title="Old").pk])
+        self.open("/incomes/types/")
+        held = self.hold_request(url, self._opener(url).click)
+        self._press_the_pill()
+        self.page.locator("#mainModal form").wait_for()
+
+        fail(held)
+        self.wait_until_idle()
+
+        assert self._lines() == [[], []]
+
+    # a form opened tells nothing of the token
+    def test_a_stale_line_outlives_an_opening(self):
+        self._open_the_form()
+        self.page.locator("#id_title").fill("Typed")
+        held = self.hold_request(str(self.NEW), self.page.locator("#_new").click)
+        self.page.keyboard.press("Escape")
+        held.fulfill(status=403, body="refused")
+        self.wait_until_idle()
+        self.page.unroute(f"**{self.NEW}")
+
+        self._press_the_pill()
+        self.page.locator("#mainModal form").wait_for()
+        self.wait_until_idle()
+
+        assert self._lines() == [[STALE], []]
 
 
 # the pills of the bar at the page's foot, in sight alone

@@ -30,8 +30,9 @@
   </head>
 
   <body tabindex="-1">
-    {# shown by js/modal.js once a save outside the modal is refused for its token #}
-    <div class="page-stale" role="alert" hidden>{% translate 'Reload the page and try again' %}</div>
+    {# shown by js/modal.js; it holds the words of each failure, the dialog's and Drinks' sheet's too #}
+    {% translate 'Reload the page and try again' as stale_words %}
+    <div class="page-stale" role="alert" hidden data-stale="{{ stale_words }}" data-unsure="{% translate 'It may or may not be saved. Check the list before trying again.' %}" data-refused="{% translate 'Could not save. Try again.' %}" data-unopened="{% translate 'Could not open. Try again.' %}">{{ stale_words }}</div>
     {% block body %}
     {% nav_sections user.menu_sometimes as sections %}
     <header>
@@ -86,11 +87,9 @@
       {% include "phone_menu.html" %}
 
       <div class="htmx-indicator loader loader-default is-active" id="indicator"></div>
-      {# a Counter added here is in the menu once its form closes; a Counters page opens it instead #}
+      {# a Counter added here is in the menu once its form closes; a Counters page opens it instead, unless the save's answer was lost #}
       {# on the document: the body's one listener is the open Tab's, which a save reloads #}
-      {% if "counts" not in nav_active %}
-      <div hx-get="{% url 'counts:menu' %}" hx-trigger="afterType from:document" hx-swap="none"></div>
-      {% endif %}
+      <div hx-get="{% url 'counts:menu' %}" hx-trigger="{% if "counts" not in nav_active %}afterType from:document, {% endif %}unsureSave from:document" hx-swap="none"></div>
 
     </header>
 
@@ -101,7 +100,7 @@
     <footer>
       <dialog id="mainModalContainer" class="modal">
         {# no hx-swap: an htmx.ajax without a source reads it off its target, and "outer" would replace this div and its x-data #}
-        <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false }"></div>
+        <div id="mainModal" class="modal-dialog" hx-target:inherited="#mainModal" x-data="{ inserted: false, unsure: false }"></div>
       </dialog>
       <dialog id="imgModalContainer" class="modal">
         <div id="imgModal" class="modal-dialog"></div>

@@ -8,18 +8,36 @@
          option: '{{ drink_types.selected|default:'beer' }}',
          quantity: '',
          refusal: '',
+         unsure: false,
          defaults: { beer: '1', wine: '150', vodka: '40', stdav: '1' },
          steps: { beer: 1, wine: 50, vodka: 10, stdav: 1 },
          init() {
              this.updateQuantity();
          },
+         {# a drink that may be stored stays named until one is #}
+         refuse(words) {
+             this.refusal = [this.unsure && failureWords(['unsure']), words].filter(Boolean).join(' · ');
+         },
          updateQuantity() {
-             this.refusal = '';
+             this.refuse('');
              this.quantity = this.defaults[this.option] || '1';
          },
          drinkSaved() {
              this.open = false;
+             this.unsure = false;
              this.updateQuantity();
+         },
+         notSaved(ctx) {
+             const failure = failureOf(ctx);
+             if (failure === 'unsure') readTheListsAnew();
+             if (failure !== 'stale' && !this.open) {
+                 this.refuse('');
+                 return tellOnThePage(ctx);
+             }
+             this.unsure ||= failure === 'unsure';
+             // the page's own line names a stale token
+             if (failure !== 'refused') return this.refuse('');
+             this.refuse(ctx.response.status === 422 ? ctx.text : failureWords([failure]));
          },
          cleaned(text) {
              return text.replace(/,/g, '.').replace(/[\s€]/g, '');
@@ -45,8 +63,9 @@
               hx-sync="this:drop"
               {# a second click on the sheet as it fades out would add a second drink #}
               @htmx:before:request="open || $event.preventDefault()"
-              {# a stale token or a failure answers with a whole page #}
-              hx-on::after:request="const { response, text } = event.detail.ctx, sheet = Alpine.$data(this); if (response.raw.ok) { sheet.drinkSaved(); } else { sheet.refusal = response.status === 422 ? text : ''; }">
+              hx-on::after:request="const { ctx } = event.detail, { response } = ctx, sheet = Alpine.$data(this); if (response.raw.ok) { sheet.drinkSaved(); } else { sheet.notSaved(ctx); }"
+              {# *More*'s failed opening bubbles here too #}
+              hx-on::error="const { ctx } = event.detail; if (ctx?.sourceElement === this) Alpine.$data(this).notSaved(ctx)">
             {% csrf_token %}
 
             <div class="select-wrapper quick-add__day">

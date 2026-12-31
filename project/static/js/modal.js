@@ -63,10 +63,13 @@ class Modal {
         (window.datePickers ?? []).forEach((picker) => picker.hide());
         // on #mainModal, as a refused save's answer brings a new form
         const state = Alpine.$data(form);
-        if (state.inserted) {
+        if (state.unsure) {
+            readTheListsAnew();
+        } else if (state.inserted) {
             reloadTheTab(form);
         }
 
+        state.unsure = false;
         state.inserted = false;
         form.remove();
     }
@@ -94,11 +97,18 @@ class Modal {
         );
     }
 
-    // whether the form's token is no longer the session's
-    markStale(isStale) {
-        const line = this.form.querySelector('.modal-stale');
-        line.hidden = !isStale;
-        if (isStale) {
+    // beside an earlier save's that may be stored, which a form drawn anew keeps too
+    showFailure(failure) {
+        const line = this.form?.querySelector('.modal-stale');
+        if (!line) {
+            return;
+        }
+
+        const { unsure } = Alpine.$data(this.form);
+        const failures = new Set([unsure && 'unsure', failure].filter(Boolean));
+        line.hidden = !failures.size;
+        if (failures.size) {
+            line.querySelector('strong').textContent = failureWords(failures);
             // a long form may be scrolled past it
             line.scrollIntoView({ block: 'nearest' });
         }
@@ -133,6 +143,95 @@ const MODALS = {
 
 function modalIn(container) {
     return Object.values(MODALS).find((modal) => modal.container === container);
+}
+
+
+// how a save failed, a key of the page's line; '' for one that did not
+function failureOf({ response, text }) {
+    // no answer, or one cut off, or a server's error: the row may be stored all the same
+    if (text === undefined || response.status >= 500) {
+        return 'unsure';
+    }
+
+    if (response.status === 403) {
+        return 'stale';
+    }
+
+    return response.status >= 400 ? 'refused' : '';
+}
+
+
+function pageLine() {
+    return document.querySelector('.page-stale');
+}
+
+
+// side by side: none hides another
+function failureWords(failures) {
+    return [...failures].map((failure) => pageLine().dataset[failure]).join(' · ');
+}
+
+
+const pageFailures = new Set();
+let lastFailedSave = 0;
+
+
+function drawThePageLine() {
+    const line = pageLine();
+    line.hidden = !pageFailures.size;
+    if (pageFailures.size) {
+        line.textContent = failureWords(pageFailures);
+    }
+}
+
+
+// a row that may be stored stays named, whatever a later save's failure
+function tellOnThePage(ctx) {
+    lastFailedSave = Math.max(lastFailedSave, ctx.sentAt);
+    pageFailures.delete('stale');
+    pageFailures.delete('refused');
+    pageFailures.add(failureOf(ctx));
+    drawThePageLine();
+}
+
+
+// a Modal's form or the quick-add sheet: another button's empty answer stores no row. A
+// form refused is drawn anew; a sent invitation's answer is marked done
+function isStored(ctx) {
+    const { text, sourceElement } = ctx;
+    return !failureOf(ctx)
+        && sourceElement.matches('.modal-form, #quick-add form')
+        && (!text || text.includes(' data-done'));
+}
+
+
+// a token taken ends the stale line, a save stored every save's
+function dropASavesLine(ctx) {
+    // a slow answer to a save sent before the failed one tells nothing of it
+    if (ctx.sentAt < lastFailedSave) {
+        return;
+    }
+
+    pageFailures.delete('stale');
+    if (isStored(ctx)) {
+        pageFailures.delete('unsure');
+        pageFailures.delete('refused');
+    }
+
+    drawThePageLine();
+}
+
+
+// the lists that may hold a row whose save got no clear answer
+function readTheListsAnew() {
+    if (!navigator.onLine) {
+        window.addEventListener('online', readTheListsAnew, { once: true });
+        return;
+    }
+
+    htmx.trigger(document.body, 'reload');
+    // the main menu's Counters
+    htmx.trigger(document.body, 'unsureSave');
 }
 
 
@@ -208,21 +307,31 @@ function closeOnAWayOut() {
 
 // a dialog drawn while its opener is still pressed, by a double click or a held key: the
 // rest would press what came in its place, the backdrop or a button of the form
-function endThePressOfAnOpener() {
-    let hasOpened = false;
+function endAnAnsweredPress() {
+    let isAnswered = false;
     htmx.on('htmx:after:swap', (e) => {
-        hasOpened ||= opensModal(e.detail.ctx) && !readSwap(e).failed;
+        isAnswered ||= opensModal(e.detail.ctx) && !readSwap(e).failed;
     });
+
+
+    // the rest would send a failed save again, unread, and may store its row twice
+    function endAFailedSaves(ctx) {
+        isAnswered ||= ctx.request.method !== 'GET';
+    }
+
+
+    onNoAnswer(endAFailedSaves);
+    htmx.on('htmx:response:error', ({ detail: { ctx } }) => endAFailedSaves(ctx));
 
 
     function endTheRest(type, isNewPress) {
         document.addEventListener(type, (event) => {
             if (isNewPress(event)) {
-                hasOpened = false;
+                isAnswered = false;
                 return;
             }
 
-            if (hasOpened) {
+            if (isAnswered) {
                 event.preventDefault();
                 event.stopPropagation();
             }
@@ -274,8 +383,28 @@ function drawTheLastPress() {
             return;
         }
 
+        if (targetId === MODALS.mainModal.id) {
+            MODALS.mainModal.showFailure('');
+        }
+
         MODALS[targetId]?.show();
+        if (opensModal(e.detail.ctx)) {
+            pageFailures.delete('unopened');
+            drawThePageLine();
+        }
     });
+
+
+    function tellOfAFailedOpening(ctx) {
+        if (opensModal(ctx) && ctx.sourceElement === lastOpener) {
+            pageFailures.add('unopened');
+            drawThePageLine();
+        }
+    }
+
+
+    onNoAnswer(tellOfAFailedOpening);
+    htmx.on('htmx:response:error', ({ detail: { ctx } }) => tellOfAFailedOpening(ctx));
 
 
     htmx.on('htmx:after:swap', (e) => {
@@ -291,6 +420,16 @@ function drawTheLastPress() {
 }
 
 
+// htmx's error is also a script's, or a swap's of an answer that came whole
+function onNoAnswer(tell) {
+    htmx.on('htmx:error', ({ detail: { ctx } }) => {
+        if (ctx && ctx.text === undefined) {
+            tell(ctx);
+        }
+    });
+}
+
+
 function followASave() {
     document.addEventListener('submit', (event) => {
         if (event.target.matches('.modal-form')) {
@@ -299,38 +438,59 @@ function followASave() {
     });
 
 
-    // each answer to a save, so a line shown goes once a later save's token is taken
+    function tellOfAModalSave(ctx) {
+        const { mainModal } = MODALS;
+        const failure = failureOf(ctx);
+        const isOpen = ctx.sourceElement === mainModal.form;
+        if (isOpen) {
+            const state = Alpine.$data(ctx.sourceElement);
+            // a stored save's own answer reloads the list
+            state.unsure = failure === 'unsure' || (state.unsure && !isStored(ctx));
+            mainModal.showFailure(failure);
+        }
+
+        if (!failure) {
+            dropASavesLine(ctx);
+        } else if (!isOpen) {
+            // the open form's own line names its failure
+            tellOnThePage(ctx);
+        }
+
+        if (failure === 'unsure' && !isOpen) {
+            readTheListsAnew();
+        }
+    }
+
+
+    htmx.on('htmx:before:request', ({ detail: { ctx } }) => {
+        ctx.sentAt = performance.now();
+    });
+
+
+    // each answer to a save, so a line shown goes once a later save is taken
     htmx.on('htmx:after:request', ({ detail: { ctx } }) => {
         // a load carries no token
         if (ctx.request.method === 'GET') {
             return;
         }
 
-        const { mainModal } = MODALS;
-        const isStale = ctx.response.status === 403;
-        const isInTheModal = ctx.sourceElement === mainModal.form;
-        if (isInTheModal) {
-            mainModal.markStale(isStale);
-        }
-
-        // the open form's own line names its refusal
-        if (isInTheModal && isStale) {
+        if (ctx.sourceElement.matches('.modal-form')) {
+            tellOfAModalSave(ctx);
             return;
         }
 
-        document.querySelector('.page-stale').hidden = !isStale;
-    });
-
-
-    // no answer, or a server's error: the row may be stored all the same
-    htmx.on('htmx:error', ({ detail: { ctx } }) => {
-        if (ctx) {
-            reloadAfterAnInsert(ctx.sourceElement);
+        if (failureOf(ctx) === 'stale') {
+            tellOnThePage(ctx);
+            return;
         }
+
+        dropASavesLine(ctx);
     });
-    htmx.on('htmx:response:error', ({ detail: { ctx } }) => {
-        if (ctx.response.status >= 500) {
-            reloadAfterAnInsert(ctx.sourceElement);
+
+
+    onNoAnswer((ctx) => {
+        if (ctx.sourceElement.matches('.modal-form')) {
+            tellOfAModalSave(ctx);
         }
     });
 
@@ -341,7 +501,8 @@ function followASave() {
             return;
         }
 
-        reloadAfterAnInsert(e.detail.ctx.sourceElement);
+        const form = e.detail.ctx.sourceElement;
+        reloadAfterAnInsert(form);
         if (left) {
             return;
         }
@@ -358,7 +519,7 @@ function followASave() {
 
 function initializeModals() {
     closeOnAWayOut();
-    endThePressOfAnOpener();
+    endAnAnsweredPress();
     drawTheLastPress();
     followASave();
 }
