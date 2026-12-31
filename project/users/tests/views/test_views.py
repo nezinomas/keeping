@@ -247,6 +247,33 @@ def test_anonymous_user_is_sent_to_login(client, monkeypatch, url_name, can_sign
     assert response.resolver_match.view_name == "users:login"
 
 
+@pytest.mark.parametrize("can_sign_up", [True, False])
+@pytest.mark.parametrize(
+    "ask",
+    [
+        pytest.param(lambda client, url: client.get(url), id="get"),
+        pytest.param(lambda client, url: client.post(url, SIGNUP), id="post"),
+    ],
+)
+def test_a_logged_in_user_is_led_from_signup_to_the_overview(
+    client_logged, main_user, monkeypatch, ask, can_sign_up
+):
+    monkeypatch.setitem(settings.ENV, "CAN_SIGN_UP", can_sign_up)
+
+    response = ask(client_logged, reverse("users:signup"))
+
+    assert (response.status_code, response.headers.get("Location")) == (302, "/")
+    assert list(User.objects.all()) == [main_user]
+
+
+# no webtest's Back shows it: Playwright turns the browser's page cache off
+@override_settings(ENV={"CAN_SIGN_UP": True})
+def test_the_browser_keeps_no_copy_of_the_signup_form(client):
+    response = client.get(reverse("users:signup"))
+
+    assert "no-store" in response.headers["Cache-Control"]
+
+
 @pytest.fixture
 def members_journal(main_user):
     """`main_user` turned a member of a Journal with a superuser and another member."""
@@ -916,9 +943,10 @@ def _inputs(markup):
 
 @override_settings(ENV={"CAN_SIGN_UP": True})
 @pytest.mark.parametrize(
-    "url, inputs",
+    "client_of, url, inputs",
     [
         (
+            _visitor,
             lambda: reverse("users:signup"),
             [
                 CSRF_INPUT,
@@ -930,18 +958,21 @@ def _inputs(markup):
             ],
         ),
         (
+            _member,
             lambda: reverse("users:password_reset"),
             [CSRF_INPUT, NEXT_INPUT, ("email", "email")],
         ),
         (
+            _member,
             lambda: _confirm_url_of(UserFactory()),
             [CSRF_INPUT, NEXT_INPUT, *NEW_PASSWORDS],
         ),
         (
+            _member,
             lambda: reverse("users:password_change"),
             [CSRF_INPUT, NEXT_INPUT, ("password", "old_password"), *NEW_PASSWORDS],
         ),
-        (lambda: reverse("users:invite"), [CSRF_INPUT, ("email", "email")]),
+        (_member, lambda: reverse("users:invite"), [CSRF_INPUT, ("email", "email")]),
     ],
     ids=[
         "signup",
@@ -951,8 +982,8 @@ def _inputs(markup):
         "invite",
     ],
 )
-def test_a_page_draws_its_inputs_in_its_one_form(client_logged, url, inputs):
-    content = client_logged.get(url(), follow=True).content.decode("utf-8")
+def test_a_page_draws_its_inputs_in_its_one_form(request, client_of, url, inputs):
+    content = client_of(request).get(url(), follow=True).content.decode("utf-8")
 
     assert (
         [_inputs(form) for form in FORM.findall(content)],

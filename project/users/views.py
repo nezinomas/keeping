@@ -9,8 +9,10 @@ from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
+from django.utils.decorators import method_decorator
 from django.utils.translation import get_language
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.cache import never_cache
 from django.views.generic import CreateView
 from django_htmx.http import HttpResponseClientRedirect
 
@@ -104,6 +106,8 @@ class Login(YearCoverMixin, auth_views.LoginView):
         return response
 
 
+# Back asks the server again: the kept form's token is refused after the log-in
+@method_decorator(never_cache, name="dispatch")
 class Signup(YearCoverMixin, CreateView):
     template_name = "users/login.html"
     success_url = reverse_lazy("bookkeeping:tab_overview")
@@ -111,6 +115,9 @@ class Signup(YearCoverMixin, CreateView):
     extra_context = SIGN_UP_CARD | {"valid_link": True}
 
     def dispatch(self, request, *args, **kwargs):
+        if request.user.is_authenticated:
+            return redirect(self.success_url)
+
         if not settings.ENV["CAN_SIGN_UP"]:
             return redirect("users:login")
 
