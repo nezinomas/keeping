@@ -375,7 +375,10 @@ class DrinksQuickAdd(Browser):
 
         self.page.keyboard.press("Enter")
 
-        assert self.pill.evaluate("b => Alpine.$data(b).open") is False
+        assert (
+            self._has_the_focus(self.pill),
+            self.pill.evaluate("b => Alpine.$data(b).open"),
+        ) == (True, False)
 
     def test_enter_held_on_the_button_adds_no_drink(self):
         self.open("/drinks/")
@@ -466,19 +469,20 @@ class DrinksQuickAdd(Browser):
 
         assert self._has_the_focus(self.page.locator("#tab-data"))
 
-    @parameterized.expand(
-        [
-            ("opened_and_shut", lambda test: test.pill.dblclick(), True),
-            ("escape_on_the_page", _escape, False),
-        ]
-    )
-    def test_the_button_has_the_focus_over_a_shut_sheet(self, _, press, expected):
+    def test_the_button_keeps_the_focus_as_a_double_click_shuts_the_sheet(self):
         self.open("/drinks/")
 
-        press(self)
+        self.pill.dblclick()
         self.quantity.wait_for(state="hidden")
 
-        assert self._has_the_focus(self.pill) is expected
+        assert self._has_the_focus(self.pill)
+
+    def test_escape_over_a_shut_sheet_leaves_the_button_without_the_focus(self):
+        self.open("/drinks/")
+
+        self._escape()
+
+        assert not self._has_the_focus(self.pill)
 
     # the drink form stops a post from a closing sheet, *More* is none
     def test_more_opens_the_modal_from_a_closing_sheet(self):
