@@ -217,8 +217,15 @@ function sendAVisitorsFormOnce() {
 
         if (isSent) {
             event.preventDefault();
+            return;
         }
-        isSent = true;
+        // a browser that tells of no `navigate` is taken to leave the page
+        isSent = !window.navigation;
+    });
+
+    // Chrome answers a Ctrl or Shift press in a new tab: this page stays
+    window.navigation?.addEventListener('navigate', ({ formData }) => {
+        isSent ||= formData !== null;
     });
 
     // the browser's Stop leaves the form on the page

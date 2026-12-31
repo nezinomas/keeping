@@ -4,10 +4,13 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 import time_machine
 from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.signing import TimestampSigner
 from django.test import override_settings
 from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from parameterized import parameterized
 
 from ...books.tests.factories import BookFactory
@@ -676,6 +679,22 @@ class AuthForms(Browser):
         self._fill_passwords(self.PASSWORD)
         return url
 
+    def _open_reset(self):
+        guest = UserFactory(username="guest", email="guest@example.com")
+        self.open(
+            reverse(
+                "users:password_reset_confirm",
+                kwargs={
+                    "uidb64": urlsafe_base64_encode(force_bytes(guest.pk)),
+                    "token": default_token_generator.make_token(guest),
+                },
+            )
+        )
+        self.page.locator("#id_new_password1").fill(self.PASSWORD)
+        self.page.locator("#id_new_password2").fill(self.PASSWORD)
+        # the link's token is moved into the session, and out of the address
+        return urlparse(self.page.url).path
+
     def _fill_passwords(self, second):
         self.page.locator("#id_password1").fill(self.PASSWORD)
         self.page.locator("#id_password2").fill(second)
@@ -694,6 +713,7 @@ class AuthForms(Browser):
             ("click", _open_signup, _pointer, "bookkeeping:tab_overview"),
             ("invite_enter", _open_invite, _enter, "users:login"),
             ("invite_click", _open_invite, _pointer, "users:login"),
+            ("reset_enter", _open_reset, _enter, "users:password_reset_complete"),
         ]
     )
     def test_a_sign_up_pressed_twice_is_sent_once(self, _, fill, by, landing):
@@ -766,6 +786,20 @@ class AuthForms(Browser):
             [reverse("users:signup")] * 2,
             1,
         )
+
+    # Chrome answers a Ctrl press in a new tab, and the form's own page stays
+    def test_a_form_sent_to_a_new_tab_is_sent_again(self):
+        self.open(reverse("users:login"))
+        button = self.page.locator(".login-form button")
+
+        for _ in range(2):
+            button.click(modifiers=["Control"])
+            self.page.wait_for_timeout(500)
+        tabs = self.page.context.pages
+        for tab in tabs:
+            tab.wait_for_load_state()
+
+        assert len(tabs) == 3
 
     def test_a_sign_up_whose_load_was_stopped_is_sent_again(self):
         url = self._open_signup()
